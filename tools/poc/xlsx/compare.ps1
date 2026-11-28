@@ -20,7 +20,7 @@ $repo = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 . "$PSScriptRoot\number_format.ps1"
 . "$PSScriptRoot\xlsx_tsv.ps1"
 if ($Engine -eq "CSharp" -and -not ("PocXlsx.Reader" -as [type])) {
-    Add-Type -Path "$PSScriptRoot\XlsxFast.cs" -ReferencedAssemblies System.IO.Compression, System.IO.Compression.FileSystem, System.Xml
+    Add-Type -Path "$PSScriptRoot\XlsxFast.cs", "$PSScriptRoot\XlsxScan.cs" -ReferencedAssemblies System.IO.Compression, System.IO.Compression.FileSystem, System.Xml
 }
 # 製品の copyDataRangeToTempSheet（使用範囲の縮め）をそのまま使う。依存する 2 つだけ足す
 . "$repo\scripts\tebunko\indexer\extract_office.ps1"

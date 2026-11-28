@@ -13,7 +13,7 @@ $repo = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 . "$repo\scripts\shared\core\text.ps1"
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 if (-not ("PocXlsx.Reader" -as [type])) {
-    Add-Type -Path "$PSScriptRoot\XlsxFast.cs" -ReferencedAssemblies System.IO.Compression, System.IO.Compression.FileSystem, System.Xml
+    Add-Type -Path "$PSScriptRoot\XlsxFast.cs", "$PSScriptRoot\XlsxScan.cs" -ReferencedAssemblies System.IO.Compression, System.IO.Compression.FileSystem, System.Xml
 }
 if (-not ("PocWin32c" -as [type])) {
     Add-Type -Namespace "" -Name PocWin32c -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr hWnd, out uint pid);'

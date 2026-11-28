@@ -2,12 +2,14 @@
 // PowerShell 版（xlsx_cells.ps1・number_format.ps1・xlsx_tsv.ps1）を移したもの。規則の説明は PowerShell 版と README.md。
 // Windows PowerShell 5.1 の Add-Type（.NET Framework の C# 5 のコンパイラ）でコンパイルできる書き方だけを使う。
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Xml;
 
 namespace PocXlsx {
@@ -42,6 +44,7 @@ public class SheetInfo {
     public List<Cell> Cells = new List<Cell>();
     public bool ShowZeros = true;
     public bool ShowFormulas = false;
+    public bool HasHeaderFooter = false;   // ヘッダー・フッターの文字がある（図形などの読み手を呼ぶ必要がある）
 }
 
 public class Styles {
@@ -52,6 +55,12 @@ public class Styles {
 
 public class SheetRef {
     public string Name, State, Part, Type;
+}
+
+public class BookResult {
+    public List<SheetResult> Sheets = new List<SheetResult>();
+    // 図形・コメント・ヘッダー/フッター・グラフシートのどれかがある（製品の readXlsxObjectUnits を呼ぶ必要がある）
+    public bool NeedsObjectReader;
 }
 
 public class SheetResult {
@@ -128,7 +137,7 @@ public static class Format {
         new [] { "０", "１", "２", "３", "４", "５", "６", "７", "８", "９" }
     };
 
-    static readonly Dictionary<string, Section[]> Cache = new Dictionary<string, Section[]>();
+    static readonly ConcurrentDictionary<string, Section[]> Cache = new ConcurrentDictionary<string, Section[]>();
     static readonly Regex EscapeRegex = new Regex("_x([0-9A-Fa-f]{4})_", RegexOptions.Compiled);
     static readonly Regex CondRegex = new Regex(@"^(<=|>=|<>|<|>|=)\s*(-?[0-9.]+(?:[eE][+-]?\d+)?)$", RegexOptions.Compiled);
     static readonly Regex ColorRegex = new Regex(@"^(?i)(black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)$", RegexOptions.Compiled);
@@ -800,11 +809,49 @@ public static class Format {
         return sb.ToString();
     }
 
+    // 書式コードが文字をそのまま出すか（文字の区切りが無い）
+    static readonly ConcurrentDictionary<string, bool> TextAsIsCache = new ConcurrentDictionary<string, bool>();
+    static bool TextAsIs(string code) {
+        bool known;
+        if (TextAsIsCache.TryGetValue(code, out known)) return known;
+        var sections = ParseFormat(code);
+        bool asIs = sections.Length < 4 && !(sections.Length == 1 && sections[0].HasAt);
+        if (asIs) foreach (var s in sections) if (s.HasAt) asIs = false;
+        TextAsIsCache[code] = asIs;
+        return asIs;
+    }
+
+    // 標準の書式で、生の文字（<v>）がそのまま表示になる数か。整数部に余計な 0 が無く、小数部の末尾が 0 でなく、11 文字以内
+    // （11 文字以内なら有効数字は 15 桁以内で、丸めでも値が変わらないので、固定の形の規則でそのまま出る）
+    static bool IsPlainGeneral(string v) {
+        int n = v.Length;
+        if (n == 0 || n > 11) return false;
+        int i = 0;
+        if (v[0] == '-') { if (n == 1) return false; i = 1; }
+        int intStart = i;
+        while (i < n && v[i] >= '0' && v[i] <= '9') i++;
+        int intLen = i - intStart;
+        if (intLen == 0) return false;
+        if (intLen > 1 && v[intStart] == '0') return false;
+        if (i == n) return !(intLen == 1 && v[intStart] == '0' && intStart == 1);   // "-0" は除く
+        if (v[i] != '.') return false;
+        i++;
+        int fracStart = i;
+        while (i < n && v[i] >= '0' && v[i] <= '9') i++;
+        if (i != n || i == fracStart) return false;
+        if (v[n - 1] == '0') return false;
+        return true;
+    }
+
     // セル 1 つの表示の文字。値が無ければ null
     public static string FormatCell(Cell c, Styles styles, string[] sst, bool date1904, SheetInfo info) {
         if (!string.IsNullOrEmpty(c.Vm)) throw new Unsupported("vm", "値のメタデータ（データ型・セル内の画像）");
         string t = c.T;
-        if (t == "s") return FormatText(DecodeEscapes(sst[int.Parse(c.V, Inv)]), GetFormatCode(styles, c.S));
+        if (t == "s") {
+            string sc = GetFormatCode(styles, c.S);
+            string st = DecodeEscapes(sst[int.Parse(c.V, Inv)]);
+            return TextAsIs(sc) ? st : FormatText(st, sc);
+        }
         if (t == "inlineStr") return FormatText(DecodeEscapes(c.Inline), GetFormatCode(styles, c.S));
         if (t == "str") {
             if (c.V == null) throw new Unsupported("nocache", "数式の結果が無い");
@@ -820,11 +867,23 @@ public static class Format {
         if (info.ShowFormulas) throw new Unsupported("showformulas", "数式を表示するシート");
         double v = double.Parse(c.V, NumberStyles.Float, Inv);
         if (v == 0 && !info.ShowZeros) return "";
-        return FormatNumber(v, GetFormatCode(styles, c.S), date1904);
+        string nc = GetFormatCode(styles, c.S);
+        if (!info.ShowFormulas && string.Equals(nc, "General", StringComparison.OrdinalIgnoreCase) && IsPlainGeneral(c.V)) return c.V;
+        return FormatNumber(v, nc, date1904);
+    }
+}
+
+public static class Bench {
+    // ブックを $threads 本で並列に読む（速さを測るためだけ）
+    public static void Run(string[] files, int threads) {
+        Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = threads }, f => { Reader.ExportBook(f); });
     }
 }
 
 public static class Reader {
+    // true ならシートと共有文字列をバイト列のまま走査する（XlsxScan.cs）。走査できない形なら XmlReader に戻す
+    public static bool UseScan = true;
+    public static int ScanFallbacks = 0;
     const string NsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -888,6 +947,7 @@ public static class Reader {
         var list = new List<string>();
         var e = part == null ? null : GetEntry(zip, part);
         if (e == null) return list.ToArray();
+        if (UseScan) { var fast = Scan.SharedStrings(Scan.ReadAll(e)); if (fast != null) return fast; ScanFallbacks++; }
         using (var s = e.Open())
         using (var r = NewReader(s)) {
             var sb = new StringBuilder(); var tb = new StringBuilder();
@@ -936,6 +996,7 @@ public static class Reader {
         var info = new SheetInfo();
         var e = GetEntry(zip, part);
         if (e == null) return info;
+        if (UseScan) { var fast = Scan.Sheet(Scan.ReadAll(e)); if (fast != null) return fast; ScanFallbacks++; }
         using (var s = e.Open())
         using (var r = NewReader(s)) {
             int row = 0, col = 0;
@@ -962,6 +1023,9 @@ public static class Reader {
                         case "is": inIs = !empty; break;
                         case "rPh": inPh = !empty; break;
                         case "t": inT = !empty; tPreserve = r.GetAttribute("xml:space") == "preserve"; tb.Clear(); break;
+                        case "oddHeader": case "oddFooter": case "evenHeader": case "evenFooter": case "firstHeader": case "firstFooter":
+                            if (!empty) info.HasHeaderFooter = true;
+                            break;
                         case "sheetView": {
                             string z = r.GetAttribute("showZeros"); if (z == "0" || z == "false") info.ShowZeros = false;
                             string f = r.GetAttribute("showFormulas"); if (f == "1" || f == "true") info.ShowFormulas = true;
@@ -1008,7 +1072,12 @@ public static class Reader {
     }
 
     public static List<SheetResult> ExportBook(string path) {
-        var results = new List<SheetResult>();
+        return Export(path).Sheets;
+    }
+
+    public static BookResult Export(string path) {
+        var book = new BookResult();
+        var results = book.Sheets;
         using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         using (var zip = new ZipArchive(fs, ZipArchiveMode.Read, false)) {
             string wbPart = "xl/workbook.xml";
@@ -1037,10 +1106,16 @@ public static class Reader {
                 string rid = null;
                 foreach (XmlAttribute a in s.Attributes) if (a.LocalName == "id") rid = a.Value;
                 string[] rel;
-                if (rid == null || !rels.TryGetValue(rid, out rel) || !rel[0].EndsWith("/worksheet")) continue;
+                if (rid == null || !rels.TryGetValue(rid, out rel)) continue;
+                if (rel[0].EndsWith("/chartsheet")) { book.NeedsObjectReader = true; continue; }
+                if (!rel[0].EndsWith("/worksheet")) continue;
+                foreach (var sr in ReadRels(zip, rel[1]).Values) {
+                    if (sr[0].EndsWith("/drawing") || sr[0].EndsWith("/comments") || sr[0].EndsWith("/threadedComment")) book.NeedsObjectReader = true;
+                }
                 if (sst == null) sst = ReadSharedStrings(zip, sstPart);
                 var result = new SheetResult { Name = Format.DecodeEscapes(s.GetAttribute("name")) };
                 var info = ReadSheet(zip, rel[1]);
+                if (info.HasHeaderFooter) book.NeedsObjectReader = true;
                 var rowNums = new List<int>();
                 var rowCells = new List<List<KeyValuePair<int, string>>>();
                 bool ordered = true;
@@ -1087,7 +1162,7 @@ public static class Reader {
                 results.Add(result);
             }
         }
-        return results;
+        return book;
     }
 }
 }
