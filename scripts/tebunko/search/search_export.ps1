@@ -1,7 +1,7 @@
 ﻿# 検索結果をファイル（.xlsx・.csv・.tsv）に出力する書き手（状態層）。画面のスレッドでは書かず、検索の司令のスレッド（search_service.ps1）が、
 # 書き出しの要求（newExportRequest）を invokeSearchExport で実行する。
 #
-# 書き出す中身: 表に出ている分（要求の ShownHits。画面が表の順に渡す）→ 件数の上限を超えて表に入らなかった分（溢れ）の順。
+# 書き出す中身: 表に出ている分（要求の ShownHits。画面が表の順に渡す。ファイルごとのまとまりは、ここで 1 件ずつに広げる。expandHitRuns）→ 件数の上限を超えて表に入らなかった分（溢れ）の順。
 #   溢れは検索の間には書き溜めない。出力するときに、元の検索の条件と本文インデックスのファイルの一覧（Source.ContentIndexFiles）で、上限なしに照合し直して書く
 #   （先頭から Source.Limit 件は表の分なので飛ばす。表は作業の順で先頭から Limit 件なので、照合し直した結果の先頭と一致する）。
 #   溢れを含めるのは、元の検索が上限を超えていて（Truncated）、総数の時間切れ・検索の中止のどちらでもないときだけ。
@@ -24,7 +24,8 @@ ${searchExportXlsxHeaders} = @("ファイル名", "場所", "種別", "行", "�
 
 function newExportRequest {
     # 書き出しの要求を作る（画面が作り、SearchService.Export で渡す）。検索の要求と同じく Synchronized の hashtable。
-    #   画面が書く: Source（出力する元の検索の要求）・OutputPath（出力先）・ShownHits（表に出ている分の素の値。RelDir・Book・Location・LineNumber・Line）・
+    #   画面が書く: Source（出力する元の検索の要求）・OutputPath（出力先）・ShownHits（表に出ている分を表の順に。1 件ずつの素の値〈RelDir・Book・Location・LineNumber・Line〉か、
+    #              ファイルごとのまとまり @{ Runs〈場所ごとのまとまりの一覧〉; Order〈書く順の番号。$null は見つかった順〉}。getExportHits）・
     #              FilterText（絞り込み）・Word（検索ワード。状態の文言用）・Format（xlsx / csv / tsv）・
     #              TmpRoot（出力先の置き場 open_copy を持つ作業フォルダの tmp。空でなければ、置き場がリンクでないことを書く前に確かめる）・Stop（中止）
     #   司令が書く: Written（書いた件数。途中も増える）・Outcome（Done / Cancelled / Locked / Denied / Failed）・Scope（All / Overflow / HeadOnly）・
@@ -176,17 +177,20 @@ function stepSearchExport {
 }
 
 function writeSearchExportShown {
-    # 表に出ている分を書く。中止されたら $false
+    # 表に出ている分を書く（ファイルごとのまとまりは、ここで 1 件ずつに広げる）。中止されたら $false
     param (
         [hashtable]$request,
         [hashtable]$state
     )
 
-    foreach ($hit in $request.ShownHits) {
-        if (stepSearchExport $request $state) {
-            return $false
+    foreach ($item in $request.ShownHits) {
+        $hits = $(if ($item -is [hashtable] -and $null -ne $item.Runs) { expandHitRuns $item.Runs $item.Order } else { , $item })
+        foreach ($hit in $hits) {
+            if (stepSearchExport $request $state) {
+                return $false
+            }
+            addSearchExportRow $state (toResultCells $hit.RelDir $hit.Book $hit.Location ([int]$hit.LineNumber) $hit.Line $state.Format)
         }
-        addSearchExportRow $state (toResultCells $hit.RelDir $hit.Book $hit.Location ([int]$hit.LineNumber) $hit.Line $state.Format)
     }
     return $true
 }
