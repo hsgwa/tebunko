@@ -9,7 +9,8 @@ param (
     [Parameter(Mandatory)] [string[]]$Path,
     [Parameter(Mandatory)] [string]$Out,
     [ValidateSet("Default", "Manual")] [string]$Calculation = "Default",
-    [int]$MaxDiffPerSheet = 50
+    [int]$MaxDiffPerSheet = 50,
+    [ValidateSet("PowerShell", "CSharp")] [string]$Engine = "PowerShell"
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,6 +19,9 @@ $repo = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 . "$PSScriptRoot\xlsx_cells.ps1"
 . "$PSScriptRoot\number_format.ps1"
 . "$PSScriptRoot\xlsx_tsv.ps1"
+if ($Engine -eq "CSharp" -and -not ("PocXlsx.Reader" -as [type])) {
+    Add-Type -Path "$PSScriptRoot\XlsxFast.cs" -ReferencedAssemblies System.IO.Compression, System.IO.Compression.FileSystem, System.Xml
+}
 # 製品の copyDataRangeToTempSheet（使用範囲の縮め）をそのまま使う。依存する 2 つだけ足す
 . "$repo\scripts\tebunko\indexer\extract_office.ps1"
 function releaseComObject($o) { if ($null -ne $o) { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($o) } }
@@ -73,7 +77,22 @@ function exportWithExcel($xl, [string]$copyPath) {
     return $result
 }
 
+function exportOwnCSharp([string]$copyPath, [hashtable]$cellMaps, [hashtable]$unsupported) {
+    # C# 版（XlsxFast.cs）。セルごとの書式の情報は持たない（違いの表の書式の列は空になる）
+    $result = [ordered]@{}
+    foreach ($sheet in [PocXlsx.Reader]::ExportBook($copyPath)) {
+        $result[$sheet.Name] = $sheet.Text
+        $cellMaps[$sheet.Name] = @{ Map = @{} }
+        if ($sheet.UnsupportedParts.Count -gt 0) { $unsupported[$sheet.Name] = (($sheet.UnsupportedParts | Group-Object | ForEach-Object { "$($_.Name)×$($_.Count)" }) -join ", ") }
+    }
+    return $result
+}
+
 function exportOwn([string]$copyPath, [hashtable]$cellMaps, [hashtable]$unsupported) {
+    if ($Engine -eq "CSharp") {
+        try { return (exportOwnCSharp $copyPath $cellMaps $unsupported) }
+        catch { if ($_.Exception.InnerException -is [PocXlsx.Unsupported]) { throw [PocUnsupported]::new($_.Exception.InnerException.Part, $_.Exception.InnerException.Message) }; throw }
+    }
     $result = [ordered]@{}
     $wb = pocReadWorkbook $copyPath
     try {
@@ -117,7 +136,7 @@ function compareSheet([string]$excelText, [string]$ownText, $cellInfo, [hashtabl
             })
         }
     }
-    return $diffs
+    return , $diffs  # 1 件のとき配列が開かれて辞書のキーの数を数えないように
 }
 
 $xl = New-Object -ComObject Excel.Application
