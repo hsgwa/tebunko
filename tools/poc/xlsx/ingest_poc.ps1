@@ -5,19 +5,21 @@
 param (
     [Parameter(Mandatory)] [string]$Source,
     [Parameter(Mandatory)] [string]$Out,
-    [int]$Threads = [Environment]::ProcessorCount
+    [int]$Threads = [Environment]::ProcessorCount,
+    [switch]$ObjectsInPowerShell
 )
 
 $ErrorActionPreference = "Stop"
 $total = [Diagnostics.Stopwatch]::StartNew()
 $repo = (Resolve-Path "$PSScriptRoot\..\..\..").Path
 $sw = [Diagnostics.Stopwatch]::StartNew()
-. "$repo\scripts\tebunko\indexer\indexer_lib.ps1"
+# 製品の図形などの読み手（PowerShell）を使うときだけ、製品のスクリプトを読み込む
+if ($ObjectsInPowerShell) { . "$repo\scripts\tebunko\indexer\indexer_lib.ps1" }
 $tLoad = $sw.ElapsedMilliseconds
 $sw.Restart()
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 if (-not ("PocXlsx.Ingest" -as [type])) {
-    Add-Type -Path "$PSScriptRoot\XlsxFast.cs", "$PSScriptRoot\XlsxScan.cs", "$PSScriptRoot\XlsxIngest.cs" -ReferencedAssemblies System.IO.Compression, System.IO.Compression.FileSystem, System.Xml
+    Add-Type -Path "$PSScriptRoot\XlsxFast.cs", "$PSScriptRoot\XlsxScan.cs", "$PSScriptRoot\XlsxIngest.cs", "$PSScriptRoot\XlsxObjects.cs" -ReferencedAssemblies System.IO.Compression, System.IO.Compression.FileSystem, System.Xml
 }
 $tCompile = $sw.ElapsedMilliseconds
 
@@ -27,6 +29,7 @@ $files = [string[]]@([IO.Directory]::EnumerateFiles($root, "*", [IO.SearchOption
 $tCrawl = $sw.ElapsedMilliseconds
 
 $sw.Restart()
+[PocXlsx.Ingest]::ObjectsInCSharp = -not $ObjectsInPowerShell
 $books = [PocXlsx.Ingest]::ReadBooks($root, $files, $Threads)
 $tRead = $sw.ElapsedMilliseconds
 
