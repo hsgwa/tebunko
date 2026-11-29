@@ -74,7 +74,7 @@ Describe "前の版の gram 索引の作り直し" -Tag Gui {
         (readGramTocVersion $dir) | Should -Be 1
     }
 
-    AfterAll {
-        compareGuiEnvSnapshot $script:envBefore
+    It "利用者の環境に触っていない（Office のプロセスの数も変わらない）" {
+        compareGuiEnvSnapshot $script:envBefore (getGuiEnvSnapshot) | Should -BeNullOrEmpty
     }
 }
