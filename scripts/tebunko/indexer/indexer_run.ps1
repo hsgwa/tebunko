@@ -321,7 +321,7 @@ function invokeIndexer {
             }
             # 途中の処理が出力した値が混ざらないよう、最後の値（return した終了コード）を使う
             try {
-                $exitCode = [int]@(invokeIndexerBody $channel)[-1]
+                $exitCode = [int]@($(if ($channel.GramOnly) { invokeGramOnlyBody $channel } else { invokeIndexerBody $channel }))[-1]
             } finally {
                 writeStageTimingLog $channel
             }
@@ -343,6 +343,37 @@ function invokeIndexer {
         $channel.ExitCode = $exitCode
     }
     return $exitCode
+}
+
+function invokeGramOnlyBody {
+    # 「索引だけ作る」回（画面の確認で［作り直す］）の本体。取り込み（クロール・Office）をせず、本文インデックスから gram 索引（前の版は版 2 に作り直す）だけを書く。
+    # 本文インデックス・取り込み一覧には触らない。鍵（enterIndexerLock）は invokeIndexer が取っている。
+    # 進み具合は、作り終えたファイルの数（段は「取り込み」）と、作っているインデックスの名前を出す。終了コード（0 完了 / 1 続けられないエラー / 2 中止）を返す
+    param (
+        $channel
+    )
+
+    $channel.Plan = @()
+    writeIndexingProgress ${indexingPhaseIngest} 0 0 0 "" $channel
+    writeIndexerLog "検索用の索引（gram 索引）を作り直しています…"
+    # クロージャの中からは関数の名前を引けないため、関数は先に変数へ入れて & で呼ぶ
+    $write = ${function:writeIndexingProgress}
+    $phase = ${indexingPhaseIngest}
+    $progress = { param ($name, $done, $total) & $write $phase $done ($total - $done) 0 $name $channel }.GetNewClosure()
+    $summary = updateGramIndexes -shouldStop { $channel.Stop } -onProgress $progress
+    foreach ($failed in $summary.Failed) {
+        writeIndexerLog "gram 索引を作れませんでした（$($failed.Name)。次のインデックス作成で作り直します）: $($failed.Reason)" "Yellow"
+    }
+    if ($channel.Stop) {
+        writeIndexerLog "検索用の索引の作り直しを中止しました。作れなかった分は次のインデックス作成で作り直します。" "Yellow"
+        return 2
+    }
+    if ($summary.Failed.Count -gt 0) {
+        $channel.Error = "検索用の索引を作れないインデックスがありました（$(@($summary.Failed | ForEach-Object { $_.Name }) -join ", ")）。詳しくはログを確認してください。"
+        return 1
+    }
+    writeIndexerLog "検索用の索引を作り直しました。" "Green"
+    return 0
 }
 
 function getIndexFolderRel {

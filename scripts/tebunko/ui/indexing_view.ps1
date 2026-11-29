@@ -702,3 +702,33 @@ function getIndexingRestartGiveUpText {
     # 始め直しを諦めたときに状態の文に出す 1 文
     return "インデックスの一覧を読み込み中のため、更新を始め直せませんでした。もう一度［更新］してください。"
 }
+
+function testGramMigrationOffer {
+    # 前の版の gram 索引を作り直すかの確認を、今出すか。作り直す対象（names。findLegacyGramIndexNames の結果）があり、まだ確認していなくて（asked）、
+    # インデックス作成が動いていない・始める前の確かめ中でない（busy でない）ときだけ出す。確認は 1 回だけ（［あとで］を選んだあとも出さない。次の起動でもう一度出す）
+    param (
+        [string[]]$names,
+        [bool]$asked,
+        [bool]$busy
+    )
+
+    return (@($names | Where-Object { $_ }).Count -gt 0 -and !$asked -and !$busy)
+}
+
+function getGramMigrationConfirm {
+    # 前の版の gram 索引の作り直しの確認（showConfirm）に渡す文言。インポートのあとの確認（getImportIndexingConfirm）と同じ言い方にそろえる。
+    # 戻り値: @{ Title; Heading; Hint; StartText; CancelText; SkippedStatus（［あとで］のときのステータスバー）}。
+    param (
+        [string[]]$names
+    )
+
+    $count = @($names | Where-Object { $_ }).Count
+    return @{
+        Title = "高速化のためのインデックス"
+        Heading = "高速化のためのインデックスを作り直しますか？"
+        Hint = "前の版で作った $count 件のインデックスの、高速化のための部分を新しい形に作り直します。元のファイルは読み直しません。作り直さなくても検索はできます（結果は同じ）。"
+        StartText = "作り直す"
+        CancelText = "あとで"
+        SkippedStatus = "高速化のためのインデックスは作り直していません。次の更新で作り直します。それまでは、検索が遅くなることがあります。"
+    }
+}

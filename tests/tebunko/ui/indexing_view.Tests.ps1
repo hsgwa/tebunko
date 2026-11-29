@@ -766,3 +766,24 @@ Describe "getIndexingRestartWaitAction" -Tag Unit {
         getIndexingRestartGiveUpText | Should -BeLike "*もう一度［更新］してください。"
     }
 }
+
+Describe "前の版の gram 索引の作り直しの確認" -Tag Unit {
+    It "版 1 の索引があるインデックスだけ、移行の確認を出す（<name>）" -TestCases @(
+        @{ name = "版 1 がある"; names = @("営業"); asked = $false; busy = $false; expected = $true }
+        @{ name = "版 1 が複数ある"; names = @("営業", "総務"); asked = $false; busy = $false; expected = $true }
+        @{ name = "版 2・索引なし（対象が無い）"; names = @(); asked = $false; busy = $false; expected = $false }
+        @{ name = "［あとで］を選んだあと（確認は 1 回だけ）"; names = @("営業"); asked = $true; busy = $false; expected = $false }
+        @{ name = "インデックス作成が動いている間"; names = @("営業"); asked = $false; busy = $true; expected = $false }
+    ) {
+        testGramMigrationOffer $names $asked $busy | Should -Be $expected
+    }
+
+    It "確認の文言は、インポートのあとの確認と同じ言い方で、件数を含む" {
+        $text = getGramMigrationConfirm @("営業", "総務")
+        $text.Heading | Should -Be "高速化のためのインデックスを作り直しますか？"
+        $text.Hint | Should -Be "前の版で作った 2 件のインデックスの、高速化のための部分を新しい形に作り直します。元のファイルは読み直しません。作り直さなくても検索はできます（結果は同じ）。"
+        $text.StartText | Should -Be "作り直す"
+        $text.CancelText | Should -Be "あとで"
+        $text.SkippedStatus | Should -Be "高速化のためのインデックスは作り直していません。次の更新で作り直します。それまでは、検索が遅くなることがあります。"
+    }
+}

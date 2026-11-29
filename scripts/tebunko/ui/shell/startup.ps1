@@ -74,6 +74,7 @@
             loadWorkspaceViews
             # 前の版のインデックス（index\）が見つかれば、その知らせを覚える（裏で調べ、分かったらステータスに出す）
             refreshLegacyIndexMessage
+            refreshGramMigration
             ensureNetworkDriveCache
         } finally {
             $script:startupLoaded = $true

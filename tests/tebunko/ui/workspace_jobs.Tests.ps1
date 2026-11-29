@@ -111,3 +111,57 @@ Describe "refreshLegacyIndexMessage" -Tag Unit {
         $fake.Statuses | Should -Be @("新しい知らせ")
     }
 }
+
+Describe "前の版の gram 索引の作り直しの確認（refreshGramMigration・offerGramMigration）" -Tag Unit {
+    BeforeAll {
+        . "${scriptsDir}\tebunko\ui\indexing_view.ps1"
+        # 確認・インデクサの回の開始・ステータスは偽物にする
+        function showConfirm { param ($heading, $choices, $hint, $cancelText, $title) $fake.Confirms.Add($heading); return $fake.Answer }
+        function startGramRebuild { $fake.Started++ }
+        function isIndexingOrPreparing { return [bool]$fake.Busy }
+        $fake.Confirms = New-Object System.Collections.Generic.List[string]
+    }
+
+    BeforeEach {
+        $fake.Statuses.Clear(); $fake.Jobs.Clear(); $fake.Confirms.Clear()
+        $fake.Started = 0; $fake.Busy = $false; $fake.Answer = "start"
+        $script:gramMigrationAsked = $false
+        $script:workspaceBlock = ""
+        $script:workspace = [pscustomobject]@{ Dir = "C:\Users\test\tebunko_ws"; IndexDir = "C:\Users\test\tebunko_ws\store\content"; GramDir = "C:\Users\test\tebunko_ws\store\gram" }
+    }
+
+    It "探すのは裏の列。見つかった名前で確認を 1 回だけ出し、［作り直す］ならインデクサの回を始める" {
+        refreshGramMigration
+        $fake.Jobs.Count | Should -Be 1
+        $fake.Confirms.Count | Should -Be 0
+        & $fake.Jobs[0].OnDone @("営業") ""
+        $fake.Confirms.Count | Should -Be 1
+        $fake.Confirms[0] | Should -Be "高速化のためのインデックスを作り直しますか？"
+        $fake.Started | Should -Be 1
+        # 2 回目の読み直し（前面復帰など）では、探さない
+        refreshGramMigration
+        $fake.Jobs.Count | Should -Be 1
+    }
+
+    It "［あとで］なら始めず、ステータスに知らせる" {
+        $fake.Answer = $null
+        offerGramMigration @("営業")
+        $fake.Started | Should -Be 0
+        $fake.Statuses[$fake.Statuses.Count - 1] | Should -BeLike "高速化のためのインデックスは作り直していません。*"
+        offerGramMigration @("営業")
+        $fake.Confirms.Count | Should -Be 1
+    }
+
+    It "対象が無い・探せなかった・更新が動いているときは、確認を出さない" {
+        offerGramMigration @()
+        $fake.Busy = $true
+        offerGramMigration @("営業")
+        $fake.Confirms.Count | Should -Be 0
+        refreshGramMigration
+        $fake.Jobs.Count | Should -Be 0
+        $fake.Busy = $false
+        refreshGramMigration
+        & $fake.Jobs[0].OnDone @() "失敗"
+        $fake.Confirms.Count | Should -Be 0
+    }
+}

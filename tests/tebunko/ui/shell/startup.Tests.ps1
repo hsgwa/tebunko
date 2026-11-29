@@ -22,6 +22,7 @@ BeforeAll {
     function writeErrorLog { param ($context, $record) $global:errorLogs.Add("$context : $($record.Exception.Message)") }
     function loadWorkspaceViews { }
     function refreshLegacyIndexMessage { }
+    function refreshGramMigration { }
     function ensureNetworkDriveCache { }
     function setStatus { param ($text) }
     function startLeftoverCheck { }

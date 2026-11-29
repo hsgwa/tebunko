@@ -57,6 +57,7 @@
             refreshFolderStatus
             if (!(isIndexing) -and ($statusSignal -or $null -eq $script:statusWatch -or $due)) {
                 refreshIndexingState -SkipIfUnchanged
+                refreshGramMigration
             }
             # 60 秒の起点は、保険で調べたときだけ進める（合図や見張りが無いことで調べたときに進めると、
             # 見張りの無いネットワークの設定ファイルが、前面復帰を 60 秒より短い間隔で繰り返す間、調べられない）

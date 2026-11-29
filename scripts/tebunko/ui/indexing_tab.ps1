@@ -796,3 +796,26 @@ $ui.IndexingButton.Add_Click({ safe { startIndexing } })
 $ui.IndexingStopButton.Add_Click({ safe { stopIndexing } })
 $ui.IndexingResumeButton.Add_Click({ safe { startIndexing } })
 $ui.IndexingSearchButton.Add_Click({ safe { selectScreen "SearchTab" } })
+
+function startGramRebuild {
+    # 前の版の gram 索引を作り直す（取り込み・確認の画面は出さず、本文インデックスから索引だけを作るインデクサの回を始める）。
+    # 進み具合は更新中の帯に出し、［中止］で止められる（止めても、作れなかった分は次の更新で作り直す）
+    if ((isIndexingOrPreparing) -or $script:targetsNaming) {
+        return
+    }
+    markTrace "index" "索引の作り直しの開始"
+    $script:indexRowsPercent = $null
+    $script:indexingConfirmText = $null
+    $script:indexingOnlyNames = @()
+    $script:indexingStart = Get-Date
+    $script:indexingRate = $null
+    $script:indexingEta = ""
+    $script:indexingConfirmed = $true
+    $script:indexingCanceledAtConfirm = $false
+    $channel = newIndexerChannel -gramOnly $true
+    $script:indexingSession = newIndexingSession $channel
+    $script:indexTraceProgress = $false
+    showIndexingPanel
+    updateIndexingButton
+    $script:indexingTimer.Start()
+}

@@ -78,6 +78,7 @@ function addStatusRow {
 
 function newIndexerChannel {
     # 受け渡しの口を作る。画面とインデクサのスレッドの両方から読み書きするため Synchronized にする。
+    #   GramOnly: 取り込み（クロール・Office）をせず、本文インデックスから gram 索引だけを作る回（前の版の索引の作り直し。invokeGramOnlyBody）
     #   画面が書く      : RetryFailed・IncludeCloud（クラウドにだけあるファイルもダウンロードして取り込むか）・ConfirmTargets・Workers（取り込みのスレッドの数。0 は司令のスレッドで取り込む、-1 は設定・コア数から決める）・Stop・Answer・
     #                     OnlyNames（更新するインデックス名の配列。空なら、チェックの付いたものすべて）
     #   インデクサが書く: Progress（readIndexingProgress の形）・Plan（取り込み予定）・Error・ExitCode（0 完了 / 1 エラー / 2 中止）・
@@ -92,10 +93,12 @@ function newIndexerChannel {
         [bool]$confirmTargets = $false,
         [int]$workers = -1,
         [string[]]$onlyNames = @(),
-        [bool]$includeCloud = $false
+        [bool]$includeCloud = $false,
+        [bool]$gramOnly = $false
     )
 
     return [hashtable]::Synchronized(@{
+        GramOnly = $gramOnly
         RetryFailed = $retryFailed; IncludeCloud = $includeCloud; ConfirmTargets = $confirmTargets; Workers = $workers
         OnlyNames = @($onlyNames | Where-Object { $_ }); OnlySkipped = @()
         Progress = $null; Stop = $false

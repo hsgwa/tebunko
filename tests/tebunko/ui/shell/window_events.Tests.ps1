@@ -30,6 +30,7 @@ BeforeAll {
     function isIndexing { return [bool]$global:indexingNow }
     function setIndexingNow { param ($value) $global:indexingNow = $value }
     function refreshIndexingState { param ([switch]$SkipIfUnchanged) $global:activatedLog.Add("refreshIndexingState:$SkipIfUnchanged") }
+    function refreshGramMigration { }
     function updateSearchTarget { $global:activatedLog.Add("updateSearchTarget") }
 }
 

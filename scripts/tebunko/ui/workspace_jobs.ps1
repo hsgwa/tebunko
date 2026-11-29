@@ -52,3 +52,44 @@ function refreshLegacyIndexMessage {
         & $apply ([string]$output[0])
     }.GetNewClosure() (getWorkspaceJobQueue $dir)
 }
+
+$script:gramMigrationAsked = $false   # 前の版の gram 索引を作り直す確認を、この起動で出したか（1 回だけ出す）
+
+function refreshGramMigration {
+    # 前の版（版 1）の gram 索引があるインデックスを裏の列で探し、見つかれば作り直すかの確認を 1 回だけ出す。
+    # 起動時（loadStartupData）と、窓の前面復帰の読み直し（onWindowActivated）で呼ぶ。出したあとは、何もしない
+    if ($script:gramMigrationAsked -or $script:workspaceBlock -or (isIndexingOrPreparing)) {
+        return
+    }
+    $dir = [string]$workspace.Dir
+    $apply = ${function:offerGramMigration}   # 終わったときの処理は、関数を変数に取って呼ぶ（クロージャからは関数の名前を引けないため）
+    startJob {
+        param ($indexRoot, $gramRoot)
+        , @(findLegacyGramIndexNames $indexRoot $gramRoot)
+    } @([string]$workspace.IndexDir, [string]$workspace.GramDir) {
+        param ($output, $errorText)
+        if ($errorText -or !$output -or $output.Count -eq 0) {
+            return
+        }
+        & $apply @(@($output) | ForEach-Object { $_ })
+    }.GetNewClosure() (getWorkspaceJobQueue $dir)
+}
+
+function offerGramMigration {
+    # 前の版の gram 索引（names）の作り直しを尋ねる。［作り直す］ならインデクサの「索引だけ作る」回を始め、［あとで］なら何もしない
+    param (
+        [string[]]$names
+    )
+
+    if (!(testGramMigrationOffer $names $script:gramMigrationAsked ([bool](isIndexingOrPreparing)))) {
+        return
+    }
+    $script:gramMigrationAsked = $true
+    $text = getGramMigrationConfirm $names
+    $answer = showConfirm -title $text.Title -heading $text.Heading -hint $text.Hint -choices @(@{ Text = $text.StartText; Value = "start" }) -cancelText $text.CancelText
+    if ($answer -ne "start") {
+        setStatus $text.SkippedStatus
+        return
+    }
+    startGramRebuild
+}
