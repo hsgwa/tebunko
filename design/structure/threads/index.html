@@ -4424,6 +4424,13 @@
     ING -- COM --&gt; EXCEL &amp; WORD &amp; PPT
     UI -- COM --&gt; EXCEL
     UI --&gt; EXP</code></pre>
+<p>取り込むファイルの解析だけを子の <code>powershell.exe</code> に出し、時間やメモリの上限を超えたら親がプロセスごと止める案は、判断待ちである。決まるまでは、上の決まり（画面のプロセス 1 つで動き、インデックス作成のために <code>powershell.exe</code> を起動しない）が正である。判断するときは、次の 3 つを見る。</p>
+<ul>
+<li>解析の中で期限を確かめる形（協調の中止）で、止められない場面が実際に残るか。</li>
+<li>EDR・AppLocker・WDAC の環境で、「PowerShell が PowerShell を起動する」形がどう見えるか（導入できなくならないか）。</li>
+<li>「画面のプロセス 1 つで動く」「<code>powershell.exe</code> を起動しない」という、この文書と<a href="../../../safety/">安全性の説明</a>の主張を書き直してよいか。</li>
+</ul>
+<p>取り込みの全体を別プロセスにする案はとらない。閉じるときの後始末と、Office の受け渡し（今は同じプロセスの中で行う）を作り直すことになるため。</p>
 <h2 id="スレッドの一覧">スレッドの一覧<a class="headerlink" href="#スレッドの一覧" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
