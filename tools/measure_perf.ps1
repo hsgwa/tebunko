@@ -234,6 +234,7 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
     $search.Add([ordered]@{
         Name = $r.Name; Regex = [bool]$r.Regex; Mode = [string]$r.Mode; Hits = $rows[0].Hits; Truncated = [bool]$rows[0].Truncated; Packs = $rows[0].Packs
         AllPacks = $rows[0].AllPacks; GramUsed = @($rows | Where-Object { $_.GramUsed -eq $true }).Count; Runs = $rows.Count; FirstShownMs = $rows[0].ShownMs
+        Route = $(if ($null -ne $rows[0].Route) { [string]$rows[0].Route } else { $null }); PositionFiles = $rows[0].PositionFiles; AxisTotal = $rows[0].AxisTotal
         TotalMs = getStats (valuesOf $rows "TotalMs")
         ShownMs = getStats (valuesOf $rows "ShownMs")
         HitTotal = $rows[0].HitTotal
@@ -305,9 +306,15 @@ if ($Index -and $Preview -gt 0) {
     }
 }
 
-# result.json（形式の版 6。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
+# gram 索引の節ごとの大きさ（節 1〜6 の合計バイト数）。検索の子プロセスが区画を開いて数えたものを、Index.Gram.SectionBytes に写す（版 6 以前・区画が読めない版は無い）
+$gramSectionBytes = @($searchRaw | Where-Object { $null -ne $_.GramSections } | ForEach-Object { , @($_.GramSections) } | Select-Object -First 1)
+if ($indexResult -and $indexResult.Gram -and !$indexResult.Gram.Skipped -and $gramSectionBytes.Count -gt 0) {
+    $indexResult.Gram | Add-Member -NotePropertyName SectionBytes -NotePropertyValue ([long[]]@($gramSectionBytes[0])) -Force
+}
+
+# result.json（形式の版 7。版 7 で Search[].Route・PositionFiles・AxisTotal と Index.Gram.SectionBytes（節 1〜6 の合計バイト数。区画が読めなければ無い）を足し、版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
-$result = [ordered]@{ Schema = 6; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult
+$result = [ordered]@{ Schema = 7; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult
     Preview = $(if ($Index -and $Preview -gt 0) { [ordered]@{ Count = $Preview; Render = [bool]$Render; Words = $previewWords.ToArray(); Skipped = $previewSkipped.ToArray() } } else { $null })
     Typing = $(if ($Index -and $Typing -gt 0) { [ordered]@{
         Mode = [string]$typingRaw[0].Mode; Count = $Typing; IntervalMs = $TypingIntervalMs; MinLength = $TypingMinLength
@@ -364,6 +371,9 @@ if ($indexResult -and $indexResult.Gram -and !$indexResult.Gram.Skipped) {
     addMetric "gram_files" "" "value" $indexResult.Gram.Files "count"
     addMetric "gram_mb" "" "value" $indexResult.Gram.MB "MB"
     addMetric "gram_failed" "" "max" $indexResult.Gram.Failed "count"
+    if ($indexResult.Gram.PSObject.Properties["SectionBytes"]) {
+        for ($k = 0; $k -lt 6 -and $k -lt @($indexResult.Gram.SectionBytes).Count; $k++) { addMetric ("gram_section{0}_mb" -f ($k + 1)) "" "value" ([Math]::Round([double](@($indexResult.Gram.SectionBytes)[$k]) / 1MB, 3)) "MB" }
+    }
 }
 $packPhase = @($(if ($indexResult) { $indexResult.Resources }) | Where-Object { $_.Phase -eq "pack の作成" })
 if ($packPhase.Count) {
@@ -382,6 +392,8 @@ foreach ($s in $search) {
     addMetric "search_packs" $s.Name "value" $s.Packs "count"
     addMetric "search_all_packs" $s.Name "value" $s.AllPacks "count"
     addMetric "search_gram_used" $s.Name "value" $s.GramUsed "count"
+    if ($null -ne $s.PositionFiles) { addMetric "search_position_files" $s.Name "value" $s.PositionFiles "count" }
+    if ($null -ne $s.AxisTotal) { addMetric "search_axis_total" $s.Name "value" $s.AxisTotal "count" }
     addMetric "search_first_shown_ms" $s.Name "value" $s.FirstShownMs "ms"
     addMetric "search_working_set_mb" $s.Name "max" $s.WorkingSetMaxMB "MB"
     addMetric "search_working_set_per10_mb" $s.Name "value" $s.WorkingSetPer10MB "MB"
@@ -587,6 +599,15 @@ $gramLines = @(getPerfGramLines $indexResult.Gram)
 if ($gramLines.Count -gt 0) {
     add
     foreach ($l in $gramLines) { add $l }
+    if ($indexResult.Gram.PSObject.Properties["SectionBytes"]) {
+        $sb = @($indexResult.Gram.SectionBytes)
+        add
+        add "区画の節ごとの合計の大きさ（節 1 ファイル・2 組・3 場所・4 ブロック・5 組の表・6 位置）。"
+        add
+        add "| 節 1 | 節 2 | 節 3 | 節 4 | 節 5 | 節 6 |"
+        add "|---|---|---|---|---|---|"
+        add ("| " + ((0..5 | ForEach-Object { if ($_ -lt $sb.Count) { "{0:N2} MB" -f ([double]$sb[$_] / 1MB) } else { "–" } }) -join " | ") + " |")
+    }
 }
 add
 add "「CPU」はこのプロセスの使用率（全コアを使い切ると 100%）、「PC の CPU」は PC 全体の使用率の平均。ワーキングセットのピークは $($indexResult.PeakWorkingSetMB) MB。"
@@ -631,14 +652,15 @@ if ($run.SearchMode -eq "service") {
 add
 add "「列挙」は、gram 索引で絞る時間を含む。「照合した pack」は、gram 索引で絞った後の数／全部の数（gram 索引を使わなかった語は「–／全部」）。「1 回目」は、語ごとの新しいプロセスの 1 回目（画面を開いた直後に当たる）の ShownMs、「数え終わるまで」は TotalMs。「gram を使った回数」が 0 の語、またはこの列が無い結果は、gram 索引なしの数字なので、比べるときは区別する。"
 add
-add "| 語 | ヒット件数 | 総数（HitTotal） | 最小 | 中央値 | 平均 | 最大 | 表がそろうまで（ShownMs。中央値／最大） | lib.ps1 の読み込み（中央値／最大） | 列挙（中央値／最大） | 照合（中央値／最大） | 1 回目（ShownMs。N=1） | 数え終わるまで（TotalMs。中央値／最大） | 照合した pack（gram で絞った数／全部） | gram を使った回数／回数 |"
-add "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+add "| 語 | ヒット件数 | 総数（HitTotal） | 最小 | 中央値 | 平均 | 最大 | 表がそろうまで（ShownMs。中央値／最大） | lib.ps1 の読み込み（中央値／最大） | 列挙（中央値／最大） | 照合（中央値／最大） | 1 回目（ShownMs。N=1） | 数え終わるまで（TotalMs。中央値／最大） | 照合した pack（gram で絞った数／全部） | gram を使った回数／回数 | 経路（位置の経路のとき: 位置で照合したファイル／軸の位置の合計） |"
+add "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
 foreach ($s in $search) {
-    add ("| {0} | {1}{2} | {12} | {3} ms | {4} ms | {5} ms | {6} ms | {13}／{14} ms | {7} | {8}／{9} ms | {10}／{11} ms | {15} | {16}／{17} ms | {18} | {19}／{20} |" -f $s.Name, $s.Hits, $(if ($s.Truncated) { "+" } else { "" }),
+    add ("| {0} | {1}{2} | {12} | {3} ms | {4} ms | {5} ms | {6} ms | {13}／{14} ms | {7} | {8}／{9} ms | {10}／{11} ms | {15} | {16}／{17} ms | {18} | {19}／{20} | {21} |" -f $s.Name, $s.Hits, $(if ($s.Truncated) { "+" } else { "" }),
         (ms $s.TotalMs "Min"), (ms $s.TotalMs "Median"), (ms $s.TotalMs "Mean"), (ms $s.TotalMs "Max"),
         $(if ($s.LoadMs) { "{0}／{1} ms" -f (ms $s.LoadMs "Median"), (ms $s.LoadMs "Max") } else { "–" }), (ms $s.ListMs "Median"), (ms $s.ListMs "Max"), (ms $s.MatchMs "Median"), (ms $s.MatchMs "Max"), $(if ($null -ne $s.HitTotal) { "{0:N0}" -f [int]$s.HitTotal } else { "–" }), (ms $s.ShownMs "Median"), (ms $s.ShownMs "Max"),
         $(if ($null -ne $s.FirstShownMs) { "{0:N0} ms" -f $s.FirstShownMs } else { "–" }), (ms $s.TotalMs "Median"), (ms $s.TotalMs "Max"),
-        (formatPerfPacks $s.Packs $s.AllPacks $s.GramUsed), $(if ($null -ne $s.GramUsed) { $s.GramUsed } else { "–" }), $(if ($null -ne $s.Runs) { $s.Runs } else { $Count }))
+        (formatPerfPacks $s.Packs $s.AllPacks $s.GramUsed), $(if ($null -ne $s.GramUsed) { $s.GramUsed } else { "–" }), $(if ($null -ne $s.Runs) { $s.Runs } else { $Count }),
+        $(if ($null -eq $s.Route) { "–" } elseif ([int]$s.PositionFiles -ge 1) { "{0}（{1:N0}／{2:N0}）" -f $s.Route, [int]$s.PositionFiles, [long]$s.AxisTotal } else { [string]$s.Route }))
 }
 add
 add "### 検索のリソース"

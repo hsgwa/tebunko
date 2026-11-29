@@ -263,6 +263,7 @@ BeforeAll {
         @{ File = "tebunko\index\content_index_store.ps1"; Owner = "convertFolderToContentIndex"; Calls = @("Delete"); Reason = "本文インデックスへ書き出したあとの TSV を消す（インデックスの置き場。元のファイルではない）" }
         @{ File = "tebunko\index\content_index_store.ps1"; Owner = "writeContentIndexFile"; Calls = @("Move", "Replace", "WriteAllText"); Reason = "本文インデックスのファイルを書く（インデックスの置き場）" }
         @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "getFileGramData"; Calls = @("CopyTo"); Reason = "メモリの集合を配列へ写す（ファイルではない）" }
+        @{ File = "tebunko\index\gram_index.ps1"; Owner = "newGramPositionKeys"; Calls = @("CopyTo"); Reason = "メモリの集合（頻出の組）を配列へ写す（ファイルではない）" }
         @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "removeGramFilesNotInToc"; Calls = @("Delete"); Reason = "目次に無い gram 索引のファイルを消す（インデックスの置き場）" }
         @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "writeGramSegment"; Calls = @("FileAccess.Write", "FileMode.Create", "FileStream::new", "Move"); Reason = "gram 索引の部分を書く（インデックスの置き場）" }
         @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "writeGramToc"; Calls = @("Move", "Replace", "WriteAllText"); Reason = "gram 索引の目次を書く（インデックスの置き場）" }

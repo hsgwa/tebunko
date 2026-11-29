@@ -107,6 +107,14 @@ Describe "検索の経路どうしで結果が同じ" -Tag Io {
             make = { param ($pad) , @(@{ Folder = "a"; Book = "A.xlsx"; Places = @(@{ Place = "S"; Text = "共通語 A" }) }, @{ Folder = "d"; Book = "D.docx"; Places = @(@{ Place = "S"; Text = "共通語 D" }) }, $script:other) } }
         @{ name = "正規表現（必ず含まれる文字で絞る）"; word = "見積.書"; min = 1; opt = @{ Simple = $false }
             make = { param ($pad) , @(@{ Folder = "a"; Book = "A.xlsx"; Places = @(@{ Place = "S"; Text = "見積の書 見積書 見積 書" }) }, $script:other) } }
+        @{ name = "頻出の組だけの語（全文の経路に落ちる）"; word = "あああ"; min = 1; opt = @{}; full = $true
+            make = { param ($pad) , @(@{ Folder = "a"; Book = "A.xlsx"; Places = @(@{ Place = "S"; Text = ((1..30 | ForEach-Object { "ああああああああああ" }) -join "`n") }) }, @{ Folder = "b"; Book = "B.xlsx"; Places = @(@{ Place = "S"; Text = "あああ と いろは" }) }, $script:other) } }
+        @{ name = "軸の位置が閾値を超える（全文の経路に落ちる）"; word = "請求書"; min = 2; opt = @{}; full = $true; axisLimit = 1
+            make = { param ($pad) , @(@{ Folder = "a"; Book = "A.xlsx"; Places = @(@{ Place = "S"; Text = "請求書を送る`n請求書の控え" }) }, @{ Folder = "b"; Book = "B.xlsx"; Places = @(@{ Place = "S"; Text = "請求書 B" }) }, $script:other) } }
+        @{ name = "空白で区切った長い部分を含む語"; word = "見積 確認書"; min = 1; opt = @{}
+            make = { param ($pad) , @(@{ Folder = "a"; Book = "A.xlsx"; Places = @(@{ Place = "S"; Text = "見積 確認書 の行`n見積確認書`n見積 確認書" }) }, $script:other) } }
+        @{ name = "場所が複数あり、同じ行番号が別の場所に出る"; word = "共通語"; min = 3; opt = @{}
+            make = { param ($pad) , @(@{ Folder = "a"; Book = "A.xlsx"; Places = @(@{ Place = "S1"; Text = "1`n共通語 S1" }, @{ Place = "S2"; Text = "共通語 S2`n2" }, @{ Place = "S3"; Text = "1`n2`n共通語 S3" }) }, $script:other) } }
         @{ name = "区画より新しいファイル（索引のあとで語が入った）"; word = "後から入る語"; min = 1; opt = @{}
             make = { param ($pad) , @(@{ Folder = "a"; Book = "A.xlsx"; Places = @(@{ Place = "S"; Text = "最初は別の本文" }) }, $script:other) }
             after = { param ($index) putPathsBook $index "a" "A.xlsx" @(@{ Place = "S"; Text = "後から入る語に書き換えた" }) | Out-Null } }
@@ -137,6 +145,7 @@ Describe "検索の経路どうしで結果が同じ" -Tag Io {
         [void](updateGramIndexOf $index $gram "営業")
         if ($null -ne $after) { & $after $index }
 
+        if ($null -ne $axisLimit) { ${gramPositionAxisLimit} = $axisLimit }
         $r = runSearchPaths $index $gram $word $opt
         $r.Full.HitTotal | Should -BeGreaterOrEqual $min
         $fullKeys = getPathsHitKeys $r.Full
@@ -146,9 +155,98 @@ Describe "検索の経路どうしで結果が同じ" -Tag Io {
         $r.GramCached.HitTotal | Should -Be $r.Full.HitTotal
         $r.Gram.Truncated | Should -Be $r.Full.Truncated
         $r.Gram.Cancelled | Should -BeFalse
+        # 位置の経路を使える語は、使っている。頻出だけ（少ないデータでは、最も多い組が頻出になる）・軸が多い・3 文字以上の部分が無い語・正規表現・区画に無いファイルは、全文の経路で照合する
+        $positionFiles = if ($null -ne $r.Narrow) { $r.Narrow.Gram.PositionFiles } else { 0 }
+        if ($full -or $name -like "2 文字*" -or $name -like "正規表現*" -or $name -like "区画*" -or $name -like "メタ*" -or $name -like "セル番地*" -or $name -like "空白を含む語*" -or $name -like "1 行に 2 回*") {
+            $positionFiles | Should -Be 0
+        } else {
+            $positionFiles | Should -BeGreaterThan 0
+        }
         # 索引で絞った経路は、全部を照合する経路より少ないファイルを読む（絞れない語を除く）
         if ($name -like "2 文字*" -or $name -like "3 文字*" -or $name -like "ファイルの先頭*") {
             $r.Scanned | Should -BeLessThan $r.All
         }
+    }
+}
+
+Describe "位置の経路: 大きいファイルで、全文の経路と結果が同じ" -Tag Io {
+    BeforeAll {
+        $script:bigBase = "$TestDrive\big"
+        $script:bigIndex = "$script:bigBase\index"
+        $script:bigGram = "$script:bigBase\gram"
+        # 決まった乱数で、3 文字の語を 400 種類つくり、1 行 6 語の行を並べる（ブロック 32,768 文字を何回もまたぐ）
+        $random = New-Object System.Random 20261130
+        $kana = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほ".ToCharArray()
+        $vocabulary = @(1..400 | ForEach-Object { -join (1..3 | ForEach-Object { $kana[$random.Next($kana.Length)] }) })
+        foreach ($file in 1..3) {
+            $lines = foreach ($i in 1..2500) { (1..6 | ForEach-Object { $vocabulary[$random.Next($vocabulary.Count)] }) -join " " }
+            putPathsBook $script:bigIndex "f$file" "F$file.xlsx" @(@{ Place = "S"; Text = ($lines -join "`n") }, @{ Place = "S[図形]"; Text = "A1`t$($vocabulary[$file])`nB2`t$($vocabulary[$file + 10])" }) | Out-Null
+        }
+        [void](updateGramIndexOf $script:bigIndex $script:bigGram "営業")
+        $sample = ((readContentIndexText (findContentIndexFiles $script:bigIndex "営業" $true)[0].Path) -split "`n" | Where-Object { $_.Length -gt 12 -and $_[0] -ne [char]0x1E })[100]
+        $script:bigWords = @($vocabulary[0], $vocabulary[7], $vocabulary[100], $vocabulary[250], $vocabulary[399], $sample.Substring(0, 7), $sample.Substring(2, 9))
+    }
+
+    It "<word> は、位置の経路と全文の経路で、行・行番号・順番・総数が同じ" -TestCases @(
+        @{ index = 0 }, @{ index = 1 }, @{ index = 2 }, @{ index = 3 }, @{ index = 4 }, @{ index = 5 }, @{ index = 6 }
+    ) {
+        $word = $script:bigWords[$index]
+        foreach ($case in @($false, $true)) {
+            $r = runSearchPaths $script:bigIndex $script:bigGram $word @{ Case = $case }
+            (getPathsHitKeys $r.Gram) | Should -Be (getPathsHitKeys $r.Full)
+            $r.Gram.HitTotal | Should -Be $r.Full.HitTotal
+            $r.Full.HitTotal | Should -BeGreaterThan 0
+        }
+    }
+
+    It "位置の経路は、全文の経路より少ない文字を読む（照合するファイルの本文は、行だけを集めたものになる）" {
+        $narrow = getGramContentIndexFiles $script:bigWords[2] $true @($script:bigIndex) $script:bigIndex $script:bigGram
+        $narrow.Gram.PositionFiles | Should -BeGreaterThan 0
+        $narrow.Gram.AxisTotal | Should -BeGreaterThan 0
+        $item = @($narrow.ContentIndexFiles | Where-Object { $null -ne $_.GramPositions })[0]
+        $candidate = getGramCandidateText $item
+        $candidate | Should -Not -BeNullOrEmpty
+        $candidate.Text.Length | Should -BeLessThan ((readContentIndexText $item.Path).Length / 4)
+    }
+
+    It "位置の経路で Stop を立てると、途中のヒットを入れない" {
+        $narrow = getGramContentIndexFiles $script:bigWords[2] $true @($script:bigIndex) $script:bigIndex $script:bigGram
+        $stop = @{ Stop = $true }
+        $result = searchContentIndex $script:bigWords[2] @($narrow.ContentIndexFiles) $true 0 $stop
+        $result.Cancelled | Should -BeTrue
+        $result.Hits.Count | Should -Be 0
+        $item = @($narrow.ContentIndexFiles | Where-Object { $null -ne $_.GramPositions })[0]
+        (getGramCandidateText $item $stop).Text | Should -Be ""
+    }
+}
+
+Describe "語を伸ばした検索（Narrowed）が、位置の経路でも全体の検索と同じ" -Tag Io {
+    It "見積 → 見積書 は、前の結果の範囲から絞った結果が、位置の経路で探し直した結果と同じ" {
+        $dir = "$TestDrive\narrow"
+        $work = [Workspace]::new($dir)
+        foreach ($folder in "a", "b", "c") {
+            putPathsBook $work.IndexDir $folder "$folder.xlsx" @(@{ Place = "S"; Text = "見積書を送る`n見積について`n$folder の見積書類と見積書" }) | Out-Null
+        }
+        putPathsBook $work.IndexDir "z" "z.xlsx" @(@{ Place = "S"; Text = "関係のない本文" }) | Out-Null
+        [void](updateGramIndexOf $work.IndexDir $work.GramDir "営業")
+        $state = @{ Record = $null }
+        $first = newSearchRequest "見積" $true @($work.IndexDir) 10000 @{} $dir
+        invokeSearchRequest $first $null $null $state
+        $narrow = newSearchRequest "見積書" $true @($work.IndexDir) 10000 @{} $dir
+        invokeSearchRequest $narrow $null $null $state
+        $full = newSearchRequest "見積書" $true @($work.IndexDir) 10000 @{} $dir
+        invokeSearchRequest $full
+        $narrow.Narrowed | Should -BeTrue
+        $keys = {
+            param ($request)
+            $list = New-Object System.Collections.Generic.List[string]
+            $hit = $null
+            while ($request.Queue.TryDequeue([ref]$hit)) { $list.Add("$($hit.RelPath)|$($hit.Location)|$($hit.LineNumber)|$($hit.Line)") }
+            return ($list -join "`n")
+        }
+        $fullKeys = & $keys $full
+        $fullKeys | Should -Not -BeNullOrEmpty
+        & $keys $narrow | Should -Be $fullKeys
+        $full.HitTotal | Should -Be $narrow.HitTotal
     }
 }

@@ -31,7 +31,7 @@ BeforeAll {
     # 画面の型を使うファイルは読み込まず、必要な関数だけを取り出す
     # （dot-source は、この場の scope で行う）
     foreach ($source in @(
-            @{ File = "${scriptsDir}\tebunko\ui\indexing_tab.ps1"; Names = @("startIndexing", "finishWorkspaceCheck", "confirmIndexingTargets", "changeIndexingTextExtensions", "restartIndexingIfRequested", "startIndexingForRestart", "waitAndRestartIndexing", "getIndexingScanText", "finishIndexing", "showIndexingFinishCounts", "finishImportConfirm", "applyImportConfirmText", "updateIndexingConfirmTotal", "updateIndexingProgress") }
+            @{ File = "${scriptsDir}\tebunko\ui\indexing_tab.ps1"; Names = @("startIndexing", "finishWorkspaceCheck", "confirmIndexingTargets", "changeIndexingTextExtensions", "restartIndexingIfRequested", "startIndexingForRestart", "waitAndRestartIndexing", "getIndexingScanText", "finishIndexing", "showIndexingFinishCounts", "finishImportConfirm", "applyImportConfirmText", "updateIndexingConfirmTotal", "updateIndexingProgress", "setIndexingBar", "setIndexingView", "updateGramRebuildProgress", "showIndexingFinishBanner") }
             @{ File = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Names = @("isIndexing", "isIndexingOrPreparing") }
         )) {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($source.File, [ref]$null, [ref]$null)
@@ -651,5 +651,74 @@ Describe "updateIndexingProgress（詳細欄の置き直し）" -Tag Unit {
 
         $script:detailCalls | Should -Be $calls
         $script:indexingView.Processed | Should -Be 5
+    }
+
+    It "作り直しの回は、取り込みの文言を使わず専用の文言を出す" {
+        $script:indexingGramOnly = $true
+        try {
+            Mock getIndexingProgress { @{ Processed = 1; Remaining = 2; Scanned = $false; Confirming = $false; Finishing = $false; Failed = 0; Current = ""; Detail = "営業" } }
+            updateIndexingProgress
+
+            $script:ui["IndexingProgressText"].Text | Should -Be "高速化のためのインデックスを作り直しています（1 / 3 件）"
+            $script:ui["IndexingProgressDetail"].Text | Should -Be "作り直しているインデックス：営業"
+            $script:ui["IndexingProgress"].IsIndeterminate | Should -Be $false
+            $script:indexingView.Name | Should -Be "営業"
+        } finally {
+            $script:indexingGramOnly = $false
+        }
+    }
+
+    It "作り直しの回で 1 件も終えていないときは、準備の文と動き続けるバー" {
+        $script:indexingGramOnly = $true
+        try {
+            Mock getIndexingProgress { @{ Processed = 0; Remaining = 2; Scanned = $false; Confirming = $false; Finishing = $false; Failed = 0; Current = ""; Detail = "" } }
+            updateIndexingProgress
+
+            $script:ui["IndexingProgressText"].Text | Should -Be "高速化のためのインデックスを作り直す準備をしています…"
+            $script:ui["IndexingProgress"].IsIndeterminate | Should -Be $true
+            $script:taskbar.ProgressState | Should -Be "Indeterminate"
+        } finally {
+            $script:indexingGramOnly = $false
+        }
+    }
+}
+
+Describe "showIndexingFinishBanner（作り直しの回の文言）" -Tag Unit {
+    BeforeAll {
+        function setIndexingBanner { param ($level, $kind) $script:bannerLevel = $level }
+        function showMessage { param ($text, $button, $icon) $script:dialogText = $text }
+    }
+
+    BeforeEach {
+        $script:bannerLevel = ""
+        $script:dialogText = ""
+        $script:indexingCanceledAtConfirm = $false
+        $script:ui = @{}
+        foreach ($name in @("IndexingProgressText", "IndexingProgressDetail")) {
+            $script:ui[$name] = [pscustomobject]@{ Text = "" }
+        }
+    }
+
+    AfterEach {
+        $script:indexingGramOnly = $false
+    }
+
+    It "<label>" -TestCases @(
+        @{ label = "作り直しの完了"; gram = $true; code = 0; text = "高速化のためのインデックスを作り直しました（成功 1 件 / 失敗 1 件）"; level = "warn" }
+        @{ label = "取り込みの完了"; gram = $false; code = 0; text = "更新が終わりました（成功 1 件 / 失敗 1 件）"; level = "warn" }
+        @{ label = "作り直しの中止"; gram = $true; code = 2; text = "作り直しを中止しました（成功 1 件）"; level = "warn" }
+        @{ label = "取り込みの中止"; gram = $false; code = 2; text = "更新を中止しました（成功 1 件）"; level = "warn" }
+        @{ label = "作り直しのエラー"; gram = $true; code = 1; text = "高速化のためのインデックスを作り直せませんでした"; level = "warn" }
+        @{ label = "取り込みのエラー"; gram = $false; code = 1; text = "インデックスを更新できませんでした"; level = "warn" }
+    ) {
+        param ($label, $gram, $code, $text, $level)
+        $script:indexingGramOnly = $gram
+        $session = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name GetCloudSkipped -Value { 0 } -PassThru
+
+        showIndexingFinishBanner $code @{ Processed = 2; Failed = 1 } "成功 1 件" "" $session
+
+        $script:ui["IndexingProgressText"].Text | Should -Be $text
+        $script:bannerLevel | Should -Be $level
+        if ($code -eq 1) { $script:dialogText | Should -BeLike "${text}。*詳しくはログを確認してください。" }
     }
 }

@@ -29,6 +29,14 @@ ${gramSectionPlaces} = 3
 ${gramSectionBlocks} = 4
 # ブロック表の 1 ブロックの文字数（本文は UTF-16LE のため 64KB）
 ${gramBlockChars} = 32768
+# 節 5（組の表）・節 6（位置の並び）。位置の並びは、偶数位置の組だけを (組 << 32) | 位置 の uint64 で昇順に並べ、4,096 件ごとのブロックに分けて Deflate で圧縮する
+${gramSectionGramTable} = 5
+${gramSectionPositions} = 6
+${gramPositionBlockEntries} = 4096
+# 頻出の組（区画の中の出現数で上位この割合）は位置を持たない。軸の並びの位置の合計がこの数を超えたら、全文の経路に落とす。軸と一緒に確かめる組の最大数
+${gramFrequentRatio} = 0.005
+${gramPositionAxisLimit} = 500000
+${gramPositionMaxOthers} = 4
 
 # 目録の名前と、1 行目の印
 ${gramTocFileName} = "toc.tsv"
@@ -142,6 +150,32 @@ function getGramBlocksSectionLayout {
     $charPos = $placePos + 4 * $blockCount
     $linePos = $charPos + 4 * $blockCount
     return @{ StartsPos = $startsPos; LengthsPos = $lengthsPos; PlacePos = $placePos; CharPos = $charPos; LinePos = $linePos; Length = $linePos + 4 * $blockCount - $pos }
+}
+
+function getGramTableSectionLayout {
+    # 節 5（組の表）の中身の置き場所。並び: 組の数・予約（int32 × 2）・2-gram の値（uint32 昇順）・区画の中の出現数（int32。偶数位置の出現）・位置を持つか（byte。1 = 節 6 に入っている）
+    param (
+        [long]$pos,
+        [long]$gramCount
+    )
+
+    $gramsPos = $pos + 8
+    $countsPos = $gramsPos + 4 * $gramCount
+    $flagsPos = $countsPos + 4 * $gramCount
+    return @{ GramsPos = $gramsPos; CountsPos = $countsPos; FlagsPos = $flagsPos; Length = $flagsPos + $gramCount - $pos }
+}
+
+function getGramPositionsSectionLayout {
+    # 節 6（位置の並び）の中身の置き場所。並び: ファイル数・ブロックの件数（int32 × 2。後ろは gramPositionBlockEntries）・
+    # ファイルごとの塊の始まり（int64 × (ファイル数 + 1)。DataPos からのバイト数）・ファイルごとの塊（DataPos 以降に続けて置く）。
+    # ファイルの塊: 件数（int32。-1 は位置を持たない）・ブロック数（int32）・ブロックの先頭の値（uint64 × ブロック数）・ブロックの圧縮データの始まり（int32 × (ブロック数 + 1)。圧縮データの先頭から）・圧縮データ（ブロックごとの Deflate）
+    param (
+        [long]$pos,
+        [long]$fileCount
+    )
+
+    $dirPos = $pos + 8
+    return @{ DirPos = $dirPos; DataPos = $dirPos + 8 * ($fileCount + 1) }
 }
 
 function convertToGramSegmentHeader {
@@ -752,4 +786,198 @@ function getGramPreviewStart {
     # 場所の中の行番号（1 から）を、FirstLine から数えた番号に直して探し、結果をまた場所の中の番号に戻す
     $anchor = getGramPreviewAnchor $slice $blocks $k ($firstLine + $places[$k].FirstLine - 1)
     return @{ Places = $places; Line = ($anchor.Line - $places[$k].FirstLine + 1); Char = $anchor.Char }
+}
+
+function getGramEvenValues {
+    # 本文（readContentIndexText の文字列）の偶数位置の 2 文字（位置 2j・2j+1）を、addTextGrams と同じ値（uint32。j 番目 = 位置 2j）にして返す。
+    # 場所の外（placeData の Start・End の外）の文字は 0 にしてから値にするので、メタ情報の行などの組は 0 になる。長さは floor(text.Length / 2)。
+    # 1 文字ずつ回さず、.NET の配列の操作（Array.Copy・BlockCopy）だけで作る
+    param (
+        [string]$text,
+        $placeData
+    )
+
+    $chars = $text.ToLowerInvariant().ToCharArray()
+    $length = $chars.Length
+    $kept = New-Object 'char[]' $length
+    for ($i = 0; $i -lt $placeData.Count; $i++) {
+        $start = [Math]::Max(0, [int]$placeData.Start[$i])
+        $end = [Math]::Min($length, [int]$placeData.End[$i])
+        if ($end -gt $start) {
+            [Array]::Copy($chars, $start, $kept, $start, $end - $start)
+        }
+    }
+    $count = $length -shr 1
+    $even = New-Object 'uint32[]' $count
+    if ($count -gt 0) {
+        [System.Buffer]::BlockCopy($kept, 0, $even, 0, $count * 4)
+    }
+    return , $even
+}
+
+function getGramSortedRuns {
+    # 昇順に並べた uint32[] の、同じ値の並び（ラン）を調べる。@{ Grams（重複なしの値。昇順）; Starts（int[]。ランの始まり。最後に配列の長さを足す）} を返す。
+    # 値の一覧は LINQ の Distinct（.NET の中）で作り、ランの始まりは Array.IndexOf で前のランの終わりから探す（1 要素ずつの繰り返しをしない）
+    param (
+        [uint32[]]$sorted
+    )
+
+    $distinct = [uint32[]][System.Linq.Enumerable]::ToArray([System.Linq.Enumerable]::Distinct($sorted))
+    $starts = New-Object 'int[]' ($distinct.Length + 1)
+    $position = 0
+    for ($i = 0; $i -lt $distinct.Length; $i++) {
+        $position = [Array]::IndexOf($sorted, $distinct[$i], $position)
+        $starts[$i] = $position
+    }
+    $starts[$distinct.Length] = $sorted.Length
+    return @{ Grams = $distinct; Starts = $starts }
+}
+
+function getGramRunCounts {
+    # 偶数位置の組の並び（getGramEvenValues の結果）から、組ごとの出現数を数える。@{ Grams（uint32[]。重複なし・昇順・0 を除く）; Counts（int[]）} を返す
+    param (
+        [uint32[]]$even
+    )
+
+    $sorted = [uint32[]]$even.Clone()
+    [Array]::Sort($sorted)
+    $runs = getGramSortedRuns $sorted
+    $first = 0
+    if ($runs.Grams.Length -gt 0 -and $runs.Grams[0] -eq 0) {
+        $first = 1
+    }
+    $count = $runs.Grams.Length - $first
+    $grams = New-Object 'uint32[]' $count
+    $counts = New-Object 'int[]' $count
+    [Array]::Copy($runs.Grams, $first, $grams, 0, $count)
+    for ($i = 0; $i -lt $count; $i++) {
+        $counts[$i] = $runs.Starts[$first + $i + 1] - $runs.Starts[$first + $i]
+    }
+    return @{ Grams = $grams; Counts = $counts }
+}
+
+function mergeGramRunCounts {
+    # ファイルごとの getGramRunCounts の結果（Grams の配列の配列と Counts の配列の配列）を、区画ぶん足し合わせる。同じ組の出現数は合計する。
+    # @{ Grams（uint32[]。重複なし・昇順）; Counts（int[]）} を返す
+    param (
+        [object[]]$gramLists,
+        [object[]]$countLists
+    )
+
+    $total = 0
+    foreach ($list in $gramLists) {
+        $total += $list.Length
+    }
+    $keys = New-Object 'uint32[]' $total
+    $items = New-Object 'int[]' $total
+    $offset = 0
+    for ($f = 0; $f -lt $gramLists.Count; $f++) {
+        $length = $gramLists[$f].Length
+        if ($length -gt 0) {
+            [Array]::Copy($gramLists[$f], 0, $keys, $offset, $length)
+            [Array]::Copy($countLists[$f], 0, $items, $offset, $length)
+            $offset += $length
+        }
+    }
+    [Array]::Sort($keys, $items)
+    $runs = getGramSortedRuns $keys
+    $counts = New-Object 'int[]' $runs.Grams.Length
+    for ($i = 0; $i -lt $counts.Length; $i++) {
+        $from = $runs.Starts[$i]
+        $to = $runs.Starts[$i + 1]
+        $sum = [long]$items[$from]
+        for ($j = $from + 1; $j -lt $to; $j++) {
+            $sum += $items[$j]
+        }
+        $counts[$i] = [int][Math]::Min($sum, [long][int]::MaxValue)
+    }
+    return @{ Grams = $runs.Grams; Counts = $counts }
+}
+
+function selectGramFrequent {
+    # 区画の組（grams）のうち、出現数（counts）の多い上位 ceil(ratio × 組の数) 個を HashSet[uint32] にして返す（頻出の組。位置を持たない）。組が無ければ空
+    param (
+        [uint32[]]$grams,
+        [int[]]$counts,
+        [double]$ratio = ${gramFrequentRatio}
+    )
+
+    $total = $grams.Length
+    if ($total -eq 0) {
+        return , (New-Object 'System.Collections.Generic.HashSet[uint32]')
+    }
+    $take = [Math]::Min($total, [int][Math]::Ceiling($ratio * $total))
+    $keys = [int[]]$counts.Clone()
+    $items = [uint32[]]$grams.Clone()
+    [Array]::Sort($keys, $items)
+    $top = New-Object 'uint32[]' $take
+    [Array]::Copy($items, $total - $take, $top, 0, $take)
+    return , [System.Collections.Generic.HashSet[uint32]]::new($top)
+}
+
+function getGramKeyLowerBound {
+    # 昇順の uint64[] の中で、value 以上の最初の位置を返す（キーに重複は無い前提。無ければ keys の長さ）
+    param (
+        [uint64[]]$keys,
+        [uint64]$value
+    )
+
+    $found = [Array]::BinarySearch($keys, $value)
+    if ($found -lt 0) {
+        return (-bnot $found)
+    }
+    return $found
+}
+
+function newGramPositionKeys {
+    # 偶数位置の組の並び（getGramEvenValues の結果）から、位置の並びのキー（(組 << 32) | 位置。位置は 2 * 添字）を昇順の uint64[] にして返す。
+    # 組が 0（場所の外）のものと、frequent（HashSet[uint32]。$null なら除かない）に入る組は入れない。
+    # キーを作るところだけ繰り返し、並べ替え・0 の除外・頻出の組の除外は .NET の操作で行う
+    param (
+        [uint32[]]$even,
+        $frequent = $null
+    )
+
+    $count = $even.Length
+    $keys = New-Object 'uint64[]' $count
+    for ($j = 0; $j -lt $count; $j++) {
+        $keys[$j] = ([uint64]$even[$j] -shl 32) -bor [uint64](2 * $j)
+    }
+    [Array]::Sort($keys)
+    $lower = getGramKeyLowerBound $keys ([uint64]1 -shl 32)
+    if ($lower -gt 0) {
+        $rest = New-Object 'uint64[]' ($count - $lower)
+        [Array]::Copy($keys, $lower, $rest, 0, $rest.Length)
+        $keys = $rest
+    }
+    if ($null -eq $frequent -or $frequent.Count -eq 0 -or $keys.Length -eq 0) {
+        return , $keys
+    }
+    $present = [System.Collections.Generic.HashSet[uint32]]::new($even)
+    $present.IntersectWith($frequent)
+    if ($present.Count -eq 0) {
+        return , $keys
+    }
+    $grams = New-Object 'uint32[]' $present.Count
+    $present.CopyTo($grams)
+    [Array]::Sort($grams)
+    $froms = New-Object 'int[]' $grams.Length
+    $tos = New-Object 'int[]' $grams.Length
+    $removed = 0
+    for ($g = 0; $g -lt $grams.Length; $g++) {
+        $froms[$g] = getGramKeyLowerBound $keys ([uint64]$grams[$g] -shl 32)
+        $tos[$g] = getGramKeyLowerBound $keys (([uint64]$grams[$g] + 1) -shl 32)
+        $removed += $tos[$g] - $froms[$g]
+    }
+    $kept = New-Object 'uint64[]' ($keys.Length - $removed)
+    $source = 0
+    $target = 0
+    for ($g = 0; $g -lt $grams.Length; $g++) {
+        $run = $froms[$g] - $source
+        [Array]::Copy($keys, $source, $kept, $target, $run)
+        $target += $run
+        $source = $tos[$g]
+    }
+    [Array]::Copy($keys, $source, $kept, $target, $keys.Length - $source)
+    return , $kept
 }

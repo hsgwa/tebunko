@@ -201,3 +201,203 @@ Describe "getGramSearchText" -Tag Unit {
         getGramSearchText $word $simple | Should -Be $expected
     }
 }
+
+Describe "getGramPositionClasses" -Tag Unit {
+    BeforeAll {
+        function script:gramOf {
+            param ([string]$pair)
+            return [uint32]([int][char]$pair[0] + 65536 * [int][char]$pair[1])
+        }
+    }
+
+    It "3 文字以上の部分が無ければ `$null（2 文字・空・空白で区切って全部 2 文字以下）" -TestCases @(
+        @{ Word = "" }
+        @{ Word = "ab" }
+        @{ Word = "ab cd" }
+        @{ Word = "a b c" }
+    ) {
+        param ($Word)
+        getGramPositionClasses $Word | Should -BeNullOrEmpty
+    }
+
+    It "3 文字は、偶数と奇数に 1 組ずつ" {
+        $result = getGramPositionClasses "abc"
+        $result.Part | Should -Be "abc"
+        $result.Classes.Count | Should -Be 2
+        $result.Classes[0].Parity | Should -Be 0
+        $result.Classes[0].Pairs.Count | Should -Be 1
+        $result.Classes[0].Pairs[0].K | Should -Be 0
+        $result.Classes[0].Pairs[0].Gram | Should -Be (gramOf "ab")
+        $result.Classes[1].Parity | Should -Be 1
+        $result.Classes[1].Pairs.Count | Should -Be 1
+        $result.Classes[1].Pairs[0].K | Should -Be 1
+        $result.Classes[1].Pairs[0].Gram | Should -Be (gramOf "bc")
+    }
+
+    It "4 文字は、K の偶奇で分ける（偶数 = K 0・2、奇数 = K 1）" {
+        $result = getGramPositionClasses "abcd"
+        @($result.Classes[0].Pairs | ForEach-Object { $_.K }) -join "," | Should -Be "0,2"
+        @($result.Classes[0].Pairs | ForEach-Object { $_.Gram }) -join "," | Should -Be ((gramOf "ab"), (gramOf "cd") -join ",")
+        @($result.Classes[1].Pairs | ForEach-Object { $_.K }) -join "," | Should -Be "1"
+        $result.Classes[1].Pairs[0].Gram | Should -Be (gramOf "bc")
+    }
+
+    It "空白を含む語は、3 文字以上で最長（同じなら最初）の部分だけを使い、K はその部分の中の位置" {
+        $result = getGramPositionClasses "ab cdef gh"
+        $result.Part | Should -Be "cdef"
+        @($result.Classes[0].Pairs | ForEach-Object { $_.K }) -join "," | Should -Be "0,2"
+        $result.Classes[0].Pairs[1].Gram | Should -Be (gramOf "ef")
+        $result.Classes[1].Pairs[0].Gram | Should -Be (gramOf "de")
+        (getGramPositionClasses "abc def").Part | Should -Be "abc"
+        (getGramPositionClasses ("ab" + [string][char]0x2028 + "cde")).Part | Should -Be "cde"
+    }
+
+    It "値は小文字の 2 文字（検索語の大小を区別しない）" {
+        $result = getGramPositionClasses "ABC"
+        $result.Classes[0].Pairs[0].Gram | Should -Be (gramOf "ab")
+    }
+
+    It "1 つの偶奇が上限を超えるときは、先頭と末尾を含めて均等に間引く" {
+        $word = -join (1..40 | ForEach-Object { [char](0x4E00 + $_) })
+        $result = getGramPositionClasses $word
+        $even = $result.Classes[0].Pairs
+        $even.Count | Should -Be ${searchGramMax}
+        $even[0].K | Should -Be 0
+        $even[$even.Count - 1].K | Should -Be 38
+        $odd = $result.Classes[1].Pairs
+        $odd.Count | Should -Be ${searchGramMax}
+        $odd[0].K | Should -Be 1
+        $odd[$odd.Count - 1].K | Should -Be 37
+        foreach ($pair in $even) { ($pair.K % 2) | Should -Be 0 }
+        @($even | ForEach-Object { $_.K } | Select-Object -Unique).Count | Should -Be ${searchGramMax}
+    }
+
+    It "上限ちょうどなら間引かない" {
+        $word = -join (1..33 | ForEach-Object { [char](0x4E00 + $_) })
+        $result = getGramPositionClasses $word
+        $result.Classes[0].Pairs.Count | Should -Be 16
+        $result.Classes[1].Pairs.Count | Should -Be 16
+    }
+}
+
+Describe "selectGramAxes" -Tag Unit {
+    BeforeAll {
+        function script:gramOf {
+            param ([string]$pair)
+            return [uint32]([int][char]$pair[0] + 65536 * [int][char]$pair[1])
+        }
+        function script:pairOf {
+            param ([int]$k, [uint32]$gram)
+            return @{ K = $k; Gram = $gram }
+        }
+        function script:entriesOf {
+            # 2-gram の値 → @{ Count; HasPos } の表。items は @(@(値, 出現数, 位置を持つか)...)
+            param ([object[]]$items)
+            $table = @{}
+            foreach ($item in $items) {
+                $table[[uint32]$item[0]] = @{ Count = [int]$item[1]; HasPos = [bool]$item[2] }
+            }
+            return $table
+        }
+        function script:classesOf {
+            # 偶奇ごとの組 @(@(K, 値)...) の 2 つから、getGramPositionClasses の Classes と同じ形を作る
+            param ([object[]]$even, [object[]]$odd)
+            return @(
+                @{ Parity = 0; Pairs = @($even | ForEach-Object { pairOf $_[0] ([uint32]$_[1]) }) },
+                @{ Parity = 1; Pairs = @($odd | ForEach-Object { pairOf $_[0] ([uint32]$_[1]) }) }
+            )
+        }
+    }
+
+    It "偶奇ごとに、位置を持つ組のうち出現数が最小のものを軸にし、軸の出現数を足し合わせる" {
+        $classes = classesOf @(@(0, 10), @(2, 11)) @(, @(1, 12))
+        $entries = entriesOf @(@(10, 50, $true), @(11, 20, $true), @(12, 70, $true))
+        $result = selectGramAxes $classes $entries
+        $result.Mode | Should -Be "Position"
+        $result.AxisTotal | Should -Be 90
+        $result.Classes.Count | Should -Be 2
+        $result.Classes[0].Parity | Should -Be 0
+        $result.Classes[0].Axis.K | Should -Be 2
+        $result.Classes[0].Axis.Gram | Should -Be 11
+        $result.Classes[0].Axis.Count | Should -Be 20
+        @($result.Classes[0].Others).Count | Should -Be 1
+        $result.Classes[0].Others[0].K | Should -Be 0
+        $result.Classes[0].Others[0].Gram | Should -Be 10
+        $result.Classes[1].Axis.K | Should -Be 1
+        @($result.Classes[1].Others).Count | Should -Be 0
+    }
+
+    It "Others は軸以外で出現数の小さい順に最大 gramPositionMaxOthers 個" {
+        $even = @(@(0, 10), @(2, 11), @(4, 12), @(6, 13), @(8, 14), @(10, 15))
+        $classes = classesOf $even @(, @(1, 20))
+        $entries = entriesOf @(@(10, 60, $true), @(11, 10, $true), @(12, 50, $true), @(13, 20, $true), @(14, 40, $true), @(15, 30, $true), @(20, 5, $true))
+        $result = selectGramAxes $classes $entries
+        $result.Classes[0].Axis.Gram | Should -Be 11
+        @($result.Classes[0].Others | ForEach-Object { $_.Gram }) -join "," | Should -Be "13,15,14,12"
+        @($result.Classes[0].Others).Count | Should -Be ${gramPositionMaxOthers}
+        $result.AxisTotal | Should -Be 15
+    }
+
+    It "頻出の組（HasPos が偽）は軸にも Others にもならない" {
+        $classes = classesOf @(@(0, 10), @(2, 11), @(4, 12)) @(, @(1, 20))
+        $entries = entriesOf @(@(10, 9000, $false), @(11, 40, $true), @(12, 30, $true), @(20, 5, $true))
+        $result = selectGramAxes $classes $entries
+        $result.Mode | Should -Be "Position"
+        $result.Classes[0].Axis.Gram | Should -Be 12
+        @($result.Classes[0].Others | ForEach-Object { $_.Gram }) -join "," | Should -Be "11"
+    }
+
+    It "組が 1 つでも entries に無い偶奇は、語が入りえないので Classes に入れない（AxisTotal にも足さない）" {
+        $classes = classesOf @(@(0, 10), @(2, 11)) @(, @(1, 12))
+        $entries = entriesOf @(@(10, 50, $true), @(12, 70, $true))
+        $result = selectGramAxes $classes $entries
+        $result.Mode | Should -Be "Position"
+        $result.Classes.Count | Should -Be 1
+        $result.Classes[0].Parity | Should -Be 1
+        $result.AxisTotal | Should -Be 70
+    }
+
+    It "両方の偶奇が入らなければ、Mode は Position で Classes は空（候補が無い）" {
+        $classes = classesOf @(, @(0, 10)) @(, @(1, 12))
+        $result = selectGramAxes $classes @{}
+        $result.Mode | Should -Be "Position"
+        @($result.Classes).Count | Should -Be 0
+        $result.AxisTotal | Should -Be 0
+    }
+
+    It "片方の偶奇の組が全部頻出なら、Mode は Full（位置では絞れない）" {
+        $classes = classesOf @(@(0, 10), @(2, 11)) @(, @(1, 12))
+        $entries = entriesOf @(@(10, 9000, $false), @(11, 8000, $false), @(12, 70, $true))
+        $result = selectGramAxes $classes $entries
+        $result.Mode | Should -Be "Full"
+    }
+
+    It "片方が頻出だけなら、もう一方が entries に無くて入らなくても Full（Classes は空）" {
+        $classes = classesOf @(, @(0, 10)) @(, @(1, 12))
+        $entries = entriesOf @(, @(10, 9000, $false))
+        $result = selectGramAxes $classes $entries
+        $result.Mode | Should -Be "Full"
+        @($result.Classes).Count | Should -Be 0
+    }
+
+    It "軸の出現数の合計が gramPositionAxisLimit を超えたら Full、ちょうどなら Position" -TestCases @(
+        @{ Even = 250000; Odd = 250000; Mode = "Position" }
+        @{ Even = 250000; Odd = 250001; Mode = "Full" }
+        @{ Even = 500001; Odd = 1; Mode = "Full" }
+    ) {
+        param ($Even, $Odd, $Mode)
+        $classes = classesOf @(, @(0, 10)) @(, @(1, 12))
+        $entries = entriesOf @(@(10, $Even, $true), @(12, $Odd, $true))
+        $result = selectGramAxes $classes $entries
+        $result.Mode | Should -Be $Mode
+        $result.AxisTotal | Should -Be ($Even + $Odd)
+    }
+
+    It "getGramPositionClasses の結果をそのまま渡せる" {
+        $word = getGramPositionClasses "abcd"
+        $entries = entriesOf @(@((gramOf "ab"), 3, $true), @((gramOf "cd"), 4, $true), @((gramOf "bc"), 5, $true))
+        $result = selectGramAxes $word.Classes $entries
+        $result.Mode | Should -Be "Position"
+        $result.AxisTotal | Should -Be 8
+    }
+}

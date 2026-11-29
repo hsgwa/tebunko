@@ -786,4 +786,39 @@ Describe "前の版の gram 索引の作り直しの確認" -Tag Unit {
         $text.CancelText | Should -Be "あとで"
         $text.SkippedStatus | Should -Be "高速化のためのインデックスは作り直していません。次の更新で作り直します。それまでは、検索が遅くなることがあります。"
     }
+
+    It "作り直しの帯の進み具合: <label>" -TestCases @(
+        @{ label = "1 件も終えていない間は準備の文・動き続けるバー（名前があれば詳細）"; p = 0; r = 3; f = 0; n = "営業"; text = "高速化のためのインデックスを作り直す準備をしています…"; detail = "作り直しているインデックス：営業"; ind = $true }
+        @{ label = "名前が無ければ詳細は空"; p = 0; r = 3; f = 0; n = ""; text = "高速化のためのインデックスを作り直す準備をしています…"; detail = ""; ind = $true }
+        @{ label = "進んでいる間は件数つき"; p = 1; r = 2; f = 0; n = "総務"; text = "高速化のためのインデックスを作り直しています（1 / 3 件）"; detail = "作り直しているインデックス：総務"; ind = $false }
+        @{ label = "失敗があれば件数に足す"; p = 2; r = 1; f = 1; n = ""; text = "高速化のためのインデックスを作り直しています（2 / 3 件・失敗 1 件）"; detail = ""; ind = $false }
+    ) {
+        param ($label, $p, $r, $f, $n, $text, $detail, $ind)
+        $view = getGramRebuildProgressView $p $r $f $n
+        $view.Text | Should -Be $text
+        $view.Detail | Should -Be $detail
+        $view.Indeterminate | Should -Be $ind
+    }
+
+    It "作り直しの終わりの文言: <label>" -TestCases @(
+        @{ label = "成功だけ"; s = 2; f = 0; text = "高速化のためのインデックスを作り直しました（成功 2 件 / 失敗 0 件）"; detail = "" }
+        @{ label = "失敗あり"; s = 1; f = 1; text = "高速化のためのインデックスを作り直しました（成功 1 件 / 失敗 1 件）"; detail = "作り直せなかったインデックスは、次の更新で作り直します。それまでは、検索が遅くなることがあります。" }
+        @{ label = "対象なし"; s = 0; f = 0; text = "作り直すインデックスはありませんでした"; detail = "" }
+    ) {
+        param ($label, $s, $f, $text, $detail)
+        $end = getGramRebuildEndText $s $f
+        $end.Text | Should -Be $text
+        $end.Detail | Should -Be $detail
+    }
+
+    It "作り直しの中止とエラーの文言" {
+        $stop = getGramRebuildStopText "成功 1 件 / 失敗 0 件 / 残り 2 件"
+        $stop.Text | Should -Be "作り直しを中止しました（成功 1 件 / 失敗 0 件 / 残り 2 件）"
+        $stop.Detail | Should -Be "作れなかった分は、次の更新で作り直します。それまでは、検索が遅くなることがあります。"
+        (getGramRebuildStopText "").Text | Should -Be "作り直しを中止しました"
+        $errorText = getGramRebuildErrorText "詳しくはログを確認してください。"
+        $errorText.Text | Should -Be "高速化のためのインデックスを作り直せませんでした"
+        $errorText.Detail | Should -Be "詳しくはログを確認してください。"
+        $errorText.Dialog | Should -Be "高速化のためのインデックスを作り直せませんでした。`n`n詳しくはログを確認してください。"
+    }
 }

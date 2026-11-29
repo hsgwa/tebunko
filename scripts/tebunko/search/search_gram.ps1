@@ -276,3 +276,94 @@ function getGramSearchText {
     }
     return (getRegexRequiredText $word)
 }
+
+function getGramPositionClasses {
+    # 検索語を、位置の経路で照合する組に分ける。空白で区切った部分のうち 3 文字以上のもので最長（同じなら最初）を Part とし、
+    # Part の隣り合う 2 文字（k = 0..長さ-2。値は getSearchGramValues と同じ式）を、k の偶奇（Parity）で分ける。
+    # 1 つの偶奇に searchGramMax 個を超えるときは、先頭と末尾を含めて均等に間引く。3 文字以上の部分が無ければ $null（位置の経路を使わない）。
+    # @{ Part; Classes = @(@{ Parity = 0; Pairs = @(@{ K; Gram }) }, @{ Parity = 1; ... }) } を返す
+    param (
+        [string]$word
+    )
+
+    $part = $null
+    foreach ($piece in ([string]$word) -split "[\s\u2028]+") {
+        if ($piece.Length -ge 3 -and ($null -eq $part -or $piece.Length -gt $part.Length)) {
+            $part = $piece
+        }
+    }
+    if ($null -eq $part) {
+        return $null
+    }
+    $lower = $part.ToLowerInvariant()
+    $classes = @()
+    foreach ($parity in 0, 1) {
+        $pairs = New-Object System.Collections.Generic.List[hashtable]
+        for ($k = $parity; $k -lt $lower.Length - 1; $k += 2) {
+            $pairs.Add(@{ K = $k; Gram = [uint32]([long][int]$lower[$k] + 65536L * [long][int]$lower[$k + 1]) })
+        }
+        if ($pairs.Count -gt ${searchGramMax}) {
+            $picked = New-Object System.Collections.Generic.List[hashtable]
+            for ($n = 0; $n -lt ${searchGramMax}; $n++) {
+                $picked.Add($pairs[[int][Math]::Round($n * ($pairs.Count - 1) / (${searchGramMax} - 1))])
+            }
+            $pairs = $picked
+        }
+        $classes += , @{ Parity = $parity; Pairs = $pairs.ToArray() }
+    }
+    return @{ Part = $part; Classes = $classes }
+}
+
+function selectGramAxes {
+    # getGramPositionClasses の Classes と、組の表（entries。2-gram の値 → @{ Count; HasPos }。節 5 に無い組は入れない = 出現 0）から、位置の経路の軸を選ぶ。
+    # 偶奇ごとに: 組が 1 つでも entries に無ければ、その偶奇は語が入りえないので Classes に入れない。組が全部頻出（HasPos が偽）なら、位置では絞れないので Mode = "Full"。
+    # それ以外は、軸 = HasPos が真の組のうち Count が最小のもの、Others = 軸以外の HasPos が真の組のうち Count が小さい順に最大 gramPositionMaxOthers 個。
+    # AxisTotal（入れた偶奇の軸の Count の合計）が gramPositionAxisLimit を超えたら Mode = "Full"。両方の偶奇が入らなければ Mode = "Position"・Classes は空（候補が無い）。
+    # @{ Mode; AxisTotal（long）; Classes = @(@{ Parity; Axis = @{ K; Gram; Count }; Others = @(@{ K; Gram }) }) } を返す
+    param (
+        $classes,
+        [hashtable]$entries
+    )
+
+    $mode = "Position"
+    $total = [long]0
+    $selected = New-Object System.Collections.Generic.List[hashtable]
+    foreach ($class in @($classes)) {
+        $withPos = New-Object System.Collections.Generic.List[hashtable]
+        $missing = $false
+        foreach ($pair in $class.Pairs) {
+            $entry = $entries[[uint32]$pair.Gram]
+            if ($null -eq $entry) {
+                $missing = $true
+                break
+            }
+            if ($entry.HasPos) {
+                $withPos.Add(@{ K = $pair.K; Gram = $pair.Gram; Count = [int]$entry.Count })
+            }
+        }
+        if ($missing) {
+            continue
+        }
+        if ($withPos.Count -eq 0) {
+            $mode = "Full"
+            continue
+        }
+        # 出現数・K の順に並べる（ハッシュテーブルの Count は要素数を指すため、Sort-Object -Property は使わず、Count と K を 1 つの整数にして並べる）
+        $order = New-Object 'long[]' $withPos.Count
+        for ($i = 0; $i -lt $order.Length; $i++) {
+            $order[$i] = ([long]$withPos[$i].Count -shl 20) -bor [long]$withPos[$i].K
+        }
+        $sorted = [object[]]$withPos.ToArray()
+        [Array]::Sort($order, $sorted)
+        $others = @()
+        for ($i = 1; $i -lt [Math]::Min($sorted.Length, 1 + ${gramPositionMaxOthers}); $i++) {
+            $others += @{ K = $sorted[$i].K; Gram = $sorted[$i].Gram }
+        }
+        $total += $sorted[0].Count
+        $selected.Add(@{ Parity = $class.Parity; Axis = $sorted[0]; Others = $others })
+    }
+    if ($total -gt ${gramPositionAxisLimit}) {
+        $mode = "Full"
+    }
+    return @{ Mode = $mode; AxisTotal = $total; Classes = $selected.ToArray() }
+}

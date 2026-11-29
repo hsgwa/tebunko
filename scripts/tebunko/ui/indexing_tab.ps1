@@ -532,6 +532,11 @@ function updateIndexingProgress {
 
     $total = $progress.Processed + $progress.Remaining
     updateIndexingWait $progress
+    if ($script:indexingGramOnly) {
+        # 前の版の gram 索引の作り直しの回。取り込みでないと分かる専用の文言にする（文言は判断層の getGramRebuildProgressView）
+        updateGramRebuildProgress $progress $total $stopping
+        return
+    }
     if (!$progress.Scanned) {
         # クロールしている間（大きいフォルダ・ネットワーク越しでは数分かかることがある）。
         # 何を見ているかが分かるよう、インデクサが書いた内容をそのまま出す
@@ -568,14 +573,7 @@ function updateIndexingProgress {
         return
     }
 
-    $ratio = if ($total -gt 0) { $progress.Processed / $total } else { 1 }
-    $ui.IndexingProgress.IsIndeterminate = $false
-    $ui.IndexingProgress.Value = $ratio
-    $taskbar.ProgressState = if ($progress.Failed -gt 0) { "Paused" } else { "Normal" }
-    $taskbar.ProgressValue = $ratio
-    updateIndexTabBadge
-    updateIndexRowsProgress
-
+    $ratio = setIndexingBar $progress $total
     $text = "インデックスを更新しています（$($progress.Processed.ToString('N0')) / $($total.ToString('N0')) 件"
     if ($progress.Failed -gt 0) {
         $text += "・失敗 $($progress.Failed) 件"
@@ -586,10 +584,39 @@ function updateIndexingProgress {
     if (!$stopping) {
         $ui.IndexingProgressDetail.Text = if ($progress.Current) { "読み取り中のファイル：$($progress.Current)" } else { "" }
     }
+    # Name は取り込み中のファイル（<名前>\<相対パス>）のインデックス名
+    setIndexingView $progress $total $ratio (getIndexingCurrentName ([string]$progress.Current))
+}
+
+function setIndexingBar {
+    # 更新中のバー・タスクバー・タブのバッジ・行の補足を、処理済みの割合に合わせる。戻り値: 割合（0 から 1）
+    param (
+        $progress,
+        [int]$total
+    )
+
+    $ratio = if ($total -gt 0) { $progress.Processed / $total } else { 1 }
+    $ui.IndexingProgress.IsIndeterminate = $false
+    $ui.IndexingProgress.Value = $ratio
+    $taskbar.ProgressState = if ($progress.Failed -gt 0) { "Paused" } else { "Normal" }
+    $taskbar.ProgressValue = $ratio
+    updateIndexTabBadge
+    updateIndexRowsProgress
+    return $ratio
+}
+
+function setIndexingView {
     # 更新中の名前・件数・残り時間は、ここに値で 1 か所だけ持つ（帯・詳細の「インデックス」の箱・ステータスバーが読む）。
-    # Name は取り込み中のファイル（<名前>\<相対パス>）のインデックス名。件数は回全体（インデックスごとの件数は無い）
+    # 件数は回全体（インデックスごとの件数は無い）
+    param (
+        $progress,
+        [int]$total,
+        [double]$ratio,
+        [string]$name
+    )
+
     $script:indexingView = @{
-        Name = (getIndexingCurrentName ([string]$progress.Current))
+        Name = $name
         Ratio = $ratio; Processed = $progress.Processed; Total = $total; Failed = $progress.Failed
         Eta = [string]$script:indexingEta; Current = [string]$progress.Current
     }
@@ -597,6 +624,29 @@ function updateIndexingProgress {
     $detailItem = getIndexTargetItem
     if ($null -ne $detailItem -and $detailItem.IndexLevel -eq "Run") {
         updateIndexDetailPanel
+    }
+}
+
+function updateGramRebuildProgress {
+    # 前の版の gram 索引の作り直しの回の帯。インデクサは Processed = 作り終えた数・Remaining = 残り・Detail = 作っているインデックスの名前で書く
+    param (
+        $progress,
+        [int]$total,
+        [bool]$stopping
+    )
+
+    $view = getGramRebuildProgressView $progress.Processed $progress.Remaining $progress.Failed ([string]$progress.Detail)
+    if ($view.Indeterminate) {
+        $ui.IndexingProgress.IsIndeterminate = $true
+        $taskbar.ProgressState = "Indeterminate"
+    } else {
+        $ratio = setIndexingBar $progress $total
+        updateIndexingEta $progress
+        setIndexingView $progress $total $ratio ([string]$progress.Detail)
+    }
+    $ui.IndexingProgressText.Text = $view.Text
+    if (!$stopping) {
+        $ui.IndexingProgressDetail.Text = $view.Detail
     }
 }
 
@@ -634,6 +684,50 @@ function showIndexingFinishCounts {
     return $counts
 }
 
+function showIndexingFinishBanner {
+    # 終わった回の帯の見出しと説明を、終了コード（1 はエラー、2 は中止・取りやめ）に応じて出す。
+    # 前の版の gram 索引の作り直しの回は、取り込みでないと分かる専用の文言にする
+    param (
+        [int]$exitCode,
+        $progress,
+        [string]$counts,     # 件数の文（showIndexingFinishCounts の結果）
+        [string]$errorText,  # インデクサのエラーの文
+        $session
+    )
+
+    $success = if ($progress) { $progress.Processed - $progress.Failed } else { 0 }
+    $failed = if ($progress) { $progress.Failed } else { 0 }
+    $message = $errorText.Trim()
+    if ($exitCode -eq 1 -and $message -eq "") {
+        $message = "詳しくはログを確認してください。"
+    }
+    $gram = [bool]$script:indexingGramOnly
+    if ($exitCode -eq 1) {
+        # インデックス作成を続けられないエラー（クロール対象フォルダが無い など）
+        $errorView = if ($gram) { getGramRebuildErrorText $message } else { @{ Text = "インデックスを更新できませんでした"; Detail = $message; Dialog = "インデックスを更新できませんでした。`n`n$message" } }
+        setIndexingBanner (getIndexingBannerLevel $exitCode 0) "done"
+        $ui.IndexingProgressText.Text = $errorView.Text
+        $ui.IndexingProgressDetail.Text = $errorView.Detail
+        showMessage $errorView.Dialog "OK" "Error" | Out-Null
+    } elseif ($exitCode -eq 2 -and $script:indexingCanceledAtConfirm) {
+        # 確認のダイアログで取りやめた（1件も取り込んでいない）
+        setIndexingBanner "warn" "done"
+        $ui.IndexingProgressText.Text = "更新を取りやめました"
+        $ui.IndexingProgressDetail.Text = "更新したファイルはありません。［すべて更新］を押すと、もう一度確認できます。"
+    } elseif ($exitCode -eq 2) {
+        $stopView = if ($gram) { getGramRebuildStopText $counts } else { @{ Text = $(if ($counts) { "更新を中止しました（$counts）" } else { "更新を中止しました" }); Detail = "次回は続きから再開できます。" } }
+        setIndexingBanner "warn" "done"
+        $ui.IndexingProgressText.Text = $stopView.Text
+        $ui.IndexingProgressDetail.Text = $stopView.Detail
+    } else {
+        # 完了（後回し・失敗の件数に応じた見出しと説明は判断層（indexing_view.ps1）が決める）
+        setIndexingBanner (getIndexingBannerLevel $exitCode $failed) "done"
+        $endText = if ($gram) { getGramRebuildEndText $success $failed } else { getIndexingEndText $success $failed $session.GetCloudSkipped() }
+        $ui.IndexingProgressText.Text = $endText.Text
+        $ui.IndexingProgressDetail.Text = $endText.Detail
+    }
+}
+
 function finishIndexing {
     markTrace "index" "終わりを受ける"
     $script:indexingTimer.Stop()
@@ -659,34 +753,8 @@ function finishIndexing {
 
     $counts = showIndexingFinishCounts $progress
 
-    if ($exitCode -eq 1) {
-        # インデックス作成を続けられないエラー（クロール対象フォルダが無い など）
-        $message = $errorText.Trim()
-        if ($message -eq "") {
-            $message = "詳しくはログを確認してください。"
-        }
-        setIndexingBanner (getIndexingBannerLevel $exitCode 0) "done"
-        $ui.IndexingProgressText.Text = "インデックスを更新できませんでした"
-        $ui.IndexingProgressDetail.Text = $message
-        showMessage "インデックスを更新できませんでした。`n`n$message" "OK" "Error" | Out-Null
-    } elseif ($exitCode -eq 2 -and $script:indexingCanceledAtConfirm) {
-        # 確認のダイアログで取りやめた（1件も取り込んでいない）
-        setIndexingBanner "warn" "done"
-        $ui.IndexingProgressText.Text = "更新を取りやめました"
-        $ui.IndexingProgressDetail.Text = "更新したファイルはありません。［すべて更新］を押すと、もう一度確認できます。"
-    } elseif ($exitCode -eq 2) {
-        setIndexingBanner "warn" "done"
-        $ui.IndexingProgressText.Text = if ($counts) { "更新を中止しました（$counts）" } else { "更新を中止しました" }
-        $ui.IndexingProgressDetail.Text = "次回は続きから再開できます。"
-    } else {
-        # 完了（後回し・失敗の件数に応じた見出しと説明は判断層（indexing_view.ps1）が決める）
-        $success = if ($progress) { $progress.Processed - $progress.Failed } else { 0 }
-        $failed = if ($progress) { $progress.Failed } else { 0 }
-        setIndexingBanner (getIndexingBannerLevel $exitCode $failed) "done"
-        $endText = getIndexingEndText $success $failed $session.GetCloudSkipped()
-        $ui.IndexingProgressText.Text = $endText.Text
-        $ui.IndexingProgressDetail.Text = $endText.Detail
-    }
+    showIndexingFinishBanner $exitCode $progress $counts $errorText $session
+    $script:indexingGramOnly = $false
     $ui.IndexingProgressEta.Text = ""
     $ui.IndexingStopButton.Visibility = "Collapsed"
     $ui.IndexingProgress.Visibility = "Collapsed"
@@ -789,6 +857,7 @@ function getIndexingScanText {
     return "更新するファイルを調べています…"
 }
 
+$script:indexingGramOnly = $false   # 前の版の gram 索引の作り直しの回か（startGramRebuild が立て、finishIndexing が戻す）
 $script:indexingTimer = newTimer 1000 { safe { updateIndexingProgress } }
 
 $ui.IndexFilesButton.Add_Click({ safe { openIndexFilesDialog } })
@@ -814,6 +883,7 @@ function startGramRebuild {
     $script:indexingCanceledAtConfirm = $false
     $channel = newIndexerChannel -gramOnly $true
     $script:indexingSession = newIndexingSession $channel
+    $script:indexingGramOnly = $true
     $script:indexTraceProgress = $false
     showIndexingPanel
     updateIndexingButton

@@ -643,12 +643,12 @@ Describe "区画の場所の一覧とブロック表（版 2）" -Tag Io {
         }
     }
 
-    It "区画は節 1 から 4 を持ち、組 → ファイルは前の版と同じ答えを返す" {
+    It "区画は節 1 から 6 を持ち、組 → ファイルは前の版と同じ答えを返す" {
         $tree = newGramTree "$TestDrive\pl3"
         [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
         $segment = openOnlySegment "$($tree.Gram)\営業"
         try {
-            @($segment.Header.Sections.Keys | Sort-Object) | Should -Be @(1, 2, 3, 4)
+            @($segment.Header.Sections.Keys | Sort-Object) | Should -Be @(1, 2, 3, 4, 5, 6)
             $segment.Header.Normalization | Should -Be 1
             $segment.Names.Count | Should -Be 3
             (@(getGramCandidates $segment (getSearchGramValues "モニター") | ForEach-Object { $segment.Names[$_] }) -join ";") | Should -Be "営業\a\content_index.xlsx.001.tsv"
@@ -730,7 +730,7 @@ Describe "前の版（版 1）の gram 索引を、本文インデックスか�
         $tree = newGramTree "$TestDrive\mg4"
         $script:progressLog = New-Object System.Collections.Generic.List[string]
         [void](updateGramIndexOf $tree.Index $tree.Gram "営業" -onProgress { param ($name, $done, $total) $script:progressLog.Add("$name $done/$total") })
-        $script:progressLog[$script:progressLog.Count - 1] | Should -Be "営業 3/3"
+        $script:progressLog[$script:progressLog.Count - 1] | Should -Be "営業 6/6"
     }
 }
 
@@ -815,5 +815,84 @@ Describe "プレビューが、目当ての行のブロックの位置から読�
         getGramPreviewMarks $tree.Path ($item.Ticks) ($item.Size + 1) "A.xlsx" "T" 100 $tree.Index $tree.Gram | Should -BeNullOrEmpty
         getGramPreviewMarks $tree.Path $item.Ticks $item.Size "A.xlsx" "なし" 100 $tree.Index $tree.Gram | Should -BeNullOrEmpty
         getGramPreviewMarks "$TestDrive\other\x.tsv" $item.Ticks $item.Size "A.xlsx" "T" 100 $tree.Index $tree.Gram | Should -BeNullOrEmpty
+    }
+}
+
+Describe "区画の組の表（節 5）と位置の並び（節 6）" -Tag Io {
+    BeforeAll {
+        function script:newPositionTree {
+            param ([string]$base)
+            $index = "$base\index"
+            $path = "$index\営業\a\content_index.xlsx.001.tsv"
+            [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+            $body = ((1..400 | ForEach-Object { "行$_ 見積書 $_ 請求書 あいうえお" }) -join "`n")
+            writeContentIndexFile $path (convertToContentIndexText @(@{ Name = "A.xlsx"; Places = @(@{ Place = "S"; Text = $body }, @{ Place = "S[図形]"; Text = "A1`t見積書" }) }, @{ Name = "B.xlsx"; Places = @(@{ Place = "S"; Text = "別 見積書" }) }))
+            return @{ Index = $index; Gram = "$base\gram"; Path = $path }
+        }
+
+        function script:getBruteForcePositions {
+            # 本文の中の、場所の中の偶数位置にある組の位置を、1 文字ずつ見て求める（索引の答え合わせ）
+            param ([string]$text, [uint32]$gram, $places)
+            $lower = $text.ToLowerInvariant()
+            $found = New-Object System.Collections.Generic.List[int]
+            for ($p = 0; $p -lt $lower.Length - 1; $p += 2) {
+                if ([uint32]([long][int]$lower[$p] + 65536L * [long][int]$lower[$p + 1]) -ne $gram) { continue }
+                $inside = $true
+                foreach ($place in $places) { if ($p -ge $place.Start -and $p + 1 -lt $place.End) { $inside = $true; break } else { $inside = $false } }
+                if ($inside) { $found.Add($p) }
+            }
+            return , $found.ToArray()
+        }
+    }
+
+    It "位置の並びは、全文を 1 文字ずつ見て求めた偶数位置と同じ。頻出の組は位置を持たず、組の表に出現数が出る" {
+        $tree = newPositionTree "$TestDrive\ps1"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $segment = openOnlySegment "$($tree.Gram)\営業"
+        try {
+            $text = readContentIndexText $tree.Path
+            $places = readContentIndexPlaces $text
+            $stream = $segment.Stream
+            $dir = readGramPositionDir $stream $segment.Header.Sections[6] $segment.Header.FileCount
+            $dir.Length | Should -Be ($segment.Header.FileCount + 1)
+            $file = readGramPositionFile $stream $dir[0]
+            $file | Should -Not -BeNullOrEmpty
+            $checked = 0
+            foreach ($word in @("見積", "請求", "あい", "うえ", "行1")) {
+                $gram = [uint32]([long][int]$word[0] + 65536L * [long][int]$word[1])
+                $entry = findGramTableEntry $stream $segment.Header.Sections[5] $gram
+                if ($null -eq $entry) { continue }
+                $expected = getBruteForcePositions $text $gram $places
+                $entry.Count | Should -Be $expected.Count
+                if ($entry.HasPos) {
+                    $list = getGramPositionList $stream (readGramPositionFile $stream $dir[0]) $gram
+                    ($list -join ",") | Should -Be ($expected -join ",")
+                    $checked++
+                } else {
+                    # 頻出の組は位置を持たない（出現数だけ）
+                    $entry.Count | Should -BeGreaterThan 100
+                }
+            }
+            $checked | Should -BeGreaterThan 0
+            # メタ情報の行（ファイル名・場所の名前）の中の組は入らない
+            $meta = [uint32]([long][int][char]"S" + 65536L * [long][int][char]"[")
+            $entryMeta = findGramTableEntry $stream $segment.Header.Sections[5] $meta
+            ($null -eq $entryMeta) | Should -BeTrue
+        } finally {
+            closeGramSegments @($segment)
+        }
+    }
+
+    It "位置の並びの塊が、ファイルごとに別々に読める（ファイルの数だけ・順番どおり）" {
+        $tree = newPositionTree "$TestDrive\ps2"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $segment = openOnlySegment "$($tree.Gram)\営業"
+        try {
+            $dir = readGramPositionDir $segment.Stream $segment.Header.Sections[6] $segment.Header.FileCount
+            $dir[0] | Should -BeLessThan $dir[$dir.Length - 1]
+            (readGramPositionFile $segment.Stream $dir[0]).Entries | Should -BeGreaterThan 0
+        } finally {
+            closeGramSegments @($segment)
+        }
     }
 }

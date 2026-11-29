@@ -347,3 +347,188 @@ Describe "区切りとまとめ直し" -Tag Unit {
         (getGramIndexNames @("a", "..\b", "")) -join "," | Should -Be "a"
     }
 }
+
+Describe "位置の経路の組（getGramEvenValues・getGramRunCounts・mergeGramRunCounts・selectGramFrequent・newGramPositionKeys）" -Tag Unit {
+    BeforeAll {
+        function script:gramOf {
+            param ([string]$pair)
+            return [uint32]([int][char]$pair[0] + 65536 * [int][char]$pair[1])
+        }
+        function script:placeDataOf {
+            # 場所の範囲（@(開始, 終わり) の並び）だけを持つ場所のデータ
+            param ([object[]]$ranges)
+            $starts = @($ranges | ForEach-Object { [int]$_[0] })
+            $ends = @($ranges | ForEach-Object { [int]$_[1] })
+            return @{ Count = $ranges.Count; Start = [int[]]$starts; End = [int[]]$ends }
+        }
+    }
+
+    Context "getGramEvenValues" {
+        It "場所の外の文字は 0 にして、偶数位置の 2 文字を値にする" {
+            $even = getGramEvenValues "abcdefgh" (placeDataOf @(, @(2, 6)))
+            $even.Length | Should -Be 4
+            $even[0] | Should -Be 0
+            $even[1] | Should -Be (gramOf "cd")
+            $even[2] | Should -Be (gramOf "ef")
+            $even[3] | Should -Be 0
+        }
+
+        It "場所が複数でも、場所の間は 0 になる" {
+            $even = getGramEvenValues "abcdefgh" (placeDataOf @(@(0, 2), @(6, 8)))
+            $even[0] | Should -Be (gramOf "ab")
+            $even[1] | Should -Be 0
+            $even[2] | Should -Be 0
+            $even[3] | Should -Be (gramOf "gh")
+        }
+
+        It "2 文字の片方だけが場所の中なら、その文字だけを持つ値になる" {
+            $even = getGramEvenValues "abcd" (placeDataOf @(, @(1, 3)))
+            $even[0] | Should -Be ([uint32](65536 * [int][char]"b"))
+            $even[1] | Should -Be ([uint32]([int][char]"c"))
+        }
+
+        It "英字は小文字にそろえ、長さは本文の長さの半分（切り捨て）。範囲が本文の外へ出てもよい" {
+            $even = getGramEvenValues "ABCDE" (placeDataOf @(, @(0, 100)))
+            $even.Length | Should -Be 2
+            $even[0] | Should -Be (gramOf "ab")
+            $even[1] | Should -Be (gramOf "cd")
+        }
+
+        It "空の本文・短い本文は空" {
+            (getGramEvenValues "" (placeDataOf @(, @(0, 0)))).Length | Should -Be 0
+            (getGramEvenValues "a" (placeDataOf @(, @(0, 1)))).Length | Should -Be 0
+        }
+
+        It "場所が無ければ全部 0" {
+            $even = getGramEvenValues "abcd" (placeDataOf @())
+            @($even | Where-Object { $_ -ne 0 }).Count | Should -Be 0
+            $even.Length | Should -Be 2
+        }
+    }
+
+    Context "getGramRunCounts" {
+        It "0 を除き、組ごとの出現数を昇順で返す" {
+            $a = gramOf "ab"
+            $b = gramOf "cd"
+            $result = getGramRunCounts ([uint32[]]@(0, $b, $a, $b, 0, $b))
+            $result.Grams.Length | Should -Be 2
+            $result.Grams[0] | Should -Be ([Math]::Min($a, $b))
+            $result.Grams[1] | Should -Be ([Math]::Max($a, $b))
+            $byGram = @{}
+            for ($i = 0; $i -lt 2; $i++) { $byGram[[uint32]$result.Grams[$i]] = $result.Counts[$i] }
+            $byGram[$a] | Should -Be 1
+            $byGram[$b] | Should -Be 3
+        }
+
+        It "空・0 だけなら空" {
+            (getGramRunCounts ([uint32[]]@())).Grams.Length | Should -Be 0
+            $zero = getGramRunCounts ([uint32[]]@(0, 0))
+            $zero.Grams.Length | Should -Be 0
+            $zero.Counts.Length | Should -Be 0
+        }
+    }
+
+    Context "mergeGramRunCounts" {
+        It "ファイルごとの結果を、組ごとに合計して昇順にする" {
+            $first = [uint32[]]@(1, 5, 9)
+            $second = [uint32[]]@(5, 7)
+            $merged = mergeGramRunCounts @($first, $second) @(([int[]]@(2, 3, 1)), ([int[]]@(4, 6)))
+            $merged.Grams -join "," | Should -Be "1,5,7,9"
+            $merged.Counts -join "," | Should -Be "2,7,6,1"
+        }
+
+        It "空の結果が混ざっても、全部空でも壊れない" {
+            $merged = mergeGramRunCounts @(([uint32[]]@()), ([uint32[]]@(3))) @(([int[]]@()), ([int[]]@(4)))
+            $merged.Grams -join "," | Should -Be "3"
+            $merged.Counts -join "," | Should -Be "4"
+            $none = mergeGramRunCounts @() @()
+            $none.Grams.Length | Should -Be 0
+        }
+    }
+
+    Context "selectGramFrequent" {
+        It "出現数の上位 ceil(ratio × 組の数) 個を返す" {
+            $grams = [uint32[]]@(1..10)
+            $counts = [int[]]@(5, 1, 9, 2, 8, 3, 7, 4, 6, 10)
+            $set = selectGramFrequent $grams $counts 0.2
+            $set.Count | Should -Be 2
+            $set.Contains([uint32]10) | Should -BeTrue
+            $set.Contains([uint32]3) | Should -BeTrue
+        }
+
+        It "端数は切り上げる（少しでも組があれば 1 個は入る）" {
+            $set = selectGramFrequent ([uint32[]]@(1, 2, 3)) ([int[]]@(1, 5, 2)) 0.005
+            $set.Count | Should -Be 1
+            $set.Contains([uint32]2) | Should -BeTrue
+        }
+
+        It "組が無ければ空" {
+            (selectGramFrequent ([uint32[]]@()) ([int[]]@()) 0.5).Count | Should -Be 0
+        }
+
+        It "割合の既定は gramFrequentRatio" {
+            $grams = [uint32[]]@(1..400)
+            $counts = [int[]]@(1..400)
+            (selectGramFrequent $grams $counts).Count | Should -Be ([int][Math]::Ceiling(400 * ${gramFrequentRatio}))
+        }
+    }
+
+    Context "newGramPositionKeys" {
+        It "キーは (組 << 32) | (2 * 添字) の昇順で、0 の組は入らない" {
+            $low = gramOf "ab"
+            $high = gramOf "cd"
+            $keys = newGramPositionKeys ([uint32[]]@(0, $high, $low, $high, 0)) $null
+            $keys.Length | Should -Be 3
+            $keys.GetType().Name | Should -Be "UInt64[]"
+            $expected = @(
+                (([uint64]$low -shl 32) -bor 4),
+                (([uint64]$high -shl 32) -bor 2),
+                (([uint64]$high -shl 32) -bor 6)
+            )
+            $keys[0] | Should -Be $expected[0]
+            $keys[1] | Should -Be $expected[1]
+            $keys[2] | Should -Be $expected[2]
+        }
+
+        It "2 文字目が U+8000 以上の組（uint32 で最上位ビットが立つ）も、uint64 の昇順で後ろに並ぶ" {
+            $small = [uint32]([int][char]"a" + 65536 * [int][char]"b")
+            $big = [uint32]([int][char]"a" + 65536 * 0x8000)
+            $keys = newGramPositionKeys ([uint32[]]@($big, $small, $big)) $null
+            $keys.Length | Should -Be 3
+            ($keys[0] -shr 32) | Should -Be $small
+            ($keys[1] -shr 32) | Should -Be $big
+            ($keys[2] -shr 32) | Should -Be $big
+            ($keys[1] -band [uint64]4294967295) | Should -Be 0
+            ($keys[2] -band [uint64]4294967295) | Should -Be 4
+        }
+
+        It "頻出の組は位置を持たない（ほかの組のキーはそのまま残る）" {
+            $a = gramOf "ab"
+            $b = gramOf "cd"
+            $c = gramOf "ef"
+            $frequent = New-Object 'System.Collections.Generic.HashSet[uint32]'
+            [void]$frequent.Add($b)
+            [void]$frequent.Add((gramOf "zz"))
+            $keys = newGramPositionKeys ([uint32[]]@($a, $b, $c, $b, $a, $c)) $frequent
+            $keys.Length | Should -Be 4
+            @($keys | ForEach-Object { [uint32]($_ -shr 32) } | Where-Object { $_ -eq $b }).Count | Should -Be 0
+            $positions = @($keys | ForEach-Object { [int]($_ -band [uint64]4294967295) } | Sort-Object)
+            $positions -join "," | Should -Be "0,4,8,10"
+        }
+
+        It "全部が頻出なら空・組が無くても空" {
+            $a = gramOf "ab"
+            $frequent = New-Object 'System.Collections.Generic.HashSet[uint32]'
+            [void]$frequent.Add($a)
+            (newGramPositionKeys ([uint32[]]@($a, $a)) $frequent).Length | Should -Be 0
+            (newGramPositionKeys ([uint32[]]@()) $frequent).Length | Should -Be 0
+            (newGramPositionKeys ([uint32[]]@(0, 0)) $null).Length | Should -Be 0
+        }
+
+        It "frequent が空の HashSet でも除かない" {
+            $a = gramOf "ab"
+            $frequent = New-Object 'System.Collections.Generic.HashSet[uint32]'
+            (newGramPositionKeys ([uint32[]]@($a, $a)) $frequent).Length | Should -Be 2
+        }
+    }
+}

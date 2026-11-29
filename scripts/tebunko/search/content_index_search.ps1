@@ -102,6 +102,31 @@ function getContentIndexFilePlaces {
     return , (readContentIndexPlaces $text)
 }
 
+function setTsvTextCacheEntry {
+    # 読んだ本文インデックスのファイルの内容と場所の一覧を、検索のキャッシュ（newTsvTextCache）に入れる。同じファイルの前の内容は外す。上限を超えるときは入れない
+    param (
+        $cache,
+        $contentIndexFile,
+        [string]$text,
+        $places
+    )
+
+    [System.Threading.Monitor]::Enter($cache)
+    try {
+        $old = $null
+        if ($cache.Texts.TryRemove($contentIndexFile.Path, [ref]$old)) {
+            $cache.Chars[0] -= $old[2].Length
+        }
+        if ($cache.Chars[0] + $text.Length -le $cache.MaxChars) {
+            $cache.Texts[$contentIndexFile.Path] = [object[]]@($contentIndexFile.Ticks, $contentIndexFile.Size, $text, $places, $cache.Generation[0])
+            $cache.Chars[0] += $text.Length
+        }
+    } finally {
+        [System.Threading.Monitor]::Exit($cache)
+    }
+}
+
+
 function searchContentIndexFiles {
     # contentIndexFiles の start から count 件の本文インデックスのファイルを読み、regex に一致する行を @{ Hits; Skipped; Count; Timeout } で返す。
     # Hits は PSCustomObject の並び（1 行に複数一致しても 1 件）。max 以上（max+1 件目）が見つかった時点で、gate が無ければ打ち切る（負は上限なし）。
@@ -174,7 +199,7 @@ function searchContentIndexFiles {
         try {
             $text = $null
             $places = $null
-            $cached = $false; $readLength = -1
+            $cached = $false; $readLength = -1; $synthetic = $false
             if ($null -ne $cache) {
                 $entry = $null
                 if ($cache.Texts.TryGetValue($contentIndexFile.Path, [ref]$entry) -and $entry[0] -eq $contentIndexFile.Ticks -and $entry[1] -eq $contentIndexFile.Size) {
@@ -184,6 +209,11 @@ function searchContentIndexFiles {
                     # この検索で使ったことを残す（trimTsvTextCache は、使われていない古いものから追い出す）
                     $entry[4] = $cache.Generation[0]
                 }
+            }
+            # gram 索引の位置の並びで語の当たりの行が分かるファイルは、その行だけを集めた本文を照合する（キャッシュには入れない）。使えなければ全体を読む
+            if ($null -eq $text -and $null -ne $contentIndexFile.GramPositions) {
+                $candidate = getGramCandidateText $contentIndexFile $stopSignal
+                if ($null -ne $candidate) { $text = $candidate.Text; $places = $candidate.Places; $synthetic = $true }
             }
             if ($null -eq $text) {
                 if ($contentIndexFile.Size -gt ${contentIndexSearchMaxBytes}) {
@@ -208,20 +238,8 @@ function searchContentIndexFiles {
             if ($null -eq $places -and ($matched -or $null -ne $cache)) {
                 $places = getContentIndexFilePlaces $contentIndexFile $text ($cached -or $readLength -eq $contentIndexFile.Size)
             }
-            if ($null -ne $cache -and !$cached) {
-                [System.Threading.Monitor]::Enter($cache)
-                try {
-                    $old = $null
-                    if ($cache.Texts.TryRemove($contentIndexFile.Path, [ref]$old)) {
-                        $cache.Chars[0] -= $old[2].Length
-                    }
-                    if ($cache.Chars[0] + $text.Length -le $cache.MaxChars) {
-                        $cache.Texts[$contentIndexFile.Path] = [object[]]@($contentIndexFile.Ticks, $contentIndexFile.Size, $text, $places, $cache.Generation[0])
-                        $cache.Chars[0] += $text.Length
-                    }
-                } finally {
-                    [System.Threading.Monitor]::Exit($cache)
-                }
+            if ($null -ne $cache -and !$cached -and !$synthetic) {
+                setTsvTextCacheEntry $cache $contentIndexFile $text $places
             }
             if (!$matched) { continue }
 
@@ -514,8 +532,8 @@ function newContentIndexWorkerPool {
         [int]$workers = (getWorkerCount)
     )
 
-    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getContentIndexFilePlaces", "getGramFilePlaces", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits") `
-        @("contentIndexMark", "contentIndexVersion", "contentIndexSplitVersion", "indexRebuildMessage", "officeFileKinds", "contentIndexPlaceKeys", "placeKindShape", "placeKindComment", "placeKindHeaderFooter", "placeKindEmbed", "textExtensions", "pdfExtensions", "officeExtensions", "displayControlChars", "hitLineMaxChars", "hitLineBeforeMatchChars", "contentIndexSearchMaxBytes")
+    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getContentIndexFilePlaces", "getGramFilePlaces", "setTsvTextCacheEntry", "getGramCandidateText", "getGramCandidatePositions", "buildGramCandidateText", "getGramFileSlices", "readGramFileChars", "findGramLineAnchor", "getGramIntSlice", "countGramLineFeeds", "openGramShared", "readGramBytes", "readGramArray", "toLongPath", "readGramPositionFile", "readGramPositionBlock", "getGramPositionList", "testGramPositionKey", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits") `
+        @("contentIndexMark", "contentIndexVersion", "contentIndexSplitVersion", "indexRebuildMessage", "officeFileKinds", "contentIndexPlaceKeys", "placeKindShape", "placeKindComment", "placeKindHeaderFooter", "placeKindEmbed", "textExtensions", "pdfExtensions", "officeExtensions", "displayControlChars", "hitLineMaxChars", "hitLineBeforeMatchChars", "contentIndexSearchMaxBytes", "gramBlockChars", "gramPositionBlockEntries")
     return [WorkerPool]::new($workers, $state, $Host, "Normal")
 }
 

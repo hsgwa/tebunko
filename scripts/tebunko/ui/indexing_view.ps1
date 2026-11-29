@@ -732,3 +732,59 @@ function getGramMigrationConfirm {
         SkippedStatus = "高速化のためのインデックスは作り直していません。次の更新で作り直します。それまでは、検索が遅くなることがあります。"
     }
 }
+
+function getGramRebuildProgressView {
+    # 前の版の gram 索引を作り直している間の、更新中の帯の文言（取り込みの文言は使い回さない）。
+    # 戻り値: @{ Text; Detail; Indeterminate }。1 件も作り終えていない間は、動き続けるバーと準備の文にする
+    param (
+        [int]$processed,   # 作り終えたインデックスの数
+        [int]$remaining,   # 残りの数
+        [int]$failed,      # 作れなかった数
+        [string]$name      # 今作っているインデックスの名前（無ければ空）
+    )
+
+    $detail = if ($name) { "作り直しているインデックス：$name" } else { "" }
+    if ($processed -eq 0) {
+        return @{ Text = "高速化のためのインデックスを作り直す準備をしています…"; Detail = $detail; Indeterminate = $true }
+    }
+    $total = $processed + $remaining
+    $text = "高速化のためのインデックスを作り直しています（$($processed.ToString('N0')) / $($total.ToString('N0')) 件"
+    if ($failed -gt 0) {
+        $text += "・失敗 $failed 件"
+    }
+    return @{ Text = $text + "）"; Detail = $detail; Indeterminate = $false }
+}
+
+function getGramRebuildEndText {
+    # 前の版の gram 索引の作り直しが終わった（終了コード 0）ときの、帯の見出しと説明（@{ Text; Detail }）
+    param (
+        [int]$success,
+        [int]$failed
+    )
+
+    if ($success + $failed -eq 0) {
+        return @{ Text = "作り直すインデックスはありませんでした"; Detail = "" }
+    }
+    $detail = if ($failed -gt 0) { "作り直せなかったインデックスは、次の更新で作り直します。それまでは、検索が遅くなることがあります。" } else { "" }
+    return @{ Text = "高速化のためのインデックスを作り直しました（成功 $success 件 / 失敗 $failed 件）"; Detail = $detail }
+}
+
+function getGramRebuildStopText {
+    # 前の版の gram 索引の作り直しを中止して終わったときの、帯の見出しと説明（@{ Text; Detail }）。counts は件数の文（無ければ空）
+    param (
+        [string]$counts
+    )
+
+    $text = if ($counts) { "作り直しを中止しました（$counts）" } else { "作り直しを中止しました" }
+    return @{ Text = $text; Detail = "作れなかった分は、次の更新で作り直します。それまでは、検索が遅くなることがあります。" }
+}
+
+function getGramRebuildErrorText {
+    # 前の版の gram 索引の作り直しを続けられなかった（終了コード 1）ときの、帯の見出し・説明と、エラーのダイアログの文（@{ Text; Detail; Dialog }）
+    param (
+        [string]$message
+    )
+
+    $text = "高速化のためのインデックスを作り直せませんでした"
+    return @{ Text = $text; Detail = $message; Dialog = "$text。`n`n$message" }
+}

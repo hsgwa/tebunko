@@ -282,36 +282,86 @@ function writeGramSections {
     foreach ($key in @('Place', 'Char', 'Line')) { writeGramArray $stream $blocks[$key] 4 0 $blocks.Total }
 }
 
+function fillGramBytes {
+    # byte 配列 array のすべてを value にする（最初の 1 つに入れて、Buffer.BlockCopy を倍々に使って広げる）
+    param (
+        [byte[]]$array,
+        [byte]$value
+    )
+
+    if ($array.Length -eq 0) {
+        return
+    }
+    $array[0] = $value
+    $filled = 1
+    while ($filled -lt $array.Length) {
+        $copyCount = [Math]::Min($filled, $array.Length - $filled)
+        [System.Buffer]::BlockCopy($array, 0, $array, $filled, $copyCount)
+        $filled += $copyCount
+    }
+}
+
+function newGramTableSection {
+    # 節 5（組の表）に書く値を作る。merged は区画の偶数位置の組の出現数（mergeGramRunCounts の結果）、frequent は頻出の組（selectGramFrequent。位置を持たない）
+    param (
+        $merged,
+        $frequent
+    )
+
+    $flags = New-Object 'byte[]' $merged.Grams.Length
+    fillGramBytes $flags 1
+    foreach ($gram in $frequent) {
+        $index = [Array]::BinarySearch($merged.Grams, [uint32]$gram)
+        if ($index -ge 0) {
+            $flags[$index] = 0
+        }
+    }
+    return @{ Grams = $merged.Grams; Counts = $merged.Counts; Flags = $flags; Length = (getGramTableSectionLayout 0 $merged.Grams.Length).Length }
+}
+
 function writeGramSegment {
     # 区画のファイル（版 2）を書く。一時ファイルに書き終えてから名前を付けるため、途中で止まっても区画としては見えない。
     #   files     : 名前（RelPath。大文字と小文字を区別せず昇順）の順の @{ RelPath; Ticks; Size }
     #   gramArrays: files と同じ順の、ファイルごとの 2-gram の値（uint32[]。重複なし）
     #   dataArrays: files と同じ順の、ファイルごとの @{ Places（convertToGramPlaceData）; Blocks（getGramBlockAnchors）; Length（本文の文字数） }
+    #   table     : newGramTableSection（節 5 の中身）
+    #   positions : { param ($state) } 節 6（位置の並び）のファイルごとの塊を、files の順に addGramPositionBlob $state <塊> で足す
     # @{ Length; Postings } を返す
     param (
         [string]$path,
         [object[]]$files,
         [object[]]$gramArrays,
-        [object[]]$dataArrays
+        [object[]]$dataArrays,
+        $table,
+        [scriptblock]$positions
     )
 
     $filesSection = newGramFilesSection $files
     $pairs = newGramPairsSection $gramArrays
     $places = newGramPlacesSection $dataArrays
     $blocks = newGramBlocksSection $dataArrays
-    $header = convertToGramSegmentHeader @(
-        @{ Kind = ${gramSectionFiles}; Length = $filesSection.Length }, @{ Kind = ${gramSectionPairs}; Length = $pairs.Length }
-        @{ Kind = ${gramSectionPlaces}; Length = $places.Length }, @{ Kind = ${gramSectionBlocks}; Length = $blocks.Length }
-    )
-    $length = $header.Length + $filesSection.Length + $pairs.Length + $places.Length + $blocks.Length + 4
+    $headerBytes = ${gramSegmentFixedBytes} + ${gramSectionEntryBytes} * 6
     $longPath = toLongPath $path
     $tmp = "$longPath.tmp"
     $stream = [System.IO.FileStream]::new($tmp, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
     try {
-        $stream.Write($header, 0, $header.Length)
+        # 先頭は、節 6 の長さが決まってから書く（ここでは場所だけ空けておく）
+        $stream.Write((New-Object 'byte[]' $headerBytes), 0, $headerBytes)
         writeGramSections $stream $filesSection $pairs $places $blocks
+        writeGramTableSection $stream $table.Grams $table.Counts $table.Flags
+        $state = beginGramPositionsSection $stream $files.Count
+        & $positions $state
+        $positionsLength = endGramPositionsSection $state
         $footer = [System.BitConverter]::GetBytes([int]${gramSegmentFooter})
         $stream.Write($footer, 0, 4)
+        $header = convertToGramSegmentHeader @(
+            @{ Kind = ${gramSectionFiles}; Length = $filesSection.Length }, @{ Kind = ${gramSectionPairs}; Length = $pairs.Length }
+            @{ Kind = ${gramSectionPlaces}; Length = $places.Length }, @{ Kind = ${gramSectionBlocks}; Length = $blocks.Length }
+            @{ Kind = ${gramSectionGramTable}; Length = $table.Length }, @{ Kind = ${gramSectionPositions}; Length = $positionsLength }
+        )
+        [void]$stream.Seek(0, [System.IO.SeekOrigin]::Begin)
+        $stream.Write($header, 0, $header.Length)
+        $length = $stream.Length
     } finally {
         $stream.Dispose()
     }
@@ -602,7 +652,7 @@ function removeGramFilesNotInToc {
 
 function getFileGramData {
     # 本文インデックスのファイル 1 つの 2-gram（重複なし・昇順の uint32[]）・場所の一覧・ブロック表を、1 回の読みで作って
-    # @{ Grams; Places（convertToGramPlaceData）; Blocks（getGramBlockAnchors）; Length（本文の文字数）} で返す。
+    # @{ Grams; Places（convertToGramPlaceData）; Blocks（getGramBlockAnchors）; Length（本文の文字数）; Runs（偶数位置の組と出現数。getGramRunCounts）} で返す。
     # 読む前と後でファイルの更新日時・大きさが、数えたとき（ticks・size）と同じときだけ返す（読む間に書き換わったら、
     # 古い日時に新しい中身の 2-gram を付けてしまうため）。読めない・大きすぎる・形が読めない（版が違うなど）ときは $null（索引に載せず、必ず照合する）
     param (
@@ -624,6 +674,7 @@ function getFileGramData {
         addTextGrams $set (getContentIndexBodyText $text)
         $places = convertToGramPlaceData (readContentIndexPlaces $text)
         $blocks = getGramBlockAnchors $text $places
+        $runs = getGramRunCounts (getGramEvenValues $text $places)
         $length = $text.Length
         $after = [System.IO.FileInfo]::new((toLongPath $path))
         if ($after.Length -ne $size -or $after.LastWriteTimeUtc.Ticks -ne $ticks) {
@@ -632,7 +683,7 @@ function getFileGramData {
         $values = New-Object 'uint32[]' $set.Count
         $set.CopyTo($values)
         [System.Array]::Sort($values)
-        return @{ Grams = $values; Places = $places; Blocks = $blocks; Length = $length }
+        return @{ Grams = $values; Places = $places; Blocks = $blocks; Length = $length; Runs = $runs }
     } catch {
         return $null
     }
@@ -668,10 +719,11 @@ function newGramDataPool {
     $functions = @("getFileGramData", "addTextGrams", "getContentIndexBodyText", "readContentIndexText", "toLongPath", "readContentIndexPlaces", "addContentIndexPlace",
         "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue",
         "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "testSourceBookName",
-        "convertToGramPlaceData", "getGramBlockAnchors", "findGramBlockLineStart", "countGramLineFeeds")
+        "convertToGramPlaceData", "getGramBlockAnchors", "findGramBlockLineStart", "countGramLineFeeds",
+        "getGramEvenValues", "getGramRunCounts", "getGramSortedRuns", "getGramKeyLowerBound", "getFileGramPositions", "newGramPositionKeys", "newGramPositionBlob", "newGramPositionBlobNone", "compressGramPositionBlock")
     $variables = @("contentIndexSearchMaxBytes", "contentIndexMark", "contentIndexVersion", "contentIndexSplitVersion", "indexRebuildMessage", "officeFileKinds",
         "contentIndexPlaceKeys", "placeKindShape", "placeKindComment", "placeKindHeaderFooter", "placeKindEmbed", "textExtensions", "pdfExtensions",
-        "officeExtensions", "displayControlChars", "gramBlockChars")
+        "officeExtensions", "displayControlChars", "gramBlockChars", "gramPositionBlockEntries")
     return [WorkerPool]::new($workers, (newWorkerState $functions $variables), $Host, "BelowNormal")
 }
 
@@ -817,14 +869,119 @@ function getGramLivePostings {
     return $postings
 }
 
+function getFileGramPositions {
+    # 本文インデックスのファイル 1 つの位置の並び（節 6 のファイルの塊。newGramPositionBlob）を、本文を読み直して作る（2 回目の読み）。
+    # 1 回目（getFileGramData）の更新日時・大きさ・本文の長さと違う（読む間に書き換わった）・読めないときは、位置を持たない塊（newGramPositionBlobNone）を返す
+    # （検索は、位置を持たないファイルを全文の経路で照合する）
+    #   places: 1 回目の場所の一覧（convertToGramPlaceData）/ length: 1 回目の本文の文字数 / frequent: 頻出の組（位置に入れない）
+    param (
+        [string]$path,
+        [long]$ticks,
+        [long]$size,
+        $places,
+        [int]$length,
+        $frequent
+    )
+
+    try {
+        $info = [System.IO.FileInfo]::new((toLongPath $path))
+        if ($info.Length -ne $size -or $info.LastWriteTimeUtc.Ticks -ne $ticks) {
+            return , (newGramPositionBlobNone)
+        }
+        $text = readContentIndexText $path
+        $after = [System.IO.FileInfo]::new((toLongPath $path))
+        if ($text.Length -ne $length -or $after.Length -ne $size -or $after.LastWriteTimeUtc.Ticks -ne $ticks) {
+            return , (newGramPositionBlobNone)
+        }
+        $keys = newGramPositionKeys (getGramEvenValues $text $places) $frequent
+        return , (newGramPositionBlob $keys)
+    } catch {
+        return , (newGramPositionBlobNone)
+    }
+}
+
+# 位置の並びを作る各スレッドで動かすスクリプト。@{ Blobs（getFileGramPositions の並び）} を返す
+${gramPositionJobScript} = {
+    param ($paths, $ticks, $sizes, $places, $lengths, $frequent)
+    $ErrorActionPreference = "Stop"
+    $found = New-Object 'object[]' $paths.Count
+    for ($i = 0; $i -lt $paths.Count; $i++) {
+        $found[$i] = getFileGramPositions $paths[$i] $ticks[$i] $sizes[$i] $places[$i] $lengths[$i] $frequent
+    }
+    @{ Blobs = $found }
+}
+
+function addGramPositionBlobs {
+    # 節 6 の、items（区画に載せるファイル）の塊を作り、ファイルの順に state へ足す（並列。足すのはこのスレッドだけ）。
+    # shouldStop が $true を返したら、"GramStopped" を投げる（書きかけの区画は捨てる）。onProgress は { param($done, $total) }（作り終えたファイルの数）
+    param (
+        $state,
+        [object[]]$items,
+        [object[]]$datas,
+        $frequent,
+        [int]$workers = 0,
+        [scriptblock]$shouldStop = $null,
+        [scriptblock]$onProgress = $null
+    )
+
+    $tasks = splitGramDataTasks $items
+    if ($workers -le 0) {
+        $workers = [Math]::Min([Environment]::ProcessorCount, ${gramWorkerMax})
+    }
+    $workers = [Math]::Min($workers, $tasks.Count)
+    $done = 0
+    if ($workers -le 1) {
+        for ($i = 0; $i -lt $items.Count; $i++) {
+            if ($shouldStop -and (& $shouldStop)) { throw "GramStopped" }
+            addGramPositionBlob $state (getFileGramPositions $items[$i].Path $items[$i].Ticks $items[$i].Size $datas[$i].Places $datas[$i].Length $frequent)
+            $done++
+            if ($onProgress) { & $onProgress $done $items.Count }
+        }
+        return
+    }
+    $pool = newGramDataPool $workers
+    $pending = New-Object System.Collections.Generic.Queue[hashtable]
+    try {
+        $next = 0
+        while ($next -lt $tasks.Count -or $pending.Count -gt 0) {
+            while ($pending.Count -lt $workers * 2 -and $next -lt $tasks.Count) {
+                if ($shouldStop -and (& $shouldStop)) { throw "GramStopped" }
+                $task = $tasks[$next]
+                $range = $items[$task.Start..($task.Start + $task.Count - 1)]
+                $places = [object[]]@($datas[$task.Start..($task.Start + $task.Count - 1)] | ForEach-Object { $_.Places })
+                $lengths = [int[]]@($datas[$task.Start..($task.Start + $task.Count - 1)] | ForEach-Object { $_.Length })
+                $arguments = @([string[]]@($range | ForEach-Object { $_.Path }), [long[]]@($range | ForEach-Object { $_.Ticks }), [long[]]@($range | ForEach-Object { $_.Size }), $places, $lengths, $frequent)
+                $pending.Enqueue(@{ Job = $pool.Submit(${gramPositionJobScript}.ToString(), $arguments); Count = $task.Count })
+                $next++
+            }
+            $entry = $pending.Dequeue()
+            foreach ($blob in $pool.Receive($entry.Job)[0].Blobs) {
+                addGramPositionBlob $state $blob
+            }
+            $done += $entry.Count
+            if ($onProgress) { & $onProgress $done $items.Count }
+        }
+    } finally {
+        foreach ($entry in $pending) {
+            $pool.Cancel($entry.Job)
+        }
+        $pool.Close()
+    }
+}
+
 function writeGramSegments {
     # 数えたファイルの値（values。getFilesGramData の結果。todo と同じ順）を、組の数で区切って区画として書く（数えられなかった $null は載せない）。
-    # 区画の番号は next から。@{ Segments（@{ Name; Length }）; Files（載せたファイルの数）; Next（次の番号）} を返す
+    # 区画ごとに、偶数位置の組の出現数を足して頻出の組を決め（節 5）、本文を読み直して位置の並びを書く（節 6）。
+    # 区画の番号は next から。@{ Segments（@{ Name; Length }）; Files（載せたファイルの数）; Next（次の番号）} を返す。
+    # 止めるよう言われたら "GramStopped" を投げる。onProgress は { param($done, $total) }（total は todo の数の 2 倍。1 回目の数えと 2 回目の位置の並びで半分ずつ）
     param (
         [string]$dir,
         [object[]]$todo,
         [object[]]$values,
-        [int]$next
+        [int]$next,
+        [int]$workers = 0,
+        [scriptblock]$shouldStop = $null,
+        [scriptblock]$onProgress = $null
     )
 
     $listed = New-Object System.Collections.Generic.List[object]
@@ -838,17 +995,47 @@ function writeGramSegments {
         }
     }
     $segments = New-Object System.Collections.Generic.List[hashtable]
+    $base = $todo.Count
     if ($listed.Count -gt 0) {
         $counts = New-Object 'int[]' $grams.Count
         for ($i = 0; $i -lt $grams.Count; $i++) { $counts[$i] = $grams[$i].Length }
         foreach ($batch in (splitGramBatches $counts)) {
             $segmentName = getGramSegmentName $next
             $next++
-            $written = writeGramSegment "$dir\$segmentName" $listed.GetRange($batch.Start, $batch.Count).ToArray() $grams.GetRange($batch.Start, $batch.Count).ToArray() $datas.GetRange($batch.Start, $batch.Count).ToArray()
+            $items = $listed.GetRange($batch.Start, $batch.Count).ToArray()
+            $batchDatas = $datas.GetRange($batch.Start, $batch.Count).ToArray()
+            $merged = mergeGramRunCounts @($batchDatas | ForEach-Object { $_.Runs.Grams }) @($batchDatas | ForEach-Object { $_.Runs.Counts })
+            $frequent = selectGramFrequent $merged.Grams $merged.Counts
+            $table = newGramTableSection $merged $frequent
+            $report = $null
+            if ($onProgress) {
+                $callback = $onProgress
+                $offset = $base + $batch.Start
+                $report = { param ($d, $t) & $callback ($offset + $d) (2 * $base) }.GetNewClosure()
+            }
+            $positions = { param ($state) addGramPositionBlobs $state $items $batchDatas $frequent $workers $shouldStop $report }
+            $written = writeGramSegment "$dir\$segmentName" $items $grams.GetRange($batch.Start, $batch.Count).ToArray() $batchDatas $table $positions
             $segments.Add(@{ Name = $segmentName; Length = $written.Length })
         }
     }
     return @{ Segments = $segments; Files = $listed.Count; Next = $next }
+}
+
+function newGramProgress {
+    # 進み具合の通知（updateGramIndexOf の onProgress）を、(done, total) の形に包む。total は scale 倍にする。onProgress が無ければ $null
+    param (
+        [scriptblock]$onProgress,
+        [string]$name,
+        [int]$scale
+    )
+
+    if (!$onProgress) {
+        return $null
+    }
+    $callback = $onProgress
+    $indexName = $name
+    $factor = $scale
+    return { param ($done, $total) & $callback $indexName $done ($factor * $total) }.GetNewClosure()
 }
 
 function updateGramIndexOf {
@@ -903,18 +1090,19 @@ function updateGramIndexOf {
         if (!(newDirectoryUnder $dir $gramRoot)) {
             throw "gram 索引の置き場の外か、途中にリンクがあるため、作れません: $dir"
         }
-        $progress = $null
-        if ($onProgress) {
-            $callback = $onProgress
-            $indexName = $name
-            $progress = { param ($done, $total) & $callback $indexName $done $total }.GetNewClosure()
-        }
-        $values = getFilesGramData $todo $workers $shouldStop $progress
+        # 進み具合は、1 回目の数え・2 回目の位置の並びで半分ずつ（全体は todo の数の 2 倍）
+        $values = getFilesGramData $todo $workers $shouldStop (newGramProgress $onProgress $name 2)
         if ($shouldStop -and (& $shouldStop)) {
             $result.Stopped = $true
             return $result
         }
-        $written = writeGramSegments $dir $todo $values $next
+        try {
+            $written = writeGramSegments $dir $todo $values $next $workers $shouldStop (newGramProgress $onProgress $name 1)
+        } catch {
+            if ($_.Exception.Message -ne "GramStopped") { throw }
+            $result.Stopped = $true
+            return $result
+        }
         $newToc = @{ Version = ${gramSegmentVersion}; Segments = New-Object System.Collections.Generic.List[hashtable]; Old = New-Object System.Collections.Generic.List[string]; Next = $written.Next }
         if ($toc -and !$merge) {
             foreach ($segment in $toc.Segments) { $newToc.Segments.Add($segment) }
@@ -923,8 +1111,7 @@ function updateGramIndexOf {
         }
         foreach ($segment in $written.Segments) { $newToc.Segments.Add($segment) }
         writeGramToc $dir $newToc
-        $result.Added = $written.Segments.Count
-        $result.Files = $written.Files
+        $result.Added = $written.Segments.Count; $result.Files = $written.Files
         $result.Merged = $merge
     } finally {
         closeGramSegments $segments.ToArray()
