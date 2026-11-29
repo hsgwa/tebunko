@@ -4536,6 +4536,14 @@
 <td>時間切れでも Hits を返して時間切れの欄に 1 を書く、止める印が立てば数えている最中も止まる。Excel の図形のセル番地だけの一致・長いテキストの行は表と同じ扱い</td>
 </tr>
 <tr>
+<td><code>toResultCsvLine</code></td>
+<td>種類（Excel・Word・PowerPoint・テキスト・PDF）・囲み・<code>""</code>・U+2028・CR・制御文字・区切り文字を含む名前 × 区切り（<code>,</code>・タブ）で、<code>toCsvLine (toResultCells ...)</code> と同じ 1 行・同じセルの数。同じ組を繰り返しても別の組を挟んでも結果が変わらない（<code>search_run.Tests.ps1</code>）</td>
+</tr>
+<tr>
+<td><code>splitTsvCells</code>（速い道）</td>
+<td>囲みが無い・空・閉じていない囲み・囲みの後ろに文字・途中の囲み・桁区切りを囲んだセルで、元の分け方（セルごとの正規表現）と同じ結果（<code>text.Tests.ps1</code>）</td>
+</tr>
+<tr>
 <td><code>getSearchOverflowRoot</code> / <code>getSearchOverflowPidDir</code> / <code>testSearchOverflowRoot</code> / <code>removeSearchOverflow</code> / <code>removeStaleSearchOverflow</code></td>
 <td>置き場所の組み立て、根・途中のリンクや範囲外には作らず消さない、<code>&lt;PID&gt;</code> のフォルダを中ごと消す、起動時は動いていないプロセスのものだけを消す（今の PID・数字でない名前・ほかの PC の鍵は残す）</td>
 </tr>

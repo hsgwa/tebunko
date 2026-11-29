@@ -4803,6 +4803,30 @@
 <td><code>writeSearchExportBody</code></td>
 </tr>
 <tr>
+<td><code>writeSearchExportHitList</code></td>
+<td>request, state, ctx, hits</td>
+<td>bool</td>
+<td>照合し直して受け取った 1 作業ぶんのヒットを書く（先頭の <code>ctx.Skip</code> 件は表の分なので飛ばす）。中止されたら <code>$false</code>。全件の出力は 1 件ごとにここを通り、PowerShell の関数の呼び出しは 1 回が重いので、1 件ごとの中止・件数・絞り込み・書き込みは直に書き、1 件ごとの呼び出しは <code>toResultCsvLine</code>（csv・tsv）だけにする</td>
+<td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分の数え上げと書き溜め</a></td>
+<td><code>writeSearchExportOverflow</code></td>
+</tr>
+<tr>
+<td><code>addSearchExportHit</code></td>
+<td>state, hit</td>
+<td>なし</td>
+<td>検索結果 1 件を形式に合わせて書き手に渡す（csv・tsv は列の配列を作らず <code>toResultCsvLine</code> の 1 行、xlsx は <code>toResultCells</code> の列）。表の分（件数が上限まで）に使う</td>
+<td>同上</td>
+<td><code>writeSearchExportShown</code></td>
+</tr>
+<tr>
+<td><code>toResultCsvLine</code></td>
+<td>relDir, book, location, lineNumber, line, delimiter, hitCellCount（<code>[ref]</code>）</td>
+<td>string</td>
+<td><code>toResultCells</code>（csv・tsv）の列を <code>toCsvLine</code> と同じ決まりで 1 行にする（結果は同じ。<code>search_run.Tests.ps1</code> で突き合わせる）。元のファイル名・場所の組ごとの表記・種別・Excel か（<code>getResultCellsPlaceInfo</code>）は入れ物に持ち、1 件ごとに <code>describePlace</code> を呼び直さない</td>
+<td>同上</td>
+<td><code>writeSearchExportHitList</code>・<code>addSearchExportHit</code></td>
+</tr>
+<tr>
 <td><code>testSearchExportIndexChanged</code></td>
 <td>contentIndexFiles</td>
 <td>bool</td>
