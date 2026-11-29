@@ -97,6 +97,8 @@ flowchart LR
 |---|---|
 | `searchContentIndex`（`limit`・`keepHits`） | 上限（なし・1・途中・ちょうど・手前）× 検索語 × 1 スレッドと並列で、総数が上限なしの件数と同じで、表が上限なしの結果の先頭と同じ。`HitTotal`・`Truncated`・進行中の件数。正規表現（行頭・行末・先読み・空行・空に一致・単語境界・メタ情報の行に一致）でも同じ（数えるだけの照合を .NET の中で数える）。`countContentIndexLineHits`（行ごとの数え方・メタ情報の行・終わりの空の一致・時間切れの伝え方）と `testContentIndexCountable`。`keepHits` を偽にすると Hits に溜めず onProgress で受け取る。中止は `HitTotal` が -1。上限を超えた後の時間切れは `CountTimeout`、手前なら中止 |
 | 合図つきの照合のスクリプト（`contentIndexWorkerScript`） | 時間切れでも Hits を返して時間切れの欄に 1 を書く、止める印が立てば数えている最中も止まる。Excel の図形のセル番地だけの一致・長いテキストの行は表と同じ扱い |
+| `toResultCsvLine` | 種類（Excel・Word・PowerPoint・テキスト・PDF）・囲み・`""`・U+2028・CR・制御文字・区切り文字を含む名前 × 区切り（`,`・タブ）で、`toCsvLine (toResultCells ...)` と同じ 1 行・同じセルの数。同じ組を繰り返しても別の組を挟んでも結果が変わらない（`search_run.Tests.ps1`） |
+| `splitTsvCells`（速い道） | 囲みが無い・空・閉じていない囲み・囲みの後ろに文字・途中の囲み・桁区切りを囲んだセルで、元の分け方（セルごとの正規表現）と同じ結果（`text.Tests.ps1`） |
 | `getSearchOverflowRoot` / `getSearchOverflowPidDir` / `testSearchOverflowRoot` / `removeSearchOverflow` / `removeStaleSearchOverflow` | 置き場所の組み立て、根・途中のリンクや範囲外には作らず消さない、`<PID>` のフォルダを中ごと消す、起動時は動いていないプロセスのものだけを消す（今の PID・数字でない名前・ほかの PC の鍵は残す） |
 | `invokeSearchRequest` | 前の語を含む形で長くなった要求は前のヒットだけで答え（`search_narrow.Tests.ps1`）、一覧が変わったら全体を探し直す。上限を超えると `HitTotal`・`Truncated`・照合した本文インデックスのファイルの一覧（`ContentIndexFiles`）を要求に入れ、溢れは書かず、次の検索で前の一時ファイルを消す |
 

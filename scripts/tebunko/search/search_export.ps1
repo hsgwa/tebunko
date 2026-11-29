@@ -132,7 +132,7 @@ function newSearchExportSink {
     }
     $state.Delimiter = getSearchExportDelimiter $format
     $stream = [System.IO.FileStream]::new((toLongPath $bodyPath), [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
-    $state.Body = [System.IO.StreamWriter]::new($stream, [System.Text.UTF8Encoding]::new($false))
+    $state.Body = [System.IO.StreamWriter]::new($stream, [System.Text.UTF8Encoding]::new($false), 65536)
     $state.Body.NewLine = "`r`n"
     return $state
 }
@@ -155,6 +155,26 @@ function addSearchExportRow {
     $columns = $cells.Count - 4
     if ($columns -gt $state.Columns) {
         $state.Columns = $columns
+    }
+}
+
+function addSearchExportHit {
+    # 検索結果 1 件（RelDir・Book・Location・LineNumber・Line を持つもの）を、形式に合わせて書き手に渡す。
+    # csv・tsv は、列の配列を作らずに 1 行にして書く（toResultCsvLine。全件の出力は 1 件ごとにここを通るため）。xlsx は列の配列（toResultCells）を渡す
+    param (
+        [hashtable]$state,
+        $hit
+    )
+
+    if ($state.Format -eq "xlsx") {
+        addSearchExportRow $state (toResultCells $hit.RelDir $hit.Book $hit.Location ([int]$hit.LineNumber) $hit.Line $state.Format)
+        return
+    }
+    $hitCells = 0
+    $state.Body.WriteLine((toResultCsvLine $hit.RelDir $hit.Book $hit.Location ([int]$hit.LineNumber) $hit.Line $state.Delimiter ([ref]$hitCells)))
+    $state.Count++
+    if ($hitCells -gt $state.Columns) {
+        $state.Columns = $hitCells
     }
 }
 
@@ -189,7 +209,7 @@ function writeSearchExportShown {
             if (stepSearchExport $request $state) {
                 return $false
             }
-            addSearchExportRow $state (toResultCells $hit.RelDir $hit.Book $hit.Location ([int]$hit.LineNumber) $hit.Line $state.Format)
+            addSearchExportHit $state $hit
         }
     }
     return $true
@@ -214,6 +234,55 @@ function testSearchExportIndexChanged {
     return $false
 }
 
+function writeSearchExportHitList {
+    # 照合し直して受け取った 1 作業ぶんのヒットを書く（先頭の ctx.Skip 件は表の分なので飛ばす）。中止されたら $false。
+    # 全件の出力は 1 件ごとにここを通る（190 万件なら 190 万回）。PowerShell の関数の呼び出しは 1 回が重く、1 件ごとに数回呼ぶだけで全体が何倍も遅くなるので、
+    # 1 件ごとの中止・件数・絞り込み・書き込みは stepSearchExport・testHitFilter・addSearchExportHit と同じ中身をここに直に書き、1 件ごとの呼び出しは toResultCsvLine（csv・tsv）だけにしてある
+    param (
+        [hashtable]$request,
+        [hashtable]$state,
+        [hashtable]$ctx,
+        $hits
+    )
+
+    $count = $hits.Count
+    $first = 0
+    if ($ctx.Skip -gt 0) {
+        $first = [Math]::Min([int]$ctx.Skip, $count)
+        $ctx.Skip -= $first
+    }
+    $filter = [string]$request.FilterText
+    $isXlsx = ($state.Format -eq "xlsx")
+    $checkLines = ${searchExportCheckLines}
+    $delimiter = $state.Delimiter
+    $body = $state.Body
+    $hitCells = 0
+    for ($k = $first; $k -lt $count; $k++) {
+        if ($request.Stop) {
+            return $false
+        }
+        $state.Seen++
+        if (($state.Seen % $checkLines) -eq 0) {
+            $request.Written = $state.Count
+        }
+        $hit = $hits[$k]
+        # 絞り込み（testHitFilter と同じ判定）
+        if ($filter -ne "" -and ("" + $hit.Book).IndexOf($filter, [System.StringComparison]::CurrentCultureIgnoreCase) -lt 0) {
+            continue
+        }
+        if ($isXlsx) {
+            addSearchExportHit $state $hit
+            continue
+        }
+        $body.WriteLine((toResultCsvLine $hit.RelDir $hit.Book $hit.Location ([int]$hit.LineNumber) $hit.Line $delimiter ([ref]$hitCells)))
+        $state.Count++
+        if ($hitCells -gt $state.Columns) {
+            $state.Columns = $hitCells
+        }
+    }
+    return $true
+}
+
 function writeSearchExportOverflow {
     # 上限を超えて表に入らなかった分を、上限なしに照合し直して書く（表の分は、照合し直した結果の先頭から Source.Limit 件なので飛ばす）。
     # 作業ごとにヒットを受け取って書き、溜めない。中止されたら $false。照合の時間切れは state.TimedOut を立てて $true（呼ぶ側が表の分だけで書き直す）
@@ -232,19 +301,8 @@ function writeSearchExportOverflow {
             -fileFilter ([string]$source.FileFilter) -includeShapes ([bool]$source.IncludeShapes) -includeComments ([bool]$source.IncludeComments) `
             -keepHits $false -stopSignal $request -onProgress {
             param ($done, $total, $newHits, $hitTotal)
-            foreach ($hit in $newHits) {
-                if ($exportCtx.Skip -gt 0) {
-                    $exportCtx.Skip--
-                    continue
-                }
-                if (stepSearchExport $exportRequest $exportState) {
-                    $exportCtx.Cancelled = $true
-                    return
-                }
-                if (!(testHitFilter $hit.Book $exportRequest.FilterText)) {
-                    continue
-                }
-                addSearchExportRow $exportState (toResultCells $hit.RelDir $hit.Book $hit.Location ([int]$hit.LineNumber) $hit.Line $exportState.Format)
+            if (!(writeSearchExportHitList $exportRequest $exportState $exportCtx $newHits)) {
+                $exportCtx.Cancelled = $true
             }
         }
     } catch {

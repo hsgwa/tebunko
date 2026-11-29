@@ -357,11 +357,50 @@ function toSearchResultLines {
     return @{ Header = (toResultHeader $columnCount); Lines = $lines }
 }
 
+# toResultCells・toResultCsvLine の「場所の表記・種別・Excel か」の入れ物（元のファイル名と場所の組ごと）。出力は同じ組が何度も出る（1 つのファイルの 1 つの場所に多くのヒット）ので、
+# 1 件ごとに describePlace などを呼び直さない。入れすぎないよう、一定数を超えたら空にする。複数のスレッドから呼ばれても壊れないよう ConcurrentDictionary にする
+${resultCellsPlaceCache} = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[string,object]' ([System.StringComparer]::Ordinal)
+${resultCellsPlaceCacheMax} = 20000
+
+function getResultCellsPlaceInfo {
+    # 相対フォルダ・元のファイル名・場所から、@{ Name（ファイル名の列。制御文字をスペースにし、相対フォルダを前に付けたもの）; Place（制御文字をスペースにした場所の表記）; Kind; IsExcel } を返す（組ごとに 1 回だけ求める）
+    param (
+        [string]$relDir,
+        [string]$rawBook,
+        [string]$location
+    )
+
+    $key = "${relDir}`0${rawBook}`0${location}"
+    $info = $null
+    if (${resultCellsPlaceCache}.TryGetValue($key, [ref]$info)) {
+        return $info
+    }
+    $controls = '[\x00-\x1F]'
+    $book = [regex]::Replace($rawBook, $controls, " ")
+    $name = $book
+    if ($relDir) {
+        $name = [regex]::Replace($relDir, $controls, " ") + "\" + $name
+    }
+    $described = describePlace $book $location
+    $info = @{
+        Name = $name
+        Place = [regex]::Replace($described.Place, $controls, " ")
+        Kind = $described.Kind
+        IsExcel = ((getContentIndexFileKind $book) -eq "Excel")
+    }
+    if (${resultCellsPlaceCache}.Count -ge ${resultCellsPlaceCacheMax}) {
+        ${resultCellsPlaceCache}.Clear()
+    }
+    ${resultCellsPlaceCache}[$key] = $info
+    return $info
+}
+
 function toResultCells {
     # 検索結果 1 件を、ファイルに出力するときの列（string[]）にする。純粋な関数（形式ごとの列の分け方はここで決める）。
     #   xlsx: ファイル名・場所・種別・行・該当行の 5 列（該当行のセルは画面の表と同じ " │ " でつないで 1 セル）
     #   csv・tsv: ファイル名・場所・種別・行・該当行のセル…（セルごとに 1 列。2 つは区切りだけが違い、列は同じ）
     # ファイル名（相対フォルダ付き）・場所の制御文字はスペースにし、セルの中の CR は LF にそろえる
+    # csv・tsv の全件の出力は、1 件ごとの組み立てが遅いので toResultCsvLine（同じ列を CSV・TSV の 1 行にする）を使う
     param (
         [string]$relDir,
         [string]$book,
@@ -371,26 +410,26 @@ function toResultCells {
         [string]$format
     )
 
-    $controls = '[\x00-\x1F]'
-    $book = [regex]::Replace($book, $controls, " ")
-    $described = describePlace $book $location
-    $name = $book
-    if ($relDir) {
-        $name = [regex]::Replace($relDir, $controls, " ") + "\" + $name
-    }
-    $cells = New-Object System.Collections.Generic.List[string]
-    $cells.Add($name)
-    $cells.Add([regex]::Replace($described.Place, $controls, " "))
-    $cells.Add($described.Kind)
+    $info = getResultCellsPlaceInfo $relDir $book $location
+    $cells = [System.Collections.Generic.List[string]]::new()
+    $cells.Add($info.Name)
+    $cells.Add($info.Place)
+    $cells.Add($info.Kind)
     $cells.Add([string]$lineNumber)
 
-    if ((getContentIndexFileKind $book) -eq "Excel") {
+    if ($info.IsExcel) {
         # 囲みの " を外し、セル内改行（U+2028）を LF に戻す
-        $hitCells = @((splitTsvCells $line) | ForEach-Object { $_.Replace(${cellNewLine}, "`n") })
+        $hitCells = splitTsvCells $line
+        $newLine = ${cellNewLine}
+        for ($i = 0; $i -lt $hitCells.Length; $i++) {
+            $hitCells[$i] = $hitCells[$i].Replace($newLine, "`n").Replace("`r`n", "`n").Replace("`r", "`n")
+        }
     } else {
-        $hitCells = @($line.Split("`t"))
+        $hitCells = $line.Split("`t")
+        for ($i = 0; $i -lt $hitCells.Length; $i++) {
+            $hitCells[$i] = $hitCells[$i].Replace("`r`n", "`n").Replace("`r", "`n")
+        }
     }
-    $hitCells = @($hitCells | ForEach-Object { $_.Replace("`r`n", "`n").Replace("`r", "`n") })
 
     if ($format -eq "xlsx") {
         $cells.Add(($hitCells -join " │ "))
@@ -398,4 +437,66 @@ function toResultCells {
         $cells.AddRange([string[]]$hitCells)
     }
     return , $cells.ToArray()
+}
+
+function toResultCsvLine {
+    # toResultCells（csv・tsv）の列を、toCsvLine と同じ決まりで区切り文字（delimiter）でつないだ 1 行（行末の改行は付けない）にする。
+    # 結果は toCsvLine (toResultCells ... "csv") と同じ（tests/tebunko/search/search_run.Tests.ps1 で突き合わせる）。
+    # 全件の出力は 1 件ごとにここを通る（190 万件なら 190 万回）ので、配列・パイプライン・関数の呼び出しを 1 件あたり最小にしてある。
+    #   hitCellCount: 該当行のセルの数を書く（ファイル名・場所・種別・行の 4 列を除く。見出しの列の数を決めるため）
+    param (
+        [string]$relDir,
+        [string]$book,
+        [string]$location,
+        [int]$lineNumber,
+        [string]$line,
+        [string]$delimiter,
+        [ref]$hitCellCount
+    )
+
+    $info = $null
+    if (!${resultCellsPlaceCache}.TryGetValue("${relDir}`0${book}`0${location}", [ref]$info)) {
+        $info = getResultCellsPlaceInfo $relDir $book $location
+    }
+    # セル内の CR は LF にそろえる（セルの区切り・囲みには関わらない文字なので、分ける前に行ごとまとめて直してよい）
+    if ($info.IsExcel) {
+        # セル内改行（U+2028）は LF に戻す
+        $line = $line.Replace(${cellNewLine}, "`n")
+        if ($line.IndexOf([char]13) -ge 0) { $line = $line.Replace("`r`n", "`n").Replace("`r", "`n") }
+        if ($line.IndexOf([char]34) -lt 0) {
+            $hitCells = $line.Split([char]9)
+        } else {
+            # splitTsvCells と同じ分け方（関数の呼び出しを 1 件ごとに増やさないため、ここに書く。tests/tebunko/search/search_run.Tests.ps1 で突き合わせる）
+            $found = ${tsvCellRegex}.Matches("`t${line}")
+            $hitCells = [string[]]::new($found.Count)
+            for ($i = 0; $i -lt $hitCells.Length; $i++) {
+                $match = $found[$i]
+                $inner = $match.Groups["inner"]
+                if ($inner.Success) {
+                    $hitCells[$i] = $inner.Value.Replace('""', '"') + $match.Groups["rest"].Value
+                } else {
+                    $hitCells[$i] = $match.Groups["plain"].Value
+                }
+            }
+        }
+    } else {
+        if ($line.IndexOf([char]13) -ge 0) { $line = $line.Replace("`r`n", "`n").Replace("`r", "`n") }
+        $hitCells = $line.Split([char]9)
+    }
+    $count = $hitCells.Length
+    $hitCellCount.Value = $count
+    $parts = [string[]]::new(4 + $count)
+    $parts[0] = $info.Name
+    $parts[1] = $info.Place
+    $parts[2] = $info.Kind
+    $parts[3] = [string]$lineNumber
+    for ($i = 0; $i -lt $count; $i++) { $parts[4 + $i] = $hitCells[$i] }
+    $quoteChars = ${csvQuoteChars}
+    for ($i = 0; $i -lt $parts.Length; $i++) {
+        $cell = $parts[$i]
+        if ($cell.IndexOfAny($quoteChars) -ge 0 -or $cell.Contains($delimiter)) {
+            $parts[$i] = '"' + $cell.Replace('"', '""') + '"'
+        }
+    }
+    return [string]::Join($delimiter, $parts)
 }

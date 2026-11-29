@@ -219,3 +219,39 @@ Describe "formatDisplayText" -Tag Unit {
         else { formatDisplayText $text | Should -BeExactly $expected }
     }
 }
+
+Describe "splitTsvCells（速い道・組み立て済みの正規表現と、元の分け方の突き合わせ）" -Tag Unit {
+    BeforeAll {
+        # 元の分け方（セルごとに正規表現で囲みを外す）。速くした今の splitTsvCells が、これと同じ結果を返すこと
+        function script:splitTsvCellsReference {
+            param ([string]$line)
+            $cells = New-Object System.Collections.Generic.List[string]
+            foreach ($match in [regex]::Matches("`t${line}", '\t(?:"(?:[^"]|"")*"[^\t]*|[^\t]*)')) {
+                $cell = $match.Value.Substring(1)
+                if ($cell -match '^"(?<inner>(?:[^"]|"")*)"(?<rest>.*)$') {
+                    $cell = $Matches.inner.Replace('""', '"') + $Matches.rest
+                }
+                $cells.Add($cell)
+            }
+            return , $cells.ToArray()
+        }
+    }
+
+    It "<name>" -ForEach @(
+        @{ name = "囲みが無い"; line = "a`tb`t`tc" }
+        @{ name = "空の行"; line = "" }
+        @{ name = "タブだけ"; line = "`t`t" }
+        @{ name = "囲んだセル（タブ・`"`" を含む）"; line = "a`t`"b`tc`"`t`"d`"`"e`"`tf" }
+        @{ name = "桁区切りの数値を囲んだセル"; line = "1`t`"346,965`"`t`"1,234`"" }
+        @{ name = "閉じていない囲み"; line = "`"a`tb`tc" }
+        @{ name = "閉じた囲みの後ろに文字が続く"; line = "`"a`"b`t`"c`"`"d`"e`"f`tg" }
+        @{ name = "囲みが途中にある（セルの先頭ではない）"; line = "a`"b`tc`"d`te" }
+        @{ name = "囲みの中の CR・U+2028"; line = "`"a`rb$([char]0x2028)c`"`td" }
+        @{ name = "囲みだけのセル・空の囲み"; line = "`"`"`t`"`"`"`"`t`"" }
+    ) {
+        $expected = splitTsvCellsReference $line
+        $actual = splitTsvCells $line
+        $actual.Count | Should -Be $expected.Count
+        for ($i = 0; $i -lt $expected.Count; $i++) { $actual[$i] | Should -BeExactly $expected[$i] }
+    }
+}

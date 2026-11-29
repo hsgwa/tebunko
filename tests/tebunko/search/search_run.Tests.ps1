@@ -162,3 +162,43 @@ Describe "toResultCells" -Tag Unit {
         $cells[3] | Should -Be "5"
     }
 }
+
+Describe "toResultCsvLine（csv・tsv の 1 行。toCsvLine (toResultCells ...) と同じ）" -Tag Unit {
+    BeforeDiscovery {
+        $nl = [string][char]0x2028
+        $cases = @(
+            @{ name = "Excel: 囲んだセル・"" ・セル内改行（U+2028）"; RelDir = "営業"; Book = "A.xlsx"; Location = "S"; Line = "a`t`"1行目${nl}2行目`"`t`"346,965`"`t`"x`"`"y`"" }
+            @{ name = "Excel: 囲みが無い行"; RelDir = ""; Book = "A.xlsx"; Location = "S[図形]"; Line = "a`tb`tc" }
+            @{ name = "Excel: 閉じていない囲み・囲みの後ろに続く文字"; RelDir = ""; Book = "A.xlsx"; Location = "S[コメント]"; Line = "`"a`"`"b`t`"c`"d`te`"f" }
+            @{ name = "Excel: CR・CRLF・空のセル・末尾のタブ"; RelDir = ""; Book = "A.xlsx"; Location = "S"; Line = "a`r`nb`t`t`"c`rd`"`t" }
+            @{ name = "Excel: 空の行"; RelDir = ""; Book = "A.xlsx"; Location = "S"; Line = "" }
+            @{ name = "Word: タブで分けるだけ（`" を加工しない）・CR"; RelDir = "総務"; Book = "d.docx"; Location = "ページ003"; Line = "表`t`"見出し`"`tx`r`ny,z" }
+            @{ name = "PowerPoint: ノート"; RelDir = ""; Book = "p.pptx"; Location = "スライド002_ノート"; Line = "a`tb" }
+            @{ name = "テキスト: 場所は空"; RelDir = ""; Book = "m.txt"; Location = "本文"; Line = "あ,い`tう" }
+            @{ name = "PDF"; RelDir = ""; Book = "x.pdf"; Location = "ページ001"; Line = "a`tb" }
+            @{ name = "制御文字・区切り文字・改行を含む名前と場所"; RelDir = "営`t業\x`r`n"; Book = "A`tB,C.xlsx"; Location = "シ`tート`n名"; Line = "x,y`t`"p`nq`"" }
+        )
+    }
+
+    It "<name>（<Delimiter> 区切り）" -ForEach @(
+        foreach ($c in $cases) { foreach ($d in @(",", "`t")) { $c + @{ Delimiter = $d } } }
+    ) {
+        $format = $(if ($Delimiter -eq ",") { "csv" } else { "tsv" })
+        $cells = toResultCells $RelDir $Book $Location 7 $Line $format
+        $count = -1
+        $actual = toResultCsvLine $RelDir $Book $Location 7 $Line $Delimiter ([ref]$count)
+        $actual | Should -BeExactly (toCsvLine $cells $Delimiter)
+        $count | Should -Be ($cells.Count - 4)
+    }
+
+    It "同じ元のファイル名・場所の組を何度呼んでも、別の組を挟んでも、結果は変わらない（組ごとの入れ物に持つのは、相対フォルダ・元のファイル名・場所の組から決まる値だけ）" {
+        $first = toResultCsvLine "a" "A.xlsx" "S" 1 "x`ty" "," ([ref]$null)
+        $other = toResultCsvLine "b" "A.xlsx" "S" 1 "x`ty" "," ([ref]$null)
+        $otherLocation = toResultCsvLine "a" "A.xlsx" "S[図形]" 1 "x`ty" "," ([ref]$null)
+        $again = toResultCsvLine "a" "A.xlsx" "S" 1 "x`ty" "," ([ref]$null)
+        $again | Should -BeExactly $first
+        $other | Should -Not -BeExactly $first
+        $otherLocation | Should -Not -BeExactly $first
+        $first | Should -BeExactly "a\A.xlsx,[シート]S,セル,1,x,y"
+    }
+}

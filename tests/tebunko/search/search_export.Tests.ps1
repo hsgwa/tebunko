@@ -227,7 +227,7 @@ Describe "結果のファイル出力" -Tag Io {
             $request = newExportRequest (newSource $own $result) $out $many "" "多い" "csv"
             $script:exportRequest = $request
             $script:rowsWritten = 0
-            Mock addSearchExportRow { $script:rowsWritten++; if ($script:rowsWritten -eq 7) { $script:exportRequest.Stop = $true } }
+            Mock addSearchExportHit { $script:rowsWritten++; if ($script:rowsWritten -eq 7) { $script:exportRequest.Stop = $true } }
             $watch = [System.Diagnostics.Stopwatch]::StartNew()
             invokeSearchExport $request
             $watch.Stop()
