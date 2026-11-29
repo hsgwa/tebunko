@@ -231,6 +231,32 @@ Describe "本文インデックスのファイルの作成と検索" -Tag Io {
         $signal.Reads | Should -Be 2
     }
 
+    It "途中で読めなくなって飛ばしたファイルの件数は、gate の自分の欄に残さない（後の作業が早く数えるだけに切り替わり、表の行が足りなくなるのを防ぐ）" {
+        # 1 件目のファイル（テキスト。ヒットの行を切る truncateHitLine を通る）の 2 件目のヒットで例外が出て、そのファイルを飛ばす
+        $root = Join-Path $TestDrive "flaky_tsv"
+        newTsv "$root\営業\メモ.txt\$(toIndexFileName "本文")" @("単価 一", "単価 二")
+        newTsv "$root\営業\見積.xlsx\$(toIndexFileName "見積")" @("単価 A", "単価 B", "単価 C")
+        $files = newContentIndexFiles $root (Join-Path $TestDrive "flaky_content_index")
+        $files[0].RelPath | Should -BeLike "*content_index.txt.*"
+        $search = newSearchRegex "単価" $true $false
+        $script:truncateCalls = 0
+        Mock truncateHitLine { $script:truncateCalls++; if ($script:truncateCalls -eq 2) { throw "読めないファイル" }; return $line }
+        $gate = [int[]]@(0, 1000, 0, 0, 0, 0)
+        # Stop を読むのは、ファイルの始め（1 回目・3 回目）と、ヒットのたび（2 回目は 1 件目のヒットのあと）。3 回目（2 件目のファイルを始める前。欄を書く前）に、欄の値を控える
+        $signal = [pscustomobject]@{ Reads = 0; Seen = -1; Gate = $gate }
+        $signal | Add-Member -MemberType ScriptProperty -Name Stop -Value {
+            $this.Reads++
+            if ($this.Reads -eq 3) { $this.Seen = $this.Gate[2] }
+            $false
+        }
+        $found = searchContentIndexFiles $files 0 $files.Count $search.Regex -1 $search.TextRegex $search.ScanMode $null $null $null $null $signal $gate 0 1
+        @($found.Skipped) | Should -Be @($files[0].Path)
+        $signal.Seen | Should -Be 0 -Because "飛ばしたファイルの途中の件数を、欄に書いたままにしない"
+        $found.Count | Should -Be 3
+        $found.Hits.Count | Should -Be 3
+        $gate[2] | Should -Be 3
+    }
+
     It "照合のスレッドのスクリプトも、渡された Stop を見て止まる（このスレッドで直接動かす）" {
         $search = newSearchRegex "単価" $true $false
         $firstOnly = searchContentIndexFiles $contentIndexFiles 0 1 $search.Regex -1 $search.TextRegex $search.ScanMode

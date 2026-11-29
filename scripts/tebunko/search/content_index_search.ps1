@@ -91,7 +91,7 @@ function searchContentIndexFiles {
     #   stopSignal: Stop を持つもの（検索の要求。$null は止めない）。Stop が立ったら、次のファイルから読まずに、ここまでのヒットを返す
     #   cache: newTsvTextCache。更新日時・大きさが同じなら、前に読んだ内容と場所の一覧を使う
     #   gate: 照合の合図（searchContentIndex が作る [int[]]。$null は今までどおり）。型は付けない（写しにすると、ほかのスレッドの書き込みが見えない）。
-    #     [0]=止める印・[1]=件数の上限・[2..]=作業ごとの件数の欄・その後ろ=作業ごとの時間切れの欄。欄は書く側が 1 つで、値は増えるだけ（小さい値は書かない）
+    #     [0]=止める印・[1]=件数の上限・[2..]=作業ごとの件数の欄・その後ろ=作業ごとの時間切れの欄。欄は書く側が 1 つで、値は増えるだけ（小さい値は書かない）。自分の欄には、本文インデックスのファイル 1 件が最後まで成功してから、その件数までを書く（途中の件数は書かない。飛ばしたファイルの件数が欄に残って、後の作業が早く数えるだけに切り替わり、表の行が足りなくなるのを防ぐ）
     #     gate があるとき、max+1 件目を作った時点か、自分より前の作業の欄の和 + 自分の件数が上限を超えた時点で、行を作らずに件数だけを数える（戻らない）。
     #     照合の時間切れは、投げずに Timeout で返す（それまでに作った行を返す）
     #   slot: gate の自分の番号 / checkEvery: gate を見る間隔（ヒットの数）
@@ -300,7 +300,6 @@ function searchContentIndexFiles {
                                     for ($g = 2; $g -lt $slotIndex; $g++) { $prior += $gate[$g] }
                                     if ($prior + $total -gt $limit) { $counting = $true }
                                 }
-                                if ($total -gt $written) { $written = $total; $gate[$slotIndex] = $total }
                                 if ($halt) { break }
                             }
                         }
@@ -376,7 +375,6 @@ function searchContentIndexFiles {
                                 for ($g = 2; $g -lt $slotIndex; $g++) { $prior += $gate[$g] }
                                 if ($prior + $total -gt $limit) { $counting = $true }
                             }
-                            if ($total -gt $written) { $written = $total; $gate[$slotIndex] = $total }
                             if ($halt) { break }
                         }
                     }

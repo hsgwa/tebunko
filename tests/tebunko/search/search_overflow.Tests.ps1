@@ -231,11 +231,6 @@ Describe "数えるだけの照合の細部" -Tag Io {
 }
 
 Describe "一時ファイルの置き場所と後始末" -Tag Io {
-    It "置き場所は TmpRoot の下の、PC の鍵・search_overflow・PID・要求の番号の順のフォルダ" {
-        $tmp = "C:\t"
-        getSearchOverflowDir $tmp 7 | Should -Be (Join-Path (Join-Path (Join-Path (Join-Path $tmp (getMachineKey)) "search_overflow") $PID) 7)
-    }
-
     It "根のリンク・相対パス・根でないものには、作らず消さない" {
         $tmp = newOverflowRoot "t-guard"
         $outside = Join-Path $TestDrive "outside"
@@ -256,7 +251,7 @@ Describe "一時ファイルの置き場所と後始末" -Tag Io {
 
     It "PID のフォルダを中ごと消す。無ければ真" {
         $tmp = newOverflowRoot "t-remove"
-        $dir = getSearchOverflowDir $tmp 3
+        $dir = Join-Path (getSearchOverflowPidDir $tmp) 3
         [void][System.IO.Directory]::CreateDirectory($dir)
         Set-Content -LiteralPath "$dir\0.tsv" -Value "x"
         removeSearchOverflow (getSearchOverflowPidDir $tmp) $tmp | Should -BeTrue
@@ -304,7 +299,7 @@ Describe "invokeSearchRequest（件数・照合した本文インデックスの
         $request.Truncated | Should -BeTrue
         $request.HitTotal | Should -Be 8
         @($request.ContentIndexFiles).Count | Should -BeGreaterThan 0
-        [System.IO.Directory]::Exists((getSearchOverflowDir $own.TmpRoot $request.Number)) | Should -BeFalse
+        [System.IO.Directory]::Exists(((Join-Path (getSearchOverflowPidDir $own.TmpRoot) $request.Number))) | Should -BeFalse
 
         $left = Join-Path (getSearchOverflowPidDir $own.TmpRoot) "export\body.tmp"
         [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($left))

@@ -25,16 +25,6 @@ function getSearchOverflowPidDir {
     return Join-Path (getSearchOverflowRoot $tmpRoot) $PID
 }
 
-function getSearchOverflowDir {
-    # 検索の要求 1 つの溢れのフォルダ（根\<PID>\<要求の番号>）。文字列を組み立てるだけ
-    param (
-        [string]$tmpRoot,
-        [int]$requestNumber
-    )
-
-    return Join-Path (getSearchOverflowPidDir $tmpRoot) $requestNumber
-}
-
 function testSearchOverflowRoot {
     # root が、溢れの根として使ってよいものか。作る・消すのは、これが真のときだけ行う。
     #   絶対パス（ドライブ付き・UNC）で、途中に .. や余計な区切りを含まず、tmpRoot\<PC の鍵>\search_overflow と一致すること
