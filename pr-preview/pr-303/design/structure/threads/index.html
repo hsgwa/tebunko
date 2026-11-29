@@ -1830,23 +1830,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="プロセス">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#解析を別プロセスに出す案" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        解析を別プロセスに出す案
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -4327,23 +4310,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="プロセス">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#解析を別プロセスに出す案" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        解析を別プロセスに出す案
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -4414,10 +4380,6 @@
 <td><a href="#プロセス">プロセス</a></td>
 </tr>
 <tr>
-<td>信用しないファイルの解析を別プロセスに出すか（判断待ち）</td>
-<td><a href="#解析を別プロセスに出す案">解析を別プロセスに出す案</a></td>
-</tr>
-<tr>
 <td>どのスレッドが何をするか・優先度・STA と MTA</td>
 <td><a href="#スレッドの一覧">スレッドの一覧</a></td>
 </tr>
@@ -4462,21 +4424,13 @@
     ING -- COM --&gt; EXCEL &amp; WORD &amp; PPT
     UI -- COM --&gt; EXCEL
     UI --&gt; EXP</code></pre>
-<p>信用しないファイルの解析を別プロセスに出すかどうかは、判断待ちである（<a href="#解析を別プロセスに出す案">解析を別プロセスに出す案</a>）。</p>
-<h3 id="解析を別プロセスに出す案">解析を別プロセスに出す案<a class="headerlink" href="#解析を別プロセスに出す案" title="Permanent link">&para;</a></h3>
-<p>信用しないファイル（取り込む Office ファイル・テキストなど）の解析を、外から確実に止められる形にするための方針である。<strong>判断待ちで、B に進むと決まるまでは、上の「プロセス」の節が正である</strong>（画面のプロセス 1 つで動き、インデックス作成のために <code>powershell.exe</code> を起動しない）。</p>
-<ol>
-<li><strong>今の方針（A）。</strong> 画面のプロセス 1 つのまま、解析のループに期限の確かめを入れ、入力の大きさ・入れ子の深さの上限を組で入れる（期限だけでは、.NET の 1 回の長い呼び出し・メモリの使い切り・スタックのあふれは止められないため）。入れ忘れは、信用しない入力を読むファイルに絞った検査で見つける。</li>
-<li><strong>B は A のあとに判断する。</strong> B は、解析だけを子の <code>powershell.exe</code> に出し、期限・メモリの上限を超えたら親がプロセスごと止める案である。C（取り込み全体を別プロセスにする）はしない。</li>
-<li><strong>B を判断するときに見るもの。</strong><ul>
-<li>A を入れたあとも止められなかった場面が、実際に残るか。</li>
-<li>EDR・AppLocker・WDAC の環境で「PowerShell が PowerShell を起動する」形がどう見えるか（導入できなくなる逆転が起きないか）。</li>
+<p>取り込むファイルの解析だけを子の <code>powershell.exe</code> に出し、時間やメモリの上限を超えたら親がプロセスごと止める案は、判断待ちである。決まるまでは、上の決まり（画面のプロセス 1 つで動き、インデックス作成のために <code>powershell.exe</code> を起動しない）が正である。判断するときは、次の 3 つを見る。</p>
+<ul>
+<li>解析の中で期限を確かめる形（協調の中止）で、止められない場面が実際に残るか。</li>
+<li>EDR・AppLocker・WDAC の環境で、「PowerShell が PowerShell を起動する」形がどう見えるか（導入できなくならないか）。</li>
 <li>「画面のプロセス 1 つで動く」「<code>powershell.exe</code> を起動しない」という、この文書と<a href="../../../safety/">安全性の説明</a>の主張を書き直してよいか。</li>
 </ul>
-</li>
-<li><strong>B にするときの原則。</strong> 子には読み取り専用で作業フォルダだけを渡し、消す・止める・設定を書くのは親だけが行う。</li>
-<li><strong>下調べで確かめること（A のあと）。</strong> 起動の重さと、何ファイルごとに 1 プロセスに束ねるか。P/Invoke を使わない決まりのもとでは Job Object を使えないので、親が <code>WorkingSet64</code> を定期的に見て止める形で足りるか。</li>
-</ol>
+<p>取り込みの全体を別プロセスにする案はとらない。閉じるときの後始末と、Office の受け渡し（今は同じプロセスの中で行う）を作り直すことになるため。</p>
 <h2 id="スレッドの一覧">スレッドの一覧<a class="headerlink" href="#スレッドの一覧" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -4632,8 +4586,8 @@
 <li>そのため、これらのスレッドは読み込んだときのワークスペース（<code>$workspace</code>）を持ち続ける。画面は仕事を頼むときにワークスペースの中の場所を渡す（検索の要求は <code>WorkDir</code> を持つ）。ワークスペースを変えてもスレッドは作り直さない（<a href="../data/#ワークスペースの中の場所workspace">ワークスペースの中の場所（Workspace）</a>）。</li>
 <li>照合のプールでは、ランスペースに加えて PowerShell のインスタンスも使い回す（<code>WorkerPool</code>）。</li>
 <li>検索の要求（<code>newSearchRequest</code>。<code>[hashtable]::Synchronized</code>）は、<code>invokeSearchRequest</code> が実行する。要求の <code>Stop</code> が取り消しの札になる。新しい要求を出すと、前の要求の <code>Stop</code> を立てて取り消す。</li>
-<li>検索の件数が上限を超えると、照合の各スレッドは、作業ごとの欄を持つ合図（<code>[int[]]</code>。欄は 1 つのスレッドだけが書く）を見て、行を作らずに数えるだけに切り替える。溢れた行は照合のスレッドが <code>search_overflow</code> のファイルに書き溜め、画面を閉じるときと起動時（裏）に消す（<a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a>）。</li>
-<li>［出力 ▾］は、検索の司令のスレッドが要求（<code>Kind = "Export"</code>）として順に行う（<code>SearchService.Export</code>、<code>invokeSearchExport</code>）。表の分と溢れのファイルを読んで書くので、画面のスレッドは書かず、200 ミリ秒ごとに進み具合（<code>Written</code>・<code>Finished</code>）を見るだけにする。実行中の検索は止めない（溢れも消さない）。新しい検索と検索結果を消す操作は、出力も止める（<code>Stop</code>）。</li>
+<li>検索の件数が上限を超えると、照合の各スレッドは、作業ごとの欄を持つ合図（<code>[int[]]</code>。欄は 1 つのスレッドだけが書く）を見て、行を作らずに数えるだけに切り替える。表に入らなかった行は書き溜めず、出力のときに照合し直す（<a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a>）。</li>
+<li>［出力 ▾］は、検索の司令のスレッドが要求（<code>Kind = "Export"</code>）として順に行う（<code>SearchService.Export</code>、<code>invokeSearchExport</code>）。表の分に続けて、上限を超えた分を照合し直して書くので、画面のスレッドは書かず、200 ミリ秒ごとに進み具合（<code>Written</code>・<code>Finished</code>）を見るだけにする。実行中の検索は止めない。新しい検索と検索結果を消す操作は、出力も止める（<code>Stop</code>）。</li>
 <li>検索 1 回が終わるたびに、検索の司令が読んだ内容のキャッシュを整理する（<code>trimTsvTextCache</code>。<a href="../closing/#gc-とメモリ">GC とメモリ</a>）。ただし、前の検索のヒットだけを照合し直して答えた要求（<code>Narrowed</code>）の後は整理しない（何も読まないので、直前の全体の検索で使った内容を追い出さないため）。</li>
 <li>検索の司令は、最後まで検索し終えた要求の結果（条件・本文インデックスのファイルの一覧・ヒット）を 1 つ持つ（<code>narrowState</code>）。次の要求が前の語を含む形で長くなったときの絞り込みに使う（<a href="../../search/speed/">速さ</a>）。</li>
 </ul>

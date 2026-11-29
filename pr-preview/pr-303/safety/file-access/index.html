@@ -4522,8 +4522,8 @@
 <td><code>tebunko/indexer/index_migrate.ps1</code> の <code>initTmpDir</code></td>
 </tr>
 <tr>
-<td><code>work/tmp/&lt;PC の鍵&gt;/search_overflow/&lt;PID&gt;/</code>（<code>&lt;PID&gt;</code> の下に検索の要求ごとの <code>&lt;要求の番号&gt;\*.tsv</code> と、［出力 ▾］の本文の一時ファイル <code>export\body.tmp</code>。根が <code>tmpRoot\&lt;PC の鍵&gt;\search_overflow</code> そのものでリンクでないときだけ作る）</td>
-<td>上限を超えた検索結果の溢れ（検索の続きの置き場所）と、その書き出しの途中の本文。次の検索の始め・画面を閉じるときに中ごと消す。強制終了で残ったものは、次の起動時に、動いていないプロセスの <code>&lt;PID&gt;</code> のものだけを消す</td>
+<td><code>work/tmp/&lt;PC の鍵&gt;/search_overflow/&lt;PID&gt;/</code>（<code>&lt;PID&gt;</code> の下に、［出力 ▾］の本文の一時ファイル <code>export\body.tmp</code>。根が <code>tmpRoot\&lt;PC の鍵&gt;\search_overflow</code> そのものでリンクでないときだけ作る）</td>
+<td>［出力 ▾］の CSV・TSV の書き出しの途中の本文（上限を超えて表に入らなかった分は書き溜めず、出力のときに照合し直す）。次の検索の始め・画面を閉じるときに中ごと消す。強制終了で残ったものは、次の起動時に、動いていないプロセスの <code>&lt;PID&gt;</code> のものだけを消す</td>
 <td><code>tebunko/search/search_overflow.ps1</code>、<code>tebunko/search/search_export.ps1</code> の <code>getSearchExportBodyPath</code></td>
 </tr>
 <tr>
@@ -4543,7 +4543,7 @@
 </tr>
 <tr>
 <td>検索結果の出力先</td>
-<td>［出力 ▾］の出力先（.xlsx・.csv・.tsv）。保存のダイアログは出さず、<code>work/tmp/&lt;PC の鍵&gt;/open_copy/&lt;12 桁の文字&gt;/検索結果_&lt;ワード&gt;_&lt;日時&gt;.&lt;拡張子&gt;</code> に決める（［新規で開く］のコピーと同じ置き場。起動のたびに、最後に使ってから 1 日より古いものを消す）。書き終えてから置き換えるまでの間だけ残る <code>&lt;出力先&gt;.new</code>、溢れの置き場所が使えない CSV・TSV のときだけ作る本文の一時ファイル <code>&lt;出力先&gt;.part</code>（どちらも強制終了すると残ることがある）</td>
+<td>［出力 ▾］の出力先（.xlsx・.csv・.tsv）。保存のダイアログは出さず、<code>work/tmp/&lt;PC の鍵&gt;/open_copy/&lt;12 桁の文字&gt;/検索結果_&lt;ワード&gt;_&lt;日時&gt;.&lt;拡張子&gt;</code> に決める（［新規で開く］のコピーと同じ置き場。起動のたびに、最後に使ってから 1 日より古いものを消す）。書き終えてから置き換えるまでの間だけ残る <code>&lt;出力先&gt;.new</code>、置き場所が使えない CSV・TSV のときだけ作る本文の一時ファイル <code>&lt;出力先&gt;.part</code>（どちらも強制終了すると残ることがある）</td>
 <td>画面の［出力 ▾］（利用者が押す）</td>
 </tr>
 <tr>
