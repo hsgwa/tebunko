@@ -1,5 +1,8 @@
 ﻿# CSV/TSV の書き出し（RFC 4180 のセルの囲み・見出し行つきの本文ファイルの作成）。ツールを知らない。
 
+# 囲みが要るかを調べる文字（1 セルごとに配列を作り直さない）
+${csvQuoteChars} = [char[]]@([char]34, [char]13, [char]10)
+
 function toCsvLine {
     # セルを区切り文字でつないだ 1 行（行末の改行は付けない）を返す。
     # 区切り文字・"・CR・LF を含むセルだけ " で囲み、中の " は "" にする。値は加工しない。$null は空
@@ -14,7 +17,7 @@ function toCsvLine {
     $parts = foreach ($cell in $cells) {
         if ($null -eq $cell) {
             ""
-        } elseif ($cell.IndexOfAny([char[]]@('"', "`r", "`n")) -ge 0 -or $cell.Contains($delimiter)) {
+        } elseif ($cell.IndexOfAny(${csvQuoteChars}) -ge 0 -or $cell.Contains($delimiter)) {
             '"' + $cell.Replace('"', '""') + '"'
         } else {
             $cell

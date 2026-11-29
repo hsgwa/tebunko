@@ -101,14 +101,14 @@ function trimTsvTextCache {
     return $removed
 }
 
-# 検索の要求の番号（溢れの置き場所の名前に使う。画面を開いている間、要求ごとに増える）
+# 検索の要求の番号（画面を開いている間、要求ごとに増える）
 $script:searchRequestNumber = 0
 
 function newSearchRequest {
     # 検索の要求 1 つを作る（画面が作り、検索の司令のスレッド（SearchService）が invokeSearchRequest で実行する）。
     # 画面と司令のスレッドの両方から読み書きするため、Synchronized の hashtable にする。
     #   画面が書く: 検索条件・Stop（取り消し）
-    #   司令が書く: Narrowed（前の検索のヒットだけを照合し直して答えたか）・NarrowReason（絞るかの判定の符号。前の検索の記録を渡さないときは $null）・Queue（ヒット）・Done / Total / IndexTotal / Scanned（進み具合）・Folders・GramUsed（gram 索引で絞ったか）・Truncated（上限を超えた。数えている途中でも立つ）/ HitTotal（上限を超えた分も含む件数。数えている途中は今までの件数。中止・総数の時間切れは -1）/ CountTimeout / OverflowDir（溢れの置き場所。書き溜めないときは空）/ OverflowFailed / Cancelled / Error・Skipped（飛ばした本文インデックスのファイルのパス）・Finished
+    #   司令が書く: Narrowed（前の検索のヒットだけを照合し直して答えたか）・NarrowReason（絞るかの判定の符号。前の検索の記録を渡さないときは $null）・Queue（ヒット）・Done / Total / IndexTotal / Scanned（進み具合）・Folders・GramUsed（gram 索引で絞ったか）・Truncated（上限を超えた。数えている途中でも立つ）/ HitTotal（上限を超えた分も含む件数。数えている途中は今までの件数。中止・総数の時間切れは -1）/ CountTimeout / ContentIndexFiles（照合した本文インデックスのファイルの一覧。出力で上限を超えた分を照合し直すのに使う）/ Cancelled / Error・Skipped（飛ばした本文インデックスのファイルのパス）・Finished
     #   workDir: gram 索引を探すワークスペース（司令のスレッドは lib.ps1 を読み込んだときのワークスペースを覚えているため、画面から渡す）
     param (
         [string]$word,
@@ -128,25 +128,17 @@ function newSearchRequest {
         GramUsed = $false; Narrowed = $false; NarrowReason = $null
         Queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
         Stop = $false; Finished = $false; Done = 0; Total = -1; IndexTotal = -1; Scanned = 0
-        Truncated = $false; HitTotal = 0; CountTimeout = $false; OverflowDir = ""; OverflowFailed = $false; Cancelled = $false; Error = $null; Skipped = @()
+        Truncated = $false; HitTotal = 0; CountTimeout = $false; ContentIndexFiles = $null; Cancelled = $false; Error = $null; Skipped = @()
     })
 }
 
 function initSearchOverflow {
-    # 前の検索の溢れを消し、上限があるときだけ、この検索の溢れの置き場所を決める（作るのは、溢れが出たときに照合のスレッドが行う）
+    # 前の検索のあとに残った一時ファイル（出力の本文の一時ファイルなど。search_overflow\<PID>）を消す。上限を超えた分は書き溜めない
     param (
-        [hashtable]$request,
         $own
     )
 
     [void](removeSearchOverflow (getSearchOverflowPidDir $own.TmpRoot) $own.TmpRoot)
-    if ($request.Limit -gt 0) {
-        if (testSearchOverflowRoot (getSearchOverflowRoot $own.TmpRoot) $own.TmpRoot) {
-            $request.OverflowDir = getSearchOverflowDir $own.TmpRoot $request.Number
-        } else {
-            $request.OverflowFailed = $true
-        }
-    }
 }
 
 function invokeSearchRequest {
@@ -170,7 +162,7 @@ function invokeSearchRequest {
 }
 
 function setSearchResult {
-    # searchContentIndex の結果（総数・打ち切り・件数・時間切れ・溢れ・取り消し・飛ばしたファイル）を要求に入れる
+    # searchContentIndex の結果（総数・打ち切り・件数・時間切れ・取り消し・飛ばしたファイル）を要求に入れる
     param (
         [hashtable]$request,
         $result
@@ -180,7 +172,6 @@ function setSearchResult {
     $request.Truncated = $result.Truncated
     $request.HitTotal = $result.HitTotal
     $request.CountTimeout = $result.CountTimeout
-    if ($result.OverflowFailed) { $request.OverflowFailed = $true }
     $request.Cancelled = $result.Cancelled
     $request.Skipped = @($result.Skipped)
 }
@@ -206,7 +197,7 @@ function invokeSearchRequestBody {
         $word = $request.Word
         $folders = $request.Folders
         $own = [Workspace]::new($request.WorkDir)
-        initSearchOverflow $request $own
+        initSearchOverflow $own
         # 語が前の語を含む形で長くなったときは、前のヒットの行だけを照合し直す（本文インデックスのファイルは読まない）
         if ($null -ne $narrowState -and (tryNarrowSearch $request $narrowState)) {
             return
@@ -236,9 +227,9 @@ function invokeSearchRequestBody {
         $request.Folders = $index.Folders
         $request.Total = $index.ContentIndexFiles.Count
         $request.IndexTotal = $index.ContentIndexFiles.Count
+        $request.ContentIndexFiles = $index.ContentIndexFiles
         $result = searchContentIndex $word $index.ContentIndexFiles $request.SimpleMatch $request.Limit -caseSensitive $request.CaseSensitive `
             -fileFilter $request.FileFilter -cache $cache -includeShapes $request.IncludeShapes -includeComments $request.IncludeComments -pool $pool `
-            -overflowDir $request.OverflowDir `
             -onProgress {
             param ($done, $total, $newHits, $hitTotal)
             foreach ($hit in $newHits) {
@@ -366,11 +357,55 @@ function toSearchResultLines {
     return @{ Header = (toResultHeader $columnCount); Lines = $lines }
 }
 
+# toResultCells・toResultCsvLine の「場所の表記・種別・Excel か」の入れ物（元のファイル名と場所の組ごと）。出力は同じ組が何度も出る（1 つのファイルの 1 つの場所に多くのヒット）ので、
+# 1 件ごとに describePlace などを呼び直さない。入れすぎないよう、一定数を超えたら空にする。複数のスレッドから呼ばれても壊れないよう ConcurrentDictionary にする
+${resultCellsPlaceCache} = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[string,object]' ([System.StringComparer]::Ordinal)
+${resultCellsPlaceCacheMax} = 20000
+
+# セルの直し（U+2028 を LF に、CR を LF に）が要る行かを 1 回の走査で調べる文字
+${resultCsvOddChars} = [char[]]@([char]0x2028, [char]13)
+
+function getResultCellsPlaceInfo {
+    # 相対フォルダ・元のファイル名・場所から、@{ Name（ファイル名の列。制御文字をスペースにし、相対フォルダを前に付けたもの）; Place（制御文字をスペースにした場所の表記）; Kind; IsExcel } を返す（組ごとに 1 回だけ求める）
+    param (
+        [string]$relDir,
+        [string]$rawBook,
+        [string]$location
+    )
+
+    # 入れ物のキーは、ここだけで作る。区切りの NUL は、相対フォルダ・元のファイル名・場所に NUL は入らない前提（ファイル名・フォルダ名・シート名などで、NUL は使えない）。
+    # 入っていれば、別の組が同じキーになりうる
+    $key = "${relDir}`0${rawBook}`0${location}"
+    $info = $null
+    if (${resultCellsPlaceCache}.TryGetValue($key, [ref]$info)) {
+        return $info
+    }
+    $controls = '[\x00-\x1F]'
+    $book = [regex]::Replace($rawBook, $controls, " ")
+    $name = $book
+    if ($relDir) {
+        $name = [regex]::Replace($relDir, $controls, " ") + "\" + $name
+    }
+    $described = describePlace $book $location
+    $info = @{
+        Name = $name
+        Place = [regex]::Replace($described.Place, $controls, " ")
+        Kind = $described.Kind
+        IsExcel = ((getContentIndexFileKind $book) -eq "Excel")
+    }
+    if (${resultCellsPlaceCache}.Count -ge ${resultCellsPlaceCacheMax}) {
+        ${resultCellsPlaceCache}.Clear()
+    }
+    ${resultCellsPlaceCache}[$key] = $info
+    return $info
+}
+
 function toResultCells {
-    # 検索結果 1 件を、ファイルに出力するときの列（string[]）にする。純粋な関数（形式ごとの列の分け方はここで決める）。
+    # 検索結果 1 件を、ファイルに出力するときの列（string[]）にする。結果は引数だけで決まる（形式ごとの列の分け方はここで決める）。元のファイル名・場所の組ごとの表記は、共有の入れ物（resultCellsPlaceCache）に持つ
     #   xlsx: ファイル名・場所・種別・行・該当行の 5 列（該当行のセルは画面の表と同じ " │ " でつないで 1 セル）
     #   csv・tsv: ファイル名・場所・種別・行・該当行のセル…（セルごとに 1 列。2 つは区切りだけが違い、列は同じ）
     # ファイル名（相対フォルダ付き）・場所の制御文字はスペースにし、セルの中の CR は LF にそろえる
+    # csv・tsv の全件の出力は、1 件ごとの組み立てが遅いので toResultCsvLine（同じ列を CSV・TSV の 1 行にする）を使う
     param (
         [string]$relDir,
         [string]$book,
@@ -380,26 +415,26 @@ function toResultCells {
         [string]$format
     )
 
-    $controls = '[\x00-\x1F]'
-    $book = [regex]::Replace($book, $controls, " ")
-    $described = describePlace $book $location
-    $name = $book
-    if ($relDir) {
-        $name = [regex]::Replace($relDir, $controls, " ") + "\" + $name
-    }
-    $cells = New-Object System.Collections.Generic.List[string]
-    $cells.Add($name)
-    $cells.Add([regex]::Replace($described.Place, $controls, " "))
-    $cells.Add($described.Kind)
+    $info = getResultCellsPlaceInfo $relDir $book $location
+    $cells = [System.Collections.Generic.List[string]]::new()
+    $cells.Add($info.Name)
+    $cells.Add($info.Place)
+    $cells.Add($info.Kind)
     $cells.Add([string]$lineNumber)
 
-    if ((getContentIndexFileKind $book) -eq "Excel") {
+    if ($info.IsExcel) {
         # 囲みの " を外し、セル内改行（U+2028）を LF に戻す
-        $hitCells = @((splitTsvCells $line) | ForEach-Object { $_.Replace(${cellNewLine}, "`n") })
+        $hitCells = splitTsvCells $line
+        $newLine = ${cellNewLine}
+        for ($i = 0; $i -lt $hitCells.Length; $i++) {
+            $hitCells[$i] = $hitCells[$i].Replace($newLine, "`n").Replace("`r`n", "`n").Replace("`r", "`n")
+        }
     } else {
-        $hitCells = @($line.Split("`t"))
+        $hitCells = $line.Split("`t")
+        for ($i = 0; $i -lt $hitCells.Length; $i++) {
+            $hitCells[$i] = $hitCells[$i].Replace("`r`n", "`n").Replace("`r", "`n")
+        }
     }
-    $hitCells = @($hitCells | ForEach-Object { $_.Replace("`r`n", "`n").Replace("`r", "`n") })
 
     if ($format -eq "xlsx") {
         $cells.Add(($hitCells -join " │ "))
@@ -407,4 +442,74 @@ function toResultCells {
         $cells.AddRange([string[]]$hitCells)
     }
     return , $cells.ToArray()
+}
+
+function toResultCsvLine {
+    # toResultCells（csv・tsv）の列を、toCsvLine と同じ決まりで区切り文字（delimiter）でつないだ 1 行（行末の改行は付けない）にする。
+    # 結果は toCsvLine (toResultCells ... "csv") と同じ（tests/tebunko/search/search_run.Tests.ps1 で突き合わせる）。
+    # 全件の出力は 1 件ごとにここを通る（190 万件なら 190 万回）ので、配列・パイプライン・関数の呼び出しを 1 件あたり最小にしてある。
+    #   hitCellCount: 該当行のセルの数を書く（ファイル名・場所・種別・行の 4 列を除く。見出しの列の数を決めるため）
+    param (
+        [string]$relDir,
+        [string]$book,
+        [string]$location,
+        [int]$lineNumber,
+        [string]$line,
+        [string]$delimiter,
+        [ref]$hitCellCount
+    )
+
+    # 入れ物の引き当てだけは、1 件ごとの関数の呼び出しを避けるため、ここに直に書く（キーの形は getResultCellsPlaceInfo と同じ。変えるときは両方。
+    # 同じ組の 2 回目以降で describePlace を呼び直さないことを、tests/tebunko/search/search_run.Tests.ps1 で確かめている）
+    $info = $null
+    if (!${resultCellsPlaceCache}.TryGetValue("${relDir}`0${book}`0${location}", [ref]$info)) {
+        $info = getResultCellsPlaceInfo $relDir $book $location
+    }
+    if ($info.IsExcel) {
+        # 囲みを外して分け（splitTsvCells）、セル内改行（U+2028）は LF に、セルの中の CR は LF にそろえる（toResultCells と同じ順。CR・U+2028 が無い行は直さない）
+        if ($line.IndexOf([char]34) -lt 0) {
+            $hitCells = $line.Split([char]9)
+        } elseif ($line.IndexOf([char]10) -ge 0) {
+            # 行の中に LF があるのは、本文インデックスの TSV では起こらない（セル内改行は U+2028）。閉じた " の後ろの LF の扱いは splitTsvCells に任せる
+            $hitCells = splitTsvCells $line
+        } else {
+            # LF が無い行は、splitTsvCells と同じ分け方を、関数の呼び出しを 1 件ごとに増やさないよう、ここに書く（tests/tebunko/search/search_run.Tests.ps1 で突き合わせる）
+            $found = ${tsvCellRegex}.Matches("`t${line}")
+            $hitCells = [string[]]::new($found.Count)
+            for ($i = 0; $i -lt $hitCells.Length; $i++) {
+                $match = $found[$i]
+                $inner = $match.Groups["inner"]
+                if ($inner.Success) {
+                    $hitCells[$i] = $inner.Value.Replace('""', '"') + $match.Groups["rest"].Value
+                } else {
+                    $hitCells[$i] = $match.Groups["plain"].Value
+                }
+            }
+        }
+        if ($line.IndexOfAny(${resultCsvOddChars}) -ge 0) {
+            $newLine = ${cellNewLine}
+            for ($i = 0; $i -lt $hitCells.Length; $i++) {
+                $hitCells[$i] = $hitCells[$i].Replace($newLine, "`n").Replace("`r`n", "`n").Replace("`r", "`n")
+            }
+        }
+    } else {
+        if ($line.IndexOf([char]13) -ge 0) { $line = $line.Replace("`r`n", "`n").Replace("`r", "`n") }
+        $hitCells = $line.Split([char]9)
+    }
+    $count = $hitCells.Length
+    $hitCellCount.Value = $count
+    $parts = [string[]]::new(4 + $count)
+    $parts[0] = $info.Name
+    $parts[1] = $info.Place
+    $parts[2] = $info.Kind
+    $parts[3] = [string]$lineNumber
+    for ($i = 0; $i -lt $count; $i++) { $parts[4 + $i] = $hitCells[$i] }
+    $quoteChars = ${csvQuoteChars}
+    for ($i = 0; $i -lt $parts.Length; $i++) {
+        $cell = $parts[$i]
+        if ($cell.IndexOfAny($quoteChars) -ge 0 -or $cell.Contains($delimiter)) {
+            $parts[$i] = '"' + $cell.Replace('"', '""') + '"'
+        }
+    }
+    return [string]::Join($delimiter, $parts)
 }
