@@ -362,6 +362,9 @@ function toSearchResultLines {
 ${resultCellsPlaceCache} = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[string,object]' ([System.StringComparer]::Ordinal)
 ${resultCellsPlaceCacheMax} = 20000
 
+# セルの直し（U+2028 を LF に、CR を LF に）が要る行かを 1 回の走査で調べる文字
+${resultCsvOddChars} = [char[]]@([char]0x2028, [char]13)
+
 function getResultCellsPlaceInfo {
     # 相対フォルダ・元のファイル名・場所から、@{ Name（ファイル名の列。制御文字をスペースにし、相対フォルダを前に付けたもの）; Place（制御文字をスペースにした場所の表記）; Kind; IsExcel } を返す（組ごとに 1 回だけ求める）
     param (
@@ -456,11 +459,34 @@ function toResultCsvLine {
         [ref]$hitCellCount
     )
 
-    $info = getResultCellsPlaceInfo $relDir $book $location
+    # 入れ物の引き当てだけは、1 件ごとの関数の呼び出しを避けるため、ここに直に書く（キーの形は getResultCellsPlaceInfo と同じ。変えるときは両方。
+    # 同じ組の 2 回目以降で describePlace を呼び直さないことを、tests/tebunko/search/search_run.Tests.ps1 で確かめている）
+    $info = $null
+    if (!${resultCellsPlaceCache}.TryGetValue("${relDir}`0${book}`0${location}", [ref]$info)) {
+        $info = getResultCellsPlaceInfo $relDir $book $location
+    }
     if ($info.IsExcel) {
         # 囲みを外して分け（splitTsvCells）、セル内改行（U+2028）は LF に、セルの中の CR は LF にそろえる（toResultCells と同じ順。CR・U+2028 が無い行は直さない）
-        $hitCells = splitTsvCells $line
-        if ($line.IndexOf(${cellNewLine}) -ge 0 -or $line.IndexOf([char]13) -ge 0) {
+        if ($line.IndexOf([char]34) -lt 0) {
+            $hitCells = $line.Split([char]9)
+        } elseif ($line.IndexOf([char]10) -ge 0) {
+            # 行の中に LF があるのは、本文インデックスの TSV では起こらない（セル内改行は U+2028）。閉じた " の後ろの LF の扱いは splitTsvCells に任せる
+            $hitCells = splitTsvCells $line
+        } else {
+            # LF が無い行は、splitTsvCells と同じ分け方を、関数の呼び出しを 1 件ごとに増やさないよう、ここに書く（tests/tebunko/search/search_run.Tests.ps1 で突き合わせる）
+            $found = ${tsvCellRegex}.Matches("`t${line}")
+            $hitCells = [string[]]::new($found.Count)
+            for ($i = 0; $i -lt $hitCells.Length; $i++) {
+                $match = $found[$i]
+                $inner = $match.Groups["inner"]
+                if ($inner.Success) {
+                    $hitCells[$i] = $inner.Value.Replace('""', '"') + $match.Groups["rest"].Value
+                } else {
+                    $hitCells[$i] = $match.Groups["plain"].Value
+                }
+            }
+        }
+        if ($line.IndexOfAny(${resultCsvOddChars}) -ge 0) {
             $newLine = ${cellNewLine}
             for ($i = 0; $i -lt $hitCells.Length; $i++) {
                 $hitCells[$i] = $hitCells[$i].Replace($newLine, "`n").Replace("`r`n", "`n").Replace("`r", "`n")

@@ -193,6 +193,13 @@ Describe "toResultCsvLine（csv・tsv の 1 行。toCsvLine (toResultCells ...) 
         $count | Should -Be ($cells.Count - 4)
     }
 
+    It "同じ組の 2 回目以降は入れ物から引き、場所の表記を求め直さない（1 件ごとの組み立てを速くするための確かめ。引き当てのキーが getResultCellsPlaceInfo と同じ形であること）" {
+        Mock describePlace { return @{ Place = "p"; Kind = "k" } }
+        $unique = "キー確認$([guid]::NewGuid().ToString('N')).docx"
+        foreach ($i in 1..5) { [void](toResultCsvLine "d" $unique "場所" $i "x" "," ([ref]$null)) }
+        Should -Invoke describePlace -Times 1 -Exactly -Scope It
+    }
+
     It "同じ元のファイル名・場所の組を何度呼んでも、別の組を挟んでも、結果は変わらない（組ごとの入れ物に持つのは、相対フォルダ・元のファイル名・場所の組から決まる値だけ）" {
         $first = toResultCsvLine "a" "A.xlsx" "S" 1 "x`ty" "," ([ref]$null)
         $other = toResultCsvLine "b" "A.xlsx" "S" 1 "x`ty" "," ([ref]$null)
