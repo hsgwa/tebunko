@@ -172,6 +172,8 @@ Describe "toResultCsvLine（csv・tsv の 1 行。toCsvLine (toResultCells ...) 
             @{ name = "Excel: 閉じていない囲み・囲みの後ろに続く文字"; RelDir = ""; Book = "A.xlsx"; Location = "S[コメント]"; Line = "`"a`"`"b`t`"c`"d`te`"f" }
             @{ name = "Excel: CR・CRLF・空のセル・末尾のタブ"; RelDir = ""; Book = "A.xlsx"; Location = "S"; Line = "a`r`nb`t`t`"c`rd`"`t" }
             @{ name = "Excel: 空の行"; RelDir = ""; Book = "A.xlsx"; Location = "S"; Line = "" }
+            @{ name = "Excel: 閉じた囲みの後ろに LF（末尾の 1 つ・途中）"; RelDir = ""; Book = "A.xlsx"; Location = "S"; Line = "`"a`"b`n`t`"c`"d`ne`tf" }
+            @{ name = "Excel: 閉じた囲みの後ろに U+2028・CR"; RelDir = ""; Book = "A.xlsx"; Location = "S"; Line = "`"a`"b${nl}c`t`"d`"e`rf`tg" }
             @{ name = "Word: タブで分けるだけ（`" を加工しない）・CR"; RelDir = "総務"; Book = "d.docx"; Location = "ページ003"; Line = "表`t`"見出し`"`tx`r`ny,z" }
             @{ name = "PowerPoint: ノート"; RelDir = ""; Book = "p.pptx"; Location = "スライド002_ノート"; Line = "a`tb" }
             @{ name = "テキスト: 場所は空"; RelDir = ""; Book = "m.txt"; Location = "本文"; Line = "あ,い`tう" }

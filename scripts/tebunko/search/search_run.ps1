@@ -370,6 +370,8 @@ function getResultCellsPlaceInfo {
         [string]$location
     )
 
+    # 入れ物のキーは、ここだけで作る。区切りの NUL は、相対フォルダ・元のファイル名・場所に NUL は入らない前提（ファイル名・フォルダ名・シート名などで、NUL は使えない）。
+    # 入っていれば、別の組が同じキーになりうる
     $key = "${relDir}`0${rawBook}`0${location}"
     $info = $null
     if (${resultCellsPlaceCache}.TryGetValue($key, [ref]$info)) {
@@ -396,7 +398,7 @@ function getResultCellsPlaceInfo {
 }
 
 function toResultCells {
-    # 検索結果 1 件を、ファイルに出力するときの列（string[]）にする。純粋な関数（形式ごとの列の分け方はここで決める）。
+    # 検索結果 1 件を、ファイルに出力するときの列（string[]）にする。結果は引数だけで決まる（形式ごとの列の分け方はここで決める）。元のファイル名・場所の組ごとの表記は、共有の入れ物（resultCellsPlaceCache）に持つ
     #   xlsx: ファイル名・場所・種別・行・該当行の 5 列（該当行のセルは画面の表と同じ " │ " でつないで 1 セル）
     #   csv・tsv: ファイル名・場所・種別・行・該当行のセル…（セルごとに 1 列。2 つは区切りだけが違い、列は同じ）
     # ファイル名（相対フォルダ付き）・場所の制御文字はスペースにし、セルの中の CR は LF にそろえる
@@ -454,29 +456,14 @@ function toResultCsvLine {
         [ref]$hitCellCount
     )
 
-    $info = $null
-    if (!${resultCellsPlaceCache}.TryGetValue("${relDir}`0${book}`0${location}", [ref]$info)) {
-        $info = getResultCellsPlaceInfo $relDir $book $location
-    }
-    # セル内の CR は LF にそろえる（セルの区切り・囲みには関わらない文字なので、分ける前に行ごとまとめて直してよい）
+    $info = getResultCellsPlaceInfo $relDir $book $location
     if ($info.IsExcel) {
-        # セル内改行（U+2028）は LF に戻す
-        $line = $line.Replace(${cellNewLine}, "`n")
-        if ($line.IndexOf([char]13) -ge 0) { $line = $line.Replace("`r`n", "`n").Replace("`r", "`n") }
-        if ($line.IndexOf([char]34) -lt 0) {
-            $hitCells = $line.Split([char]9)
-        } else {
-            # splitTsvCells と同じ分け方（関数の呼び出しを 1 件ごとに増やさないため、ここに書く。tests/tebunko/search/search_run.Tests.ps1 で突き合わせる）
-            $found = ${tsvCellRegex}.Matches("`t${line}")
-            $hitCells = [string[]]::new($found.Count)
+        # 囲みを外して分け（splitTsvCells）、セル内改行（U+2028）は LF に、セルの中の CR は LF にそろえる（toResultCells と同じ順。CR・U+2028 が無い行は直さない）
+        $hitCells = splitTsvCells $line
+        if ($line.IndexOf(${cellNewLine}) -ge 0 -or $line.IndexOf([char]13) -ge 0) {
+            $newLine = ${cellNewLine}
             for ($i = 0; $i -lt $hitCells.Length; $i++) {
-                $match = $found[$i]
-                $inner = $match.Groups["inner"]
-                if ($inner.Success) {
-                    $hitCells[$i] = $inner.Value.Replace('""', '"') + $match.Groups["rest"].Value
-                } else {
-                    $hitCells[$i] = $match.Groups["plain"].Value
-                }
+                $hitCells[$i] = $hitCells[$i].Replace($newLine, "`n").Replace("`r`n", "`n").Replace("`r", "`n")
             }
         }
     } else {

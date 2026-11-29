@@ -89,7 +89,17 @@ function splitTsvCells {
         $match = $found[$i]
         $inner = $match.Groups["inner"]
         if ($inner.Success) {
-            $cells[$i] = $inner.Value.Replace('""', '"') + $match.Groups["rest"].Value
+            # 元の分け方（セルごとに ^"(inner)"(.*)$ で囲みを外す）は、閉じた " の後ろの . が LF に当たらない。
+            # 後ろに LF が無ければそのまま、末尾の 1 つだけなら $ が LF の前に合うので LF を落とし、途中にあれば囲みを外さずセルをそのまま返す
+            $rest = $match.Groups["rest"].Value
+            $lf = $rest.IndexOf([char]10)
+            if ($lf -lt 0) {
+                $cells[$i] = $inner.Value.Replace('""', '"') + $rest
+            } elseif ($lf -eq $rest.Length - 1) {
+                $cells[$i] = $inner.Value.Replace('""', '"') + $rest.Substring(0, $lf)
+            } else {
+                $cells[$i] = $match.Value.Substring(1)
+            }
         } else {
             $cells[$i] = $match.Groups["plain"].Value
         }

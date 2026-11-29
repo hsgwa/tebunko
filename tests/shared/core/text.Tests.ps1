@@ -248,6 +248,12 @@ Describe "splitTsvCells（速い道・組み立て済みの正規表現と、元
         @{ name = "囲みが途中にある（セルの先頭ではない）"; line = "a`"b`tc`"d`te" }
         @{ name = "囲みの中の CR・U+2028"; line = "`"a`rb$([char]0x2028)c`"`td" }
         @{ name = "囲みだけのセル・空の囲み"; line = "`"`"`t`"`"`"`"`t`"" }
+        @{ name = "閉じた囲みの後ろに LF（セルの末尾の 1 つだけ）"; line = "`"a`"b`n`tc" }
+        @{ name = "閉じた囲みの後ろの途中に LF"; line = "`"a`"b`nc`td" }
+        @{ name = "閉じた囲みの後ろが LF だけ"; line = "`"a`"`n`tc" }
+        @{ name = "閉じた囲みの後ろに LF が 2 つ"; line = "`"a`"b`n`n`tc" }
+        @{ name = "囲みの中の LF"; line = "`"a`nb`"`tc" }
+        @{ name = "囲まないセルの LF"; line = "a`nb`t`"c`"" }
     ) {
         $expected = splitTsvCellsReference $line
         $actual = splitTsvCells $line

@@ -364,6 +364,23 @@ Describe "結果のファイル出力" -Tag Io {
             [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8) | Should -Be "前の結果"
         }
 
+        It "上限を超えた検索の出力で、溢れを書いている途中（照合し直したヒットの N 件目）に中止されたら、一時ファイルと .new を消し、前のファイルを残す" {
+            $source = newSource $own $result
+            $source.Truncated = $true
+            $request = newExportRequest $source $out @($result.Hits) "" "多い" "csv"
+            $script:exportRequest = $request
+            $script:rowsFormatted = 0
+            # 表の分（3 件）のあと、溢れの 2 件目の組み立てで中止を立てる。次の 1 件の前の確かめで止まる
+            Mock toResultCsvLine { $script:rowsFormatted++; if ($script:rowsFormatted -eq 5) { $script:exportRequest.Stop = $true }; return "x" }
+            invokeSearchExport $request
+            $request.Outcome | Should -Be "Cancelled"
+            $request.Finished | Should -BeTrue
+            $script:rowsFormatted | Should -Be 5 -Because "溢れの途中で、立った中止の次の 1 件を書かずに止まる（表の分 3 件・溢れの 2 件）"
+            [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8) | Should -Be "前の結果"
+            [System.IO.File]::Exists("$out.new") | Should -BeFalse
+            @(Get-ChildItem -LiteralPath (Join-Path (getSearchOverflowPidDir $own.TmpRoot) "export") -ErrorAction SilentlyContinue).Count | Should -Be 0
+        }
+
         It "xlsx: ほかのアプリが開いているときは Locked にして、前のファイルを残す" {
             $xlsx = Join-Path $own.Dir "out.xlsx"
             [System.IO.File]::WriteAllText($xlsx, "前の結果", ${utf8Bom})
