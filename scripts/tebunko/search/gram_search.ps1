@@ -71,15 +71,8 @@ function getGramContentIndexFiles {
                 $segment.Candidates = getGramCandidates $segment $grams
             }
             $selected = selectGramFiles $groups[$name].ToArray() $segments.ToArray()
-            $keptPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-            foreach ($item in $selected.Files) {
-                [void]$keptPaths.Add([string]$item.Path)
-            }
-            foreach ($item in $groups[$name]) {
-                if (!$keptPaths.Contains([string]$item.Path)) {
-                    [void]$dropped.Add([string]$item.Path)
-                }
-            }
+            attachGramPlaces $selected $segments.ToArray()
+            addDroppedGramPaths $dropped $groups[$name] $selected.Files
         } catch {
             # 読めなかったインデックスは絞らない（すべて照合する）
         } finally {
@@ -101,4 +94,45 @@ function getGramContentIndexFiles {
     $index.ContentIndexFiles = $files.ToArray()
     $index.Gram = @{ Total = $all.Count; Candidates = $files.Count }; $index.All = $all
     return $index
+}
+
+function attachGramPlaces {
+    # 残したファイルのうち、区画に今の状態で載っているもの（selected.Listed）に、区画の場所の一覧（GramPlaces = @{ Table; File }）を持たせる。
+    # 照合が、本文インデックスのファイルの文字列から場所の一覧を作り直さずに、区画の一覧を使えるようにする（getGramFilePlaces）。
+    # 場所の一覧の節が無い区画（前の版）・読めない区画のファイルには持たせない（今までどおり文字列から作る）
+    param (
+        $selected,
+        [object[]]$segments
+    )
+
+    $tables = @{}
+    foreach ($entry in $selected.Listed) {
+        if (!$tables.ContainsKey($entry.Segment)) {
+            $segment = $segments[$entry.Segment]
+            $tables[$entry.Segment] = $(if (testGramSegmentCurrent $segment.Header) { readGramPlaceTable $segment } else { $null })
+        }
+        $table = $tables[$entry.Segment]
+        if ($null -ne $table) {
+            $entry.Item.GramPlaces = @{ Table = $table; File = $entry.Position }
+        }
+    }
+}
+
+function addDroppedGramPaths {
+    # 照合から外したファイル（items のうち、残したもの kept に無いもの）のパスを dropped に足す
+    param (
+        $dropped,
+        $items,
+        $kept
+    )
+
+    $keptPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($item in $kept) {
+        [void]$keptPaths.Add([string]$item.Path)
+    }
+    foreach ($item in $items) {
+        if (!$keptPaths.Contains([string]$item.Path)) {
+            [void]$dropped.Add([string]$item.Path)
+        }
+    }
 }

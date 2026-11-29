@@ -553,8 +553,7 @@ function readContentIndexLines {
     }
     $isRange = $false
     $newMarks = $marks
-    $checkpoints = $null
-    $allCheckpoints = $null
+    $checkpoints = $null; $allCheckpoints = $null
     $placeKey = "$book`t$location"
     try {
         if ($null -eq $text) {
@@ -562,6 +561,7 @@ function readContentIndexLines {
             # （続けて読むたびに、全体を読み直さず、場所の先頭からも読み飛ばさない）
             $info = [System.IO.FileInfo]::new($longPath)
             if (!$info.Exists) { return $nothing }
+            if ($null -eq $marks -or $marks.Path -ne $longPath -or $marks.Ticks -ne $info.LastWriteTimeUtc.Ticks -or $marks.Size -ne $info.Length) { $marks = getGramPreviewMarks $path $info.LastWriteTimeUtc.Ticks $info.Length $book $location $first }
             if ($null -ne $marks -and $marks.Path -eq $longPath -and $marks.Ticks -eq $info.LastWriteTimeUtc.Ticks -and $marks.Size -eq $info.Length) {
                 $places = $marks.Places
                 $allCheckpoints = $(if ($null -ne $marks.Checkpoints) { $marks.Checkpoints.Clone() } else { @{} })

@@ -12,8 +12,23 @@
 # 区画のファイルの先頭と末尾の印（リトルエンディアンの 4 バイト。"TBGR"・"TBGE"）と、形式の版
 ${gramSegmentMagic}  = 0x52474254
 ${gramSegmentFooter} = 0x45474254
-${gramSegmentVersion} = 1
-${gramSegmentHeaderBytes} = 24
+${gramSegmentVersion} = 2
+# 前の版（版 1）の区画の先頭は 24 バイトの固定長。版 1 の区画は、ファイルの絞り込みにだけ使い、次のインデックス作成で版 2 に作り直す
+${gramSegmentLegacyVersion} = 1
+${gramLegacyHeaderBytes} = 24
+# 版 2 の先頭: 印・版・正規化の版・節の数（int32 × 4）に、節の目次（節ごとに 種類 int32・位置 int64・長さ int64）が続く
+${gramSegmentFixedBytes} = 16
+${gramSectionEntryBytes} = 20
+${gramSectionMax} = 64
+# 正規化の版（1 = ToLowerInvariant だけ。表記ゆれを入れたら上げる）
+${gramNormalizationVersion} = 1
+# 節の種類。知らない種類の節は読み飛ばす（節を足しても版は上げない）
+${gramSectionFiles} = 1
+${gramSectionPairs} = 2
+${gramSectionPlaces} = 3
+${gramSectionBlocks} = 4
+# ブロック表の 1 ブロックの文字数（本文は UTF-16LE のため 64KB）
+${gramBlockChars} = 32768
 
 # 目録の名前と、1 行目の印
 ${gramTocFileName} = "toc.tsv"
@@ -33,8 +48,8 @@ function testGramIndexUsable {
     return ($grams.Count -gt 0)
 }
 
-function getGramSegmentLayout {
-    # 区画のファイルの中身の置き場所（先頭からのバイト数）と全体の長さを返す。
+function getGramLegacyLayout {
+    # 版 1 の区画のファイルの中身の置き場所（先頭からのバイト数）と全体の長さを返す。
     # 並び: 先頭（24 バイト）・更新日時（int64 × ファイル数）・大きさ（int64 × ファイル数）・ファイルの相対パス（UTF-8。改行区切り）・
     #       2-gram の値（uint32 × 2-gram の数。昇順）・組の始まり（int32 × (2-gram の数 + 1)）・ファイルの番号（int32 × 組の数）・末尾の印（4 バイト）
     param (
@@ -44,7 +59,7 @@ function getGramSegmentLayout {
         [long]$postingCount
     )
 
-    $ticksPos = ${gramSegmentHeaderBytes}
+    $ticksPos = ${gramLegacyHeaderBytes}
     $sizesPos = $ticksPos + 8 * $fileCount
     $namesPos = $sizesPos + 8 * $fileCount
     $gramsPos = $namesPos + $nameBytes
@@ -57,44 +72,168 @@ function getGramSegmentLayout {
     }
 }
 
-function convertToGramSegmentHeader {
-    # 区画のファイルの先頭の 24 バイトを作る
+function getGramFilesSectionLayout {
+    # 節 1（ファイル表）の中身の置き場所。並び: ファイル数・名前の長さ（int32 × 2）・更新日時（int64 × n）・大きさ（int64 × n）・相対パス（UTF-8。改行区切り）
     param (
-        [int]$fileCount,
-        [int]$nameBytes,
-        [int]$gramCount,
-        [int]$postingCount
+        [long]$pos,
+        [long]$fileCount,
+        [long]$nameBytes
     )
 
-    $bytes = New-Object 'byte[]' ${gramSegmentHeaderBytes}
-    $values = [int[]]@([int]${gramSegmentMagic}, ${gramSegmentVersion}, $fileCount, $nameBytes, $gramCount, $postingCount)
-    [System.Buffer]::BlockCopy($values, 0, $bytes, 0, ${gramSegmentHeaderBytes})
+    $ticksPos = $pos + 8
+    $sizesPos = $ticksPos + 8 * $fileCount
+    $namesPos = $sizesPos + 8 * $fileCount
+    return @{ TicksPos = $ticksPos; SizesPos = $sizesPos; NamesPos = $namesPos; Length = $namesPos + $nameBytes - $pos }
+}
+
+function getGramPairsSectionLayout {
+    # 節 2（組 → ファイル）の中身の置き場所。並び: 2-gram の数・組の数（int32 × 2）・2-gram の値（uint32。昇順）・組の始まり（int32 × (2-gram の数 + 1)）・ファイルの番号（int32 × 組の数）
+    param (
+        [long]$pos,
+        [long]$gramCount,
+        [long]$postingCount
+    )
+
+    $gramsPos = $pos + 8
+    $offsetsPos = $gramsPos + 4 * $gramCount
+    $postingsPos = $offsetsPos + 4 * ($gramCount + 1)
+    return @{ GramsPos = $gramsPos; OffsetsPos = $offsetsPos; PostingsPos = $postingsPos; Length = $postingsPos + 4 * $postingCount - $pos }
+}
+
+function getGramPlacesSectionLayout {
+    # 節 3（場所の一覧）の中身の置き場所。並び: ファイル数・場所の数・名前の数・名前の長さ（int32 × 4）・
+    # ファイルごとの場所の始まり（int32 × (ファイル数 + 1)）・名前の始まり（int32 × (名前の数 + 1)）・名前（UTF-8）・
+    # 場所ごとの 元ファイル名の番号・場所の名前の番号・Start・End・FirstLine（int32 ずつ）・CellPrefixed（byte）
+    param (
+        [long]$pos,
+        [long]$fileCount,
+        [long]$placeCount,
+        [long]$nameCount,
+        [long]$nameBytes
+    )
+
+    $startsPos = $pos + 16
+    $nameOffsetsPos = $startsPos + 4 * ($fileCount + 1)
+    $namesPos = $nameOffsetsPos + 4 * ($nameCount + 1)
+    $bookPos = $namesPos + $nameBytes
+    $locationPos = $bookPos + 4 * $placeCount
+    $startPos = $locationPos + 4 * $placeCount
+    $endPos = $startPos + 4 * $placeCount
+    $firstLinePos = $endPos + 4 * $placeCount
+    $cellPos = $firstLinePos + 4 * $placeCount
+    return @{
+        StartsPos = $startsPos; NameOffsetsPos = $nameOffsetsPos; NamesPos = $namesPos; BookPos = $bookPos; LocationPos = $locationPos
+        StartPos = $startPos; EndPos = $endPos; FirstLinePos = $firstLinePos; CellPos = $cellPos; Length = $cellPos + $placeCount - $pos
+    }
+}
+
+function getGramBlocksSectionLayout {
+    # 節 4（ブロック表）の中身の置き場所。並び: ファイル数・ブロックの数（int32 × 2）・ファイルごとのブロックの始まり（int32 × (ファイル数 + 1)）・
+    # ファイルごとの本文の文字数（int32 × ファイル数）・ブロックごとの 場所の番号（ファイルの中の何番目か。無ければ -1）・行の先頭の文字の位置・行番号（int32 ずつ）
+    param (
+        [long]$pos,
+        [long]$fileCount,
+        [long]$blockCount
+    )
+
+    $startsPos = $pos + 8
+    $lengthsPos = $startsPos + 4 * ($fileCount + 1)
+    $placePos = $lengthsPos + 4 * $fileCount
+    $charPos = $placePos + 4 * $blockCount
+    $linePos = $charPos + 4 * $blockCount
+    return @{ StartsPos = $startsPos; LengthsPos = $lengthsPos; PlacePos = $placePos; CharPos = $charPos; LinePos = $linePos; Length = $linePos + 4 * $blockCount - $pos }
+}
+
+function convertToGramSegmentHeader {
+    # 版 2 の区画のファイルの先頭（印・版・正規化の版・節の数・節の目次）を作る。
+    #   sections: 節の @{ Kind; Length（中身のバイト数） } を、ファイルに並べる順に。位置は先頭の直後から続けて決める
+    param (
+        [object[]]$sections,
+        [int]$normalization = ${gramNormalizationVersion}
+    )
+
+    $count = @($sections).Count
+    $bytes = New-Object byte[] (${gramSegmentFixedBytes} + ${gramSectionEntryBytes} * $count)
+    [System.Buffer]::BlockCopy([int[]]@([int]${gramSegmentMagic}, ${gramSegmentVersion}, $normalization, $count), 0, $bytes, 0, ${gramSegmentFixedBytes})
+    $pos = [long]$bytes.Length
+    for ($i = 0; $i -lt $count; $i++) {
+        $at = ${gramSegmentFixedBytes} + ${gramSectionEntryBytes} * $i
+        [System.Buffer]::BlockCopy([System.BitConverter]::GetBytes([int]$sections[$i].Kind), 0, $bytes, $at, 4)
+        [System.Buffer]::BlockCopy([System.BitConverter]::GetBytes([long]$pos), 0, $bytes, $at + 4, 8)
+        [System.Buffer]::BlockCopy([System.BitConverter]::GetBytes([long]$sections[$i].Length), 0, $bytes, $at + 12, 8)
+        $pos += [long]$sections[$i].Length
+    }
     return , $bytes
 }
 
-function convertFromGramSegmentHeader {
-    # 区画のファイルの先頭の 24 バイトを読む。@{ FileCount; NameBytes; GramCount; PostingCount; Layout } を返す。
-    # 印・版が違う・数が負・短いときは $null（読めない区画。呼び出し側は安全側に倒す）
+function getGramSegmentHeaderSize {
+    # 区画のファイルの先頭の 16 バイトから、先頭全体（節の目次まで）のバイト数を返す。印・版・節の数が読めないときは 0
     param (
         [byte[]]$bytes
     )
 
-    if ($null -eq $bytes -or $bytes.Length -lt ${gramSegmentHeaderBytes}) {
+    if ($null -eq $bytes -or $bytes.Length -lt ${gramSegmentFixedBytes} -or [System.BitConverter]::ToInt32($bytes, 0) -ne [int]${gramSegmentMagic}) {
+        return 0
+    }
+    $version = [System.BitConverter]::ToInt32($bytes, 4)
+    if ($version -eq ${gramSegmentLegacyVersion}) {
+        return ${gramLegacyHeaderBytes}
+    }
+    if ($version -ne ${gramSegmentVersion}) {
+        return 0
+    }
+    $count = [System.BitConverter]::ToInt32($bytes, 12)
+    if ($count -lt 0 -or $count -gt ${gramSectionMax}) {
+        return 0
+    }
+    return (${gramSegmentFixedBytes} + ${gramSectionEntryBytes} * $count)
+}
+
+function convertFromGramSegmentHeader {
+    # 区画のファイルの先頭（getGramSegmentHeaderSize のバイト数）を読む。
+    # 版 2: @{ Version = 2; Normalization; Sections（種類 → @{ Pos; Length }）; HeaderBytes; Length（ファイル全体の長さ）}。
+    #   知らない種類の節もそのまま Sections に入る（読む側が要る種類だけを使う）
+    # 版 1: @{ Version = 1; FileCount; NameBytes; GramCount; PostingCount; Layout; Length }
+    # 印・版が違う・数が負・節が重なる・短いときは $null（読めない区画。呼び出し側は安全側に倒す）
+    param (
+        [byte[]]$bytes
+    )
+
+    $size = getGramSegmentHeaderSize $bytes
+    if ($size -eq 0 -or $bytes.Length -lt $size) {
         return $null
     }
-    $values = New-Object 'int[]' 6
-    [System.Buffer]::BlockCopy($bytes, 0, $values, 0, ${gramSegmentHeaderBytes})
-    if ($values[0] -ne [int]${gramSegmentMagic} -or $values[1] -ne ${gramSegmentVersion}) {
-        return $null
-    }
-    for ($i = 2; $i -lt 6; $i++) {
-        if ($values[$i] -lt 0) {
-            return $null
+    if ([System.BitConverter]::ToInt32($bytes, 4) -eq ${gramSegmentLegacyVersion}) {
+        $values = New-Object 'int[]' 6
+        [System.Buffer]::BlockCopy($bytes, 0, $values, 0, ${gramLegacyHeaderBytes})
+        for ($i = 2; $i -lt 6; $i++) {
+            if ($values[$i] -lt 0) {
+                return $null
+            }
+        }
+        $layout = getGramLegacyLayout $values[2] $values[3] $values[4] $values[5]
+        return @{
+            Version = 1; FileCount = $values[2]; NameBytes = $values[3]; GramCount = $values[4]; PostingCount = $values[5]
+            Layout = $layout; Length = $layout.Length
         }
     }
+    $count = [System.BitConverter]::ToInt32($bytes, 12)
+    $sections = @{}
+    $expected = [long]$size
+    for ($i = 0; $i -lt $count; $i++) {
+        $at = ${gramSegmentFixedBytes} + ${gramSectionEntryBytes} * $i
+        $kind = [System.BitConverter]::ToInt32($bytes, $at)
+        $pos = [System.BitConverter]::ToInt64($bytes, $at + 4)
+        $length = [System.BitConverter]::ToInt64($bytes, $at + 12)
+        if ($length -lt 0 -or $pos -ne $expected -or $sections.ContainsKey($kind)) {
+            return $null
+        }
+        $sections[$kind] = @{ Pos = $pos; Length = $length }
+        $expected += $length
+    }
     return @{
-        FileCount = $values[2]; NameBytes = $values[3]; GramCount = $values[4]; PostingCount = $values[5]
-        Layout = (getGramSegmentLayout $values[2] $values[3] $values[4] $values[5])
+        Version = ${gramSegmentVersion}; Normalization = [System.BitConverter]::ToInt32($bytes, 8); Sections = $sections
+        HeaderBytes = $size; Length = $expected + 4
     }
 }
 
@@ -114,22 +253,40 @@ function testGramSegmentIntact {
     if ($null -eq $header) {
         return $false
     }
-    return ($actualLength -eq $header.Layout.Length -and $actualLength -eq $tocLength -and $footer -eq [int]${gramSegmentFooter})
+    return ($actualLength -eq $header.Length -and $actualLength -eq $tocLength -and $footer -eq [int]${gramSegmentFooter})
+}
+
+function testGramSegmentCurrent {
+    # 区画が今の版（版 2）で、場所の一覧とブロック表の節を持つか（持たない区画は、ファイルの絞り込みにだけ使う）
+    param (
+        $header
+    )
+
+    return ($null -ne $header -and $header.Version -eq ${gramSegmentVersion} -and
+        $header.Sections.ContainsKey(${gramSectionPlaces}) -and $header.Sections.ContainsKey(${gramSectionBlocks}))
 }
 
 function convertFromGramToc {
-    # 目録の行を読む。@{ Segments（@{ Name; Length } の配列。古い順）; Old（前の世代の区画の名前）; Next（次の区画の番号） } を返す。
-    # 1 行目の印が違う・形の違う行がある・区画の名前が使えないときは $null（読めない目録。呼び出し側は安全側に倒す）。
+    # 目録の行を読む。@{ Version; Segments（@{ Name; Length } の配列。古い順）; Old（前の世代の区画の名前）; Next（次の区画の番号） } を返す。
+    # Version は 1 行目の版（1 = 前の版。作り直しの対象 / 2 = 今の版）。
+    # 1 行目の印が違う・知らない版・形の違う行がある・区画の名前が使えないときは $null（読めない目録。呼び出し側は安全側に倒す）。
     # 行: "seg<TAB>名前<TAB>長さ" / "old<TAB>名前" / "next<TAB>番号"
     param (
         [string[]]$lines
     )
 
     $rows = @($lines | Where-Object { $_ -ne "" -and $null -ne $_ })
-    if ($rows.Count -eq 0 -or $rows[0] -ne "${gramTocMark}`t${gramSegmentVersion}") {
+    $version = 0
+    if ($rows.Count -eq 0) {
         return $null
     }
-    $toc = @{ Segments = New-Object System.Collections.Generic.List[hashtable]; Old = New-Object System.Collections.Generic.List[string]; Next = 1 }
+    foreach ($candidate in @(${gramSegmentLegacyVersion}, ${gramSegmentVersion})) {
+        if ($rows[0] -eq "${gramTocMark}`t${candidate}") { $version = $candidate }
+    }
+    if ($version -eq 0) {
+        return $null
+    }
+    $toc = @{ Version = $version; Segments = New-Object System.Collections.Generic.List[hashtable]; Old = New-Object System.Collections.Generic.List[string]; Next = 1 }
     for ($i = 1; $i -lt $rows.Count; $i++) {
         $cells = $rows[$i].Split("`t")
         switch ($cells[0]) {
@@ -162,13 +319,14 @@ function convertFromGramToc {
 }
 
 function convertToGramToc {
-    # 目録を行にする（convertFromGramToc の逆）
+    # 目録を行にする（convertFromGramToc の逆）。1 行目の版は、toc に Version があればそれ、無ければ今の版
     param (
         $toc
     )
 
+    $version = if ($toc.ContainsKey("Version")) { $toc.Version } else { ${gramSegmentVersion} }
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add("${gramTocMark}`t${gramSegmentVersion}")
+    $lines.Add("${gramTocMark}`t${version}")
     $lines.Add("next`t$($toc.Next)")
     foreach ($segment in $toc.Segments) {
         $lines.Add("seg`t$($segment.Name)`t$($segment.Length)")
@@ -238,7 +396,7 @@ function selectGramFiles {
     # 外してよいのは、新しい区画から順に探して最初に載っていた区画で、更新日時と大きさが同じで、検索語の 2-gram を含まないファイルだけ。
     # どの区画にも載っていない・更新日時か大きさが違うファイルは、必ず照合する。
     #   segments: 新しい順の区画（@{ Names（相対パス。大文字と小文字を区別せず昇順）; Ticks; Sizes; Candidates（HashSet[int]。Names の番号） }）
-    # @{ Files; Excluded（外した数） } を返す
+    # @{ Files; Excluded（外した数）; Listed（残したファイルのうち、区画に今の状態で載っているものの @{ Item; Segment（segments の番号）; Position（Names の番号）}）} を返す
     param (
         [object[]]$items,
         [object[]]$segments
@@ -246,26 +404,31 @@ function selectGramFiles {
 
     $comparer = [System.StringComparer]::OrdinalIgnoreCase
     $kept = New-Object System.Collections.Generic.List[object]
+    $listed = New-Object System.Collections.Generic.List[hashtable]
     $excluded = 0
     foreach ($item in $items) {
         $keep = $true
-        foreach ($segment in $segments) {
+        $match = $null
+        for ($s = 0; $s -lt $segments.Count; $s++) {
+            $segment = $segments[$s]
             $position = [Array]::BinarySearch($segment.Names, [string]$item.RelPath, $comparer)
             if ($position -lt 0) {
                 continue
             }
             if ($segment.Ticks[$position] -eq [long]$item.Ticks -and $segment.Sizes[$position] -eq [long]$item.Size) {
                 $keep = $segment.Candidates.Contains($position)
+                $match = @{ Item = $item; Segment = $s; Position = $position }
             }
             break
         }
         if ($keep) {
             $kept.Add($item)
+            if ($null -ne $match) { $listed.Add($match) }
         } else {
             $excluded++
         }
     }
-    return @{ Files = $kept.ToArray(); Excluded = $excluded }
+    return @{ Files = $kept.ToArray(); Excluded = $excluded; Listed = $listed.ToArray() }
 }
 
 function getGramFilesToAdd {
@@ -334,4 +497,259 @@ function testGramMergeNeeded {
     }
     $after = [Math]::Max(1, [int][Math]::Ceiling($totalPostings / $limit))
     return ($segmentCount -ge $after + ${gramSegmentLimit})
+}
+
+function convertToGramPlaceData {
+    # 本文インデックスのファイル 1 つの場所の一覧（readContentIndexPlaces の結果）を、区画の節 3 に書く形（配列）にする。
+    # 名前（元のファイル名・場所の名前）は重ならないように Names に 1 回ずつ置き、場所からは番号で指す。
+    # @{ Count; Names; Book; Location; Start; End; FirstLine（int[]）; Cell（byte[]）} を返す
+    param (
+        $places
+    )
+
+    $count = $places.Count
+    $names = New-Object System.Collections.Generic.List[string]
+    $index = New-Object 'System.Collections.Generic.Dictionary[string,int]' ([System.StringComparer]::Ordinal)
+    $data = @{
+        Count = $count; Book = (New-Object 'int[]' $count); Location = (New-Object 'int[]' $count); Start = (New-Object 'int[]' $count)
+        End = (New-Object 'int[]' $count); FirstLine = (New-Object 'int[]' $count); Cell = (New-Object 'byte[]' $count)
+    }
+    for ($i = 0; $i -lt $count; $i++) {
+        $place = $places[$i]
+        foreach ($pair in @(@('Book', [string]$place.Book), @('Location', [string]$place.Location))) {
+            $number = 0
+            if (!$index.TryGetValue($pair[1], [ref]$number)) {
+                $number = $names.Count
+                $index[$pair[1]] = $number
+                $names.Add($pair[1])
+            }
+            $data[$pair[0]][$i] = $number
+        }
+        $data.Start[$i] = [int]$place.Start
+        $data.End[$i] = [int]$place.End
+        $data.FirstLine[$i] = [int]$place.FirstLine
+        $data.Cell[$i] = [byte]$(if ($place.CellPrefixed) { 1 } else { 0 })
+    }
+    $data.Names = $names.ToArray()
+    return $data
+}
+
+function countGramLineFeeds {
+    # 文字列 text の from（含む）から to（含まない）までの改行（LF）の数を返す（Replace で .NET の中で数える）
+    param (
+        [string]$text,
+        [int]$from,
+        [int]$to
+    )
+
+    if ($to -le $from) {
+        return 0
+    }
+    $part = $text.Substring($from, $to - $from)
+    return ($part.Length - $part.Replace("`n", "").Length)
+}
+
+function findGramBlockLineStart {
+    # ブロックの先頭の位置 s 以降で最初の「行の先頭」を探し、@{ Place（場所の番号）; Char（行の先頭の位置）} を返す。place は探し始める場所の番号。
+    # 行の先頭は、場所の中身の先頭と、場所の中の改行の次（場所の終わりより前）。見つからなければ $null
+    param (
+        [string]$text,
+        $data,
+        [int]$s,
+        [int]$place
+    )
+
+    $k = $place
+    while ($k -lt $data.Count) {
+        $start = $data.Start[$k]
+        $end = $data.End[$k]
+        if ($end -le $start) {
+            $k++
+            continue
+        }
+        if ($s -le $start) {
+            return @{ Place = $k; Char = $start }
+        }
+        if ($s -lt $end) {
+            $feed = $text.IndexOf([char]10, $s - 1, $end - ($s - 1))
+            if ($feed -ge 0 -and $feed + 1 -lt $end) {
+                return @{ Place = $k; Char = $feed + 1 }
+            }
+        }
+        $k++
+    }
+    return $null
+}
+
+function getGramBlockAnchors {
+    # 本文インデックスのファイル 1 つのブロック表を作る。ブロックは本文の blockChars 文字ごとで、ブロックの先頭以降で最初の行の先頭（アンカー）の
+    # 場所の番号（data の中の何番目か）・位置・行番号（その場所の行番号。FirstLine から数える）を持つ。アンカーが無いブロック（場所の外・最後の行より後）は -1。
+    # @{ Count; Place; Char; Line（int[]）} を返す
+    param (
+        [string]$text,
+        $data,
+        [int]$blockChars = ${gramBlockChars}
+    )
+
+    $length = $text.Length
+    $count = if ($length -eq 0) { 0 } else { [int][Math]::Ceiling([double]$length / $blockChars) }
+    $anchors = @{ Count = $count; Place = (New-Object 'int[]' $count); Char = (New-Object 'int[]' $count); Line = (New-Object 'int[]' $count) }
+    $place = 0
+    $countedPlace = -1
+    $countedChar = 0
+    $countedLine = 0
+    for ($b = 0; $b -lt $count; $b++) {
+        $found = findGramBlockLineStart $text $data ($b * $blockChars) $place
+        if ($null -eq $found) {
+            for ($rest = $b; $rest -lt $count; $rest++) {
+                $anchors.Place[$rest] = -1
+                $anchors.Char[$rest] = -1
+                $anchors.Line[$rest] = -1
+            }
+            break
+        }
+        $place = $found.Place
+        if ($countedPlace -ne $place) {
+            $countedPlace = $place
+            $countedChar = $data.Start[$place]
+            $countedLine = $data.FirstLine[$place]
+        }
+        $countedLine += countGramLineFeeds $text $countedChar $found.Char
+        $countedChar = $found.Char
+        $anchors.Place[$b] = $place
+        $anchors.Char[$b] = $found.Char
+        $anchors.Line[$b] = $countedLine
+    }
+    return $anchors
+}
+
+function findGramLineAnchor {
+    # 文字の位置 position から数え始められる「行の先頭」の位置と行番号を返す（行番号は、返した位置から position までの改行の数を足して求める）。
+    #   places: そのファイルの場所の @{ Start; End; FirstLine（int[]）; Count }
+    #   blocks: そのファイルのブロック表の @{ Place; Char; Line（int[]）; Count }
+    # position を含む場所のブロックのアンカーのうち、position を越えない最後のものを使い、無ければ場所の先頭。position が場所の外なら $null。@{ Place; Char; Line }
+    param (
+        $places,
+        $blocks,
+        [int]$position,
+        [int]$blockChars = ${gramBlockChars}
+    )
+
+    $k = -1
+    for ($i = 0; $i -lt $places.Count; $i++) {
+        if ($places.Start[$i] -le $position -and $position -lt $places.End[$i]) {
+            $k = $i
+            break
+        }
+    }
+    if ($k -lt 0) {
+        return $null
+    }
+    $b = [Math]::Min([int]([Math]::Floor($position / $blockChars)), $blocks.Count - 1)
+    for (; $b -ge 0; $b--) {
+        if ($blocks.Place[$b] -ge 0 -and $blocks.Place[$b] -lt $k) {
+            break
+        }
+        if ($blocks.Place[$b] -eq $k -and $blocks.Char[$b] -le $position) {
+            return @{ Place = $k; Char = $blocks.Char[$b]; Line = $blocks.Line[$b] }
+        }
+    }
+    return @{ Place = $k; Char = $places.Start[$k]; Line = $places.FirstLine[$k] }
+}
+
+function getGramPreviewAnchor {
+    # 場所の番号 place の firstLine 行目を読み始める位置（その手前で最後のアンカー）を返す。@{ Char; Line }。
+    # ブロックにその場所のアンカーが無いか、手前に無ければ場所の先頭
+    param (
+        $places,
+        $blocks,
+        [int]$place,
+        [int]$firstLine
+    )
+
+    $best = @{ Char = $places.Start[$place]; Line = $places.FirstLine[$place] }
+    for ($b = 0; $b -lt $blocks.Count; $b++) {
+        if ($blocks.Place[$b] -lt 0 -or $blocks.Place[$b] -lt $place) {
+            continue
+        }
+        if ($blocks.Place[$b] -gt $place -or $blocks.Line[$b] -gt $firstLine) {
+            break
+        }
+        $best = @{ Char = $blocks.Char[$b]; Line = $blocks.Line[$b] }
+    }
+    return $best
+}
+
+function getGramFilePlaces {
+    # 区画から読んだ場所の一覧の表（table。readGramPlaceTable の結果）の、ファイル fileIndex の場所を、readContentIndexPlaces と同じ形
+    # （@{ Book; Location; CellPrefixed; FirstLine; Start; End } の List）で返す
+    param (
+        $table,
+        [int]$fileIndex
+    )
+
+    $places = New-Object System.Collections.Generic.List[hashtable]
+    $names = $table.Names
+    for ($i = $table.FileStarts[$fileIndex]; $i -lt $table.FileStarts[$fileIndex + 1]; $i++) {
+        $places.Add(@{
+            Book = $names[$table.Book[$i]]; Location = $names[$table.Location[$i]]; CellPrefixed = ($table.Cell[$i] -ne 0)
+            FirstLine = $table.FirstLine[$i]; Start = $table.Start[$i]; End = $table.End[$i]
+        })
+    }
+    return , $places
+}
+
+function getGramIntSlice {
+    # int[] の array の start から count 個を新しい配列にして返す（ファイルごとの場所・ブロックの範囲を取り出す）
+    param (
+        [int[]]$array,
+        [int]$start,
+        [int]$count
+    )
+
+    $slice = New-Object 'int[]' $count
+    if ($count -gt 0) {
+        [System.Array]::Copy($array, $start, $slice, 0, $count)
+    }
+    return , $slice
+}
+
+function getGramPreviewStart {
+    # プレビューの読み始め: 区画のファイル fileIndex（場所の一覧の表 placeTable・ブロック表 blockTable）の、元のファイル book・場所 location の
+    # firstLine 行目（その場所の中の行番号。1 から）の手前で最後のアンカーを、場所の中の行番号（Line）と文字の位置（Char）で返す。
+    # @{ Places（getGramFilePlaces）; Line; Char } を返す。その場所が無ければ $null
+    param (
+        $placeTable,
+        $blockTable,
+        [int]$fileIndex,
+        [string]$book,
+        [string]$location,
+        [int]$firstLine
+    )
+
+    $places = getGramFilePlaces $placeTable $fileIndex
+    $k = -1
+    for ($i = 0; $i -lt $places.Count; $i++) {
+        if ($places[$i].Book -eq $book -and $places[$i].Location -eq $location) {
+            $k = $i
+            break
+        }
+    }
+    if ($k -lt 0) {
+        return $null
+    }
+    $from = $placeTable.FileStarts[$fileIndex]
+    $slice = @{
+        Count = $places.Count
+        Start = (getGramIntSlice $placeTable.Start $from $places.Count); FirstLine = (getGramIntSlice $placeTable.FirstLine $from $places.Count)
+    }
+    $blockFrom = $blockTable.FileStarts[$fileIndex]
+    $blockCount = $blockTable.FileStarts[$fileIndex + 1] - $blockFrom
+    $blocks = @{
+        Count = $blockCount; Place = (getGramIntSlice $blockTable.Place $blockFrom $blockCount)
+        Char = (getGramIntSlice $blockTable.Char $blockFrom $blockCount); Line = (getGramIntSlice $blockTable.Line $blockFrom $blockCount)
+    }
+    # 場所の中の行番号（1 から）を、FirstLine から数えた番号に直して探し、結果をまた場所の中の番号に戻す
+    $anchor = getGramPreviewAnchor $slice $blocks $k ($firstLine + $places[$k].FirstLine - 1)
+    return @{ Places = $places; Line = ($anchor.Line - $places[$k].FirstLine + 1); Char = $anchor.Char }
 }

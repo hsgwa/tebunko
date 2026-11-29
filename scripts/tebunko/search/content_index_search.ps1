@@ -83,6 +83,25 @@ function countContentIndexLineHits {
 }
 
 
+function getContentIndexFilePlaces {
+    # 本文インデックスのファイルの場所の一覧を返す。gram 索引の区画が持つ一覧（GramPlaces。区画に今の状態で載っているファイルだけが持つ）を、
+    # 読んだ本文が区画を作ったときと同じと分かるとき（trusted）に使い、文字列からの作り直し（readContentIndexPlaces）を省く。
+    # 区画の一覧が本文の長さに収まらないときは使わない（読む間に差し替わったとき）
+    param (
+        $contentIndexFile,
+        [string]$text,
+        [bool]$trusted
+    )
+
+    $gram = $null
+    if ($trusted -and $contentIndexFile -is [System.Collections.IDictionary]) { $gram = $contentIndexFile["GramPlaces"] }
+    if ($null -ne $gram) {
+        $places = getGramFilePlaces $gram.Table $gram.File
+        if ($places.Count -eq 0 -or $places[$places.Count - 1].End -le $text.Length) { return , $places }
+    }
+    return , (readContentIndexPlaces $text)
+}
+
 function searchContentIndexFiles {
     # contentIndexFiles の start から count 件の本文インデックスのファイルを読み、regex に一致する行を @{ Hits; Skipped; Count; Timeout } で返す。
     # Hits は PSCustomObject の並び（1 行に複数一致しても 1 件）。max 以上（max+1 件目）が見つかった時点で、gate が無ければ打ち切る（負は上限なし）。
@@ -155,7 +174,7 @@ function searchContentIndexFiles {
         try {
             $text = $null
             $places = $null
-            $cached = $false
+            $cached = $false; $readLength = -1
             if ($null -ne $cache) {
                 $entry = $null
                 if ($cache.Texts.TryGetValue($contentIndexFile.Path, [ref]$entry) -and $entry[0] -eq $contentIndexFile.Ticks -and $entry[1] -eq $contentIndexFile.Size) {
@@ -173,7 +192,7 @@ function searchContentIndexFiles {
                 }
                 $stream = [System.IO.FileStream]::new($contentIndexFile.Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
                 $reader = [System.IO.StreamReader]::new($stream, [System.Text.Encoding]::Unicode, $true)
-                try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                try { $readLength = $stream.Length; $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
             }
             # 一致しなければ、場所の一覧も作らずに次へ（場所の一覧は、一致したときか、キャッシュに入れるときだけ作る）。
             # 全文への照合が時間切れなら、このファイルは 1 行ずつ照合する
@@ -187,7 +206,7 @@ function searchContentIndexFiles {
                 }
             }
             if ($null -eq $places -and ($matched -or $null -ne $cache)) {
-                $places = readContentIndexPlaces $text
+                $places = getContentIndexFilePlaces $contentIndexFile $text ($cached -or $readLength -eq $contentIndexFile.Size)
             }
             if ($null -ne $cache -and !$cached) {
                 [System.Threading.Monitor]::Enter($cache)
@@ -495,7 +514,7 @@ function newContentIndexWorkerPool {
         [int]$workers = (getWorkerCount)
     )
 
-    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits") `
+    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getContentIndexFilePlaces", "getGramFilePlaces", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits") `
         @("contentIndexMark", "contentIndexVersion", "contentIndexSplitVersion", "indexRebuildMessage", "officeFileKinds", "contentIndexPlaceKeys", "placeKindShape", "placeKindComment", "placeKindHeaderFooter", "placeKindEmbed", "textExtensions", "pdfExtensions", "officeExtensions", "displayControlChars", "hitLineMaxChars", "hitLineBeforeMatchChars", "contentIndexSearchMaxBytes")
     return [WorkerPool]::new($workers, $state, $Host, "Normal")
 }

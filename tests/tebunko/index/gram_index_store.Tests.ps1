@@ -219,20 +219,20 @@ Describe "updateGramIndexes と removeGramIndexOf" -Tag Io {
     }
 }
 
-Describe "getFileGramValues" -Tag Io {
+Describe "getFileGramData" -Tag Io {
     It "読む間に変わりうる・大きすぎる・読めないファイルは \$null" {
         $tree = newGramTree "$TestDrive\f1"
         $item = (findContentIndexFiles $tree.Index "営業" $true)[0]
-        (getFileGramValues $item.Path $item.Ticks $item.Size).Count | Should -BeGreaterThan 0
-        getFileGramValues $item.Path ($item.Ticks + 1) $item.Size | Should -BeNullOrEmpty
-        getFileGramValues $item.Path $item.Ticks ($item.Size + 1) | Should -BeNullOrEmpty
-        getFileGramValues "$TestDrive\f1\none.tsv" 1 1 | Should -BeNullOrEmpty
+        (getFileGramData $item.Path $item.Ticks $item.Size).Grams.Count | Should -BeGreaterThan 0
+        getFileGramData $item.Path ($item.Ticks + 1) $item.Size | Should -BeNullOrEmpty
+        getFileGramData $item.Path $item.Ticks ($item.Size + 1) | Should -BeNullOrEmpty
+        getFileGramData "$TestDrive\f1\none.tsv" 1 1 | Should -BeNullOrEmpty
     }
 
     It "検索語の 2-gram は、その語を含む本文の 2-gram に必ず入る（addTextGrams と同じ値）" {
         $tree = newGramTree "$TestDrive\f2"
         $item = (findContentIndexFiles $tree.Index "営業" $true) | Where-Object { $_.RelPath -like "*\c\*" }
-        $values = getFileGramValues $item.Path $item.Ticks $item.Size
+        $values = (getFileGramData $item.Path $item.Ticks $item.Size).Grams
         foreach ($gram in (getSearchGramValues "hello world")) {
             $values | Should -Contain $gram
         }
@@ -335,7 +335,7 @@ Describe "絞り込みと全件の照合で、件数の上限・場所・種類�
     }
 }
 
-Describe "getFilesGramValues（スレッドに分けて数える）" -Tag Io {
+Describe "getFilesGramData（スレッドに分けて数える）" -Tag Io {
     BeforeAll {
         function script:newManyItems {
             param ([string]$base)
@@ -352,14 +352,14 @@ Describe "getFilesGramValues（スレッドに分けて数える）" -Tag Io {
         ${gramTaskFiles} = 2
         $real = ${function:newWorkerState}
         Mock newWorkerState { & $real @args }
-        $single = getFilesGramValues $items 1
+        $single = getFilesGramData $items 1
         Should -Invoke newWorkerState -Times 0 -Exactly
-        $pooled = getFilesGramValues $items 2
+        $pooled = getFilesGramData $items 2
         Should -Invoke newWorkerState -Times 1 -Exactly
         $pooled.Count | Should -Be $items.Count
         for ($i = 0; $i -lt $items.Count; $i++) {
             $pooled[$i] | Should -Not -BeNullOrEmpty
-            ($pooled[$i] -join ",") | Should -Be ($single[$i] -join ",")
+            ($pooled[$i].Grams -join ",") | Should -Be ($single[$i].Grams -join ",")
         }
     }
 
@@ -368,7 +368,7 @@ Describe "getFilesGramValues（スレッドに分けて数える）" -Tag Io {
         ${gramTaskFiles} = 2
         $real = ${function:newWorkerState}
         Mock newWorkerState { & $real @args }
-        $stopped = getFilesGramValues $items 2 { $true }
+        $stopped = getFilesGramData $items 2 { $true }
         Should -Invoke newWorkerState -Times 1 -Exactly
         @($stopped | Where-Object { $null -ne $_ }).Count | Should -Be 0
     }
@@ -379,7 +379,7 @@ Describe "getFilesGramValues（スレッドに分けて数える）" -Tag Io {
         $items[3] = @{ Path = $items[3].Path; Ticks = $items[3].Ticks + 1; Size = $items[3].Size }
         $real = ${function:newWorkerState}
         Mock newWorkerState { & $real @args }
-        $pooled = getFilesGramValues $items 2
+        $pooled = getFilesGramData $items 2
         Should -Invoke newWorkerState -Times 1 -Exactly
         $pooled[3] | Should -BeNullOrEmpty
         $pooled[2] | Should -Not -BeNullOrEmpty
@@ -563,5 +563,257 @@ Describe "正規表現で、候補で照合した結果が全部で照合した�
         $narrowed = searchContentIndex $word $gram.ContentIndexFiles $false 0 $null $case
         $full.Hits.Count | Should -BeGreaterThan 0
         (@($narrowed.Hits | ForEach-Object { "$($_.RelPath):$($_.LineNumber):$($_.Book)" }) -join "|") | Should -Be (@($full.Hits | ForEach-Object { "$($_.RelPath):$($_.LineNumber):$($_.Book)" }) -join "|")
+    }
+}
+
+Describe "区画の場所の一覧とブロック表（版 2）" -Tag Io {
+    BeforeAll {
+        function script:openOnlySegment {
+            param ([string]$dir)
+            $toc = readGramToc $dir
+            return openGramSegment "$dir\$($toc.Segments[0].Name)" $toc.Segments[0].Length
+        }
+
+        function script:newShapeTree {
+            # 図形・コメント・開始行つきの場所、行の長い場所、複数の元ファイルを持つ本文インデックスを作る
+            param ([string]$base)
+            $index = "$base\index"
+            $path = "$index\営業\a\content_index.xlsx.001.tsv"
+            [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+            $long = ((1..400 | ForEach-Object { "行 $_ " + ("x" * 90) }) -join "`n")
+            writeContentIndexFile $path (convertToContentIndexText @(
+                    @{ Name = "A.xlsx"; Places = @(@{ Place = "S"; Text = "本体の行`n二行目" }, @{ Place = "S[図形]"; Text = "A1`t図形の文字" }, @{ Place = "S[コメント]"; Text = "B2`tコメント" }, @{ Place = "長い"; Text = $long }) }
+                    @{ Name = "B.xlsx"; Places = @(@{ Place = "T"; Text = "別のファイル" }) }))
+            return @{ Index = $index; Gram = "$base\gram"; Path = $path }
+        }
+    }
+
+    It "場所の一覧の節が readContentIndexPlaces と同じ場所を返す" {
+        $tree = newShapeTree "$TestDrive\pl1"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $segment = openOnlySegment "$($tree.Gram)\営業"
+        try {
+            testGramSegmentCurrent $segment.Header | Should -BeTrue
+            $table = readGramPlaceTable $segment
+            $expected = readContentIndexPlaces (readContentIndexText $tree.Path)
+            $got = getGramFilePlaces $table 0
+            $got.Count | Should -Be $expected.Count
+            for ($i = 0; $i -lt $expected.Count; $i++) {
+                foreach ($key in @("Book", "Location", "CellPrefixed", "FirstLine", "Start", "End")) {
+                    $got[$i][$key] | Should -Be $expected[$i][$key]
+                }
+            }
+            ($got | Where-Object { $_.CellPrefixed }).Count | Should -Be 2
+        } finally {
+            closeGramSegments @($segment)
+        }
+    }
+
+    It "ブロック表から、文字の位置の行番号を出せる（全文を数えた行番号と同じ）" {
+        $tree = newShapeTree "$TestDrive\pl2"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $segment = openOnlySegment "$($tree.Gram)\営業"
+        try {
+            $text = readContentIndexText $tree.Path
+            $text.Length | Should -BeGreaterThan ${gramBlockChars}
+            $placeTable = readGramPlaceTable $segment
+            $blockTable = readGramBlockTable $segment
+            $blockTable.Lengths[0] | Should -Be $text.Length
+            $start = $placeTable.FileStarts[0]
+            $count = $placeTable.FileStarts[1] - $start
+            $places = @{ Count = $count; Start = $placeTable.Start[$start..($start + $count - 1)]; End = $placeTable.End[$start..($start + $count - 1)]; FirstLine = $placeTable.FirstLine[$start..($start + $count - 1)] }
+            $blockStart = $blockTable.FileStarts[0]
+            $blockCount = $blockTable.FileStarts[1] - $blockStart
+            $blocks = @{ Count = $blockCount; Place = $blockTable.Place[$blockStart..($blockStart + $blockCount - 1)]; Char = $blockTable.Char[$blockStart..($blockStart + $blockCount - 1)]; Line = $blockTable.Line[$blockStart..($blockStart + $blockCount - 1)] }
+            $expectedPlaces = readContentIndexPlaces $text
+            $block = ${gramBlockChars}
+            # ブロックの境目の前後と、場所ごとの先頭付近・末尾の文字
+            $positions = @(($block - 1), $block, ($block + 1), (2 * $block - 1), (2 * $block))
+            foreach ($place in $expectedPlaces) { $positions += @($place.Start, ($place.End - 1)) }
+            foreach ($p in $positions) {
+                $owner = @($expectedPlaces | Where-Object { $_.Start -le $p -and $p -lt $_.End })[0]
+                if ($null -eq $owner) { continue }
+                $anchor = findGramLineAnchor $places $blocks $p
+                $lineNumber = $anchor.Line + (countGramLineFeeds $text $anchor.Char $p)
+                $expected = $owner.FirstLine + (countGramLineFeeds $text $owner.Start $p)
+                $lineNumber | Should -Be $expected
+            }
+        } finally {
+            closeGramSegments @($segment)
+        }
+    }
+
+    It "区画は節 1 から 4 を持ち、組 → ファイルは前の版と同じ答えを返す" {
+        $tree = newGramTree "$TestDrive\pl3"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $segment = openOnlySegment "$($tree.Gram)\営業"
+        try {
+            @($segment.Header.Sections.Keys | Sort-Object) | Should -Be @(1, 2, 3, 4)
+            $segment.Header.Normalization | Should -Be 1
+            $segment.Names.Count | Should -Be 3
+            (@(getGramCandidates $segment (getSearchGramValues "モニター") | ForEach-Object { $segment.Names[$_] }) -join ";") | Should -Be "営業\a\content_index.xlsx.001.tsv"
+        } finally {
+            closeGramSegments @($segment)
+        }
+    }
+}
+
+Describe "前の版（版 1）の gram 索引を、本文インデックスから版 2 に作り直す" -Tag Io {
+    BeforeAll {
+        function script:copyLegacyGram {
+            # 前の版の見本（compat\gram\v1）を、インデックス「営業」の gram 索引の置き場に写す
+            param ($tree)
+            $dir = "$($tree.Gram)\営業"
+            [System.IO.Directory]::CreateDirectory($dir) | Out-Null
+            Copy-Item "${testDataDir}\compat\gram\v1\*" $dir
+            return $dir
+        }
+
+        function script:getTreeHashes {
+            param ($tree)
+            return (@(Get-ChildItem $tree.Index -Recurse -File | Sort-Object FullName | ForEach-Object { "$($_.FullName.Substring($tree.Index.Length)):$((Get-FileHash $_.FullName).Hash)" }) -join "|")
+        }
+    }
+
+    It "版 1 の区画を読むと作り直しの対象になる（ファイルの絞り込みは今までどおり）" {
+        $tree = newGramTree "$TestDrive\mg1"
+        $dir = copyLegacyGram $tree
+        (readGramToc $dir).Version | Should -Be 1
+        (readGramTocVersion $dir) | Should -Be 1
+        $segment = openOnlySegment $dir
+        try {
+            $segment.Header.Version | Should -Be 1
+            testGramSegmentCurrent $segment.Header | Should -BeFalse
+            (@(getGramCandidates $segment (getSearchGramValues "モニター") | ForEach-Object { $segment.Names[$_] }) -join ";") | Should -Be "営業\a\content_index.xlsx.001.tsv"
+        } finally {
+            closeGramSegments @($segment)
+        }
+        @(findLegacyGramIndexNames $tree.Index $tree.Gram) | Should -Be @("営業")
+    }
+
+    It "版 1 の索引を、本文インデックスから版 2 に作り直す（本文インデックスは 1 バイトも変えない）" {
+        $tree = newGramTree "$TestDrive\mg2"
+        $dir = copyLegacyGram $tree
+        $before = getTreeHashes $tree
+        $result = updateGramIndexOf $tree.Index $tree.Gram "営業"
+        $result.Merged | Should -BeTrue
+        $result.Files | Should -Be 3
+        (readGramToc $dir).Version | Should -Be 2
+        $segment = openOnlySegment $dir
+        try {
+            testGramSegmentCurrent $segment.Header | Should -BeTrue
+            $segment.Names.Count | Should -Be 3
+        } finally {
+            closeGramSegments @($segment)
+        }
+        getTreeHashes $tree | Should -Be $before
+        @(findLegacyGramIndexNames $tree.Index $tree.Gram).Count | Should -Be 0
+        candidateRels "モニター" $tree | Should -Be "営業\a\content_index.xlsx.001.tsv"
+    }
+
+    It "移行の途中で止めても、前の目録のまま検索できる（結果は全文の経路と同じ）" {
+        $tree = newGramTree "$TestDrive\mg3"
+        $dir = copyLegacyGram $tree
+        $result = updateGramIndexOf $tree.Index $tree.Gram "営業" { $true }
+        $result.Stopped | Should -BeTrue
+        (readGramTocVersion $dir) | Should -Be 1
+        $all = (getContentIndexFiles @($tree.Index)).ContentIndexFiles
+        $full = searchContentIndex "モニター" $all $true 0
+        $narrow = getGramContentIndexFiles "モニター" $true @($tree.Index) $tree.Index $tree.Gram
+        $files = @(if ($null -eq $narrow) { $all } else { $narrow.ContentIndexFiles })
+        $part = searchContentIndex "モニター" $files $true 0
+        $part.HitTotal | Should -Be $full.HitTotal
+        $full.HitTotal | Should -Be 1
+    }
+
+    It "進み具合を知らせる" {
+        $tree = newGramTree "$TestDrive\mg4"
+        $script:progressLog = New-Object System.Collections.Generic.List[string]
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業" -onProgress { param ($name, $done, $total) $script:progressLog.Add("$name $done/$total") })
+        $script:progressLog[$script:progressLog.Count - 1] | Should -Be "営業 3/3"
+    }
+}
+
+Describe "版 2 の gram 索引の見本（tests\testdata\compat\gram\v2）が今のコードで読める" -Tag Io {
+    It "目録・区画・場所の一覧・ブロック表を読める（この見本は変えない・消さない。形を変えるなら新しい見本を足す）" {
+        $dir = "${testDataDir}\compat\gram\v2"
+        $toc = readGramToc $dir
+        $toc.Version | Should -Be 2
+        $toc.Segments.Count | Should -Be 1
+        $segment = openGramSegment "$dir\$($toc.Segments[0].Name)" $toc.Segments[0].Length
+        $segment | Should -Not -BeNullOrEmpty
+        try {
+            testGramSegmentCurrent $segment.Header | Should -BeTrue
+            $segment.Header.Normalization | Should -Be 1
+            $segment.Ticks[0] | Should -Be 638000000000000001
+            $segment.Sizes[2] | Should -Be 300
+            (@(getGramCandidates $segment (getSearchGramValues "千代田区") | ForEach-Object { $segment.Names[$_] }) -join ";") | Should -Be "営業\b\content_index.xlsx.001.tsv"
+            $table = readGramPlaceTable $segment
+            $second = getGramFilePlaces $table 1
+            $second.Count | Should -Be 2
+            $second[0].Book | Should -Be "B.xlsx"
+            $second[1].Location | Should -Be "S[図形]"
+            $second[1].CellPrefixed | Should -BeTrue
+            $blocks = readGramBlockTable $segment
+            $blocks.Lengths.Count | Should -Be 3
+            $blocks.Place[$blocks.FileStarts[1]] | Should -Be 0
+        } finally {
+            closeGramSegments @($segment)
+        }
+    }
+}
+
+Describe "プレビューが、目当ての行のブロックの位置から読む" -Tag Io {
+    BeforeAll {
+        function script:newPreviewTree {
+            param ([string]$base)
+            $index = "$base\index"
+            $path = "$index\営業\a\content_index.xlsx.001.tsv"
+            [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+            $body = ((1..3000 | ForEach-Object { "行 $_ " + ("x" * 30) }) -join "`n")
+            writeContentIndexFile $path (convertToContentIndexText @(@{ Name = "A.xlsx"; Places = @(@{ Place = "S"; Text = "最初の場所" }, @{ Place = "T"; Text = $body }) }, @{ Name = "B.xlsx"; Places = @(@{ Place = "S"; Text = "別" }) }))
+            return @{ Index = $index; Gram = "$base\gram"; Path = $path }
+        }
+
+        function script:rowText {
+            param ($result)
+            return (@($result.Rows | ForEach-Object { "$($_.LineNumber):$($_.Line)" }) -join "|") + "/$($result.End)"
+        }
+    }
+
+    It "区画が使えるとき、全体を読まず、全体を読んだときと同じ行を返す" -TestCases @(
+        @{ first = 1 }
+        @{ first = 2 }
+        @{ first = 1500 }
+        @{ first = 2999 }
+        @{ first = 3000 }
+    ) {
+        $tree = newPreviewTree "$TestDrive\pv$first"
+        $workspace = newTestWorkspace @{ IndexDir = $tree.Index; GramDir = $tree.Gram }
+        $expected = rowText (readContentIndexLines $tree.Path "A.xlsx" "T" $first 5)
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        Mock readContentIndexPlaces { throw "全体を読まないはず" }
+        Mock readContentIndexText { throw "全体を読まないはず" }
+        $got = readContentIndexLines $tree.Path "A.xlsx" "T" $first 5
+        rowText $got | Should -Be $expected
+        Should -Invoke readContentIndexText -Times 0 -Exactly
+        $got.Marks | Should -Not -BeNullOrEmpty
+        if ($first -gt 1000) {
+            # 読み始めの位置（目当ての行より手前の控え）が入っている
+            @($got.Marks.Checkpoints["A.xlsx`tT"].Keys | Where-Object { $_ -gt 1 -and $_ -le $first }).Count | Should -BeGreaterThan 0
+        }
+    }
+
+    It "ファイルが区画より新しいときは、今までどおり全体を読む" {
+        $tree = newPreviewTree "$TestDrive\pvnew"
+        $workspace = newTestWorkspace @{ IndexDir = $tree.Index; GramDir = $tree.Gram }
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $item = (findContentIndexFiles $tree.Index "営業" $true)[0]
+        getGramPreviewMarks $tree.Path $item.Ticks $item.Size "A.xlsx" "T" 100 $tree.Index $tree.Gram | Should -Not -BeNullOrEmpty
+        # 区画を作ったあとで更新日時が変わった
+        getGramPreviewMarks $tree.Path ($item.Ticks + 1) $item.Size "A.xlsx" "T" 100 $tree.Index $tree.Gram | Should -BeNullOrEmpty
+        getGramPreviewMarks $tree.Path ($item.Ticks) ($item.Size + 1) "A.xlsx" "T" 100 $tree.Index $tree.Gram | Should -BeNullOrEmpty
+        getGramPreviewMarks $tree.Path $item.Ticks $item.Size "A.xlsx" "なし" 100 $tree.Index $tree.Gram | Should -BeNullOrEmpty
+        getGramPreviewMarks "$TestDrive\other\x.tsv" $item.Ticks $item.Size "A.xlsx" "T" 100 $tree.Index $tree.Gram | Should -BeNullOrEmpty
     }
 }

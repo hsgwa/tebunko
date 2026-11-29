@@ -114,7 +114,7 @@
 | `testContentIndexCellPrefixed` | book, meta | bool | 場所の行が「セル番地 + タブ + 文字」の形か。メタ情報の `対象` を `testCellPrefixedPlace` に渡して返す | readContentIndexPlaces |
 | `testCellPrefixedPlace` | book, kind | bool | 場所の行が「セル番地 + タブ + 文字」の形か（元のファイルが Excel で、場所の種類が図形・コメント。ふつうの場所の種類は空）。この判定はここだけにあり、検索結果の行（`HitRow.IsCellPrefixed`）も行を作るときにこれで決める | testContentIndexCellPrefixed、検索結果の行を作る所（result_list.ps1） |
 | `splitContentIndexTextByBook` | text | `@{Name; Block}` の並び | 本文インデックスの文字列を元のファイルごとのまとまりに分ける（入れ替えない元のファイルをそのまま写すため）。版が違えば例外 | convertFolderToContentIndex |
-| `getContentIndexBodyText` | text | string | メタ情報の行を除いた中身（2-gram の値を作るため） | getFileGramValues |
+| `getContentIndexBodyText` | text | string | メタ情報の行を除いた中身（2-gram の値を作るため） | getFileGramData |
 
 ## インデックスの格納形式の目録（`tebunko/index/content_index_format.ps1`・`index_format_store.ps1`）
 
