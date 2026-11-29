@@ -532,3 +532,16 @@ Describe "位置の経路の組（getGramEvenValues・getGramRunCounts・mergeGr
         }
     }
 }
+
+Describe "sortGramItemsByName" -Tag Unit {
+    It "相対パスを、大文字と小文字を区別しない順（文字コードの順）に並べる。「部署1」は「部署10」の後（\ が 0 より後）" {
+        $items = @("p\部署1\a.tsv", "p\部署10\a.tsv", "p\部署0\a.tsv", "p\Zeta\a.tsv", "p\alpha\a.tsv") | ForEach-Object { @{ RelPath = $_; Id = $_ } }
+        $sorted = sortGramItemsByName $items
+        ($sorted | ForEach-Object { $_.RelPath }) -join "|" | Should -Be "p\alpha\a.tsv|p\Zeta\a.tsv|p\部署0\a.tsv|p\部署10\a.tsv|p\部署1\a.tsv"
+        # 区画の名前の並びと同じなので、二分探索で全部引ける
+        $names = [string[]]@($sorted | ForEach-Object { $_.RelPath })
+        foreach ($item in $items) { [Array]::BinarySearch($names, [string]$item.RelPath, [System.StringComparer]::OrdinalIgnoreCase) | Should -BeGreaterOrEqual 0 }
+        $empty = sortGramItemsByName @()
+        $empty.Count | Should -Be 0
+    }
+}

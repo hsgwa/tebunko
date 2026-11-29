@@ -465,6 +465,27 @@ function selectGramFiles {
     return @{ Files = $kept.ToArray(); Excluded = $excluded; Listed = $listed.ToArray() }
 }
 
+function sortGramItemsByName {
+    # 本文インデックスのファイル（items。@{ RelPath } を含む）を、相対パスの大文字と小文字を区別しない昇順に並べた配列にして返す（区画の名前の並びと同じ。検索が二分探索で引く）。
+    # ハッシュテーブルの配列を Array.Sort の items に渡すと並び替わらないため、番号の配列を並べ替えてから取り出す
+    param (
+        [object[]]$items
+    )
+
+    $keys = New-Object 'string[]' $items.Count
+    $order = New-Object 'int[]' $items.Count
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        $keys[$i] = [string]$items[$i].RelPath
+        $order[$i] = $i
+    }
+    [System.Array]::Sort($keys, $order, [System.StringComparer]::OrdinalIgnoreCase)
+    $sorted = New-Object 'object[]' $items.Count
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        $sorted[$i] = $items[$order[$i]]
+    }
+    return , $sorted
+}
+
 function getGramFilesToAdd {
     # 本文インデックスのファイル（items）のうち、区画にまだ載っていない（どの区画にも無い、または新しい区画の更新日時か大きさが違う）ものを返す。
     # segments は selectGramFiles と同じ形（Candidates は要らない）

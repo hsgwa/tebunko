@@ -1083,9 +1083,7 @@ function updateGramIndexOf {
             return $result
         }
         # 作り直すときは、まとめた区画が新しい版になるよう、今の区画は使わない
-        $todo = [object[]]@($todo)
-        $keys = [string[]]@($todo | ForEach-Object { [string]$_.RelPath })
-        [System.Array]::Sort($keys, $todo, [System.StringComparer]::OrdinalIgnoreCase)
+        $todo = sortGramItemsByName $todo
 
         if (!(newDirectoryUnder $dir $gramRoot)) {
             throw "gram 索引の置き場の外か、途中にリンクがあるため、作れません: $dir"

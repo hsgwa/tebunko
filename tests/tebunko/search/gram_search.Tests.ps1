@@ -75,3 +75,21 @@ Describe "区画の場所の一覧を使った照合" -Tag Io {
         $full.HitTotal | Should -Be 4
     }
 }
+
+Describe "名前の並びが「部署1」「部署10」のようなときも、すべてのファイルが区画に載る" -Tag Io {
+    It "どのファイルも区画に今の状態で載っていて（場所の一覧を持つ）、語を含まないファイルは外れる" {
+        $base = "$TestDrive\order"
+        foreach ($n in 0, 1, 2, 9, 10, 11) {
+            $path = "$base\index\営業\部署$n\年度0\content_index.xlsx.001.tsv"
+            [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+            $text = if ($n -eq 10) { "対象の語を含む行" } else { "別の本文 $n" }
+            writeContentIndexFile $path (convertToContentIndexText @(@{ Name = "B$n.xlsx"; Places = @(@{ Place = "S"; Text = $text }) }))
+        }
+        [void](updateGramIndexOf "$base\index" "$base\gram" "営業")
+        $all = getGramContentIndexFiles "別の本文" $true @("$base\index") "$base\index" "$base\gram"
+        @($all.ContentIndexFiles).Count | Should -Be 5
+        foreach ($file in $all.ContentIndexFiles) { $file.GramPlaces | Should -Not -BeNullOrEmpty }
+        $one = getGramContentIndexFiles "対象の語" $true @("$base\index") "$base\index" "$base\gram"
+        @($one.ContentIndexFiles).Count | Should -Be 1
+    }
+}
