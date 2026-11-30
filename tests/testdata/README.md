@@ -332,6 +332,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\text\make_tes
 
 `compat\` の見本との違い: `compat\` は前の版が作った固定の見本で、変えると前の版と互換が無くなる（`!`）。`snapshot\` は今の版の出力で、取り出しや形式を変える PR が `TEBUNKO_UPDATE_SNAPSHOT=1` で作り直し、差分を PR に載せる（作り直し方は [run.md](../../docs/design/testing/run.md#snapshot-の作り直し)）。
 
+## Excel の答え（`xlsx_answers\`）
+
+`.xlsx` の試験ブックと、Excel（日本語の Excel 16）が出した字（答え）。`.xlsx` を Excel なしで読む読み手を作るとき、Excel と同じ字になることをここで確かめる。今の製品の経路は、この答えと同じ字になることを確かめてある。
+
+| フォルダ | 中身 |
+|---|---|
+| `books\` | 試験ブック。書式の総当たり（組み込み 55・ユーザー定義 147 の書式 × 数値 24 個。1900 年起点 `matrix_number`・1904 年起点 `matrix_number_1904`、文字 5 個 `matrix_text`）、丸めの境目（`precision`。374 値 × 9 書式）、テキスト保存の規則（`probe_layout`。囲み・前後の空白・長い文字・非表示の行と列・結合・真偽・エラー・ゼロを表示しないシート・数式を表示するシート・フィルタ・アウトライン・非表示のシート）、開いたときの再計算（`calc_*`。`calcPr` の違い）、表示形式を変える条件付き書式（`cond_format`）、図形・コメント・ヘッダー/フッター（`objects`。Excel で作ったもの） |
+| `save\<ブック>\<シート名>.tsv` | 今の製品の経路の字。Excel のテキスト保存（`SaveAs` の `xlUnicodeText`。英語（米国）の規則で書かれる。例: 組み込みの 14 番は `1/1/2025`）を `formatTsv` で整えたもの |
+| `display\<ブック>\<シート名>.tsv` | 画面の表示の字。`Range.Text`（列を表示して自動調整した後）を、テキスト保存と同じ囲みの規則で TSV にして `formatTsv` で整えたもの（例: 組み込みの 14 番は `2025/1/1`） |
+
+- 答えは、製品が書くシートの TSV と同じ形（BOM 付き UTF-8・行末 CRLF・空のシートと表示していないシートは書かない）。改行を変えないよう、`.gitattributes` で `-text` にしてある。
+- 確かめるテストは `tests\tebunko\indexer\xlsx_answers.Tests.ps1`。`Office` タグは、試験ブックを製品の `extractWorkbook` で読み、`save\` と 1 文字も違わないことを確かめる（`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\xlsx_answers.Tests.ps1`）。`Io` タグは、ブックと答えがそろっていることを CI で毎回確かめる。
+- 作り直しは、Excel の入った PC で `powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_answers.ps1`（約 2 分。`-AnswersOnly` を付けるとブックは作り直さず答えだけ）。`objects.xlsx` は Excel が保存するため、スクリプトが最後に `scrub_personal.ps1` で作成者名・保存先のパスを取り除く。ほかのブックは ZIP を直に書くので、個人の情報は入らない。作り直した差分は PR に載せ、変わった字が意図どおりかを確かめる。
+- 揮発性の関数（`TODAY`・`RAND` など）は、開くたびに答えが変わるので入れていない。
+- 答えには、PC の設定で変わる字がある。システムの長い日付・時刻（`[$-F800]`・`[$-F400]`）は Windows の地域の設定の形で出る（作った PC は `yyyy年M月d日`・`H:mm:ss`）。日本語以外の Excel では、組み込みの書式の字が変わりうる。
+- `display\` の字は列幅に左右されないよう自動調整した後のものだが、日付にできない値は列幅の数だけの `#` になる。`Range.Text` は長い文字を 8,221 文字で切る（`probe_layout` の 32,000 字のセル）。画面の表示を索引の正にするときは、この 2 つを見分けて扱う。
+- 書式の棚卸しの道具 `tools\count_xlsx_formats.ps1` は、現場のブックの書式と「Excel に回す見込みの形」を件数だけで数える（セルの値・名前・書式コードの中身は出さない）。テストはこのブックを数える（`tests\tools\count_xlsx_formats.Tests.ps1`）。
+
 ## 前の版のファイル（`compat\`）
 
 前の版が作った本文インデックス・取り込み一覧・エクスポートの zip を、今のコードがそのまま読めることを確かめるための見本（golden）。[前の版との互換](../../docs/design/index-data/format.md#前の版との互換) も参照。

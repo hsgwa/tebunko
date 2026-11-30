@@ -78,7 +78,7 @@ Pester 5 はテストを「探す段階」と「流す段階」に分けて動�
 | `Unit` | ファイルに触らないもの（判断層、画面の部品を偽物にしたもの） | 不要 | する |
 | `Io` | ファイルの読み書き（`$TestDrive` の中で完結する） | 不要 | する |
 | `Meta` | 構成を守るテスト・安全性の検査 | 不要（PSScriptAnalyzer があれば静的解析も行う） | する |
-| `Office` | Excel・Word・PowerPoint の COM を実際に動かすもの（`indexer.Tests.ps1` の「利用者のPowerPointが起動している場合」と、`indexer_office.Tests.ps1` の `indexer.ps1` の通し・本文インデックスの全文の比べ。ほかは `Mock` で確かめる。`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\indexer_office.Tests.ps1`） | 必要 | しない（`-All` で実行） |
+| `Office` | Excel・Word・PowerPoint の COM を実際に動かすもの（`indexer.Tests.ps1` の「利用者のPowerPointが起動している場合」と、`indexer_office.Tests.ps1` の `indexer.ps1` の通し・本文インデックスの全文の比べ、`xlsx_answers.Tests.ps1` の試験ブックと Excel の答えの比べ。ほかは `Mock` で確かめる。`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\indexer_office.Tests.ps1`） | 必要 | しない（`-All` で実行） |
 | `Gui` | 本物の画面（`scripts/tebunko/gui.ps1`）を別のプロセスで開いて UI オートメーションで操作するもの（`tests/gui/`。[画面のスモークテスト](gui-smoke.md)） | 不要（Windows の画面が要る。ランナーの Windows で動く） | しない（`-Tag Gui`・`-All` で実行。CI は `gui.yml`） |
 | `Slow` | 時間のかかるもの（検索・本文インデックスの作成・取り込みの速さの回帰テスト。`tests/tools/perf_*.Tests.ps1`。[`perf-check.yml`](perf-check.md)） | 検索の側は tebunko-perfdata（データを作るスクリプトのリポジトリ）が要る | しない（`-All` または `-Tag Slow` で実行） |
 | `Manual` | 手で確かめるもの（今は該当するテストが無い） | – | しない（`-All` でも実行しない） |
