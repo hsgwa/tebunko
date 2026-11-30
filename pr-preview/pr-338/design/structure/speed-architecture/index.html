@@ -1,0 +1,7141 @@
+
+<!doctype html>
+<html lang="ja" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Office ファイルとテキストファイルを中身の文字で一括検索する Windows 用ツール tebunko の使い方・安全性・設計">
+      
+      
+      
+        <link rel="canonical" href="https://hsgwa.github.io/tebunko/design/structure/speed-architecture/">
+      
+      
+        <link rel="prev" href="../single-script/">
+      
+      
+        <link rel="next" href="../../indexing/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../images/logo.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+    
+    
+      
+        <title>速さのための全体設計（検討中） - tebunko</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#速さのための全体設計検討中" class="md-skip">
+          コンテンツにスキップ
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="ヘッダー">
+    <a href="../../.." title="tebunko" class="md-header__button md-logo" aria-label="tebunko" data-md-component="logo">
+      
+  <img src="../../../images/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            tebunko
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              速さのための全体設計（検討中）
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="ダークモードにする"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="ダークモードにする" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="ライトモードにする"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="ライトモードにする" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="検索" placeholder="検索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="検索">
+        
+        <button type="reset" class="md-search__icon md-icon" title="クリア" aria-label="クリア" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            検索を初期化
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/hsgwa/tebunko" title="リポジトリへ" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    hsgwa/tebunko
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="タブ" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  ホーム
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guide/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  使い方
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  開発者向け
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="ナビゲーション" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="tebunko" class="md-nav__button md-logo" aria-label="tebunko" data-md-component="logo">
+      
+  <img src="../../../images/logo.svg" alt="logo">
+
+    </a>
+    tebunko
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/hsgwa/tebunko" title="リポジトリへ" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    hsgwa/tebunko
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ホーム
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../guide/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使い方
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    使い方
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    導入
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    導入
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/about-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスの仕組み
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    クイックスタート
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    操作ガイド
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    操作ガイド
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/indexing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスの作成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/open-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元のファイルを開く
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    残った Office の終了
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    運用管理
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    運用管理
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../safety/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安全性
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_4_1" id="__nav_2_4_1_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_2_4_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    安全性
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    危険とされる処理の検査結果
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/file-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ファイルの読み書きの範囲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/disclosure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開示事項
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/scans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第三者のツールによる検査結果
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/supply-chain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    供給網とライセンス
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/update-uninstall/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_5" id="__nav_2_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    サポート・リファレンス
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    サポート・リファレンス
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    トラブルシューティング
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    よくある質問
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    制限事項
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/keyboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    キーボード操作
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    エラーメッセージ一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/errors-ingest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    エラーメッセージ一覧（ファイルごとの失敗）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発者向け
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    開発者向け
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    はじめに
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../start/onboarding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    読む順番と 1 周の流れ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../start/review-map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    変更の種類から見る設計書を引く
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    全体の構成
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    全体の構成
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../source/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ソースの分け方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../folders/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    配布物と開発用のフォルダ構成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    データの置き場所とパスの決め方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../io-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    どの処理がどのファイルを読み書きするか
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings-file/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    設定ファイル
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threads/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    プロセスとスレッド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../closing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    閉じるときの順番と GC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../classes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    クラスと関数の使い分け
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../single-script/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速さのための全体設計（検討中）
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速さのための全体設計（検討中）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-背景" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 背景
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. 背景">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-遅い所と分かっている数字" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 遅い所と、分かっている数字
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-遅さの元は-2-つ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 遅さの元は 2 つ
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-前提と決まったこと" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 前提と決まったこと
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. 前提と決まったこと">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-前提" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 前提
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-決まったこと" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 決まったこと
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-これから入る変更設計が耐えるべきもの" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 これから入る変更（設計が耐えるべきもの）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24-性能の目標" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 性能の目標
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#25-目標から出る設計への求め" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5 目標から出る、設計への求め
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-全体像" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 全体像
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. 全体像">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-層と道具" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 層と道具
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-流れ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 流れ
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-c-の経路の土台" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. C# の経路の土台
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. C# の経路の土台">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1-c-は計算の道具だけ同じプロセスの-dll-として呼ぶ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B1. C# は「計算の道具」だけ。同じプロセスの DLL として呼ぶ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b2-切り替えは状態層の-1-か所判断層は-dll-を知らない" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B2. 切り替えは状態層の 1 か所。判断層は DLL を知らない
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b3-ビルドは-cscexe-だけdll-の同じさは版の印で確かめる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B3. ビルドは csc.exe だけ。DLL の同じさは「版の印」で確かめる
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b4-形式と定数の正本は-powershell判断層c-には引数で渡す" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B4. 形式と定数の正本は PowerShell（判断層）。C# には引数で渡す
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b5-2-つの実装が同じことは表のテストと-2-通りの-ci-で守る" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B5. 2 つの実装が同じことは、表のテストと 2 通りの CI で守る
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-口インターフェースの設計" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 口（インターフェース）の設計
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. 口（インターフェース）の設計">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#i1-口は変わりにくい物で切る" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I1. 口は「変わりにくい物」で切る
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#i2-口は頼みの入れ物を-1-つ受け取り答えの入れ物を-1-つ返す" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I2. 口は「頼みの入れ物」を 1 つ受け取り、「答えの入れ物」を 1 つ返す
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#i3-絞りの条件は2-gram-の集まりと必要な数で表す" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I3. 絞りの条件は「2-gram の集まりと、必要な数」で表す
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#i4-照合の条件はしかたを名前で選ぶ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I4. 照合の条件は「しかた」を名前で選ぶ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#i5-抽出の口はファイルで受け渡す" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I5. 抽出の口はファイルで受け渡す
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-索引の設計" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 索引の設計
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. 索引の設計">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#x1-索引の単位は記録本文の記録は-1-行" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X1. 索引の単位は「記録」。本文の記録は 1 行
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x2-索引は-1-つ区画ごとに細かさを持つ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X2. 索引は 1 つ。区画ごとに「細かさ」を持つ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x3-索引は候補を出すだけ当たりかどうかは照合が決める" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X3. 索引は「候補」を出すだけ。当たりかどうかは照合が決める
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x4-区画の形は部分の一覧で持つ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X4. 区画の形は「部分の一覧」で持つ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x5-文字のそろえ方は-1-つの決まりにし索引はいちばん緩くそろえる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X5. 文字のそろえ方は 1 つの決まりにし、索引は「いちばん緩く」そろえる
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x6-ファイル名検索は欄を足して同じ索引に入れる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X6. ファイル名検索は、欄を足して同じ索引に入れる
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x7-大きさを減らす索引" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X7. 大きさを減らす（索引）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-ファイルの設計" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. ファイルの設計
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7. ファイルの設計">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#f1-ワークスペースのファイル今と変える所" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        F1. ワークスペースのファイル（今と、変える所）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#f2-採らなかった案本文インデックスを塊で縮める" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        F2. （採らなかった案）本文インデックスを塊で縮める
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#f3-道具の入出力のファイル" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        F3. 道具の入出力のファイル
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-スレッドとプロセス" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. スレッドとプロセス
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="8. スレッドとプロセス">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#s1-スレッドの数と役目は変えないc-は呼んだスレッドの中で動く" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        S1. スレッドの数と役目は変えない。C# は呼んだスレッドの中で動く
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#s2-検索と出力は同じプロセスの中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        S2. 検索と出力は同じプロセスの中
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#s3-抽出と索引の作成はまず同じプロセスの中別のプロセスに出せる口にしておく" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        S3. 抽出と索引の作成は、まず同じプロセスの中。別のプロセスに出せる口にしておく
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#s4-画面のタイマーは-1-つの口に通し見張りを-1-つ置く" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        S4. 画面のタイマーは 1 つの口に通し、見張りを 1 つ置く
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-道具の一覧" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. 道具の一覧
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="9. 道具の一覧">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#字の食い違いxlsx-のセル" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        字の食い違い（.xlsx のセル）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-順番の概要" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. 順番の概要
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="10. 順番の概要">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#poc-で確かめること段-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PoC で確かめること（段 2）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-今の設計書と食い違う所" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. 今の設計書と食い違う所
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#12-未決" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. 未決
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#13-確かめていないこと" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        13. 確かめていないこと
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../indexing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_4" id="__nav_3_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    インデックス作成
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成のメインフロー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/crawl/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    クロール対象フォルダと取り込み対象
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/target-decision/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取り込み対象の決定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/ingest-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取り込み一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/parallel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取り込みの並列化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/excel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Excel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/word/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Word
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/powerpoint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PowerPoint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/office-apps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Word・PowerPoint の共通処理と Office アプリの管理
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    テキストファイルの読み取り
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/pdf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PDF ファイルの読み取り
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    エラーメッセージ一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/log-warnings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成ログの警告・お知らせ一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/log-warnings-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    警告・お知らせ一覧（まとめ・置き場・後片付け）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/errors-store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    置き場の安全確認のエラー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/known-issues/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    既知の問題
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_5" id="__nav_3_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスのデータ
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    インデックスのデータ
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index-data/format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスのファイルの形
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index-data/publish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入れ替えと書き出し
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index-data/gram-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    gram 索引
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../search/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_6" id="__nav_3_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    検索
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../search/speed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索を速くする仕組み
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../search/output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索結果ファイル
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../gui/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_7" id="__nav_3_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    画面
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/state-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    状態と操作の流れ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/common/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面の共通の決まり
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージの一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージ（インデックス管理）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージ（検索と検索結果）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages-indexing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージ（インデックス作成の実行）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages-index-ops/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスの書き出し・読み込み・ワークスペースのエラー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/index-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス一覧の管理
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/indexing-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成の実行
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/search-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/open-file/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元のファイルを開く
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元のフォルダ・元のファイル・ワークスペースがネットワークにあるとき
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/preview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    選択行のプレビュー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/search-tree/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索対象のツリー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/settings-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［設定］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/leftover-office/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    前回残った Office の確認
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面の実装構成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/responsiveness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面を固まらせない待たせ方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_7_20" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../gui/screens/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面設計（現行）
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_7_20" id="__nav_3_7_20_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_7_20_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_7_20">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    画面設計（現行）
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/screens/window/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    本体・共通の状態
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/screens/index-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［インデックス管理］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/screens/search-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［検索］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/screens/settings-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［設定］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../testing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発の進め方
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_8" id="__nav_3_8_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    開発の進め方
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    テストの実行
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/perf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    性能とリソースの計測のしかた
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/perf-check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速さの回帰テストと上限の決め方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/pre-commit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    コミット前に動く検査
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/unit-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（インデックスと検索）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/unit-indexer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（インデックス作成）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/unit-office/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（Office）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/unit-checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（検査と道具）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/gui-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面のテストと確認
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../testing/gui-smoke/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面のスモークテスト
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/hsgwa/tebunko/blob/main/.github/CONTRIBUTING.ja.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    貢献のしかた
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    関数一覧
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    関数一覧
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（設定・ファイル）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/indexer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（インデックス作成）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tsv/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（TSV と本文インデックス）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（検索・スレッド・元のファイル・画面）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-背景" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 背景
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. 背景">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-遅い所と分かっている数字" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 遅い所と、分かっている数字
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-遅さの元は-2-つ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 遅さの元は 2 つ
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-前提と決まったこと" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 前提と決まったこと
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. 前提と決まったこと">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-前提" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 前提
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-決まったこと" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 決まったこと
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-これから入る変更設計が耐えるべきもの" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 これから入る変更（設計が耐えるべきもの）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24-性能の目標" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 性能の目標
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#25-目標から出る設計への求め" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.5 目標から出る、設計への求め
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-全体像" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 全体像
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. 全体像">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-層と道具" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 層と道具
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-流れ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 流れ
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-c-の経路の土台" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. C# の経路の土台
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. C# の経路の土台">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1-c-は計算の道具だけ同じプロセスの-dll-として呼ぶ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B1. C# は「計算の道具」だけ。同じプロセスの DLL として呼ぶ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b2-切り替えは状態層の-1-か所判断層は-dll-を知らない" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B2. 切り替えは状態層の 1 か所。判断層は DLL を知らない
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b3-ビルドは-cscexe-だけdll-の同じさは版の印で確かめる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B3. ビルドは csc.exe だけ。DLL の同じさは「版の印」で確かめる
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b4-形式と定数の正本は-powershell判断層c-には引数で渡す" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B4. 形式と定数の正本は PowerShell（判断層）。C# には引数で渡す
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b5-2-つの実装が同じことは表のテストと-2-通りの-ci-で守る" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        B5. 2 つの実装が同じことは、表のテストと 2 通りの CI で守る
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-口インターフェースの設計" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 口（インターフェース）の設計
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="5. 口（インターフェース）の設計">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#i1-口は変わりにくい物で切る" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I1. 口は「変わりにくい物」で切る
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#i2-口は頼みの入れ物を-1-つ受け取り答えの入れ物を-1-つ返す" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I2. 口は「頼みの入れ物」を 1 つ受け取り、「答えの入れ物」を 1 つ返す
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#i3-絞りの条件は2-gram-の集まりと必要な数で表す" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I3. 絞りの条件は「2-gram の集まりと、必要な数」で表す
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#i4-照合の条件はしかたを名前で選ぶ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I4. 照合の条件は「しかた」を名前で選ぶ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#i5-抽出の口はファイルで受け渡す" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        I5. 抽出の口はファイルで受け渡す
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-索引の設計" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 索引の設計
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. 索引の設計">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#x1-索引の単位は記録本文の記録は-1-行" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X1. 索引の単位は「記録」。本文の記録は 1 行
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x2-索引は-1-つ区画ごとに細かさを持つ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X2. 索引は 1 つ。区画ごとに「細かさ」を持つ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x3-索引は候補を出すだけ当たりかどうかは照合が決める" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X3. 索引は「候補」を出すだけ。当たりかどうかは照合が決める
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x4-区画の形は部分の一覧で持つ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X4. 区画の形は「部分の一覧」で持つ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x5-文字のそろえ方は-1-つの決まりにし索引はいちばん緩くそろえる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X5. 文字のそろえ方は 1 つの決まりにし、索引は「いちばん緩く」そろえる
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x6-ファイル名検索は欄を足して同じ索引に入れる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X6. ファイル名検索は、欄を足して同じ索引に入れる
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#x7-大きさを減らす索引" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        X7. 大きさを減らす（索引）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-ファイルの設計" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. ファイルの設計
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7. ファイルの設計">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#f1-ワークスペースのファイル今と変える所" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        F1. ワークスペースのファイル（今と、変える所）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#f2-採らなかった案本文インデックスを塊で縮める" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        F2. （採らなかった案）本文インデックスを塊で縮める
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#f3-道具の入出力のファイル" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        F3. 道具の入出力のファイル
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-スレッドとプロセス" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. スレッドとプロセス
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="8. スレッドとプロセス">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#s1-スレッドの数と役目は変えないc-は呼んだスレッドの中で動く" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        S1. スレッドの数と役目は変えない。C# は呼んだスレッドの中で動く
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#s2-検索と出力は同じプロセスの中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        S2. 検索と出力は同じプロセスの中
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#s3-抽出と索引の作成はまず同じプロセスの中別のプロセスに出せる口にしておく" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        S3. 抽出と索引の作成は、まず同じプロセスの中。別のプロセスに出せる口にしておく
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#s4-画面のタイマーは-1-つの口に通し見張りを-1-つ置く" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        S4. 画面のタイマーは 1 つの口に通し、見張りを 1 つ置く
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-道具の一覧" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. 道具の一覧
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="9. 道具の一覧">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#字の食い違いxlsx-のセル" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        字の食い違い（.xlsx のセル）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-順番の概要" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. 順番の概要
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="10. 順番の概要">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#poc-で確かめること段-2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PoC で確かめること（段 2）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#11-今の設計書と食い違う所" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        11. 今の設計書と食い違う所
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#12-未決" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. 未決
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#13-確かめていないこと" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        13. 確かめていないこと
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="速さのための全体設計検討中">速さのための全体設計（検討中）<a class="headerlink" href="#速さのための全体設計検討中" title="Permanent link">&para;</a></h1>
+<p>扱うこと: 遅い 3 つ（検索・検索結果のファイル出力・インデックス作成）を速くし、あとの変更（ファイル名検索）にも耐える全体の作り。前提と決まったこと、性能の目標、C# の経路とその境界、道具の口（インターフェース）、2-gram 索引の設計、ファイルの設計、スレッドとプロセス、未決と確かめていないこと。扱わないこと: 個々の変更の手順と細かい順番、性能の計測の細部（<a href="../../testing/perf/">性能とリソースの計測のしかた</a>）、.xlsx の書式の再現の規則、今の検索と索引の仕組みそのもの（<a href="../../search/speed/">検索を速くする仕組み</a>・<a href="../../index-data/gram-index/">gram 索引</a>）。先に読むページ: <a href="../source/">ソースの分け方</a>、<a href="../threads/">プロセスとスレッド</a>、<a href="../../search/speed/">検索を速くする仕組み</a>、<a href="../../index-data/gram-index/">gram 索引</a>。</p>
+<p><strong>状態: 検討中の設計。</strong> ここに書いた形は、まだ製品のコードに入っていない。PoC（<a href="#10-順番の概要">段 2</a>。結果を見て決める場を「関門 1」と呼ぶ）で数字を測り、確定させる。決まっていない所は「未決」（<a href="#12-未決">12 節</a>）、確かめていない所は「未確認」と書き、<a href="#13-確かめていないこと">13 節</a>にまとめる。ほかの設計書は今の実装を正とするが、このページだけは「これから作る形」を書く。基準のコードは main の 0a647f62（2026-11-30）で、本文の <code>ファイル名:行</code> はその時点の行を指す。</p>
+<table>
+<thead>
+<tr>
+<th>知りたいこと</th>
+<th>節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何が遅く、なぜ遅いか</td>
+<td><a href="#1-背景">1. 背景</a></td>
+</tr>
+<tr>
+<td>決まったこと・性能の目標</td>
+<td><a href="#2-前提と決まったこと">2. 前提と決まったこと</a></td>
+</tr>
+<tr>
+<td>全体の形（層と道具）</td>
+<td><a href="#3-全体像">3. 全体像</a></td>
+</tr>
+<tr>
+<td>C# をどこまで使うか</td>
+<td><a href="#4-c-の経路の土台">4. C# の経路の土台</a></td>
+</tr>
+<tr>
+<td>道具の間で何を受け渡すか</td>
+<td><a href="#5-口インターフェースの設計">5. 口（インターフェース）の設計</a></td>
+</tr>
+<tr>
+<td>索引の形</td>
+<td><a href="#6-索引の設計">6. 索引の設計</a></td>
+</tr>
+<tr>
+<td>ワークスペースのファイル</td>
+<td><a href="#7-ファイルの設計">7. ファイルの設計</a></td>
+</tr>
+<tr>
+<td>スレッドとプロセス</td>
+<td><a href="#8-スレッドとプロセス">8. スレッドとプロセス</a></td>
+</tr>
+<tr>
+<td>今の設計書と食い違う所</td>
+<td><a href="#11-今の設計書と食い違う所">11. 今の設計書と食い違う所</a></td>
+</tr>
+</tbody>
+</table>
+<p>読み方: 3 節が全体像。4〜8 節が設計で、決定は 1 つずつ「決定・意図・具体的な形・良い点・悪い点と危うさ・採らなかった案」の順に書く。良し悪しを検討するときは、番号（B3・X2 など）で指す。</p>
+<h2 id="1-背景">1. 背景<a class="headerlink" href="#1-背景" title="Permanent link">&para;</a></h2>
+<h3 id="11-遅い所と分かっている数字">1.1 遅い所と、分かっている数字<a class="headerlink" href="#11-遅い所と分かっている数字" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>遅い所</th>
+<th>分かっている数字</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>インデックス作成</td>
+<td>性能データ 1,080 ファイルで 398〜518 秒。Office を使わない .docx でも 1 件 1.2 秒（抽出 0.7・置き場へ移す 0.2・まとめ 0.3）</td>
+</tr>
+<tr>
+<td>検索</td>
+<td>2 文字の組がいろいろな所に出る語（契約書など）は、約 4 割のファイルが索引で外せず、5.4 万ブックで 28 秒。開いた直後の 1 回目は約 22 秒、2 回目以降は約 1.5 秒（<strong>どれも #334 より前の数字。</strong> #334 は、ファイルの約 3 分の 1 が毎回照合されていた不具合の直し。基準の 0a647f62 で測り直す）。索引で絞れない語（大量の語・正規表現）は、scale 1（本文 1,118 MB）で毎回約 107〜108 秒（#333 の run 46325154342）</td>
+</tr>
+<tr>
+<td>検索結果のファイル出力</td>
+<td>全件の出力は、表に入らなかった分を照合し直して 1 件ずつ書く。190 万件なら 190 万回のループ（<code>search_export.ps1</code> のコメント）。CI では測っていない</td>
+</tr>
+</tbody>
+</table>
+<h3 id="12-遅さの元は-2-つ">1.2 遅さの元は 2 つ<a class="headerlink" href="#12-遅さの元は-2-つ" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong>件数ぶん回る PowerShell のループ。</strong> PowerShell は、関数の呼び出し 1 回・オブジェクトの作成 1 個が重い。1 件・1 行・1 場所ごとに関数を呼ぶ形は、件数に比例して遅くなる。</li>
+<li><strong>ディスクから読む量。</strong> 検索の 1 回目が遅いのは、ほぼディスクから読む待ちとみられる。読む量は、索引でどこまで絞れるかと、ファイルの大きさで決まる。</li>
+</ol>
+<p>1 は C# で、2 は索引の形（候補の行だけを読む）で減らす。本文インデックスの形は変えない（決定）。</p>
+<h2 id="2-前提と決まったこと">2. 前提と決まったこと<a class="headerlink" href="#2-前提と決まったこと" title="Permanent link">&para;</a></h2>
+<p>メンテナが 2026-11-30〜12-01 に決めた。日付を書いた行は、その日に決めた・決め直したもの。「（仮の決定）」と書いた行は、メンテナに聞く前に仮に決めたもので、メンテナが変えてよい。</p>
+<h3 id="21-前提">2.1 前提<a class="headerlink" href="#21-前提" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>前提</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1</td>
+<td>索引は 2-gram で進める</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>C# は要所だけに使う。核は PowerShell のまま</td>
+</tr>
+<tr>
+<td>P3</td>
+<td>DLL は Windows だけでビルドできること（Windows に入っている .NET Framework 4 の <code>csc.exe</code>。Visual Studio・.NET SDK・NuGet を使わない）。インストーラーを作るには、Inno Setup も要る</td>
+</tr>
+<tr>
+<td>P4</td>
+<td>署名した DLL は配らない。使う会社の中でソースからビルドする</td>
+</tr>
+<tr>
+<td>P5</td>
+<td>起動のたびにはコンパイルしない</td>
+</tr>
+<tr>
+<td>P6</td>
+<td>DLL が無い・使えないときは PowerShell の経路で動き、結果は同じ（速さは違ってよい）</td>
+</tr>
+<tr>
+<td>P7</td>
+<td>索引は本文インデックスより大きくしない（「本文」は、今の本文インデックスの大きさ。本文は縮めない）</td>
+</tr>
+<tr>
+<td>P8</td>
+<td>性能は CI で、同じ run の中の前後の比べで測る</td>
+</tr>
+<tr>
+<td>P9</td>
+<td>.xlsx の索引の正は「画面の表示」にする（<code>feat!</code>。後の段）</td>
+</tr>
+<tr>
+<td>P10</td>
+<td>索引の大きさは、本文インデックスを超えない線（P7）の中でできるだけ小さくする（索引の側だけで。2026-12-01）。今の索引（本文の約 4%・47 MB）より大きくなってよい。「インデックスのファイルを小さくする」は、この線の中で索引を小さく保つ、の意味に読み替える</td>
+</tr>
+<tr>
+<td>P11</td>
+<td>取り込みの C# 化は、2-gram 索引の仕組みの変更の後に入れる</td>
+</tr>
+<tr>
+<td>P12</td>
+<td>本文インデックスの形は変えない（2026-12-01）。元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）を、取り込み直さずに使い続けられるようにするため</td>
+</tr>
+</tbody>
+</table>
+<h3 id="22-決まったこと">2.2 決まったこと<a class="headerlink" href="#22-決まったこと" title="Permanent link">&para;</a></h3>
+<p>設計の決定:</p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>決定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DLL が無いとき</td>
+<td>PowerShell の道で動く。結果は同じ（P6）</td>
+</tr>
+<tr>
+<td>定数と規則の正本</td>
+<td>PowerShell。C# には引数で渡す。<strong>例外: .xlsx のセルの読み（書式の再現）。</strong> 書式の規則は C# にしかなく、DLL が無いときの代わりは Excel（COM）。2 つの道の字は、テストで同じことを担保する（B4・<a href="#字の食い違いxlsx-のセル">9 節の「字の食い違い」</a>）</td>
+</tr>
+<tr>
+<td>.xlsx の字の食い違い</td>
+<td>2 つの道で可能な限り同じにし、テストで担保する</td>
+</tr>
+<tr>
+<td>あいまい検索</td>
+<td>作らない</td>
+</tr>
+<tr>
+<td>ファイル名検索</td>
+<td>作る。対象は、取り込めたファイルだけ（X6）</td>
+</tr>
+<tr>
+<td>本文インデックスの形</td>
+<td>変えない（2026-12-01）。本文を塊で縮める案（F2）は採らない。大きさの削減（P10）は索引の側だけで行う。前の版のワークスペースは、そのまま使える</td>
+</tr>
+<tr>
+<td>索引の互換の見本</td>
+<td>今の <code>gram/v1</code> の見本は変えず、「作り直される」見本を足す。PR は <code>!</code> にしない（仮の決定）</td>
+</tr>
+<tr>
+<td>タイマーの止まり（S4）</td>
+<td>テストの道具の直しと、見張りの両方を入れる。止まりの元の問い合わせが続く間は救えないことは、限界として書く</td>
+</tr>
+<tr>
+<td>#332・#333</td>
+<td>閉じて、この設計の形で出し直す</td>
+</tr>
+<tr>
+<td>PoC</td>
+<td>必要ならしてよい。決め方の線は性能の目標から引く（「この形なら目標に届くか」で決める）</td>
+</tr>
+</tbody>
+</table>
+<p>導入と説明の決定:</p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>決定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ビルドする人</td>
+<td>社内の管理者が 1 回ビルドして、DLL を入れた形で社内に配る。利用者は何もしない</td>
+</tr>
+<tr>
+<td>ビルドの道具</td>
+<td>DLL のビルドは Windows に入っている <code>csc.exe</code> だけ。インストーラーを作るには、Inno Setup も要る</td>
+</tr>
+<tr>
+<td>DLL の置き場（zip 版）</td>
+<td>配布物の中。管理者が DLL を置いて配る</td>
+</tr>
+<tr>
+<td>DLL の置き場（インストーラー版）</td>
+<td>管理者が、ビルドして DLL を含めたインストーラーを作る。その手順を管理者向けに用意する</td>
+</tr>
+<tr>
+<td>安全性の説明</td>
+<td>DLL ありを標準として説明する。今の主張（「.dll を含まない」「実行時にコンパイルしない」「<code>csc.exe</code> を使わない」）は書き直す（<a href="#11-今の設計書と食い違う所">11 節</a>）</td>
+</tr>
+<tr>
+<td>DLL が使われていないとき</td>
+<td>ステータスバーに出すのは「DLL が置いてあるのに使えない（古い・読み込めない）」ときだけ。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す</td>
+</tr>
+<tr>
+<td>2-gram 索引を作る時機</td>
+<td>インデックス作成の回の終わり（今と同じ）に加えて、zip で取り込んだ直後と、検索だけのインデックス・取り込んだインデックスで索引が無い・古いと分かったときに、裏で作る（2026-12-01）。元のフォルダに届かないインデックスでも、本文インデックスから作れる</td>
+</tr>
+<tr>
+<td>前の版のワークスペース</td>
+<td>そのまま使える（本文の形を変えないため）。2-gram 索引は、上の時機に裏で作り直される。取り込み直しの案内は要らない</td>
+</tr>
+<tr>
+<td>「画面の表示」への切り替え</td>
+<td>.xlsx を全部取り込み直す（抽出版を上げる）。案内に見込みの時間を書く（DLL の無い職場は Excel で読むので、5 万冊で約 25 時間）。元のフォルダに届かないインデックスと、前の版の zip を後から取り込んだものは、取り込み直せないので前の字のまま残る。同じワークスペースで日付などの字が混ざりうることを受け入れ、案内に書く（仮の決定）</td>
+</tr>
+<tr>
+<td>リリースのまとめ方</td>
+<td>本文インデックスの形は変えない。索引・取り込みの C# 化・「画面の表示」を、普通のリリースで順に出す。取り込み直しが要るのは「画面の表示」の切り替え（抽出版を上げて .xlsx・.xls を取り込み直す）だけで、その間も取り込み直していない分は前の字のまま検索できる</td>
+</tr>
+<tr>
+<td>影の運転</td>
+<td>メンテナの手元のブックで、同じブックを C# と Excel の両方で読む。見るのは不一致の件数と「どの書式でずれたか」だけ。C# で読めずに Excel に回る割合も、ここで測る</td>
+</tr>
+</tbody>
+</table>
+<h3 id="23-これから入る変更設計が耐えるべきもの">2.3 これから入る変更（設計が耐えるべきもの）<a class="headerlink" href="#23-これから入る変更設計が耐えるべきもの" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>変更</th>
+<th>設計に求めること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ファイル名検索</td>
+<td>索引が、本文のほかの対象（ファイル名）を同じ仕組みで持てること</td>
+</tr>
+<tr>
+<td>C# の中身の作り直し</td>
+<td>口（インターフェース）を変えずに、C# の中の作りを変えられること</td>
+</tr>
+<tr>
+<td>索引の形の変更</td>
+<td>形を変えても、読む側が古い形に気付いて作り直せること。知らない部分を飛ばして読めること</td>
+</tr>
+</tbody>
+</table>
+<h3 id="24-性能の目標">2.4 性能の目標<a class="headerlink" href="#24-性能の目標" title="Permanent link">&para;</a></h3>
+<p>測る条件: tebunko-perfdata の scale 1（5.4 万ブック）。GitHub の実行機（4 vCPU）。結果に CPU の型を出す。Defender のリアルタイム保護はオン。DLL のある環境。冷えた状態（OS のファイルキャッシュを空にした後）。判定の数字は、実行機の CPU の型のうち遅い側（AMD EPYC 7763）を正とする。速い型の run は参考（仮の決定）。</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>操作</th>
+<th>目標</th>
+<th>測る所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1</td>
+<td>検索（開いた直後の 1 回目）</td>
+<td>3 秒以内</td>
+<td>下の「G1 の語の種類」</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>検索結果の全件のファイル出力</td>
+<td>100 万件を 10 秒以内</td>
+<td>出力を始めてから、ファイルができるまで（表に入らなかった分の照合し直しを含む）。当たる語なら何でも（索引で絞れるかは問わない）、温まった状態で判定する（出力は検索の後なので。2026-12-01）。測る語は、perfdata に足す「約 100 万件当たる語」。索引の形に頼らない</td>
+</tr>
+<tr>
+<td>G3</td>
+<td>インデックスを一から作る</td>
+<td>1 時間以内</td>
+<td>作成を始めてから、検索できるようになるまで（2-gram 索引の作成を含む）。CI の判定は perfdata（Excel に回る割合 0%）で行う。Excel に回る分は、影の運転で回る割合を見て別に見積もる（仮の決定）</td>
+</tr>
+<tr>
+<td>G4</td>
+<td>DLL が無い環境</td>
+<td>今の版より遅くしない</td>
+<td>検索・出力・作成のそれぞれで、0a647f62 と比べる。許す幅は CI の揺れとして「5 組の中央値で +10% まで」（仮の決定）。作成は、.docx・.pptx を CI で、.xlsx を Office のある PC で比べる</td>
+</tr>
+</tbody>
+</table>
+<p>G1 の語の種類:</p>
+<table>
+<thead>
+<tr>
+<th>語</th>
+<th>測る所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>索引で絞れる語</td>
+<td>要求を送ってから、表がそろうまで（上限の件数まで並ぶ、または検索が終わる）。表の上限は既定の 1 万件（1 万行の作成と画面の表示を含む）</td>
+</tr>
+<tr>
+<td>索引で絞れる語のうち、当たりが上限に近く、本文に一様に散らばる語</td>
+<td>表の最初の 1 画面分が出るまで</td>
+</tr>
+<tr>
+<td>索引で絞れない語（1 文字の語・よく出る 2-gram だけの語・文字を取り出せない正規表現）</td>
+<td>表の最初の 1 画面分（数十件）が出るまで</td>
+</tr>
+<tr>
+<td>上の 2 つのうち、当たりが少なく 1 画面分がそろわない語で、検索の順で本文の頭から 1 割の中に最初の当たりがある語</td>
+<td>最初の 1 件が出るまで</td>
+</tr>
+<tr>
+<td>当たりが 1 件も無い語・最初の当たりが本文の頭から 1 割より後ろにしか無い語</td>
+<td>目標の外。進み具合を出しながら全部を読み、今の版より遅くしない</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>1 画面分の件数は、画面の表の 1 画面分として PoC（E3）で固定する。</li>
+<li>「本文の頭から 1 割」は、検索の順（作業の順）で数えた、本文インデックスの合計の大きさの 1 割（scale 1 で約 110 MB）（2026-12-01）。</li>
+<li>「開いた直後」に、検索の司令のスレッドの用意（<code>lib.ps1</code> の読み込みとプール）を含めるかは、PoC（E1）で時間を分けて出してから決める（未決 Q16）。</li>
+</ul>
+<h3 id="25-目標から出る設計への求め">2.5 目標から出る、設計への求め<a class="headerlink" href="#25-目標から出る設計への求め" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>G1 は「読む量」で決まる。</strong> 1 回目は、何もメモリに載っていない。3 秒で読めて照合できる量しか読めない。本文は縮めない（決定）ので、読む量は索引の絞りで減らす。(1) 索引は、要る所（辞書と、検索の語の一覧）だけを読める形にする（X4）。(2) 本文は、候補の行のある所だけを、本文の途中から読む（記録の表で文字の位置へ飛ぶ。今の <code>readContentIndexRange</code> と同じ考え。X4）。(3) 開いた直後に全部の区画を読み込む作りにしない。(4) ファイルを開く数も減らす（Defender の初回の検査は、開くファイルの数だけかかる）。</li>
+<li><strong>G1 は、索引と関係なく時間を使う所も削る必要がある。</strong> #333 によると、scale 0.1 でも列挙と区画を開くだけで 1.2〜1.3 秒かかっている（ListMs）。中身は、<code>Test-Path</code>・<code>Resolve-Path</code>、ディレクトリをたどる GetFiles、1 ファイルごとの hashtable 作り、スクリプトブロックの <code>Sort-Object</code> が 2 回（<code>content_index_store.ps1:442</code>・<code>content_index_search.ps1:715</code>）、検索のたびに全部の区画を開く処理（<code>gram_search.ps1:59-66</code>）。</li>
+<li><strong>G1 の、索引で絞れない語は「最初の 1 画面分」、当たりが少ない語は「最初の 1 件」で判定する（決定）。</strong> 全部を読むと約 107 秒かかる（3 秒で読むには約 370 MB/s が要り、実測は約 10 MB/s）。107 秒の中身が .NET の照合か、1 行ずつの PowerShell のループかは未確認（E4 の内訳で分ける）。最初の 1 画面分は、当たりが多い語ならすぐ出る。</li>
+<li><strong>G2 は、照合と出力の両方を C# にしないと届かない。</strong> 100 万件を 10 秒は、1 件あたり 10 マイクロ秒。PowerShell のループが 1 件に 1 回でも残ると届かない。100 万件当たる語は行の約 4% で、ほぼ全部のファイルに出るので、索引では絞れない。照合し直しは温まった本文の全文を照合する。全文の照合の約 107 秒（冷えた状態）のうち、どれだけが読みでどれだけが照合かは未確認で、温まった状態で 10 秒に届くかは E4 で測る。CSV・TSV は本文を一時ファイルに書いてから見出しを付けて書き写す（2 回書く。<code>search_export.ps1:364-367</code>）。.xlsx は inlineStr で書き、Fastest で縮めている（<code>xlsx_writer.ps1</code>）。.xlsx で届くかは未確認（未決 Q14）。</li>
+<li><strong>G3 は、2 つの線で考える。</strong></li>
+<li>コア秒の線: 1 件あたりのコア秒の合計（ワーカー・司令・GC）× 54,000 件 ≤ 4 コア × (3,600 秒 − 固定の時間)。固定の時間（2-gram 索引の作成・クロール・Defender。並列にならない分）を 10 分とすると、4 × 3,000 ÷ 54,000 ≒ 1 件あたり約 0.22 コア秒。</li>
+<li>司令の線（直列）: 司令は 1 本なので、司令の 1 件あたりの時間 × 54,000 件 ≤ 3,600 − 600 秒、つまり 1 件あたり約 0.055 秒。今のまとめ（1 件 0.3 秒）だけで 4.5 時間かかり、コア秒が足りても届かない。</li>
+<li>4 vCPU は SMT の 2 物理コアの見込み（推測）で、実際の並列の度合いは E8 で測る。今の既定の作業スレッドは「コア数 − 1」で、4 コアなら 3 本。</li>
+<li>今は 1 件に、抽出 0.7 秒・置き場へ移す 0.2 秒（ワーカー）、本文へのまとめ 0.3 秒（司令）かかっている。司令は 1 件ごとに取り込み一覧へ追記する（毎回ファイルを開いて閉じる。<code>indexer_state.ps1:72</code>）。スレッドを増やしても速くならない実測がある（S3。ただし数字の読み方に注意）。</li>
+<li>読み手を C# にするだけでは届かない。置き場に移す手数と司令の分を PowerShell のまま削り、まとめを C# にし（T2）、それでも届かなければ置き場の形（Q15）か別のプロセス（Q8）。Q15・Q8 は E8 の数字だけで決める。C# で読めずに Excel に回るブック（1 件 1.66 秒）が数 % を超えると、それだけで届かない。</li>
+<li><strong>G4 のため、PowerShell だけの道（索引を「文書まで」で作る・今の照合）を残す。</strong></li>
+</ul>
+<h2 id="3-全体像">3. 全体像<a class="headerlink" href="#3-全体像" title="Permanent link">&para;</a></h2>
+<h3 id="31-層と道具">3.1 層と道具<a class="headerlink" href="#31-層と道具" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>層</th>
+<th>言語</th>
+<th>持つもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>画面層</td>
+<td>PowerShell・WPF</td>
+<td>画面・タイマー</td>
+</tr>
+<tr>
+<td>状態層</td>
+<td>PowerShell</td>
+<td>司令・並列・中止・時間切れ・ジャーナル・ファイルの入れ替え。計算の道具を呼ぶ</td>
+</tr>
+<tr>
+<td>判断層</td>
+<td>PowerShell</td>
+<td>形式と定数の正本・検索の語から「絞りの条件」を作る計算・文言</td>
+</tr>
+<tr>
+<td>計算の道具</td>
+<td>C#（DLL）か PowerShell</td>
+<td>件数ぶん回るループの中身。6 つの道具に分ける（下）</td>
+</tr>
+<tr>
+<td>ディスク</td>
+<td>—</td>
+<td>本文インデックス・2-gram 索引・置き場・取り込み一覧・ジャーナル</td>
+</tr>
+</tbody>
+</table>
+<p>画面層・状態層・判断層は、今の <a href="../source/">ソースの分け方</a> の層と同じ。計算の道具は 6 つ。どれも「入力を受け取り、出力を返すだけ」で、互いを呼ばない。T3 と T4 は、同じ索引の「書く側」と「読む側」。</p>
+<table>
+<thead>
+<tr>
+<th>道具</th>
+<th>すること</th>
+<th>使う場面</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T1 抽出</td>
+<td>元のファイル 1 つ → 場所ごとの行</td>
+<td>インデックス作成</td>
+</tr>
+<tr>
+<td>T2 本文の組み立て</td>
+<td>場所ごとの行・前の本文 → 本文インデックスのファイルの中身</td>
+<td>インデックス作成</td>
+</tr>
+<tr>
+<td>T3 索引の作成</td>
+<td>記録の並び → 索引の区画</td>
+<td>インデックス作成</td>
+</tr>
+<tr>
+<td>T4 索引の問い合わせ</td>
+<td>絞りの条件 → 候補（ファイルと記録の範囲）</td>
+<td>検索・出力</td>
+</tr>
+<tr>
+<td>T5 照合</td>
+<td>本文・候補・照合の条件 → ヒットの並び</td>
+<td>検索・出力</td>
+</tr>
+<tr>
+<td>T6 出力</td>
+<td>ヒットの並び → CSV・TSV・.xlsx の行</td>
+<td>出力</td>
+</tr>
+</tbody>
+</table>
+<h3 id="32-流れ">3.2 流れ<a class="headerlink" href="#32-流れ" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    subgraph 作成["インデックス作成"]
+        SRC["元のファイル"] --&gt; T1["T1 抽出"] --&gt; STG["置き場"] --&gt; T2["T2 本文の組み立て"] --&gt; BODY["本文インデックス"]
+        BODY --&gt; T3["T3 索引の作成"] --&gt; GIDX["2-gram 索引"]
+    end
+    subgraph 検索["検索・出力"]
+        Q["語と条件"] --&gt; PLAN["絞りの条件を作る&lt;br&gt;（判断層）"] --&gt; T4["T4 索引の問い合わせ"]
+        GIDX --&gt; T4
+        T4 --&gt; T5["T5 照合"]
+        BODY --&gt; T5
+        T5 --&gt; HIT["ヒット"] --&gt; T6["T6 出力"]
+        HIT --&gt; UI["画面の表"]
+    end</code></pre>
+<ul>
+<li>矢印の間の受け渡し（何を渡すか）が、この設計の「口」になる。5 節で 1 つずつ決める。</li>
+<li>司令（状態層）が道具を順に呼ぶ。道具は司令を知らない。</li>
+</ul>
+<h2 id="4-c-の経路の土台">4. C# の経路の土台<a class="headerlink" href="#4-c-の経路の土台" title="Permanent link">&para;</a></h2>
+<h3 id="b1-c-は計算の道具だけ同じプロセスの-dll-として呼ぶ">B1. C# は「計算の道具」だけ。同じプロセスの DLL として呼ぶ<a class="headerlink" href="#b1-c-は計算の道具だけ同じプロセスの-dll-として呼ぶ" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> C# に置くのは、入力と出力が素の値で閉じる計算だけ。DLL は PowerShell のプロセスの中に読み込み、静的メソッドとして呼ぶ。</p>
+<p><strong>意図:</strong></p>
+<ul>
+<li>壊れると利用者のデータが使えなくなる処理（取り込み一覧・ジャーナル・復旧・ファイルの入れ替え）を、2 つの言語に分けない。復旧の仕組みは細かい約束の積み重ねでできていて、片方の言語だけを直すと欠ける。</li>
+<li>C# を「速い計算機」に保てば、DLL が無いときの境界が道具 1 つごとに決まる。</li>
+<li>同じプロセスなら、数 MB の文字列も参照を渡すだけで済む。</li>
+</ul>
+<p><strong>具体的な形:</strong></p>
+<ul>
+<li>C# が触ってよいもの: 引数で受け取った値、読むだけのファイル、引数でパスを受け取った一時ファイルへの書き込み。</li>
+<li>C# が触らないもの: 取り込み一覧・ジャーナル・ログ・設定・本物のファイルの入れ替え・画面・レジストリ・ネットワーク。</li>
+<li>C# は状態を持たない（静的な変数に書かない）。例外は、呼ぶ側が持つ「開いた索引」の入れ物（X2）。</li>
+</ul>
+<p><strong>良い点:</strong> 呼び出しの重さがほぼ無い。中止・時間切れ・進み具合は、今の PowerShell の仕組みのまま使える。テストは「入力と出力の表」で書ける。</p>
+<p><strong>悪い点・危うさ:</strong></p>
+<ul>
+<li>C# がスタックオーバーフローやメモリ不足で落ちると、画面ごと落ちる（8 節の S3 で守り方を決める）。</li>
+<li>一度読み込んだ DLL は、プロセスが終わるまで外せない。</li>
+<li>アプリケーション制御や EDR から見ると「powershell.exe が署名の無い DLL を読み込む」形になる。</li>
+</ul>
+<h3 id="b2-切り替えは状態層の-1-か所判断層は-dll-を知らない">B2. 切り替えは状態層の 1 か所。判断層は DLL を知らない<a class="headerlink" href="#b2-切り替えは状態層の-1-か所判断層は-dll-を知らない" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 「C# か PowerShell か」の分岐は状態層の関数の中に置く。DLL を使うかは、プロセスで 1 回だけ決める（<code>scripts/tebunko/core/native.ps1</code> の <code>getNativeCore</code>。新しいファイル）。</p>
+<p><strong>意図:</strong> 呼び出し側・perf の計測の口・層の決まり（<code>tests/meta/layers.Tests.ps1</code>）を変えない。分岐が散らばると、どの環境でどの道を通るかを追えなくなる。</p>
+<p><strong>具体的な形:</strong></p>
+<ul>
+<li>C# の型名を書くのは <code>native.ps1</code> だけ。ほかのファイルは <code>getNativeCore</code> が返す値で呼ぶ。</li>
+<li>「DLL なし」に倒す条件: DLL が無い・版が合わない・単一 .ps1 版・制限言語モード・読み込みの失敗。理由はログに 1 行書く。</li>
+<li>作業スレッドには <code>getNativeCore</code> の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。<code>tests/meta/</code> で確かめる。</li>
+<li>どの道を通ったかを、ログと perf の結果に出す。</li>
+<li><strong>PowerShell の道に倒す切り替え</strong>を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで <code>getNativeCore</code> に「使わない」と言わせる。</li>
+</ul>
+<p><strong>悪い点・危うさ:</strong> プロセスの途中で DLL を入れても、起動し直すまで使われない。</p>
+<h3 id="b3-ビルドは-cscexe-だけdll-の同じさは版の印で確かめる">B3. ビルドは <code>csc.exe</code> だけ。DLL の同じさは「版の印」で確かめる<a class="headerlink" href="#b3-ビルドは-cscexe-だけdll-の同じさは版の印で確かめる" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> ソースは配布物に入れ、導入のときに <code>build.ps1</code> でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
+<p><strong>意図:</strong> P3・P4・P5 を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの道の結果が食い違いうる（P6 を破る）。読み込んだ後では外せないので、読み込む前に確かめる。</p>
+<p><strong>具体的な形:</strong></p>
+<ul>
+<li>ソース: <code>scripts/native/*.cs</code>（配布物に入る）。C# 5 の範囲で書く。</li>
+<li>ビルド: <code>scripts/native/build.ps1</code> が <code>csc.exe</code> を <code>-target:library -optimize+ -warnaserror+ -codepage:65001</code> で呼ぶ。参照は .NET Framework の標準のアセンブリだけ。</li>
+<li>版の印: <code>build.ps1</code> が、ソース全部の SHA-256 を <code>AssemblyInformationalVersion</code> として書き込む。<code>getNativeCore</code> は <code>FileVersionInfo</code> の ProductVersion（DLL を読み込まずに読める）でこれを読み、今のソースの値と比べる。</li>
+<li>未確認: 古い <code>csc.exe</code> は、数字の形でない ProductVersion に警告 CS1607 を出す見込み。<code>-warnaserror+</code> だとビルドが止まる。PoC（E9）で確かめ、止まるなら <code>-nowarn:1607</code> を付けるか、<code>AssemblyDescription</code>（<code>FileVersionInfo</code> の Comments で読める）に書く。</li>
+<li>ハッシュは、禁止の語（<code>tools/script_rules.ps1</code> の WeakHash。SHA256Managed を禁じる）に当たらない方法で求める（今の決まりどおり CryptoServiceProvider）。</li>
+<li>版の印は「古い DLL と組み合わさらない」ための印で、「改ざんされていない」ことの確かめにはならない。文書でそう書かない。</li>
+<li>DLL の名前は固定（<code>tebunko.core.dll</code>）。tebunko の動作中は DLL がロックされるので、<code>build.ps1</code> は「tebunko を閉じてから実行する」と言って止まる。</li>
+<li>読み込み: <code>[Reflection.Assembly]::LoadFrom</code>。<code>native.ps1</code> の 1 か所だけ。読めないときに <code>Assembly.Load(byte[])</code> で読み直さない（AMSI と EDR に咎められる形のため）。</li>
+</ul>
+<p><strong>良い点:</strong> Windows だけでビルドできる（前例: <code>tools/new_installer.ps1</code> が同じ <code>csc.exe</code> を使う）。DLL の扱いが普通の形（版の情報をファイルの中に持つ・名前は固定）になり、説明しやすい。</p>
+<p><strong>悪い点・危うさ:</strong></p>
+<ul>
+<li>この <code>csc.exe</code> には <code>/deterministic</code> が無い。同じソースからバイト単位で同じ DLL はできない。「同じ DLL」はソースのハッシュで代える（未決 Q4）。</li>
+<li>C# 5 までなので、新しい書き方が使えない。<code>Span</code> も無い。</li>
+<li>版を上げるたびにビルドし直す必要がある。し直すまでは PowerShell の道で動く。DLL が置いてあるのに古いので、ステータスバーに出る（決定）。</li>
+<li>既定の実行ポリシーの PC では <code>build.ps1</code> を直接動かせない。ビルドするのは管理者なので、手順書で起動の仕方を示す。</li>
+<li>決まりと文書の直しが要る: <code>tests/meta/safety.Tests.ps1</code>（コンパイラを呼んでよいのは <code>build.ps1</code> と <code>tools/new_installer.ps1</code> だけ・アセンブリを読み込んでよいのは <code>native.ps1</code> だけ）、C# のソースへの禁止の語の検査、<code>build.ps1</code> を「すべての .ps1 が起動口からたどれる」検査の例外にすること、<code>docs/safety/</code> の 4 つの文書・<code>README.md</code>・SBOM（<a href="#11-今の設計書と食い違う所">11 節</a>）。</li>
+</ul>
+<p><strong>採らなかった案:</strong> DLL の名前にソースのハッシュを入れる（例 <code>tebunko.core.&lt;ハッシュ&gt;.dll</code>）。中身のハッシュをファイル名に入れる形は、Web の配信物（キャッシュを切り替えるため）やビルドのキャッシュではよく使うが、DLL ではあまり使わない。DLL で一般的なのは、版の情報をファイルの中に持つ形と、版ごとにフォルダを分ける形。名前に入れる目的だった「読み込む前に確かめる」は版の情報で足り、「動作中でもビルドできる」は「閉じてからビルドする」で足りる（インストーラーでも普通の形）。名前に入れると古い DLL が溜まり、片付けの仕組みが要る。</p>
+<p><strong>決まったこと（導入）:</strong></p>
+<ul>
+<li><strong>ビルドするのは社内の管理者。</strong> 1 回ビルドして、DLL を入れた形で社内に配る。利用者は何もしない。</li>
+<li><strong>zip 版:</strong> 管理者が、配布物の中の決まった場所に DLL を置いて配る。<code>getNativeCore</code> はその場所だけを見る。公式の zip・インストーラー・単一 .ps1 版は DLL を含まない（P4）。</li>
+<li><strong>インストーラー版:</strong> 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。その手順を管理者向けに用意する。インストーラーは更新のときに前の <code>scripts\</code> を消してから入れる（<a href="../../../safety/disclosure/">開示事項</a>）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。今の <code>tools/new_installer.ps1</code> は配布物（zip）に入っておらず（<code>tools/new_release_package.ps1</code>）、git の SHA が取れないと止まり、DLL をステージに入れる処理も無い。管理者向けに直すか、「管理者はタグを clone する」と手順書に書くかを、管理者向けの手順を作るときに決める。</li>
+<li><strong>安全性の説明は「DLL ありを標準」として書き直す。</strong> 今の主張（「.dll を含まない」「実行時にコンパイルしない」「<code>csc.exe</code> を使わない」）は取り下げ、「C# のソースを配布物に含む。管理者がそれを Windows の <code>csc.exe</code> でビルドする。DLL が無ければ PowerShell だけで動く」と書く。</li>
+<li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・読み込めない）。DLL を置いていない利用者には出さない。バージョン情報には、どちらの場合も出す。</li>
+</ul>
+<p><strong>確かめること:</strong></p>
+<ul>
+<li>ツールをネットワーク上の共有に置いたとき、DLL を読み込めるか（未確認。PoC の E9）。ホスト名だけの UNC はイントラネットのゾーンで読み込める見込み。FQDN や IP アドレスの UNC はインターネットのゾーンになり、<code>LoadFrom</code> が 0x80131515 で断る見込み（推測）。MOTW（ZoneId=3）付きの DLL も同じ。起動時の <code>Unblock-File</code> は、書けない置き場では効かない。止められるなら、手元に写してから読み込む形か、共有では PowerShell の道にするかを決める（Q19）。共有に置くと、使っている全員のプロセスが DLL をロックするので、だれかが使っている間はビルドし直せない。</li>
+<li>カタログ（<code>tebunko.cat</code>）とハッシュの一覧は、ビルドした後の中身と合わなくなる。<code>Test-FileCatalog -Path .\scripts</code> は、カタログに無い DLL がある時点で失敗する。管理者が作り直す手順にするか、DLL を確かめの対象の外にする（Q18）。</li>
+<li>起動のときに <code>scripts\</code> 全体へ <code>Unblock-File</code> をかけている（<code>gui.ps1:40</code>・<code>tebunko.bat</code>）。DLL も含まれるので、EDR からは「Mark-of-the-Web を外して、署名の無い DLL を読み込む」形に見える。文書に書く。</li>
+</ul>
+<h3 id="b4-形式と定数の正本は-powershell判断層c-には引数で渡す">B4. 形式と定数の正本は PowerShell（判断層）。C# には引数で渡す<a class="headerlink" href="#b4-形式と定数の正本は-powershell判断層c-には引数で渡す" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 本文インデックスと索引の形の定数は、今の判断層を正本のままにする。C# は定数を自分で持たない。</p>
+<p><strong>意図:</strong> DLL が無いときも PowerShell は同じ定数で動く（P6）。C# に写しを持つと、片方だけ直す事故が起きる。</p>
+<p><strong>例外（決定）:</strong> .xlsx のセルの読み（書式の再現）。書式の規則は C# にしかない。DLL が無いときの代わりは Excel（COM）。2 つの道の字は、テストで同じことを担保する（<a href="#字の食い違いxlsx-のセル">9 節の「字の食い違い」</a>）。</p>
+<p><strong>悪い点・危うさ:</strong> 計算の規則（文字のそろえ方・場所の名前の組み立て・並べ方）は 2 つの実装に残る。B5 のテストで守る。</p>
+<p><strong>採らなかった案:</strong> C# を正本にする（取り込みの C# 化の最初の案）。PowerShell を正本にすると決めた。</p>
+<h3 id="b5-2-つの実装が同じことは表のテストと-2-通りの-ci-で守る">B5. 2 つの実装が同じことは、表のテストと 2 通りの CI で守る<a class="headerlink" href="#b5-2-つの実装が同じことは表のテストと-2-通りの-ci-で守る" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong></p>
+<ul>
+<li>2 つの実装がある道具は、同じ入力の表を両方に流し、出力が同じことを確かめる。比べるのは中身（索引の一覧の塊を縮めるなら戻した後。縮めたバイト列は .NET の版で変わりうる）。</li>
+<li>CI は「DLL あり」と「DLL なし」の 2 通りで既定のテストを流す。カバレッジ（下限 90.0・判断層 95%）は 2 つの run を合わせて数える。「DLL なし」だけで数えると、DLL があるときだけ通る PowerShell のコード（頼みの入れ物を作る所・<code>native.ps1</code> の読み込みの分岐）が数えられず、下限を押し下げる。合わせ方は未決（Q21）。</li>
+<li>C# の単体テストの枠組みは足さない（NuGet が要るため）。Pester から DLL を呼ぶ。</li>
+<li>C# にする道具は、perf で数字を出してから入れる。数字が出ない道具は C# にしない。</li>
+</ul>
+<p><strong>悪い点・危うさ:</strong> 表に無い入力での食い違いは見つからない。C# のコードはカバレッジに数えられない。CI の時間が約 2 倍になる。</p>
+<h2 id="5-口インターフェースの設計">5. 口（インターフェース）の設計<a class="headerlink" href="#5-口インターフェースの設計" title="Permanent link">&para;</a></h2>
+<h3 id="i1-口は変わりにくい物で切る">I1. 口は「変わりにくい物」で切る<a class="headerlink" href="#i1-口は変わりにくい物で切る" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 道具の間で受け渡す物を、次の 6 つに決める。道具の中の作りは、これらに出てこない。</p>
+<table>
+<thead>
+<tr>
+<th>受け渡す物</th>
+<th>中身</th>
+<th>なぜ変わりにくいか</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>抽出の結果</td>
+<td>場所の名前 → 行の並び</td>
+<td>「どのシートのどの行に何が書いてあるか」は、読み方が変わっても同じ</td>
+</tr>
+<tr>
+<td>記録</td>
+<td>欄・文書・記録の番号・文字</td>
+<td>「何を検索の単位にするか」だけを表す（X1）</td>
+</tr>
+<tr>
+<td>絞りの条件</td>
+<td>欄・2-gram の集まりと「いくつ当たれば候補か」の並び</td>
+<td>語の当たり方を、索引の言葉だけで表す（I3）</td>
+</tr>
+<tr>
+<td>候補</td>
+<td>文書と、記録の番号の範囲</td>
+<td>索引が何であっても「ここを見ればよい」は同じ形</td>
+</tr>
+<tr>
+<td>照合の条件</td>
+<td>照合のしかた・パターン・文字のそろえ方・上限</td>
+<td>検索の約束そのもの</td>
+</tr>
+<tr>
+<td>ヒット</td>
+<td>ファイル・場所・行番号・行</td>
+<td>画面と出力が今読んでいる形</td>
+</tr>
+</tbody>
+</table>
+<p><strong>意図:</strong></p>
+<ul>
+<li>C# の中の作り（索引の区画のバイトの並び・符号のしかた・読み方）を変えても、PowerShell の側は変わらない。</li>
+<li>PowerShell の実装と C# の実装が、同じ受け渡しの物を扱う。表のテストは、この物を入力と出力にして書ける。</li>
+<li>ファイル名検索は、「絞りの条件」の欄を変えるだけで入る。道具の数と口の数は変わらない。</li>
+</ul>
+<p><strong>採らなかった案:</strong> 今の関数（<code>searchContentIndexFiles</code> など）の引数をそのまま C# のメソッドの引数にする。今の引数は、今の作り（正規表現 2 つ・<code>lines</code>/<code>filter</code>/<code>scan</code>）を写したもので、当たり方を足すと引数が増え、全部の呼び出しを直すことになる。</p>
+<h3 id="i2-口は頼みの入れ物を-1-つ受け取り答えの入れ物を-1-つ返す">I2. 口は「頼みの入れ物」を 1 つ受け取り、「答えの入れ物」を 1 つ返す<a class="headerlink" href="#i2-口は頼みの入れ物を-1-つ受け取り答えの入れ物を-1-つ返す" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> C# の公開メソッドは、道具ごとに少数にする。引数は「頼みの入れ物」1 つ、戻り値は「答えの入れ物」1 つ。</p>
+<div class="highlight"><pre><span></span><code><span class="k">public</span><span class="w"> </span><span class="k">static</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">Matcher</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="k">static</span><span class="w"> </span><span class="n">MatchResult</span><span class="w"> </span><span class="nf">Run</span><span class="p">(</span><span class="n">MatchRequest</span><span class="w"> </span><span class="n">request</span><span class="p">);</span>
+<span class="p">}</span>
+<span class="k">public</span><span class="w"> </span><span class="k">sealed</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">MatchRequest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">Contract</span><span class="p">;</span><span class="w">            </span><span class="c1">// 口の版</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">string</span><span class="p">[]</span><span class="w"> </span><span class="n">Paths</span><span class="p">;</span><span class="w">          </span><span class="c1">// 本文インデックスのファイル</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">Candidate</span><span class="p">[]</span><span class="w"> </span><span class="n">Candidates</span><span class="p">;</span><span class="w">  </span><span class="c1">// null なら全部</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">MatchSpec</span><span class="w"> </span><span class="n">Spec</span><span class="p">;</span><span class="w">          </span><span class="c1">// 照合の条件</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">Limit</span><span class="p">;</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">int</span><span class="p">[]</span><span class="w"> </span><span class="n">Stop</span><span class="p">;</span><span class="w">              </span><span class="c1">// 中止の印（0 以外で止める）</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><strong>意図:</strong></p>
+<ul>
+<li>項目を足しても、メソッドの形が変わらない。知らない項目は既定の値で動く。PowerShell の側の呼び出しを全部直さずに済む。</li>
+<li>入れ物に「口の版」を持たせる。PowerShell と DLL で版が違えば、DLL を使わない（B3 の版の印と二重の守り）。</li>
+</ul>
+<p><strong>受け渡しの型の決まり:</strong></p>
+<ul>
+<li>使ってよい型: <code>string</code>・<code>int</code>・<code>long</code>・<code>bool</code>・それらの配列・<code>byte[]</code>・<code>uint[]</code>・C# で定義した入れ物（公開フィールドだけの単純なクラス）。</li>
+<li>使わない型: <code>hashtable</code>・<code>pscustomobject</code>・スクリプトブロック・PowerShell の <code>class</code>・<code>Regex</code> のオブジェクト（パターンとオプションで渡し、C# の中で作る。照合のしかたを替えやすくするため）。</li>
+<li>呼び出しの単位は「ファイル 1 つ分・作業 1 つ分」。1 行ごとに呼ばない。結果を PowerShell のループで作り直さない。</li>
+<li>中止は <code>int[1]</code> の印（今の照合の合図（<code>gate</code>）と同じ形）。今は要求の <code>Stop</code>（Synchronized の hashtable）と <code>gate</code> の 2 つで伝えているので、状態層が <code>Stop</code> を見て <code>gate</code> を立て、C# には <code>gate</code> だけを渡す。C# の側は <code>Volatile.Read</code> で読む（無いと、ループの中で読み直さないことがある）。</li>
+<li>進み具合は C# から呼び返さず、PowerShell が呼び出し 1 回ごとに数える。エラーは例外。</li>
+</ul>
+<p><strong>悪い点・危うさ:</strong></p>
+<ul>
+<li>入れ物を作る分、PowerShell の側のコードが増える。</li>
+<li>ヒットの型が、C# のクラスと今の <code>pscustomobject</code> の 2 種類になる。<strong>未確認:</strong> ヒットに後からプロパティを足す所・<code>pscustomobject</code> であることに頼る所が無いか。</li>
+</ul>
+<h3 id="i3-絞りの条件は2-gram-の集まりと必要な数で表す">I3. 絞りの条件は「2-gram の集まりと、必要な数」で表す<a class="headerlink" href="#i3-絞りの条件は2-gram-の集まりと必要な数で表す" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 索引への問い合わせは、語そのものではなく、次の形で渡す。</p>
+<div class="highlight"><pre><span></span><code>絞りの条件 = 欄 ＋ 節の並び（全部の節を満たす記録が候補）
+節 = 2-gram の集まり ＋ 必要な数（この集まりのうち、いくつ以上を含めば節を満たすか）
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>検索</th>
+<th>絞りの条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>「契約書」（文字どおり）</td>
+<td>節 1 つ: {契約, 約書}、必要な数 2</td>
+</tr>
+<tr>
+<td>「契約書 東京」</td>
+<td>今の仕様では、空白も含めた全体を文字どおりに探す（<code>search_query.ps1:112</code> の <code>Escape</code>）。2-gram を作るときだけ空白で分ける（<code>search_gram.ps1:17</code>）。節 1 つ: {契約, 約書, 東京}、必要 3（今の絞りと同じ。「両方を含む」は今の機能に無い）</td>
+</tr>
+<tr>
+<td>正規表現 <code>見積.*書</code></td>
+<td>必ず含む文字から作る。節 1 つ: {見積}、必要 1</td>
+</tr>
+<tr>
+<td>ファイル名に「見積」</td>
+<td>欄が「ファイル名」。節 1 つ: {見積}、必要 1</td>
+</tr>
+</tbody>
+</table>
+<p><strong>意図:</strong></p>
+<ul>
+<li>索引は、検索の文法（空白で区切る・正規表現）を知らない。文法が増えても、索引とその口は変わらない。</li>
+<li>語から絞りの条件を作るのは判断層（今の <code>search_gram.ps1</code> の <code>getSearchGramValues</code> の続き）。PowerShell の 1 か所で、DLL の有無に関係なく同じ条件ができる。</li>
+<li>「必要な数」があれば、正規表現の「または」を、同じ索引で絞れる。今の絞り（<code>getSearchGramValues</code>）は「必ず含む文字」だけを使うので、「または」のある正規表現は絞りが弱い。これを育てる余地を、口に残す。</li>
+</ul>
+<p><strong>良い点:</strong> 索引の道具（T4）は「集まりの積と、数える」だけになり、単純で確かめやすい。</p>
+<p><strong>悪い点・危うさ:</strong></p>
+<ul>
+<li>「続けて出る」（契約の次が約書）は条件に入れない。同じ記録に両方があれば候補になり、照合で確かめる。記録が 1 行なので、余計な候補は少ない見込み（X1。PoC で確かめる）。</li>
+<li>絞りの条件を作る計算が誤ると、結果が欠ける。条件は「必ず広め」に作る決まりにし、表のテストで確かめる。</li>
+</ul>
+<h3 id="i4-照合の条件はしかたを名前で選ぶ">I4. 照合の条件は「しかた」を名前で選ぶ<a class="headerlink" href="#i4-照合の条件はしかたを名前で選ぶ" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 照合の条件に「照合のしかた」の名前を持たせる。今は <code>regex</code> 1 つ。</p>
+<div class="highlight"><pre><span></span><code>照合の条件 = しかた（regex）＋ 行用のパターン ＋ 全文用のパターン ＋ 数えるだけのパターン
+            ＋ 照合の流し方（lines・filter・scan）＋ 大文字小文字 ＋ 時間切れ
+            ＋ ファイル名の絞り込み（含む・除く）＋ 場所の除外
+</code></pre></div>
+<p>今の照合の材料を、そのまま口に載せる（<code>content_index_search.ps1</code>・<code>search_query.ps1</code>。今の照合は <a href="../../search/speed/">検索を速くする仕組み</a>）:</p>
+<ul>
+<li>正規表現は、行用（Regex）と全文用（TextRegex。Multiline 付き）の 2 本がある。数えるだけのときは専用のもの（<code>newContentIndexCountRegex</code>）を使う。</li>
+<li>照合の流し方（<code>getRegexScanMode</code>）は PowerShell の判断層で決め、結果の名前を渡す（C# で計算し直すと、実装が 2 つになる）。</li>
+<li>不正な正規表現を文字どおりに切り替える処理は、判断層で済ませてから渡す。</li>
+<li>時間切れ 5 秒は、Match 1 回ごとに効く。切れたら、そのファイルは 1 行ずつ照合し直す（<code>content_index_search.ps1</code> の 184-187 行・352-357 行）。C# も同じ動きにする。</li>
+<li>正規表現ごとにオプションが違う。ファイル名の絞り込みは IgnoreCase と CultureInvariant で時間切れ無し（<code>search_query.ps1:226</code>）。場所の除外はオプション無し（142 行）。オプションは正規表現ごとに渡す。</li>
+<li>表の絞り込み（ファイル名の文字）は、正規表現ではなく、CurrentCultureIgnoreCase の IndexOf（248 行・<code>search_export.ps1:270</code>）。C# も同じ比べ方にする。</li>
+</ul>
+<p><strong>意図:</strong> 当たりかどうかの最後の判定は、照合が 1 か所で持つ（X3）。名前を持たせるのは、正規表現で表せない当たり方が将来出たときに、口を変えずに足せるようにするため。</p>
+<h3 id="i5-抽出の口はファイルで受け渡す">I5. 抽出の口はファイルで受け渡す<a class="headerlink" href="#i5-抽出の口はファイルで受け渡す" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 抽出（T1）は、元のファイルのパスと出力先のフォルダを受け取り、今の置き場と同じ形の TSV を書く。</p>
+<p><strong>意図:</strong></p>
+<ul>
+<li>今の取り込みは、ワーカーが作業のフォルダに TSV を書き、司令がそれを置き場に移す。この受け渡しはもうファイルになっている。置き場・取り込み一覧・ジャーナル・復旧の形を変えずに済む。</li>
+<li>受け渡しがファイルなら、抽出を別のプロセスに出すかどうかを、口を変えずに後から決められる（S3）。</li>
+<li>Excel（COM）の経路も TSV を書く。C# の読み手と Excel が同じ受け渡しになり、回し直しがそのまま働く。</li>
+</ul>
+<p><strong>悪い点・危うさ:</strong></p>
+<ul>
+<li>場所ごとに TSV のファイルを書く重さは残る（C# が書くので、PowerShell のループは消える）。</li>
+<li><strong>この形のままでは、G3（作成 1 時間）に届かない見込み。</strong> 抽出の後の「置き場へ移す」（1 件 0.2 秒）と「本文へまとめる」（1 件 0.3 秒。司令）だけで、予算（コア秒の線 1 件約 0.22 コア秒・司令の線 1 件約 0.055 秒。2.5 節）を超えている。</li>
+<li>まず形を変えずに、PowerShell のまま手数を削る（階層ごとのリンクの確かめを 1 回にまとめる・フォルダの入れ替えを減らす・取り込み一覧の追記を開きっぱなしにする。DLL に頼らない）。</li>
+<li>まとめの C# 化は T2（DLL の土台と P11 に頼る）。</li>
+<li>それで届かなければ、置き場の形を変える（元のファイル 1 つにつき、できあがったまとまりを 1 ファイルだけ置く）。その形は、置き場を見る関数を全部 1 つの判定に通すこと・TSV と並んで残らないこと・ジャーナルが読めないときの復旧のテスト、を満たすこと。PoC（E8）で 1 件の内訳を測ってから決める（未決 Q15）。</li>
+</ul>
+<h2 id="6-索引の設計">6. 索引の設計<a class="headerlink" href="#6-索引の設計" title="Permanent link">&para;</a></h2>
+<p>今の索引（ファイルの単位で絞る）は <a href="../../index-data/gram-index/">gram 索引</a> にある。ここでは、それを置き換える形を書く。</p>
+<h3 id="x1-索引の単位は記録本文の記録は-1-行">X1. 索引の単位は「記録」。本文の記録は 1 行<a class="headerlink" href="#x1-索引の単位は記録本文の記録は-1-行" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 2-gram 索引は、「この 2-gram は、どの文書の、どの記録に出るか」を持つ。文字の位置は持たない。</p>
+<table>
+<thead>
+<tr>
+<th>言葉</th>
+<th>意味</th>
+<th>本文の欄</th>
+<th>ファイル名の欄</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>欄</td>
+<td>検索の対象の種類</td>
+<td>本文</td>
+<td>ファイル名</td>
+</tr>
+<tr>
+<td>文書</td>
+<td>索引が古さを見る単位</td>
+<td>本文インデックスのファイル 1 つ</td>
+<td>本文インデックスのファイル 1 つ</td>
+</tr>
+<tr>
+<td>記録</td>
+<td>当たりを返す単位</td>
+<td>中身の 1 行</td>
+<td>元のファイル 1 つ（名前とフォルダ）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>意図:</strong></p>
+<ul>
+<li>検索の結果は「1 行 1 件」。利用者に返す単位が行なので、索引も行まで分かれば足りる。文字の位置まで持つのは、要る以上に細かい。</li>
+<li>行の単位なら、同じ行に同じ 2-gram が何回出ても 1 つで済む。番号の差分も小さい。文字の位置より索引が小さくなる見込み（P7・P10）。</li>
+<li>「記録」という 1 つの考えで、本文もファイル名も同じ仕組みに入る。あとで対象が増えても（シート名・場所の名前など）、欄を足すだけで済む。</li>
+</ul>
+<p><strong>良い点:</strong></p>
+<ul>
+<li>索引が小さい（見込み）。作成も軽い（位置を並べ直さない）。</li>
+<li>道具（T4）の計算が単純になる。</li>
+<li>ファイル名検索に、索引の形を変えずに対応できる。</li>
+</ul>
+<p><strong>悪い点・危うさ:</strong></p>
+<ul>
+<li>同じ行に「契約期間」と「要約書」があれば、「契約書」の候補になる（余計な候補）。照合がその行を読んで外すので結果は変わらないが、読む量は増える。Excel の行は短いので少ない見込み。Word の長い段落・1 行が長いテキストでは増えうる。<strong>PoC で、文字の位置との比べ（大きさ・余計な候補の数）を測る。</strong></li>
+<li>「本文を読まずに件数を数える」は、できない（この設計に入れない）。</li>
+<li>行が非常に多い文書では、記録の番号が大きくなり、索引が膨らむ。</li>
+</ul>
+<p><strong>採らなかった案:</strong></p>
+<table>
+<thead>
+<tr>
+<th>案</th>
+<th>採らない理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文字の位置を持つ（「契約」の次が「約書」かを索引で確かめる）</td>
+<td>いちばん細かく絞れる。ただし索引が大きく、作成が重い。#333（偶数位置だけ）の PR 本文で、作成 16.5 秒 → 271.8 秒・46.7 MB → 476.9 MB・メモリ約 0.5 GB → 1.5 GB だった。結果の単位が行なので、行より細かい情報は余り</td>
+</tr>
+<tr>
+<td>ファイルの単位だけ（今）</td>
+<td>「契約書」のような語で約 4 割のファイルが残る（#334 より前の数字。#334 の後、perfdata（scale 0.1）では照合するファイルが 0〜3 まで絞れている。散らばる語のデータで測り直す。今の形で G1 に届くなら、この案を採る。PoC の E1）</td>
+</tr>
+<tr>
+<td>ファイル単位の索引と細かい索引を別々に持つ（2 階建て）</td>
+<td>同じ情報を 2 回持つ。仕組みが 2 つになる</td>
+</tr>
+</tbody>
+</table>
+<h3 id="x2-索引は-1-つ区画ごとに細かさを持つ">X2. 索引は 1 つ。区画ごとに「細かさ」を持つ<a class="headerlink" href="#x2-索引は-1-つ区画ごとに細かさを持つ" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 1 つの索引の中で、区画ごとに細かさを選ぶ。</p>
+<table>
+<thead>
+<tr>
+<th>細かさ</th>
+<th>中身</th>
+<th>だれが作るか</th>
+<th>絞れる所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>記録まで</td>
+<td>2-gram → 文書 → 記録の番号</td>
+<td>C#</td>
+<td>行まで</td>
+</tr>
+<tr>
+<td>文書まで</td>
+<td>2-gram → 文書</td>
+<td>PowerShell（DLL が無いとき）</td>
+<td>ファイルまで（今と同じ）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>意図:</strong> DLL が無いときも索引を使える（今より遅くしない。G4）。PowerShell で記録まで作ると遅すぎるので、PowerShell は文書までを作る。</p>
+<p><strong>具体的な形:</strong></p>
+<ul>
+<li>安全側の決まりは今と同じ（<a href="../../index-data/gram-index/#安全側の決まり">gram 索引の安全側の決まり</a>）: 載っていない文書・更新日時か大きさが違う文書・壊れた区画は、必ず照合する。</li>
+<li>DLL を後から入れたら、「文書まで」の区画は、下の「作る時機」に「記録まで」に作り直す。</li>
+<li><strong>作る時機（2026-12-01）:</strong> インデックス作成の回の終わり（今と同じ）に加えて、zip で取り込んだ直後と、検索だけのインデックス・取り込んだインデックス・前の版の索引で、索引が無い・古いと分かったとき（開いたとき・検索の前の列挙で分かる）に、裏の仕事のスレッドで作る（S1）。索引は本文インデックスから作るので、元のフォルダに届かないインデックスでも作れる。作り終えるまでは、今と同じく全部を照合する（安全側）。</li>
+<li>読む側は、区画ごとに細かさを見て道を選ぶ。PowerShell は「記録まで」の区画も、文書までの部分だけを読める（X4 の形）。</li>
+<li>開いた索引は、呼ぶ側（検索の司令）が持つ「入れ物」として扱う。読むだけなので、複数のスレッドから同時に使える。更新があれば開き直す。</li>
+<li>辞書は、今と同じくディスク上で二分探索する（<code>gram_index_store.ps1:250-273</code>）。開いた直後に辞書をまるごと読み込む作りにはしない（G1）。辞書の大きさと、大きな区画を初めて開くときの Defender の検査の時間を PoC（E1）で測り、メモリに置くかを決める。</li>
+<li>検索のたびに全部の区画を開き直さない（今は開いている。<code>gram_search.ps1:59-66</code>）。</li>
+</ul>
+<p><strong>悪い点・危うさ:</strong> 1 つの索引に 2 種類の区画が混ざる（DLL のある時期と無い時期をまたぐと）。読む側の道が 2 つになる。</p>
+<h3 id="x3-索引は候補を出すだけ当たりかどうかは照合が決める">X3. 索引は「候補」を出すだけ。当たりかどうかは照合が決める<a class="headerlink" href="#x3-索引は候補を出すだけ当たりかどうかは照合が決める" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 索引（T4）が返すのは候補まで。ヒットかどうかは、照合（T5）が本文を読んで決める。</p>
+<p><strong>意図:</strong> 照合の決まり（大文字小文字・セル番地の行はタブより後だけ・メタ情報の行は検索しない・場所の除外・1 行 1 件・上限）を 1 か所に保つ。索引が広めに候補を出しても、結果は欠けず、増えもしない。索引の作りを変えても、検索の結果は変わらない。</p>
+<p><strong>悪い点・危うさ:</strong> 「狭すぎる」誤り（本当にある行を候補から落とす）は、結果が欠ける。X5 の文字のそろえ方が守りの中心。</p>
+<h3 id="x4-区画の形は部分の一覧で持つ">X4. 区画の形は「部分の一覧」で持つ<a class="headerlink" href="#x4-区画の形は部分の一覧で持つ" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 区画のファイルは、先頭に「部分の一覧（種類・場所・長さ）」を持つ。読む側は、知っている種類の部分だけを読み、知らない部分は飛ばす。</p>
+<table>
+<thead>
+<tr>
+<th>部分</th>
+<th>中身</th>
+<th>「文書まで」の区画</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ヘッダー</td>
+<td>目印・版・欄・細かさ・文字のそろえ方の名前・部分の一覧</td>
+<td>ある</td>
+</tr>
+<tr>
+<td>文書の表</td>
+<td>本文インデックスのファイルごとに、パス・更新日時・大きさ・記録の数</td>
+<td>ある</td>
+</tr>
+<tr>
+<td>辞書</td>
+<td>2-gram の値の昇順の並びと、一覧の場所・含む文書の数</td>
+<td>ある</td>
+</tr>
+<tr>
+<td>文書の一覧</td>
+<td>2-gram ごとに、それを含む文書の番号（今と同じ固定幅の int32。PowerShell が BlockCopy で読める）</td>
+<td>ある</td>
+</tr>
+<tr>
+<td>記録の一覧</td>
+<td>2-gram ごと・文書ごとに、記録の番号（差分と可変長の符号。C# だけが読む）</td>
+<td>無い</td>
+</tr>
+<tr>
+<td>記録の表</td>
+<td>文書ごとに、一定の記録ごとの点。各点に「記録の番号・本文の中の文字の位置・場所の番号・その場所での行番号」。本文インデックスの形は変えないので、記録の表は索引の側にだけ持つ</td>
+<td>無い</td>
+</tr>
+<tr>
+<td>場所の表</td>
+<td>文書ごとに、場所の番号 → 元のファイル名（<code>ファイル名=</code>）・場所のメタ情報（シート・ページ・スライド・部分・対象・非表示）・分けた塊の <code>開始行</code></td>
+<td>無い</td>
+</tr>
+</tbody>
+</table>
+<p><strong>意図:</strong></p>
+<ul>
+<li>後から部分を足しても、古い読み手が壊れない。</li>
+<li>PowerShell の読み手は、文書の一覧までを読めば今と同じ絞りができる。文書の一覧は固定幅のままにする（可変長の符号や Deflate にすると、PowerShell の読みがループになり、G4 を危うくする）。「記録まで」の区画を PowerShell が読めるので、DLL が使えなくなっても索引を作り直さずに済む。</li>
+<li>ヘッダーに「文字のそろえ方の名前」を持つ。そろえ方を変えたら、読む側が気付いて作り直す。</li>
+</ul>
+<p><strong>記録の表と場所の表の役目:</strong></p>
+<ul>
+<li>候補の記録（行）だけを、本文インデックスの途中から読むための道しるべ。本文インデックスの形は変えない（決定）。記録の表の点から文字の位置へ飛び（今の <code>readContentIndexRange</code> と同じく、BOM の後の文字の位置で Seek する）、候補の行まで読み進める。</li>
+<li>候補の行だけを読むと、今の照合が全文から求めている元のファイル名・場所・行番号（<code>readContentIndexPlaces</code>。<code>content_index_search.ps1:191-195</code>・255-266。<a href="../../search/output/#ファイル名場所の求め方readcontentindexplaces">ファイル名・場所の求め方</a>）が分からない。ファイル名の絞り込み・場所の除外・セル番地の行の判定・分けた塊の <code>開始行</code> も、場所の情報が要る。そのため、記録の表の各点に場所の番号と行番号を持たせ、場所の表で中身を引く。</li>
+<li>点と点の間で場所が変わることがある。読む側は「点から候補の行まで読み進め、途中のメタ情報の行（先頭が U+001E）で場所と行番号を進める」。</li>
+</ul>
+<p><strong>索引の段で決める細部:</strong></p>
+<ul>
+<li>64 MB を超える本文インデックスのファイルは、今は読まずに <code>Skipped</code> に入れる（<code>content_index_search.ps1</code> の <code>contentIndexSearchMaxBytes</code>）。途中から読む道でも同じに飛ばす（DLL の有無で結果を変えない）。</li>
+<li>読んでいる間に本文が置き換わったとき: プレビューと同じく、読んだ後に更新日時と大きさを見直し、違えばその文書を全部を照合する道に倒す（<code>content_index_store.ps1:584-586</code> と同じ決まり）。</li>
+<li>BOM が無いファイル: <code>readContentIndexRange</code> は <code>$null</code> を返す。その文書は「文書まで」に倒す。</li>
+<li>メタ情報の行の見分け: <code>readContentIndexPlaces</code> は <code>IndexOf(${contentIndexMark})</code> で探す。途中から読むときの「先頭が U+001E」と同じ判定になるかを、表のテストに入れる。</li>
+<li>今の照合がヒットにしない行は、記録に番号を振らない（または T5 が落とす。どちらかに決めて表のテストに入れる）: 開いてよい名前でない元のファイルの場所（<code>addContentIndexPlace</code> の <code>testSourceBookName</code>。<code>content_index_format.ps1:641-644</code>）、最初の場所より前の行・最後の場所より後ろの行。</li>
+<li>テキストかどうか（<code>truncateHitLine</code>）とセル番地の行の判定は、設定の拡張子の一覧に頼る。索引に焼かず、検索のときに引数で渡す。</li>
+<li><strong>総数（「全 N 件」）は、候補の記録だけで数える。</strong> 今は上限を超えた後に、ファイル全体の文字列を数えている（<code>countContentIndexLineHits</code>）。候補だけで数えても、索引が欠けない限り総数は同じ（索引は候補を広めに出すだけなので）。</li>
+<li>本文のキャッシュ（約 128 MB）は、ファイル全体を読んだときだけ入れる。途中から一部だけ読んだ中身を、全体の中身として使い回さない。</li>
+</ul>
+<h3 id="x5-文字のそろえ方は-1-つの決まりにし索引はいちばん緩くそろえる">X5. 文字のそろえ方は 1 つの決まりにし、索引は「いちばん緩く」そろえる<a class="headerlink" href="#x5-文字のそろえ方は-1-つの決まりにし索引はいちばん緩くそろえる" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong></p>
+<ul>
+<li>索引に入れる前の文字のそろえ方を、名前の付いた 1 つの決まりにする（判断層）。区画のヘッダーにその名前を書く。</li>
+<li>索引は、支える検索の中でいちばん緩いそろえ方で作る。厳しい検索（大文字小文字を区別する・全角半角を区別する）は、照合で絞る。</li>
+</ul>
+<p><strong>意図:</strong></p>
+<ul>
+<li>緩くそろえた索引は、厳しい検索に対して「広めの候補」を出すだけなので、結果は欠けない。逆（厳しくそろえた索引で緩い検索）は欠ける。</li>
+<li>そろえ方を変えたときは、名前が変わるので索引が作り直される。</li>
+</ul>
+<p><strong>具体的な形:</strong></p>
+<ul>
+<li>今のそろえ方は「小文字にする」だけ（<code>ToLowerInvariant</code>）。全角と半角・ひらがなとカタカナはそろえていない。最初はこのままにする。</li>
+<li>そろえ方を緩める（全角と半角・かなをそろえる）のは、この設計では行わない。行うときは、そろえ方の名前を変えれば索引が作り直される。</li>
+<li>2-gram は UTF-16 の 2 つの単位の組。サロゲートペア・セルの境目・メタ情報の行の扱いを、この決まりに書く。</li>
+<li>表のテストは、この決まりの行を 1 つずつ確かめる形にする（PowerShell と C# の両方に流す）。</li>
+</ul>
+<p><strong>悪い点・危うさ:</strong> そろえ方は、索引（書く側）と絞りの条件（読む側）の両方で同じでなければならない。食い違うと結果が欠ける。ここが、この設計でいちばん結果が欠けやすい所。</p>
+<h3 id="x6-ファイル名検索は欄を足して同じ索引に入れる">X6. ファイル名検索は、欄を足して同じ索引に入れる<a class="headerlink" href="#x6-ファイル名検索は欄を足して同じ索引に入れる" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> ファイル名の欄を持つ。記録は元のファイル 1 つで、文字は名前とフォルダ。対象は、取り込めたファイルだけ。</p>
+<p><strong>意図:</strong> 本文と同じ仕組み（索引・絞りの条件・照合）で扱える。別の作りを足さない。</p>
+<p><strong>具体的な形（案）:</strong></p>
+<ul>
+<li>元のファイルの名前は、取り込み一覧から取る。本文インデックスのメタ情報の行（<code>ファイル名=</code>）から取ると本文を全部（scale 1 で 1.1 GB）読むことになり、文字の無いファイルはメタ情報の行が無いかもしれない（推測）。「取り込めたファイルだけ」の決定とも、取り込み一覧が素直に合う。</li>
+<li>ファイル名は数が少ない（数万）ので、索引が無くても全部を照合できる。<strong>最初は索引なし（全部を照合）で作り、遅ければ欄を足す。</strong> 口（I3 の「欄」）だけ先に用意する。</li>
+</ul>
+<h3 id="x7-大きさを減らす索引">X7. 大きさを減らす（索引）<a class="headerlink" href="#x7-大きさを減らす索引" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 次を全部入れる。効き目は PoC で測る。</p>
+<table>
+<thead>
+<tr>
+<th>手</th>
+<th>中身</th>
+<th>見込み</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>番号の差分と可変長の符号</td>
+<td>記録の番号を、前との差分で、小さい数ほど短く書く。文書の一覧は固定幅のまま（X4）</td>
+<td>記録の一覧の大半が 1 バイトになる</td>
+</tr>
+<tr>
+<td>記録の単位（X1）</td>
+<td>文字の位置を持たない。同じ行の重なりは 1 つ</td>
+<td>位置付きより小さい</td>
+</tr>
+<tr>
+<td>よく出る 2-gram は「文書まで」</td>
+<td>ほとんどの行に出る 2-gram は、記録の一覧を持たない（絞れないので）</td>
+<td>一覧の大きい所を落とす</td>
+</tr>
+<tr>
+<td>続きの番号は範囲で書く</td>
+<td>連続する記録の番号は「ここから何個」で書く</td>
+<td>よく出る 2-gram で効く</td>
+</tr>
+<tr>
+<td>記録の一覧の塊を Deflate で縮める</td>
+<td>.NET に入っている Deflate を使う</td>
+<td>上の符号の後なので、効き目は小さい見込み（測る）</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>大きさの上限（P7）は、作成の後に測る。超えた区画は、よく出る 2-gram の線を下げて作り直す。</li>
+<li>P7 の「本文」は、今の本文インデックスの大きさ（本文は縮めない）。P10 は「この線を超えない中で、できるだけ小さく」（2026-12-01）。今の索引（本文の約 4%・47 MB）より大きくなってよい。行まで絞る形は、本文の 0.5〜0.8 倍の見込み（推測。E1・E2 で測る）。上限には入るが、ワークスペース全体は今より大きくなりうる。</li>
+</ul>
+<h2 id="7-ファイルの設計">7. ファイルの設計<a class="headerlink" href="#7-ファイルの設計" title="Permanent link">&para;</a></h2>
+<h3 id="f1-ワークスペースのファイル今と変える所">F1. ワークスペースのファイル（今と、変える所）<a class="headerlink" href="#f1-ワークスペースのファイル今と変える所" title="Permanent link">&para;</a></h3>
+<p>本文インデックスの形は変えない（決定。2026-12-01）。変えるのは 2-gram 索引だけ。今の形は <a href="../../index-data/format/">インデックスのファイルの形</a> にある。</p>
+<div class="highlight"><pre><span></span><code>work/
+  store/
+    format.tsv                     形の版（変えない）
+    ingest_status.tsv              取り込み一覧（変えない）
+    journal/ingest.tsv             ジャーナル（変えない）
+    pending_remove.tsv             外し終えていない削除（変えない）
+    content/&lt;インデックス名&gt;/&lt;フォルダ&gt;/
+      content_index.&lt;拡張子&gt;.&lt;番号&gt;.tsv     本文インデックス（変えない）
+    gram/&lt;インデックス名&gt;/
+      toc.tsv                      索引の目録（版を上げる）
+      &lt;欄&gt;&lt;10 桁の番号&gt;.seg         索引の区画（形を変える。X4）
+  publish/&lt;PID&gt;/...                置き場（変えない）
+  tmp/...                          作業のフォルダ（変えない）
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>変えるか</th>
+<th>互換の扱い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>取り込み一覧・ジャーナル・置き場・本文インデックス</td>
+<td>変えない</td>
+<td>前の版のワークスペースと、前の版のエクスポートの zip は、そのまま使える。今の互換の見本（<code>v1</code>・<code>v2+store</code>・<code>v2+split</code> など）と <code>format.md</code> の約束（前の版をそのまま読む）は、そのまま守る</td>
+</tr>
+<tr>
+<td>索引の目録と区画</td>
+<td>変える</td>
+<td>古い版は読まずに作り直す（索引はエクスポートの zip に入れず、作り直せる派生データ。取り込み直しは要らない）。<code>gram/v1</code> の見本は変えず、「作り直される」見本を足す（PR は <code>!</code> にしない。仮の決定）</td>
+</tr>
+<tr>
+<td>検索結果のファイル（CSV・TSV・.xlsx）</td>
+<td>変えない</td>
+<td>DLL の有無で中身が同じ</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>取り込み直しが要るのは、.xlsx を「画面の表示」に切り替えるとき（抽出版を上げて .xlsx・.xls を取り込み直す）だけ。</li>
+<li>書き方の決まり（今と同じ）: 一時の名前（<code>.tmp</code>・<code>.new</code>）に書いてから置き換える。置き換えは PowerShell が行う。C# は、渡されたパスに書くだけ。</li>
+</ul>
+<h3 id="f2-採らなかった案本文インデックスを塊で縮める">F2. （採らなかった案）本文インデックスを塊で縮める<a class="headerlink" href="#f2-採らなかった案本文インデックスを塊で縮める" title="Permanent link">&para;</a></h3>
+<p><strong>採らない（メンテナの決定。2026-12-01）。</strong></p>
+<p><strong>理由:</strong> 形を変えると、元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの。<code>indexSources</code>）が、取り込み直せず検索できなくなる。手元に元のファイルが無いので、前の形を片付けて取り込み直す道が無い。</p>
+<p><strong>考えた中身（記録）:</strong></p>
+<ul>
+<li>本文インデックスを一定の大きさの塊に分けて Deflate で縮め、先頭に塊の表を持つ。テキストなので数分の 1 になる見込みだった。</li>
+<li>1 回目の読む量が減り、Defender や共有フォルダのある環境ほど効く見込みだった。</li>
+<li>形を変えるには、新しい置き場（例 <code>store\content4\</code>）・新しい取り込み一覧・版 4 以上・目録（<code>format.tsv</code>）の版を上げる・前の形の検出と片付け（今の <code>removeOldIndexOf</code> は古い置き場 1 つの作りなので 2 世代に広げる）・zip の <code>formatVersion</code> を上げる・<code>format.md</code> の約束と互換の見本の書き直し、が要った。</li>
+<li>大きさで決めている所（64 MB の線・16 MB の作業の分け方・前の本文の大きさの確かめ）を元の長さに替える、信用しない zip を戻すときの解凍爆弾の対策、温まった検索で戻す計算がかかる、も要った。</li>
+</ul>
+<p><strong>代わりに:</strong> 大きさの削減（P10）は索引の側だけで行う（X7）。1 回目の読む量は、候補の行だけを本文の途中から読むことで減らす（X4）。</p>
+<table>
+<thead>
+<tr>
+<th>そのほかの採らなかった案</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UTF-8 にする</td>
+<td>日本語は UTF-8 で 3 バイト、UTF-16 で 2 バイト。形も変わる</td>
+</tr>
+<tr>
+<td>NTFS の圧縮に任せる</td>
+<td>利用者の設定に頼る。共有フォルダでは効かないことがある</td>
+</tr>
+</tbody>
+</table>
+<h3 id="f3-道具の入出力のファイル">F3. 道具の入出力のファイル<a class="headerlink" href="#f3-道具の入出力のファイル" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>道具</th>
+<th>読むファイル</th>
+<th>書くファイル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T1 抽出</td>
+<td>元のファイルのコピー</td>
+<td>作業のフォルダの TSV（今と同じ形）</td>
+</tr>
+<tr>
+<td>T2 本文の組み立て</td>
+<td>置き場の TSV・前の本文インデックス</td>
+<td>無し（中身を返す。書くのは PowerShell）</td>
+</tr>
+<tr>
+<td>T3 索引の作成</td>
+<td>本文インデックス</td>
+<td>渡された一時のパスの区画</td>
+</tr>
+<tr>
+<td>T4 索引の問い合わせ</td>
+<td>区画</td>
+<td>無し</td>
+</tr>
+<tr>
+<td>T5 照合</td>
+<td>本文インデックス</td>
+<td>無し</td>
+</tr>
+<tr>
+<td>T6 出力</td>
+<td>無し</td>
+<td>渡された書き手（一時ファイル）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="8-スレッドとプロセス">8. スレッドとプロセス<a class="headerlink" href="#8-スレッドとプロセス" title="Permanent link">&para;</a></h2>
+<p>今の決まり（<a href="../threads/#プロセス">プロセスとスレッド</a>）: 画面のプロセス 1 つで動く。別のプロセスになるのは Office だけ。インデックス作成のために <code>powershell.exe</code> を起動しない。取り込むファイルの解析だけを子のプロセスに出す案は、判断待ち。</p>
+<h3 id="s1-スレッドの数と役目は変えないc-は呼んだスレッドの中で動く">S1. スレッドの数と役目は変えない。C# は呼んだスレッドの中で動く<a class="headerlink" href="#s1-スレッドの数と役目は変えないc-は呼んだスレッドの中で動く" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 今のスレッドの構成のまま、各スレッドが C# の道具を呼ぶ。C# の中でスレッドを作らない。索引を作る裏の仕事のスレッドだけを足す。</p>
+<table>
+<thead>
+<tr>
+<th>スレッド</th>
+<th>数</th>
+<th>優先度</th>
+<th>呼ぶ道具</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>画面</td>
+<td>1</td>
+<td>Normal</td>
+<td>呼ばない（0.2 秒を超える処理をしない決まり）</td>
+</tr>
+<tr>
+<td>検索の司令</td>
+<td>1</td>
+<td>Normal</td>
+<td>T4（索引の問い合わせ）・T6（出力）</td>
+</tr>
+<tr>
+<td>照合のプール</td>
+<td>コア数 − 1（1〜4）</td>
+<td>Normal</td>
+<td>T5（照合）</td>
+</tr>
+<tr>
+<td>バックグラウンド</td>
+<td>2</td>
+<td>Normal</td>
+<td>プレビューで本文を読む（今の <code>readContentIndexLines</code>。変えない）</td>
+</tr>
+<tr>
+<td>ネットワークを調べる</td>
+<td>2</td>
+<td>Normal</td>
+<td>呼ばない</td>
+</tr>
+<tr>
+<td>索引を作る裏の仕事（新しい。2026-12-01）</td>
+<td>1</td>
+<td>BelowNormal</td>
+<td>T3（索引の作成）。インデックス作成の回の外で、zip で取り込んだ直後と、索引が無い・古いと分かったときに作る。インデックス作成が動いている間は動かさない（同じ索引を 2 か所で書かない）。作り終えたら、検索の司令が開き直す</td>
+</tr>
+<tr>
+<td>インデクサの司令</td>
+<td>1</td>
+<td>BelowNormal</td>
+<td>T2（本文の組み立て）・T3（索引の作成）</td>
+</tr>
+<tr>
+<td>取り込みのワーカー</td>
+<td>コア数 − 1（最大 4）＋ Office の数</td>
+<td>BelowNormal</td>
+<td>T1（抽出）</td>
+</tr>
+<tr>
+<td>gram のプール</td>
+<td>最大 4</td>
+<td>BelowNormal</td>
+<td>T3 の「数える」部分</td>
+</tr>
+</tbody>
+</table>
+<p>優先度は今の決まり（<a href="../threads/#スレッドの一覧">スレッドの一覧</a>）。</p>
+<p><strong>意図:</strong> 並列・中止・時間切れ・進み具合・優先度を、今の PowerShell の 1 か所で持ち続ける。C# が自分でスレッドを作ると、中止と時間切れの道が 2 つになる。</p>
+<p><strong>C# の側の決まり:</strong></p>
+<ul>
+<li>どの公開メソッドも、複数のスレッドから同時に呼べる（静的な変数に書かない）。</li>
+<li>中止の印を、切りのよい所（ファイル 1 つごと・一定の行ごと）で、<code>Volatile.Read</code> で見る。</li>
+<li>1 回の呼び出しで使うメモリに上限を置く（読む量・溜めるヒットの数）。</li>
+<li>正規表現の時間切れ（今は 5 秒）は、.NET の <code>Regex</code> の時間切れで守る。</li>
+</ul>
+<p><strong>悪い点・危うさ:</strong> プールのスレッドの数（最大 4）は、PowerShell の遅さを前提に決めた値。C# にすると、ディスクの読みが詰まる所に変わりうる。数は測って決め直す。</p>
+<h3 id="s2-検索と出力は同じプロセスの中">S2. 検索と出力は同じプロセスの中<a class="headerlink" href="#s2-検索と出力は同じプロセスの中" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 検索（T4・T5）と出力（T6）は、画面のプロセスの中で動かす。</p>
+<p><strong>意図:</strong> 検索は 1 回が短く、回数が多い（入力しながらの検索もある）。別のプロセスでは、起動と受け渡しの時間で消える。本文のキャッシュ（約 128 MB）と開いた索引も、同じプロセスの中にあるから使える。</p>
+<h3 id="s3-抽出と索引の作成はまず同じプロセスの中別のプロセスに出せる口にしておく">S3. 抽出と索引の作成は、まず同じプロセスの中。別のプロセスに出せる口にしておく<a class="headerlink" href="#s3-抽出と索引の作成はまず同じプロセスの中別のプロセスに出せる口にしておく" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 抽出（T1）と索引の作成（T3）も、まず同じプロセスの中で動かす。ただし口をファイルの受け渡しにしておき（I5・F3）、別のプロセスに出すかを後から決められるようにする。</p>
+<p><strong>意図:</strong></p>
+<ul>
+<li>今の決まり（プロセス 1 つ・<code>powershell.exe</code> を起動しない）と、安全性の説明を変えない。</li>
+<li>一方で、抽出は「外から来たファイルを読む」所で、落ちる・固まる・メモリを食う危うさがいちばん大きい。別のプロセスなら、落ちても画面が生き、固まったら止められ、メモリは終われば全部返る。</li>
+<li>どちらにするかは、落ち方・固まり方を見てから決めたい。口がファイルなら、どちらにも倒せる。</li>
+</ul>
+<p><strong>同じプロセスの中での守り（まず入れるもの）:</strong></p>
+<ul>
+<li>ZIP の上限（今の決まり: 部品 100 MB・合計 300 MB）を C# の読み手にも置く。</li>
+<li>XML の読みは、深さと大きさに上限を置く。再帰で読まない（スタックオーバーフローを避ける）。</li>
+<li>1 件の時間の上限を、中止の印で守る（今は、Office を使わない読みに打ち切りが無い）。</li>
+<li>索引の作成は、文書 1 つずつ書き出し、1 回に持つ量に上限を置く。メモリのピークを perf の合否にする（空きメモリ 1 GB の決まり）。</li>
+</ul>
+<p><strong>別のプロセスに出すときの形（案）:</strong></p>
+<table>
+<thead>
+<tr>
+<th>形</th>
+<th>良い点</th>
+<th>悪い点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>子の <code>powershell.exe</code> に DLL を読ませる</td>
+<td>新しい種類の実行ファイルを足さない</td>
+<td>「PowerShell が PowerShell を起動する」形が EDR に咎められうる。今の決まりの書き直しが要る。起動に数百 ms</td>
+</tr>
+<tr>
+<td><code>csc.exe</code> で小さい exe を作る</td>
+<td>起動が速い。形が素直</td>
+<td>署名の無い exe は、アプリケーション制御で DLL より止められやすい（exe の規則は既定で効く）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>G3 の手段としての別のプロセス:</strong> 同じプロセスの中では、スレッドを増やしても速くならない実測がある（.xlsx を直接読む試作（#331）の記録）。ただし、2 つの数字は別の条件で、同じ表には並べられない。</p>
+<table>
+<thead>
+<tr>
+<th>実装</th>
+<th>条件</th>
+<th>スレッド 1 本</th>
+<th>スレッド 4 本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PowerShell（今の製品の流れ）</td>
+<td>.docx 200 件・手元の PC</td>
+<td>249 秒（抽出 702 ms・置き場への移し 202 ms）</td>
+<td>291 秒（抽出 2,862 ms・置き場への移し 843 ms）</td>
+</tr>
+<tr>
+<td>C#（試作）</td>
+<td>.xlsx 210 冊</td>
+<td>全体 6.4 秒</td>
+<td>全体 5.6 秒</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>C# の全体の数字は、読み込み口（1.5 秒）・コンパイル（0.3〜0.5 秒）・PowerShell の図形の読み手（2.9〜3.2 秒）の固定分が大半。セルの読みだけを見ると 1.0 秒 → 0.46 秒に縮んでいる。小さいブックは 1 本 2.13 ms → 4 本 0.82 ms。</li>
+<li>試作の記録は、原因を「同じプロセスの GC が並列にならない」と見ている。PowerShell の流れには当てはまる見込み。「C# にしても同じ GC だから伸びない」は未確認で、E8 で決める。</li>
+<li>抽出を別のプロセスに出せば GC が分かれるので、G3 に届く手段になりうる。PoC（E8）でスレッドの数とプロセスの数での伸びを測り、関門 1 の材料にする。</li>
+</ul>
+<p><strong>判断の材料（<a href="../threads/">プロセスとスレッド</a> にある 3 つ ＋ G3）:</strong> 協調の中止で止められない場面が実際に残るか。EDR・AppLocker・WDAC でどう見えるか。安全性の説明を書き直してよいか。G3 に届くのに要るか。<strong>未決 Q8（関門 1）。</strong></p>
+<h3 id="s4-画面のタイマーは-1-つの口に通し見張りを-1-つ置く">S4. 画面のタイマーは 1 つの口に通し、見張りを 1 つ置く<a class="headerlink" href="#s4-画面のタイマーは-1-つの口に通し見張りを-1-つ置く" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> DispatcherTimer を作る所を全部 <code>newTimer</code>（<code>scripts/shared/ui/shell.ps1:581</code>）に通す。タイマーが止まったままになったら動かし直す見張りを 1 つ置く。裏の仕事の受け取りは「タイマーで覗く」形のまま変えない。</p>
+<p><strong>意図:</strong> UI オートメーションの問い合わせが続くと全部の DispatcherTimer が止まり、止んでも戻らない。どれか 1 つを Start し直すと全部戻る（メンテナの計測）。タイマーは 13 種類あり、1 か所ずつ別の仕組みに書き換えるより、止まりを 1 か所で直すほうが直し漏れが無い。</p>
+<p><strong>具体的な形:</strong></p>
+<ul>
+<li>直接作っている 2 か所（<code>indexing_tab.ps1:766</code>・<code>activate_watch.ps1:7</code>）を <code>newTimer</code> に寄せる。</li>
+<li>心拍のタイマーを 1 つ置き、最後に Tick した時刻を記録する。一定の時間（例 3 秒）来ていなければ、Stop・Start する。</li>
+<li>確かめる時機は、第 1 案が <code>Dispatcher.Hooks.DispatcherInactive</code>（外のスレッドが要らない。効くかは未確認）、第 2 案が画面の外のスレッド 1 本。</li>
+<li>テストの道具（<code>tests/gui/gui_helpers.ps1</code> の <code>waitGui</code>）が 100 ms ごとに全部の窓を子孫まで探していて、これが問い合わせの洪水の主な出どころとみられる。先に直す。</li>
+</ul>
+<p><strong>悪い点・危うさ:</strong> 根拠がメンテナの計測だけ（洪水のあとにタイマーが戻る Gui テストを受け入れの条件にする）。洪水が続いている間は救えない（画面読み上げ・RPA）。</p>
+<h2 id="9-道具の一覧">9. 道具の一覧<a class="headerlink" href="#9-道具の一覧" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>道具</th>
+<th>呼ぶ場所（状態層）</th>
+<th>入力 → 出力</th>
+<th>DLL が無いとき</th>
+<th>同じ結果の守り</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T1 抽出（.docx・.pptx・図形など）</td>
+<td><code>ingestFile</code> の中</td>
+<td>元のファイル・出力先 → TSV</td>
+<td>今の PowerShell の読み手</td>
+<td>TSV がバイト単位で同じ</td>
+</tr>
+<tr>
+<td>T1 抽出（.xlsx のセル）</td>
+<td><code>extractWorkbook</code> の手前</td>
+<td>元のファイル・出力先 → TSV、または「Excel に回す」</td>
+<td>Excel（COM）。規則の正本は PowerShell の決まりの例外（B4）</td>
+<td>試験ブックと Excel の答え。同じ字になると確かめた範囲だけ C# が読む（下の「字の食い違い」）</td>
+</tr>
+<tr>
+<td>T2 本文の組み立て</td>
+<td><code>convertFolderToContentIndex</code></td>
+<td>場所と行・前の本文 → ファイルの中身</td>
+<td>今の実装</td>
+<td>本文インデックスがバイト単位で同じ</td>
+</tr>
+<tr>
+<td>T3 索引の作成</td>
+<td><code>updateGramIndexOf</code></td>
+<td>本文インデックスの並び → 区画</td>
+<td>PowerShell が「文書まで」の区画を作る</td>
+<td>文書の一覧が同じ</td>
+</tr>
+<tr>
+<td>T4 索引の問い合わせ</td>
+<td><code>getGramContentIndexFiles</code></td>
+<td>絞りの条件 → 候補</td>
+<td>PowerShell が文書まで絞る</td>
+<td>最後は照合を通るので結果は同じ</td>
+</tr>
+<tr>
+<td>T5 照合</td>
+<td><code>searchContentIndex</code> の作業 1 つ分</td>
+<td>候補・照合の条件 → ヒット</td>
+<td>今の実装</td>
+<td>ヒットの並びが同じ</td>
+</tr>
+<tr>
+<td>T6 出力</td>
+<td><code>writeSearchExportHitList</code></td>
+<td>ヒット・書き手 → 行</td>
+<td>今の実装</td>
+<td>出力したファイルの中身が同じ（CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="字の食い違いxlsx-のセル">字の食い違い（.xlsx のセル）<a class="headerlink" href="#字の食い違いxlsx-のセル" title="Permanent link">&para;</a></h3>
+<p>同じセルを、2 つの別の作り（C# の読み手と Excel）が文字にする。その文字が違うこと。</p>
+<table>
+<thead>
+<tr>
+<th>セル</th>
+<th>画面の表示</th>
+<th>今の索引（Excel のテキスト保存。英語（米国）の規則）</th>
+<th>C# の読み手</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>組み込みの日付の書式</td>
+<td><code>2025/1/1</code></td>
+<td><code>1/1/2025</code></td>
+<td>どちらにも作れる</td>
+</tr>
+<tr>
+<td>組み込みの通貨の書式</td>
+<td><code>¥-1</code></td>
+<td><code>($1)</code></td>
+<td>どちらにも作れる</td>
+</tr>
+<tr>
+<td><code>=TODAY()</code></td>
+<td>今日の日付（開くと計算し直す）</td>
+<td>今日の日付</td>
+<td>最後に保存したときの日付</td>
+</tr>
+<tr>
+<td>列の幅が足りないセル</td>
+<td><code>####</code> や指数の表示</td>
+<td>幅に関係ない値</td>
+<td>幅に関係ない値</td>
+</tr>
+<tr>
+<td>表示形式を変える条件付き書式</td>
+<td>条件に合う書式</td>
+<td>元の書式</td>
+<td>読めないので Excel に回す</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>困ること: 索引の文字が違うと、同じ語で探しても当たる・当たらないが変わる。DLL のある PC では <code>2025/1/1</code> で当たり、無い PC では当たらない、ということが起きうる。</li>
+<li>今の製品にも、もう食い違いがある: 画面は <code>2025/1/1</code>、索引は <code>1/1/2025</code>。P9（画面の表示を正にする）はこれを直すための決定。</li>
+<li>C# の読み手は、試作で今の索引の文字と 1 文字も違わない所まで作れた（試した範囲: 202 の書式 × 24 の数値など）。</li>
+</ul>
+<p><strong>方針（メンテナの決定）: 2 つの道の文字は、可能な限り同じにする。同じであることはテストで担保する。</strong></p>
+<ul>
+<li><strong>C# が読むのは、テストで Excel と同じ字になると確かめた範囲だけ。</strong> 範囲は「書式・関数・ブックの作り」の一覧として持ち、ブックの中身から見分ける。範囲の外のブックは、DLL があっても Excel に回す。どちらの環境でも Excel が読むので、字は同じになる。</li>
+<li><strong>テストの形:</strong> 試験ブックと、Excel が出した答えをリポジトリに置く。CI（Office なし）で、C# の読み手の出力を答えと毎回比べる。Office のある PC では、同じ試験ブックを Excel の経路でも流し、答えと合うことを確かめる（答えの作り直しもここで行う）。範囲を広げるときは、先に試験ブックと答えを足す。</li>
+<li><strong>現場での確かめ（影の運転）:</strong> メンテナの手元のブックで、同じブックを両方で読み、不一致の件数と「どの書式でずれたか」だけを見る（決定）。試験ブックに無い書式を見つけるため。</li>
+<li><strong>同じにできないと分かっているもの（例外として書く）:</strong></li>
+<li>揮発性の関数（<code>TODAY</code> など）: C# は保存された値、Excel は開いたときの値。保存された値でよいと決まっている。</li>
+<li>Excel 以外の道具が作ったブック: 同じ。</li>
+<li>元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）と、前の版の zip を後から取り込んだもの: 「画面の表示」の切り替えで取り込み直せないので、前の字のまま残る。同じワークスペースで日付などの字が混ざりうることを受け入れ、リリースの案内に書く（仮の決定）。</li>
+<li><strong>P9（画面の表示を正にする）の切り替えでは、Excel の経路も同じ形に直す。</strong> C# だけを画面の表示にすると、2 つの道の字が違ってしまう。Excel の経路を画面の表示にする方法（テキスト保存の指定で足りるか、遅くならないか）は未確認で、PoC で確かめる（E7）。直せない・遅すぎるなら、P9 の進め方を決め直す。</li>
+</ul>
+<h2 id="10-順番の概要">10. 順番の概要<a class="headerlink" href="#10-順番の概要" title="Permanent link">&para;</a></h2>
+<p>細かい順番と終わりの条件は、この設計書では持たない。設計の頼り合いから見た大まかな順番だけを書く（番号は段の番号。欠番がある）。</p>
+<ol>
+<li><strong>段 0:</strong> 画面のタイマーの止まりを直す（S4）。</li>
+<li><strong>段 1:</strong> 性能の計測の土台。基準（0a647f62）の測り直し・冷えた 1 回目・本物のブック。段 0 と並べて進められる。</li>
+<li><strong>段 2:</strong> PoC（下）。ここで検討中の所を数字で確かめ、<strong>関門 1</strong> で確定させる。</li>
+<li><strong>段 3:</strong> C# の土台（B1〜B5・I1・I2）と、照合（T5）・出力（T6）。照合と出力を一緒に入れるのは、出力だけを先に C# にすると、照合から来るヒットが <code>pscustomobject</code> のままで、1 件ごとの変換のループが残るため。</li>
+<li><strong>段 5:</strong> 索引（X1〜X7・T3・T4）。本文の形は変えない。</li>
+<li><strong>段 6:</strong> 取り込み（T1・T2）。.xlsx は最後。置き場の手数の削減（PowerShell のまま）は、関門 1 の後に段 3 と並べて進められる。</li>
+<li><strong>段 7:</strong> .xlsx の「画面の表示」への切り替え（<code>feat!</code>。抽出版を上げる。本文の形は変えない）。</li>
+<li><strong>段 8:</strong> ファイル名検索。</li>
+</ol>
+<p>本文の形を変えない（決定）ので、main はいつでもリリースできる。どの段で止めても、それまでに入れた分が製品として成り立つ。</p>
+<h3 id="poc-で確かめること段-2">PoC で確かめること（段 2）<a class="headerlink" href="#poc-で確かめること段-2" title="Permanent link">&para;</a></h3>
+<p>PoC は製品に入れない場所に置き、数字は CI で測る。</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>問い</th>
+<th>決まること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>E1</td>
+<td>今の索引（A）・行まで（B）・文字の位置まで（C）で、絞れる語の 1 回目は 3 秒に届くか</td>
+<td>X1・X2・段 5 の範囲</td>
+</tr>
+<tr>
+<td>E2</td>
+<td>大きさの手はどれが効くか</td>
+<td>X7</td>
+</tr>
+<tr>
+<td>E3</td>
+<td>本文の形を変えずに、1 回目に本文から読む量と時間はどうなるか。候補の行だけを途中から読むと速くなるか。絞れない語の最初の 1 画面分・最初の 1 件は 3 秒に届くか</td>
+<td>X4・1 画面分の件数</td>
+</tr>
+<tr>
+<td>E4</td>
+<td>照合と出力を C# にすると、100 万件は 10 秒に届くか</td>
+<td>段 3 の形・Q14</td>
+</tr>
+<tr>
+<td>E5</td>
+<td>ヒットを C# のクラスにしても画面と出力が動くか</td>
+<td>I2</td>
+</tr>
+<tr>
+<td>E7</td>
+<td>Excel の経路を「画面の表示」にできるか（Office のある PC）</td>
+<td>P9 の進め方</td>
+</tr>
+<tr>
+<td>E8</td>
+<td>取り込みは 1 時間に届くか（1 件の内訳・スレッドとプロセスの数での伸び）</td>
+<td>I5・S3・Q8・Q15</td>
+</tr>
+<tr>
+<td>E9</td>
+<td>ビルドと読み込みの確かめ（CS1607・共有の DLL（ホスト名・FQDN・IP アドレスの UNC）・MOTW 付き・読み取り専用の置き場）</td>
+<td>B3・Q19</td>
+</tr>
+</tbody>
+</table>
+<p>E6（<code>DispatcherInactive</code> は効くか）は、段 0 の中で試す（S4）。</p>
+<h2 id="11-今の設計書と食い違う所">11. 今の設計書と食い違う所<a class="headerlink" href="#11-今の設計書と食い違う所" title="Permanent link">&para;</a></h2>
+<p>ほかの設計書と安全性の文書は、今の実装を正として書いてある。この設計が入ると食い違う所を次に挙げる。<strong>この設計書を入れる時点では直さない。</strong> それぞれ、その形をコードに入れる段で直す。</p>
+<table>
+<thead>
+<tr>
+<th>今の記述</th>
+<th>食い違う所</th>
+<th>直す時機</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../../../safety/">安全性の要約</a>・<a href="../../../safety/checks/">検査項目と結果</a>・<a href="../../../safety/disclosure/">開示事項</a>・<a href="../../../safety/scans/">第三者のツールによる検査結果</a></td>
+<td>「実行可能バイナリ（<code>.dll</code> など）を含まない」「実行時コンパイル（<code>csc.exe</code> の起動）を行わない」。この設計では、配布物に C# のソースを含め、管理者が導入のときに <code>csc.exe</code> で DLL をビルドする（起動のたびにはコンパイルしない。P5）。B3 の「決まったこと（導入）」の書き方に直す</td>
+<td>段 3</td>
+</tr>
+<tr>
+<td><a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>・<a href="../../search/speed/">検索を速くする仕組み</a></td>
+<td>「<code>csc.exe</code> を使わない」「C# を使わない」。実行時コンパイルをしないことは変わらないが、導入のときのビルドと DLL の読み込み（<code>native.ps1</code> の 1 か所）が加わる</td>
+<td>段 3</td>
+</tr>
+<tr>
+<td><a href="../folders/">配布物と開発用のフォルダ構成</a></td>
+<td><code>scripts/native/</code>（C# のソースと <code>build.ps1</code>）と DLL の置き場が無い</td>
+<td>段 3</td>
+</tr>
+<tr>
+<td><a href="../threads/#スレッドの一覧">プロセスとスレッド</a></td>
+<td>索引を作る裏の仕事のスレッド（S1）が無い。C# の道具を各スレッドが呼ぶこと</td>
+<td>段 3（道具の呼び方）・段 5（裏の仕事のスレッド）</td>
+</tr>
+<tr>
+<td><a href="../../index-data/gram-index/">gram 索引</a></td>
+<td>区画の形（X4）・記録の単位（X1）・作る時機（X2）</td>
+<td>段 5</td>
+</tr>
+<tr>
+<td><a href="../../search/speed/">検索を速くする仕組み</a></td>
+<td>候補の行だけを本文の途中から読むこと（X4）・総数を候補の記録だけで数えること</td>
+<td>段 5</td>
+</tr>
+</tbody>
+</table>
+<h2 id="12-未決">12. 未決<a class="headerlink" href="#12-未決" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>決めること</th>
+<th>選択肢と良し悪し</th>
+<th>いつまでに</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q4</td>
+<td>「同じ DLL」をソースのハッシュで代えてよいか</td>
+<td>バイト単位で同じにはできない（<code>csc.exe</code> に <code>/deterministic</code> が無い）</td>
+<td>段 3 の前</td>
+</tr>
+<tr>
+<td>Q8</td>
+<td>抽出を別のプロセスにするか（G3 の手段として）。E8 の数字だけで決める</td>
+<td>S3 の表</td>
+<td>関門 1</td>
+</tr>
+<tr>
+<td>Q14</td>
+<td>G2 を .xlsx にも当てるか</td>
+<td>当てる: 縮め方を弱めるなどの手が要る。当てない: CSV・TSV だけを 10 秒にする</td>
+<td>関門 1</td>
+</tr>
+<tr>
+<td>Q15</td>
+<td>置き場の形を変えるか（G3 が届かないとき）。E8 の数字だけで決める</td>
+<td>変えない: 復旧の仕組みに触らない。G3 に届かない見込みがある。変える: 届くが、復旧を作り直す</td>
+<td>関門 1</td>
+</tr>
+<tr>
+<td>Q16</td>
+<td>G1 の「開いた直後」に、検索の司令の用意を含めるか</td>
+<td>含める: 利用者の感じ方に近い。含めない: 測りやすい</td>
+<td>関門 1（E1 で時間を分けて出す）</td>
+</tr>
+<tr>
+<td>Q18</td>
+<td>カタログとハッシュの一覧を、管理者がビルドした後に作り直すか、DLL を確かめの対象の外にするか</td>
+<td>B3</td>
+<td>段 3 で管理者向けの手順を作る前</td>
+</tr>
+<tr>
+<td>Q19</td>
+<td>共有に置いたとき、DLL を手元に写してから読むか、PowerShell の道にするか</td>
+<td>B3</td>
+<td>段 3 で管理者向けの手順を作る前（E9 の結果で）</td>
+</tr>
+<tr>
+<td>Q21</td>
+<td>カバレッジを 2 つの run（DLL あり・なし）で合わせる方法</td>
+<td>B5</td>
+<td>段 3 で 2 通りの CI を入れるとき</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-確かめていないこと">13. 確かめていないこと<a class="headerlink" href="#13-確かめていないこと" title="Permanent link">&para;</a></h2>
+<ul>
+<li>行の単位の索引の大きさ・余計な候補の数（X1）。数字は 1 つも無い。</li>
+<li>候補の行だけを本文の途中から読んだときの速さ（X4。E3）。</li>
+<li>照合を C# にしたときの効き目（T5）。遅さの中心がディスクの読みなら縮まらない。</li>
+<li>ヒットを C# のクラスに替えても、画面・出力・コピーが動くか（I2）。</li>
+<li><code>DispatcherInactive</code> が、タイマーが止まった状態で呼ばれるか（S4）。</li>
+<li><code>AssemblyInformationalVersion</code> に数字の形でない値を書くと、古い <code>csc.exe</code> が警告 CS1607 でビルドを止めるか（B3。PoC の E9）。</li>
+<li>ネットワーク上の共有に置いた DLL を読み込めるか（B3）。</li>
+<li>目標（G1〜G3）に届くかは、どれも測っていない。</li>
+<li>冷えた状態・Defender ありで、署名の無い DLL を初めて <code>LoadFrom</code> する時間（G1 の「開いた直後」に入りうる。E9・Q16）。</li>
+<li>取り込み一覧を 1 件ごとに開いて閉じるときの、Defender の検査の重さ（G3）。</li>
+<li>scale 1 の本文インデックスのファイルの数（G1 の列挙の時間）。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  ページトップへ戻る
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="フッター" >
+        
+          
+          <a href="../single-script/" class="md-footer__link md-footer__link--prev" aria-label="前: 単一 PowerShell のビルド">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                前
+              </span>
+              <div class="md-ellipsis">
+                単一 PowerShell のビルド
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../../indexing/" class="md-footer__link md-footer__link--next" aria-label="次: インデックス作成">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                次
+              </span>
+              <div class="md-ellipsis">
+                インデックス作成
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright (c) 2026 hsgwa / MIT License
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      
+        <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
+      
+    
+  </body>
+</html>
