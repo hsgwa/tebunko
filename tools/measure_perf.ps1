@@ -33,6 +33,7 @@
 #   -SampleMs … リソースを記録する間隔（ミリ秒）
 #   -Label   … 結果の見出しに出す名前
 #   -RunId・-Ref・-Sha・-Scale・-DataSeconds … 実行の情報（result.json と metrics.csv に書く。-DataSeconds はデータの生成にかかった秒数）
+#   -PerfdataSha … データを作った tebunko-perfdata のコミット（result.json の Run.PerfdataSha に書く）
 #   -Out      … 結果を書くフォルダ。既定は <Work>\result
 #
 # 流れ（それぞれ別のプロセスで動かし、リソースが混ざらないようにする）:
@@ -87,6 +88,7 @@ param (
     [string]$Sha = "",
     [string]$Scale = "",
     [double]$DataSeconds = -1,
+    [string]$PerfdataSha = "",
     [string]$Out
 )
 
@@ -155,6 +157,7 @@ $run = [ordered]@{
 $run.Office = getOfficeVersions
 try { $run.Cpu = (@(Get-CimInstance Win32_Processor)[0].Name).Trim() } catch { $run.Cpu = "不明" }
 try { $run.MemoryGB = [Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) } catch { $run.MemoryGB = $null }
+if ($PerfdataSha) { $run.PerfdataSha = $PerfdataSha.Trim() }
 try { $run.DefenderRealtime = [string](Get-MpComputerStatus -ErrorAction Stop).RealTimeProtectionEnabled } catch { $run.DefenderRealtime = "不明" }
 
 # 0. Excel の流れ読み（別のプロセス）。-Xlsx が 0 のときは測らない

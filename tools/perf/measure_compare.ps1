@@ -16,6 +16,7 @@
 #                歯止めとして、前と後の scripts\tebunko\index\content_index_format.ps1 の ${indexFormatVersion} が違う（か読めない）ときは止める
 #   -MeasureScript … 起動する計測の道具（既定は tools\measure_perf.ps1。テストでは偽の道具を渡す）
 #   -RunId・-Scale … 実行の情報（measure_perf.ps1 に渡す）
+#   -PerfdataSha … データを作った tebunko-perfdata のコミット（compare.json の PerfdataSha に書き、measure_perf.ps1 にも渡す）
 #
 # 流れ:
 #   1. ref ごと・データごとに、元の TSV の写しを置き場の本文インデックスのフォルダ（測る版の Workspace の IndexDir）の下に作る
@@ -41,7 +42,8 @@ param (
     [Parameter(Mandatory = $true)][string]$Work,
     [Parameter(Mandatory = $true)][string]$Out,
     [string]$RunId = "",
-    [string]$Scale = ""
+    [string]$Scale = "",
+    [string]$PerfdataSha = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -123,6 +125,7 @@ function getInfoArgs($info) {
     foreach ($name in @("RunId", "Ref", "Sha", "Scale")) {
         if ($info[$name]) { $list.Add("-$name"); $list.Add([string]$info[$name]) }
     }
+    if ($PerfdataSha) { $list.Add("-PerfdataSha"); $list.Add($PerfdataSha.Trim()) }
     return , $list.ToArray()
 }
 
@@ -263,6 +266,7 @@ $compare = [ordered]@{
     Base = $(if ($BaseTool) { [ordered]@{ Ref = $sides[0].Ref; Sha = $sides[0].Sha } }); Target = [ordered]@{ Ref = $sides[-1].Ref; Sha = $sides[-1].Sha }
     Words = $words
 }
+if ($PerfdataSha) { $compare.PerfdataSha = $PerfdataSha.Trim() }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Out "compare.json"), ($compare | ConvertTo-Json -Depth 6), $utf8)
 [System.IO.File]::WriteAllText((Join-Path $Out "compare.md"), (newCompareMarkdown $sides $words $selectedNames), $utf8)
