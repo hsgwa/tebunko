@@ -14,7 +14,7 @@
 # 散らばる語（入力 scattered が 1 のとき）は、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所。9,500 件）を tools/perf/new_scattered_data.ps1 で別の置き場に作って測り、
 # PSCustomObject 1 万件を作る時間（tools/perf/measure_hit_objects.ps1。結果は hit_objects.md・hit_objects.json）も測る。base_ref が空なら、散らばる語は ref だけを 1 回測る。
 #   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=0.04 -f count=5 -f rounds=5 -f scattered=1
-# 比べを軽くする入力: words（測る語を、words.tsv の語の種類の名前で絞る。, で並べる。空なら全部）と、reuse_pack（1 で本文インデックス（pack）を前と後で使い回す。形が前後で違うと結果が誤るので、流す人が選んだときだけ）。
+# 比べを軽くする入力: words（測る語を、words.tsv の 1 列目の名前で絞る。, で並べる。空なら全部）と、reuse_pack（1 で本文インデックス（pack）を前と後で使い回す。形が前後で違うと結果が誤るので、流す人が選んだときだけ。本文インデックスの形の版が前後で違えば止める）。
 #   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=0.1 -f count=3 -f rounds=3 -f words="0 件,まれ" -f reuse_pack=1
 # ref・base_ref にコミットを渡すときは 40 桁で書く（短い番号は actions/checkout で取れず、チェックアウトの段で止まる）。ブランチ・タグはそのまま書ける。
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
@@ -71,11 +71,11 @@ on:
         options: ["3", "5"]
         default: "5"
       words:
-        description: 測る語を、words.tsv の語の種類の名前（0 件・まれ・大量・正規表現・正規表現（文字あり））で絞る。, で並べる。空なら全部（散らばる語は絞らない）
+        description: 測る語を、perfdata の words.tsv の 1 列目の名前（例 0 件・まれ・大量）で絞る。, で並べる。空なら全部（入力 scattered のデータの語は絞らない）
         required: false
         default: ""
       reuse_pack:
-        description: base_ref があるとき、本文インデックス（pack）を前と後で使い回す（1 で使い回す。pack は前が 1 回だけ作り、gram 索引だけを版ごとに作る。pack の形が前後で違う比べでは使わない。自動では判定しない）
+        description: base_ref があるとき、本文インデックス（pack）を前と後で使い回す（1 で使い回す。pack は前が 1 回だけ作り、gram 索引だけを版ごとに作る。pack の形が前後で違う比べでは使わない。本文インデックスの形の版（indexFormatVersion）が前後で違えば止める）
         type: choice
         options: ["0", "1"]
         default: "0"
@@ -88,9 +88,9 @@ on:
 permissions:
   contents: read
 
-# 同じ ref（と同じ前の ref）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。前と後の組が違う起動は互いに待たせない
+# 同じ ref（と同じ前の ref・測る語・pack の使い回し）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
 concurrency:
-  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}
+  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.words }}-${{ inputs.reuse_pack }}
   cancel-in-progress: false
 
 env:

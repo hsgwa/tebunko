@@ -12,7 +12,8 @@
 #   -Out    … 起動ごとの結果を <Out>\compare\<組>\<base|target>\<perfdata|scattered> に、比べた結果を compare.json・compare.md に書く
 #   -WordNames … 測る語を、perfdata の語の表の「名前」で絞る（, 区切り。例 "0 件,まれ"。空なら全部。散らばる語は絞らない）。名前は JSON のファイルにして、子の measure_perf.ps1 に渡す
 #   -ReusePack … 本文インデックス（pack）を前と後で使い回す。1 組目に前が作った pack を、後の置き場に写す（後は TSV から pack を作らず、gram 索引だけを自分の版で作る）。
-#                pack の形が前と後で違うと結果が誤るので、自動では判定しない。流す人が明示して選んだときだけ使う。-BaseTool が要る。使い回したことは compare.json・compare.md に書く
+#                pack の形が前と後で違うと結果が誤るので、流す人が明示して選んだときだけ使う。-BaseTool が要る。使い回したことは compare.json・compare.md に書く。
+#                歯止めとして、前と後の scripts\tebunko\index\content_index_format.ps1 の ${indexFormatVersion} が違う（か読めない）ときは止める
 #   -MeasureScript … 起動する計測の道具（既定は tools\measure_perf.ps1。テストでは偽の道具を渡す）
 #   -RunId・-Scale … 実行の情報（measure_perf.ps1 に渡す）
 #
@@ -59,6 +60,24 @@ function getShortSha([string]$tool) {
     $saved = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try { $sha = [string](& git -C $tool rev-parse HEAD 2>$null); if ($LASTEXITCODE -or $sha.Length -lt 7) { return "" }; return $sha.Substring(0, 7) } catch { return "" } finally { $ErrorActionPreference = $saved }
+}
+
+function getIndexFormatVersion([string]$tool) {
+    # 本文インデックスの形の版（scripts\tebunko\index\content_index_format.ps1 の ${indexFormatVersion}）。読めなければ空
+    $path = Join-Path $tool "scripts\tebunko\index\content_index_format.ps1"
+    if (![System.IO.File]::Exists($path)) { return "" }
+    $m = [regex]::Match([System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8), '(?m)^\$\{indexFormatVersion\}\s*=\s*(\d+)\s*$')
+    if (!$m.Success) { return "" }
+    return $m.Groups[1].Value
+}
+
+function assertSamePackFormat([string]$baseTool, [string]$targetTool) {
+    # pack を使い回す歯止め: 前と後で本文インデックスの形の版が違う（か読めない）なら止める
+    $base = getIndexFormatVersion $baseTool
+    $target = getIndexFormatVersion $targetTool
+    if (!$base -or !$target -or $base -ne $target) {
+        throw "-ReusePack は、前と後で本文インデックスの形の版（indexFormatVersion）が同じときだけ使えます（前: $(if ($base) { $base } else { '読めない' })・後: $(if ($target) { $target } else { '読めない' })）。形を変える比べは reuse_pack を 0 にしてください。"
+    }
 }
 
 function newSides {
@@ -131,8 +150,9 @@ function invokeRounds($sides, $dataSets, $places) {
                 if ($ReusePack -and $side.Key -eq "target") { $extra += "-PackReused" }
                 $runArgs = @("-Tool", $side.Tool, "-Index", $place.Index, "-Work", $place.Work, "-Words", $data.Words, "-Count", $Count, "-Out", $runOut, "-Label", $label) +
                     (getInfoArgs @{ RunId = $RunId; Ref = $side.Ref; Sha = $side.Sha; Scale = $Scale }) + $extra
+                # pack を使い回すときは、後の 1 組目の起動の直前に、前が作った pack を写す（前と後で、起動の直前の処理をそろえる）
+                if ($ReusePack -and $r -eq 1 -and $side.Key -eq "target") { copyPackToTarget $places $data.Key }
                 invokeChildScript $MeasureScript $runArgs
-                if ($ReusePack -and $r -eq 1 -and $side.Key -eq "base") { copyPackToTarget $places $data.Key }
                 $result = [System.IO.File]::ReadAllText((Join-Path $runOut "result.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
                 addRoundRecords $records $data.Key $side.Key @($result.Search)
             }
@@ -226,6 +246,7 @@ $Out = resolvePsPath $Out
 [void][System.IO.Directory]::CreateDirectory($Work)
 [void][System.IO.Directory]::CreateDirectory($Out)
 $sides = newSides
+if ($ReusePack) { assertSamePackFormat $sides[0].Tool $sides[-1].Tool }
 $dataSets = newDataSets
 $script:wordNamesFile = $null
 $selectedNames = @(getSelectedWordNames $WordNames)

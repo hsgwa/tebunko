@@ -243,6 +243,24 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
             -ReusePack -Rounds 1 -Count 2 -Work (Join-Path $TestDrive "noreuse\work") -Out (Join-Path $TestDrive "noreuse\result") | Out-Null } | Should -Throw -ExpectedMessage "*-ReusePack*"
     }
 
+    It "measure_compare は -ReusePack のとき、前と後の本文インデックスの形の版が <name> なら、測る前に止める" -TestCases @(
+        @{ name = "違う"; baseText = '${indexFormatVersion} = 2'; targetText = '${indexFormatVersion} = 3'; expected = "*前: 2・後: 3*" }
+        @{ name = "読めない"; baseText = '${indexFormatVersion} = 2'; targetText = $null; expected = "*前: 2・後: 読めない*" }
+    ) {
+        $tools = @{}
+        foreach ($side in @(@{ Key = "base"; Text = $baseText }, @{ Key = "target"; Text = $targetText })) {
+            $tool = Join-Path $TestDrive "format-$name\$($side.Key)"
+            $dir = Join-Path $tool "scripts\tebunko\index"
+            [void][System.IO.Directory]::CreateDirectory($dir)
+            if ($null -ne $side.Text) { [System.IO.File]::WriteAllText((Join-Path $dir "content_index_format.ps1"), "`r`n$($side.Text)`r`n", $script:utf8) }
+            $tools[$side.Key] = $tool
+        }
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "format-$name.log"
+        { & $script:compare -MeasureScript $script:fake -BaseTool $tools.base -TargetTool $tools.target -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords `
+            -ReusePack -Rounds 1 -Count 2 -Work (Join-Path $TestDrive "format-$name\work") -Out (Join-Path $TestDrive "format-$name\result") | Out-Null } | Should -Throw -ExpectedMessage $expected
+        [System.IO.File]::Exists($env:PERF_FAKE_LOG) | Should -BeFalse -Because "測る前に止める"
+    }
+
     It "measure_compare は前の ref が無ければ、後だけを測り、比を出さない" {
         $env:PERF_FAKE_LOG = Join-Path $TestDrive "only.log"
         $out = Join-Path $TestDrive "only\result"
@@ -341,7 +359,7 @@ Describe "perf.yml の比べと散らばる語の入力" -Tag Unit {
             $run = [regex]::Match($step, "(?ms)^        run: \|\n(.*)$")
             if ($run.Success) { $run.Groups[1].Value | Should -Not -Match "[^\x00-\x7F]" -Because "$name の run は ASCII だけ" }
         }
-        $script:yml | Should -Match '(?m)^  group: perf-\$\{\{ inputs\.ref \}\}-\$\{\{ inputs\.base_ref \}\}$'
+        $script:yml | Should -Match '(?m)^  group: perf-\$\{\{ inputs\.ref \}\}-\$\{\{ inputs\.base_ref \}\}-\$\{\{ inputs\.words \}\}-\$\{\{ inputs\.reuse_pack \}\}$'
         # 結果の Summary には、比べと PSCustomObject の節があれば足す
         (stepNamed "結果を Summary に書き出す") | Should -Match "compare\.md"
         (stepNamed "結果を Summary に書き出す") | Should -Match "hit_objects\.md"
