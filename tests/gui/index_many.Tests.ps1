@@ -221,6 +221,7 @@ Describe "S13 インデックスが <count> 件・ヒット約 1 万件のとき
 
     It "D 結果の絞り込み欄に 1 文字打った（ヒット約 1 万件）" {
         $S = startGui $script:tool "S13D-$($script:indexCount)"
+        $sceneQueries = getGuiQueryStats
         invokeGuiScene $S {
             selectGuiTab $S "SearchTab" "WordBox"
             setGuiText $S (findGui $S.Window -Id "WordBox") "試験の語"
@@ -232,8 +233,11 @@ Describe "S13 インデックスが <count> 件・ヒット約 1 万件のとき
             $lastText = ""
             $lastChange = [Diagnostics.Stopwatch]::StartNew()
             $lastLog = -30
+            # 要約欄は 1 回だけ探して使い回す（findGuiCached）。0.5 秒ごとに窓から子孫を探すと、ヒットの行が増えるにつれて 1 回の探索が
+            # 画面のプロセスへの大量の問い合わせになり、休みなく続いた問い合わせの間に画面のタイマーが止まったまま戻らないことがあったため
+            $queriesBefore = getGuiQueryStats
             while ($true) {
-                $text = getGuiText (findGui $S.Window -Id "SummaryText")
+                $text = getGuiText (findGuiCached $S "SummaryText")
                 if ($text -like "一致 $hits 件（$hits ファイル）*") { break }
                 if ($text -ne $lastText) { $lastText = $text; $lastChange.Restart() }
                 $now = $searchClock.Elapsed.TotalSeconds
@@ -243,7 +247,9 @@ Describe "S13 インデックスが <count> 件・ヒット約 1 万件のとき
                 }
                 Start-Sleep -Milliseconds 500
             }
-            Write-Host ("S13 D（{0} 件）: 検索が終わるまで {1} 秒" -f $script:indexCount, [Math]::Round($searchClock.Elapsed.TotalSeconds, 1))
+            $queriesAfter = getGuiQueryStats
+            Write-Host ("S13 D（{0} 件）: 検索が終わるまで {1} 秒（その間の子孫の探索 {2} 回・{3} 秒）" -f $script:indexCount, [Math]::Round($searchClock.Elapsed.TotalSeconds, 1),
+                ($queriesAfter.Descendants - $queriesBefore.Descendants), [Math]::Round(($queriesAfter.Milliseconds - $queriesBefore.Milliseconds) / 1000, 1))
             $box = findGui $S.Window -Id "FilterBox"
             # 要約欄は測る前に 1 回だけ探し、測る間はその文だけを読む。測るたびに窓全体から探すと、1 回の問い合わせが
             # 見出し 9,500 件の表の要素までたどって 2 秒近くかかり、画面のスレッドが止まっていなくても止まりに見えるため
@@ -263,6 +269,8 @@ Describe "S13 インデックスが <count> 件・ヒット約 1 万件のとき
             } -Done { (getGuiText $summary) -like "一致 $hits 件（$hits ファイル）*" }
             closeGui $S
             Write-Host ("S13 D2（{0} 件）: 一番長い止まり {1} 秒（{2} 秒・問い合わせ {3} 回）" -f $script:indexCount, $stall2.Longest, $stall2.Total, $stall2.Queries)
+            $sceneEnd = getGuiQueryStats
+            Write-Host ("S13 D（{0} 件）: 場面全体の子孫の探索 {1} 回・{2} 秒" -f $script:indexCount, ($sceneEnd.Descendants - $sceneQueries.Descendants), [Math]::Round(($sceneEnd.Milliseconds - $sceneQueries.Milliseconds) / 1000, 1))
             $stall.Longest | Should -BeLessThan $script:stallLimits.D
             $stall.Total | Should -BeLessThan $script:totalLimits.D
             $stall2.Longest | Should -BeLessThan $script:stallLimits.D2

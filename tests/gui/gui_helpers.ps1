@@ -4,7 +4,8 @@
 #   ・ツールは scripts\ を $TestDrive に写して起動し、設定ファイル・ワークスペースも写した先に置く（利用者の環境に触らない）
 #   ・部品は AutomationId（= x:Name）で探す。名前の無い部品（確認ダイアログの選択肢・メッセージボックスのボタン）は表示の文字（Name）で探す
 #   ・操作はパターン（Invoke・Value・SelectionItem・Toggle・Window）で行い、マウス・キーボードの合成は使わない
-#   ・待ちは 100ms ごとに条件を調べる。上限を超えるか、予定していないエラーの窓が出たら、すぐ失敗にする
+#   ・待ちは 100ms ごとに条件を調べる（1 回の調べが重いときは、かかった時間と同じだけ空ける）。上限を超えるか、予定していないエラーの窓が出たら、すぐ失敗にする
+#   ・画面のプロセスへの問い合わせを休みなく出さない（繰り返しの中で同じ部品は findGuiCached で使い回す）
 #   ・失敗したら、画面の画像とログを work\test\gui\<場面>\ に残す（CI は成果物に上げる）
 # 詳細は docs\design\testing\gui-smoke.md「画面のスモークテスト」。
 
@@ -21,6 +22,15 @@ ${guiDefaultTimeout} = 30   # ほかの待ち
 
 # 予定していない窓（本体が出す異常の窓）の文言。同じプロセスにこれらが出たら、待たずにその文言で失敗にする
 ${guiErrorPatterns} = @("予期しないエラー", "エラーが発生しました", "すでに開いています", "起動できません", "移せませんでした")
+
+# 本体以外の窓の顔ぶれ（RuntimeId）が変わらない間、窓の中の文字を読み直す間隔（秒）。窓の文字は出たあとに埋まることがあるため、
+# 顔ぶれが同じでも、窓がある間はこの間隔で読み直す（getGuiErrorWindowText）
+${guiErrorRescanSeconds} = 1.0
+
+# 子孫の探索（findGui・findAllGui の FindFirst・FindAll("Descendants")）の回数と、かかった時間の合計（ミリ秒）。
+# 子孫の探索は、画面のプロセスの側で木を 1 段ずつたどる問い合わせ（ElementUtil.Invoke）になり、木が大きいと重い。
+# 問い合わせを出しすぎていないかを、テストの出力で確かめるために数える
+${guiQueryStats} = @{ Descendants = 0; Milliseconds = 0.0 }
 
 function getGuiRepoRoot {
     return (Resolve-Path "$PSScriptRoot\..\..").Path
@@ -184,7 +194,7 @@ function startGui {
 
     $pool = [runspacefactory]::CreateRunspacePool(1, 4)
     $pool.Open()
-    $S = @{ Tool = $Tool; Scene = $Scene; Step = "起動"; Async = New-Object System.Collections.ArrayList; Pool = $pool; Window = $null; Timing = [ordered]@{}; Extra = @() }
+    $S = @{ Tool = $Tool; Scene = $Scene; Step = "起動"; Async = New-Object System.Collections.ArrayList; Pool = $pool; Window = $null; Timing = [ordered]@{}; Extra = @(); Cache = @{}; ErrorScan = $null }
     $S.Process = startGuiProcess $Tool
     return $S
 }
@@ -301,8 +311,15 @@ function setGuiStep {
     $S.Step = $Step
 }
 
+function getGuiPollDelay {
+    # 次に調べるまでの間（ミリ秒）。1 回の調べにかかった時間と同じだけは空ける（下限 100ms・上限 2 秒）。
+    # 木が大きくて 1 回の調べが重いとき、休まずに問い合わせを出し続けて、画面のスレッドを問い合わせの処理で埋めないため
+    param ([double]$RoundMilliseconds)
+    return [int][Math]::Min(2000, [Math]::Max(100, $RoundMilliseconds))
+}
+
 function waitGui {
-    # Condition が $null・$false 以外を返すまで、100ms ごとに調べる。返した値を返す。
+    # Condition が $null・$false 以外を返すまで、100ms ごと（1 回の調べが重いときは、かかった時間と同じだけ空けて）調べる。返した値を返す。
     # 待つ間に、画面のプロセスが終わったとき（AllowExited でなければ）と、予定していないエラーの窓が出たときは、すぐ失敗にする
     param (
         $S,
@@ -313,7 +330,9 @@ function waitGui {
     )
 
     $sw = [Diagnostics.Stopwatch]::StartNew()
+    $round = New-Object Diagnostics.Stopwatch
     while ($true) {
+        $round.Restart()
         $result = & $Condition
         if ($result) { return $result }
         if (!$AllowExited -and $S.Process.HasExited) {
@@ -326,7 +345,7 @@ function waitGui {
         if ($sw.Elapsed.TotalSeconds -gt $Timeout) {
             throw "$What が $Timeout 秒以内に見つからなかった"
         }
-        Start-Sleep -Milliseconds 100
+        Start-Sleep -Milliseconds (getGuiPollDelay $round.Elapsed.TotalMilliseconds)
     }
 }
 
@@ -334,11 +353,20 @@ function getGuiErrorWindowText {
     # 本体以外の窓に、異常の文言（guiErrorPatterns）があれば、その文字を返す。
     # 本体の窓がまだ見つかっていない（起動を待っている間）は、そのプロセスのすべての窓（起動中の表示は除く）を調べる。
     # そうしないと、起動時の XAML の読み込み例外などで reportStartupFailure が出すメッセージボックスに気づけず、90 秒待ってから
-    # 「本体の窓が見つからない」というだけの失敗になり、材料も残らない
+    # 「本体の窓が見つからない」というだけの失敗になり、材料も残らない。
+    # 窓の中の文字（子孫）を読むのは、窓の顔ぶれ（RuntimeId の並び）が前回から変わったときと、窓がある間の guiErrorRescanSeconds 秒ごとだけにする。
+    # waitGui は 100ms ごとに呼ぶので、毎回子孫を読むと、画面のプロセスへの問い合わせが休みなく続くため。窓が無い間は、窓の列挙だけで済む
     param ($S)
 
-    $windows = if ($S.Window) { @(getGuiOtherWindows $S) } else { @(getGuiTopWindows $S | Where-Object { !(findGui $_ -Id "SplashProgress") }) }
+    $windows = if ($S.Window) { @(getGuiOtherWindows $S) } else { @(getGuiTopWindows $S) }
+    $signature = (@($windows | ForEach-Object { getGuiKey $_ }) -join ";")
+    $scan = $S.ErrorScan
+    if ($scan -and $scan.Signature -eq $signature -and ($windows.Count -eq 0 -or $scan.Clock.Elapsed.TotalSeconds -lt ${guiErrorRescanSeconds})) {
+        return $null
+    }
+    $S.ErrorScan = @{ Signature = $signature; Clock = [Diagnostics.Stopwatch]::StartNew() }
     foreach ($w in $windows) {
+        if (!$S.Window -and (findGui $w -Id "SplashProgress")) { continue }
         foreach ($text in @(getGuiTexts $w)) {
             foreach ($pattern in ${guiErrorPatterns}) {
                 if ($text -like "*$pattern*") { return $text }
@@ -371,20 +399,60 @@ function newGuiCondition {
 function findGui {
     # Root の下（子孫）から、AutomationId・Name・種類（ControlType 名。Button など）に合う最初の部品。無ければ $null
     param ($Root, [string]$Id, [string]$Name, [string]$Type)
+    $sw = [Diagnostics.Stopwatch]::StartNew()
     try {
         return $Root.FindFirst("Descendants", (newGuiCondition -Id $Id -Name $Name -Type $Type))
     } catch {
         return $null
+    } finally {
+        addGuiQueryStats $sw
     }
 }
 
 function findAllGui {
     param ($Root, [string]$Id, [string]$Name, [string]$Type)
+    $sw = [Diagnostics.Stopwatch]::StartNew()
     try {
         return @($Root.FindAll("Descendants", (newGuiCondition -Id $Id -Name $Name -Type $Type)) | ForEach-Object { $_ })
     } catch {
         return @()
+    } finally {
+        addGuiQueryStats $sw
     }
+}
+
+function addGuiQueryStats {
+    param ($Stopwatch)
+    ${guiQueryStats}.Descendants++
+    ${guiQueryStats}.Milliseconds += $Stopwatch.Elapsed.TotalMilliseconds
+}
+
+function getGuiQueryStats {
+    # 今までの子孫の探索の回数と時間の写し（前後の差を取って、ある区間の分を出す）
+    return @{ Descendants = ${guiQueryStats}.Descendants; Milliseconds = ${guiQueryStats}.Milliseconds }
+}
+
+function findGuiCached {
+    # 本体の窓の下の、AutomationId の部品。前に見つけたものを $S.Cache に控えて使い回し、毎回窓から子孫を探さない
+    # （窓の木が大きいと、子孫の探索 1 回で画面のプロセスに大量の問い合わせが出るため。繰り返しの中で同じ部品を読むときに使う）。
+    # 控えた部品が消えていたら（読めない・AutomationId が違う）、探し直す。見つからなければ $null（控えない）
+    param ($S, [string]$Id)
+
+    # 本体の窓が替わったら（開き直しなど）、前の窓の部品は使わない
+    if ($null -eq $S.Cache -or !([object]::ReferenceEquals($S.CacheWindow, $S.Window))) {
+        $S.Cache = @{}
+        $S.CacheWindow = $S.Window
+    }
+    $cached = $S.Cache[$Id]
+    if ($cached) {
+        $alive = $false
+        try { $alive = ($cached.Current.AutomationId -eq $Id) } catch { $alive = $false }   # 消えた部品は読むと例外になる
+        if ($alive) { return $cached }
+        $S.Cache.Remove($Id)
+    }
+    $found = findGui $S.Window -Id $Id
+    if ($found) { $S.Cache[$Id] = $found }
+    return $found
 }
 
 function getGuiPreviewTexts {
@@ -595,8 +663,10 @@ function setGuiText {
 }
 
 function getGuiValue {
-    # 欄の文字（ValuePattern）。無ければ Name
+    # 欄の文字（ValuePattern）。無ければ Name。部品が無い（$null）ときは $null（getGuiText と同じ。画面を作り直している間は
+    # 探しても一時的に見つからないことがあり、waitGui の条件の中で例外にせず、次の調べで見直せるようにする）
     param ($Element)
+    if ($null -eq $Element) { return $null }
     $pattern = $null
     if ($Element.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { return $pattern.Current.Value }
     return $Element.Current.Name
