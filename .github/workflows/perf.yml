@@ -22,6 +22,10 @@ name: perf
 on:
   workflow_dispatch:
     inputs:
+      perfdata_ref:
+        description: データ生成スクリプトのコミット（tebunko-perfdata。空なら PERFDATA_SHA。perfdata の PR の head を試すときに 40 桁で書く）
+        required: false
+        default: ""
       ref:
         description: 測る ref（ブランチ・タグ・コミット。コミットは 40 桁で書く。短い番号はチェックアウトで取れない）
         required: true
@@ -116,7 +120,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: hsgwa/tebunko-perfdata
-          ref: ${{ env.PERFDATA_SHA }}
+          ref: ${{ inputs.perfdata_ref != '' && inputs.perfdata_ref || env.PERFDATA_SHA }}
           path: perfdata
           persist-credentials: false
 
