@@ -22,10 +22,6 @@ name: perf
 on:
   workflow_dispatch:
     inputs:
-      perfdata_ref:
-        description: データ生成スクリプトのコミット（tebunko-perfdata。空なら PERFDATA_SHA。perfdata の PR の head を試すときに 40 桁で書く）
-        required: false
-        default: ""
       ref:
         description: 測る ref（ブランチ・タグ・コミット。コミットは 40 桁で書く。短い番号はチェックアウトで取れない）
         required: true
@@ -77,13 +73,17 @@ on:
         type: choice
         options: ["0", "1"]
         default: "0"
+      perfdata_ref:
+        description: データ生成スクリプトのコミット（tebunko-perfdata。空なら PERFDATA_SHA。perfdata の PR の head を試すときに 40 桁で書く）
+        required: false
+        default: ""
 
 permissions:
   contents: read
 
-# 同じ ref（と同じ前の ref）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。前と後の組が違う起動は互いに待たせない
+# 同じ ref（と同じ前の ref・perfdata のコミット）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
 concurrency:
-  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}
+  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.perfdata_ref }}
   cancel-in-progress: false
 
 env:
@@ -135,6 +135,9 @@ jobs:
           & .\perfdata\tools\new_index.ps1 -Dest (Join-Path $work "store\content\perfdata") -Scale ([double]::Parse($env:SCALE, [System.Globalization.CultureInfo]::InvariantCulture))
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           [System.IO.File]::WriteAllText((Join-Path $work "data_seconds.txt"), $watch.Elapsed.TotalSeconds.ToString([System.Globalization.CultureInfo]::InvariantCulture))
+          $perfdataSha = git -C perfdata rev-parse HEAD
+          [System.IO.File]::WriteAllText((Join-Path $work "perfdata_sha.txt"), $perfdataSha)
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "tebunko-perfdata: ``$perfdataSha```n`n", (New-Object System.Text.UTF8Encoding($false)))
 
       - name: 取り込みのデータを生成する
         if: ${{ inputs.ingest != '0' && inputs.base_ref == '' }}
@@ -183,7 +186,7 @@ jobs:
           if ($env:EXPORT -ne "0") { $export.Export = [int]$env:EXPORT }
           $typing = @{}
           if ($env:TYPING -ne "0") { $typing.Typing = [int]$env:TYPING; $typing.TypingMinLength = [int]$env:TYPING_MIN_LENGTH }
-          & .\tool\tools\measure_perf.ps1 @office @xlsx @export @typing -Index (Join-Path $work "store\content\perfdata") -Work $work -Tool target -Words perfdata\words.tsv -Count ([int]$env:COUNT) -Label "$env:REF ($short) scale $env:SCALE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale $env:SCALE -DataSeconds $data -Out (Join-Path $work "result")
+          & .\tool\tools\measure_perf.ps1 @office @xlsx @export @typing -Index (Join-Path $work "store\content\perfdata") -Work $work -Tool target -Words perfdata\words.tsv -Count ([int]$env:COUNT) -Label "$env:REF ($short) scale $env:SCALE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale $env:SCALE -DataSeconds $data -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
 
       - name: 前と後を比べて測る
         if: ${{ inputs.base_ref != '' || inputs.scattered == '1' }}
@@ -214,7 +217,7 @@ jobs:
             $sides.PerfdataIndex = Join-Path $work "store\content\perfdata"; $sides.PerfdataWords = "perfdata\words.tsv"
           }
           if ($env:SCATTERED -eq "1") { $sides.ScatteredIndex = Join-Path $work "scattered\tsv"; $sides.ScatteredWords = Join-Path $work "scattered\words.tsv" }
-          & .\tool\tools\perf\measure_compare.ps1 @sides -Count ([int]$env:COUNT) -RunId $env:RUN_ID -Scale $env:SCALE -Work (Join-Path $work "compare") -Out (Join-Path $work "result")
+          & .\tool\tools\perf\measure_compare.ps1 @sides -Count ([int]$env:COUNT) -RunId $env:RUN_ID -Scale $env:SCALE -Work (Join-Path $work "compare") -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
 
       - name: PSCustomObject 1 万件を作る時間を測る
         if: ${{ inputs.scattered == '1' }}
