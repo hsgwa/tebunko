@@ -2386,10 +2386,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#s1-スレッドの数と役目は変えないc-は呼んだスレッドの中で動く" class="md-nav__link">
+  <a href="#s1-スレッドの数と役目は索引を作る裏の仕事を除いて変えないc-は呼んだスレッドの中で動く" class="md-nav__link">
     <span class="md-ellipsis">
       
-        S1. スレッドの数と役目は変えない。C# は呼んだスレッドの中で動く
+        S1. スレッドの数と役目は、索引を作る裏の仕事を除いて変えない。C# は呼んだスレッドの中で動く
       
     </span>
   </a>
@@ -2502,10 +2502,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#12-未決" class="md-nav__link">
+  <a href="#12-危うさの一覧" class="md-nav__link">
     <span class="md-ellipsis">
       
-        12. 未決
+        12. 危うさの一覧
       
     </span>
   </a>
@@ -2513,10 +2513,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#13-確かめていないこと" class="md-nav__link">
+  <a href="#13-未決" class="md-nav__link">
     <span class="md-ellipsis">
       
-        13. 確かめていないこと
+        13. 未決
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#14-確かめていないこと" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        14. 確かめていないこと
       
     </span>
   </a>
@@ -5326,10 +5337,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#s1-スレッドの数と役目は変えないc-は呼んだスレッドの中で動く" class="md-nav__link">
+  <a href="#s1-スレッドの数と役目は索引を作る裏の仕事を除いて変えないc-は呼んだスレッドの中で動く" class="md-nav__link">
     <span class="md-ellipsis">
       
-        S1. スレッドの数と役目は変えない。C# は呼んだスレッドの中で動く
+        S1. スレッドの数と役目は、索引を作る裏の仕事を除いて変えない。C# は呼んだスレッドの中で動く
       
     </span>
   </a>
@@ -5442,10 +5453,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#12-未決" class="md-nav__link">
+  <a href="#12-危うさの一覧" class="md-nav__link">
     <span class="md-ellipsis">
       
-        12. 未決
+        12. 危うさの一覧
       
     </span>
   </a>
@@ -5453,10 +5464,21 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#13-確かめていないこと" class="md-nav__link">
+  <a href="#13-未決" class="md-nav__link">
     <span class="md-ellipsis">
       
-        13. 確かめていないこと
+        13. 未決
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#14-確かめていないこと" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        14. 確かめていないこと
       
     </span>
   </a>
@@ -5484,8 +5506,8 @@
 
 
 <h1 id="速さのための全体設計検討中">速さのための全体設計（検討中）<a class="headerlink" href="#速さのための全体設計検討中" title="Permanent link">&para;</a></h1>
-<p>扱うこと: 遅い 3 つ（検索・検索結果のファイル出力・インデックス作成）を速くし、あとの変更（ファイル名検索）にも耐える全体の作り。前提と決まったこと、性能の目標、C# の経路とその境界、道具の口（インターフェース）、2-gram 索引の設計、ファイルの設計、スレッドとプロセス、未決と確かめていないこと。扱わないこと: 個々の変更の手順と細かい順番、性能の計測の細部（<a href="../../testing/perf/">性能とリソースの計測のしかた</a>）、.xlsx の書式の再現の規則、今の検索と索引の仕組みそのもの（<a href="../../search/speed/">検索を速くする仕組み</a>・<a href="../../index-data/gram-index/">gram 索引</a>）。先に読むページ: <a href="../source/">ソースの分け方</a>、<a href="../threads/">プロセスとスレッド</a>、<a href="../../search/speed/">検索を速くする仕組み</a>、<a href="../../index-data/gram-index/">gram 索引</a>。</p>
-<p><strong>状態: 検討中の設計。</strong> ここに書いた形は、まだ製品のコードに入っていない。PoC（<a href="#10-順番の概要">段 2</a>。結果を見て決める場を「関門 1」と呼ぶ）で数字を測り、確定させる。決まっていない所は「未決」（<a href="#12-未決">12 節</a>）、確かめていない所は「未確認」と書き、<a href="#13-確かめていないこと">13 節</a>にまとめる。ほかの設計書は今の実装を正とするが、このページだけは「これから作る形」を書く。基準のコードは main の 0a647f62（2026-11-30）で、本文の <code>ファイル名:行</code> はその時点の行を指す。</p>
+<p>扱うこと: 遅い 3 つ（検索・検索結果のファイル出力・インデックス作成）を速くし、あとの変更（ファイル名検索）にも耐える全体の作り。前提と決まったこと、性能の目標、C# の経路とその境界、道具の口（インターフェース）、2-gram の索引（gram 索引）の設計、ファイルの設計、スレッドとプロセス、未決と確かめていないこと。扱わないこと: 個々の変更の手順と細かい順番、性能の計測の細部（<a href="../../testing/perf/">性能とリソースの計測のしかた</a>）、.xlsx の書式の再現の規則、今の検索と索引の仕組みそのもの（<a href="../../search/speed/">検索を速くする仕組み</a>・<a href="../../index-data/gram-index/">gram 索引</a>）。先に読むページ: <a href="../source/">ソースの分け方</a>、<a href="../threads/">プロセスとスレッド</a>、<a href="../../search/speed/">検索を速くする仕組み</a>、<a href="../../index-data/gram-index/">gram 索引</a>。</p>
+<p><strong>状態: 検討中の設計。</strong> ここに書いた形は、まだ製品のコードに入っていない。PoC（<a href="#10-順番の概要">段 2</a>。結果を見て決める場を「関門 1」と呼ぶ）で数字を測り、確定させる。決まっていない所は「未決」（<a href="#13-未決">13 節</a>）、確かめていない所は「未確認」と書き、<a href="#14-確かめていないこと">14 節</a>にまとめる。ほかの設計書は今の実装を正とするが、このページだけは「これから作る形」を書く。基準のコードは main の 0a647f62（2026-11-30）で、本文の <code>ファイル名:行</code> はその時点の行を指す。</p>
 <table>
 <thead>
 <tr>
@@ -5529,6 +5551,10 @@
 <tr>
 <td>今の設計書と食い違う所</td>
 <td><a href="#11-今の設計書と食い違う所">11. 今の設計書と食い違う所</a></td>
+</tr>
+<tr>
+<td>危うさと守り</td>
+<td><a href="#12-危うさの一覧">12. 危うさの一覧</a></td>
 </tr>
 </tbody>
 </table>
@@ -5616,7 +5642,7 @@
 </tr>
 <tr>
 <td>P11</td>
-<td>取り込みの C# 化は、2-gram 索引の仕組みの変更の後に入れる</td>
+<td>取り込みの C# 化は、2-gram の索引の仕組みの変更の後に入れる</td>
 </tr>
 <tr>
 <td>P12</td>
@@ -5667,10 +5693,6 @@
 <td>テストの道具の直しと、見張りの両方を入れる。止まりの元の問い合わせが続く間は救えないことは、限界として書く</td>
 </tr>
 <tr>
-<td>#332・#333</td>
-<td>閉じて、この設計の形で出し直す</td>
-</tr>
-<tr>
 <td>PoC</td>
 <td>必要ならしてよい。決め方の線は性能の目標から引く（「この形なら目標に届くか」で決める）</td>
 </tr>
@@ -5710,12 +5732,12 @@
 <td>ステータスバーに出すのは「DLL が置いてあるのに使えない（古い・読み込めない）」ときだけ。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す</td>
 </tr>
 <tr>
-<td>2-gram 索引を作る時機</td>
+<td>2-gram の索引を作る時機</td>
 <td>インデックス作成の回の終わり（今と同じ）に加えて、zip で取り込んだ直後と、検索だけのインデックス・取り込んだインデックスで索引が無い・古いと分かったときに、裏で作る（2026-12-01）。元のフォルダに届かないインデックスでも、本文インデックスから作れる</td>
 </tr>
 <tr>
 <td>前の版のワークスペース</td>
-<td>そのまま使える（本文の形を変えないため）。2-gram 索引は、上の時機に裏で作り直される。取り込み直しの案内は要らない</td>
+<td>そのまま使える（本文の形を変えないため）。2-gram の索引は、上の時機に裏で作り直される。取り込み直しの案内は要らない</td>
 </tr>
 <tr>
 <td>「画面の表示」への切り替え</td>
@@ -5781,8 +5803,8 @@
 <tr>
 <td>G3</td>
 <td>インデックスを一から作る</td>
-<td>1 時間以内</td>
-<td>作成を始めてから、検索できるようになるまで（2-gram 索引の作成を含む）。CI の判定は perfdata（Excel に回る割合 0%）で行う。Excel に回る分は、影の運転で回る割合を見て別に見積もる（仮の決定）</td>
+<td>1 時間以内（数分〜数十分でもよい）</td>
+<td>作成を始めてから、検索できるようになるまで（2-gram の索引の作成を含む）。CI の判定は perfdata（Excel に回る割合 0%）で行う。Excel に回る分は、影の運転で回る割合を見て別に見積もる（仮の決定）</td>
 </tr>
 <tr>
 <td>G4</td>
@@ -5835,7 +5857,7 @@
 <li><strong>G1 の、索引で絞れない語は「最初の 1 画面分」、当たりが少ない語は「最初の 1 件」で判定する（決定）。</strong> 全部を読むと約 107 秒かかる（3 秒で読むには約 370 MB/s が要り、実測は約 10 MB/s）。107 秒の中身が .NET の照合か、1 行ずつの PowerShell のループかは未確認（E4 の内訳で分ける）。最初の 1 画面分は、当たりが多い語ならすぐ出る。</li>
 <li><strong>G2 は、照合と出力の両方を C# にしないと届かない。</strong> 100 万件を 10 秒は、1 件あたり 10 マイクロ秒。PowerShell のループが 1 件に 1 回でも残ると届かない。100 万件当たる語は行の約 4% で、ほぼ全部のファイルに出るので、索引では絞れない。照合し直しは温まった本文の全文を照合する。全文の照合の約 107 秒（冷えた状態）のうち、どれだけが読みでどれだけが照合かは未確認で、温まった状態で 10 秒に届くかは E4 で測る。CSV・TSV は本文を一時ファイルに書いてから見出しを付けて書き写す（2 回書く。<code>search_export.ps1:364-367</code>）。.xlsx は inlineStr で書き、Fastest で縮めている（<code>xlsx_writer.ps1</code>）。.xlsx で届くかは未確認（未決 Q14）。</li>
 <li><strong>G3 は、2 つの線で考える。</strong></li>
-<li>コア秒の線: 1 件あたりのコア秒の合計（ワーカー・司令・GC）× 54,000 件 ≤ 4 コア × (3,600 秒 − 固定の時間)。固定の時間（2-gram 索引の作成・クロール・Defender。並列にならない分）を 10 分とすると、4 × 3,000 ÷ 54,000 ≒ 1 件あたり約 0.22 コア秒。</li>
+<li>コア秒の線: 1 件あたりのコア秒の合計（ワーカー・司令・GC）× 54,000 件 ≤ 4 コア × (3,600 秒 − 固定の時間)。固定の時間（2-gram の索引の作成・クロール・Defender。並列にならない分）を 10 分とすると、4 × 3,000 ÷ 54,000 ≒ 1 件あたり約 0.22 コア秒。</li>
 <li>司令の線（直列）: 司令は 1 本なので、司令の 1 件あたりの時間 × 54,000 件 ≤ 3,600 − 600 秒、つまり 1 件あたり約 0.055 秒。今のまとめ（1 件 0.3 秒）だけで 4.5 時間かかり、コア秒が足りても届かない。</li>
 <li>4 vCPU は SMT の 2 物理コアの見込み（推測）で、実際の並列の度合いは E8 で測る。今の既定の作業スレッドは「コア数 − 1」で、4 コアなら 3 本。</li>
 <li>今は 1 件に、抽出 0.7 秒・置き場へ移す 0.2 秒（ワーカー）、本文へのまとめ 0.3 秒（司令）かかっている。司令は 1 件ごとに取り込み一覧へ追記する（毎回ファイルを開いて閉じる。<code>indexer_state.ps1:72</code>）。スレッドを増やしても速くならない実測がある（S3。ただし数字の読み方に注意）。</li>
@@ -5876,7 +5898,7 @@
 <tr>
 <td>ディスク</td>
 <td>—</td>
-<td>本文インデックス・2-gram 索引・置き場・取り込み一覧・ジャーナル</td>
+<td>本文インデックス・2-gram の索引・置き場・取り込み一覧・ジャーナル</td>
 </tr>
 </tbody>
 </table>
@@ -5926,7 +5948,7 @@
 <pre class="mermaid"><code>flowchart LR
     subgraph 作成["インデックス作成"]
         SRC["元のファイル"] --&gt; T1["T1 抽出"] --&gt; STG["置き場"] --&gt; T2["T2 本文の組み立て"] --&gt; BODY["本文インデックス"]
-        BODY --&gt; T3["T3 索引の作成"] --&gt; GIDX["2-gram 索引"]
+        BODY --&gt; T3["T3 索引の作成"] --&gt; GIDX["2-gram の索引"]
     end
     subgraph 検索["検索・出力"]
         Q["語と条件"] --&gt; PLAN["絞りの条件を作る&lt;br&gt;（判断層）"] --&gt; T4["T4 索引の問い合わせ"]
@@ -5969,6 +5991,7 @@
 <ul>
 <li>C# の型名を書くのは <code>native.ps1</code> だけ。ほかのファイルは <code>getNativeCore</code> が返す値で呼ぶ。</li>
 <li>「DLL なし」に倒す条件: DLL が無い・版が合わない・単一 .ps1 版・制限言語モード・読み込みの失敗。理由はログに 1 行書く。</li>
+<li><code>getNativeCore</code> は、最初に言語モード（<code>$ExecutionContext.SessionState.LanguageMode</code>）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは <code>LoadFrom</code> が失敗し、<code>try</code>/<code>catch</code> の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（PoC の E9）。</li>
 <li>作業スレッドには <code>getNativeCore</code> の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。<code>tests/meta/</code> で確かめる。</li>
 <li>どの道を通ったかを、ログと perf の結果に出す。</li>
 <li><strong>PowerShell の道に倒す切り替え</strong>を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで <code>getNativeCore</code> に「使わない」と言わせる。</li>
@@ -5980,12 +6003,12 @@
 <p><strong>具体的な形:</strong></p>
 <ul>
 <li>ソース: <code>scripts/native/*.cs</code>（配布物に入る）。C# 5 の範囲で書く。</li>
-<li>ビルド: <code>scripts/native/build.ps1</code> が <code>csc.exe</code> を <code>-target:library -optimize+ -warnaserror+ -codepage:65001</code> で呼ぶ。参照は .NET Framework の標準のアセンブリだけ。</li>
-<li>版の印: <code>build.ps1</code> が、ソース全部の SHA-256 を <code>AssemblyInformationalVersion</code> として書き込む。<code>getNativeCore</code> は <code>FileVersionInfo</code> の ProductVersion（DLL を読み込まずに読める）でこれを読み、今のソースの値と比べる。</li>
-<li>未確認: 古い <code>csc.exe</code> は、数字の形でない ProductVersion に警告 CS1607 を出す見込み。<code>-warnaserror+</code> だとビルドが止まる。PoC（E9）で確かめ、止まるなら <code>-nowarn:1607</code> を付けるか、<code>AssemblyDescription</code>（<code>FileVersionInfo</code> の Comments で読める）に書く。</li>
+<li>ビルド: <code>scripts/native/build.ps1</code> が <code>csc.exe</code> を <code>-target:library -optimize+ -warnaserror+ -codepage:65001 -langversion:5</code> で呼ぶ。参照は .NET Framework の標準のアセンブリだけ。</li>
+<li>版の印: <code>build.ps1</code> が、ソース全部の SHA-256 を <code>AssemblyInformationalVersion</code> として書き込む。<code>AssemblyFileVersion</code> は数字の形で書く（書かないと 0.0.0.0 になる）。<code>getNativeCore</code> は <code>FileVersionInfo</code> の ProductVersion でこれを読み、今のソースの値と比べる。ProductVersion は DLL を読み込まずに読める（UNC の置き場でも）。</li>
+<li>数字の形でない <code>AssemblyInformationalVersion</code> を書いても、警告 CS1607 は出ない（出るのは <code>AssemblyFileVersion</code> が数字の形でないときだけ。PoC の E9 で確かめた）。<code>-warnaserror+</code> のままビルドできる。</li>
 <li>ハッシュは、禁止の語（<code>tools/script_rules.ps1</code> の WeakHash。SHA256Managed を禁じる）に当たらない方法で求める（今の決まりどおり CryptoServiceProvider）。</li>
 <li>版の印は「古い DLL と組み合わさらない」ための印で、「改ざんされていない」ことの確かめにはならない。文書でそう書かない。</li>
-<li>DLL の名前は固定（<code>tebunko.core.dll</code>）。tebunko の動作中は DLL がロックされるので、<code>build.ps1</code> は「tebunko を閉じてから実行する」と言って止まる。</li>
+<li>DLL の名前は固定（<code>tebunko.core.dll</code>）。tebunko の動作中は DLL がロックされるので、<code>build.ps1</code> は「tebunko を閉じてから実行する」と言って止まる。読み込み中の DLL は上書き・削除できない（ビルドは CS0016 で止まる）が、名前の変更はできる（E9）。使っている人がいても入れ替えたいときは、名前を変えてから作る形も取れる（古い名前の片付けが要る）。</li>
 <li>読み込み: <code>[Reflection.Assembly]::LoadFrom</code>。<code>native.ps1</code> の 1 か所だけ。読めないときに <code>Assembly.Load(byte[])</code> で読み直さない（AMSI と EDR に咎められる形のため）。</li>
 </ul>
 <p><strong>良い点:</strong> Windows だけでビルドできる（前例: <code>tools/new_installer.ps1</code> が同じ <code>csc.exe</code> を使う）。DLL の扱いが普通の形（版の情報をファイルの中に持つ・名前は固定）になり、説明しやすい。</p>
@@ -5995,7 +6018,7 @@
 <li>C# 5 までなので、新しい書き方が使えない。<code>Span</code> も無い。</li>
 <li>版を上げるたびにビルドし直す必要がある。し直すまでは PowerShell の道で動く。DLL が置いてあるのに古いので、ステータスバーに出る（決定）。</li>
 <li>既定の実行ポリシーの PC では <code>build.ps1</code> を直接動かせない。ビルドするのは管理者なので、手順書で起動の仕方を示す。</li>
-<li>決まりと文書の直しが要る: <code>tests/meta/safety.Tests.ps1</code>（コンパイラを呼んでよいのは <code>build.ps1</code> と <code>tools/new_installer.ps1</code> だけ・アセンブリを読み込んでよいのは <code>native.ps1</code> だけ）、C# のソースへの禁止の語の検査、<code>build.ps1</code> を「すべての .ps1 が起動口からたどれる」検査の例外にすること、<code>docs/safety/</code> の 4 つの文書・<code>README.md</code>・SBOM（<a href="#11-今の設計書と食い違う所">11 節</a>）。</li>
+<li>決まりと文書の直しが要る: <code>tests/meta/safety.Tests.ps1</code>（コンパイラを呼んでよいのは <code>build.ps1</code> と <code>tools/new_installer.ps1</code> だけ・アセンブリを読み込んでよいのは <code>native.ps1</code> だけ）、C# のソースへの禁止の語の検査、<code>build.ps1</code> を「すべての .ps1 が起動口からたどれる」検査の例外にすること、安全性の文書・<code>README.md</code>・SBOM（<a href="#11-今の設計書と食い違う所">11 節</a>）。</li>
 </ul>
 <p><strong>採らなかった案:</strong> DLL の名前にソースのハッシュを入れる（例 <code>tebunko.core.&lt;ハッシュ&gt;.dll</code>）。中身のハッシュをファイル名に入れる形は、Web の配信物（キャッシュを切り替えるため）やビルドのキャッシュではよく使うが、DLL ではあまり使わない。DLL で一般的なのは、版の情報をファイルの中に持つ形と、版ごとにフォルダを分ける形。名前に入れる目的だった「読み込む前に確かめる」は版の情報で足り、「動作中でもビルドできる」は「閉じてからビルドする」で足りる（インストーラーでも普通の形）。名前に入れると古い DLL が溜まり、片付けの仕組みが要る。</p>
 <p><strong>決まったこと（導入）:</strong></p>
@@ -6004,11 +6027,68 @@
 <li><strong>zip 版:</strong> 管理者が、配布物の中の決まった場所に DLL を置いて配る。<code>getNativeCore</code> はその場所だけを見る。公式の zip・インストーラー・単一 .ps1 版は DLL を含まない（P4）。</li>
 <li><strong>インストーラー版:</strong> 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。その手順を管理者向けに用意する。インストーラーは更新のときに前の <code>scripts\</code> を消してから入れる（<a href="../../../safety/disclosure/">開示事項</a>）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。今の <code>tools/new_installer.ps1</code> は配布物（zip）に入っておらず（<code>tools/new_release_package.ps1</code>）、git の SHA が取れないと止まり、DLL をステージに入れる処理も無い。管理者向けに直すか、「管理者はタグを clone する」と手順書に書くかを、管理者向けの手順を作るときに決める。</li>
 <li><strong>安全性の説明は「DLL ありを標準」として書き直す。</strong> 今の主張（「.dll を含まない」「実行時にコンパイルしない」「<code>csc.exe</code> を使わない」）は取り下げ、「C# のソースを配布物に含む。管理者がそれを Windows の <code>csc.exe</code> でビルドする。DLL が無ければ PowerShell だけで動く」と書く。</li>
-<li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・読み込めない）。DLL を置いていない利用者には出さない。バージョン情報には、どちらの場合も出す。</li>
+<li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者には出さない。バージョン情報には、どちらの場合も出す。</li>
 </ul>
-<p><strong>確かめること:</strong></p>
+<p><strong>読み込みの置き場と、確かめたこと（E9）:</strong></p>
 <ul>
-<li>ツールをネットワーク上の共有に置いたとき、DLL を読み込めるか（未確認。PoC の E9）。ホスト名だけの UNC はイントラネットのゾーンで読み込める見込み。FQDN や IP アドレスの UNC はインターネットのゾーンになり、<code>LoadFrom</code> が 0x80131515 で断る見込み（推測）。MOTW（ZoneId=3）付きの DLL も同じ。起動時の <code>Unblock-File</code> は、書けない置き場では効かない。止められるなら、手元に写してから読み込む形か、共有では PowerShell の道にするかを決める（Q19）。共有に置くと、使っている全員のプロセスが DLL をロックするので、だれかが使っている間はビルドし直せない。</li>
+<li>置き場ごとの読み込み（PoC の E9 で確かめた。新しい <code>powershell.exe</code> から <code>LoadFrom</code>）:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>置き場</th>
+<th>ゾーン</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ローカル</td>
+<td>MyComputer</td>
+<td>読める</td>
+</tr>
+<tr>
+<td>ローカル＋MOTW（ZoneId=3）</td>
+<td>Internet</td>
+<td>読めない（0x80131515。loadFromRemoteSources）</td>
+</tr>
+<tr>
+<td>上に <code>Unblock-File</code> をかけたもの</td>
+<td>MyComputer</td>
+<td>読める</td>
+</tr>
+<tr>
+<td>ホスト名だけの UNC（<code>\\&lt;ホスト名&gt;\共有</code>）</td>
+<td>Intranet</td>
+<td>読める</td>
+</tr>
+<tr>
+<td>IP アドレスの UNC</td>
+<td>Internet</td>
+<td>読めない（0x80131515）</td>
+</tr>
+<tr>
+<td><code>\\localhost\共有</code></td>
+<td>—</td>
+<td>読めない（0x80070002。ローカルのパスとして探される）</td>
+</tr>
+<tr>
+<td>読み取り専用・MOTW なし</td>
+<td>MyComputer</td>
+<td>読める</td>
+</tr>
+<tr>
+<td>読み取り専用＋MOTW に <code>Unblock-File</code></td>
+<td>—</td>
+<td><code>Unblock-File</code> はエラー無しで返るが印が残り、読めない</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有（14 節）。</li>
+<li>書けない置き場では起動時の <code>Unblock-File</code> が黙って効かないので、読み込みの失敗の理由（ブロックされている）をステータスバーとログに出す。</li>
+<li>共有に置くと、使っている全員のプロセスが DLL をロックするので、だれかが使っている間は同じ名前でビルドし直せない。</li>
+<li>止められる置き場で、手元に写してから読み込むか、PowerShell の道にするかを決める（Q19）。材料: <code>Copy-Item</code> は MOTW ごと写るので読めないまま。中身だけ（<code>ReadAllBytes</code>・<code>WriteAllBytes</code>）を写すと読めるが、「MOTW を外して署名の無い DLL を読む」形になる。</li>
 <li>カタログ（<code>tebunko.cat</code>）とハッシュの一覧は、ビルドした後の中身と合わなくなる。<code>Test-FileCatalog -Path .\scripts</code> は、カタログに無い DLL がある時点で失敗する。管理者が作り直す手順にするか、DLL を確かめの対象の外にする（Q18）。</li>
 <li>起動のときに <code>scripts\</code> 全体へ <code>Unblock-File</code> をかけている（<code>gui.ps1:40</code>・<code>tebunko.bat</code>）。DLL も含まれるので、EDR からは「Mark-of-the-Web を外して、署名の無い DLL を読み込む」形に見える。文書に書く。</li>
 </ul>
@@ -6164,7 +6244,7 @@
 <li>正規表現は、行用（Regex）と全文用（TextRegex。Multiline 付き）の 2 本がある。数えるだけのときは専用のもの（<code>newContentIndexCountRegex</code>）を使う。</li>
 <li>照合の流し方（<code>getRegexScanMode</code>）は PowerShell の判断層で決め、結果の名前を渡す（C# で計算し直すと、実装が 2 つになる）。</li>
 <li>不正な正規表現を文字どおりに切り替える処理は、判断層で済ませてから渡す。</li>
-<li>時間切れ 5 秒は、Match 1 回ごとに効く。切れたら、そのファイルは 1 行ずつ照合し直す（<code>content_index_search.ps1</code> の 184-187 行・352-357 行）。C# も同じ動きにする。</li>
+<li>時間切れ 5 秒は、Match 1 回ごとに効く。切れたら、そのファイルは 1 行ずつ照合し直す（<code>content_index_search.ps1</code> の 185 行・319 行の catch）。C# も同じ動きにする。</li>
 <li>正規表現ごとにオプションが違う。ファイル名の絞り込みは IgnoreCase と CultureInvariant で時間切れ無し（<code>search_query.ps1:226</code>）。場所の除外はオプション無し（142 行）。オプションは正規表現ごとに渡す。</li>
 <li>表の絞り込み（ファイル名の文字）は、正規表現ではなく、CurrentCultureIgnoreCase の IndexOf（248 行・<code>search_export.ps1:270</code>）。C# も同じ比べ方にする。</li>
 </ul>
@@ -6186,9 +6266,9 @@
 <li>それで届かなければ、置き場の形を変える（元のファイル 1 つにつき、できあがったまとまりを 1 ファイルだけ置く）。その形は、置き場を見る関数を全部 1 つの判定に通すこと・TSV と並んで残らないこと・ジャーナルが読めないときの復旧のテスト、を満たすこと。PoC（E8）で 1 件の内訳を測ってから決める（未決 Q15）。</li>
 </ul>
 <h2 id="6-索引の設計">6. 索引の設計<a class="headerlink" href="#6-索引の設計" title="Permanent link">&para;</a></h2>
-<p>今の索引（ファイルの単位で絞る）は <a href="../../index-data/gram-index/">gram 索引</a> にある。ここでは、それを置き換える形を書く。</p>
+<p>今の 2-gram の索引（gram 索引。ファイルの単位で絞る）は <a href="../../index-data/gram-index/">gram 索引</a> にある。ここでは、それを置き換える形を書く。</p>
 <h3 id="x1-索引の単位は記録本文の記録は-1-行">X1. 索引の単位は「記録」。本文の記録は 1 行<a class="headerlink" href="#x1-索引の単位は記録本文の記録は-1-行" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> 2-gram 索引は、「この 2-gram は、どの文書の、どの記録に出るか」を持つ。文字の位置は持たない。</p>
+<p><strong>決定:</strong> 2-gram の索引は、「この 2-gram は、どの文書の、どの記録に出るか」を持つ。文字の位置は持たない。</p>
 <table>
 <thead>
 <tr>
@@ -6359,13 +6439,13 @@
 <p><strong>記録の表と場所の表の役目:</strong></p>
 <ul>
 <li>候補の記録（行）だけを、本文インデックスの途中から読むための道しるべ。本文インデックスの形は変えない（決定）。記録の表の点から文字の位置へ飛び（今の <code>readContentIndexRange</code> と同じく、BOM の後の文字の位置で Seek する）、候補の行まで読み進める。</li>
-<li>候補の行だけを読むと、今の照合が全文から求めている元のファイル名・場所・行番号（<code>readContentIndexPlaces</code>。<code>content_index_search.ps1:191-195</code>・255-266。<a href="../../search/output/#ファイル名場所の求め方readcontentindexplaces">ファイル名・場所の求め方</a>）が分からない。ファイル名の絞り込み・場所の除外・セル番地の行の判定・分けた塊の <code>開始行</code> も、場所の情報が要る。そのため、記録の表の各点に場所の番号と行番号を持たせ、場所の表で中身を引く。</li>
+<li>候補の行だけを読むと、今の照合が全文から求めている元のファイル名・場所・行番号（<code>readContentIndexPlaces</code>。<code>content_index_search.ps1:190</code>・253-266。<a href="../../search/output/#ファイル名場所の求め方readcontentindexplaces">ファイル名・場所の求め方</a>）が分からない。ファイル名の絞り込み・場所の除外・セル番地の行の判定・分けた塊の <code>開始行</code> も、場所の情報が要る。そのため、記録の表の各点に場所の番号と行番号を持たせ、場所の表で中身を引く。</li>
 <li>点と点の間で場所が変わることがある。読む側は「点から候補の行まで読み進め、途中のメタ情報の行（先頭が U+001E）で場所と行番号を進める」。</li>
 </ul>
 <p><strong>索引の段で決める細部:</strong></p>
 <ul>
 <li>64 MB を超える本文インデックスのファイルは、今は読まずに <code>Skipped</code> に入れる（<code>content_index_search.ps1</code> の <code>contentIndexSearchMaxBytes</code>）。途中から読む道でも同じに飛ばす（DLL の有無で結果を変えない）。</li>
-<li>読んでいる間に本文が置き換わったとき: プレビューと同じく、読んだ後に更新日時と大きさを見直し、違えばその文書を全部を照合する道に倒す（<code>content_index_store.ps1:584-586</code> と同じ決まり）。</li>
+<li>読んでいる間に本文が置き換わったとき: プレビューと同じく、読んだ後に更新日時と大きさを見直し、違えばその文書を全部を照合する道に倒す（<code>content_index_store.ps1:586-588</code> と同じ決まり）。</li>
 <li>BOM が無いファイル: <code>readContentIndexRange</code> は <code>$null</code> を返す。その文書は「文書まで」に倒す。</li>
 <li>メタ情報の行の見分け: <code>readContentIndexPlaces</code> は <code>IndexOf(${contentIndexMark})</code> で探す。途中から読むときの「先頭が U+001E」と同じ判定になるかを、表のテストに入れる。</li>
 <li>今の照合がヒットにしない行は、記録に番号を振らない（または T5 が落とす。どちらかに決めて表のテストに入れる）: 開いてよい名前でない元のファイルの場所（<code>addContentIndexPlace</code> の <code>testSourceBookName</code>。<code>content_index_format.ps1:641-644</code>）、最初の場所より前の行・最後の場所より後ろの行。</li>
@@ -6444,7 +6524,7 @@
 </ul>
 <h2 id="7-ファイルの設計">7. ファイルの設計<a class="headerlink" href="#7-ファイルの設計" title="Permanent link">&para;</a></h2>
 <h3 id="f1-ワークスペースのファイル今と変える所">F1. ワークスペースのファイル（今と、変える所）<a class="headerlink" href="#f1-ワークスペースのファイル今と変える所" title="Permanent link">&para;</a></h3>
-<p>本文インデックスの形は変えない（決定。2026-12-01）。変えるのは 2-gram 索引だけ。今の形は <a href="../../index-data/format/">インデックスのファイルの形</a> にある。</p>
+<p>本文インデックスの形は変えない（決定。2026-12-01）。変えるのは 2-gram の索引だけ。今の形は <a href="../../index-data/format/">インデックスのファイルの形</a> にある。</p>
 <div class="highlight"><pre><span></span><code>work/
   store/
     format.tsv                     形の版（変えない）
@@ -6562,8 +6642,8 @@
 </table>
 <h2 id="8-スレッドとプロセス">8. スレッドとプロセス<a class="headerlink" href="#8-スレッドとプロセス" title="Permanent link">&para;</a></h2>
 <p>今の決まり（<a href="../threads/#プロセス">プロセスとスレッド</a>）: 画面のプロセス 1 つで動く。別のプロセスになるのは Office だけ。インデックス作成のために <code>powershell.exe</code> を起動しない。取り込むファイルの解析だけを子のプロセスに出す案は、判断待ち。</p>
-<h3 id="s1-スレッドの数と役目は変えないc-は呼んだスレッドの中で動く">S1. スレッドの数と役目は変えない。C# は呼んだスレッドの中で動く<a class="headerlink" href="#s1-スレッドの数と役目は変えないc-は呼んだスレッドの中で動く" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> 今のスレッドの構成のまま、各スレッドが C# の道具を呼ぶ。C# の中でスレッドを作らない。索引を作る裏の仕事のスレッドだけを足す。</p>
+<h3 id="s1-スレッドの数と役目は索引を作る裏の仕事を除いて変えないc-は呼んだスレッドの中で動く">S1. スレッドの数と役目は、索引を作る裏の仕事を除いて変えない。C# は呼んだスレッドの中で動く<a class="headerlink" href="#s1-スレッドの数と役目は索引を作る裏の仕事を除いて変えないc-は呼んだスレッドの中で動く" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 今のスレッドの構成のまま、各スレッドが C# の道具を呼ぶ。C# の中でスレッドを作らない。足すのは、索引を作る裏の仕事のスレッドだけ。</p>
 <table>
 <thead>
 <tr>
@@ -6623,7 +6703,13 @@
 <td>T1（抽出）</td>
 </tr>
 <tr>
-<td>gram のプール</td>
+<td>監視</td>
+<td>取り込みのワーカー 1 つに 1 つ</td>
+<td>Normal</td>
+<td>呼ばない</td>
+</tr>
+<tr>
+<td>2-gram の索引のプール</td>
 <td>最大 4</td>
 <td>BelowNormal</td>
 <td>T3 の「数える」部分</td>
@@ -6846,17 +6932,50 @@
 <li><strong>P9（画面の表示を正にする）の切り替えでは、Excel の経路も同じ形に直す。</strong> C# だけを画面の表示にすると、2 つの道の字が違ってしまう。Excel の経路を画面の表示にする方法（テキスト保存の指定で足りるか、遅くならないか）は未確認で、PoC で確かめる（E7）。直せない・遅すぎるなら、P9 の進め方を決め直す。</li>
 </ul>
 <h2 id="10-順番の概要">10. 順番の概要<a class="headerlink" href="#10-順番の概要" title="Permanent link">&para;</a></h2>
-<p>細かい順番と終わりの条件は、この設計書では持たない。設計の頼り合いから見た大まかな順番だけを書く（番号は段の番号。欠番がある）。</p>
-<ol>
-<li><strong>段 0:</strong> 画面のタイマーの止まりを直す（S4）。</li>
-<li><strong>段 1:</strong> 性能の計測の土台。基準（0a647f62）の測り直し・冷えた 1 回目・本物のブック。段 0 と並べて進められる。</li>
-<li><strong>段 2:</strong> PoC（下）。ここで検討中の所を数字で確かめ、<strong>関門 1</strong> で確定させる。</li>
-<li><strong>段 3:</strong> C# の土台（B1〜B5・I1・I2）と、照合（T5）・出力（T6）。照合と出力を一緒に入れるのは、出力だけを先に C# にすると、照合から来るヒットが <code>pscustomobject</code> のままで、1 件ごとの変換のループが残るため。</li>
-<li><strong>段 5:</strong> 索引（X1〜X7・T3・T4）。本文の形は変えない。</li>
-<li><strong>段 6:</strong> 取り込み（T1・T2）。.xlsx は最後。置き場の手数の削減（PowerShell のまま）は、関門 1 の後に段 3 と並べて進められる。</li>
-<li><strong>段 7:</strong> .xlsx の「画面の表示」への切り替え（<code>feat!</code>。抽出版を上げる。本文の形は変えない）。</li>
-<li><strong>段 8:</strong> ファイル名検索。</li>
-</ol>
+<p>細かい順番と終わりの条件は、この設計書では持たない。設計の頼り合いから見た大まかな順番だけを書く。</p>
+<table>
+<thead>
+<tr>
+<th>段</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>画面のタイマーの止まりを直す（S4）</td>
+</tr>
+<tr>
+<td>1</td>
+<td>性能の計測の土台。基準（0a647f62）の測り直し・冷えた 1 回目・本物のブック。段 0 と並べて進められる</td>
+</tr>
+<tr>
+<td>2</td>
+<td>PoC（下）。ここで検討中の所を数字で確かめ、<strong>関門 1</strong> で確定させる</td>
+</tr>
+<tr>
+<td>3</td>
+<td>C# の土台（B1〜B5・I1・I2）と、照合（T5）・出力（T6）。照合と出力を一緒に入れるのは、出力だけを先に C# にすると、照合から来るヒットが <code>pscustomobject</code> のままで、1 件ごとの変換のループが残るため</td>
+</tr>
+<tr>
+<td>5</td>
+<td>索引（X1〜X7・T3・T4）。本文の形は変えない</td>
+</tr>
+<tr>
+<td>6</td>
+<td>取り込み（T1・T2）。.xlsx は最後。置き場の手数の削減（PowerShell のまま）は、関門 1 の後に段 3 と並べて進められる</td>
+</tr>
+<tr>
+<td>7</td>
+<td>.xlsx の「画面の表示」への切り替え（<code>feat!</code>。抽出版を上げる。本文の形は変えない）</td>
+</tr>
+<tr>
+<td>8</td>
+<td>ファイル名検索</td>
+</tr>
+</tbody>
+</table>
+<p>段 4 は段 3 に統合した。段 9（本文インデックスを縮める）は、本文の形を変えないと決めたのでやめた（F2）。</p>
 <p>本文の形を変えない（決定）ので、main はいつでもリリースできる。どの段で止めても、それまでに入れた分が製品として成り立つ。</p>
 <h3 id="poc-で確かめること段-2">PoC で確かめること（段 2）<a class="headerlink" href="#poc-で確かめること段-2" title="Permanent link">&para;</a></h3>
 <p>PoC は製品に入れない場所に置き、数字は CI で測る。</p>
@@ -6906,8 +7025,8 @@
 </tr>
 <tr>
 <td>E9</td>
-<td>ビルドと読み込みの確かめ（CS1607・共有の DLL（ホスト名・FQDN・IP アドレスの UNC）・MOTW 付き・読み取り専用の置き場）</td>
-<td>B3・Q19</td>
+<td>ビルドと読み込みの確かめ（CS1607・共有の DLL（ホスト名・FQDN・IP アドレスの UNC）・MOTW 付き・読み取り専用の置き場・制限言語モード）。2026-12-01 に済んだ（結果は B2・B3 に入れた。FQDN の UNC などの残りは 14 節）</td>
+<td>B2・B3・Q19</td>
 </tr>
 </tbody>
 </table>
@@ -6924,24 +7043,59 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="../../../safety/">安全性の要約</a>・<a href="../../../safety/checks/">検査項目と結果</a>・<a href="../../../safety/disclosure/">開示事項</a>・<a href="../../../safety/scans/">第三者のツールによる検査結果</a></td>
-<td>「実行可能バイナリ（<code>.dll</code> など）を含まない」「実行時コンパイル（<code>csc.exe</code> の起動）を行わない」。この設計では、配布物に C# のソースを含め、管理者が導入のときに <code>csc.exe</code> で DLL をビルドする（起動のたびにはコンパイルしない。P5）。B3 の「決まったこと（導入）」の書き方に直す</td>
+<td><a href="../../../safety/">安全性の要約</a>・<a href="../../../safety/checks/">検査項目と結果</a>・<a href="../../../safety/disclosure/">開示事項</a>・<a href="../../../safety/scans/">第三者のツールによる検査結果</a>・<a href="../../../safety/supply-chain/">供給網とライセンス</a></td>
+<td>「実行可能バイナリ（<code>.dll</code> など）を含まない」「実行時コンパイル（<code>csc.exe</code> の起動）を行わない」・部品表の構成物。この設計では、配布物に C# のソースを含め、管理者が導入のときに <code>csc.exe</code> で DLL をビルドする（起動のたびにはコンパイルしない。P5）。B3 の「決まったこと（導入）」の書き方に直す</td>
 <td>段 3</td>
 </tr>
 <tr>
-<td><a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>・<a href="../../search/speed/">検索を速くする仕組み</a></td>
+<td><code>README.md</code>（「追加のライブラリなし」の「zip 版は実行ファイル（.exe・.dll）も含みません」）・<code>README.en.md</code>（同じ箇所）・SBOM（<code>tools/new_sbom.ps1</code>）</td>
+<td>DLL のソースを含むこと・管理者がビルドした DLL を置けること</td>
+<td>段 3</td>
+</tr>
+<tr>
+<td><a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>・<a href="../../gui/">画面</a>（採らなかった案の「実行時コンパイル」の行）・<a href="../../search/speed/">検索を速くする仕組み</a></td>
 <td>「<code>csc.exe</code> を使わない」「C# を使わない」。実行時コンパイルをしないことは変わらないが、導入のときのビルドと DLL の読み込み（<code>native.ps1</code> の 1 か所）が加わる</td>
 <td>段 3</td>
 </tr>
 <tr>
+<td><a href="../../testing/unit-checks/">単体テスト（検査と道具）</a>（禁止する処理・許す処理の限定）・<a href="../../testing/gui-tests/">画面のテストと確認</a>（実行時コンパイルを出さないこと）・<a href="../../testing/ci/">CI</a></td>
+<td>コンパイラを呼んでよい所（<code>build.ps1</code>）・アセンブリを読み込んでよい所（<code>native.ps1</code>）の例外。CI を DLL あり・なしの 2 通りで流すこと（B5）</td>
+<td>段 3</td>
+</tr>
+<tr>
 <td><a href="../folders/">配布物と開発用のフォルダ構成</a></td>
-<td><code>scripts/native/</code>（C# のソースと <code>build.ps1</code>）と DLL の置き場が無い</td>
+<td><code>scripts/native/</code>（C# のソースと <code>build.ps1</code>）と DLL の置き場が無い。<code>tools/new_installer.ps1</code> を管理者向けに直すこと（配布物に入れる・git が無くても動く・DLL を含める）</td>
+<td>段 3</td>
+</tr>
+<tr>
+<td><a href="../source/">ソースの分け方</a>・<code>AGENTS.md</code>「ソースの分け方」</td>
+<td>計算の道具（C#）の層と、<code>scripts/native/</code>・<code>native.ps1</code> の置き場</td>
+<td>段 3</td>
+</tr>
+<tr>
+<td><a href="../single-script/">単一 PowerShell のビルド</a></td>
+<td>単一 .ps1 版は DLL を使わない（PowerShell の道に倒す）こと</td>
+<td>段 3</td>
+</tr>
+<tr>
+<td><a href="../../search/output/">検索結果ファイル</a></td>
+<td>出力（T6）を C# にすること・ヒットの型（I2）</td>
 <td>段 3</td>
 </tr>
 <tr>
 <td><a href="../threads/#スレッドの一覧">プロセスとスレッド</a></td>
 <td>索引を作る裏の仕事のスレッド（S1）が無い。C# の道具を各スレッドが呼ぶこと</td>
 <td>段 3（道具の呼び方）・段 5（裏の仕事のスレッド）</td>
+</tr>
+<tr>
+<td><a href="../threads/#プロセス">プロセスとスレッド</a></td>
+<td>抽出を別のプロセスに出すと決めたとき（Q8）の、プロセスの決まり</td>
+<td>段 6（Q8 で出すと決めたとき）</td>
+</tr>
+<tr>
+<td><a href="../../">設計の概要</a>（用語の「2-gram の索引」の行）・<a href="../data/">データの置き場所とパスの決め方</a>・<a href="../io-files/">どの処理がどのファイルを読み書きするか</a>（目録と区画の行・大きさの行）</td>
+<td>区画の名前（<code>g&lt;10 桁&gt;.seg</code> → 欄ごとの名前。F1）と大きさ（X7）</td>
+<td>段 5</td>
 </tr>
 <tr>
 <td><a href="../../index-data/gram-index/">gram 索引</a></td>
@@ -6953,9 +7107,87 @@
 <td>候補の行だけを本文の途中から読むこと（X4）・総数を候補の記録だけで数えること</td>
 <td>段 5</td>
 </tr>
+<tr>
+<td><a href="../../gui/responsiveness/">画面を固まらせない待たせ方</a></td>
+<td>タイマーを <code>newTimer</code> に通すこと・見張り（S4）</td>
+<td>段 0</td>
+</tr>
+<tr>
+<td><a href="../../indexing/excel/">Excel</a> ほかのインデックス作成の設計書</td>
+<td>C# の読み手（T1）・置き場の手数（I5）・「画面の表示」への切り替え（P9）</td>
+<td>段 6・段 7</td>
+</tr>
 </tbody>
 </table>
-<h2 id="12-未決">12. 未決<a class="headerlink" href="#12-未決" title="Permanent link">&para;</a></h2>
+<p>ここに挙げたのは主なものだけ。各段の PR で <code>csc</code>・<code>.dll</code>・<code>g&lt;10 桁&gt;.seg</code> を検索して直す。</p>
+<h2 id="12-危うさの一覧">12. 危うさの一覧<a class="headerlink" href="#12-危うさの一覧" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>危うさ</th>
+<th>起きると</th>
+<th>守り</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文字のそろえ方が、索引と絞りの条件で食い違う</td>
+<td>検索結果が欠ける</td>
+<td>名前の付いた 1 つの決まり・表のテスト（X5）</td>
+</tr>
+<tr>
+<td>絞りの条件が狭すぎる</td>
+<td>検索結果が欠ける</td>
+<td>条件は必ず広めに作る・表のテスト（I3）</td>
+</tr>
+<tr>
+<td>2 つの実装の計算が食い違う</td>
+<td>DLL の有無で結果が変わる</td>
+<td>表のテスト・2 通りの CI（B5）</td>
+</tr>
+<tr>
+<td>.xlsx の字が C# と Excel で食い違う</td>
+<td>DLL の有無で索引の文字が変わる</td>
+<td>C# が読む範囲をテストで確かめた所に限る（<a href="#字の食い違いxlsx-のセル">9 節の「字の食い違い」</a>）</td>
+</tr>
+<tr>
+<td>索引が上限を超える</td>
+<td>P7 を破る</td>
+<td>PoC（E1・E2）・作成の後に測る（X7）</td>
+</tr>
+<tr>
+<td>G3 の司令の線（1 件約 0.055 秒）とコア秒の線を超える。スレッドを増やしても伸びない</td>
+<td>作成が 1 時間に届かない</td>
+<td>PoC（E8）・置き場の手数を PowerShell のまま削る・まとめ（T2）の C# 化・別のプロセス（Q8）・置き場の形（Q15）</td>
+</tr>
+<tr>
+<td>索引と関係ない所（列挙・区画を開く・並べ替え）で 1 回目の時間を使う</td>
+<td>G1 に届かない</td>
+<td>PoC（E1）で時間を分けて出す（2.5 節）</td>
+</tr>
+<tr>
+<td>C# が落ちる・固まる</td>
+<td>画面ごと落ちる</td>
+<td>上限と中止（S3）。別のプロセスは Q8</td>
+</tr>
+<tr>
+<td>版を上げた後、ビルドし直さない</td>
+<td>遅い道のまま使い続ける</td>
+<td>DLL が置いてあるのに使えないので、ステータスバーに出る</td>
+</tr>
+<tr>
+<td>DLL の読み込みが止められる（MOTW・IP アドレスの UNC・アプリケーション制御）</td>
+<td>遅い道になる。警告が出る</td>
+<td>DLL なしに倒す。理由（ブロックされている）を出す。文書に書く（B3）</td>
+</tr>
+<tr>
+<td>効き目が出ない</td>
+<td>2 つの実装の重さだけが残る</td>
+<td>PoC と perf の関門（B5）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="13-未決">13. 未決<a class="headerlink" href="#13-未決" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -7004,9 +7236,9 @@
 </tr>
 <tr>
 <td>Q19</td>
-<td>共有に置いたとき、DLL を手元に写してから読むか、PowerShell の道にするか</td>
-<td>B3</td>
-<td>段 3 で管理者向けの手順を作る前（E9 の結果で）</td>
+<td>DLL を読み込めない置き場（IP アドレスの UNC・MOTW 付きなど）で、中身を手元に写してから読むか、PowerShell の道にするか</td>
+<td>写す: 動くが、MOTW を外して署名の無い DLL を読む形になる（<code>Copy-Item</code> では MOTW ごと写るので読めない）。PowerShell の道: 遅いが形が素直（B3）</td>
+<td>段 3 で管理者向けの手順を作る前</td>
 </tr>
 <tr>
 <td>Q21</td>
@@ -7016,17 +7248,17 @@
 </tr>
 </tbody>
 </table>
-<h2 id="13-確かめていないこと">13. 確かめていないこと<a class="headerlink" href="#13-確かめていないこと" title="Permanent link">&para;</a></h2>
+<h2 id="14-確かめていないこと">14. 確かめていないこと<a class="headerlink" href="#14-確かめていないこと" title="Permanent link">&para;</a></h2>
 <ul>
 <li>行の単位の索引の大きさ・余計な候補の数（X1）。数字は 1 つも無い。</li>
 <li>候補の行だけを本文の途中から読んだときの速さ（X4。E3）。</li>
 <li>照合を C# にしたときの効き目（T5）。遅さの中心がディスクの読みなら縮まらない。</li>
 <li>ヒットを C# のクラスに替えても、画面・出力・コピーが動くか（I2）。</li>
 <li><code>DispatcherInactive</code> が、タイマーが止まった状態で呼ばれるか（S4）。</li>
-<li><code>AssemblyInformationalVersion</code> に数字の形でない値を書くと、古い <code>csc.exe</code> が警告 CS1607 でビルドを止めるか（B3。PoC の E9）。</li>
-<li>ネットワーク上の共有に置いた DLL を読み込めるか（B3）。</li>
+<li>FQDN の UNC と、本物の別の PC の共有に置いた DLL を読み込めるか（B3。ホスト名だけの UNC・IP アドレスの UNC・MOTW 付き・読み取り専用の置き場は E9 で確かめた）。</li>
+<li>AppLocker・WDAC で強制された制限言語モードで、<code>getNativeCore</code> が DLL を呼ばずに PowerShell の道に倒れるか（B2。E9 は、強制された制限言語モードを試していない）。</li>
 <li>目標（G1〜G3）に届くかは、どれも測っていない。</li>
-<li>冷えた状態・Defender ありで、署名の無い DLL を初めて <code>LoadFrom</code> する時間（G1 の「開いた直後」に入りうる。E9・Q16）。</li>
+<li>冷えた状態で、署名の無い DLL を初めて <code>LoadFrom</code> する時間（G1 の「開いた直後」に入りうる。Q16）。Defender 以外のウイルス対策の下では平均 30 ms（13〜53 ms。E9）。Defender ありは未測定。</li>
 <li>取り込み一覧を 1 件ごとに開いて閉じるときの、Defender の検査の重さ（G3）。</li>
 <li>scale 1 の本文インデックスのファイルの数（G1 の列挙の時間）。</li>
 </ul>
