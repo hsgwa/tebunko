@@ -207,7 +207,7 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
         $data | Should -Contain "scattered"
     }
 
-    It "measure_compare は -ReusePack のとき、後の置き場に TSV を写さず、前が作った pack を写して使い、使い回したことを結果に書く" {
+    It "measure_compare は -ReusePack のとき、後の置き場に TSV を写さず、前が作った pack を写して（copyPackToTarget）使い、使い回したことを結果（newCompareMarkdown の節・compare.json）に書く" {
         $calls = $script:reused.Calls
         $base = @($calls | Where-Object { (sideOf $_) -eq "base perfdata" })
         $target = @($calls | Where-Object { (sideOf $_) -eq "target perfdata" })
@@ -275,6 +275,26 @@ Describe "measure_hit_objects.ps1" -Tag Io {
         $json.Ms.Count | Should -Be 3
         $md = [System.IO.File]::ReadAllText((Join-Path $out "hit_objects.md"), [System.Text.Encoding]::UTF8)
         $md | Should -Match "(?m)^\| 100 \| 3 \|"
+    }
+}
+
+Describe "getSelectedWordNames（測る語の名前の絞り込み）" -Tag Unit {
+    BeforeAll {
+        . ([WildcardPattern]::Escape("$script:repo\tools\perf\perf_common.ps1"))
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "空なら空"; names = ""; json = $null; expected = "" }
+        @{ name = ", で分け、前後の空白と空の名前を除く"; names = " 0 件 ,まれ,, "; json = $null; expected = "0 件|まれ" }
+        @{ name = "ファイルの名前（JSON 配列）も足し、重なりは 1 つにする"; names = "まれ"; json = '["大量","まれ"]'; expected = "まれ|大量" }
+        @{ name = "ファイルの名前が 1 つだけでも配列として読む"; names = ""; json = '"大量"'; expected = "大量" }
+    ) {
+        $file = ""
+        if ($null -ne $json) {
+            $file = Join-Path $TestDrive ("names-" + [guid]::NewGuid().ToString("N") + ".json")
+            [System.IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding($false)))
+        }
+        (@(getSelectedWordNames $names $file) -join "|") | Should -BeExactly $expected
     }
 }
 
