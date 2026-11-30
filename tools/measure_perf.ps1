@@ -18,6 +18,9 @@
 #                TSV は pack に変換され、元の TSV は削除されるので、毎回作り直したものを渡す。pack しか無いときは、作成は測らず検索だけを測る
 #   -Tool     … 測る tebunko のフォルダ。既定はこのスクリプトのリポジトリ
 #   -Words    … 検索する語の表（名前・語・正規表現・件数。tebunko-perfdata の words.tsv）。省略すると、ヒットしない語 1 つだけを検索する
+#   -WordNames     … 測る語を、語の表の「名前」で絞る（, で区切る。例 "0 件,まれ"）。空なら全部。表に無い名前は止める
+#   -WordNamesFile … -WordNames と同じ絞り込みを、名前の JSON 配列のファイルで渡す（powershell.exe -File の引数は日本語が崩れうるため、子のプロセスにはこちらで渡す）
+#   -PackReused    … 本文インデックス（pack）を別の版から写して使ったことを、result.json の Run.PackReused に書く（この道具は何も判定しない。呼ぶ側が明示して渡す）
 #   -Count    … 語ごとに、同じプロセスで続けて検索する回数
 #   -SearchLimit … 検索結果の件数の上限（既定 10000。0 は制限なし。設定 searchLimit と同じ。上限を超えた分も数える版の、全件の時間を測るときに 0 にする）
 #   -Typing   … 入力しながらの検索を測る、語ごとの入力の繰り返し回数（既定 0 は測らない。1 は受け付けない）
@@ -63,6 +66,9 @@ param (
     [Parameter(Mandatory = $true)][string]$Work,
     [string]$Tool = (Split-Path $PSScriptRoot -Parent),
     [string]$Words,
+    [string]$WordNames = "",
+    [string]$WordNamesFile = "",
+    [switch]$PackReused,
     [int]$Count = 20,
     [int]$SearchLimit = 10000,
     [int]$Threads = 2,
@@ -122,6 +128,16 @@ if (!$Index) {
 } else {
     $wordList.Add(@{ Name = "0 件"; Word = "tebunko計測用の存在しない語"; Regex = $false })
 }
+# 測る語を名前で絞る（-WordNames か -WordNamesFile。空なら全部）
+$selectedNames = @(getSelectedWordNames $WordNames $WordNamesFile)
+if ($Index -and $selectedNames.Count -gt 0) {
+    $known = @($wordList | ForEach-Object { $_.Name })
+    $unknown = @($selectedNames | Where-Object { $known -notcontains $_ })
+    if ($unknown.Count -gt 0) { throw "語の表に無い名前です: $($unknown -join ', ')（ある名前: $($known -join ', ')）" }
+    $kept = @($wordList | Where-Object { $selectedNames -contains $_.Name })
+    $wordList.Clear()
+    foreach ($k in $kept) { $wordList.Add($k) }
+}
 
 # 子のプロセスを起動する（失敗したら止める）
 function invokeChild([string]$script, [string[]]$arguments) {
@@ -134,6 +150,7 @@ $run = [ordered]@{
     RunId = $RunId; Date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", [System.Globalization.CultureInfo]::InvariantCulture); Ref = $Ref; Sha = $Sha; Scale = $Scale; Label = $Label
     PowerShell = $PSVersionTable.PSVersion.ToString(); OS = [Environment]::OSVersion.VersionString; Cores = $cores
     Count = $Count; Threads = $(if ($Office) { $Threads } else { $null }); Repeat = $(if ($Office) { $Repeat } else { $null }); DataSeconds = $(if ($DataSeconds -ge 0) { [Math]::Round($DataSeconds, 1) } else { $null })
+    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); PackReused = [bool]$PackReused
 }
 $run.Office = getOfficeVersions
 try { $run.Cpu = (@(Get-CimInstance Win32_Processor)[0].Name).Trim() } catch { $run.Cpu = "不明" }
@@ -490,6 +507,14 @@ add
 add "| PowerShell | OS | CPU | 論理コア | メモリ | Defender のリアルタイム保護 | OS のファイルキャッシュ | Office のビルド（Excel／Word／PowerPoint） |"
 add "|---|---|---|---|---|---|---|---|"
 add "| $($run.PowerShell) | $($run.OS) | $($run.Cpu) | $($run.Cores) | $($run.MemoryGB) GB | $($run.DefenderRealtime) | 空にしていない | $($run.Office.Excel)／$($run.Office.Word)／$($run.Office.PowerPoint) |"
+if ($selectedNames.Count -gt 0) {
+    add
+    add "測る語を絞った: $($selectedNames -join '・')"
+}
+if ($PackReused) {
+    add
+    add "本文インデックス（pack）は別の版から写して使った（pack の作成の時間は、この版では測っていない。gram 索引はこの版で作った）。"
+}
 if ($null -ne $run.DataSeconds) {
     add
     add ("データ（TSV）の生成に {0:N1} 秒かかった（tebunko-perfdata の new_index.ps1 による。tebunko の処理時間には含まない）。" -f $run.DataSeconds)
