@@ -1,4 +1,4 @@
-﻿# 画面を固まらせない待たせ方
+# 画面を固まらせない待たせ方
 
 扱うこと: 画面のスレッドで重い処理をしない方針、繰り返し読むものを小さくする・無言の時間を作らない・止められるようにする・終わったことを知らせる具体策、実測、別スレッドとタイマーの扱い。扱わないこと: 画面の実装構成そのもの（[画面の実装構成](implementation.md)）。先に読むページ: [画面の実装構成](implementation.md)。
 
@@ -63,3 +63,41 @@ sequenceDiagram
 注意（PowerShell 5.1）：`[System.IO.Directory]::EnumerateFiles` などの列挙を `foreach` で回し、`break`・`return`・`throw` で途中で抜けると、列挙子が Dispose されず、GC されるまで調べていたフォルダを掴んだまま残る。その間、そのフォルダと上のフォルダを移動・削除できない（`Directory.Move` がアクセス拒否になる）。途中でやめる列挙は `testAnyEntry`・`selectFirstEntries`（`shared/core/fs.ps1`）を通すか、配列で受ける `GetFiles`・`GetDirectories` にする。`tests/meta/enumeration.Tests.ps1` が機械的に確かめる。
 
 注意（PowerShell 5.1）：`System.Collections.Generic.List[object]` を `@()` で配列にする・`[object[]]` 引数に渡すと例外（Argument types do not match）になる。結果のリストは `List[psobject]` にするか `.ToArray()` で返す。また PS class のメソッド内では、クラスのプロパティと同じ名前（大文字小文字を区別しない）のローカル変数は使えない（`$this.` の付け忘れとみなされる）ため、別名にする。**`GetNewClosure()` したスクリプトブロックの中では、関数を名前で呼ばず、`$script:` の変数も読まない**（`$script:` の変数は、ツールの変数ではなく閉じ込めた側の空の変数を指し、いつも空になる。閉じ込めの外のブロック `$isX = { $script:x }` で読んで `&` で呼ぶ。`tests/meta/closure_script_scope.Tests.ps1` が見張る）（`${function:関数名}` で先に関数の実体を変数に取り込み、`& $その変数` で呼ぶ）。`tebunko.bat` の起動（`powershell -Command "...; & gui.ps1"`）のように呼び出しが入れ子になっている実機では、閉じ込めたスクリプトブロックから名前で関数を解決できないため（`continueImportIndex` で見つかった不具合が一例。`scripts\tebunko\ui\open_source.ps1`・`scripts\tebunko\ui\index\index_archive.ps1` に例がある）。
+
+## 画面のタイマー
+
+画面の定期の仕事は、全部 `DispatcherTimer`（画面のスレッドの Dispatcher。優先度 Background）で動かす。**タイマーは `newTimer`（`shared/ui/shell.ps1`）だけで作る**（`New-Object System.Windows.Threading.DispatcherTimer` を直接書かない。`tests/meta/timers.Tests.ps1` が確かめる）。下の張り直しを、全部のタイマーに効かせるため。
+
+| タイマー | 間隔 | ファイル | 役目 |
+|---|---|---|---|
+| `searchTimer` | 0.1 秒 | `tebunko/ui/search/search_session.ps1` | 検索の結果を取り出して表に加える（`pumpSearch`） |
+| `jobTimer` | 0.05 秒 | `shared/ui/shell.ps1` | 裏の仕事（`startJob`）の終わりを確かめ、`onDone` を呼ぶ |
+| `startUiWork` の仕事ごとのタイマー | 0.1 秒（既定） | `shared/ui/shell.ps1` | 件数ぶん回す反映の続き |
+| `detailTimer` | 0.12 秒 | `tebunko/ui/preview.ps1` | 選択行のプレビューを、続けて選択が変わったら最後の 1 回だけ読む |
+| `exportTimer` | 0.2 秒 | `tebunko/ui/open_source.ps1` | エクスポートの進み具合 |
+| `importProgressTimer` | 0.2 秒 | `tebunko/ui/index/index_archive.ps1` | インポートの進み具合 |
+| `filterTimer` | 0.3 秒 | `tebunko/ui/search/result_filter.ps1` | 結果の絞り込みを、打ち終わってから 1 回だけ行う |
+| 始め直しを待つタイマー | 0.3 秒 | `tebunko/ui/indexing_tab.ps1`（`waitAndRestartIndexing`） | 一覧の読み込みが終わるのを待って、インデックス作成を始め直す |
+| `activateTimer` | 0.3 秒 | `tebunko/ui/shell/activate_watch.ps1` | 多重起動の合図を見て、窓を前面に出す |
+| `closeTimer` | 0.5 秒 | `tebunko/ui/shell/closing.ps1` | 閉じるときの待ち |
+| `indexingTimer` | 1 秒 | `tebunko/ui/indexing_tab.ps1` | インデックス作成の進み具合 |
+| `statusLineTimer` | 1 秒 | `tebunko/ui/shell/status_bar.ps1` | 下の欄のインデックス作成の 1 行 |
+| `indexingBannerTimer` | 8 秒 | `tebunko/ui/index/index_events.ps1` | インデックス作成の帯を閉じる |
+| 心拍（`startTimerHeartbeat`） | 1 秒 | `shared/ui/shell.ps1` | 下の張り直しのための心拍 |
+
+### タイマーが止まったときの張り直し
+
+WPF は、同じ Dispatcher の `DispatcherTimer` を全部 1 つの Win32 のタイマーで動かす。UI オートメーションの問い合わせ（画面のテストの道具・画面読み上げ・RPA など）が続くと、この Win32 のタイマーが失われ、**全部のタイマーが止まる**ことがある。問い合わせが止んでも止まったままになる（検索の結果が途中の件数のまま増えない・進み具合が動かない）。止まった状態で、どれか 1 つのタイマーを止めて始め直すと、Win32 のタイマーが張り直されて全部が戻る（積まれた仕事は数ミリ秒で片づく）。
+
+そこで見張りを 1 つ置く（`startTimerHeartbeat`。`tebunko/ui/shell/services.ps1` が起動のときに始め、窓が閉じたとき（`tebunko/ui/shell/closing.ps1` の `Add_Closed`）に `stopTimerHeartbeat` で外す）。
+
+- 心拍のタイマー（`newTimer`。1 秒）が、最後に Tick した時刻を控える。
+- Dispatcher が手元の仕事を終えて空くたび（`Dispatcher.Hooks.DispatcherInactive`）に、今の時刻と比べる。呼ばれる回数が多いので、中身は時刻を比べるだけにする。外のスレッドは使わない（UI オートメーションの問い合わせは画面のスレッドの仕事として届くので、問い合わせが続く場面でも呼ばれる）。
+- 心拍が 3 秒来ていなければ（判定は判断層の `testTimerHeartbeatLost`。`shared/ui/timer_heartbeat_view.ps1`）、心拍のタイマーを止めて始め直し、ワークスペースの `gui_error_log.txt` に 1 件残す（`==== <日時> 画面のタイマー ====` と、`画面のタイマーが <秒> 秒動いていなかったため、張り直しました`。文は `getTimerRearmLogText`）。続けて張り直さないよう、張り直した時刻を最後の心拍とみなす。
+- 画面のテスト（`tests/gui/gui_helpers.ps1` の `invokeGuiScene`）は、場面の終わりに、その場面で張り直した行を出力に出す（CI の繰り返しで、成功した回の張り直しも数えるため）。`tests/gui/timer_rearm.Tests.ps1` は、検索の始めに問い合わせを出し続け、止んだあとに検索が終わることを確かめる。
+
+限界:
+
+- **問い合わせが続いている間は救えない。** 張り直しても、問い合わせが Win32 のタイマーをまた失わせれば止まる。画面読み上げ・RPA が問い合わせを出し続ける使い方では、止まったままになりうる。
+- 確かめるのは Dispatcher が仕事をしたあとだけ。画面に何も届かない（操作も問い合わせも描画も無い）間は張り直さない。そのときは利用者が画面に触れたとき（マウスを動かすなど）に張り直す。
+- 眠り（スリープ）から戻ったときなど、心拍が本当に遅れただけでも 1 回張り直して記録する。害は無い。

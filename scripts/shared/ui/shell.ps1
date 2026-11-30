@@ -584,10 +584,66 @@ function newTimer {
         [scriptblock]$onTick
     )
 
+    # 画面のタイマーは、ここだけで作る（tests/meta/timers.Tests.ps1）。止まったときの張り直し（startTimerHeartbeat）が全部に効くようにする
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds($milliseconds)
     $timer.Add_Tick($onTick)
     return $timer
+}
+
+# ---- 画面のタイマーの張り直し（心拍） ----
+#
+# WPF は、同じ Dispatcher の DispatcherTimer を全部 1 つの Win32 のタイマーで動かす。UI オートメーションの問い合わせが続くと、
+# それが失われて全部のタイマーが止まり、問い合わせが止んでも止まったままになることがある（検索の結果の取り出し・進み具合が進まない）。
+# どれか 1 つのタイマーを止めて始め直すと、Win32 のタイマーが張り直されて全部が戻る。
+# そこで心拍のタイマーを 1 つ置き、最後に Tick した時刻を控える。Dispatcher が手元の仕事を終えて空くたび（Hooks.DispatcherInactive）に
+# 時刻を比べ、limit ミリ秒来ていなければ心拍のタイマーを止めて始め直し、onRearm に記録の 1 行を渡す。
+# DispatcherInactive は呼ばれる回数が多いので、中身は時刻を比べるだけにする（docs/design/gui/responsiveness.md「タイマーが止まったときの張り直し」）
+$script:timerHeartbeat = $null
+
+function startTimerHeartbeat {
+    param (
+        [System.Windows.Threading.Dispatcher]$dispatcher,
+        # 張り直したときに呼ぶ（引数は記録の 1 行。getTimerRearmLogText）。GetNewClosure したブロックから呼ぶので、関数の実体か閉じ込めたブロックを渡す
+        [scriptblock]$onRearm = $null,
+        [int]$intervalMilliseconds = 1000,
+        [int]$limitMilliseconds = 3000
+    )
+
+    $state = @{ LastTick = [DateTime]::UtcNow.Ticks; Timer = $null; Handler = $null; Dispatcher = $dispatcher; Rearms = 0 }
+    $state.Timer = newTimer $intervalMilliseconds { $state.LastTick = [DateTime]::UtcNow.Ticks }.GetNewClosure()
+    # GetNewClosure したブロックの中では関数を名前で探せないため、実体を変数に入れて & で呼ぶ
+    $isLost = ${function:testTimerHeartbeatLost}
+    $getText = ${function:getTimerRearmLogText}
+    $limit = $limitMilliseconds
+    $notify = $onRearm
+    $state.Handler = [EventHandler]{
+        $now = [DateTime]::UtcNow.Ticks
+        if (-not (& $isLost $state.LastTick $now $limit)) { return }
+        $line = & $getText $state.LastTick $now
+        # 続けて張り直さないよう、張り直した時刻を最後の心拍とみなす
+        $state.LastTick = $now
+        $state.Rearms++
+        $state.Timer.Stop()
+        $state.Timer.Start()
+        if ($null -ne $notify) {
+            try { & $notify $line } catch { Write-Verbose "張り直しの記録を書けませんでした" }
+        }
+    }.GetNewClosure()
+    $dispatcher.Hooks.add_DispatcherInactive($state.Handler)
+    $state.Timer.Start()
+    $script:timerHeartbeat = $state
+}
+
+function stopTimerHeartbeat {
+    # 窓を閉じた後に、心拍のタイマーと Dispatcher のフックを外す
+    $state = $script:timerHeartbeat
+    if ($null -eq $state) {
+        return
+    }
+    $state.Dispatcher.Hooks.remove_DispatcherInactive($state.Handler)
+    $state.Timer.Stop()
+    $script:timerHeartbeat = $null
 }
 
 # ---- 別スレッドの処理（インデックスの件数など） ----

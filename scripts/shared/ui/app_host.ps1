@@ -171,11 +171,13 @@ function getGuiErrorLogHeader {
 }
 
 # 予期しないエラーを getGuiErrorLogFile のファイルに残す。画面に出したメッセージだけでは、
-# どこで起きたのかが後から分からないため（利用者に見せるのは従来どおりメッセージだけ）
+# どこで起きたのかが後から分からないため（利用者に見せるのは従来どおりメッセージだけ）。
+# 例外ではない異常（画面のタイマーを張り直したなど）は、record を $null にして lines に文を渡す
 function writeErrorLog {
     param (
         [string]$context,
-        [System.Management.Automation.ErrorRecord]$record
+        [System.Management.Automation.ErrorRecord]$record,
+        [string[]]$lines = @()
     )
 
     try {
@@ -197,14 +199,17 @@ function writeErrorLog {
                 $headerText = ""
             }
         }
-        $body = @(
-            "==== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ${context} ===="
-            "$($record.Exception.GetType().FullName): $($record.Exception.Message)"
-            "$($record.InvocationInfo.PositionMessage)"
-            "$($record.ScriptStackTrace)"
-            if ($record.Exception.InnerException) { "内側: $($record.Exception.InnerException)" }
-            ""
-        ) -join "`r`n"
+        $detail = if ($null -eq $record) {
+            @($lines)
+        } else {
+            @(
+                "$($record.Exception.GetType().FullName): $($record.Exception.Message)"
+                "$($record.InvocationInfo.PositionMessage)"
+                "$($record.ScriptStackTrace)"
+                if ($record.Exception.InnerException) { "内側: $($record.Exception.InnerException)" }
+            )
+        }
+        $body = (@("==== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ${context} ====") + $detail + @("")) -join "`r`n"
         $text = $headerText + $body
         [System.IO.File]::AppendAllText($path, $text, (New-Object System.Text.UTF8Encoding($true)))
     } catch {

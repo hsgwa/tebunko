@@ -180,8 +180,9 @@
         }
     })
 
-    # 閉じると決まったあとに、画面のスレッドの分割（startUiWork）のタイマーを残さない。
+    # 閉じると決まったあとに、画面のスレッドの分割（startUiWork）のタイマーと、タイマーの張り直しの心拍（startTimerHeartbeat）を残さない。
     # Add_Closing に置かないのは、閉じるのを取りやめたとき（$e.Cancel = $true）に反映だけが止まるのを避けるため
     $window.Add_Closed({
         try { stopAllUiWork } catch { Write-Debug "$_" }
+        try { stopTimerHeartbeat } catch { Write-Debug "$_" }
     })
