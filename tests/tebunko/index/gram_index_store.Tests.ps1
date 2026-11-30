@@ -896,3 +896,45 @@ Describe "区画の組の表（節 5）と位置の並び（節 6）" -Tag Io {
         }
     }
 }
+Describe "名前の並びが「部署1」「部署10」のようなときも、すべてのファイルが区画に載る" -Tag Io {
+    BeforeAll {
+        function script:newOrderTree {
+            param ([string]$base)
+            $index = "$base\index"
+            foreach ($n in 0, 1, 2, 9, 10, 11) {
+                $text = if ($n -eq 10) { "対象の語を含む行" } else { "別の本文 $n" }
+                putContentIndex $index "営業" "部署$n\年度0" "B$n.xlsx" $text | Out-Null
+            }
+            return @{ Index = $index; Gram = "$base\gram" }
+        }
+    }
+
+    It "語を含まないファイルは、どれも外れる（区画に載らず毎回照合されるファイルが無い）" {
+        $tree = newOrderTree "$TestDrive\ord1"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        @((candidateRels "対象の語" $tree) -split ";").Count | Should -Be 1
+        (candidateRels "対象の語" $tree) | Should -BeLike "*部署10*"
+    }
+
+    It "名前が昇順でない区画（前の版が作ったもの）は、次の更新でまとめ直して直す" {
+        $tree = newOrderTree "$TestDrive\ord2"
+        # 前の版と同じ、並べ替わらない並び（列挙した順）で区画を作る
+        $dir = "$($tree.Gram)\営業"
+        [System.IO.Directory]::CreateDirectory($dir) | Out-Null
+        $items = [object[]](findContentIndexFiles $tree.Index "営業" $true)
+        $values = @($items | ForEach-Object { , (getFileGramValues $_.Path $_.Ticks $_.Size) })
+        $name = getGramSegmentName 1
+        $written = writeGramSegment "$dir\$name" $items $values
+        writeGramToc $dir @{ Segments = @(@{ Name = $name; Length = $written.Length }); Old = @(); Next = 2 }
+        $segment = openGramSegment "$dir\$name" $written.Length
+        try { testGramNamesSorted $segment.Names | Should -BeFalse } finally { closeGramSegments @($segment) }
+        # 名前が見つからないファイルは外れず、毎回照合される
+        @((candidateRels "対象の語" $tree) -split ";").Count | Should -BeGreaterThan 1
+        # 何も変わっていなくても、次の更新でまとめ直され、絞り込みが効くようになる
+        $result = updateGramIndexOf $tree.Index $tree.Gram "営業"
+        $result.Merged | Should -BeTrue
+        @((candidateRels "対象の語" $tree) -split ";").Count | Should -Be 1
+        # 直ったあとは、毎回まとめ直さない
+        (updateGramIndexOf $tree.Index $tree.Gram "営業").Merged | Should -BeFalse
+    }
+}

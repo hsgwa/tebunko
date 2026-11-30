@@ -486,6 +486,20 @@ function sortGramItemsByName {
     return , $sorted
 }
 
+function testGramNamesSorted {
+    # 区画のファイルの名前（names）が、大文字と小文字を区別しない昇順に並んでいるか。並んでいない区画（前の版が作ったもの）は、二分探索で見つからないファイルが出るので、作り直す
+    param (
+        [string[]]$names
+    )
+
+    for ($i = 1; $i -lt $names.Length; $i++) {
+        if ([string]::Compare($names[$i - 1], $names[$i], [System.StringComparison]::OrdinalIgnoreCase) -gt 0) {
+            return $false
+        }
+    }
+    return $true
+}
+
 function getGramFilesToAdd {
     # 本文インデックスのファイル（items）のうち、区画にまだ載っていない（どの区画にも無い、または新しい区画の更新日時か大きさが違う）ものを返す。
     # segments は selectGramFiles と同じ形（Candidates は要らない）

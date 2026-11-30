@@ -842,7 +842,7 @@ function openGramTocSegments {
         }
         $segment.Name = $toc.Segments[$i].Name
         $segments.Add($segment)
-        if (!(testGramSegmentCurrent $segment.Header)) {
+        if (!(testGramSegmentCurrent $segment.Header) -or !(testGramNamesSorted $segment.Names)) {
             $state.Legacy = $true
         }
     }
