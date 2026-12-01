@@ -343,6 +343,8 @@ Describe "名前を文字列で渡す呼び出し" -Tag Meta {
                 Reason = "取り込みのワーカーで、スクリプトブロックを実行する。ブロックの中の呼び出しは、構文木が数える" }
             @{ From = "tebunko/indexer/indexing_session.ps1"; To = $stringCall; Name = ".AddScript"; Count = 1
                 Reason = "取り込みの実行を別のスレッドで動かす。渡すのはスクリプトブロックで、中の呼び出しは構文木が数える" }
+            @{ From = "shared/ui/shell.ps1"; To = $stringCall; Name = ".AddScript"; Count = 1
+                Reason = "タイマーの見張りを別のスレッドで動かす（startTimerHeartbeat）。渡すのはスクリプトブロックで、関数は呼ばない（Dispatcher に仕事を積むだけ）" }
             @{ From = "tebunko/search/search_service.ps1"; To = $stringCall; Name = ".AddScript"; Count = 1
                 Reason = "検索の実行を別のスレッドで動かす。渡すのはスクリプトブロックで、中の呼び出しは構文木が数える" }
             @{ From = "shared/core/worker_pool.ps1"; To = $stringCall; Name = "Get-Variable の名前が定数でない"; Count = 1
