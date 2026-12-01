@@ -624,6 +624,25 @@ Describe "measure_perf.ps1" -Tag Io {
         @(Import-Csv "$again\result\metrics.csv" | Where-Object { $_.metric -like "preview_*" }).Count | Should -Be 0
     }
 
+    It "-WordNames・-WordNamesFile は測る語を名前で絞り、-PackReused は結果に書き、表に無い名前は止める" {
+        $byNames = Join-Path $TestDrive "names"
+        & $measure -Index $index -Work $byNames -Words $words -WordNames "まれ" -PackReused -Count 1 -SampleMs 50 6>$null | Out-Null
+        $r = [System.IO.File]::ReadAllText("$byNames\result\result.json") | ConvertFrom-Json
+        @($r.Search).Count | Should -Be 1
+        @($r.Search)[0].Name | Should -BeExactly "まれ"
+        @($r.Run.WordNames) -join "," | Should -BeExactly "まれ"
+        $r.Run.PackReused | Should -BeTrue
+        [System.IO.File]::ReadAllText("$byNames\result\summary.md") | Should -Match "測る語を絞った"
+        $file = Join-Path $TestDrive "names.json"
+        [System.IO.File]::WriteAllText($file, '["無い","まれ"]', (New-Object System.Text.UTF8Encoding($false)))
+        $byFile = Join-Path $TestDrive "names_file"
+        & $measure -Index $index -Work $byFile -Words $words -WordNamesFile $file -Count 1 -SampleMs 50 6>$null | Out-Null
+        $r2 = [System.IO.File]::ReadAllText("$byFile\result\result.json") | ConvertFrom-Json
+        @($r2.Search | ForEach-Object { $_.Name }) -join "," | Should -BeExactly "無い,まれ"
+        $r2.Run.PackReused | Should -BeFalse
+        { & $measure -Index $index -Work (Join-Path $TestDrive "names_bad") -Words $words -WordNames "まれ,存在しない" -Count 1 -SampleMs 50 6>$null | Out-Null } | Should -Throw -ExpectedMessage "*語の表に無い名前*"
+    }
+
     It "-Preview を付けると、ヒットのある語ごとにキャッシュの有無でプレビューを測り、ヒットの無い語は飛ばす" {
         $w = Join-Path $TestDrive "preview"
         & $measure -Index $index -Work $w -Words $words -Count 1 -Preview 3 -SampleMs 50 6>$null | Out-Null
