@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -2678,6 +2708,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索を速くする仕組み
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -2694,6 +2742,86 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#遅い所と分かっている数字" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        遅い所と、分かっている数字
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#検索の-1-回目の目標から出る求め" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        検索の 1 回目の目標から出る求め
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#照合の条件はしかたを名前で選ぶ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        照合の条件は「しかた」を名前で選ぶ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#候補の行だけを読む" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        候補の行だけを読む
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -4214,6 +4342,75 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#遅い所と分かっている数字" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        遅い所と、分かっている数字
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#検索の-1-回目の目標から出る求め" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        検索の 1 回目の目標から出る求め
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#照合の条件はしかたを名前で選ぶ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        照合の条件は「しかた」を名前で選ぶ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#候補の行だけを読む" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        候補の行だけを読む
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -4288,7 +4485,7 @@
 <tbody>
 <tr>
 <td>並列検索</td>
-<td>本文インデックスのファイルを、大きさの合計がおよそ 16MB になるまでまとめて 1 つの作業にし（<code>splitContentIndexTasks</code>）、作業が 2 つ以上なら照合のプール（<code>WorkerPool</code>。コア数 − 1、1〜4）で並行して照合する。各スレッドには照合に要る関数（<code>searchContentIndexFiles</code>・<code>readContentIndexPlaces</code> など）と値だけを読み込む。結果は作業の順に取り込み、上限・中止・進み具合（1 つの作業を照合するたびに通知。件数は本文インデックスのファイルの数）の扱いは 1 スレッドのときと同じ。中止は要求（<code>Stop</code>）を各スレッドにそのまま渡し、本文インデックスのファイル 1 件ごとに見る。止めたあとは、残った作業を受け取って捨てる（スレッドを止めずに、プールを次の検索で使える）。時間切れ・打ち切り・例外のときだけ、残った作業を <code>Cancel</code> で捨てる</td>
+<td>本文インデックスのファイルを、大きさの合計がおよそ 16MB になるまでまとめて 1 つの作業にし（<code>splitContentIndexTasks</code>）、作業が 2 つ以上なら照合のプール（<code>WorkerPool</code>。コア数 − 1、1〜4）で並行して照合する。各スレッドには照合に要る関数（<code>searchContentIndexFiles</code>・<code>readContentIndexPlaces</code> など）と値だけを読み込む。上限を超えた後の「数えるだけ」の照合は、lines の照合なら本文インデックスのファイル 1 件の残りを .NET の中で数え（<code>countContentIndexLineHits</code>）、表に入らなかった行は書き溜めない（出力のときに照合し直す。<a href="../#上限を超えた分の数え上げと書き溜め">上限を超えた分</a>）。結果は作業の順に取り込み、上限・中止・進み具合（1 つの作業を照合するたびに通知。件数は本文インデックスのファイルの数）の扱いは 1 スレッドのときと同じ。中止は要求（<code>Stop</code>）を各スレッドにそのまま渡し、本文インデックスのファイル 1 件ごとに見る。止めたあとは、残った作業を受け取って捨てる（スレッドを止めずに、プールを次の検索で使える）。時間切れ・打ち切り・例外のときだけ、残った作業を <code>Cancel</code> で捨てる</td>
 </tr>
 <tr>
 <td>スレッドの使い回し</td>
@@ -4354,6 +4551,73 @@
 <li>1GB の 2 回目以降は、読んだ内容の使い回しの上限（約 128MB）を超え、物理メモリ 8GB では OS のファイルキャッシュにも収まりきらないため、ディスクの読み込みの速さで決まる。</li>
 <li>同じ形のデータを使った <code>pack の作成</code>・検索の速さとリソースの推移は、GitHub Actions の <code>perf.yml</code>（手動で起動）でも測れる。計測スクリプトは <code>tools/measure_perf.ps1</code>（<a href="../../testing/perf/">性能とリソースの計測のしかた</a>）。</li>
 <li>検索の速さが落ちていないことは、回帰テスト（<code>tests/tools/perf_search.Tests.ps1</code>）が語ごとの中央値を上限と比べて確かめる。選択行のプレビューの読み込みと残るメモリは <code>tests/tools/perf_preview.Tests.ps1</code> が確かめる。PR にラベル <code>perf-check</code> を付けたときと main への push で <code>perf-check.yml</code> が流す（<a href="../../testing/perf-check/">速さの回帰テストと上限の決め方</a>）。</li>
+</ul>
+<h2 id="遅い所と分かっている数字">遅い所と、分かっている数字<a class="headerlink" href="#遅い所と分かっている数字" title="Permanent link">&para;</a></h2>
+<p>上の実測より大きいデータ（tebunko-perfdata の scale 1。5.4 万ブック・本文 1,118 MB）で分かっている数字。</p>
+<ul>
+<li>2 文字の組がいろいろな所に出る語（契約書など）は、約 4 割のファイルが索引で外せず、5.4 万ブックで 28 秒。開いた直後の 1 回目は約 22 秒、2 回目以降は約 1.5 秒（<strong>どれも #334 より前の数字。</strong> #334 は、ファイルの約 3 分の 1 が毎回照合されていた不具合の直し。#334 の後の形で測り直す）。</li>
+<li>索引で絞れない語（大量の語・正規表現）は、毎回約 107〜108 秒（#333 の run 46325154342）。3 秒で全部を読むには約 370 MB/s が要り、実測は約 10 MB/s。107 秒の中身が .NET の照合か、1 行ずつの PowerShell のループかは未確認。</li>
+<li>遅さの元は 2 つ。件数ぶん回る PowerShell のループと、ディスクから読む量。1 回目が遅いのは、ほぼディスクから読む待ちとみられる。</li>
+</ul>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「全文に 1 回かける」照合と「並列検索」の中身は C# の部品（T5 照合。<a href="../../structure/native/">C# の部品（DLL）</a>）に移り、DLL が無いときだけ上の PowerShell の照合が動く。gram 索引で絞る所は「ファイルまで」から「行まで」になり（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）、本文インデックスを丸ごと読まず、候補の行だけを途中から読む。</p>
+<h3 id="検索の-1-回目の目標から出る求め">検索の 1 回目の目標から出る求め<a class="headerlink" href="#検索の-1-回目の目標から出る求め" title="Permanent link">&para;</a></h3>
+<p>目標（G1。開いた直後の 1 回目を 3 秒以内）と語の種類ごとの測る所は <a href="../../testing/perf/#性能の目標">性能の目標</a> にある。そこから次が出る。</p>
+<ul>
+<li><strong>1 回目は「読む量」で決まる。</strong> 何もメモリに載っていないので、3 秒で読めて照合できる量しか読めない。本文は縮めないので、読む量は索引の絞りで減らす。(1) 索引は、要る所（辞書と、検索の語の一覧）だけを読める形にする。(2) 本文は、候補の行のある所だけを、本文の途中から読む（下の「候補の行だけを読む」）。(3) 開いた直後に全部の区画を読み込む作りにしない。(4) ファイルを開く数も減らす（Defender の初回の検査は、開くファイルの数だけかかる）。</li>
+<li><strong>索引と関係なく時間を使う所も削る。</strong> #333 によると、scale 0.1 でも列挙と区画を開くだけで 1.2〜1.3 秒かかっている（ListMs）。中身は、<code>Test-Path</code>・<code>Resolve-Path</code>、ディレクトリをたどる GetFiles、1 ファイルごとの hashtable 作り、スクリプトブロックの <code>Sort-Object</code> が 2 回（<code>findContentIndexFiles</code>・<code>getContentIndexFiles</code>）、検索のたびに全部の区画を開く処理（<code>getGramContentIndexFiles</code>）。</li>
+<li><strong>索引で絞れない語は「最初の 1 画面分」、当たりが少ない語は「最初の 1 件」で判定する（決定）。</strong> 全部を読むことは目標にしない。最初の 1 画面分は、当たりが多い語ならすぐ出る。当たりが 1 件も無い語と、最初の当たりが本文の頭から 1 割より後ろにしか無い語は、進み具合を出しながら全部を読み、今の版より遅くしない。</li>
+<li>未確認: 候補の行だけを途中から読んだときの速さ。照合を C# にしたときの効き目（遅さの中心がディスクの読みなら縮まらない）。scale 1 の本文インデックスのファイルの数（列挙の時間）。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>課題</th>
+<th>起きると</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>索引と関係ない所（列挙・区画を開く・並べ替え）で 1 回目の時間を使う</td>
+<td>1 回目の目標に届かない</td>
+<td>時間を分けて測る</td>
+</tr>
+</tbody>
+</table>
+<h3 id="照合の条件はしかたを名前で選ぶ">照合の条件は「しかた」を名前で選ぶ<a class="headerlink" href="#照合の条件はしかたを名前で選ぶ" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 照合（T5）に渡す照合の条件に「照合のしかた」の名前を持たせる。今は <code>regex</code> 1 つ。</p>
+<div class="highlight"><pre><span></span><code>照合の条件 = しかた（regex）＋ 行用のパターン ＋ 全文用のパターン ＋ 数えるだけのパターン
+            ＋ 照合の流し方（lines・filter・scan）＋ 大文字小文字 ＋ 時間切れ
+            ＋ ファイル名の絞り込み（含む・除く）＋ 場所の除外
+</code></pre></div>
+<p>今の照合の材料を、そのままインターフェースに載せる（<code>content_index_search.ps1</code>・<code>search_query.ps1</code>）:</p>
+<ul>
+<li>正規表現は、行用（Regex）と全文用（TextRegex。Multiline 付き）の 2 本がある。数えるだけのときは専用のもの（<code>newContentIndexCountRegex</code>）を使う。</li>
+<li>照合の流し方（<code>getRegexScanMode</code>）は PowerShell の判断層で決め、結果の名前を渡す（C# で計算し直すと、実装が 2 つになる）。</li>
+<li>不正な正規表現を文字どおりに切り替える処理は、判断層で済ませてから渡す。</li>
+<li>時間切れ 5 秒は、Match 1 回ごとに効く。切れたら、そのファイルは 1 行ずつ照合し直す（<code>searchContentIndexFiles</code> の、全文への照合の時間切れの catch）。C# も同じ動きにする。</li>
+<li>正規表現ごとにオプションが違う。ファイル名の絞り込みは IgnoreCase と CultureInvariant で時間切れ無し（<code>newFileFilter</code>）。場所の除外はオプション無し（<code>newPlaceExclude</code>）。オプションは正規表現ごとに渡す。</li>
+<li>表の絞り込み（ファイル名の文字）は、正規表現ではなく、CurrentCultureIgnoreCase の IndexOf（<code>testHitFilter</code>・<code>writeSearchExportHitList</code>）。C# も同じ比べ方にする。</li>
+</ul>
+<p><strong>意図:</strong> 当たりかどうかの最後の判定は、照合が 1 か所で持つ（索引は候補を出すだけ）。名前を持たせるのは、正規表現で表せない当たり方が将来出たときに、インターフェースを変えずに足せるようにするため。</p>
+<h3 id="候補の行だけを読む">候補の行だけを読む<a class="headerlink" href="#候補の行だけを読む" title="Permanent link">&para;</a></h3>
+<p>gram 索引の区画の「記録の表」と「場所の表」（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）を手がかりにして、候補の記録（行）だけを本文インデックスの途中から読む。本文インデックスの形は変えない。</p>
+<ul>
+<li>記録の表の点から文字の位置へ飛び（今の <code>readContentIndexRange</code> と同じく、BOM の後の文字の位置で Seek する）、候補の行まで読み進める。</li>
+<li>候補の行だけを読むと、今の照合が全文から求めている元のファイル名・場所・行番号（<code>readContentIndexPlaces</code> と、<code>searchContentIndexFiles</code> の行番号の数え方。<a href="../output/#ファイル名場所の求め方readcontentindexplaces">ファイル名・場所の求め方</a>）が分からない。ファイル名の絞り込み・場所の除外・セル番地の行の判定・分けた塊の <code>開始行</code> も、場所の情報が要る。そのため、記録の表の各点に場所の番号と行番号を持たせ、場所の表で中身を引く。</li>
+<li>点と点の間で場所が変わることがある。読む側は「点から候補の行まで読み進め、途中のメタ情報の行（先頭が U+001E）で場所と行番号を進める」。</li>
+</ul>
+<p>索引の形を入れるときに決める細部:</p>
+<ul>
+<li>64 MB を超える本文インデックスのファイルは、今は読まずに <code>Skipped</code> に入れる（<code>contentIndexSearchMaxBytes</code>）。途中から読む経路でも同じに飛ばす（DLL の有無で結果を変えない）。</li>
+<li>読んでいる間に本文が置き換わったとき: プレビューと同じく、読んだ後に更新日時と大きさを見直し、違えばその文書を全部を照合する経路に切り替える（<code>readContentIndexLines</code> と同じ決まり）。</li>
+<li>BOM が無いファイル: <code>readContentIndexRange</code> は <code>$null</code> を返す。その文書は「文書まで」の経路に切り替える。</li>
+<li>メタ情報の行の見分け: <code>readContentIndexPlaces</code> は <code>IndexOf(${contentIndexMark})</code> で探す。途中から読むときの「先頭が U+001E」と同じ判定になるかを、表のテストに入れる。</li>
+<li>今の照合がヒットにしない行は、記録に番号を振らない（または照合が落とす。どちらかに決めて表のテストに入れる）: 開いてよい名前でない元のファイルの場所（<code>addContentIndexPlace</code> の <code>testSourceBookName</code>）、最初の場所より前の行・最後の場所より後ろの行。</li>
+<li>テキストかどうか（<code>truncateHitLine</code>）とセル番地の行の判定は、設定の拡張子の一覧に頼る。索引に焼かず、検索のときに引数で渡す。</li>
+<li>総数（「全 N 件」）の数え方は <a href="../#これからの形検討中">検索 の「これからの形」</a>。</li>
+<li>読んだ内容の使い回し（約 128 MB）には、ファイル全体を読んだときだけ入れる。途中から一部だけ読んだ中身を、全体の中身として使い回さない。</li>
 </ul>
 
 

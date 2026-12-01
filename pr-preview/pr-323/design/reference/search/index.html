@@ -1563,6 +1563,8 @@
       
         
       
+        
+      
     
     
     
@@ -1850,6 +1852,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -4532,9 +4562,9 @@
 </tr>
 <tr>
 <td><code>searchContentIndexFiles</code></td>
-<td>contentIndexFiles, start, count, regex, max, textRegex, scanMode, cache, include, exclude, excludePlace, stopSignal（<code>Stop</code> を持つもの。ファイル 1 件ごとに見て、立っていればここまでのヒットを返す）, gate（照合の合図。<code>$null</code> は上限で打ち切る今までの動き）, slot（gate の自分の番号）, checkEvery（gate を見るヒットの間隔）, overflowDir（数えるだけの間のヒットを書き溜める置き場所。空は書かない）</td>
-<td><code>@{Hits; Skipped; Count; Timeout; OverflowFailed}</code></td>
-<td>contentIndexFiles の start から count 件を読み、regex に一致する行を <code>Hits</code> に返す（1 行に複数一致しても 1 件）。読めない・形が崩れている・<code>contentIndexSearchMaxBytes</code>（64MB）より大きい本文インデックスのファイルは、そのファイルだけ飛ばしてパスを <code>Skipped</code> に入れる（時間切れだけは飛ばさず、そのまま伝える）。<code>ScanMode</code> に応じて全文に 1 回照合し、一致しない本文インデックスのファイルは飛ばす。gate があると、表に入る上限を超えた時点（自分の <code>max</code> 件を超えたとき、または自分より前の作業の件数の和 + 自分の件数が上限を超えたとき）から、行を作らずに件数だけを数える（戻らない。<code>Count</code> に入れ、<code>overflowDir</code> があれば行を <code>&lt;slot&gt;.tsv</code> に書き溜める。<a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a>）。照合の時間切れは、gate があれば投げずに <code>Timeout</code> で返す。一致の位置から場所・行を求める（<code>readContentIndexPlaces</code>）。Excel の図形・コメントの行（<code>CellPrefixed</code>）は、区切りのタブより後から始まる一致だけをヒットにする（<code>testCellPrefixedHit</code>。セル番地だけの一致は件数・上限に数えない）。元のファイルがテキストの拡張子（<code>getContentIndexFileKind</code>）なら、ヒットの行を <code>truncateHitLine</code> で切る（Excel・Word・PowerPoint は切らない）。インデックス作成中の本文インデックスのファイルも読めるよう共有して開き、読めないものは飛ばす</td>
+<td>contentIndexFiles, start, count, regex, max, textRegex, scanMode, cache, include, exclude, excludePlace, stopSignal（<code>Stop</code> を持つもの。ファイル 1 件ごとに見て、立っていればここまでのヒットを返す）, gate（照合の合図。<code>$null</code> は上限で打ち切る今までの動き）, slot（gate の自分の番号）, checkEvery（gate を見るヒットの間隔）</td>
+<td><code>@{Hits; Skipped; Count; Timeout}</code></td>
+<td>contentIndexFiles の start から count 件を読み、regex に一致する行を <code>Hits</code> に返す（1 行に複数一致しても 1 件）。読めない・形が崩れている・<code>contentIndexSearchMaxBytes</code>（64MB）より大きい本文インデックスのファイルは、そのファイルだけ飛ばしてパスを <code>Skipped</code> に入れる（時間切れだけは飛ばさず、そのまま伝える）。<code>ScanMode</code> に応じて全文に 1 回照合し、一致しない本文インデックスのファイルは飛ばす。gate があると、表に入る上限を超えた時点（自分の <code>max</code> 件を超えたとき、または自分より前の作業の件数の和 + 自分の件数が上限を超えたとき）から、行を作らずに件数だけを数える（戻らない。<code>Count</code> に入れる。lines の照合では、本文インデックスのファイル 1 件の残りを <code>countContentIndexLineHits</code> で数える。<a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a>）。照合の時間切れは、gate があれば投げずに <code>Timeout</code> で返す。一致の位置から場所・行を求める（<code>readContentIndexPlaces</code>）。Excel の図形・コメントの行（<code>CellPrefixed</code>）は、区切りのタブより後から始まる一致だけをヒットにする（<code>testCellPrefixedHit</code>。セル番地だけの一致は件数・上限に数えない）。元のファイルがテキストの拡張子（<code>getContentIndexFileKind</code>）なら、ヒットの行を <code>truncateHitLine</code> で切る（Excel・Word・PowerPoint は切らない）。インデックス作成中の本文インデックスのファイルも読めるよう共有して開き、読めないものは飛ばす</td>
 <td>同上</td>
 <td>searchContentIndex（並列検索のスレッドでも動く）</td>
 </tr>
@@ -4547,10 +4577,34 @@
 <td>searchContentIndexFiles（並列検索のスレッドでも動く）</td>
 </tr>
 <tr>
+<td><code>testContentIndexCountable</code></td>
+<td>places, length, include, exclude, excludePlace</td>
+<td>bool</td>
+<td>lines の照合で、本文インデックスのファイル 1 件を .NET の中で数えてよいか（元のファイル名の条件・除く場所・セル番地の行が無く、最後の場所が文字列の終わりまで続く）</td>
+<td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a></td>
+<td><code>searchContentIndexFiles</code></td>
+</tr>
+<tr>
+<td><code>newContentIndexCountRegex</code></td>
+<td>textRegex</td>
+<td>regex</td>
+<td>一致する行を 1 行 1 件で数える正規表現（一致のあと、その行の残りと改行までを食べる）</td>
+<td>同上</td>
+<td><code>searchContentIndexFiles</code></td>
+</tr>
+<tr>
+<td><code>countContentIndexLineHits</code></td>
+<td>text, startAt, textRegex, countRegex</td>
+<td>int</td>
+<td>startAt から後ろの、一致のある行の数（メタ情報の行・文字列の終わりの空の一致は数えない）。時間切れは例外で伝える</td>
+<td>同上</td>
+<td><code>searchContentIndexFiles</code></td>
+</tr>
+<tr>
 <td><code>searchContentIndex</code></td>
-<td>word, contentIndexFiles, simpleMatch, limit, stopSignal（検索の要求など <code>Stop</code> を持つもの。ファイル 1 件ごとに見て、作業スレッドにも渡す。<code>$null</code> は止めない）, caseSensitive, fileFilter, workerCount（並列のスレッド数。0 は自動で最大 4）, cache（<code>newTsvTextCache</code>）, includeShapes, includeComments（図形・コメントの場所も検索するか。<code>newPlaceExclude</code>）, taskBytes, onProgress（<code>{ param($done, $total, $newHits, $hitTotal) }</code>。done・total は本文インデックスのファイルの数、hitTotal は今までの件数）, pool（照合のプール <code>newContentIndexWorkerPool</code>。<code>$null</code> なら並列にするときだけ作って最後に閉じる）, checkEvery（作業が合図を見るヒットの間隔）, overflowDir（溢れの置き場所。空は書き溜めない）</td>
-<td><code>@{Hits; SimpleMatch; Total; Truncated; HitTotal; CountTimeout; OverflowFailed; Cancelled; Skipped}</code>（<code>Truncated</code> は上限を超えたこと、<code>HitTotal</code> は上限を超えた分も含む件数で、中止・総数の時間切れは -1。<code>Skipped</code> は飛ばした本文インデックスのファイルのパスの一覧）</td>
-<td>本文インデックスを検索する（照合は <code>searchContentIndexFiles</code>＝.NET の <code>StreamReader</code>＋<code>[regex]</code>）。Hits は PSCustomObject（Root・RelPath（本文インデックスのファイル）・RelDir・FileName・Book・Location・LineNumber・Line）。Total は本文インデックスのファイルの数。作業（約 16MB）ごとに進捗を知らせ、中止に対応する。件数の上限（<code>limit</code>）を超えても打ち切らず、表（Hits）には上限までを入れ、超えた分は数え続けて <code>HitTotal</code> にする（作業の返した行のうち表に入らない分は、<code>overflowDir</code> の <code>&lt;作業の番号&gt;.head.tsv</code> に書く）。作業が 2 つ以上なら複数スレッドで並行して検索する（結果の順は変わらない）。照合が時間切れになれば例外にする</td>
+<td>word, contentIndexFiles, simpleMatch, limit, stopSignal（検索の要求など <code>Stop</code> を持つもの。ファイル 1 件ごとに見て、作業スレッドにも渡す。<code>$null</code> は止めない）, caseSensitive, fileFilter, workerCount（並列のスレッド数。0 は自動で最大 4）, cache（<code>newTsvTextCache</code>）, includeShapes, includeComments（図形・コメントの場所も検索するか。<code>newPlaceExclude</code>）, taskBytes, onProgress（<code>{ param($done, $total, $newHits, $hitTotal) }</code>。done・total は本文インデックスのファイルの数、hitTotal は今までの件数）, pool（照合のプール <code>newContentIndexWorkerPool</code>。<code>$null</code> なら並列にするときだけ作って最後に閉じる）, checkEvery（作業が合図を見るヒットの間隔）, keepHits（偽なら Hits に溜めず、onProgress だけで受け取る。出力の照合し直し用）</td>
+<td><code>@{Hits; SimpleMatch; Total; Truncated; HitTotal; CountTimeout; Cancelled; Skipped}</code>（<code>Truncated</code> は上限を超えたこと、<code>HitTotal</code> は上限を超えた分も含む件数で、中止・総数の時間切れは -1。<code>Skipped</code> は飛ばした本文インデックスのファイルのパスの一覧）</td>
+<td>本文インデックスを検索する（照合は <code>searchContentIndexFiles</code>＝.NET の <code>StreamReader</code>＋<code>[regex]</code>）。Hits は PSCustomObject（Root・RelPath（本文インデックスのファイル）・RelDir・FileName・Book・Location・LineNumber・Line）。Total は本文インデックスのファイルの数。作業（約 16MB）ごとに進捗を知らせ、中止に対応する。件数の上限（<code>limit</code>）を超えても打ち切らず、表（Hits）には上限までを入れ、超えた分は数え続けて <code>HitTotal</code> にする（表に入らない分は書かない。出力のときに照合し直す）。作業が 2 つ以上なら複数スレッドで並行して検索する（結果の順は変わらない）。照合が時間切れになれば例外にする</td>
 <td><a href="../../search/">検索</a></td>
 <td>検索・画面</td>
 </tr>
@@ -4566,7 +4620,7 @@
 <td><code>newContentIndexWorkerPool</code></td>
 <td>workers（既定 <code>getWorkerCount</code>）</td>
 <td><code>WorkerPool</code></td>
-<td>本文インデックスの照合のプールを作る（各スレッドには照合に要る関数と値だけを読み込む。<code>searchContentIndexFiles</code>・<code>testCellPrefixedHit</code>・<code>readContentIndexPlaces</code>・<code>testContentIndexCellPrefixed</code>・<code>testCellPrefixedPlace</code>・<code>convertContentIndexMetaToPlace</code>・<code>decodeContentIndexValue</code>・<code>getContentIndexFileKind</code>・<code>testTextExtension</code>・<code>testSourceBookName</code>・<code>truncateHitLine</code>・<code>newSearchOverflowWriter</code> と、<code>textExtensions</code>・<code>officeExtensions</code>・<code>displayControlChars</code>・<code>hitLineMaxChars</code>・<code>hitLineBeforeMatchChars</code> などの定数。優先度は Normal）</td>
+<td>本文インデックスの照合のプールを作る（各スレッドには照合に要る関数と値だけを読み込む。<code>searchContentIndexFiles</code>・<code>testCellPrefixedHit</code>・<code>readContentIndexPlaces</code>・<code>testContentIndexCellPrefixed</code>・<code>testCellPrefixedPlace</code>・<code>convertContentIndexMetaToPlace</code>・<code>decodeContentIndexValue</code>・<code>getContentIndexFileKind</code>・<code>testTextExtension</code>・<code>testSourceBookName</code>・<code>truncateHitLine</code> と、<code>textExtensions</code>・<code>officeExtensions</code>・<code>displayControlChars</code>・<code>hitLineMaxChars</code>・<code>hitLineBeforeMatchChars</code> などの定数。優先度は Normal）</td>
 <td><a href="../../structure/threads/#寿命">プロセスとスレッド</a></td>
 <td>検索の司令（<code>SearchService</code>）、searchContentIndex</td>
 </tr>
@@ -4668,9 +4722,9 @@
 </tr>
 <tr>
 <td><code>initSearchOverflow</code></td>
-<td>request, own</td>
+<td>own</td>
 <td>–</td>
-<td>前の溢れを消し、上限があるときだけ溢れの置き場所を決める</td>
+<td>前の検索のあとに残った一時ファイル（出力の本文など）を消す</td>
 <td>同上</td>
 <td><code>invokeSearchRequest</code></td>
 </tr>
@@ -4726,7 +4780,7 @@
 <td><code>newExportRequest</code></td>
 <td>source, outputPath, shownHits, filterText, word, format（既定 <code>xlsx</code>）, tmpRoot（既定は空）</td>
 <td>hashtable（Synchronized）</td>
-<td>書き出しの要求（<code>Kind = "Export"</code>）。表の分（値だけ）・絞り込みの文字列・書く形式（xlsx / csv / tsv）・元の検索の要求を持つ。<code>Outcome</code>（Done / Cancelled / Locked / Denied / Failed）・<code>Written</code>・<code>Scope</code>・<code>HeadOnlyReason</code>・<code>TruncatedCells</code>・<code>DroppedRows</code>・<code>Error</code>・<code>Finished</code> を司令が書く</td>
+<td>書き出しの要求（<code>Kind = "Export"</code>）。表の分（<code>shownHits</code>。表の順に、1 件ずつの値か、ファイルごとのまとまり <code>@{ Runs; Order }</code>〈<code>getExportHits</code>。書くときに <code>expandHitRuns</code> で広げる〉）・絞り込みの文字列・書く形式（xlsx / csv / tsv）・元の検索の要求を持つ。<code>Outcome</code>（Done / Cancelled / Locked / Denied / Failed）・<code>Written</code>・<code>Scope</code>・<code>HeadOnlyReason</code>・<code>TruncatedCells</code>・<code>DroppedRows</code>・<code>Error</code>・<code>Finished</code> を司令が書く</td>
 <td><a href="../../gui/search-tab/#結果をファイルに出力">結果をファイルに出力</a></td>
 <td><code>startExport</code>（画面）・<code>SearchService.Export</code></td>
 </tr>
@@ -4747,14 +4801,6 @@
 <td><code>invokeSearchRequest</code>・検索のスレッド</td>
 </tr>
 <tr>
-<td><code>getSearchOverflowDir</code></td>
-<td>tmpRoot, requestNumber</td>
-<td>string</td>
-<td>検索の要求 1 つの溢れのフォルダ（根<code>\&lt;PID&gt;\&lt;要求の番号&gt;</code>）</td>
-<td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分の数え上げと書き溜め</a></td>
-<td><code>invokeSearchRequest</code></td>
-</tr>
-<tr>
 <td><code>testSearchOverflowRoot</code></td>
 <td>root, tmpRoot</td>
 <td>bool</td>
@@ -4771,36 +4817,60 @@
 <td><code>invokeSearchRequest</code>・検索のスレッド</td>
 </tr>
 <tr>
-<td><code>newSearchOverflowWriter</code></td>
-<td>dir, name</td>
-<td>StreamWriter または <code>$null</code></td>
-<td>溢れのファイルを BOM なしの UTF-8・LF で作って開く。作れない・開けないときは <code>$null</code>（照合のスレッドからも呼ぶため .NET だけで書く）</td>
-<td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分の数え上げと書き溜め</a></td>
-<td><code>searchContentIndexFiles</code>・<code>searchContentIndex</code></td>
-</tr>
-<tr>
-<td><code>writeSearchOverflowHits</code></td>
-<td>writer, hits</td>
-<td>bool</td>
-<td>司令が、表に入らなかった行を溢れの head のファイルに書き足す。書けなければ <code>$false</code></td>
-<td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分の数え上げと書き溜め</a></td>
-<td><code>searchContentIndex</code></td>
-</tr>
-<tr>
-<td><code>getSearchOverflowFiles</code></td>
-<td>dir</td>
-<td>パスの並び</td>
-<td>溢れのファイルを、全件の順（作業の番号の順に、head → 作業のファイル）に並べる。フォルダが無ければ空</td>
-<td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分の数え上げと書き溜め</a></td>
-<td><code>readSearchOverflowLines</code>・書き出し</td>
-</tr>
-<tr>
 <td><code>invokeSearchExport</code></td>
 <td>request（<code>newExportRequest</code> の要求）</td>
 <td>なし</td>
 <td>［出力 ▾］の書き出し。xlsx は <code>.new</code> にストリームで直接書き、csv・tsv は本文を一時ファイルに書いてから <code>.new</code> に見出し付きで組み、出力先と置き換える。<code>tmpRoot</code> があれば、出力先の置き場（<code>open_copy</code>）がリンクでないことを書く前に確かめる（<code>testOpenCopyDir</code>）。結果は要求の <code>Outcome</code>・<code>Written</code>・<code>Scope</code> に残す</td>
 <td><a href="../../gui/search-tab/#結果をファイルに出力">結果をファイルに出力</a></td>
 <td>検索の司令（<code>SearchService</code>）</td>
+</tr>
+<tr>
+<td><code>writeSearchExportOverflow</code></td>
+<td>request, state</td>
+<td>bool</td>
+<td>上限を超えて表に入らなかった分を、上限なしに照合し直して書く（先頭から <code>Source.Limit</code> 件は表の分なので飛ばす。作業ごとに受け取って書き、溜めない）。照合の時間切れは <code>state.TimedOut</code> を立てて <code>$true</code>、中止は <code>$false</code>。照合し直す前に <code>IndexChanged</code> を決める</td>
+<td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a></td>
+<td><code>writeSearchExportBody</code></td>
+</tr>
+<tr>
+<td><code>writeSearchExportHitList</code></td>
+<td>request, state, ctx, hits</td>
+<td>bool</td>
+<td>照合し直して受け取った 1 作業ぶんのヒットを書く（先頭の <code>ctx.Skip</code> 件は表の分なので飛ばす）。中止されたら <code>$false</code>。全件の出力は 1 件ごとにここを通り、PowerShell の関数の呼び出しは 1 回が重いので、1 件ごとの中止・件数・絞り込み・書き込みは直に書き、1 件ごとの呼び出しは <code>toResultCsvLine</code>（csv・tsv）だけにする</td>
+<td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分の数え上げと書き溜め</a></td>
+<td><code>writeSearchExportOverflow</code></td>
+</tr>
+<tr>
+<td><code>addSearchExportHit</code></td>
+<td>state, hit</td>
+<td>なし</td>
+<td>検索結果 1 件を形式に合わせて書き手に渡す（csv・tsv は列の配列を作らず <code>toResultCsvLine</code> の 1 行、xlsx は <code>toResultCells</code> の列）。表の分（件数が上限まで）に使う</td>
+<td>同上</td>
+<td><code>writeSearchExportShown</code></td>
+</tr>
+<tr>
+<td><code>toResultCsvLine</code></td>
+<td>relDir, book, location, lineNumber, line, delimiter, hitCellCount（<code>[ref]</code>）</td>
+<td>string</td>
+<td><code>toResultCells</code>（csv・tsv）の列を <code>toCsvLine</code> と同じ決まりで 1 行にする（結果は同じ。<code>search_run.Tests.ps1</code> で突き合わせる）。元のファイル名・場所の組ごとの表記・種別・Excel か（<code>getResultCellsPlaceInfo</code>）は入れ物に持ち、1 件ごとに <code>describePlace</code> を呼び直さない</td>
+<td>同上</td>
+<td><code>writeSearchExportHitList</code>・<code>addSearchExportHit</code></td>
+</tr>
+<tr>
+<td><code>testSearchExportIndexChanged</code></td>
+<td>contentIndexFiles</td>
+<td>bool</td>
+<td>元の検索で照合した本文インデックスのファイルの一覧（<code>Path</code>・<code>Ticks</code>・<code>Size</code>）が今のファイルと違うか（無くなった場合も真）</td>
+<td>同上</td>
+<td><code>writeSearchExportOverflow</code></td>
+</tr>
+<tr>
+<td><code>restartSearchExportHeadOnly</code></td>
+<td>request, state, bodyPath, newPath</td>
+<td>state または <code>$null</code></td>
+<td>照合し直す間の時間切れで、書いた分を捨てて表の分だけで書き直す（理由 <code>ExportTimeout</code>）。中止は <code>$null</code></td>
+<td>同上</td>
+<td><code>invokeSearchExport</code></td>
 </tr>
 <tr>
 <td><code>getSearchExportScope</code></td>
@@ -4817,14 +4887,6 @@
 <td>元のファイル名が絞り込みに合うか（空は全部合う。大文字・小文字を区別しない部分一致）</td>
 <td><a href="../../gui/search-tab/#絞り込み">結果の絞り込み</a></td>
 <td><code>HitRow.MatchesFileName</code>・<code>invokeSearchExport</code></td>
-</tr>
-<tr>
-<td><code>readSearchOverflowLines</code></td>
-<td>dir</td>
-<td>string の並び</td>
-<td>溢れの全件を全件の順の行で返す（全部をメモリに読むので、テスト・小さい量向け）</td>
-<td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分の数え上げと書き溜め</a></td>
-<td>テスト</td>
 </tr>
 <tr>
 <td><code>removeStaleSearchOverflow</code></td>
@@ -4924,7 +4986,7 @@
 <td><code>newSearchService</code> / <code>SearchService</code></td>
 <td>libPath, cache, workers</td>
 <td><code>SearchService</code></td>
-<td>検索の司令のスレッド（画面を開いている間 1 つ）。<code>Request</code>（前の要求を取り消して新しい要求を渡す。スレッドが止まっていれば作り直す）・<code>Export</code>（書き出しの要求を渡す。実行中の検索は取り消さない。作り直したときは溢れが消えているので表の分だけになる）・<code>Cancel</code>・<code>IsRunning</code>・<code>GetFailure</code>・<code>Close</code>（5 秒待って止まらなければスレッドを止める）</td>
+<td>検索の司令のスレッド（画面を開いている間 1 つ）。<code>Request</code>（前の要求を取り消して新しい要求を渡す。スレッドが止まっていれば作り直す）・<code>Export</code>（書き出しの要求を渡す。実行中の検索は取り消さない。作り直したときも、要求が持つ条件と本文インデックスのファイルの一覧で上限を超えた分を照合し直せる）・<code>Cancel</code>・<code>IsRunning</code>・<code>GetFailure</code>・<code>Close</code>（5 秒待って止まらなければスレッドを止める）</td>
 <td>画面</td>
 </tr>
 <tr>
@@ -5096,8 +5158,8 @@
 <tr>
 <td><code>testWorkerAbandoned</code> / <code>IngestDispatcher.TakeAbandonedWorker</code></td>
 <td>– / –</td>
-<td>bool / <code>@{ Worker; Entries }</code> または <code>$null</code></td>
-<td>取り込みのスレッドが自分のワーカーが諦められたか見る / 司令がまだ後回しにしていない、諦められたワーカーと、そのワーカーで取り込み中だったファイルを、取り込み中から外して返す。諦められたワーカーのファイルは取り込まず、理由付きの失敗にする（状態は「未取り込み」のまま）</td>
+<td>bool / 後回しの値（<code>@{ Kind = "Postponed"; Entry; Reason }</code>）の並び（無ければ空）</td>
+<td>取り込みのスレッドが自分のワーカーが諦められたか見る / 司令がまだ後回しにしていない、諦められたワーカー全部の、取り込み中だったファイルを、取り込み中から外して後回しの値で返す。諦められたワーカーのファイルは取り込まず、理由付きの失敗にする（状態は「未取り込み」のまま）</td>
 <td><a href="../../indexing/ingest-list/">取り込み一覧</a></td>
 <td><code>invokeIngestTask</code>・<code>IngestDispatcher</code>・<code>invokeIndexerBody</code></td>
 </tr>

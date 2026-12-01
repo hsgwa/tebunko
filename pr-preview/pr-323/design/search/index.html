@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -4287,6 +4317,45 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#決めたこと" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        決めたこと
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#総数全-n-件の数え方" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        総数（「全 N 件」）の数え方
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4406,10 +4475,11 @@
 <li><strong>数えるだけの照合</strong>: 照合の作業（<code>searchContentIndexFiles</code>）は、表に入る分を超えたと分かった時点から、行（<code>PSCustomObject</code>）を作らずに一致の件数だけを数える。超えたかどうかは、作業ごとの件数の欄を持つ合図（<code>gate</code>。<code>searchContentIndex</code> が作る <code>[int[]]</code>）で決める。欄は 1 つの作業だけが書き、値は増えるだけ。自分の件数が上限を超えたとき、または自分より前の作業の欄の和 + 自分の件数が上限を超えたときに数えるだけに切り替え、戻らない。合図は、ファイルの始めとヒット <code>checkEvery</code>（既定 64）件ごとに見る。</li>
 <li><strong>先頭の作業を小さくする</strong>: 数えるだけの照合は、作業の中の全体を照合し終えるまで戻らないため、先頭の作業が大きいと表が埋まるのが遅れる。上限があるときは、先頭の作業を taskBytes の 1/64 にして、作業ごとに 2 倍にして taskBytes まで大きくする（<code>splitContentIndexTasks</code> の <code>headBytes</code>）。</li>
 <li><strong>件数</strong>: 検索の結果の <code>HitTotal</code> は、上限を超えた分も含む件数。進行中は今までの件数で、画面は「上限 N 件を超えました。M 件を数えています」のように出す。数えている間の中止は、本文インデックスのファイル 1 件ごと・数えるだけの間はヒット <code>checkEvery</code> 件ごと（行ごとの照合では 1,024 行ごと）に見る。中止したときと、数えている間に正規表現の照合が時間切れになったとき（<code>CountTimeout</code>。表は埋まっているので、総数だけが分からない）の <code>HitTotal</code> は -1。</li>
-<li><strong>溢れの書き溜め</strong>: 溢れた行は <code>$workspace.TmpRoot\&lt;PC の鍵&gt;\search_overflow\&lt;PID&gt;\&lt;要求の番号&gt;\</code> に、作業ごとのファイルとして書き溜める（<code>search_overflow.ps1</code>）。作業が数えるだけの間に見つけた行は <code>&lt;作業の番号&gt;.tsv</code>、作業の返した行のうち表に入らなかった分は司令（<code>searchContentIndex</code>）が <code>&lt;作業の番号&gt;.head.tsv</code> に書く。1 行は <code>RelDir&lt;TAB&gt;Book&lt;TAB&gt;Location&lt;TAB&gt;LineNumber&lt;TAB&gt;Line</code>（BOM なしの UTF-8、行の区切りは LF だけ）で、長いテキストの行は表と同じ切り方（<code>truncateHitLine</code>）にする。全件の順は「表 → 作業の番号の順に（head → 作業のファイル）」で、1 スレッドで探した順と同じ。</li>
-<li><strong>書き始めと失敗</strong>: 上限を超えなければフォルダを作らない（書き始めは、最初に数えた行のとき）。書けない（容量・権限）ときは <code>OverflowFailed</code> を立てて書くのをやめ、照合と件数は続ける。</li>
-<li><strong>後始末</strong>: 次の検索の始めに前の溢れを消し、画面を閉じるとき（検索の司令のスレッドの終わり）に自分の <code>&lt;PID&gt;</code> のフォルダごと消す。ワークスペースを切り替えて検索したときは、前のワークスペースの <code>TmpRoot</code> の分も、次の検索の始めと閉じるときに消す（司令のスレッドが、溢れを置いた根を覚えている）。強制終了で残ったものは、次の起動時に、動いていないプロセスの <code>&lt;PID&gt;</code> のフォルダだけを裏で消す（<code>removeStaleSearchOverflow</code>。ほかの PC の鍵の下・数字でない名前のものは消さない）。作る・消すときは、根が <code>TmpRoot\&lt;PC の鍵&gt;\search_overflow</code> そのものでリンクでないことを確かめる（<code>testSearchOverflowRoot</code>）。</li>
-<li><strong>上限なし（0）</strong>: 合図も書き溜めも使わず、今までどおり照合する（<code>HitTotal</code> は <code>Hits.Count</code>）。</li>
+<li><strong>数え方（.NET の中で数える）</strong>: lines の照合（<code>getRegexScanMode</code>）では、数えるだけに切り替わった時点から、本文インデックスのファイル 1 件の残りを、ヒット 1 件ごとの PowerShell の繰り返しでなく、1 行 1 件で数える正規表現（<code>newContentIndexCountRegex</code>。一致のあと、その行の残りと改行までを食べる）の一致の数として数える（<code>countContentIndexLineHits</code>）。メタ情報の行の一致と、文字列の終わりの空の一致は引く。元のファイル名の条件・除く場所・セル番地の行（Excel の図形・コメント）があるファイルと、filter・scan の照合は、今までどおり 1 件ずつ数える（<code>testContentIndexCountable</code>）。件数の数え方は 1 件ずつ数えたときと同じ（1 行に複数一致しても 1 件）。1 回の呼び出しは本文インデックスのファイル 1 件までで、ファイル 1 件ごとに中止の印を見る。照合が時間切れなら、そのファイルは今どおり 1 行ずつに戻す。</li>
+<li><strong>溢れは書き溜めない</strong>: 表に入らなかった行は捨てる（総数は数えてある）。出力（［出力 ▾］）で全件が要るときだけ、出力の司令（<code>invokeSearchExport</code>）が、元の検索の条件（語・文字どおりか・大文字小文字・対象ファイル・図形・コメント）と本文インデックスのファイルの一覧（要求の <code>ContentIndexFiles</code>。gram 索引の絞り込みはやり直さない）で、上限なしに照合し直して書く（<code>writeSearchExportOverflow</code>）。表は作業の順で先頭から <code>Limit</code> 件なので、照合し直した結果の先頭から <code>Limit</code> 件を飛ばし、残りを書く。ヒットは作業ごとに受け取って書き、溜めない（<code>searchContentIndex</code> の <code>keepHits</code>）。</li>
+<li><strong>照合し直す間の変化</strong>: 照合し直す前に、元の検索の本文インデックスのファイルの一覧（<code>Path</code>・<code>Ticks</code>・<code>Size</code>）と今のファイルを比べ、違えば出力の終わりに「検索の後にインデックスが変わったため、件数が検索の結果と違うことがあります」を出す（要求の <code>IndexChanged</code>）。照合し直す間に正規表現の照合が時間切れになったら、そこまでに書いた分は捨てて表の分だけで書き直し、理由 <code>ExportTimeout</code> を出す。</li>
+<li><strong>後始末</strong>: <code>search_overflow\&lt;PID&gt;\</code> には、出力（CSV・TSV）の本文の一時ファイルだけが入る。次の検索の始めに消し、画面を閉じるとき（検索の司令のスレッドの終わり）に自分の <code>&lt;PID&gt;</code> のフォルダごと消す。ワークスペースを切り替えて検索したときは、前のワークスペースの <code>TmpRoot</code> の分も、次の検索の始めと閉じるときに消す（司令のスレッドが、使った根を覚えている）。強制終了で残ったものは、次の起動時に、動いていないプロセスの <code>&lt;PID&gt;</code> のフォルダだけを裏で消す（<code>removeStaleSearchOverflow</code>。ほかの PC の鍵の下・数字でない名前のものは消さない）。作る・消すときは、根が <code>TmpRoot\&lt;PC の鍵&gt;\search_overflow</code> そのものでリンクでないことを確かめる（<code>testSearchOverflowRoot</code>）。</li>
+<li><strong>上限なし（0）</strong>: 合図も照合し直しも使わず、今までどおり照合する（<code>HitTotal</code> は <code>Hits.Count</code>）。</li>
 </ul>
 <h2 id="検索仕様">検索仕様<a class="headerlink" href="#検索仕様" title="Permanent link">&para;</a></h2>
 <table>
@@ -4548,6 +4618,29 @@
 </tr>
 </tbody>
 </table>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「上限を超えた分の数え上げと書き溜め」の「件数」と、「実装上の注意点・既知の問題」の 1・1-3（索引で速くならない語）の文が変わる。</p>
+<h3 id="決めたこと">決めたこと<a class="headerlink" href="#決めたこと" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>決定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>あいまい検索</td>
+<td>作らない</td>
+</tr>
+<tr>
+<td>ファイル名検索</td>
+<td>作る。対象は、取り込めたファイルだけ。本文と同じ仕組み（索引・絞りの条件・照合）で扱う。ファイル名は取り込み一覧から取り、最初は索引なし（全部を照合）で作り、遅ければ索引に「ファイル名」の欄を足す（<a href="../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。部品とインターフェースの数は変わらない（<a href="../structure/native/">C# の部品（DLL）</a>）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="総数全-n-件の数え方">総数（「全 N 件」）の数え方<a class="headerlink" href="#総数全-n-件の数え方" title="Permanent link">&para;</a></h3>
+<p>総数は、索引が出した候補の記録（行）だけで数える。今は上限を超えた後に、本文インデックスのファイル全体の文字列を数えている（<code>countContentIndexLineHits</code>）。候補だけで数えても、索引が欠けない限り総数は同じ（索引は候補を広めに出すだけなので）。「本文を読まずに件数を数える」はできない（索引は文字の位置を持たないため）。</p>
 
 
 

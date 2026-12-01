@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -3936,6 +3966,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4279,6 +4320,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4316,7 +4368,7 @@
 <tbody>
 <tr>
 <td><code>check_commit.ps1</code></td>
-<td>一時の git リポジトリにステージした Office ファイルの、ZIP の中の ZIP（グラフの埋め込みブック）にある作成者名を見つけて止める（出力に外のエントリ名を含む）、作成者が <code>test</code> なら通す、開けない中の ZIP はバイト列として調べて止まらない</td>
+<td>一時の git リポジトリにステージした Office ファイルの、ZIP の中の ZIP（グラフの埋め込みブック）にある作成者名を見つけて止める（出力に外のエントリ名を含む）、作成者が <code>test</code> なら通す、開けない中の ZIP はバイト列として調べて止まらない。Office ファイルの中の部品（コメントの作成者の表示名と頭文字・<code>C:\Users\test\</code> で始まらない <code>absPath</code>・ありふれたもの以外のプリンター名・例示用でない先を指す外部の関係）を止め、<code>test</code> のものと例示用の先は通す。共同編集・変更の記録・ピボット・ブックの保護・編集の許可の名前、会社と管理者、ユーザー設定のプロパティ、秘密度ラベルの組織の ID、外部データの接続、知らないスキームの外部の関係、一重引用符と <code>=</code> の前後の空白の属性も、作った部品で 1 つずつ止めることを確かめる。暗号化されたファイル（<code>EncryptedPackage</code>・<code>.doc</code>・<code>.xls</code>・<code>.ppt</code>・ODF・PDF・壊れた複合ドキュメント・ZIP の中の暗号化。作ったファイルで確かめる）を止め、暗号化されていない旧形式・PDF・ODF は通す。確かめて通す一覧の blob は <code>-Staged</code> でも全部の検査でも通す</td>
 </tr>
 <tr>
 <td><code>check_commit_message.ps1</code></td>
@@ -4361,7 +4413,7 @@
 </tbody>
 </table>
 <p><strong>テストデータの個人情報の除去（<code>tests/testdata/scrub_personal</code>）</strong></p>
-<p>タグ <code>Io</code> で、テストデータから個人情報を取り除く <code>tests/testdata/scrub_personal.ps1</code> を検証する（OOXML・ODF・<code>.xlsb</code> の中のバイナリ・旧形式・Shift_JIS のテキスト、ZIP の中の ZIP（グラフの埋め込みブック）、壊れた ZIP、隠し属性・読み取り専用属性）。</p>
+<p>タグ <code>Io</code> で、テストデータから個人情報を取り除く <code>tests/testdata/scrub_personal.ps1</code> を検証する（OOXML・ODF・<code>.xlsb</code> の中のバイナリ・旧形式・Shift_JIS のテキスト、ZIP の中の ZIP（グラフの埋め込みブック。拡張子が <code>.bin</code> のものも中身で見分ける）、壊れた ZIP、隠し属性・読み取り専用属性、渡していない名前（コメントの作成者の表示名・<code>docProps/core.xml</code> の作成者名）をファイルから集めてほかの場所でも置き換える、頭文字、<code>absPath</code> を <code>mc:AlternateContent</code> ごと取り除く、Excel と Word のプリンターの設定を取り除く（ほかに <code>.bin</code> の部品があれば <code>.bin</code> の既定の種類を残す・<code>.xlsb</code> では残す））。</p>
 <p><strong>安全性の検査（<code>tests/meta/safety.Tests.ps1</code>）</strong></p>
 <p>タグ <code>Meta</code> で、<a href="../../../safety/">安全性の要約</a> の主張を機械的に検証する。導入審査で「危険な処理・ライブラリを使っていないこと」を示すための検査であり、将来の変更でこの前提が崩れた場合に失敗する。スクリプトを読むだけで動作するため、Office もテストデータも要らない。</p>
 <table>
@@ -4467,6 +4519,15 @@
 </tr>
 </tbody>
 </table>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「禁止する処理」の実行時コンパイルと「許す処理の限定」に、次の例外が加わる（<a href="../../structure/native/#ビルドと版の印">C# の部品（DLL）</a>）。</p>
+<ul>
+<li>コンパイラ（<code>csc.exe</code>）を呼んでよいのは <code>scripts/native/build.ps1</code> と <code>tools/new_installer.ps1</code> だけ（管理者が導入のときに使う。起動のたびにはコンパイルしない）。</li>
+<li>アセンブリを読み込んでよい（<code>[Reflection.Assembly]::LoadFrom</code>）のは <code>scripts/tebunko/core/native.ps1</code> だけ。<code>Assembly.Load(byte[])</code> は使わない。</li>
+<li>C# のソース（<code>scripts/native/*.cs</code>）にも禁止の語の検査をかける。</li>
+<li><code>build.ps1</code> は、起動口から読み込まれない（管理者が直接動かす）ので、「すべての .ps1 が起動口からたどれる」検査の例外にする。</li>
+<li>作業スレッドに <code>getNativeCore</code> の結果を必ず渡していることを <code>tests/meta/</code> で確かめる。</li>
+</ul>
 
 
 

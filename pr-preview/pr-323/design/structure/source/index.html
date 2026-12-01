@@ -1567,6 +1567,8 @@
       
         
       
+        
+      
     
     
     
@@ -1934,6 +1936,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -4381,7 +4411,7 @@
 <tbody>
 <tr>
 <td><code>scripts/shared/core/</code></td>
-<td>パス定義（<code>paths.ps1</code>）・ファイルの読み書き（<code>fs.ps1</code>）・データの置き場所（<code>data_dir.ps1</code>）・TSV とセルの文字列（<code>text.ps1</code>）・テキストファイルの対象の拡張子・文字コードの判定・読み込み（<code>text_file.ps1</code>。取り込みのファイルが大きすぎるときの文言もここ）・TSV のファイルの読み書き（<code>tsv_file.ps1</code>）・フォルダのパスと一覧（<code>folder.ps1</code>）・スレッドのプール（<code>worker_pool.ps1</code>。<code>WorkerPool</code>・<code>BackgroundQueue</code>）・処理の記録（<code>trace.ps1</code>。環境変数 <code>TEBUNKO_TRACE</code> のときだけ、どこに時間がかかったかを控えて書く）・配布物の版の記録（<code>version.ps1</code>。<code>VERSION.txt</code> の読み取り）・診断情報とログの世代（<code>diagnostics_view.ps1</code>（判断層）・<code>diagnostics.ps1</code>（状態層）。ログの先頭に書く版と環境の見出しと、ログの入れ替え）</td>
+<td>パス定義（<code>paths.ps1</code>）・ファイルの読み書き（<code>fs.ps1</code>）・データの置き場所（<code>data_dir.ps1</code>）・ファイルの変更の見張りと更新の印（<code>file_watch.ps1</code>）・TSV とセルの文字列（<code>text.ps1</code>）・テキストファイルの対象の拡張子・文字コードの判定・読み込み（<code>text_file.ps1</code>。取り込みのファイルが大きすぎるときの文言もここ）・TSV のファイルの読み書き（<code>tsv_file.ps1</code>）・フォルダのパスと一覧（<code>folder.ps1</code>）・スレッドのプール（<code>worker_pool.ps1</code>。<code>WorkerPool</code>・<code>BackgroundQueue</code>）・処理の記録（<code>trace.ps1</code>。環境変数 <code>TEBUNKO_TRACE</code> のときだけ、どこに時間がかかったかを控えて書く）・配布物の版の記録（<code>version.ps1</code>。<code>VERSION.txt</code> の読み取り）・診断情報とログの世代（<code>diagnostics_view.ps1</code>（判断層）・<code>diagnostics.ps1</code>（状態層）。ログの先頭に書く版と環境の見出しと、ログの入れ替え）</td>
 </tr>
 <tr>
 <td><code>scripts/shared/office/</code></td>
@@ -4437,6 +4467,11 @@
 <td>画面層（<code>$ui</code> を触る）</td>
 <td><code>gui.ps1</code>・<code>*_tab.ps1</code>・<code>shell.ps1</code>・<code>app_host.ps1</code>・<code>folder_dialog.ps1</code>、<code>result_list.ps1</code>・<code>open_source.ps1</code>・<code>preview.ps1</code>・<code>index_tree.ps1</code></td>
 <td><code>gui.ps1</code>・<code>*_tab.ps1</code>・<code>shell.ps1</code>・<code>app_host.ps1</code>・<code>*_dialog.ps1</code> は手で確かめる（カバレッジの対象外）。ほかは <code>$ui</code> を偽物にしてテストする</td>
+</tr>
+<tr>
+<td>計算の部品（C# の DLL か PowerShell。<strong>これからの形（検討中）</strong>。まだコードに無い）</td>
+<td><code>scripts/native/*.cs</code>・切り替えの <code>scripts/tebunko/core/native.ps1</code>（<a href="../native/">C# の部品（DLL）</a>）</td>
+<td>2 つの実装に同じ入力の表を流す（DLL あり・なしの 2 通りの CI）</td>
 </tr>
 </tbody>
 </table>

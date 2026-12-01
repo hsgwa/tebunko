@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -4469,7 +4499,7 @@
 <li>main への push のうち、速さに効くファイル（<code>scripts/**</code>・<code>tools/measure_perf.ps1</code>・<code>tools/perf/**</code>・<code>tests/tools/perf_*.Tests.ps1</code>・<code>tests/testdata/office/**</code>・<code>.github/workflows/perf-check.yml</code>）が変わったとき。ラベルを付け忘れた回帰も、マージの後には見つかる</li>
 <li>手動（<code>workflow_dispatch</code>）。main への push と手動は、ラベルを見ずに流す</li>
 <li>ラベル <code>perf-check</code> は、リポジトリに作ってある。付けるのはメンテナ。リリースノートの分類（<code>.github/release.yml</code>）には入れない（ほかの分類のラベルと一緒に付くので、その分類に入る）</li>
-<li>ジョブは <code>search</code>（検索・本文インデックスの作成・選択行のプレビュー。プレビューは検索の測りのあとに別のプロセス・別のデータで流し、どちらかが落ちても、もう一方の結果は残す）と <code>ingest</code>（取り込み）の 2 つを、別のランナーで並べて流す。取り込みの後に同じジョブで検索すると遅く出る回があるため、分ける。どちらも <code>windows-latest</code>（4 コア）、<code>timeout-minutes: 30</code>。ランナーでかかる時間は <code>search</code> が 3〜4 分、<code>ingest</code> が 4〜5 分</li>
+<li>ジョブは <code>search</code>（検索・本文インデックスの作成・選択行のプレビュー。プレビューは検索の測りのあとに別のプロセス・別のデータで流し、どちらかが落ちても、もう一方の結果は残す）と <code>ingest</code>（取り込み）の 2 つを、別のランナーで並べて流す。取り込みの後に同じジョブで検索すると遅く出る回があるため、分ける。どちらも <code>windows-latest</code>（4 コア）、<code>timeout-minutes: 30</code>。ランナーでかかる時間は、遅い CPU（7763）で <code>search</code> が約 18 分（検索と pack の作成が約 9 分、プレビューが約 9 分）、<code>ingest</code> が約 7.5 分。速い CPU（9V74）ではどちらも短い（<code>ingest</code> は 5〜6 分）</li>
 <li>各ジョブの <code>if</code> は、<code>github.event_name != 'pull_request'</code>（main への push・手動）、または <code>labeled</code> でラベル名が <code>perf-check</code>（付けたとき）、または <code>labeled</code> 以外（<code>synchronize</code>・<code>reopened</code>）で PR に <code>perf-check</code> が付いているとき。ほかのラベルを付けたときは流し直さない</li>
 <li>流れている実行の取り消し（<code>concurrency</code>）は、同じ PR に push を足したときと、<code>perf-check</code> を付け直したときだけ。グループは <code>perf-check-&lt;PR の番号（無ければ ref）&gt;</code> で、<code>perf-check</code> 以外のラベルを付けて起動した実行（ジョブはスキップになる）は、末尾に <code>run_id</code> を付けた別のグループに入れる。自分の PR に必ず付ける分類のラベル（<code>enhancement</code> など）を付けても、流れている <code>search</code>・<code>ingest</code> は取り消されない</li>
 <li>結果は PR の Checks の <code>search</code>・<code>ingest</code> の合否と、ジョブの Summary（<code>summary.md</code> の表）、artifact（<code>perf-check-search-&lt;実行の番号&gt;-&lt;試行の番号&gt;</code>・<code>perf-check-preview-...</code>・<code>perf-check-ingest-...</code>。保存期間は 90 日）で見る。このワークフロー自身の <code>pr-comment</code> ジョブ（<a href="../ci/">CI</a> の「結果を PR のコメントに書く（<code>pr-comment</code> ジョブ）」）が、<code>search</code>・<code>ingest</code> のうち悪いほうの結果と実行へのリンクを PR のコメントに出すが、数字（Summary の表）はそこには書き写さない</li>
@@ -4489,7 +4519,7 @@
 <tbody>
 <tr>
 <td><code>tests/tools/perf_search.Tests.ps1</code>（検索と本文インデックスの作成）</td>
-<td>tebunko-perfdata の <code>new_index.ps1 -Scale 0.1</code>（種は既定の 1。ブック 5,361・TSV 16,078 → 本文インデックスのファイル 521・118MB）。語は同じリポジトリの <code>words.tsv</code></td>
+<td>tebunko-perfdata の <code>new_index.ps1 -Scale 0.1</code>（種は既定の 1。ブック 5,361・TSV 16,078 → 本文インデックスのファイル 521・124MB）。語は同じリポジトリの <code>words.tsv</code></td>
 <td><code>measure_perf.ps1 -Index ... -Words ... -Count 20</code>（<code>perf.yml</code> の既定と同じ手順・同じ条件）。データは <code>&lt;ワークスペース&gt;\store\content\perfdata</code> に置き、pack の作成のあとに gram 索引を作ってから測る（検索は gram 索引で pack を絞る。この仕組みより前の数字は gram 索引なし）</td>
 <td>語ごとの検索の、表がそろうまで（上限を超えたと分かる時刻。超えなければ終わった時刻）の中央値（<code>Search[].ShownMs.Median</code>。0 件・まれでは総数が出るまでの <code>TotalMs</code> と同じ）。<code>TotalMs</code>（総数が出るまで）は判定に使わず、記録だけにする（上限を超えたあとも数え続ける分は、<code>measure_perf.ps1 -SearchLimit 0</code>（制限なし）で測った、上限を設けない版の値と、PR ごとに見比べる。目安は 1.2 倍以内）。総数（<code>HitTotal</code>）は件数の確かめにだけ使う。本文インデックスの作成の秒（<code>Index.Pack.Seconds</code>。1 回の値）</td>
 </tr>
@@ -4501,7 +4531,7 @@
 </tr>
 <tr>
 <td><code>tests/tools/perf_preview.Tests.ps1</code>（選択行のプレビュー）</td>
-<td>検索と同じ <code>new_index.ps1 -Scale 0.1</code> に、テストの作業用の場所（<code>$TestDrive</code>）に作る本文インデックスのファイルを 2 つ足したもの。1 つは大きなファイル（約 10 MB・約 1 万行。架空の文で、ヒットは先頭の近くと終わりの近くに 10 行ずつ）、もう 1 つは横に広いファイル（2,000 列・1,300 行。語は 1,500 列目にだけ置く）。語はそれぞれのファイルに当たる 1 語（大きい本文・横に広い）を <code>words.tsv</code> に足す</td>
+<td>検索と同じ <code>new_index.ps1 -Scale 0.1</code> に、テストの作業用の場所（<code>$TestDrive</code>）に作る本文インデックスのファイルを 2 つ足したもの。1 つは大きなファイル（約 10 MB・約 1 万行。架空の文で、ヒットは先頭の近くと終わりの近くに 10 行ずつ）、もう 1 つは横に広いファイル（2,000 列・1,300 行。語は 1,500 列目にだけ置く）。語はそれぞれのファイルに当たる 1 語（大きい本文・横に広い）を <code>words.tsv</code> に足す。perfdata の語のうち測るのは、上限を持つ語（まれ・大量・正規表現）と、ヒットが無く飛ばすことを確かめる 0 件だけ（ほかの語は検索の回帰テストでだけ測る。全部の語を測ると、遅い CPU でジョブが 30 分の制限に近づくため）</td>
 <td><code>measure_perf.ps1 -Index ... -Words ... -Count 1 -Preview 20 -PreviewFullRead -Render -ReadMore</code>（語ごとに、ヒットの先頭から 20 件を、検索のキャッシュ無し・ありで 1 件ずつプレビューする。<code>tools/perf/measure_preview.ps1</code> が別のプロセスで測る。<code>-PreviewFullRead</code> は、前の読み方（毎回ファイルの全体を読む）でも同じ選択を測って並べる。<code>-Render</code> は表を画面を出さずに描画して部品の数・時間を測り、<code>-ReadMore</code> は下に 200 行ずつ読み足す時間を測る）</td>
 <td>語ごとの、キャッシュ無しの読み込みの中央値（<code>Preview.Words[].ReadUncachedMs.Median</code>）・プレビューのあと、GC のあとにマネージドヒープに残る増えの合計（<code>RetainedManagedMB</code>）。上限と比べるのは、perfdata の語と大きい本文の 4 語（<code>readLimitsMs</code> の語）で、横に広い語は値を出すだけで上限と比べない。前の読み方の値（<code>FullRead</code>）と、キャッシュ無しの選択で全体を読んだ回数（<code>ReadTextCallsUncached</code>）も出すだけ。<code>-Render</code> を付けた測りでは、計測が描画のために持つ表 1 枚（全部の列の文字を持つ）が残るメモリの値に入り、前の読み方（<code>-Render</code> を付けない）の値には入らない。同じ条件の比べではないので、横に広い語の差はそのまま読まない</td>
 </tr>
@@ -4519,7 +4549,7 @@
 <li><code>-All</code> は <code>Slow</code> も流すので、tebunko-perfdata が要る</li>
 </ul>
 <h2 id="上限">上限<a class="headerlink" href="#上限" title="Permanent link">&para;</a></h2>
-<p>上限は、ランナー（<code>windows-latest</code>）で、<code>perf-check.yml</code> と同じ構成（同じジョブ）で 5 回測った比べる値の最大に余裕を掛け、切り上げて決める。各テストファイルの先頭の表（<code>searchLimitsMs</code>・<code>packLimitSeconds</code>・<code>readLimitsMs</code>・<code>retainedLimitMB</code>・<code>perFileLimitMs</code>・<code>secondsLimit</code>）に置く。</p>
+<p>上限は、ランナー（<code>windows-latest</code>）で、<code>perf-check.yml</code> と同じ構成（同じジョブ）で 5 回測った比べる値の最大に余裕を掛け、切り上げて決める。ランナーの CPU は選べず、回によって AMD EPYC 7763・AMD EPYC 9V74・Intel Xeon Platinum 8370C のどれかに当たる。7763 がいちばん遅く、性能の判定は 7763 を正とするので、上限は 7763 に当たった回（結果の <code>result.json</code> の <code>Run.Cpu</code> で見分ける）だけで決める。7763 では、9V74 より検索が 1.3〜1.5 倍、pack の作成が約 1.5 倍、取り込みが約 1.4 倍遅い。各テストファイルの先頭の表（<code>searchLimitsMs</code>・<code>packLimitSeconds</code>・<code>readLimitsMs</code>・<code>retainedLimitMB</code>・<code>perFileLimitMs</code>・<code>secondsLimit</code>）に置く。</p>
 <table>
 <thead>
 <tr>
@@ -4534,65 +4564,79 @@
 <tr>
 <td>検索 0 件</td>
 <td>中央値</td>
-<td>298〜337 ms</td>
+<td>132.1〜146.9 ms</td>
 <td>1.5 倍（50 ms 単位）</td>
-<td>550 ms</td>
+<td>250 ms</td>
 </tr>
 <tr>
 <td>検索 まれ</td>
 <td>中央値</td>
-<td>353〜500 ms</td>
+<td>154.8〜183.6 ms</td>
 <td>1.5 倍（50 ms 単位）</td>
-<td>750 ms</td>
+<td>300 ms</td>
 </tr>
 <tr>
 <td>検索 大量</td>
 <td>中央値</td>
-<td>1,290〜1,634 ms</td>
+<td>979〜1,133 ms</td>
 <td>1.5 倍（50 ms 単位）</td>
-<td>2,500 ms</td>
+<td>1,700 ms</td>
 </tr>
 <tr>
 <td>検索 正規表現</td>
 <td>中央値</td>
-<td>1,458〜1,517 ms</td>
+<td>920〜1,020 ms</td>
 <td>1.5 倍（50 ms 単位）</td>
-<td>2,300 ms</td>
+<td>1,550 ms</td>
 </tr>
 <tr>
 <td>本文インデックスの作成（段階 <code>pack の作成</code>）</td>
 <td>1 回の秒</td>
-<td>39.8〜51.6 秒</td>
+<td>111.7〜122.5 秒</td>
 <td>2 倍（5 秒単位）</td>
-<td>105 秒</td>
+<td>245 秒</td>
 </tr>
 <tr>
 <td>プレビュー 読み込み（キャッシュ無し。語ごと）</td>
 <td>中央値</td>
-<td>ランナーで 2 回測った値の最大（この行だけ 2 回）</td>
+<td>まれ 74.7〜101.7 ms（この語だけ 6 回）・大量 3.1〜3.6 ms・正規表現 3.1〜3.6 ms・大きい本文 3.3〜4.2 ms</td>
 <td>1.5 倍（10 ms 単位）</td>
-<td><code>perf_preview.Tests.ps1</code> の <code>readLimitsMs</code></td>
+<td>まれ 160 ms・大量 10 ms・正規表現 10 ms・大きい本文 10 ms（<code>perf_preview.Tests.ps1</code> の <code>readLimitsMs</code>）</td>
 </tr>
 <tr>
 <td>プレビューのあとに残るメモリ（合計）</td>
 <td>GC のあとのマネージドヒープの増え（1 回あたりではなく、語ごとの合計）</td>
-<td>ランナーで 2 回測った値の最大（この行だけ 2 回。語のうち一番大きい値）</td>
+<td>6.2〜6.3 MB（語のうち一番大きい値）</td>
 <td>2 倍（0.1 MB 単位）</td>
-<td><code>perf_preview.Tests.ps1</code> の <code>retainedLimitMB</code></td>
+<td>12.6 MB（<code>perf_preview.Tests.ps1</code> の <code>retainedLimitMB</code>）</td>
 </tr>
 <tr>
 <td>取り込み 1 ファイルあたり</td>
 <td>中央値</td>
-<td>723〜793 ms</td>
+<td>1,259〜1,321 ms</td>
 <td>1.5 倍（50 ms 単位）</td>
-<td>1,200 ms</td>
+<td>2,000 ms</td>
 </tr>
 <tr>
 <td>取り込み 全体</td>
 <td>中央値</td>
-<td>73.2〜80.5 秒</td>
+<td>129.8〜136.5 秒</td>
 <td>1.5 倍（10 秒単位）</td>
-<td>130 秒</td>
+<td>210 秒</td>
+</tr>
+<tr>
+<td>画面の止まり（Gui。S13 の 5 つの操作。<a href="../gui-smoke/">gui-smoke.md</a>）</td>
+<td>操作 1 回のあとの、画面が応答しなかった一番長い時間（1 回の値）</td>
+<td>E 0.25〜0.92 秒・A 0.33〜0.46 秒・B 0.53〜0.83 秒・D 0.06〜0.13 秒・D2 0.06〜0.09 秒（D・D2 は 15 回のうち検索が終わった 10 回）・C 0.06〜0.30 秒</td>
+<td>2 倍（0.5 秒単位。1.0 秒を下回らない）</td>
+<td>E 2.0 秒・A 1.0 秒・B 2.0 秒・D 1.0 秒・D2 1.0 秒・C 1.0 秒（<code>tests/gui/index_many.Tests.ps1</code> の <code>stallLimits</code>。C だけ <code>stallLimitC</code>）</td>
+</tr>
+<tr>
+<td>画面のそろうまでの時間（Gui。S13 の D・D2）</td>
+<td>操作から要約欄が変わるまでの時間（<code>measureGuiActionStall</code> の <code>Total</code>。絞り込みの入力の待ち 0.3 秒を含む）</td>
+<td>D 0.7〜1.0 秒・D2 0.5〜0.8 秒（同じ 10 回）</td>
+<td>2 倍（0.5 秒単位。1.0 秒を下回らない）</td>
+<td>D 2.0 秒・D2 2.0 秒（<code>totalLimits</code>）</td>
 </tr>
 </tbody>
 </table>
@@ -4601,6 +4645,8 @@
 <li><code>perf.yml</code> の数字は、構成が違う（取り込みの後に同じジョブで検索すると遅く出た回がある）ので、上限の元にしない。インクリメンタルサーチの目標（7,000 件規模で 0.1 秒前後）も上限にしない。今の main はこのデータで 0.3 秒ほどなので、上限にすると今の main で落ちる</li>
 <li>変え方: 速くした PR では、同じ決め方で下げてよい。上げるのは、ランナーが遅くなったなど、速さを落としていない理由があるときだけにする。理由と数字を PR 本文に書き、メンテナの了承を得る</li>
 <li>上限はランナー（4 コア）に合わせたもの。手元の PC で超えたときは、同じ PC で main を測って比べ、回帰かどうかを見る</li>
+<li>画面の止まり（S13）は <code>perf-check.yml</code> ではなく、<code>gui.yml</code> を手で流して 5 回測る（<code>workflow_dispatch</code> の入力を <code>repeat</code> 5・<code>paths</code> <code>tests\gui\index_many.Tests.ps1</code> にする。<code>gui-repeat</code> の 5 本が 1 回ずつ流す）。場面ごとの値は成果物 <code>gui-repeat-&lt;shard&gt;</code> の <code>run-&lt;shard&gt;-1.log</code> の「S13 E（500 件）: 一番長い止まり …」の行にある。D の前の検索（9,500 件）が終わらなかった回は、D の値が無いので除き、何回を使ったかを表に書く。終わらない回が多いので、D・D2 を決め直すときは <code>repeat</code> を 15 にする</li>
+<li>D・D2 は、要約欄の要素を測る前に 1 回だけ探し、測る間はその文だけを読む。測るたびに窓全体から探すと、1 回の問い合わせが見出し 9,500 件の表の要素までたどって 2 秒近くかかり、画面のスレッドが止まっていなくても止まりに見えるため（手元で 10 ミリ秒ごとの拍を打って測ると、そのときの画面のスレッドの一番長い空きは 66 ミリ秒だった）。この測り方で、絞り込みを予算ぶんずつ回す前の版は D 4.29〜13.33 秒・D2 3.31〜9.75 秒（そろうまで D 4.6〜13.7 秒・D2 3.7〜10.1 秒）だった</li>
 </ul>
 <h2 id="誤って落ちたとき">誤って落ちたとき<a class="headerlink" href="#誤って落ちたとき" title="Permanent link">&para;</a></h2>
 <ul>
