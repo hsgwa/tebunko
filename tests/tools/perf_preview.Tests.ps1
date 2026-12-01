@@ -6,7 +6,7 @@
 #
 #   .\tests\run.ps1 -Tag Slow -ExcludeTag Manual -Path tests\tools\perf_preview.Tests.ps1
 #
-# 上限は、ランナー（GitHub の windows-latest。4 コア）で perf-check.yml と同じ構成で 2 回測った値の最大に余裕を掛けて決める。
+# 上限は、ランナー（GitHub の windows-latest。4 コア）のうち遅い CPU（AMD EPYC 7763）に当たった回だけを使い、perf-check.yml と同じ構成で 5 回（まれは 6 回）測った値の最大に余裕を掛けて決める。
 # 決め方と変え方は docs\design\testing\perf-check.md。
 #   語ごとの上限（キャッシュ無しの読み込みの中央値。ms）は scale 0.1・種 1 のときの値
 #   残るメモリの上限（プレビューのあと、GC のあとにマネージドヒープに残る増えの合計。MB）
@@ -14,8 +14,8 @@ BeforeAll {
     . "$PSScriptRoot\..\..\tools\perf\perf_common.ps1"
 
     $script:previewCount = 20
-    $script:readLimitsMs = @{ "まれ" = 70; "大量" = 10; "正規表現" = 10; "大きい本文" = 10 }
-    $script:retainedLimitMB = 12.4
+    $script:readLimitsMs = @{ "まれ" = 160; "大量" = 10; "正規表現" = 10; "大きい本文" = 10 }
+    $script:retainedLimitMB = 12.6
 }
 
 Describe "選択行のプレビューの速さとメモリ" -Tag Slow {
@@ -71,9 +71,13 @@ Describe "選択行のプレビューの速さとメモリ" -Tag Slow {
         [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($widePath))
         [System.IO.File]::WriteAllText($widePath, (newWideContentTsvText 1300 2000 $wideWord $wideHitLines 1500), (New-Object System.Text.UTF8Encoding($true)))
 
-        # 語の表は perfdata のものに、大きなファイルに当たる語を足す
+        # 語の表は perfdata のものに、大きなファイルに当たる語を足す。
+        # perfdata から残すのは、上限を持つ語（readLimitsMs）と 0 件（ヒットの無い語を飛ばすことの確かめ）だけ（横に広い・大きい本文は後ろで必ず足される）。
+        # perfdata のほかの語は検索の回帰テストでだけ測る（全部の語を測ると、遅い CPU でジョブが 30 分の制限に近づくため）
         $words = Join-Path $TestDrive "words.tsv"
-        $wordLines = [System.IO.File]::ReadAllLines((Join-Path $perfdata "words.tsv"), [System.Text.Encoding]::UTF8) + "大きい本文`t$bigWord`tfalse`t$($bigHitLines.Count)", "横に広い`t$wideWord`tfalse`t$($wideHitLines.Count)"
+        $previewNames = @($readLimitsMs.Keys) + "横に広い", "0 件"
+        $perfdataLines = [System.IO.File]::ReadAllLines((Join-Path $perfdata "words.tsv"), [System.Text.Encoding]::UTF8)
+        $wordLines = @($perfdataLines[0]) + @($perfdataLines | Select-Object -Skip 1 | Where-Object { $previewNames -contains $_.Split("`t")[0] }) + "大きい本文`t$bigWord`tfalse`t$($bigHitLines.Count)", "横に広い`t$wideWord`tfalse`t$($wideHitLines.Count)"
         [System.IO.File]::WriteAllText($words, (($wordLines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
 
         & (Join-Path $repo "tools\measure_perf.ps1") -Index $index -Work $work -Words $words -Count 1 -Preview $previewCount -PreviewFullRead -Render -ReadMore -Label "tebunko-perfdata $commit" -Out $out | Out-Host

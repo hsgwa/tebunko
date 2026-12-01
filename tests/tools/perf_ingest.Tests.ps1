@@ -6,7 +6,7 @@
 #
 #   .\tests\run.ps1 -Tag Slow -ExcludeTag Manual -Path tests\tools\perf_ingest.Tests.ps1
 #
-# 上限は、ランナー（GitHub の windows-latest。4 コア）で perf-check.yml と同じ構成で 5 回測った比べる値の最大に 1.5 倍の余裕を掛けて決めた。
+# 上限は、ランナー（GitHub の windows-latest。4 コア）のうち遅い CPU（AMD EPYC 7763）に当たった回だけを使い、perf-check.yml と同じ構成で 5 回測った比べる値の最大に 1.5 倍の余裕を掛けて決めた。
 # 1 ファイルあたりは 50 ms 単位、全体は 10 秒単位で切り上げる。決め方と変え方は docs\design\testing\ci.md。
 #   取り込むファイルの数（.docx・.pptx を 50 個ずつ）
 #   1 ファイルあたりの中央値の上限（ms）・全体の中央値の上限（秒）
@@ -14,8 +14,8 @@ BeforeAll {
     . "$PSScriptRoot\..\..\tools\perf\perf_common.ps1"
 
     $script:ingestFiles = 100
-    $script:perFileLimitMs = 1200
-    $script:secondsLimit = 130
+    $script:perFileLimitMs = 2000
+    $script:secondsLimit = 210
 }
 
 Describe "取り込み（.docx・.pptx）の速さ" -Tag Slow {
