@@ -1567,6 +1567,8 @@
       
         
       
+        
+      
     
     
     
@@ -1964,6 +1966,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2100,6 +2113,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -4655,6 +4696,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4736,14 +4788,9 @@
 <td>［新規で開く］のコピー（Office 以外。<code>copySourceForOpen</code>）。起動時に、最後に使ってから 1 日より古いものだけを消す（<code>clearOldOpenCopies</code>）。閉じるときは消さない</td>
 </tr>
 <tr>
-<td><code>work\tmp\&lt;PC の鍵&gt;\search_overflow\&lt;PID&gt;\&lt;要求の番号&gt;\</code></td>
-<td>書く・消す</td>
-<td>検索の結果が件数の上限を超えたときの、表に入らない分（<code>&lt;作業の番号&gt;.tsv</code>・<code>&lt;作業の番号&gt;.head.tsv</code>。<a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a>）。次の検索の始めと画面を閉じるとき（検索の司令のスレッドの終わり）に自分の <code>&lt;PID&gt;</code> のフォルダごと消し、起動時に動いていないプロセスのものを裏で消す（<code>removeStaleSearchOverflow</code>）</td>
-</tr>
-<tr>
 <td><code>work\tmp\&lt;PC の鍵&gt;\search_overflow\&lt;PID&gt;\export\body.tmp</code></td>
 <td>書く・消す</td>
-<td>［出力 ▾］の CSV・TSV で、結果の本文を先に書く一時ファイル（出力の終わり・中止・失敗のときに消す。溢れの根が使えないときは出力先の隣の <code>&lt;出力先&gt;.part</code>）。続けて <code>&lt;出力先&gt;.new</code> に書き、書き終えてから出力先と置き換える（途中で止まっても前のファイルを残す）。Excel ブックは本文の一時ファイルを使わず、<code>&lt;出力先&gt;.new</code> に直接書く</td>
+<td>［出力 ▾］の CSV・TSV で、結果の本文を先に書く一時ファイル（出力の終わり・中止・失敗のときに消し、次の検索の始めと画面を閉じるとき（検索の司令のスレッドの終わり）に自分の <code>&lt;PID&gt;</code> のフォルダごと消し、起動時に動いていないプロセスのものを裏で消す（<code>removeStaleSearchOverflow</code>）。検索結果が上限を超えても、表に入らない分は書き溜めず、出力のときに照合し直す（<a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a>）。置き場所の根が使えないときは出力先の隣の <code>&lt;出力先&gt;.part</code>）。続けて <code>&lt;出力先&gt;.new</code> に書き、書き終えてから出力先と置き換える（途中で止まっても前のファイルを残す）。Excel ブックは本文の一時ファイルを使わず、<code>&lt;出力先&gt;.new</code> に直接書く</td>
 </tr>
 <tr>
 <td><code>setting.config</code></td>
@@ -4904,7 +4951,7 @@
 <tr>
 <td><code>work/gui_error_log.txt</code></td>
 <td>書く</td>
-<td>画面の予期しないエラー（追記。<code>writeErrorLog</code>）。見出しを最後に書いた記録先と今の記録先が違うとき（プロセスの最初の記録・ワークスペースの切り替えの後）と、ファイルが無いとき（1 MB で移した直後を含む）に、記録の前に版と環境の見出しを書く。切り替えで記録が移るため、1 つのファイルに見出しが 2 つ入ることがある。1 MB 以上なら次の記録の前に <code>gui_error_log_previous.txt</code> へ移す。起動に失敗したときも、ここに書けるならここに書く</td>
+<td>画面の予期しないエラー（追記。<code>writeErrorLog</code>）。画面のタイマーの止まりに気づいて心拍のタイマーを始め直したときも 1 件書く（1 回の起動で 5 件まで・1 分に 1 件まで。<a href="../../gui/responsiveness/#タイマーが止まったときの見張り">タイマーが止まったときの見張り</a>）。見出しを最後に書いた記録先と今の記録先が違うとき（プロセスの最初の記録・ワークスペースの切り替えの後）と、ファイルが無いとき（1 MB で移した直後を含む）に、記録の前に版と環境の見出しを書く。切り替えで記録が移るため、1 つのファイルに見出しが 2 つ入ることがある。1 MB 以上なら次の記録の前に <code>gui_error_log_previous.txt</code> へ移す。起動に失敗したときも、ここに書けるならここに書く</td>
 </tr>
 <tr>
 <td><code>work/gui_error_log_previous.txt</code></td>
@@ -5483,6 +5530,14 @@
 </tbody>
 </table>
 <p>各設定の意味は、使用する処理の設計書に記載する（クロール対象フォルダ → <a href="../../indexing/">インデックス作成</a>、検索対象インデックス → <a href="../../search/">検索</a>、画面での扱い → <a href="../settings-file/#画面での読み書き">設定ファイル（setting.config）</a>）。</p>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の <code>work/store/gram/&lt;インデックス名&gt;/</code> の行（区画の名前）と「増え方と片付け」の区画の行（大きさ）が変わり、ツールのフォルダの行に DLL が加わる。</p>
+<ul>
+<li>区画の名前は <code>&lt;欄&gt;&lt;10 桁の番号&gt;.seg</code> になる（今は <code>g&lt;10 桁&gt;.seg</code>）。大きさは「本文インデックスを超えない」線の中で、今（本文の約 4%）より大きくなることがある（行まで絞る形は本文の 0.5〜0.8 倍の見込み。推測。<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
+<li>索引は、インデックス作成の回の外でも、裏の仕事のスレッドが書く（zip で取り込んだ直後・索引が無い・古いと分かったとき。<a href="../threads/#これからの形検討中">プロセスとスレッド の「これからの形」</a>）。</li>
+<li>ツールのフォルダ: <code>scripts/native/build.ps1</code> が <code>tebunko.core.dll</code> を書く（管理者が導入のときに 1 回）。<code>native.ps1</code> がそれを読む（読み込み中はロックされる）。</li>
+<li>C# の部品が読み書きするファイルは <a href="../native/">C# の部品（DLL）</a> の「部品の入出力のファイル」。C# は、PowerShell が渡した一時のパスに書くだけで、本物のファイルの入れ替えは PowerShell が行う（一時の名前 <code>.tmp</code>・<code>.new</code> に書いてから置き換える。今と同じ）。</li>
+</ul>
 
 
 

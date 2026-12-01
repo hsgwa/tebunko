@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -3326,6 +3356,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面を固まらせない待たせ方
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -3342,6 +3390,53 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#画面のタイマー" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        画面のタイマー
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="画面のタイマー">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#タイマーが止まったときの見張り" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        タイマーが止まったときの見張り
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -4214,6 +4309,42 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#画面のタイマー" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        画面のタイマー
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="画面のタイマー">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#タイマーが止まったときの見張り" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        タイマーが止まったときの見張り
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -4353,6 +4484,156 @@
 </ul>
 <p>注意（PowerShell 5.1）：<code>[System.IO.Directory]::EnumerateFiles</code> などの列挙を <code>foreach</code> で回し、<code>break</code>・<code>return</code>・<code>throw</code> で途中で抜けると、列挙子が Dispose されず、GC されるまで調べていたフォルダを掴んだまま残る。その間、そのフォルダと上のフォルダを移動・削除できない（<code>Directory.Move</code> がアクセス拒否になる）。途中でやめる列挙は <code>testAnyEntry</code>・<code>selectFirstEntries</code>（<code>shared/core/fs.ps1</code>）を通すか、配列で受ける <code>GetFiles</code>・<code>GetDirectories</code> にする。<code>tests/meta/enumeration.Tests.ps1</code> が機械的に確かめる。</p>
 <p>注意（PowerShell 5.1）：<code>System.Collections.Generic.List[object]</code> を <code>@()</code> で配列にする・<code>[object[]]</code> 引数に渡すと例外（Argument types do not match）になる。結果のリストは <code>List[psobject]</code> にするか <code>.ToArray()</code> で返す。また PS class のメソッド内では、クラスのプロパティと同じ名前（大文字小文字を区別しない）のローカル変数は使えない（<code>$this.</code> の付け忘れとみなされる）ため、別名にする。<strong><code>GetNewClosure()</code> したスクリプトブロックの中では、関数を名前で呼ばず、<code>$script:</code> の変数も読まない</strong>（<code>$script:</code> の変数は、ツールの変数ではなく閉じ込めた側の空の変数を指し、いつも空になる。閉じ込めの外のブロック <code>$isX = { $script:x }</code> で読んで <code>&amp;</code> で呼ぶ。<code>tests/meta/closure_script_scope.Tests.ps1</code> が見張る）（<code>${function:関数名}</code> で先に関数の実体を変数に取り込み、<code>&amp; $その変数</code> で呼ぶ）。<code>tebunko.bat</code> の起動（<code>powershell -Command "...; &amp; gui.ps1"</code>）のように呼び出しが入れ子になっている実機では、閉じ込めたスクリプトブロックから名前で関数を解決できないため（<code>continueImportIndex</code> で見つかった不具合が一例。<code>scripts\tebunko\ui\open_source.ps1</code>・<code>scripts\tebunko\ui\index\index_archive.ps1</code> に例がある）。</p>
+<h2 id="画面のタイマー">画面のタイマー<a class="headerlink" href="#画面のタイマー" title="Permanent link">&para;</a></h2>
+<p>画面の定期の仕事は、全部 <code>DispatcherTimer</code>（画面のスレッドの Dispatcher。優先度 Background）で動かす。<strong>タイマーは <code>newTimer</code>（<code>shared/ui/shell.ps1</code>）だけで作る</strong>（<code>New-Object System.Windows.Threading.DispatcherTimer</code> を直接書かない。<code>tests/meta/timers.Tests.ps1</code> が確かめる）。優先度や調べの手（下の見張りなど）を 1 か所で入れられるようにするため。</p>
+<table>
+<thead>
+<tr>
+<th>タイマー</th>
+<th>間隔</th>
+<th>ファイル</th>
+<th>役目</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>searchTimer</code></td>
+<td>0.1 秒</td>
+<td><code>tebunko/ui/search/search_session.ps1</code></td>
+<td>検索の結果を取り出して表に加える（<code>pumpSearch</code>）</td>
+</tr>
+<tr>
+<td><code>jobTimer</code></td>
+<td>0.05 秒</td>
+<td><code>shared/ui/shell.ps1</code></td>
+<td>裏の仕事（<code>startJob</code>）の終わりを確かめ、<code>onDone</code> を呼ぶ</td>
+</tr>
+<tr>
+<td><code>startUiWork</code> の仕事ごとのタイマー</td>
+<td>0.1 秒（既定）</td>
+<td><code>shared/ui/shell.ps1</code></td>
+<td>件数ぶん回す反映の続き</td>
+</tr>
+<tr>
+<td><code>detailTimer</code></td>
+<td>0.12 秒</td>
+<td><code>tebunko/ui/preview.ps1</code></td>
+<td>選択行のプレビューを、続けて選択が変わったら最後の 1 回だけ読む</td>
+</tr>
+<tr>
+<td><code>exportTimer</code></td>
+<td>0.2 秒</td>
+<td><code>tebunko/ui/open_source.ps1</code></td>
+<td>エクスポートの進み具合</td>
+</tr>
+<tr>
+<td><code>importProgressTimer</code></td>
+<td>0.2 秒</td>
+<td><code>tebunko/ui/index/index_archive.ps1</code></td>
+<td>インポートの進み具合</td>
+</tr>
+<tr>
+<td><code>filterTimer</code></td>
+<td>0.3 秒</td>
+<td><code>tebunko/ui/search/result_filter.ps1</code></td>
+<td>結果の絞り込みを、打ち終わってから 1 回だけ行う</td>
+</tr>
+<tr>
+<td>始め直しを待つタイマー</td>
+<td>0.3 秒</td>
+<td><code>tebunko/ui/indexing_tab.ps1</code>（<code>waitAndRestartIndexing</code>）</td>
+<td>一覧の読み込みが終わるのを待って、インデックス作成を始め直す</td>
+</tr>
+<tr>
+<td><code>activateTimer</code></td>
+<td>0.3 秒</td>
+<td><code>tebunko/ui/shell/activate_watch.ps1</code></td>
+<td>多重起動の合図を見て、窓を前面に出す</td>
+</tr>
+<tr>
+<td><code>closeTimer</code></td>
+<td>0.5 秒</td>
+<td><code>tebunko/ui/shell/closing.ps1</code></td>
+<td>閉じるときの待ち</td>
+</tr>
+<tr>
+<td><code>indexingTimer</code></td>
+<td>1 秒</td>
+<td><code>tebunko/ui/indexing_tab.ps1</code></td>
+<td>インデックス作成の進み具合</td>
+</tr>
+<tr>
+<td><code>statusLineTimer</code></td>
+<td>1 秒</td>
+<td><code>tebunko/ui/shell/status_bar.ps1</code></td>
+<td>下の欄のインデックス作成の 1 行</td>
+</tr>
+<tr>
+<td><code>indexingBannerTimer</code></td>
+<td>8 秒</td>
+<td><code>tebunko/ui/index/index_events.ps1</code></td>
+<td>インデックス作成の帯を閉じる</td>
+</tr>
+<tr>
+<td>心拍（<code>startTimerHeartbeat</code>）</td>
+<td>1 秒</td>
+<td><code>shared/ui/shell.ps1</code></td>
+<td>下の見張りのための心拍</td>
+</tr>
+</tbody>
+</table>
+<h3 id="タイマーが止まったときの見張り">タイマーが止まったときの見張り<a class="headerlink" href="#タイマーが止まったときの見張り" title="Permanent link">&para;</a></h3>
+<p>UI オートメーションの問い合わせ（画面のテストの道具・画面読み上げ・RPA など）が続くと、画面の <code>DispatcherTimer</code> が<strong>全部止まり、問い合わせが止んでも止まったままになる</strong>ことがある（検索の結果が途中の件数のまま増えない・進み具合が動かない）。これを見張りで戻す（<code>startTimerHeartbeat</code>。<code>tebunko/ui/shell/services.ps1</code> が起動のときに始め、窓が閉じたとき（<code>tebunko/ui/shell/closing.ps1</code> の <code>Add_Closed</code>）に <code>stopTimerHeartbeat</code> で止める）。</p>
+<ul>
+<li>心拍のタイマー（<code>newTimer</code>。1 秒）が、最後に Tick した時刻を控える。時刻は <code>Stopwatch</code> のミリ秒で持つ（時計を合わせ直しても狂わない）。</li>
+<li>画面の外のスレッド（タイマーの見張り。<a href="../../structure/threads/#スレッドの一覧">スレッドの一覧</a>）が 1 秒ごとに、画面のスレッドへ確かめの仕事を積む（<code>Dispatcher.BeginInvoke</code>。優先度 Normal。前の仕事が終わるまで次を積まない）。確かめの仕事は画面のスレッドで動く。</li>
+<li>確かめの仕事そのものが前の回から 2 秒より遅れたときは、画面のスレッドが別の仕事で塞がっていて心拍も遅れただけと見なし、心拍の待ちを数え直す（眠りから戻ったときも、確かめが遅れるのでこれに当たる）。</li>
+<li>確かめは間に合っているのに心拍が 3 秒来ていなければ（判定は判断層の <code>getTimerHeartbeatAction</code>。<code>shared/ui/timer_heartbeat_view.ps1</code>）、<strong>心拍のタイマーを止めて始め直す</strong>。続けて数えないよう、その時刻を最後の心拍とみなす。</li>
+<li>そのとき、ワークスペースの <code>gui_error_log.txt</code> に 1 件残す（<code>==== &lt;日時&gt; 画面のタイマー ====</code> と、<code>&lt;時:分:秒.ミリ秒&gt; 画面のタイマーの心拍が &lt;秒&gt; 秒来ていなかったため、心拍のタイマーを始め直しました（直前の確かめの間隔: &lt;秒&gt;・&lt;秒&gt;）</code>。文は <code>getTimerLostLogText</code>）。記録は 1 回の起動で 5 件まで、前の記録から 1 分あける（<code>testTimerLogAllowed</code>。問い合わせが続く使い方で増え続けないように）。始め直しは上限にかかわらず行う。</li>
+<li>画面のテスト（<code>tests/gui/gui_helpers.ps1</code> の <code>invokeGuiScene</code>）は、場面の終わりに、その場面の記録の行を出力に出す（CI の繰り返しで、成功した回の記録も数えるため）。</li>
+</ul>
+<p>確かめたこと（CI の <code>gui.yml</code> の繰り返し。S13 D は検索中に要約欄を読み続ける場面。どれも 15 回）:</p>
+<table>
+<thead>
+<tr>
+<th>形</th>
+<th>S13 D の止まり</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>main（見張りなし）</td>
+<td>4 回</td>
+</tr>
+<tr>
+<td>#337 の問い合わせを減らす直し（見張りなし）</td>
+<td>6 回・2 回（別々の 2 回の実行）</td>
+</tr>
+<tr>
+<td>確かめの仕事を積むだけ（心拍のタイマーを始め直さない）</td>
+<td>1 回（120 秒戻らなかった。その間、確かめの仕事は毎秒動き、3 秒ごとに止まりを数えていた）</td>
+</tr>
+<tr>
+<td>今の形（始め直す）</td>
+<td>0 回（3 回の実行で、合わせて 45 回）</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>今の形の記録は、15 回あたり 3〜4 件（どれも「3.0〜3.9 秒来ていなかった」が 1 件ずつ）。記録のあと、検索は最後まで進んだ。</li>
+<li>はじめは外のスレッドを使わず、Dispatcher が手元の仕事を終えて空くたび（<code>Dispatcher.Hooks.DispatcherInactive</code>）に確かめる形にした。止まりは 0 回になったが、UI オートメーションの問い合わせは要素 1 つごとに画面のスレッドの仕事になるので、そのたびに PowerShell のスクリプトブロックが呼ばれて問い合わせが遅くなった（CI の S13 E の止まりが 0.4〜1.9 秒から 3.2〜5.5 秒に延びた）。そのためこの形は使わない。</li>
+</ul>
+<p>推定（確かめていない）:</p>
+<ul>
+<li>WPF は、同じ Dispatcher の <code>DispatcherTimer</code> を全部 1 つの Win32 のタイマーで動かす。その張り方が狂うと全部が止まり、どれか 1 つのタイマーを始め直すと（いちばん早い期限が変わって）張り直される、と見ている。</li>
+<li>ただし手元で Win32 のタイマーを消す実験（P/Invoke を使う、レビューのための台本）では、逆に仕事を 1 つ積むだけで全部が戻り、始め直しでは戻らなかった。CI の止まりはこれとは形が違う。どちらの形でも戻せるよう、今の形は「積む」と「始め直す」の両方を行う。</li>
+<li>今の形の記録が、本当に止まりを戻したときのものか、心拍が 3 秒を少し超えて遅れただけのものかは、記録からは分からない。</li>
+</ul>
+<p>限界:</p>
+<ul>
+<li><strong>問い合わせが続いている間は救えない。</strong> 戻しても、問い合わせがまた止めれば止まる。画面読み上げ・RPA が問い合わせを出し続ける使い方では、止まったままになりうる。</li>
+<li>確かめの仕事は優先度 Normal で積む。それより高い優先度の仕事（問い合わせなど）が続く間は動かない。</li>
+</ul>
 
 
 
