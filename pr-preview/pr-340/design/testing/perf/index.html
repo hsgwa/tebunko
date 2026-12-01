@@ -4447,7 +4447,7 @@
 <p>扱うこと: perf.yml による手動計測（取り込み・インデックス作成・検索・入力しながらの検索の速さとリソース）、手元の Windows での取り込み・入力しながらの検索の計測、取り込みの計測が頼る「計測の口」。扱わないこと: 速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）。先に読むページ: <a href="../ci/">CI</a>。</p>
 <h2 id="perfyml性能とリソースの計測">perf.yml（性能とリソースの計測）<a class="headerlink" href="#perfyml性能とリソースの計測" title="Permanent link">&para;</a></h2>
 <pre class="mermaid"><code>flowchart LR
-    W["gh workflow run perf.yml&lt;br&gt;ref・scale・count・ingest・typing&lt;br&gt;base_ref・rounds・scattered"] --&gt; DATA["tebunko-perfdata の new_index.ps1&lt;br&gt;でデータを生成"]
+    W["gh workflow run perf.yml&lt;br&gt;ref・scale・count・ingest・typing&lt;br&gt;base_ref・rounds・words・reuse_pack・scattered"] --&gt; DATA["tebunko-perfdata の new_index.ps1&lt;br&gt;でデータを生成"]
     W --&gt; SCAT["散らばる語のデータを生成&lt;br&gt;（scattered = 1 のときだけ）"]
     DATA &amp; SCAT --&gt; CMP["前と後の比べ measure_compare.ps1&lt;br&gt;（base_ref があるとき。前 → 後 を rounds 組）"]
     W --&gt; HIT["PSCustomObject 1 万件を作る時間&lt;br&gt;（scattered = 1 のときだけ）"]
@@ -4468,6 +4468,16 @@
 <li>組ごとに、前の perfdata → 前の散らばる語 → 後の perfdata → 後の散らばる語 の順に <code>measure_perf.ps1</code> を起動する（<code>scattered</code> が <code>0</code> なら 前 → 後 の 2 回）。perfdata の語と散らばる語は、置き場と語の表を分けて別々に起動する（1 つにまとめると、どちらの語もほかのデータまで照合し、今の計測と別の数字になるため）。1 組目はインデックス作成（pack と gram 索引）も測り、2 組目からは pack だけの置き場で検索だけを測る。起動ごとの結果は artifact の <code>compare\&lt;組&gt;\&lt;base|target&gt;\&lt;perfdata|scattered&gt;</code> に置く</li>
 <li>比べる値: 語ごと・ref ごとに、組ごとの「数え終わるまで」（<code>TotalMs</code>）の中央値を <code>rounds</code> 個並べ、その中央値を「その ref の値」にする。揺れは前の <code>rounds</code> 個の (最大 − 最小) ÷ 中央値、比は 後 ÷ 前。件数（前と後・組をまたいで同じか）と GC 回数（組ごとの値の中央値）も並べる。結果は Summary の「前と後の比べ」の節と、artifact の <code>compare.md</code>・<code>compare.json</code>。上限・合否は置かない（数字を並べるだけ）</li>
 <li>同じ ref を <code>base_ref</code> と <code>ref</code> に渡すと、比は 1 に近くなる（同じ機械の中の揺れの目安になる）</li>
+<li>比べを軽くする入力は 2 つ。既定は今までどおり（全部の語を測り、前と後がそれぞれ pack を作る）。<code>reuse_pack</code> は <code>base_ref</code> があるときだけ効き、<code>words</code> は <code>base_ref</code> が空の今の計測の段にも効く<ul>
+<li><code>words</code> … 測る語を、perfdata の語の表（<code>words.tsv</code>）の 1 列目の名前（例 <code>0 件</code>・<code>まれ</code>・<code>大量</code>。使える名前は <code>PERFDATA_SHA</code> のコミットの表による）で絞る。<code>,</code> で並べる（例 <code>0 件,まれ</code>）。空なら全部。表に無い名前は計測の最初に止める。絞るのは <code>measure_perf.ps1</code>（<code>-WordNames</code>。<code>measure_compare.ps1</code> は名前の JSON のファイルを <code>-WordNamesFile</code> で子に渡す。<code>powershell.exe -File</code> の引数は日本語が崩れうるため）。入力 <code>scattered</code> で作る散らばる語のデータ（語の表は別）は絞らない。<code>base_ref</code> が空の今の計測の段にも効く。絞った名前は <code>result.json</code> の <code>Run.WordNames</code>・<code>compare.json</code> の <code>WordNames</code>・Summary に書く</li>
+<li><code>reuse_pack</code> … <code>1</code> で、本文インデックス（pack）を前と後で使い回す。1 組目に前が作った pack を後の置き場に写し（後の置き場には TSV を写さない）、後は pack を作らず gram 索引だけを自分の版で作る。pack の作成（scale 1 で前後それぞれ約 17 分）が 1 回で済む。<strong>pack の形が前と後で違うと結果が誤る</strong>ので、本文インデックスの形式を変える変更の比べには使わない（流す人が、前と後で pack の形が同じと分かっているときだけ <code>1</code> にする）。歯止めとして、前と後の <code>scripts/tebunko/index/content_index_format.ps1</code> の <code>${indexFormatVersion}</code> が違う（か読めない）ときは、<code>measure_compare.ps1</code> が測る前に止める（版を上げずに形を変えた変更は見分けられない）。使い回したことは <code>result.json</code> の <code>Run.PackReused</code>（後の起動）・<code>compare.json</code> の <code>ReusePack</code>・Summary に書く。後の「pack の作成」の時間は測っていない（前の値を見る）</li>
+</ul>
+</li>
+<li>比べの進め方（実行時間を抑えるための決まり）</li>
+<li>ふだんの比べは <code>scale</code> 0.1（ブック約 5,400）か 0.3 で流す。<code>scale</code> 1（約 1GB・約 2.5 時間。<code>count</code> 3・<code>rounds</code> 3 でも、大量・正規表現の語の検索が 1 回約 108 秒かかり、前後で約 65 分、pack の作成が前後それぞれ約 17 分）は、数万ブックでの目標の確かめと、メモリ・大きさがデータ量に比例して膨らまないかの確かめだけに使う</li>
+<li>本文インデックスの形を変える比べは <code>reuse_pack=0</code> で流す</li>
+<li>経路が変わらない語（大量・正規表現）は、<code>words</code> で外す。直す変更の経路に当たる語（<code>0 件</code>・<code>まれ</code> など）だけを測る。前後で pack の形が同じなら <code>reuse_pack</code> も付ける（例 <code>-f scale=0.1 -f count=3 -f rounds=3 -f words="0 件,まれ" -f reuse_pack=1</code>）</li>
+<li>別の run どうしは比べない。ランナーの CPU の型が run ごとに違いうる（EPYC 9V74 と 7763 で約 2 倍違った）ため。比べるのは、同じ run の中の前と後だけ</li>
 <li>散らばる語（<code>scattered</code> が <code>1</code> のとき）は、<code>tools/perf/new_scattered_data.ps1</code> で、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所 × 1 行。ヒット 9,500 件で、検索の上限 1 万件より少なくする）を、ほかの計測のデータと混ざらない別の置き場に作る。TSV は Word のページ（<code>ページ001</code> など）の形で、1 つの TSV の 3 行のうち真ん中の 1 行だけに語を含める。語の表も同じスクリプトが書く。<code>base_ref</code> が空なら、散らばる語は <code>ref</code> だけを 1 回測る（Summary の「散らばる語の検索」の節）</li>
 <li>同じ実行の中で、<code>tools/perf/measure_hit_objects.ps1</code> が、検索のヒットと同じ 8 項目（Root・RelPath・RelDir・FileName・Book・Location・LineNumber・Line）の PSCustomObject を 1 万件、<code>List[psobject]</code> に作る時間を、新しいプロセスで <code>count</code> 回測る（tebunko の版によらないので、ref ごとには測らない）。結果は Summary の「PSCustomObject 1 万件を作る時間」の節と、artifact の <code>hit_objects.md</code>・<code>hit_objects.json</code></li>
 <li>計測スクリプト（<code>tools/measure_perf.ps1</code> と <code>tools/perf/</code>）はワークフローの ref から、計測対象のコードは入力の ref からチェックアウトする。計測スクリプトが呼ぶ関数（<code>publishIndexFolders</code>・<code>getContentIndexFiles</code>・<code>searchContentIndex</code>。名前を改める前の版の <code>getIndexPackFiles</code>・<code>searchPackIndex</code> でもよい）が無い ref（本文インデックスの形式より前の版）では、エラーメッセージを出して止まる</li>
