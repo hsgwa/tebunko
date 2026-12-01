@@ -46,7 +46,7 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
 - 散らばる語（`scattered` が `1` のとき）は、`tools/perf/new_scattered_data.ps1` で、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所 × 1 行。ヒット 9,500 件で、検索の上限 1 万件より少なくする）を、ほかの計測のデータと混ざらない別の置き場に作る。TSV は Word のページ（`ページ001` など）の形で、1 つの TSV の 3 行のうち真ん中の 1 行だけに語を含める。語の表も同じスクリプトが書く。`base_ref` が空なら、散らばる語は `ref` だけを 1 回測る（Summary の「散らばる語の検索」の節）
   - 同じ実行の中で、`tools/perf/measure_hit_objects.ps1` が、検索のヒットと同じ 8 項目（Root・RelPath・RelDir・FileName・Book・Location・LineNumber・Line）の PSCustomObject を 1 万件、`List[psobject]` に作る時間を、新しいプロセスで `count` 回測る（tebunko の版によらないので、ref ごとには測らない）。結果は Summary の「PSCustomObject 1 万件を作る時間」の節と、artifact の `hit_objects.md`・`hit_objects.json`
 - 計測スクリプト（`tools/measure_perf.ps1` と `tools/perf/`）はワークフローの ref から、計測対象のコードは入力の ref からチェックアウトする。計測スクリプトが呼ぶ関数（`publishIndexFolders`・`getContentIndexFiles`・`searchContentIndex`。名前を改める前の版の `getIndexPackFiles`・`searchPackIndex` でもよい）が無い ref（本文インデックスの形式より前の版）では、エラーメッセージを出して止まる
-- データは [tebunko-perfdata](https://github.com/hsgwa/tebunko-perfdata) の `new_index.ps1` で毎回生成する（取り込みの一時置き場と同じ形の TSV）。置き場は `<作業フォルダ>\store\content\perfdata`（ワークスペースの本文インデックスの置き場と同じ形。`<作業フォルダ>` がワークスペースになり、gram 索引は `<作業フォルダ>\store\gram` に作る）。使う版は `perf.yml` の `PERFDATA_SHA` でコミットに固定する（perfdata の PR のコミットを試すときは、入力 `perfdata_ref` に 40 桁で書くと上書きできる）。使ったコミットは Summary の先頭と `result.json` の `Run.PerfdataSha`（前と後の比べでは `compare.json` の `PerfdataSha` も）に出る。検索する語は同じリポジトリの `words.tsv`（今の `PERFDATA_SHA` では 0 件・まれ（3 件）・大量・正規表現・正規表現（文字あり）。`perfdata_ref` で [tebunko-perfdata#3](https://github.com/hsgwa/tebunko-perfdata/pull/3) 以降のコミットを指したときは、散らばる組（2 文字の組は多くのフォルダに現れるが、語そのものは 3 冊だけ。入力 `scattered` の散らばる語とは別物）も入る。名前の決め打ちは無く、表の行をそのまま測る）
+- データは [tebunko-perfdata](https://github.com/hsgwa/tebunko-perfdata) の `new_index.ps1` で毎回生成する（取り込みの一時置き場と同じ形の TSV）。置き場は `<作業フォルダ>\store\content\perfdata`（ワークスペースの本文インデックスの置き場と同じ形。`<作業フォルダ>` がワークスペースになり、gram 索引は `<作業フォルダ>\store\gram` に作る）。使う版は `perf.yml` の `PERFDATA_SHA` でコミットに固定する（perfdata の PR のコミットを試すときは、入力 `perfdata_ref` に 40 桁で書くと上書きできる）。使ったコミットは Summary の先頭と `result.json` の `Run.PerfdataSha`（前と後の比べでは `compare.json` の `PerfdataSha` も）に出る。検索する語は同じリポジトリの `words.tsv`（今の `PERFDATA_SHA`（[tebunko-perfdata#3](https://github.com/hsgwa/tebunko-perfdata/pull/3) のあと）では 0 件・まれ（3 件）・大量・正規表現・正規表現（文字あり）・散らばる組（`契約書`。3 件）・散らばる組（4 文字）（`請求明細`。3 件）。散らばる組は、2 文字の組は多くのフォルダに現れるが、語そのものは 3 冊だけの語で、入力 `scattered` の散らばる語とは別物。名前の決め打ちは無く、表の行をそのまま測る）
 - ジョブの制限時間（`timeout-minutes`）は 360 分（GitHub のホストのランナーの上限）。`scale` が大きいと、データの生成・pack の作成・gram 索引の作成・検索（大量の語・正規表現は gram 索引で絞れず、1 回が長い）の合計が 120 分を超える。段ごとの時間は Summary の「インデックス作成」と「検索」の表と、`data_seconds` で分かる
 - 測るもの（それぞれ別のプロセスで動かし、リソースが混ざらないようにする）
   - Office からの取り込み … `ingest` が `0` でないときだけ。`tools/perf/new_ingest_data.ps1` でテストデータ（`tests/testdata/office`）の複製を作り（.docx・.pptx を `ingest` 個ずつ。50 ファイルごとにフォルダを分ける）、`measure_perf.ps1 -Office` で測る。ランナーには Office が無いので、Office を使わずに読むファイル（.docx・.pptx。読み取りのスレッド）だけを測り、Excel・Word・PowerPoint を使う取り込み（.xlsx・.doc・.ppt）は手元の Windows で測る（下の「取り込みの計測」）
@@ -78,6 +78,20 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
   - `searches.csv`（検索 1 回ごと）・`typing.csv`（入力しながらの検索、1 回の入力ごと）・`resource-xlsx.csv`・`resource-ingest.csv`・`resource-index.csv`・`resource-search.csv`・`resource-typing.csv`（リソースの記録）
 - ランナー（4 コア）は手元の PC と条件が違う。Defender の状態（リアルタイム保護の有無と、作業フォルダが除外に入っているか。「有効（作業フォルダの除外なし）」が Defender ありの条件）は、結果の「環境」と `result.json` の `Run.DefenderRealtime`・`Run.DefenderWorkExcluded`（除外の一覧を読むのは CI の実行機の上だけ。手元では `null`）に、前と後の比べでは `compare.json` の `Defender` と「前と後の比べ」の節に出力する。比べるときは、同じワークフローで測った数字どうしで比べる。同じ条件でも、本文インデックスの作成の時間は 5 割ほどぶれることがある
 - 手元でも同じ計測スクリプトで測れる（`.\tools\measure_perf.ps1 -Index <TSV のフォルダ> -Work <作業フォルダ> -Words <words.tsv> -Typing <入力の回数>`）。渡した TSV は本文インデックスに変換され、元の TSV は削除される
+
+### 冷えた 1 回目の線
+
+線（`-ColdMinRatio` の既定）は 0.5。読む量がいちばん小さい語（`0 件`）とほかの語で、空にした直後（1 回目）と温まった後（2・3 回目）を、3 本の run で測って決めた（`count` 3。割合 = ボリュームが読んだ量 ÷ プロセスが読んだ量）。
+
+| run | 条件 | 1 回目（空にした直後）の割合 | 2・3 回目（温まった後）の割合 |
+|---|---|---|---|
+| [46559552017](https://github.com/hsgwa/tebunko/actions/runs/46559552017) | scale 0.1・Defender なし・EPYC 9V74 | `0 件` 85.86・`まれ` 4.66・大量 1.03・正規表現 1.03・正規表現（文字あり）4.64 | どの語も 0.00 |
+| [46559627750](https://github.com/hsgwa/tebunko/actions/runs/46559627750) | scale 0.1・Defender あり・EPYC 7763 | `0 件` 758.62・`まれ` 8.18・大量 1.08・正規表現 1.08・正規表現（文字あり）5.15 | ほとんど 0.00。ただし `0 件` の 2 回目 8.42、`まれ` 0.11、大量・正規表現の 3 回目は 58,504・3,072（プロセスが読んだのが 48〜60 バイトで、Defender の読みが分子に入った） |
+| [46559570426](https://github.com/hsgwa/tebunko/actions/runs/46559570426) | scale 1・Defender あり・EPYC 9V74 | `0 件` 96.22・`まれ` 1.59・大量 1.00・正規表現 1.00・正規表現（文字あり）1.64 | どの語も 0.00（大量・正規表現は 2 回目以降も約 1GB を読むが、OS のキャッシュから返るのでボリュームは 0） |
+
+- 空にした直後は、プロセスが読んだ分がすべてディスクから来るので、割合は 1 以上になる（いちばん小さかったのは 1.00）。ボリュームの側には、gram 索引を地図（MemoryMappedFile）で読んだ分・スクリプトの読み込み・Defender の読みも入るので、読む量の小さい語ほど 1 を大きく超える。
+- 温まった後は 0 に近い。1 と 0 の間の 0.5 を線にした。
+- 限界: プロセスが読む量が数十 KB 以下の回（`0 件` の語や、検索のキャッシュから答えた回）は、Defender やほかのプロセスの読みだけで割合が 1 を大きく超えることがある（上の 8.42 など）。そのため、`0 件` の語では、キャッシュを空にし損ねても線では見つけられない。空にし損ねを見つけるのは、1 回目に 1 MB 以上を読む語（`まれ`・大量など）の割合になる。
 
 ## 取り込みの計測（手元の Windows。Excel・Word・PowerPoint が入った機械で）
 
