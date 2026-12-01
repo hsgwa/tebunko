@@ -30,37 +30,19 @@ if ($Only.Count -gt 0) {
     $ConfigDir = Join-Path $onlyDir "設定例"
 }
 
-# Office の作成者名・最終更新者は、Office に Microsoft アカウントでサインインしているとその表示名になり、
-# Application.UserName を変えても効かない。「サインインに関係なく常にこの値を使う」（UseLocal）を入れ、
-# ユーザー名を test にしてから作る（暗号化したファイルは後から取り除けないため）。終わったら元に戻す
-$userInfoKey = "HKCU:\Software\Microsoft\Office\Common\UserInfo"
-$userInfoNames = @("UseLocal", "UserName", "UserInitials")
-$userInfoBackup = @{}
-
-function setTestUser {
-    if (!(Test-Path $userInfoKey)) {
-        New-Item -Path $userInfoKey -Force | Out-Null
-    }
-    $props = Get-ItemProperty -Path $userInfoKey
-    foreach ($name in $userInfoNames) {
-        $userInfoBackup[$name] = if ($null -ne $props.PSObject.Properties[$name]) { $props.$name } else { $null }
-    }
-    Set-ItemProperty -Path $userInfoKey -Name "UseLocal" -Value 1 -Type DWord
-    Set-ItemProperty -Path $userInfoKey -Name "UserName" -Value "test" -Type String
-    Set-ItemProperty -Path $userInfoKey -Name "UserInitials" -Value "test" -Type String
-}
-
-function restoreUser {
-    foreach ($name in $userInfoNames) {
-        if ($null -eq $userInfoBackup[$name]) {
-            Remove-ItemProperty -Path $userInfoKey -Name $name -ErrorAction SilentlyContinue
-        } elseif ($name -eq "UseLocal") {
-            Set-ItemProperty -Path $userInfoKey -Name $name -Value $userInfoBackup[$name] -Type DWord
-        } else {
-            Set-ItemProperty -Path $userInfoKey -Name $name -Value $userInfoBackup[$name] -Type String
-        }
+foreach ($relPath in $Only) {
+    # 出力フォルダの外を指すもの（絶対パス・..）は受け付けない
+    if ([System.IO.Path]::IsPathRooted($relPath) -or $relPath -match '(^|[\\/])\.\.([\\/]|$)') {
+        throw "-Only には office\ からの相対パスを渡してください（絶対パスと .. は使えません）: $relPath"
     }
 }
+
+# 作る間だけ Office のユーザー名を test にする（office_user.ps1）。元の値は控えのファイルに書き、
+# アプリを閉じたら戻す。強制終了して戻らなかったときは、次の実行の始めに控えから戻す
+. "$PSScriptRoot\office_user.ps1"
+$officeUserKey = "HKCU:\Software\Microsoft\Office\Common\UserInfo"
+$officeUserBackup = Join-Path ([System.IO.Path]::GetTempPath()) "tebunko_testdata_office_user.json"
+
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 $missing = [Type]::Missing
 
@@ -493,8 +475,8 @@ foreach ($dir in @($OutDir, $ConfigDir, $stageDir)) {
     [System.IO.Directory]::CreateDirectory($dir) | Out-Null
 }
 
-setTestUser
 try {
+    setTestOfficeUser $officeUserKey $officeUserBackup
     $excel = New-Object -ComObject Excel.Application
     $excel.Visible = $false
     $excel.DisplayAlerts = $false
@@ -1348,19 +1330,22 @@ try {
     }
     writeText "$ConfigDir\検索ワード_100件.txt" (($manyWords -join "`r`n") + "`r`n")
 } finally {
-    if ($null -ne $excel) {
-        releaseApp $excel
+    try {
+        if ($null -ne $excel) {
+            releaseApp $excel
+        }
+    } finally {
+        $excel = $null
+        [void](restoreOfficeUser $officeUserKey $officeUserBackup)
     }
-    $excel = $null
-    restoreUser
 }
 
 # ----------------------------------------------------------------------------
 # Word
 # ----------------------------------------------------------------------------
 
-setTestUser
 try {
+    setTestOfficeUser $officeUserKey $officeUserBackup
     $word = New-Object -ComObject Word.Application
     $word.Visible = $false
     $word.DisplayAlerts = 0  # wdAlertsNone
@@ -1656,11 +1641,14 @@ try {
         simpleDoc "混在\同名.docx" "TC22-docx"
     }
 } finally {
-    if ($null -ne $word) {
-        releaseApp $word
+    try {
+        if ($null -ne $word) {
+            releaseApp $word
+        }
+    } finally {
+        $word = $null
+        [void](restoreOfficeUser $officeUserKey $officeUserBackup)
     }
-    $word = $null
-    restoreUser
 }
 
 # ----------------------------------------------------------------------------
@@ -1672,8 +1660,8 @@ if (@(Get-Process powerpnt -ErrorAction SilentlyContinue).Count -gt 0) {
     Write-Host "[TC21] PowerPoint が起動中のため作成しません。PowerPoint を終了してから再実行してください。" -ForegroundColor Red
     $failed.Add("TC21 PowerPoint（起動中のためスキップ）")
 } else {
-    setTestUser
     try {
+        setTestOfficeUser $officeUserKey $officeUserBackup
         $ppt = New-Object -ComObject PowerPoint.Application
 
         runCase "TC21-1 PowerPoint 基本" {
@@ -1973,11 +1961,14 @@ if (@(Get-Process powerpnt -ErrorAction SilentlyContinue).Count -gt 0) {
             simplePres "混在\同名.pptx" "TC22-pptx"
         }
     } finally {
-        if ($null -ne $ppt) {
-            releaseApp $ppt
+        try {
+            if ($null -ne $ppt) {
+                releaseApp $ppt
+            }
+        } finally {
+            $ppt = $null
+            [void](restoreOfficeUser $officeUserKey $officeUserBackup)
         }
-        $ppt = $null
-        restoreUser
     }
 }
 
@@ -2003,7 +1994,9 @@ if (Test-Path -LiteralPath $manualDir) {
 # 実行した人の名前・保存先の絶対パス・アカウント ID が埋め込まれるため取り除く（リポジトリは公開している）。
 # 既定の対象に manual\ も含む
 Write-Host ""
-& "$PSScriptRoot\scrub_personal.ps1" -Path $OutDir, $ConfigDir, $manualDir
+# -Only のときは一時フォルダの写しだけを対象にし、リポジトリの manual\ は書き換えない
+$scrubTargets = if ($Only.Count -gt 0) { @($OutDir, $ConfigDir) } else { @($OutDir, $ConfigDir, $manualDir) }
+& "$PSScriptRoot\scrub_personal.ps1" -Path $scrubTargets
 
 if ($Only.Count -gt 0) {
     Write-Host ""

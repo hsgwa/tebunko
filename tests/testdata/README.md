@@ -10,6 +10,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_testdata
 ```
 
 - Excel・Word・PowerPoint（COM）が必要。所要時間は 5 分程度。
+- 生成の間は Office（Excel・Word・PowerPoint）を使わない（作る間だけ Office のユーザー名を `test` に替えるため、その間に保存したファイルの作成者も `test` になる。下の「生成し直すと」）。
 - PowerPoint は起動中のインスタンスに接続し、開いているプレゼンテーションを閉じてしまうため、PowerPoint を終了してから実行する（起動中の場合は PowerPoint のケースを作らず、エラー終了する）。
 - `tests\testdata\office\`（Office ファイル群。アプリごとに `Excel\` `Word\` `PowerPoint\` に分かれる。ファイル名・フォルダ・対象外・混在のケースはアプリに依らないため `office\` 直下に置く）と `tests\testdata\設定例\`（検索ワードの一覧）を削除して作り直す。
 - **`manual\` のファイルは手で作り、`make_testdata.ps1` が写すもの。** COM で作れなかった実物のテストデータ（例: ある環境で `AddChart2`・`SmartArtLayouts` が失敗する場合）は、Excel・Word・PowerPoint で手で作って `tests\testdata\manual\` の下（`office\` と同じ相対パス）に置く。`make_testdata.ps1` は `office\` を削除して作り直した後、最後（`scrub_personal.ps1` を呼ぶ前）に `manual\` の中身を `office\` の同じ相対パスへコピーするため、`office\` に直に置くと次の生成で消えてしまう。手で作るときは次のとおりにする。
@@ -17,12 +18,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_testdata
   - 保存した後、コミットの前に下の「埋め込まれる場所」に個人情報が残っていないか目で見て確かめる（`scrub_personal.ps1` の既定の対象に `manual\` も含むが、機械的な置き換えで消えない情報が入る場合があるため）。
 - 大量データの行数は `-BigRows 100000` のように変更できる（既定 20000 行）。
 - ファイル数が多いフォルダのファイル数は `-ManyFiles 1000` のように変更できる（既定 200 個）。
-- `-Only "Word\異常系\読み取りパスワード付き.docx"` のように `office\` からの相対パスを渡すと、全部を一時フォルダ（`%PUBLIC%\tebunko_testdata_only\`）に作ってから、そのファイルだけを `office\` に写す。ほかのファイルと `設定例\` はそのまま残る。1 つのファイルだけを作り直すときに使う。
+- `-Only "Word\異常系\読み取りパスワード付き.docx"` のように `office\` からの相対パスを渡すと、全部を一時フォルダ（`%PUBLIC%\tebunko_testdata_only\`）に作ってから、そのファイルだけを `office\` に写す。ほかのファイルと `設定例\` はそのまま残る。読み取りパスワード付きのファイルのように、1 つのファイルだけを作り直すときに使う。絶対パスや `..` を含むパスは受け付けない。個人情報の取り除き（`scrub_personal.ps1`）は一時フォルダの写しにだけかけ、リポジトリの `manual\` は書き換えない。
 - `-WithRisky` を付けると、フォルダのループ（自分の親を指すジャンクション）と 260 文字を超えるパスも作る。インデックス作成が終わらなくなる・エラーになる可能性があるため既定では作らない。
 - 隠し属性・読み取り専用属性・空フォルダは git では再現されない（clone したままだと TC15 のロックファイル、TC16-13、TC17-6・7、空フォルダが下表と異なる）。下表どおりに確認するときは生成し直す。
 - TC16-12（144 字の名前のブック）はリポジトリに入れていない（`.gitignore`）。名前が UTF-8 で 437 バイトあり、Linux の上限（1 つの名前につき 255 バイト）を超えて、ubuntu のランナーや OpenSSF Scorecard が取り出せないため。確認するときは生成する。名前が 255 バイトを超えるファイルは、コミット時に `tools/check_commit.ps1` が止める。
 - **生成し直すと、実行した人の情報が Office ファイルに埋め込まれる。** リポジトリは公開しているため、コミットする前に必ず取り除く。
-  - 読み取りパスワード付きのファイルは中身が暗号化されていて、`scrub_personal.ps1` も `check_commit.ps1` も中を見られない。このため `make_testdata.ps1` は、作る間だけ Office のユーザー名（レジストリの `HKCU\Software\Microsoft\Office\Common\UserInfo`）を `test` にし、「サインインに関係なく常にこの値を使う」（`UseLocal`）を入れ（Microsoft アカウントでサインインしていると、その表示名が作成者になるため）、終わったら元の値に戻す。保存はいったん利用者のフォルダの外（`%PUBLIC%\tebunko_testdata\`。`%PUBLIC%` は Windows の全利用者の共有フォルダ）で行う。
+  - 読み取りパスワード付きのファイルは中身が暗号化されていて、`scrub_personal.ps1` も `check_commit.ps1` も中を見られない。このため `make_testdata.ps1` は、作る間だけ Office のユーザー名（レジストリの `HKCU\Software\Microsoft\Office\Common\UserInfo`）を `test` にし、「サインインに関係なく常にこの値を使う」（`UseLocal`）を入れ（Microsoft アカウントでサインインしていると、その表示名が作成者になるため）、終わったら元の値に戻す（`office_user.ps1`）。元の値は書き換える前に控えのファイル（`%TEMP%\tebunko_testdata_office_user.json`）に書き、戻したら消す。強制終了などで戻らなかったときは、次に `make_testdata.ps1` を実行すると始めに控えから戻す。手で戻すときは、そのキーの `UseLocal`・`UserName`・`UserInitials` を控えのファイルの値にする（`Exists` が `false` の値は消す）か、Office の［オプション］→［全般］でユーザー名・頭文字を直し、「Office へのサインイン状態にかかわらず、常にこれらの設定を使用する」を元に戻してから、控えのファイルを消す。保存はいったん利用者のフォルダの外（`%PUBLIC%\tebunko_testdata\`。`%PUBLIC%` は Windows の全利用者の共有フォルダ）で行う。
   - `make_testdata.ps1` は最後に `scrub_personal.ps1` を呼んで取り除く。名前は Windows のユーザー名・プロファイルのフォルダ名・Office のユーザー名（レジストリ）から集める。Microsoft アカウントの表示名などそれ以外の名前が入る場合は、`scrub_personal.ps1 -Names "<名前>"` で追加して実行し直す。
   - 取り残しは、コミット時に pre-commit フック（`tools/check_commit.ps1`）が止める。CI も同じ検査をする。
   - 置き換え方: ZIP（OOXML・ODF）は中の XML を書き換え、書き換えないエントリは元の圧縮データのまま残す。中のエントリが ZIP（グラフの埋め込みブックなど）なら、それも開いて同じ決まりで書き換える。旧形式・PDF・`.xlsb` の `xl/workbook.bin` はレコード長とオフセットが崩れるため、バイト長を変えずに `test_` のように `_` で埋める。
