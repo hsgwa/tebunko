@@ -207,7 +207,8 @@ Describe "scrub_personal.ps1" -Tag Io {
                 $reader.Dispose()
             }
             $texts["docProps/core.xml"] | Should -Be '<cp:coreProperties><dc:creator>test</dc:creator></cp:coreProperties>'
-            $texts["xl/workbook.xml"] | Should -Be '<workbook><x15ac:absPath url="C:\Users\test\Documents"/></workbook>'
+            # 保存先の絶対パスは、名前を置き換えるだけでなく要素ごと取り除く
+            $texts["xl/workbook.xml"] | Should -Be '<workbook></workbook>'
             # 書き換えなかったエントリは、そのまま残る
             $archive.GetEntry("[Content_Types].xml").CompressedLength | Should -Be $innerTypesSize
         } finally {
@@ -275,6 +276,139 @@ Describe "scrub_personal.ps1" -Tag Io {
         ($level3["inner.zip"] -join ",") | Should -Be ($made[4] -join ",")
         $level4 = readZipBytes $level3["inner.zip"]
         $utf8.GetString($level4["docProps/core.xml"]) | Should -Be $core
+    }
+
+    It "コメントの作成者の表示名は、渡さなくてもファイルから集め、ほかの場所の同じ名前も置き換える" {
+        # Microsoft アカウントの表示名は、レジストリにも環境変数にも無い。-Names も -NoAutoNames の自動の名前も無しで消えること
+        $xlsx = Join-Path $dir "スレッド.xlsx"
+        newZip $xlsx @(
+            @{ Name = "xl/persons/person.xml"; Text = "<personList><person displayName=""$fullName"" id=""{1}"" userId=""$accountId"" providerId=""Windows Live""/></personList>" }
+            @{ Name = "xl/comments1.xml"; Text = "<comments><authors><author>tc={1}</author><author>$fullName</author></authors></comments>" }
+        )
+        $pptx = Join-Path $dir "コメント.pptx"
+        newZip $pptx @(
+            @{ Name = "ppt/authors.xml"; Text = "<p188:authorLst><p188:author id=""{2}"" name=""$jpName"" initials=""YT"" userId=""$accountId""/></p188:authorLst>" }
+            @{ Name = "ppt/commentAuthors.xml"; Text = "<p:cmAuthorLst><p:cmAuthor id=""1"" name=""$jpName"" initials=""YT""/></p:cmAuthorLst>" }
+        )
+        runScrub @()
+
+        $book = readZip $xlsx
+        $utf8.GetString($book["xl/persons/person.xml"]) | Should -Be '<personList><person displayName="test" id="{1}" userId="0000000000000000" providerId="Windows Live"/></personList>'
+        $utf8.GetString($book["xl/comments1.xml"]) | Should -Be '<comments><authors><author>tc={1}</author><author>test</author></authors></comments>'
+        $deck = readZip $pptx
+        $utf8.GetString($deck["ppt/authors.xml"]) | Should -Be '<p188:authorLst><p188:author id="{2}" name="test" initials="t" userId="0000000000000000"/></p188:authorLst>'
+        $utf8.GetString($deck["ppt/commentAuthors.xml"]) | Should -Be '<p:cmAuthorLst><p:cmAuthor id="1" name="test" initials="t"/></p:cmAuthorLst>'
+    }
+
+    It "保存先の絶対パス（mc:AlternateContent ごと）とプリンターの設定（部品・関係・r:id・種類の登録）を取り除く" {
+        $xlsx = Join-Path $dir "印刷.xlsx"
+        $absPath = "<mc:AlternateContent xmlns:mc=""m""><mc:Choice Requires=""x15""><x15ac:absPath url=""D:\$titleName\共有\"" xmlns:x15ac=""a""/></mc:Choice></mc:AlternateContent>"
+        newZip $xlsx @(
+            @{ Name = "[Content_Types].xml"; Text = '<Types><Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings"/><Default Extension="xml" ContentType="application/xml"/></Types>' }
+            @{ Name = "xl/workbook.xml"; Text = "<workbook><fileVersion/>$absPath<bookViews/></workbook>" }
+            @{ Name = "xl/worksheets/_rels/sheet1.xml.rels"; Text = '<Relationships><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings" Target="../printerSettings/printerSettings1.bin"/></Relationships>' }
+            @{ Name = "xl/worksheets/sheet1.xml"; Text = '<worksheet><pageSetup paperSize="9" orientation="portrait" r:id="rId1"/></worksheet>' }
+            @{ Name = "xl/printerSettings/printerSettings1.bin"; Bytes = [System.Text.Encoding]::Unicode.GetBytes("$titleName-Printer`0`0") }
+        )
+        runScrub @()
+
+        $book = readZip $xlsx
+        @($book.Keys) -join "," | Should -Be "[Content_Types].xml,xl/workbook.xml,xl/worksheets/_rels/sheet1.xml.rels,xl/worksheets/sheet1.xml"
+        $utf8.GetString($book["[Content_Types].xml"]) | Should -Be '<Types><Default Extension="xml" ContentType="application/xml"/></Types>'
+        $utf8.GetString($book["xl/workbook.xml"]) | Should -Be '<workbook><fileVersion/><bookViews/></workbook>'
+        $utf8.GetString($book["xl/worksheets/_rels/sheet1.xml.rels"]) | Should -Be '<Relationships><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>'
+        $utf8.GetString($book["xl/worksheets/sheet1.xml"]) | Should -Be '<worksheet><pageSetup paperSize="9" orientation="portrait"/></worksheet>'
+    }
+
+    It "プリンターの設定: ほかに .bin の部品があれば .bin の既定の種類は残し、シートがバイナリの .xlsb では部品を残す" {
+        $xlsm = Join-Path $dir "マクロ.xlsm"
+        $types = '<Types><Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings"/></Types>'
+        newZip $xlsm @(
+            @{ Name = "[Content_Types].xml"; Text = $types }
+            @{ Name = "xl/vbaProject.bin"; Bytes = [byte[]]@(1, 2, 3) }
+            @{ Name = "xl/printerSettings/printerSettings1.bin"; Bytes = [byte[]]@(4, 5) }
+        )
+        $xlsb = Join-Path $dir "バイナリ.xlsb"
+        newZip $xlsb @(
+            @{ Name = "xl/workbook.bin"; Bytes = [byte[]]@(1) }
+            @{ Name = "xl/printerSettings/printerSettings1.bin"; Bytes = [byte[]]@(4, 5) }
+        )
+        runScrub @()
+
+        $macro = readZip $xlsm
+        @($macro.Keys) -join "," | Should -Be "[Content_Types].xml,xl/vbaProject.bin"
+        $utf8.GetString($macro["[Content_Types].xml"]) | Should -Be $types
+        @((readZip $xlsb).Keys) -join "," | Should -Be "xl/workbook.bin,xl/printerSettings/printerSettings1.bin"
+    }
+
+    It "Word のプリンターの設定（settings.xml の w:printerSettings と部品）を取り除く" {
+        $docx = Join-Path $dir "印刷.docx"
+        newZip $docx @(
+            @{ Name = "word/settings.xml"; Text = '<w:settings><w:zoom w:percent="100"/><w:printerSettings r:id="rId1"/></w:settings>' }
+            @{ Name = "word/_rels/settings.xml.rels"; Text = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings" Target="printerSettings/printerSettings1.bin"/></Relationships>' }
+            @{ Name = "word/printerSettings/printerSettings1.bin"; Bytes = [byte[]]@(1, 2) }
+        )
+        runScrub @()
+
+        $doc = readZip $docx
+        @($doc.Keys) -join "," | Should -Be "word/settings.xml,word/_rels/settings.xml.rels"
+        $utf8.GetString($doc["word/settings.xml"]) | Should -Be '<w:settings><w:zoom w:percent="100"/></w:settings>'
+        $utf8.GetString($doc["word/_rels/settings.xml.rels"]) | Should -Be '<Relationships></Relationships>'
+    }
+
+    It "作成者名（docProps/core.xml）も名前として集め、拡張子が .bin の中の ZIP からも集める" {
+        # 渡していない名前が、作成者名から集まってコメントの中でも消える。中の ZIP は名前でなく中身で見分ける
+        $inner = Join-Path $dir "inner.zip"
+        newZip $inner @(@{ Name = "xl/persons/person.xml"; Text = "<personList><person displayName=""$jpName""/></personList>" })
+        $innerBytes = [System.IO.File]::ReadAllBytes($inner)
+        Remove-Item -LiteralPath $inner
+        $docx = Join-Path $dir "作成者.docx"
+        newZip $docx @(
+            @{ Name = "docProps/core.xml"; Text = "<cp:coreProperties><dc:creator>$fullName</dc:creator></cp:coreProperties>" }
+            @{ Name = "word/comments.xml"; Text = "<w:comments><w:t>$fullName の確認</w:t><w:t>$jpName の確認</w:t></w:comments>" }
+            @{ Name = "word/embeddings/oleObject1.bin"; Bytes = $innerBytes }
+        )
+        runScrub @()
+
+        $utf8.GetString((readZip $docx)["word/comments.xml"]) | Should -Be '<w:comments><w:t>test の確認</w:t><w:t>test の確認</w:t></w:comments>'
+    }
+
+    It "共同編集・変更の記録・ピボット・ブックの保護・編集の許可の名前と、秘密度ラベルの組織の ID を消す" {
+        $xlsx = Join-Path $dir "記録.xlsx"
+        newZip $xlsx @(
+            @{ Name = "xl/revisions/revisionHeaders.xml"; Text = "<headers><header guid=""{1}"" userName=""$fullName""/></headers>" }
+            @{ Name = "xl/revisions/userNames.xml"; Text = "<users><userInfo guid=""{1}"" name=""$fullName"" id=""1""/></users>" }
+            @{ Name = "xl/pivotCache/pivotCacheDefinition1.xml"; Text = "<pivotCacheDefinition refreshedBy=""$fullName""/>" }
+            @{ Name = "xl/workbook.xml"; Text = "<workbook><fileSharing userName=""$jpName""/></workbook>" }
+            @{ Name = "xl/comments1.xml"; Text = "<comments><authors><author>tc={1}</author><author>$titleName Hanako</author></authors></comments>" }
+            @{ Name = "docMetadata/LabelInfo.xml"; Text = '<clbl:labelList><clbl:label id="{11111111-2222-3333-4444-555555555555}" siteId="{12345678-90ab-cdef-1234-567890abcdef}"/></clbl:labelList>' }
+        )
+        $pptx = Join-Path $dir "共同編集.pptx"
+        newZip $pptx @(@{ Name = "ppt/changesInfos/changesInfo1.xml"; Text = "<pc:chgInfo><pc:chgData name=""$fullName"" userId=""$accountId""/></pc:chgInfo>" })
+        $docx = Join-Path $dir "許可.docx"
+        newZip $docx @(@{ Name = "word/document.xml"; Text = "<w:body><w:permStart w:id=""1"" w:ed=""$name@example.com""/></w:body>" })
+        runScrub @()
+
+        $book = readZip $xlsx
+        $utf8.GetString($book["xl/revisions/revisionHeaders.xml"]) | Should -Be '<headers><header guid="{1}" userName="test"/></headers>'
+        $utf8.GetString($book["xl/revisions/userNames.xml"]) | Should -Be '<users><userInfo guid="{1}" name="test" id="1"/></users>'
+        $utf8.GetString($book["xl/pivotCache/pivotCacheDefinition1.xml"]) | Should -Be '<pivotCacheDefinition refreshedBy="test"/>'
+        $utf8.GetString($book["xl/workbook.xml"]) | Should -Be '<workbook><fileSharing userName="test"/></workbook>'
+        $utf8.GetString($book["xl/comments1.xml"]) | Should -Be '<comments><authors><author>tc={1}</author><author>test</author></authors></comments>'
+        $utf8.GetString($book["docMetadata/LabelInfo.xml"]) | Should -Be '<clbl:labelList><clbl:label id="{11111111-2222-3333-4444-555555555555}" siteId="{00000000-0000-0000-0000-000000000000}"/></clbl:labelList>'
+        $utf8.GetString((readZip $pptx)["ppt/changesInfos/changesInfo1.xml"]) | Should -Be '<pc:chgInfo><pc:chgData name="test" userId="0000000000000000"/></pc:chgInfo>'
+        $utf8.GetString((readZip $docx)["word/document.xml"]) | Should -Be '<w:body><w:permStart w:id="1" w:ed="test"/></w:body>'
+    }
+
+    It "ハイパーリンクの基点・接頭辞付きの会社名を空にし、ODF の最後に印刷した人を test にする" {
+        $docx = Join-Path $dir "基点.docx"
+        newZip $docx @(@{ Name = "docProps/app.xml"; Text = '<ep:Properties><ep:Company>(株)山田商事</ep:Company><HyperlinkBase>\\srv\share\</HyperlinkBase></ep:Properties>' })
+        $odt = Join-Path $dir "印刷.odt"
+        newZip $odt @(@{ Name = "meta.xml"; Text = "<office:meta><meta:printed-by>$fullName</meta:printed-by></office:meta>" })
+        runScrub @()
+
+        $utf8.GetString((readZip $docx)["docProps/app.xml"]) | Should -Be '<ep:Properties><ep:Company></ep:Company><HyperlinkBase></HyperlinkBase></ep:Properties>'
+        $utf8.GetString((readZip $odt)["meta.xml"]) | Should -Be '<office:meta><meta:printed-by>test</meta:printed-by></office:meta>'
     }
 
     It "名前が無いファイルは書き換えない（更新日時が変わらない）" {

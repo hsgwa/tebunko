@@ -5,6 +5,10 @@
 # 何万件もヒットするファイルを開いたときに画面が固まらないよう、先頭からこの数までにする
 ${groupRowLimit} = 1000
 
+# 結果全体で、［すべて開く］と並べ替えのときに作る行（HitRow）の数の上限。ヒットが少ないファイルが多数あっても、
+# 全部のファイルの行を作って画面が固まらないよう、この数までにする
+${totalRowLimit} = 5000
+
 function getSearchProgressText {
     # 検索中の要約欄
     param (
@@ -240,15 +244,46 @@ function getNextRowLimit {
     return $(if ($rowLimit -gt 0) { $rowLimit } else { ${groupRowLimit} }) + ${groupRowLimit}
 }
 
-function getSortRowTarget {
-    # 並べ替えの前に、ファイルごとに作る行の数。ヒットが limit 以下なら全件（行を並べ替えるため）、超えるなら 1 件
-    # （生のヒットを先に並べ替えてあるので、ファイルの順を決める先頭の行だけあればよい。getSortedHitOrder・sortFileGroups）
+function getExpandRowLimit {
+    # ［すべて開く］で、各ファイルに付ける行の上限（FileGroup.RowLimit）。fileCount はファイルの数、totalHits は全ファイルのヒットの合計。
+    # 合計が total 以下なら $null（上限に触らない）。超えるなら、total をファイル数で割った数（1 件は出す。groupRowLimit 以下）。
+    # ファイル数が total より多いときは各 1 行になり、合計は total を超える。
+    # 割り切り: ヒットの少ないファイルの余りを多いファイルに回さず、全ファイルに同じ数を付ける（足りない分は「続き」で出せる）
+    param (
+        [int]$fileCount,
+        [int]$totalHits,
+        [int]$total = ${totalRowLimit}
+    )
+
+    if ($fileCount -le 0 -or $totalHits -le $total) {
+        return $null
+    }
+    return [Math]::Min(${groupRowLimit}, [Math]::Max(1, [int][Math]::Floor($total / $fileCount)))
+}
+
+function testSortByHitOrder {
+    # 並べ替えで、行を作らずに生のヒットを並べ替えるか。ファイルのヒットの数が limit を超えるか、全ファイルのヒットの合計
+    # （totalHits。0 は調べない）が totalRowLimit を超えるなら $true
     param (
         [int]$hitCount,
+        [int]$totalHits = 0,
         [int]$limit = ${groupRowLimit}
     )
 
-    return $(if ($hitCount -gt $limit) { 1 } else { $hitCount })
+    return ($hitCount -gt $limit -or $totalHits -gt ${totalRowLimit})
+}
+
+function getSortRowTarget {
+    # 並べ替えの前に、ファイルごとに作る行の数。ヒットが limit 以下なら全件（行を並べ替えるため）、超えるなら 1 件
+    # （生のヒットを先に並べ替えてあるので、ファイルの順を決める先頭の行だけあればよい。getSortedHitOrder・sortFileGroups）。
+    # 全ファイルのヒットの合計（totalHits。0 は調べない）が totalRowLimit を超えるときも 1 件
+    param (
+        [int]$hitCount,
+        [int]$totalHits = 0,
+        [int]$limit = ${groupRowLimit}
+    )
+
+    return $(if (testSortByHitOrder $hitCount $totalHits $limit) { 1 } else { $hitCount })
 }
 
 function getGroupHit {
