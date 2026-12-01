@@ -94,3 +94,67 @@ foreach ($book in [System.IO.Directory]::GetDirectories($Source, "*.xlsx", "AllD
         { & $script -Index $index -NewBooks $fakeNewBooks -Dest $dest -Books 1 -Formats $formats 6>$null } | Should -Throw $message
     }
 }
+
+Describe "newBookSampleEstimate・getBookSampleSpread・formatBookEstimateMarkdown（標本から全体への見積もり）" -Tag Unit {
+    BeforeAll {
+        function newRun([int]$files, [double]$seconds, [double]$ingestSeconds, [bool]$timings = $true) {
+            $json = [ordered]@{
+                Total = $files; Done = $files; Failed = 0; Seconds = $seconds; IngestSeconds = $ingestSeconds
+                Resources = @(@{ Phase = "準備"; CpuSeconds = 1.0 }, @{ Phase = "取り込み"; CpuSeconds = $files * 0.5 })
+            }
+            if ($timings) {
+                $json.Stages = @{ Startup = 1.0; IngestFlush = $files * 0.1; FinishFlush = 2.0; StartupFlush = 0 }
+                $json.Kinds = @{ ".docx" = @{ ExtractSeconds = $files * 0.8; CopySeconds = $files * 0.05; PublishSeconds = $files * 0.05 } }
+            }
+            # 本物と同じく JSON を通した形（PSCustomObject）にする
+            return ($json | ConvertTo-Json -Depth 5 | ConvertFrom-Json)
+        }
+        $sample = '{ "Books": 200, "Folders": [ { "Name": "a", "Books": 100 }, { "Name": "b", "Books": 100 } ] }' | ConvertFrom-Json
+    }
+
+    It "1 件あたりの値を、取り込んだファイルの数で割って出し、全体の件数に伸ばす" {
+        $e = newBookSampleEstimate $sample (newRun 200 300 250) 54000
+        $e.Books | Should -Be 200
+        $e.Folders | Should -Be 2
+        $e.PerFileMs.WallMs | Should -Be 1500
+        $e.PerFileMs.IngestMs | Should -Be 1250
+        $e.PerFileMs.CpuMs | Should -Be 505
+        $e.PerFileMs.WorkerMs | Should -BeGreaterThan 899.99
+        $e.PerFileMs.WorkerMs | Should -BeLessThan 900.01
+        $e.PerFileMs.FlushMs | Should -Be 110
+        $e.EstimateHours | Should -Be 22.5
+    }
+
+    It "StageTimings の無い版では、ワーカーとまとめを空にする" {
+        $e = newBookSampleEstimate $sample (newRun 200 300 250 $false) 54000
+        $e.PerFileMs.WorkerMs | Should -BeNullOrEmpty
+        $e.PerFileMs.FlushMs | Should -BeNullOrEmpty
+        $e.PerFileMs.WallMs | Should -Be 1500
+    }
+
+    It "取り込んだファイルが無ければ失敗にする" {
+        { newBookSampleEstimate $sample (newRun 0 1 1) 54000 } | Should -Throw "*ありません*"
+    }
+
+    It "揺れは (最大 - 最小) ÷ 中央値で、2 つそろわない値は空にする" {
+        $a = newBookSampleEstimate $sample (newRun 100 100 80) 54000
+        $b = newBookSampleEstimate $sample (newRun 100 120 80 $false) 54000
+        $c = newBookSampleEstimate $sample (newRun 100 110 80 $false) 54000
+        $spread = getBookSampleSpread @($a, $b, $c)
+        # 全体 1,000・1,200・1,100 ms／件 → (1,200 - 1,000) ÷ 1,100
+        [Math]::Round($spread.WallMs, 4) | Should -Be ([Math]::Round(200 / 1100, 4))
+        $spread.IngestMs | Should -Be 0
+        $spread.WorkerMs | Should -BeNullOrEmpty
+    }
+
+    It "Summary の節に、標本ごとの行と揺れの行を書く" {
+        $a = newBookSampleEstimate $sample (newRun 100 100 80) 54000
+        $b = newBookSampleEstimate $sample (newRun 200 220 160) 54000
+        $md = formatBookEstimateMarkdown @($a, $b) (getBookSampleSpread @($a, $b))
+        $md | Should -Match "## 取り込みの標本から全体への見積もり"
+        $md | Should -Match "54,000 件に伸ばした時間"
+        $md | Should -Match "\| 200 \| 2 \| 200 \| 0 \| 220\.0 \| 1,100\.0 \|"
+        $md | Should -Match "\| 揺れ"
+        $md | Should -Match "9\.5 ?%"
+    }
+}

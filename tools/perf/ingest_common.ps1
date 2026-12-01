@@ -186,3 +186,111 @@ function selectBookSampleFolders {
     }
     return , [string[]]@($all | ForEach-Object { [string]$_.Name })
 }
+
+# 標本から伸ばすときの 1 件あたりの値（名前・見出し）。newBookSampleEstimate の PerFileMs のキー
+$bookEstimateMetrics = [ordered]@{
+    WallMs   = "全体"
+    IngestMs = "取り込みの段階"
+    CpuMs    = "計測のプロセスの CPU"
+    WorkerMs = "ワーカー（抽出・コピー・置き場への移し）"
+    FlushMs  = "まとめ（司令）"
+}
+
+function newBookSampleEstimate {
+    # 標本 1 つの取り込み（measure_ingest.ps1 の JSON を読んだもの）から、1 件あたりの値（ms）と、全体の件数に伸ばした時間を出す。
+    #   sample     : new_book_sample.ps1 の sample.json（Books・Folders）
+    #   run        : measure_ingest.ps1 の JSON（Total・Done・Failed・Seconds・IngestSeconds・Stages・Kinds・Resources）
+    #   population : 伸ばす先の件数（例 54,000）
+    # 1 件あたりの値（PerFileMs。どれも ÷ 取り込んだファイルの数）:
+    #   WallMs   … 全体の時間（起動口を呼んでから戻るまで）
+    #   IngestMs … 取り込みの段階（受け渡しの口の Progress.Phase）の時間
+    #   CpuMs    … 計測のプロセスの CPU 時間（段階ごとの合計。ワーカー・司令・GC を含むコア秒）
+    #   WorkerMs … ワーカーの抽出・コピー・置き場への移しの合計（StageTimings の Kinds。スレッドの数だけ並ぶ）
+    #   FlushMs  … まとめ（StageTimings の StartupFlush・IngestFlush・FinishFlush。司令の 1 本の線に乗る）
+    # StageTimings の無い版では WorkerMs・FlushMs を $null にする。全体に伸ばした時間（EstimateHours）は WallMs × population
+    param (
+        $sample,
+        $run,
+        [int]$population
+    )
+
+    $files = [int]$run.Total
+    if ($files -le 0) { throw "取り込んだファイルがありません。" }
+    $perFile = [ordered]@{}
+    $perFile.WallMs = [double]$run.Seconds * 1000 / $files
+    $perFile.IngestMs = [double]$run.IngestSeconds * 1000 / $files
+    $cpu = 0.0
+    foreach ($r in @($run.Resources)) { if ($null -ne $r.CpuSeconds) { $cpu += [double]$r.CpuSeconds } }
+    $perFile.CpuMs = $cpu * 1000 / $files
+    $perFile.WorkerMs = $null
+    $perFile.FlushMs = $null
+    if ($null -ne $run.Kinds -and $null -ne $run.Stages) {
+        $worker = 0.0
+        foreach ($k in @($run.Kinds.PSObject.Properties)) {
+            $worker += [double]$k.Value.ExtractSeconds + [double]$k.Value.CopySeconds + [double]$k.Value.PublishSeconds
+        }
+        $perFile.WorkerMs = $worker * 1000 / $files
+        $flush = 0.0
+        foreach ($name in @("StartupFlush", "IngestFlush", "FinishFlush")) {
+            $p = $run.Stages.PSObject.Properties[$name]
+            if ($null -ne $p -and $null -ne $p.Value) { $flush += [double]$p.Value }
+        }
+        $perFile.FlushMs = $flush * 1000 / $files
+    }
+    return [ordered]@{
+        Books = [int]$sample.Books; Folders = @($sample.Folders).Count; Files = $files
+        Done = [int]$run.Done; Failed = [int]$run.Failed; Seconds = [double]$run.Seconds
+        PerFileMs = $perFile
+        Population = $population
+        EstimateHours = $perFile.WallMs * $population / 1000 / 3600
+    }
+}
+
+function getBookSampleSpread {
+    # 標本の件数ごとの 1 件あたりの値（newBookSampleEstimate の配列）が、どれだけ揺れるか。値ごとに (最大 - 最小) ÷ 中央値。
+    # 値の無い標本は除き、2 つ以上そろわない値は $null
+    param (
+        [object[]]$estimates
+    )
+
+    $spread = [ordered]@{}
+    foreach ($name in $bookEstimateMetrics.Keys) {
+        $values = [double[]]@($estimates | Where-Object { $null -ne $_.PerFileMs[$name] } | ForEach-Object { [double]$_.PerFileMs[$name] })
+        if ($values.Count -lt 2) { $spread[$name] = $null; continue }
+        $sorted = [double[]]($values | Sort-Object)
+        $mid = [int][Math]::Floor($sorted.Count / 2)
+        $median = if ($sorted.Count % 2) { $sorted[$mid] } else { ($sorted[$mid - 1] + $sorted[$mid]) / 2 }
+        $spread[$name] = if ($median -gt 0) { ($sorted[-1] - $sorted[0]) / $median } else { $null }
+    }
+    return $spread
+}
+
+function formatBookEstimateMarkdown {
+    # 標本ごとの 1 件あたりの値・全体に伸ばした時間と、標本の件数による揺れを、Summary の節（Markdown）にする
+    param (
+        [object[]]$estimates,
+        $spread
+    )
+
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $population = @($estimates)[0].Population
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine("## 取り込みの標本から全体への見積もり")
+    [void]$sb.AppendLine()
+    [void]$sb.AppendLine([string]::Format($inv, "標本（フォルダをまるごと取った .docx）の 1 件あたりの値を、{0:N0} 件に伸ばした。どれも取り込んだファイルの数で割った値（ms）。1 回ずつ測った値で、同じ run の中の標本どうしで比べる。", $population))
+    [void]$sb.AppendLine()
+    $header = "| 標本の冊数 | フォルダ | 成功 | 失敗 | 全体（秒） | " + (($bookEstimateMetrics.Values | ForEach-Object { "$_（ms／件）" }) -join " | ") + " | $([string]::Format($inv, '{0:N0}', $population)) 件に伸ばした時間 |"
+    [void]$sb.AppendLine($header)
+    [void]$sb.AppendLine("|" + ("---|" * (6 + $bookEstimateMetrics.Count)))
+    foreach ($e in $estimates) {
+        $cells = foreach ($name in $bookEstimateMetrics.Keys) {
+            if ($null -eq $e.PerFileMs[$name]) { "—" } else { [string]::Format($inv, "{0:N1}", [double]$e.PerFileMs[$name]) }
+        }
+        [void]$sb.AppendLine([string]::Format($inv, "| {0:N0} | {1} | {2:N0} | {3:N0} | {4:N1} | {5} | {6:N1} 時間 |", $e.Books, $e.Folders, $e.Done, $e.Failed, $e.Seconds, ($cells -join " | "), $e.EstimateHours))
+    }
+    $spreadCells = foreach ($name in $bookEstimateMetrics.Keys) {
+        if ($null -eq $spread[$name]) { "—" } else { [string]::Format($inv, "{0:P1}", [double]$spread[$name]) }
+    }
+    [void]$sb.AppendLine("| 揺れ（(最大 - 最小) ÷ 中央値） | | | | | $($spreadCells -join ' | ') | |")
+    return $sb.ToString()
+}

@@ -9,7 +9,9 @@
 # 本物のブックの取り込み（入力 books が 0 でないとき）は、perfdata の new_index.ps1 で scale 1 の TSV を別に作り、そこからフォルダ（部署 × 年度）をまるごと選んだ標本（およそ books 冊）を、
 # new_books.ps1 で本物の .xlsx と、同じ中身の .docx にして（tools/perf/new_book_sample.ps1）、.docx と .xlsx を別々に 1 回ずつ取り込んで測る。
 # .xlsx は Excel で読むので、Office の無いランナーでは全部が失敗になる（作れることと、今の製品では読めないことを確かめる。時間は目標の判定に使わない）。
-#   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=2000
+# books に , で冊数を並べると（例 500,1000,2000）、冊数ごとに別の標本を作って .docx を 1 回ずつ取り込み、1 件あたりの値を 54,000 件に伸ばした見積もりと、
+# 標本の冊数による揺れ（tools/perf/book_estimate.ps1）を出す。.xlsx は最初の冊数の標本だけを取り込む。
+#   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=500,1000,2000
 # Excel の流れ読み（入力 xlsx が 0 でないとき）は、ブックをその場で ZIP から組み立て（Office は使わない）、readXlsxObjectUnits の時間を測る。直す前と後の ref を、同じ形で測って比べる。
 # 検索結果の書き出し（入力 export が 0 でないとき）は、合成のヒット 1 万件を Excel ブック・CSV・TSV に書き出す部分（invokeSearchExport）の時間を測る。直す前と後の ref を、同じ形で測って比べる。
 # 入力しながらの検索（入力 typing が 0 でないとき）は、語を typing_min_length 文字目から 1 文字ずつ、決まった間隔で検索の司令のスレッドへ送って測る。
@@ -53,7 +55,7 @@ on:
       books:
         description: 本物のブック（perfdata の scale 1 の .xlsx と、同じ中身の .docx）の取り込みを測る標本のおよその冊数（フォルダをまるごと取る。0 は測らない。base_ref があるときは測らない）
         type: choice
-        options: ["0", "500", "2000"]
+        options: ["0", "500", "2000", "500,1000,2000"]
         default: "0"
       xlsx:
         description: Excel のブックを ZIP から読む部分（Office を使わない。シートの流れ読み）を測る、普通のブックを読む回数（0 は測らない）。同じシートの部品を指す <sheet> を 200 個並べたブックも 1 回読む
@@ -198,7 +200,12 @@ jobs:
           & .\perfdata\tools\new_index.ps1 -Dest $all -Scale 1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Write-Host ("new_index.ps1 (scale 1): {0:N0} s" -f $watch.Elapsed.TotalSeconds)
-          & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample") -Books ([int]$env:BOOKS)
+          $first = $true
+          foreach ($n in $env:BOOKS.Split(",")) {
+            $formats = if ($first) { @("xlsx", "docx") } else { @("docx") }
+            & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample-$n") -Books ([int]$n) -Formats $formats
+            $first = $false
+          }
           [System.IO.Directory]::Delete($all, $true)
 
       - name: 散らばる語のデータを生成する
@@ -263,17 +270,25 @@ jobs:
         env:
           REF: ${{ inputs.ref }}
           RUN_ID: ${{ github.run_id }}
+          BOOKS: ${{ inputs.books }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
           $sha = git -C target rev-parse HEAD
           $short = $sha.Substring(0, 7)
           $perfdataSha = [System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))
-          # .docx (read without Office) first, then .xlsx (Excel is not installed on the runner, so every book is expected to fail)
-          foreach ($format in @("docx", "xlsx")) {
-            & .\tool\tools\measure_perf.ps1 -Office (Join-Path $work "books\sample\$format") -Repeat 1 -Work (Join-Path $work "books\work-$format") -Tool target -Label "$env:REF ($short) books $format" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out (Join-Path $work "result\books-$format")
+          $runs = New-Object System.Collections.Generic.List[string]
+          foreach ($n in $env:BOOKS.Split(",")) {
+            $sample = Join-Path $work "books\sample-$n"
+            # .docx (read without Office) first, then .xlsx only for the first sample (Excel is not installed on the runner, so every book is expected to fail)
+            foreach ($format in @("docx", "xlsx")) {
+              if (!(Test-Path -LiteralPath (Join-Path $sample $format))) { continue }
+              & .\tool\tools\measure_perf.ps1 -Office (Join-Path $sample $format) -Repeat 1 -Work (Join-Path $work "books\work-$n-$format") -Tool target -Label "$env:REF ($short) books $n $format" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out (Join-Path $work "result\books-$n-$format")
+            }
+            Copy-Item -LiteralPath (Join-Path $sample "sample.json") -Destination (Join-Path $work "result\books-$n-sample.json")
+            $runs.Add((Join-Path $sample "sample.json") + "=" + (Join-Path $work "books\work-$n-docx\raw\ingest-1.json"))
           }
-          Copy-Item -LiteralPath (Join-Path $work "books\sample\sample.json") -Destination (Join-Path $work "result\books-sample.json")
+          & .\tool\tools\perf\book_estimate.ps1 -Runs $runs.ToArray() -Out (Join-Path $work "result")
 
       - name: 前と後を比べて測る
         if: ${{ inputs.base_ref != '' || inputs.scattered == '1' }}
@@ -332,7 +347,8 @@ jobs:
           if (Test-Path -LiteralPath $summary) {
             [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText($summary, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
           }
-          foreach ($name in @("compare.md", "hit_objects.md", "books-docx\summary.md", "books-xlsx\summary.md")) {
+          $books = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "perf\result") -Directory -Filter "books-*" -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "$($_.Name)\summary.md" })
+          foreach ($name in @(@("compare.md", "hit_objects.md", "books.md") + $books)) {
             $part = Join-Path $env:RUNNER_TEMP "perf\result\$name"
             if (Test-Path -LiteralPath $part) {
               [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "`n" + [System.IO.File]::ReadAllText($part, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
