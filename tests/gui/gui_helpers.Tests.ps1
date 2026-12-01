@@ -23,3 +23,9 @@ Describe "getGuiCrashPatterns" -Tag Unit {
         @(getGuiCrashPatterns 43981 | Where-Object { $message -like "*$_*" }).Count | Should -BeGreaterThan 0
     }
 }
+
+Describe "getGuiValue" -Tag Unit {
+    It "部品が無い（$null）ときは、例外にせず $null を返す" {
+        getGuiValue $null | Should -BeNullOrEmpty
+    }
+}
