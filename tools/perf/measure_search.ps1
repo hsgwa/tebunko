@@ -8,6 +8,8 @@
 # 検索のキャッシュ（newTsvTextCache）は、画面と同じくプロセスで 1 つを持ち続ける。1 回目は「画面を開き直した直後の検索」に当たる。
 # -Limit は検索結果の件数の上限（既定 10000。0 は制限なし。設定 searchLimit と同じ）。
 # 検索する語は -WordFile の JSON（Name・Word・Regex）で受け取る（日本語や正規表現を引数で渡すと崩れることがあるため）。
+# 検索 1 回ごとに、その検索の間に置き場のボリュームが物理的に読んだ量（VolumeReadBytes）・このプロセスが読んだ量（ProcessReadBytes）と、その割合（ColdRatio）を記録する（tools\perf\cold_cache.ps1）。
+# -ColdCache は、WMI の空読みとキャッシュを空にする型のコンパイルを済ませた後、司令のスレッドを作る直前に OS のファイルキャッシュを空にする（CI の実行機の上だけ。1 回目が「冷えた 1 回目」になる）。
 # 結果（検索 1 回ごとの時間・ヒット件数・メモリと、リソースの記録）を -Out の JSON に書く。
 param (
     [Parameter(Mandatory = $true)][string]$Tool,
@@ -16,11 +18,17 @@ param (
     [int]$Count = 20,
     [int]$Limit = 10000,
     [Parameter(Mandatory = $true)][string]$Out,
-    [int]$SampleMs = 200
+    [int]$SampleMs = 200,
+    [switch]$ColdCache
 )
 
 $ErrorActionPreference = "Stop"
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf_common.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\defender.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\volume_io.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\cold_cache.ps1".Replace('`', '``')))
+# 手元の PC のキャッシュは捨てないので、測る前に止める
+if ($ColdCache -and !(isCiRunner)) { throw "-ColdCache（OS のファイルキャッシュを空にする）は、GitHub のホストのランナーの上だけで使えます。" }
 $lib = resolveTebunkoLib $Tool
 . ([WildcardPattern]::Escape($lib.Replace('`', '``')))
 assertTebunkoFunctions @("newTsvTextCache")
@@ -102,12 +110,24 @@ try {
     # 絞る前の全部の pack の数（ループの前に 1 回だけ数える。検索の時間には含めない）
     $allPacks = @(getTebunkoProperty (& $getFiles @($Index)) @("ContentIndexFiles", "Packs")).Count
     setMonitorPhase $monitor "検索"
+    # 読んだ量の数え（WMI）の 1 回目と、キャッシュを空にする型のコンパイルは遅いので、司令のスレッドを作る前に済ませる
+    $volume = getVolumeName $Index
+    [void](getReadCounters $volume)
+    if ($ColdCache) { initFileCacheClearer }
+    # -ColdCache: 司令のスレッドを作る直前に空にする（司令のスレッドの lib.ps1 の読み込みも含めて、1 回目の検索が冷えた状態から始まる）。
+    # 1 回目の読んだ量は、空にした直後から数える（司令のスレッドを作る間の読みも 1 回目に入れる）
+    $clearSeconds = $null
+    $firstBefore = $null
+    if ($ColdCache) { $clearSeconds = clearFileCache; $firstBefore = getReadCounters $volume }
     # 画面を開いたときに当たる（司令のスレッドを始める。lib.ps1 の読み込みは司令のスレッドで行われ、1 回目の検索の時間に含まれる）
     if ($mode -eq "service") { $service = newSearchService $cache }
     for ($i = 1; $i -le $Count; $i++) {
+        $before = $(if ($i -eq 1 -and $firstBefore) { $firstBefore } else { getReadCounters $volume })
         $r = if ($mode -eq "service") { invokeServiceSearch $service } else { invokeRunspaceSearch $cache }
+        $io = getColdRatio $before (getReadCounters $volume)
         $row = [ordered]@{ N = $i; TotalMs = (roundMs $r.TotalMs); ShownMs = (roundMs $r.ShownMs); HitTotal = $r.HitTotal; LoadMs = (roundMs $r.LoadMs); ListMs = (roundMs $r.ListMs)
-            MatchMs = (roundMs $r.MatchMs); Packs = $r.Packs; AllPacks = $allPacks; GramUsed = $r.GramUsed; Hits = $r.Hits; Truncated = $r.Truncated }
+            MatchMs = (roundMs $r.MatchMs); Packs = $r.Packs; AllPacks = $allPacks; GramUsed = $r.GramUsed; Hits = $r.Hits; Truncated = $r.Truncated
+            VolumeReadBytes = $io.VolumeReadBytes; ProcessReadBytes = $io.ProcessReadBytes; ColdRatio = $io.ColdRatio }
         $snap = getProcessSnapshot
         foreach ($k in $snap.Keys) { $row[$k] = $snap[$k] }
         $searches.Add($row)
@@ -118,7 +138,7 @@ try {
     $samples = stopResourceMonitor $monitor
 }
 $result = [ordered]@{
-    Name = $Name; Word = $Word; Regex = $Regex; Mode = $mode; Searches = $searches.ToArray(); Samples = $samples
+    Name = $Name; Word = $Word; Regex = $Regex; Mode = $mode; ColdCache = [bool]$ColdCache; ClearCacheSeconds = $clearSeconds; Volume = $volume; Searches = $searches.ToArray(); Samples = $samples
     PeakWorkingSetMB = [Math]::Round([System.Diagnostics.Process]::GetCurrentProcess().PeakWorkingSet64 / 1MB, 1)
 }
 [System.IO.File]::WriteAllText($Out, ($result | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
