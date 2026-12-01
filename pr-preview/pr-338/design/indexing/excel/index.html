@@ -1881,7 +1881,7 @@
   <span class="md-ellipsis">
     
   
-    C# の道具（DLL）
+    C# の部品（DLL）
   
 
     
@@ -2287,10 +2287,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#c-の読み手と-excel-の-2-つの道" class="md-nav__link">
+  <a href="#c-の読み手と-excel-の-2-つの経路" class="md-nav__link">
     <span class="md-ellipsis">
       
-        C# の読み手と Excel の 2 つの道
+        C# の読み手と Excel の 2 つの経路
       
     </span>
   </a>
@@ -4472,10 +4472,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#c-の読み手と-excel-の-2-つの道" class="md-nav__link">
+  <a href="#c-の読み手と-excel-の-2-つの経路" class="md-nav__link">
     <span class="md-ellipsis">
       
-        C# の読み手と Excel の 2 つの道
+        C# の読み手と Excel の 2 つの経路
       
     </span>
   </a>
@@ -4695,8 +4695,8 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 <li><strong>グラフシート</strong>: グラフ自体を <code>absoluteAnchor</code> で置いた図形の部品を、通常のシートと同じ形で読む。検索結果から開くときは、<code>Worksheets</code> にグラフシートが無いため <code>Charts</code> から同じ名前のものを探して表示する（セルは選ばない。<a href="../../gui/open-file/">元のファイルを開く</a>）。</li>
 </ul>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「Excel の抽出処理」は「C# の読み手（T1 抽出。<a href="../../structure/native/">C# の道具（DLL）</a>）がセルを読み、読めないブック・DLL が無いときだけ Excel（COM）で読む」形になる。さらに、索引の文字の正を「画面の表示」にする切り替え（下）で、日付・通貨などの字が変わる。</p>
-<h3 id="c-の読み手と-excel-の-2-つの道">C# の読み手と Excel の 2 つの道<a class="headerlink" href="#c-の読み手と-excel-の-2-つの道" title="Permanent link">&para;</a></h3>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「Excel の抽出処理」は「C# の読み手（T1 抽出。<a href="../../structure/native/">C# の部品（DLL）</a>）がセルを読み、読めないブック・DLL が無いときだけ Excel（COM）で読む」形になる。さらに、索引の文字の正を「画面の表示」にする切り替え（下）で、日付・通貨などの字が変わる。</p>
+<h3 id="c-の読み手と-excel-の-2-つの経路">C# の読み手と Excel の 2 つの経路<a class="headerlink" href="#c-の読み手と-excel-の-2-つの経路" title="Permanent link">&para;</a></h3>
 <ul>
 <li>C# の読み手は、ZIP の中の XML からセルを読み、書式を再現して文字にする。書式の規則は C# にしか無い（形式と定数の正本は PowerShell という決まりの例外。DLL が無いときの代わりは Excel）。</li>
 <li>呼ぶ場所は <code>extractWorkbook</code> の手前。出力は今と同じ形の TSV か、「Excel に回す」。</li>
@@ -4747,26 +4747,26 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 </tbody>
 </table>
 <ul>
-<li>困ること: 索引の文字が違うと、同じ語で探しても当たる・当たらないが変わる。DLL のある PC では <code>2025/1/1</code> で当たり、無い PC では当たらない、ということが起きうる。</li>
+<li>困ること: 索引の文字が違うと、同じ語で探しても当たる・当たらないが変わる。DLL のある PC では <code>2025/1/1</code> で当たり、無い PC では当たらない、ということが起きる。</li>
 <li>今の製品にも、もう食い違いがある: 画面は <code>2025/1/1</code>、索引は <code>1/1/2025</code>。下の「画面の表示」への切り替えは、これを直すための決定。</li>
 <li>C# の読み手は、試作で今の索引の文字と 1 文字も違わない所まで作れた（試した範囲: 202 の書式 × 24 の数値など）。</li>
 </ul>
-<p><strong>方針（メンテナの決定）: 2 つの道の文字は、可能な限り同じにする。同じであることはテストで担保する。</strong></p>
+<p><strong>方針（メンテナの決定）: 2 つの経路の文字は、可能な限り同じにする。同じであることはテストで担保する。</strong></p>
 <ul>
 <li><strong>C# が読むのは、テストで Excel と同じ字になると確かめた範囲だけ。</strong> 範囲は「書式・関数・ブックの作り」の一覧として持ち、ブックの中身から見分ける。範囲の外のブックは、DLL があっても Excel に回す。どちらの環境でも Excel が読むので、字は同じになる。</li>
 <li><strong>テストの形:</strong> 試験ブックと、Excel が出した答えをリポジトリに置く。CI（Office なし）で、C# の読み手の出力を答えと毎回比べる。Office のある PC では、同じ試験ブックを Excel の経路でも流し、答えと合うことを確かめる（答えの作り直しもここで行う）。範囲を広げるときは、先に試験ブックと答えを足す。</li>
 <li><strong>現場での確かめ（影の運転）:</strong> メンテナの手元のブックで、同じブックを両方で読み、不一致の件数と「どの書式でずれたか」だけを見る（決定）。試験ブックに無い書式を見つけるため。C# で読めずに Excel に回る割合も、ここで測る。</li>
 <li><strong>同じにできないと分かっているもの（例外として書く）:</strong></li>
 <li>揮発性の関数（<code>TODAY</code> など）: C# は保存された値、Excel は開いたときの値。保存された値でよいと決まっている。</li>
-<li>Excel 以外の道具が作ったブック: 同じ。</li>
-<li>元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）と、前の版の zip を後から取り込んだもの: 「画面の表示」の切り替えで取り込み直せないので、前の字のまま残る。同じワークスペースで日付などの字が混ざりうることを受け入れ、リリースの案内に書く。</li>
+<li>Excel 以外の部品が作ったブック: 同じ。</li>
+<li>元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）と、前の版の zip を後から取り込んだもの: 「画面の表示」の切り替えで取り込み直せないので、前の字のまま残る。同じワークスペースで日付などの字が混ざることがあることを受け入れ、リリースの案内に書く。</li>
 </ul>
 <table>
 <thead>
 <tr>
-<th>危うさ</th>
+<th>課題</th>
 <th>起きると</th>
-<th>守り</th>
+<th>対策</th>
 </tr>
 </thead>
 <tbody>
@@ -4780,13 +4780,13 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 <h3 id="索引の正を画面の表示にする">索引の正を「画面の表示」にする<a class="headerlink" href="#索引の正を画面の表示にする" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> .xlsx の索引の文字の正は「画面の表示」にする（前の版と互換が無くなる変更。<code>feat!</code>）。取り込み直しの扱いは <a href="../target-decision/#これからの形検討中">取り込み対象の決定 の「これからの形」</a>。</p>
 <ul>
-<li><strong>切り替えでは、Excel の経路も同じ形に直す。</strong> C# だけを画面の表示にすると、2 つの道の字が違ってしまう。Excel の経路は、テキスト保存の指定を <code>SaveAs(…, 42, …, Local:=True)</code> にして直す（2026-12-01 に試したところ）。</li>
+<li><strong>切り替えでは、Excel の経路も同じ形に直す。</strong> C# だけを画面の表示にすると、2 つの経路の字が違ってしまう。Excel の経路は、テキスト保存の指定を <code>SaveAs(…, 42, …, Local:=True)</code> にして直す（2026-12-01 に試したところ）。</li>
 <li>字: 試験ブック（12 冊・14,544 セル）で、Range.Text とも C# の「画面の表示」の型とも、説明のつかない差は 0 件だった。今の指定（42 だけ）では 1,169 件（日付・通貨・会計が英語の規則で書かれる）。</li>
 <li>残る差は、見分けられる形だけ: 列幅が足りないときの <code>####</code>・<code>*</code> の埋め・保存値と違う数式の計算し直し（テキスト保存は計算し直した字、Range.Text は保存値のまま）・条件付き書式・Range.Text の 8,221 字での切り捨て・C# がまだ読めない形。</li>
 <li>時間: 1 冊あたり約 1.08 倍（シートの多いブックで約 1.17 倍）。DLL が無い環境で許す幅（+10%。<a href="../../testing/perf/#性能の目標">性能の目標</a>の G4）に対し、余裕が小さい。</li>
-<li>注意: <code>Local:=True</code> は Excel の言語と地域の設定に従うので、日本語以外の設定の PC では字が変わりうる。</li>
+<li>注意: <code>Local:=True</code> は Excel の言語と地域の設定に従うので、日本語以外の設定の PC では字が変わることがある。</li>
 <li>CSV UTF-8（62）は、長いセル（32,000 字）が空になるので使わない。</li>
-<li>この字は、試験ブックと Excel の答え（別の PR で足す）で確かめる。</li>
+<li>この字は、試験ブックと Excel の答え（<code>tests/testdata/xlsx_answers/</code>。<code>tests/tebunko/indexer/xlsx_answers.Tests.ps1</code>）で確かめる。</li>
 </ul>
 
 

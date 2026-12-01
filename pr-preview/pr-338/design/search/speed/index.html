@@ -1881,7 +1881,7 @@
   <span class="md-ellipsis">
     
   
-    C# の道具（DLL）
+    C# の部品（DLL）
   
 
     
@@ -4560,7 +4560,7 @@
 <li>遅さの元は 2 つ。件数ぶん回る PowerShell のループと、ディスクから読む量。1 回目が遅いのは、ほぼディスクから読む待ちとみられる。</li>
 </ul>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「全文に 1 回かける」照合と「並列検索」の中身は C# の道具（T5 照合。<a href="../../structure/native/">C# の道具（DLL）</a>）に移り、DLL が無いときだけ上の PowerShell の照合が動く。gram 索引で絞る所は「ファイルまで」から「行まで」になり（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）、本文インデックスを丸ごと読まず、候補の行だけを途中から読む。</p>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「全文に 1 回かける」照合と「並列検索」の中身は C# の部品（T5 照合。<a href="../../structure/native/">C# の部品（DLL）</a>）に移り、DLL が無いときだけ上の PowerShell の照合が動く。gram 索引で絞る所は「ファイルまで」から「行まで」になり（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）、本文インデックスを丸ごと読まず、候補の行だけを途中から読む。</p>
 <h3 id="検索の-1-回目の目標から出る求め">検索の 1 回目の目標から出る求め<a class="headerlink" href="#検索の-1-回目の目標から出る求め" title="Permanent link">&para;</a></h3>
 <p>目標（G1。開いた直後の 1 回目を 3 秒以内）と語の種類ごとの測る所は <a href="../../testing/perf/#性能の目標">性能の目標</a> にある。そこから次が出る。</p>
 <ul>
@@ -4572,9 +4572,9 @@
 <table>
 <thead>
 <tr>
-<th>危うさ</th>
+<th>課題</th>
 <th>起きると</th>
-<th>守り</th>
+<th>対策</th>
 </tr>
 </thead>
 <tbody>
@@ -4591,7 +4591,7 @@
             ＋ 照合の流し方（lines・filter・scan）＋ 大文字小文字 ＋ 時間切れ
             ＋ ファイル名の絞り込み（含む・除く）＋ 場所の除外
 </code></pre></div>
-<p>今の照合の材料を、そのまま口に載せる（<code>content_index_search.ps1</code>・<code>search_query.ps1</code>）:</p>
+<p>今の照合の材料を、そのままインターフェースに載せる（<code>content_index_search.ps1</code>・<code>search_query.ps1</code>）:</p>
 <ul>
 <li>正規表現は、行用（Regex）と全文用（TextRegex。Multiline 付き）の 2 本がある。数えるだけのときは専用のもの（<code>newContentIndexCountRegex</code>）を使う。</li>
 <li>照合の流し方（<code>getRegexScanMode</code>）は PowerShell の判断層で決め、結果の名前を渡す（C# で計算し直すと、実装が 2 つになる）。</li>
@@ -4600,9 +4600,9 @@
 <li>正規表現ごとにオプションが違う。ファイル名の絞り込みは IgnoreCase と CultureInvariant で時間切れ無し（<code>newFileFilter</code>）。場所の除外はオプション無し（<code>newPlaceExclude</code>）。オプションは正規表現ごとに渡す。</li>
 <li>表の絞り込み（ファイル名の文字）は、正規表現ではなく、CurrentCultureIgnoreCase の IndexOf（<code>testHitFilter</code>・<code>writeSearchExportHitList</code>）。C# も同じ比べ方にする。</li>
 </ul>
-<p><strong>意図:</strong> 当たりかどうかの最後の判定は、照合が 1 か所で持つ（索引は候補を出すだけ）。名前を持たせるのは、正規表現で表せない当たり方が将来出たときに、口を変えずに足せるようにするため。</p>
+<p><strong>意図:</strong> 当たりかどうかの最後の判定は、照合が 1 か所で持つ（索引は候補を出すだけ）。名前を持たせるのは、正規表現で表せない当たり方が将来出たときに、インターフェースを変えずに足せるようにするため。</p>
 <h3 id="候補の行だけを読む">候補の行だけを読む<a class="headerlink" href="#候補の行だけを読む" title="Permanent link">&para;</a></h3>
-<p>gram 索引の区画の「記録の表」と「場所の表」（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）を道しるべにして、候補の記録（行）だけを本文インデックスの途中から読む。本文インデックスの形は変えない。</p>
+<p>gram 索引の区画の「記録の表」と「場所の表」（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）を手がかりにして、候補の記録（行）だけを本文インデックスの途中から読む。本文インデックスの形は変えない。</p>
 <ul>
 <li>記録の表の点から文字の位置へ飛び（今の <code>readContentIndexRange</code> と同じく、BOM の後の文字の位置で Seek する）、候補の行まで読み進める。</li>
 <li>候補の行だけを読むと、今の照合が全文から求めている元のファイル名・場所・行番号（<code>readContentIndexPlaces</code> と、<code>searchContentIndexFiles</code> の行番号の数え方。<a href="../output/#ファイル名場所の求め方readcontentindexplaces">ファイル名・場所の求め方</a>）が分からない。ファイル名の絞り込み・場所の除外・セル番地の行の判定・分けた塊の <code>開始行</code> も、場所の情報が要る。そのため、記録の表の各点に場所の番号と行番号を持たせ、場所の表で中身を引く。</li>
@@ -4610,9 +4610,9 @@
 </ul>
 <p>索引の形を入れるときに決める細部:</p>
 <ul>
-<li>64 MB を超える本文インデックスのファイルは、今は読まずに <code>Skipped</code> に入れる（<code>contentIndexSearchMaxBytes</code>）。途中から読む道でも同じに飛ばす（DLL の有無で結果を変えない）。</li>
-<li>読んでいる間に本文が置き換わったとき: プレビューと同じく、読んだ後に更新日時と大きさを見直し、違えばその文書を全部を照合する道に倒す（<code>readContentIndexLines</code> と同じ決まり）。</li>
-<li>BOM が無いファイル: <code>readContentIndexRange</code> は <code>$null</code> を返す。その文書は「文書まで」に倒す。</li>
+<li>64 MB を超える本文インデックスのファイルは、今は読まずに <code>Skipped</code> に入れる（<code>contentIndexSearchMaxBytes</code>）。途中から読む経路でも同じに飛ばす（DLL の有無で結果を変えない）。</li>
+<li>読んでいる間に本文が置き換わったとき: プレビューと同じく、読んだ後に更新日時と大きさを見直し、違えばその文書を全部を照合する経路に切り替える（<code>readContentIndexLines</code> と同じ決まり）。</li>
+<li>BOM が無いファイル: <code>readContentIndexRange</code> は <code>$null</code> を返す。その文書は「文書まで」の経路に切り替える。</li>
 <li>メタ情報の行の見分け: <code>readContentIndexPlaces</code> は <code>IndexOf(${contentIndexMark})</code> で探す。途中から読むときの「先頭が U+001E」と同じ判定になるかを、表のテストに入れる。</li>
 <li>今の照合がヒットにしない行は、記録に番号を振らない（または照合が落とす。どちらかに決めて表のテストに入れる）: 開いてよい名前でない元のファイルの場所（<code>addContentIndexPlace</code> の <code>testSourceBookName</code>）、最初の場所より前の行・最後の場所より後ろの行。</li>
 <li>テキストかどうか（<code>truncateHitLine</code>）とセル番地の行の判定は、設定の拡張子の一覧に頼る。索引に焼かず、検索のときに引数で渡す。</li>
