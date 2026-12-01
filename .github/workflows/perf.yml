@@ -14,6 +14,8 @@
 # 散らばる語（入力 scattered が 1 のとき）は、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所。9,500 件）を tools/perf/new_scattered_data.ps1 で別の置き場に作って測り、
 # PSCustomObject 1 万件を作る時間（tools/perf/measure_hit_objects.ps1。結果は hit_objects.md・hit_objects.json）も測る。base_ref が空なら、散らばる語は ref だけを 1 回測る。
 #   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=0.04 -f count=5 -f rounds=5 -f scattered=1
+# 比べを軽くする入力: words（測る語を、words.tsv の 1 列目の名前で絞る。, で並べる。空なら全部）と、reuse_pack（1 で本文インデックス（pack）を前と後で使い回す。形が前後で違うと結果が誤るので、流す人が選んだときだけ。本文インデックスの形の版が前後で違えば止める）。
+#   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=0.1 -f count=3 -f rounds=3 -f words="0 件,まれ" -f reuse_pack=1
 # ref・base_ref にコミットを渡すときは 40 桁で書く（短い番号は actions/checkout で取れず、チェックアウトの段で止まる）。ブランチ・タグはそのまま書ける。
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。
@@ -68,6 +70,15 @@ on:
         type: choice
         options: ["3", "5"]
         default: "5"
+      words:
+        description: 測る語を、perfdata の words.tsv の 1 列目の名前（例 0 件・まれ・大量）で絞る。, で並べる。空なら全部（入力 scattered のデータの語は絞らない）
+        required: false
+        default: ""
+      reuse_pack:
+        description: base_ref があるとき、本文インデックス（pack）を前と後で使い回す（1 で使い回す。pack は前が 1 回だけ作り、gram 索引だけを版ごとに作る。pack の形が前後で違う比べでは使わない。本文インデックスの形の版（indexFormatVersion）が前後で違えば止める）
+        type: choice
+        options: ["0", "1"]
+        default: "0"
       scattered:
         description: 場所ごとに 1 件ずつ散らばる語（9,500 件）のデータも作って測り、PSCustomObject 1 万件を作る時間も測る（1 で測る）
         type: choice
@@ -81,14 +92,14 @@ on:
 permissions:
   contents: read
 
-# 同じ ref（と同じ前の ref・perfdata のコミット）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
+# 同じ ref（と同じ前の ref・perfdata のコミット・測る語・pack の使い回し）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
 concurrency:
-  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.perfdata_ref }}
+  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.perfdata_ref }}-${{ inputs.words }}-${{ inputs.reuse_pack }}
   cancel-in-progress: false
 
 env:
   # データ生成スクリプトのリポジトリ（https://github.com/hsgwa/tebunko-perfdata）のコミット。更新するときは手で書き換える
-  PERFDATA_SHA: e334e6b5ecfe752bad9822ed143561be2134bb15
+  PERFDATA_SHA: 60d051784ab100fc653f08c7c32afa373fa06ada
 
 jobs:
   perf:
@@ -172,9 +183,12 @@ jobs:
           TYPING: ${{ inputs.typing }}
           TYPING_MIN_LENGTH: ${{ inputs.typing_min_length }}
           RUN_ID: ${{ github.run_id }}
+          WORDS: ${{ inputs.words }}
+          REUSE_PACK: ${{ inputs.reuse_pack }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
+          if ($env:REUSE_PACK -ne "0") { Write-Warning "base_ref is empty: input reuse_pack is ignored." }
           $sha = git -C target rev-parse HEAD
           $short = $sha.Substring(0, 7)
           $data = [double]::Parse([System.IO.File]::ReadAllText((Join-Path $work "data_seconds.txt")), [System.Globalization.CultureInfo]::InvariantCulture)
@@ -184,9 +198,11 @@ jobs:
           if ($env:XLSX -ne "0") { $xlsx.Xlsx = [int]$env:XLSX }
           $export = @{}
           if ($env:EXPORT -ne "0") { $export.Export = [int]$env:EXPORT }
+          $wordNames = @{}
+          if ("$env:WORDS".Trim() -ne "") { $wordNames.WordNames = $env:WORDS }
           $typing = @{}
           if ($env:TYPING -ne "0") { $typing.Typing = [int]$env:TYPING; $typing.TypingMinLength = [int]$env:TYPING_MIN_LENGTH }
-          & .\tool\tools\measure_perf.ps1 @office @xlsx @export @typing -Index (Join-Path $work "store\content\perfdata") -Work $work -Tool target -Words perfdata\words.tsv -Count ([int]$env:COUNT) -Label "$env:REF ($short) scale $env:SCALE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale $env:SCALE -DataSeconds $data -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
+          & .\tool\tools\measure_perf.ps1 @office @xlsx @export @typing @wordNames -Index (Join-Path $work "store\content\perfdata") -Work $work -Tool target -Words perfdata\words.tsv -Count ([int]$env:COUNT) -Label "$env:REF ($short) scale $env:SCALE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale $env:SCALE -DataSeconds $data -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
 
       - name: 前と後を比べて測る
         if: ${{ inputs.base_ref != '' || inputs.scattered == '1' }}
@@ -203,6 +219,8 @@ jobs:
           XLSX: ${{ inputs.xlsx }}
           EXPORT: ${{ inputs.export }}
           TYPING: ${{ inputs.typing }}
+          WORDS: ${{ inputs.words }}
+          REUSE_PACK: ${{ inputs.reuse_pack }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
@@ -215,6 +233,10 @@ jobs:
           if ($env:BASE_REF -ne "") {
             $sides.BaseTool = "base"; $sides.BaseRef = $env:BASE_REF; $sides.Rounds = [int]$env:ROUNDS
             $sides.PerfdataIndex = Join-Path $work "store\content\perfdata"; $sides.PerfdataWords = "perfdata\words.tsv"
+            if ("$env:WORDS".Trim() -ne "") { $sides.WordNames = $env:WORDS }
+            if ($env:REUSE_PACK -eq "1") { $sides.ReusePack = $true }
+          } elseif ("$env:WORDS".Trim() -ne "" -or $env:REUSE_PACK -ne "0") {
+            Write-Warning "base_ref is empty: inputs words and reuse_pack are ignored for the scattered words."
           }
           if ($env:SCATTERED -eq "1") { $sides.ScatteredIndex = Join-Path $work "scattered\tsv"; $sides.ScatteredWords = Join-Path $work "scattered\words.tsv" }
           & .\tool\tools\perf\measure_compare.ps1 @sides -Count ([int]$env:COUNT) -RunId $env:RUN_ID -Scale $env:SCALE -Work (Join-Path $work "compare") -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
