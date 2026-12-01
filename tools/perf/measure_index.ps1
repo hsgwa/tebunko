@@ -3,6 +3,7 @@
 # （Office からの取り込みを除いた、インデックス作成の後半）。TSV は pack に変換され、元の TSV は削除される。
 # pack の作成のあと、検索が使う gram 索引を作る（updateGramIndexes。-Index が <W>\store\content\<名前> の形のときだけ。<W>\store\gram に作る）。
 # 測る版に updateGramIndexes が無いか、置き場の形が違うときは作らず、Gram.Skipped に理由を書く。
+# 本文インデックスの合計の大きさ（ContentMB・ContentBytes）は、pack を作らなかったときも測る（索引の大きさの上限の分母）。
 # 結果（件数・大きさ・時間・リソースの記録）を -Out の JSON に書く。
 param (
     [Parameter(Mandatory = $true)][string]$Tool,
@@ -69,8 +70,13 @@ try {
         if ([System.IO.Directory]::Exists($gramRoot)) {
             foreach ($f in [System.IO.Directory]::GetFiles($gramRoot, "*", "AllDirectories")) { $gramBytes += ([System.IO.FileInfo]$f).Length }
         }
-        $result.Gram = [ordered]@{ Seconds = [Math]::Round($gramSeconds, 2); Files = [int]$gram.Files; MB = [Math]::Round($gramBytes / 1MB, 1); Failed = @($gram.Failed).Count; Skipped = $null }
+        $result.Gram = [ordered]@{ Seconds = [Math]::Round($gramSeconds, 2); Files = [int]$gram.Files; MB = [Math]::Round($gramBytes / 1MB, 1); Bytes = $gramBytes; Failed = @($gram.Failed).Count; Skipped = $null }
     }
+    # 本文インデックスの合計の大きさ（pack を作らなかった・使い回したときも測る。索引の大きさの上限の分母）
+    $contentBytes = 0L
+    foreach ($p in @(getTebunkoProperty (& $getFiles @($Index)) @("ContentIndexFiles", "Packs"))) { $contentBytes += $p.Size }
+    $result.ContentMB = [Math]::Round($contentBytes / 1MB, 1)
+    $result.ContentBytes = $contentBytes
 } finally {
     $samples = stopResourceMonitor $monitor
 }

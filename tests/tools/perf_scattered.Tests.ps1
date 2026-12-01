@@ -93,14 +93,14 @@ Describe "measure_compare.ps1" -Tag Io {
         # TSV を見つけたら pack に変えたことにして消す（measure_perf.ps1 と同じく、2 組目からは TSV が無い）
         $script:fake = Join-Path $TestDrive "fake_measure_perf.ps1"
         $fakeText = @'
-param ([string]$Index, [string]$Work, [string]$Tool, [string]$Words, [int]$Count, [string]$Out, [string]$Label, [string]$RunId, [string]$Ref, [string]$Sha, [string]$Scale, [int]$SearchLimit, [string]$WordNamesFile, [switch]$PackReused, [switch]$ColdCache)
+param ([string]$Index, [string]$Work, [string]$Tool, [string]$Words, [int]$Count, [string]$Out, [string]$Label, [string]$RunId, [string]$Ref, [string]$Sha, [string]$Scale, [int]$SearchLimit, [string]$WordNamesFile, [switch]$PackReused, [switch]$ColdCache, [double]$MaxGramRatio = 1.0, [double]$MaxIndexPeakMB = 0, [double]$MaxSearchPeakMB = 0)
 $ErrorActionPreference = "Stop"
 $tsv = @([System.IO.Directory]::GetFiles($Index, "*.tsv", "AllDirectories"))
 $hadPack = [System.IO.File]::Exists((Join-Path $Index "pack.bin"))
 foreach ($f in $tsv) { [System.IO.File]::Delete($f) }
 if ($tsv.Count -gt 0) { [System.IO.File]::WriteAllText((Join-Path $Index "pack.bin"), "pack") }
 $names = $(if ($WordNamesFile) { [System.IO.File]::ReadAllText($WordNamesFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json })
-$log = [ordered]@{ Index = $Index; Work = $Work; Tool = $Tool; Words = $Words; Out = $Out; Count = $Count; HadTsv = ($tsv.Count -gt 0); HadPack = $hadPack; PackReused = [bool]$PackReused; ColdCache = [bool]$ColdCache; WordNames = @($names) }
+$log = [ordered]@{ Index = $Index; Work = $Work; Tool = $Tool; Words = $Words; Out = $Out; Count = $Count; HadTsv = ($tsv.Count -gt 0); HadPack = $hadPack; PackReused = [bool]$PackReused; ColdCache = [bool]$ColdCache; WordNames = @($names); MaxGramRatio = $MaxGramRatio; MaxIndexPeakMB = $MaxIndexPeakMB; MaxSearchPeakMB = $MaxSearchPeakMB }
 [System.IO.File]::AppendAllText($env:PERF_FAKE_LOG, (($log | ConvertTo-Json -Compress) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 $parts = $Out.TrimEnd("\").Split("\")
 $data = $parts[-1]; $side = $parts[-2]; $round = [int]$parts[-3]
@@ -126,10 +126,14 @@ if (!$cpu) { $cpu = "偽の CPU" }
 $realtime = [Environment]::GetEnvironmentVariable("PERF_FAKE_DEFENDER_$side")
 if (!$realtime) { $realtime = "False" }
 $run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null; Cpu = $cpu }
-[System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+# 大きさとメモリのピーク。PERF_FAKE_LIMIT_<side> があれば、上限を指定された（-MaxGramRatio が 0 より大きい）起動だけ、上限を超えたことにする
+$limitHere = ([Environment]::GetEnvironmentVariable("PERF_FAKE_LIMIT_$side") -and $MaxGramRatio -gt 0)
+$limits = [ordered]@{ ContentMB = 100.0; GramMB = $(if ($side -eq "base") { 4.0 } else { 6.0 }); GramRatio = $(if ($side -eq "base") { 0.04 } else { 0.06 }); IndexPeakWorkingSetMB = 300.0; SearchPeakWorkingSetMB = 200.0; Problems = @($(if ($limitHere) { "索引の大きさ: 偽の超え" })) }
+[System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search); Limits = $limits } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 # PERF_FAKE_FAIL_<side> があれば、結果を書いた後に失敗にする（期待する値から外れたときの measure_perf.ps1 と同じ）
 if ($failHere) { throw "期待する値から外れた検索があります: 偽" }
 if ($coldFail) { throw "冷えていなかった計測があります: 偽" }
+if ($limitHere) { throw "大きさかメモリのピークが上限を超えました: 偽" }
 '@
         [System.IO.File]::WriteAllText($script:fake, $fakeText, (New-Object System.Text.UTF8Encoding($true)))
         $script:table = Join-Path $TestDrive "fake_table.json"
@@ -255,6 +259,34 @@ if ($coldFail) { throw "冷えていなかった計測があります: 偽" }
         @($json.ChildFailures).Count | Should -Be 3 -Because "捨ての起動の失敗も書く"
         @($json.Words)[0].TargetMs | Should -Be 125
         [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "失敗した起動: 組 1 の target の perfdata: 検索 大量: 偽の外れ"
+    }
+
+    It "measure_compare は大きさとメモリのピークの上限を後だけで判定し、捨ての起動の値を compare.md と compare.json に出す" {
+        foreach ($call in $script:plain.Calls) {
+            $side = (sideOf $call).Split(" ")[0]
+            if ($side -eq "base") { $call.MaxGramRatio | Should -Be 0; $call.MaxIndexPeakMB | Should -Be 0; $call.MaxSearchPeakMB | Should -Be 0 }
+            else { $call.MaxGramRatio | Should -Be 1 }
+        }
+        @($script:plain.Json.WarmupLimits).Count | Should -Be 2
+        @($script:plain.Json.WarmupLimits | ForEach-Object { $_.Side }) -join "," | Should -BeExactly "base,target"
+        $script:plain.Md | Should -Match "### 大きさとメモリのピーク"
+        $script:plain.Md | Should -Match "\| perfdata \| 前 \| 100\.0 MB \| 4\.0 MB \| 0\.040 \| 300 MB \| 200 MB \|"
+        $script:plain.Md | Should -Match "\| perfdata \| 後 \| 100\.0 MB \| 6\.0 MB \| 0\.060 \| 300 MB \| 200 MB \|"
+    }
+
+    It "measure_compare は後が上限を超えたら、理由を「失敗した起動」に書いてから失敗にする（前が超えても失敗にしない）" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "limit.log"
+        $env:PERF_FAKE_LIMIT_target = "1"
+        $env:PERF_FAKE_LIMIT_base = "1"
+        $out = Join-Path $TestDrive "limit\result"
+        try {
+            { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 -SettleMaxSeconds 0 `
+                -Work (Join-Path $TestDrive "limit\work") -Out $out 6>$null | Out-Null } | Should -Throw "*失敗した起動*"
+        } finally { Remove-Item Env:\PERF_FAKE_LIMIT_target, Env:\PERF_FAKE_LIMIT_base -ErrorAction SilentlyContinue }
+        $json = readJson (Join-Path $out "compare.json")
+        @($json.ChildFailures).Count | Should -Be 3 -Because "後の捨ての起動と 2 組。前は上限を判定しない"
+        @($json.ChildFailures | Where-Object { $_ -like "*target*索引の大きさ: 偽の超え*" }).Count | Should -Be 3
     }
 
     It "measure_compare は上限で打ち切った語の総数が前と後で違えば、結果を書いた後に失敗にする" {

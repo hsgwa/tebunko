@@ -1220,7 +1220,8 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
         $words = Join-Path $TestDrive "words2.tsv"
         writeTsv $words @("名前`t語`t正規表現`t件数", "無い`t該当無し`tfalse`t0", "まれ`t見積書`tfalse`t1")
         $out = Join-Path $ws "result"
-        & $measure -Index $index -Work $ws -Words $words -Count 2 -SampleMs 50 -Label "テスト" -RunId "1" -Ref "main" -Sha "abc1234" -Scale "0.1" -DataSeconds 1 6>$null | Out-Null
+        # 小さな置き場では gram 索引が本文より大きくなるので、索引の大きさの上限は判定しない（上限を超えたときの失敗は下の It で確かめる）
+        & $measure -Index $index -Work $ws -Words $words -Count 2 -SampleMs 50 -Label "テスト" -RunId "1" -Ref "main" -Sha "abc1234" -Scale "0.1" -DataSeconds 1 -MaxGramRatio 0 6>$null | Out-Null
         $result = [System.IO.File]::ReadAllText("$out\result.json") | ConvertFrom-Json
     }
 
@@ -1232,6 +1233,31 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
         [System.IO.Directory]::Exists("$ws\store\gram") | Should -Be $true
         @($result.Index.Resources | ForEach-Object { $_.Phase }) -contains "gram 索引の作成" | Should -Be $true
         @(Import-Csv "$out\metrics.csv" | Where-Object { $_.metric -eq "gram_files" }).Count | Should -Be 1
+    }
+
+    It "本文インデックスと gram 索引の大きさ・メモリのピークを Limits と Summary に出す" {
+        $result.Index.ContentBytes | Should -BeGreaterThan 0
+        $result.Index.Gram.Bytes | Should -BeGreaterThan 0
+        $result.Limits.ContentBytes | Should -Be $result.Index.ContentBytes
+        $result.Limits.GramRatio | Should -Be ([Math]::Round($result.Index.Gram.Bytes / $result.Index.ContentBytes, 3))
+        $result.Limits.IndexPeakWorkingSetMB | Should -Be $result.Index.PeakWorkingSetMB
+        $result.Limits.SearchPeakWorkingSetMB | Should -Be (@($result.Search | ForEach-Object { $_.PeakWorkingSetMB }) | Measure-Object -Maximum).Maximum
+        @($result.Limits.Problems).Count | Should -Be 0
+        $metrics = @(Import-Csv "$out\metrics.csv")
+        foreach ($name in @("content_index_mb", "gram_content_ratio", "index_peak_working_set_mb", "search_peak_working_set_mb", "limit_problems")) { @($metrics | Where-Object { $_.metric -eq $name }).Count | Should -Be 1 }
+        [System.IO.File]::ReadAllText("$out\summary.md") | Should -Match "## 大きさとメモリの上限"
+    }
+
+    It "上限を超えると、結果を書いた後に失敗にし、理由を Limits.Problems に書く" {
+        # 索引の大きさの上限は既定（1 倍）のまま。小さな置き場では gram 索引が本文より大きくなる
+        $out2 = Join-Path $ws "result-limit"
+        { & $measure -Index $index -Work $ws -Words $words -Count 1 -SampleMs 50 -MaxIndexPeakMB 1 -MaxSearchPeakMB 1 -Out $out2 6>$null | Out-Null } | Should -Throw "*上限を超えました*"
+        $limited = [System.IO.File]::ReadAllText((Join-Path $out2 "result.json")) | ConvertFrom-Json
+        @($limited.Limits.Problems).Count | Should -Be 3
+        @($limited.Limits.Problems)[0] | Should -BeLike "索引の大きさ:*上限 1 倍を超える"
+        @($limited.Limits.Problems)[1] | Should -BeLike "インデックス作成のメモリのピーク:*"
+        @($limited.Limits.Problems)[2] | Should -BeLike "検索のメモリのピーク:*"
+        [System.IO.File]::ReadAllText((Join-Path $out2 "summary.md")) | Should -Match "\*\*超える\*\*"
     }
 
     It "検索が gram 索引で絞り、照合した pack が全部より少なくなる" {
