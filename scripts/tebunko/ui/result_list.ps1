@@ -15,6 +15,7 @@ $script:places = @{}             # 場所の表示（describePlace）を、種�
 $script:rowWord = ""             # 表の行の強調に使う検索ワードと正規表現（startSearch が setRowPattern で決める）
 $script:rowPattern = $null
 $script:expandNew = $false       # 検索中に新しく見つかったファイルを開いておくか（［すべて開く］を押したら $true）
+$script:expandRowLimit = 0       # ［すべて開く］の間に、新しく見つかったファイルに付ける行の上限（直前に配った数。0 は既定の groupRowLimit）
 $script:resultSort = $null       # 列見出しでの並べ替えの状態（@{ Property; Descending }。並べ替えていなければ $null）。表を作り直すと列の SortDirection は消えるので、状態はここに持つ
 $ui.ResultGrid.ItemsSource = $script:resultItems
 
@@ -40,6 +41,7 @@ function clearResults {
     $script:rowWord = $word
     $script:rowPattern = $pattern
     $script:expandNew = $false
+    $script:expandRowLimit = 0
     $script:resultSort = $null
     setResultItems (New-Object 'System.Collections.Generic.List[object]')
 }
@@ -63,6 +65,10 @@ function newFileGroup {
     $group.FullPathDisplay = formatDisplayText $key
     $group.AppKind = getContentIndexFileKind $book
     $group.IsExpanded = $script:expandNew
+    if ($script:expandNew) {
+        # ［すべて開く］の間は、直前に配った上限を付ける（検索の途中に 1 ファイル groupRowLimit 行まで作らない。検索の終わりに配り直す）
+        $group.RowLimit = $script:expandRowLimit
+    }
     $script:fileGroups[$key] = $group
     $script:groupList.Add($group)
     return $group
@@ -475,10 +481,52 @@ function setAllFileGroupsExpanded {
 
     waitResultTable
     $script:expandNew = $expanded
+    if ($expanded) {
+        [void](setExpandRowLimits)
+    } else {
+        $script:expandRowLimit = 0
+    }
     foreach ($group in $script:groupList) {
+        if (!$expanded -and $group.RowLimit -gt 0 -and $group.RowLimit -lt ${groupRowLimit}) {
+            # 折りたたむときは、［すべて開く］で付けた小さい上限を戻す（あとで 1 つずつ開いたときは、既定の groupRowLimit 件）
+            $group.RowLimit = 0
+        }
         $group.SetExpanded($expanded)
     }
     rebuildResults
+}
+
+function setExpandRowLimits {
+    # ［すべて開く］の間（expandNew）、作る行の合計が totalRowLimit に収まるよう、ファイルごとの上限を配る（getExpandRowLimit）。
+    # 「続き」で広げた上限（groupRowLimit より大きい）は変えない。ヒットの合計が上限以下なら何もしない。
+    # 検索中に［すべて開く］を押したあとに来たファイルにも配るため、［すべて開く］・検索の終わり・並べ替えから呼ぶ。
+    # 配った数は expandRowLimit に覚え、このあと検索で見つかるファイルにも付ける（newFileGroup）。上限を変えたら $true
+    #   totalHits: 全ファイルのヒットの合計（呼ぶ側が数えてあれば渡す。省略すると数える）
+    param (
+        [int]$totalHits = -1
+    )
+
+    if ($totalHits -lt 0) {
+        $totalHits = 0
+        foreach ($group in $script:groupList) {
+            $totalHits += $group.HitCount
+        }
+    }
+    $limit = getExpandRowLimit $script:groupList.Count $totalHits
+    if ($null -eq $limit) {
+        return $false
+    }
+    $script:expandRowLimit = $limit
+    $changed = $false
+    foreach ($group in $script:groupList) {
+        # 0 は既定の groupRowLimit と同じに扱う（同じ数なら付け直さず、表も作り直さない）
+        $current = $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })
+        if ($current -le ${groupRowLimit} -and $current -ne $limit) {
+            $group.RowLimit = $limit
+            $changed = $true
+        }
+    }
+    return $changed
 }
 
 function applyResultFilter {
@@ -623,8 +671,10 @@ function getKindByLocation {
 
 function applySort {
     # ファイルの中の行とファイルの順を並べ替え、絞り込みを当て直して表を作り直す。
-    # 並べ替えには全件の行を作る。ただしヒットが多いファイル（groupRowLimit 件を超える）は、行を作らずに生のヒットを並べ替えて
-    # （getSortedHitOrder）、その順に先頭の 1 件だけ作る（続きの分は、開くときと続きを出すときに同じ順で作る）
+    # ヒットが groupRowLimit 件以下のファイルは全件の行を作って並べ替える。ヒットが多いファイル（groupRowLimit 件を超える）と、
+    # 全ファイルのヒットの合計が totalRowLimit を超えるときの全ファイルは、行を作らずに生のヒットを並べ替えて（getSortedHitOrder）、
+    # その順に先頭の 1 件だけ作る（続きの分は、開くときと続きを出すときに同じ順で作る）。
+    # 「続き」で広げた上限は戻す。［すべて開く］の間は、ファイルごとの上限を配り直す（setExpandRowLimits）
     param (
         [string]$property,
         [bool]$descending
@@ -632,16 +682,26 @@ function applySort {
 
     # 絞り込みの仕事が回っていれば、先に回し切る（仕事の終わりが、始めたときの順の表で上書きしないため。列見出し・検索の終わりの並べ直しの両方から来る）
     waitResultTable
+    $totalHits = 0
     foreach ($group in $script:groupList) {
-        if ($group.HitCount -gt ${groupRowLimit}) {
+        $totalHits += $group.HitCount
+    }
+    foreach ($group in $script:groupList) {
+        if (testSortByHitOrder $group.HitCount $totalHits) {
             $group.HitOrder = getSortedHitOrder $group.Runs $property $descending $(if ($property -eq "Kind") { getKindByLocation $group } else { @{} })
             $group.Rows.Clear()
             $group.RowRun = 0
-            $group.RowLimit = 0
+            if ($totalHits -le ${totalRowLimit} -or $group.RowLimit -gt ${groupRowLimit}) {
+                # 「続き」で広げた上限は戻す。合計が上限を超えるときに保つのは、［すべて開く］で付けた小さい上限だけ
+                $group.RowLimit = 0
+            }
         } else {
             $group.HitOrder = $null
         }
-        ensureRows $group (getSortRowTarget $group.HitCount)
+        ensureRows $group (getSortRowTarget $group.HitCount $totalHits)
+    }
+    if ($script:expandNew) {
+        [void](setExpandRowLimits $totalHits)
     }
     $sorted = sortFileGroups $script:groupList $property $descending
     $script:groupList.Clear()
@@ -654,9 +714,16 @@ function applySort {
 
 function finishResults {
     # 検索の終わりに、表の順を整える。検索中に並べ替えていたら、あとから来た行も含めて並べ直す
+    if ($script:expandNew) {
+        # 上限を配り直して表を作り直すことがあるので、絞り込みの仕事が回っていれば先に回し切る（仕事の終わりが、古い上限の表で上書きしないため）
+        waitResultTable
+    }
     flushResults -SkipPaneHeight
     if (testSortStateActive $script:resultSort) {
         applySort $script:resultSort.Property $script:resultSort.Descending
+    } elseif ($script:expandNew -and (setExpandRowLimits)) {
+        # 検索中に［すべて開く］を押したあとに来たファイルも、合計の上限に収める
+        rebuildResults
     } else {
         updateResultPaneHeight $script:resultItems.Count
     }

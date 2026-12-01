@@ -190,6 +190,36 @@ Describe "getNextRowLimit" -Tag Unit {
     }
 }
 
+Describe "getExpandRowLimit" -Tag Unit {
+    It "getExpandRowLimit: <name>" -TestCases @(
+        @{ name = "合計が上限以下なら null（上限に触らない）"; files = 2; hits = 300; expected = $null }
+        @{ name = "合計がちょうど上限なら null"; files = 2; hits = 5000; expected = $null }
+        @{ name = "ファイルが無ければ null"; files = 0; hits = 6000; expected = $null }
+        @{ name = "合計が上限を超えるなら上限をファイル数で割った数"; files = 100; hits = 100000; expected = 50 }
+        @{ name = "割り切れなければ切り捨て"; files = 6; hits = 6000; expected = 833 }
+        @{ name = "ファイル数が上限より多くても 1 件は出す"; files = 10000; hits = 100000; expected = 1 }
+        @{ name = "1 ファイルあたりは groupRowLimit を超えない"; files = 2; hits = 200000; expected = 1000 }
+    ) {
+        param ($name, $files, $hits, $expected)
+        getExpandRowLimit $files $hits 5000 | Should -Be $expected
+    }
+}
+
+Describe "totalRowLimit を超えるときの並べ替え" -Tag Unit {
+    It "getSortRowTarget: 合計が上限を超えるなら 1" {
+        getSortRowTarget 500 100000 | Should -Be 1
+        getSortRowTarget 500 0 | Should -Be 500
+        getSortRowTarget 500 0 400 | Should -Be 1
+    }
+    It "testSortByHitOrder" -ForEach @(
+        @{ hits = 1001; total = 0; expected = $true }
+        @{ hits = 500; total = 100000; expected = $true }
+        @{ hits = 500; total = 3000; expected = $false }
+    ) {
+        testSortByHitOrder $hits $total | Should -Be $expected
+    }
+}
+
 Describe "getSortRowTarget" -Tag Unit {
     It "<name>" -TestCases @(
         @{ name = "上限以下なら並べ替えるので全件"; hits = 1000; expected = 1000 }
