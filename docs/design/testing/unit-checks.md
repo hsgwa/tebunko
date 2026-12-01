@@ -86,7 +86,7 @@ PSScriptAnalyzer は Windows PowerShell 5.1 に標準では入っていないた
 
 ## これからの形（検討中）
 
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。 入ると、上の「禁止する処理」の実行時コンパイルと「許す処理の限定」に、次の例外が加わる（[C# の道具（DLL）](../structure/native.md#ビルドと版の印)）。
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「禁止する処理」の実行時コンパイルと「許す処理の限定」に、次の例外が加わる（[C# の道具（DLL）](../structure/native.md#ビルドと版の印)）。
 
 - コンパイラ（`csc.exe`）を呼んでよいのは `scripts/native/build.ps1` と `tools/new_installer.ps1` だけ（管理者が導入のときに使う。起動のたびにはコンパイルしない）。
 - アセンブリを読み込んでよい（`[Reflection.Assembly]::LoadFrom`）のは `scripts/tebunko/core/native.ps1` だけ。`Assembly.Load(byte[])` は使わない。
