@@ -118,6 +118,27 @@ function newGuiDefaultWorkspace {
     return $path
 }
 
+function setGuiToolReadOnly {
+    # ツールのフォルダに、今の利用者がファイル・フォルダを作れないようにする（Program Files に置いたときと同じく書き込めない状態）。
+    # 付けたときは、外すときの規則を返す。外すときは -Restore にその規則を渡す（外し忘れると $TestDrive が消せないので、AfterAll で必ず外す）
+    param (
+        [string]$Dir,
+        $Restore = $null
+    )
+
+    $acl = Get-Acl -LiteralPath $Dir
+    if ($Restore) {
+        [void]$acl.RemoveAccessRule($Restore)
+        Set-Acl -LiteralPath $Dir -AclObject $acl
+        return
+    }
+    $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+        [System.Security.Principal.WindowsIdentity]::GetCurrent().User, "CreateFiles, CreateDirectories", "Deny")
+    $acl.AddAccessRule($rule)
+    Set-Acl -LiteralPath $Dir -AclObject $acl
+    return $rule
+}
+
 function writeGuiConfig {
     param ([string]$Tool, $Config)
     [IO.File]::WriteAllText("$Tool\setting.config", (ConvertTo-Json -InputObject $Config -Depth 5), (New-Object Text.UTF8Encoding($false)))
@@ -164,6 +185,8 @@ function startGui {
     $pool = [runspacefactory]::CreateRunspacePool(1, 4)
     $pool.Open()
     $S = @{ Tool = $Tool; Scene = $Scene; Step = "起動"; Async = New-Object System.Collections.ArrayList; Pool = $pool; Window = $null; Timing = [ordered]@{}; Extra = @() }
+    # 同じワークスペースを使う前の場面の止まりを数えないよう、起動前の記録の行数を控える（writeGuiTimerRearms）
+    $S.RearmsBefore = @(getGuiTimerRearms $S).Count
     $S.Process = startGuiProcess $Tool
     return $S
 }
@@ -574,8 +597,10 @@ function setGuiText {
 }
 
 function getGuiValue {
-    # 欄の文字（ValuePattern）。無ければ Name
+    # 欄の文字（ValuePattern）。無ければ Name。部品が無い（$null）ときは $null（getGuiText と同じ。画面を作り直している間は
+    # 探しても一時的に見つからないことがあり、waitGui の条件の中で例外にせず、次の調べで見直せるようにする）
     param ($Element)
+    if ($null -eq $Element) { return $null }
     $pattern = $null
     if ($Element.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { return $pattern.Current.Value }
     return $Element.Current.Name
@@ -681,7 +706,28 @@ function invokeGuiScene {
         throw $message
     } finally {
         stopGui $S
+        writeGuiTimerRearms $S
     }
+}
+
+function getGuiTimerRearms {
+    # 画面のタイマーの止まりに気づいた記録（gui_error_log.txt の「画面のタイマーの心拍が … 来ていなかった」の行）を返す
+    param ($S)
+
+    if (!$S.Tool -or !$S.Tool.Work) { return @() }
+    $log = Join-Path $S.Tool.Work "gui_error_log.txt"
+    if (!(Test-Path -LiteralPath $log)) { return @() }
+    return @(Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -like "*画面のタイマーの心拍が*来ていなかった*" })
+}
+
+function writeGuiTimerRearms {
+    # 場面の中で画面のタイマーの止まりに気づいていたら、その行を出力に出す（CI の繰り返しで、成功した回の止まりも数えられるように。
+    # docs/design/gui/responsiveness.md「タイマーが止まったときの見張り」）
+    param ($S)
+
+    try {
+        foreach ($line in @(getGuiTimerRearms $S | Select-Object -Skip ([int]$S.RearmsBefore))) { Write-Host "[$($S.Scene)] 画面のタイマーの止まり: $line" }
+    } catch { Write-Verbose "止まりの記録を読めなかった: $($_.Exception.Message)" }
 }
 
 # ---- OS のフォルダ選択（Win32 のダイアログ。ボタンと欄は UI オートメーションのパターンを持たないため、窓のメッセージで操作する） ----

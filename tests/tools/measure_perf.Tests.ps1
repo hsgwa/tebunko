@@ -494,7 +494,7 @@ Describe "measure_perf.ps1" -Tag Io {
         writeTsv $words @("名前`t語`t正規表現`t件数", "無い`t該当無し`tfalse`t0", "まれ`t見積書`tfalse`t1", "数字`t^\d{2}\t`ttrue`t2")
         $out = Join-Path $TestDrive "work\result"
         # -Typing 2 -TypingIntervalMs 50 -TypingMinLength 1 は、取り消しの起きる並びで流すため（既定の 3 文字からでは、この words.tsv の語は取り消しが起きない）
-        & $measure -Index $index -Work (Join-Path $TestDrive "work") -Words $words -Count 3 -SampleMs 50 -Label "テスト" -RunId "1" -Ref "main" -Sha "abc1234" -Scale "0.1" -DataSeconds 1.5 `
+        & $measure -Index $index -Work (Join-Path $TestDrive "work") -Words $words -Count 3 -SampleMs 50 -Label "テスト" -RunId "1" -Ref "main" -Sha "abc1234" -Scale "0.1" -DataSeconds 1.5 -PerfdataSha "def5678" `
             -Typing 2 -TypingIntervalMs 50 -TypingMinLength 1 6>$null | Out-Null
         $result = [System.IO.File]::ReadAllText("$out\result.json") | ConvertFrom-Json
     }
@@ -505,6 +505,7 @@ Describe "measure_perf.ps1" -Tag Io {
         $result.Run.Ref | Should -Be "main"
         $result.Run.Count | Should -Be 3
         $result.Run.DataSeconds | Should -Be 1.5
+        $result.Run.PerfdataSha | Should -BeExactly "def5678"
         # main のコードは検索の司令のスレッド（SearchService）を持つので、画面と同じ流れで測る
         $result.Run.SearchMode | Should -Be "service"
     }
@@ -621,6 +622,25 @@ Describe "measure_perf.ps1" -Tag Io {
         [System.IO.File]::Exists("$again\result\preview.csv") | Should -Be $false
         [System.IO.File]::ReadAllText("$again\result\summary.md") | Should -Not -Match "## プレビュー"
         @(Import-Csv "$again\result\metrics.csv" | Where-Object { $_.metric -like "preview_*" }).Count | Should -Be 0
+    }
+
+    It "-WordNames・-WordNamesFile は測る語を名前で絞り、-PackReused は結果に書き、表に無い名前は止める" {
+        $byNames = Join-Path $TestDrive "names"
+        & $measure -Index $index -Work $byNames -Words $words -WordNames "まれ" -PackReused -Count 1 -SampleMs 50 6>$null | Out-Null
+        $r = [System.IO.File]::ReadAllText("$byNames\result\result.json") | ConvertFrom-Json
+        @($r.Search).Count | Should -Be 1
+        @($r.Search)[0].Name | Should -BeExactly "まれ"
+        @($r.Run.WordNames) -join "," | Should -BeExactly "まれ"
+        $r.Run.PackReused | Should -BeTrue
+        [System.IO.File]::ReadAllText("$byNames\result\summary.md") | Should -Match "測る語を絞った"
+        $file = Join-Path $TestDrive "names.json"
+        [System.IO.File]::WriteAllText($file, '["無い","まれ"]', (New-Object System.Text.UTF8Encoding($false)))
+        $byFile = Join-Path $TestDrive "names_file"
+        & $measure -Index $index -Work $byFile -Words $words -WordNamesFile $file -Count 1 -SampleMs 50 6>$null | Out-Null
+        $r2 = [System.IO.File]::ReadAllText("$byFile\result\result.json") | ConvertFrom-Json
+        @($r2.Search | ForEach-Object { $_.Name }) -join "," | Should -BeExactly "無い,まれ"
+        $r2.Run.PackReused | Should -BeFalse
+        { & $measure -Index $index -Work (Join-Path $TestDrive "names_bad") -Words $words -WordNames "まれ,存在しない" -Count 1 -SampleMs 50 6>$null | Out-Null } | Should -Throw -ExpectedMessage "*語の表に無い名前*"
     }
 
     It "-Preview を付けると、ヒットのある語ごとにキャッシュの有無でプレビューを測り、ヒットの無い語は飛ばす" {
