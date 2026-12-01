@@ -159,7 +159,7 @@ function invokeRounds($sides, $dataSets, $places) {
                 invokeChildScript $MeasureScript $runArgs
                 $result = [System.IO.File]::ReadAllText((Join-Path $runOut "result.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
                 addRoundRecords $records $data.Key $side.Key @($result.Search)
-                $script:runInfos.Add($result.Run)
+                $script:runInfos.Add(@{ Side = $side.Key; Run = $result.Run })
             }
         }
     }
@@ -200,7 +200,7 @@ function newWordResults($records) {
     foreach ($rec in $records.Values) {
         $base = getSideSummary $rec.base
         $target = getSideSummary $rec.target
-        $allHits = @(@($(if ($base) { $base.Hits }) + $target.Hits) | ForEach-Object { [string]$_ } | Select-Object -Unique)
+        $allHits = @((@($(if ($base) { $base.Hits })) + @($target.Hits)) | ForEach-Object { [string]$_ } | Select-Object -Unique)
         $words.Add([ordered]@{
             Data = $rec.Data; Name = $rec.Name
             BaseMs = $(if ($base) { $base.Ms }); TargetMs = $target.Ms
@@ -215,8 +215,23 @@ function newWordResults($records) {
 }
 
 function getDefenderConditions($runs) {
-    # 起動ごとの結果（result.json の Run）にある Defender の状態を、重ねずに並べる（同じジョブなので、ふつうは 1 つ）
-    return , @(@($runs | ForEach-Object { formatDefenderCondition ([string]$_.DefenderRealtime) $_.DefenderWorkExcluded }) | Select-Object -Unique)
+    # 起動ごとの結果（result.json の Run）にある Defender の状態を、ref ごとに重ねずに並べる（同じジョブなので、ふつうは 1 つ）
+    $bySide = [ordered]@{}
+    foreach ($key in @("base", "target")) {
+        $mine = @($runs | Where-Object { $_.Side -eq $key })
+        if ($mine.Count -eq 0) { continue }
+        $bySide[$key] = @(@($mine | ForEach-Object { formatDefenderCondition ([string]$_.Run.DefenderRealtime) $_.Run.DefenderWorkExcluded $_.Run.DefenderLikeDefault }) | Select-Object -Unique)
+    }
+    return $bySide
+}
+
+function getDefenderProblem($bySide) {
+    # 前と後で Defender の状態が違えば、その説明を返す（同じなら空）。前が無いときは比べない
+    if (!$bySide.Contains("base") -or !$bySide.Contains("target")) { return "" }
+    $base = @($bySide["base"] | Sort-Object) -join "・"
+    $target = @($bySide["target"] | Sort-Object) -join "・"
+    if (@($bySide["base"]).Count -eq 1 -and $base -eq $target) { return "" }
+    return "前と後で Defender の状態が違います（前: $base・後: $target）。条件が違う数字どうしは比べません。"
 }
 
 function formatMs($value) { if ($null -eq $value) { return "–" }; return ("{0:N0} ms" -f $value) }
@@ -224,7 +239,7 @@ function formatPlain($value) { if ($null -eq $value) { return "–" }; return [s
 function formatGc($gc) { if ($null -eq $gc) { return "–" }; return "$(formatPlain $gc.Gc0)/$(formatPlain $gc.Gc1)/$(formatPlain $gc.Gc2)" }
 function formatRounds($values) { if ($null -eq $values) { return "–" }; return (@($values | ForEach-Object { "{0:N0}" -f $_ }) -join "・") }
 
-function newCompareMarkdown($sides, $words, $selectedNames, $defender) {
+function newCompareMarkdown($sides, $words, $selectedNames, $defender, [string]$defenderProblem) {
     # compare.md（Summary に足す節）
     $base = @($sides | Where-Object { $_.Key -eq "base" })
     $target = @($sides | Where-Object { $_.Key -eq "target" })[0]
@@ -240,6 +255,7 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender) {
     }
     $md.Add("")
     if ($defender.Count -gt 0) { $md.Add("- Defender のリアルタイム保護: $($defender -join '・')") }
+    if ($defenderProblem) { $md.Add("- **$defenderProblem**") }
     if ($selectedNames.Count -gt 0) { $md.Add("- 測る語を絞った（perfdata）: $($selectedNames -join '・')") }
     if ($ReusePack) { $md.Add("- 本文インデックス（pack）を使い回した: 前が作った pack を後に写し、後は pack を作らず gram 索引だけを作った。pack の形が前と後で違うと結果が誤るので、流す人が明示して選んだ（後のインデックス作成は pack を測っていない）。") }
     if ($defender.Count -gt 0 -or $selectedNames.Count -gt 0 -or $ReusePack) { $md.Add("") }
@@ -269,15 +285,18 @@ $places = copyDataSets $sides $dataSets $Work
 $script:runInfos = New-Object System.Collections.Generic.List[object]
 $records = invokeRounds $sides $dataSets $places
 $words = newWordResults $records
-$defender = getDefenderConditions $script:runInfos.ToArray()
+$defenderBySide = getDefenderConditions $script:runInfos.ToArray()
+$defender = @(@($defenderBySide.Values | ForEach-Object { $_ }) | Select-Object -Unique)
+$defenderProblem = getDefenderProblem $defenderBySide
 $compare = [ordered]@{
     Rounds = $Rounds; Count = $Count; RunId = $RunId; Scale = $Scale; Scattered = [bool]$ScatteredIndex
-    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender
+    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; DefenderBySide = $defenderBySide; DefenderMatch = !$defenderProblem
     Base = $(if ($BaseTool) { [ordered]@{ Ref = $sides[0].Ref; Sha = $sides[0].Sha } }); Target = [ordered]@{ Ref = $sides[-1].Ref; Sha = $sides[-1].Sha }
     Words = $words
 }
 if ($PerfdataSha) { $compare.PerfdataSha = $PerfdataSha.Trim() }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Out "compare.json"), ($compare | ConvertTo-Json -Depth 6), $utf8)
-[System.IO.File]::WriteAllText((Join-Path $Out "compare.md"), (newCompareMarkdown $sides $words $selectedNames $defender), $utf8)
+[System.IO.File]::WriteAllText((Join-Path $Out "compare.md"), (newCompareMarkdown $sides $words $selectedNames $defender $defenderProblem), $utf8)
 Write-Information "前と後の比べを書きました（語 $($words.Count)・組 $Rounds）。" -InformationAction Continue
+if ($defenderProblem) { throw $defenderProblem }

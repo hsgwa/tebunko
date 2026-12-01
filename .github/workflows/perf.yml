@@ -17,7 +17,7 @@
 # 比べを軽くする入力: words（測る語を、words.tsv の 1 列目の名前で絞る。, で並べる。空なら全部）と、reuse_pack（1 で本文インデックス（pack）を前と後で使い回す。形が前後で違うと結果が誤るので、流す人が選んだときだけ。本文インデックスの形の版が前後で違えば止める）。
 #   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=0.1 -f count=3 -f rounds=3 -f words="0 件,まれ" -f reuse_pack=1
 # ref・base_ref にコミットを渡すときは 40 桁で書く（短い番号は actions/checkout で取れず、チェックアウトの段で止まる）。ブランチ・タグはそのまま書ける。
-# Defender（入力 defender が 1 のとき）は、計測の前に 1 回だけ、リアルタイム保護を有効にし、作業フォルダを含む除外を外す（tools/perf/enable_defender.ps1。実行機の上だけ）。有効にできなければ失敗にする。
+# Defender（入力 defender が 1 のとき）は、計測の前に 1 回だけ、利用者の PC の既定に近づける（リアルタイム保護・IOAV・振る舞いの監視・スクリプトの検査を有効にし、作業フォルダを含む除外を外し、読みが落ち着くまで待つ。tools/perf/enable_defender.ps1。実行機の上だけ）。有効にできなければ失敗にする。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=0.1 -f defender=1
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。
@@ -91,7 +91,7 @@ on:
         required: false
         default: ""
       defender:
-        description: Defender のリアルタイム保護を有効にし、作業フォルダを含む除外を外してから測る（1 で有効にする。実行機の上だけ。有効にできなければ失敗にする。既定 0 は実行機の初期設定のまま＝保護なし）
+        description: Defender を利用者の PC の既定に近づけてから測る（1 でリアルタイム保護・IOAV・振る舞いの監視・スクリプトの検査を有効にし、作業フォルダを含む除外を外し、ボリュームの読みが落ち着くまで待つ。実行機の上だけ。有効にできなければ失敗にする。既定 0 は実行機の初期設定のまま＝保護なし）
         type: choice
         options: ["0", "1"]
         default: "0"
@@ -177,7 +177,7 @@ jobs:
           & .\tool\tools\perf\new_scattered_data.ps1 -Dest (Join-Path $work "scattered\tsv") -Words (Join-Path $work "scattered\words.tsv")
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      - name: Defender のリアルタイム保護を有効にし、作業フォルダを含む除外を外す（実行機の上だけ。弱める方向はしない）
+      - name: Defender を利用者の PC の既定に近づける（実行機の上だけ。弱める方向はしない）
         if: ${{ inputs.defender == '1' }}
         shell: powershell
         run: |

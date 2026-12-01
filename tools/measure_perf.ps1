@@ -161,7 +161,10 @@ try { $run.MemoryGB = [Math]::Round((Get-CimInstance Win32_ComputerSystem).Total
 if ($PerfdataSha) { $run.PerfdataSha = $PerfdataSha.Trim() }
 try { $run.DefenderRealtime = [string](Get-MpComputerStatus -ErrorAction Stop).RealTimeProtectionEnabled } catch { $run.DefenderRealtime = "不明" }
 # 作業フォルダが Defender の除外に入っているか（除外の一覧を読むのは CI の実行機の上だけ。手元では null）
-$run.DefenderWorkExcluded = $(if (isCiRunner) { testWorkExcluded (getDefenderState) $Work } else { $null })
+# 利用者の PC の既定に近いか（リアルタイム保護・IOAV・振る舞いの監視・スクリプトの検査が有効）も、CI の実行機の上だけで読む
+$defenderState = $(if (isCiRunner) { getDefenderState } else { $null })
+$run.DefenderWorkExcluded = $(if ($defenderState) { testWorkExcluded $defenderState $Work } else { $null })
+$run.DefenderLikeDefault = $(if ($defenderState -and $defenderState.Contains("RealTimeProtectionEnabled")) { testDefenderLikeDefault $defenderState } else { $null })
 
 # 0. Excel の流れ読み（別のプロセス）。-Xlsx が 0 のときは測らない
 $xlsxResult = $null
@@ -512,7 +515,7 @@ add "## 環境"
 add
 add "| PowerShell | OS | CPU | 論理コア | メモリ | Defender のリアルタイム保護 | OS のファイルキャッシュ | Office のビルド（Excel／Word／PowerPoint） |"
 add "|---|---|---|---|---|---|---|---|"
-add "| $($run.PowerShell) | $($run.OS) | $($run.Cpu) | $($run.Cores) | $($run.MemoryGB) GB | $(formatDefenderCondition $run.DefenderRealtime $run.DefenderWorkExcluded) | 空にしていない | $($run.Office.Excel)／$($run.Office.Word)／$($run.Office.PowerPoint) |"
+add "| $($run.PowerShell) | $($run.OS) | $($run.Cpu) | $($run.Cores) | $($run.MemoryGB) GB | $(formatDefenderCondition $run.DefenderRealtime $run.DefenderWorkExcluded $run.DefenderLikeDefault) | 空にしていない | $($run.Office.Excel)／$($run.Office.Word)／$($run.Office.PowerPoint) |"
 if ($selectedNames.Count -gt 0) {
     add
     add "測る語を絞った: $($selectedNames -join '・')"
