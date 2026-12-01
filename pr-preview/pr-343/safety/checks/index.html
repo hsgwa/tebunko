@@ -4610,7 +4610,7 @@
 <tr>
 <td>5</td>
 <td>C# ソースの実行時コンパイル</td>
-<td>該当 0 件</td>
+<td>該当 0 件（範囲は <code>scripts/</code>。計測の道具の <code>tools/perf/cold_cache.ps1</code> は、OS のファイルキャッシュを空にするために <code>Add-Type -TypeDefinition</code> で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。<code>tools/</code> でこれを使うのはこのファイルだけ）</td>
 <td><code>scan 'Add-Type'</code> で出る行がすべて <code>-AssemblyName</code> であること（下表の 3 行）</td>
 </tr>
 <tr>
