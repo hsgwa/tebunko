@@ -14,3 +14,6 @@ tools/hooks/* text eol=lf
 
 # 前の版のファイル（見本・golden。tests/testdata/compat/）は改行を変換しない（取り出すたびに見本が変わらないように）
 tests/testdata/compat/** -text
+
+# Excel の答え（tests/testdata/xlsx_answers/）は、製品が書く TSV と同じバイト列（BOM 付き UTF-8・CRLF）のまま置く
+tests/testdata/xlsx_answers/** -text
