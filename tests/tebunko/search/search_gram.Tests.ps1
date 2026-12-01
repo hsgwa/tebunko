@@ -320,6 +320,7 @@ Describe "文字のそろえ方（lower-invariant-v1。docs/design/index-data/gr
         $body = getContentIndexBodyText $text
         $regex.IsMatch($body) | Should -BeTrue
         $index = getIndexGramValues $text
+        (getSearchGramValues $word).Count | Should -BeGreaterThan 0
         foreach ($gram in (getSearchGramValues $word)) {
             $index -contains $gram | Should -BeTrue
         }
