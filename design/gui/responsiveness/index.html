@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -3326,6 +3356,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面を固まらせない待たせ方
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -3342,6 +3390,53 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#画面のタイマーは-1-つの関数で作り見張りを-1-つ置く" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        画面のタイマーは 1 つの関数で作り、見張りを 1 つ置く
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -4214,6 +4309,42 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#画面のタイマーは-1-つの関数で作り見張りを-1-つ置く" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        画面のタイマーは 1 つの関数で作り、見張りを 1 つ置く
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -4353,6 +4484,20 @@
 </ul>
 <p>注意（PowerShell 5.1）：<code>[System.IO.Directory]::EnumerateFiles</code> などの列挙を <code>foreach</code> で回し、<code>break</code>・<code>return</code>・<code>throw</code> で途中で抜けると、列挙子が Dispose されず、GC されるまで調べていたフォルダを掴んだまま残る。その間、そのフォルダと上のフォルダを移動・削除できない（<code>Directory.Move</code> がアクセス拒否になる）。途中でやめる列挙は <code>testAnyEntry</code>・<code>selectFirstEntries</code>（<code>shared/core/fs.ps1</code>）を通すか、配列で受ける <code>GetFiles</code>・<code>GetDirectories</code> にする。<code>tests/meta/enumeration.Tests.ps1</code> が機械的に確かめる。</p>
 <p>注意（PowerShell 5.1）：<code>System.Collections.Generic.List[object]</code> を <code>@()</code> で配列にする・<code>[object[]]</code> 引数に渡すと例外（Argument types do not match）になる。結果のリストは <code>List[psobject]</code> にするか <code>.ToArray()</code> で返す。また PS class のメソッド内では、クラスのプロパティと同じ名前（大文字小文字を区別しない）のローカル変数は使えない（<code>$this.</code> の付け忘れとみなされる）ため、別名にする。<strong><code>GetNewClosure()</code> したスクリプトブロックの中では、関数を名前で呼ばず、<code>$script:</code> の変数も読まない</strong>（<code>$script:</code> の変数は、ツールの変数ではなく閉じ込めた側の空の変数を指し、いつも空になる。閉じ込めの外のブロック <code>$isX = { $script:x }</code> で読んで <code>&amp;</code> で呼ぶ。<code>tests/meta/closure_script_scope.Tests.ps1</code> が見張る）（<code>${function:関数名}</code> で先に関数の実体を変数に取り込み、<code>&amp; $その変数</code> で呼ぶ）。<code>tebunko.bat</code> の起動（<code>powershell -Command "...; &amp; gui.ps1"</code>）のように呼び出しが入れ子になっている実機では、閉じ込めたスクリプトブロックから名前で関数を解決できないため（<code>continueImportIndex</code> で見つかった不具合が一例。<code>scripts\tebunko\ui\open_source.ps1</code>・<code>scripts\tebunko\ui\index\index_archive.ps1</code> に例がある）。</p>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「別スレッドとタイマーの扱い」に、タイマーの作り方と見張りの決まりが加わる。</p>
+<h3 id="画面のタイマーは-1-つの関数で作り見張りを-1-つ置く">画面のタイマーは 1 つの関数で作り、見張りを 1 つ置く<a class="headerlink" href="#画面のタイマーは-1-つの関数で作り見張りを-1-つ置く" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> DispatcherTimer を作る所を全部 <code>newTimer</code>（<code>scripts/shared/ui/shell.ps1</code>）に通す。タイマーが止まったままになったら動かし直す見張りを 1 つ置く。裏の仕事の受け取りは「タイマーで覗く」形のまま変えない。</p>
+<p><strong>意図:</strong> UI オートメーションの問い合わせが続くと全部の DispatcherTimer が止まり、止んでも戻らない。どれか 1 つを Start し直すと全部戻る（メンテナの計測）。タイマーは 13 種類あり、1 か所ずつ別の仕組みに書き換えるより、止まりを 1 か所で直すほうが直し漏れが無い。</p>
+<p><strong>具体的な形:</strong></p>
+<ul>
+<li>直接作っている 2 か所（<code>indexing_tab.ps1</code> のインデックス作成のタイマー・<code>activate_watch.ps1</code> の前面化のタイマー）を <code>newTimer</code> に寄せる。</li>
+<li>心拍のタイマーを 1 つ置き、最後に Tick した時刻を記録する。一定の時間（例 3 秒）来ていなければ、Stop・Start する。</li>
+<li>確かめる時機は、第 1 案が <code>Dispatcher.Hooks.DispatcherInactive</code>（外のスレッドが要らない。タイマーが止まった状態で呼ばれるかは未確認）、第 2 案が画面の外のスレッド 1 本。</li>
+<li>テストの経路具（<code>tests/gui/gui_helpers.ps1</code> の <code>waitGui</code>）が 100 ms ごとに全部の窓を子孫まで探していて、これが問い合わせの洪水の主な出どころとみられる。先に直す。</li>
+<li>テストの経路具の直しと見張りの両方を入れる（決定）。</li>
+</ul>
+<p><strong>課題:</strong> 根拠がメンテナの計測だけ（洪水のあとにタイマーが戻る Gui テストを受け入れの条件にする）。洪水が続いている間は救えない（画面読み上げ・RPA）。これは限界として書く（決定）。</p>
 
 
 

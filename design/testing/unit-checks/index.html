@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -3936,6 +3966,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4279,6 +4320,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4467,6 +4519,15 @@
 </tr>
 </tbody>
 </table>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「禁止する処理」の実行時コンパイルと「許す処理の限定」に、次の例外が加わる（<a href="../../structure/native/#ビルドと版の印">C# の部品（DLL）</a>）。</p>
+<ul>
+<li>コンパイラ（<code>csc.exe</code>）を呼んでよいのは <code>scripts/native/build.ps1</code> と <code>tools/new_installer.ps1</code> だけ（管理者が導入のときに使う。起動のたびにはコンパイルしない）。</li>
+<li>アセンブリを読み込んでよい（<code>[Reflection.Assembly]::LoadFrom</code>）のは <code>scripts/tebunko/core/native.ps1</code> だけ。<code>Assembly.Load(byte[])</code> は使わない。</li>
+<li>C# のソース（<code>scripts/native/*.cs</code>）にも禁止の語の検査をかける。</li>
+<li><code>build.ps1</code> は、起動口から読み込まれない（管理者が直接動かす）ので、「すべての .ps1 が起動口からたどれる」検査の例外にする。</li>
+<li>作業スレッドに <code>getNativeCore</code> の結果を必ず渡していることを <code>tests/meta/</code> で確かめる。</li>
+</ul>
 
 
 
