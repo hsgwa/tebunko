@@ -151,6 +151,13 @@ Describe "S13 インデックスが <count> 件・ヒット約 1 万件のとき
     It "E インデックス一覧の行を選んで、詳細が替わるまで" {
         $S = startGui $script:tool "S13E-$($script:indexCount)"
         invokeGuiScene $S {
+            # 起動の仕事（500 件の検索対象のツリーの反映）が終わるのを待ってから測る（A と同じ合図）。E は S13 の最初の場面で、
+            # 起動の直後に測ると、問い合わせ 1 回がその仕事の後ろで待たされ、操作の止まりではない時間まで数えるため
+            setGuiStep $S "起動の仕事が終わる"
+            selectGuiTab $S "SearchTab" "IndexTree"
+            waitGui $S "検索対象の数" ${guiDefaultTimeout} {
+                (getGuiText (findGui $S.Window -Id "TargetCountText")) -eq "検索対象 $($script:indexCount) / $($script:indexCount)"
+            } | Out-Null
             setGuiStep $S "一覧の先頭の行を選ぶ"
             selectGuiTab $S "IndexTab" "IndexGrid"
             $first = waitGui $S "一覧の先頭の行" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")) | Select-Object -First 1 }
