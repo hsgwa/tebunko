@@ -7,12 +7,45 @@
 #
 # 元の値は書き換える前に控えのファイル（JSON）に書く。途中で強制終了しても、次の実行の始め
 # （setTestOfficeUser）で控えから戻してから始める。控えから戻したら控えのファイルを消す。
+# 控えが空・壊れている・形が違うときや、戻すのに失敗したときは、控えを消さずに例外にする。
 # キーのパスと控えのファイルは引数で渡す（テストでは本物の HKCU のキーに触れないため）。
 
 $officeUserValueNames = @("UseLocal", "UserName", "UserInitials")
 
+function readOfficeUserBackup {
+    # 控えのファイルを読み、setTestOfficeUser が書いた形か確かめて返す。
+    # 読めない・空・形が違うときは、元の値を消してしまわないよう、控えを残したまま例外にする
+    # （Windows PowerShell 5.1 の ConvertFrom-Json は、空の文字列に例外を出さず $null を返す）
+    param (
+        [string]$backupPath
+    )
+
+    $guide = "控えのファイル（$backupPath）から Office のユーザー名を戻せません。tests\testdata\README.md の「生成」にある手で戻す手順で戻し、控えのファイルを消してください"
+    try {
+        $backup = [System.IO.File]::ReadAllText($backupPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        throw "$guide。（読めない: $($_.Exception.Message)）"
+    }
+    $valid = ($backup -is [System.Management.Automation.PSCustomObject]) -and
+        ($backup.KeyExisted -is [bool]) -and
+        ($backup.Values -is [System.Management.Automation.PSCustomObject])
+    if ($valid) {
+        foreach ($name in $officeUserValueNames) {
+            $item = $backup.Values.$name
+            if (-not ($item -is [System.Management.Automation.PSCustomObject] -and $item.Exists -is [bool])) {
+                $valid = $false
+            }
+        }
+    }
+    if (-not $valid) {
+        throw "$guide。（中身が空か、形が違う）"
+    }
+    return $backup
+}
+
 function restoreOfficeUser {
-    # 控えのファイルがあれば、その値でキーを元に戻して控えを消す。戻したら $true、控えが無ければ $false
+    # 控えのファイルがあれば、その値でキーを元に戻して控えを消す。戻したら $true、控えが無ければ $false。
+    # 戻すのに失敗したら、控えを消さずに例外にする（呼び出し側の $ErrorActionPreference に頼らない）
     param (
         [string]$keyPath,
         [string]$backupPath
@@ -21,23 +54,26 @@ function restoreOfficeUser {
     if (![System.IO.File]::Exists($backupPath)) {
         return $false
     }
-    $backup = [System.IO.File]::ReadAllText($backupPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+    $backup = readOfficeUserBackup $backupPath
     if (Test-Path -LiteralPath $keyPath) {
         foreach ($name in $officeUserValueNames) {
             $item = $backup.Values.$name
-            if ($null -eq $item -or -not $item.Exists) {
-                Remove-ItemProperty -LiteralPath $keyPath -Name $name -ErrorAction SilentlyContinue
+            if (-not $item.Exists) {
+                $props = Get-ItemProperty -LiteralPath $keyPath -ErrorAction Stop
+                if ($null -ne $props.PSObject.Properties[$name]) {
+                    Remove-ItemProperty -LiteralPath $keyPath -Name $name -ErrorAction Stop
+                }
             } elseif ($name -eq "UseLocal") {
-                Set-ItemProperty -LiteralPath $keyPath -Name $name -Value ([int]$item.Value) -Type DWord
+                Set-ItemProperty -LiteralPath $keyPath -Name $name -Value ([int]$item.Value) -Type DWord -ErrorAction Stop
             } else {
-                Set-ItemProperty -LiteralPath $keyPath -Name $name -Value ([string]$item.Value) -Type String
+                Set-ItemProperty -LiteralPath $keyPath -Name $name -Value ([string]$item.Value) -Type String -ErrorAction Stop
             }
         }
         # 元はキーが無かったときは、作ったキーを消す（ほかの値が足されていれば残す）
         if (-not $backup.KeyExisted) {
-            $key = Get-Item -LiteralPath $keyPath
+            $key = Get-Item -LiteralPath $keyPath -ErrorAction Stop
             if ($key.ValueCount -eq 0 -and $key.SubKeyCount -eq 0) {
-                Remove-Item -LiteralPath $keyPath
+                Remove-Item -LiteralPath $keyPath -ErrorAction Stop
             }
         }
     }
@@ -59,9 +95,9 @@ function setTestOfficeUser {
 
     $keyExisted = Test-Path -LiteralPath $keyPath
     if (!$keyExisted) {
-        New-Item -Path $keyPath -Force | Out-Null
+        New-Item -Path $keyPath -Force -ErrorAction Stop | Out-Null
     }
-    $props = Get-ItemProperty -LiteralPath $keyPath
+    $props = Get-ItemProperty -LiteralPath $keyPath -ErrorAction Stop
     $values = [ordered]@{}
     foreach ($name in $officeUserValueNames) {
         $property = $props.PSObject.Properties[$name]
@@ -71,9 +107,12 @@ function setTestOfficeUser {
         }
     }
     $json = ([ordered]@{ KeyExisted = $keyExisted; Values = $values } | ConvertTo-Json -Depth 4)
-    [System.IO.File]::WriteAllText($backupPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    # 一時ファイルに書き終えてから控えの名前にする（書く途中で止まっても、空や途中までの控えを残さない）
+    $tempPath = "$backupPath.tmp"
+    [System.IO.File]::WriteAllText($tempPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::Move($tempPath, $backupPath)
 
-    Set-ItemProperty -LiteralPath $keyPath -Name "UseLocal" -Value 1 -Type DWord
-    Set-ItemProperty -LiteralPath $keyPath -Name "UserName" -Value "test" -Type String
-    Set-ItemProperty -LiteralPath $keyPath -Name "UserInitials" -Value "test" -Type String
+    Set-ItemProperty -LiteralPath $keyPath -Name "UseLocal" -Value 1 -Type DWord -ErrorAction Stop
+    Set-ItemProperty -LiteralPath $keyPath -Name "UserName" -Value "test" -Type String -ErrorAction Stop
+    Set-ItemProperty -LiteralPath $keyPath -Name "UserInitials" -Value "test" -Type String -ErrorAction Stop
 }
