@@ -596,9 +596,11 @@ function newTimer {
 # WPF は、同じ Dispatcher の DispatcherTimer を全部 1 つの Win32 のタイマーで動かす。UI オートメーションの問い合わせが続くと、
 # それが失われて全部のタイマーが止まり、問い合わせが止んでも止まったままになることがある（検索の結果の取り出し・進み具合が進まない）。
 # どれか 1 つのタイマーを止めて始め直すと、Win32 のタイマーが張り直されて全部が戻る。
-# そこで心拍のタイマーを 1 つ置き、最後に Tick した時刻を控える。Dispatcher が手元の仕事を終えて空くたび（Hooks.DispatcherInactive）に
-# 時刻を比べ、limit ミリ秒来ていなければ心拍のタイマーを止めて始め直し、onRearm に記録の 1 行を渡す。
-# DispatcherInactive は呼ばれる回数が多いので、中身は時刻を比べるだけにする（docs/design/gui/responsiveness.md「タイマーが止まったときの張り直し」）
+# そこで心拍のタイマーを 1 つ置き、最後に Tick した時刻を控える。画面の外のスレッド（タイマーの見張り）が 1 秒ごとに、
+# 画面のスレッドへ確かめの仕事を積む（Dispatcher.BeginInvoke。前の仕事が終わるまで次を積まない）。確かめの仕事は時刻を比べ、
+# limit ミリ秒来ていなければ心拍のタイマーを止めて始め直し、onRearm に記録の 1 行を渡す。
+# Dispatcher.Hooks.DispatcherInactive で確かめる形は、UI オートメーションの問い合わせ 1 つごとに呼ばれて画面を遅くしたため使わない
+# （docs/design/gui/responsiveness.md「タイマーが止まったときの張り直し」）
 $script:timerHeartbeat = $null
 
 function startTimerHeartbeat {
@@ -610,14 +612,15 @@ function startTimerHeartbeat {
         [int]$limitMilliseconds = 3000
     )
 
-    $state = @{ LastTick = [DateTime]::UtcNow.Ticks; Timer = $null; Handler = $null; Dispatcher = $dispatcher; Rearms = 0 }
+    $state = @{ LastTick = [DateTime]::UtcNow.Ticks; Timer = $null; Rearms = 0; Stop = (New-Object System.Threading.ManualResetEvent($false)); Shell = $null; Async = $null }
     $state.Timer = newTimer $intervalMilliseconds { $state.LastTick = [DateTime]::UtcNow.Ticks }.GetNewClosure()
     # GetNewClosure したブロックの中では関数を名前で探せないため、実体を変数に入れて & で呼ぶ
     $isLost = ${function:testTimerHeartbeatLost}
     $getText = ${function:getTimerRearmLogText}
     $limit = $limitMilliseconds
     $notify = $onRearm
-    $state.Handler = [EventHandler]{
+    # 確かめの仕事。画面のランスペースで作り、外のスレッドは積むだけ（実行は画面のスレッド）
+    $check = [System.Action]{
         $now = [DateTime]::UtcNow.Ticks
         if (-not (& $isLost $state.LastTick $now $limit)) { return }
         $line = & $getText $state.LastTick $now
@@ -630,20 +633,39 @@ function startTimerHeartbeat {
             try { & $notify $line } catch { Write-Verbose "張り直しの記録を書けませんでした" }
         }
     }.GetNewClosure()
-    $dispatcher.Hooks.add_DispatcherInactive($state.Handler)
+    $runspace = [runspacefactory]::CreateRunspace([System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault2())
+    $runspace.Open()
+    $state.Shell = [powershell]::Create()
+    $state.Shell.Runspace = $runspace
+    [void]$state.Shell.AddScript({
+            param ($dispatcher, $check, $stop, $interval)
+            $pending = $null
+            while (-not $stop.WaitOne($interval)) {
+                if ($null -eq $pending -or "$($pending.Status)" -eq "Completed" -or "$($pending.Status)" -eq "Aborted") {
+                    $pending = $dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Normal, $check)
+                }
+            }
+        }).AddArgument($dispatcher).AddArgument($check).AddArgument($state.Stop).AddArgument($intervalMilliseconds)
     $state.Timer.Start()
+    $state.Async = $state.Shell.BeginInvoke()
     $script:timerHeartbeat = $state
 }
 
 function stopTimerHeartbeat {
-    # 窓を閉じた後に、心拍のタイマーと Dispatcher のフックを外す
+    # 窓を閉じた後に、見張りのスレッドと心拍のタイマーを止める。スレッドは止めの合図ですぐ抜けるので、待つのは 2 秒まで
     $state = $script:timerHeartbeat
     if ($null -eq $state) {
         return
     }
-    $state.Dispatcher.Hooks.remove_DispatcherInactive($state.Handler)
-    $state.Timer.Stop()
     $script:timerHeartbeat = $null
+    $state.Timer.Stop()
+    [void]$state.Stop.Set()
+    if ($state.Async.AsyncWaitHandle.WaitOne(2000)) {
+        $runspace = $state.Shell.Runspace
+        $state.Shell.Dispose()
+        $runspace.Dispose()
+        $state.Stop.Dispose()
+    }
 }
 
 # ---- 別スレッドの処理（インデックスの件数など） ----

@@ -497,4 +497,55 @@ Describe "shell.ps1" -Tag Unit {
             $script:dones.Count | Should -Be 1
         }
     }
+
+    Context "startTimerHeartbeat（画面のタイマーの張り直し）" {
+        BeforeAll {
+            . "$scriptsDir\shared\ui\timer_heartbeat_view.ps1"
+
+            # 条件が整うか 5 秒たつまで Dispatcher を回す
+            function pumpDispatcherUntil {
+                param ([scriptblock]$condition)
+
+                $frame = New-Object System.Windows.Threading.DispatcherFrame
+                $clock = [Diagnostics.Stopwatch]::StartNew()
+                $poll = newTimer 50 { if ((& $condition) -or $clock.Elapsed.TotalSeconds -gt 5) { $frame.Continue = $false } }.GetNewClosure()
+                $poll.Start()
+                [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+                $poll.Stop()
+                return [bool](& $condition)
+            }
+        }
+
+        AfterEach {
+            stopTimerHeartbeat
+        }
+
+        It "心拍が来なくなったら、外のスレッドが積む確かめの仕事が心拍のタイマーを始め直し、記録の 1 行を渡す" {
+            $lines = New-Object System.Collections.Generic.List[string]
+            startTimerHeartbeat $dispatcher { param ([string]$line) $lines.Add($line) }.GetNewClosure() -intervalMilliseconds 100 -limitMilliseconds 500
+            $state = $script:timerHeartbeat
+            # Win32 のタイマーが失われたときと同じに、心拍のタイマーだけを止める
+            $state.Timer.Stop()
+
+            pumpDispatcherUntil { $lines.Count -ge 1 }.GetNewClosure() | Should -BeTrue
+            $lines[0] | Should -Match "^画面のタイマーが \d+\.\d 秒動いていなかったため、張り直しました$"
+            $state.Timer.IsEnabled | Should -BeTrue
+            $rearmed = $state.LastTick
+            pumpDispatcherUntil { $state.LastTick -gt $rearmed }.GetNewClosure() | Should -BeTrue -Because "始め直した心拍のタイマーが、また Tick する"
+        }
+
+        It "心拍が来ている間は張り直さない。止めたら見張りのスレッドも終わる" {
+            $lines = New-Object System.Collections.Generic.List[string]
+            startTimerHeartbeat $dispatcher { param ([string]$line) $lines.Add($line) }.GetNewClosure() -intervalMilliseconds 100 -limitMilliseconds 500
+            $state = $script:timerHeartbeat
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            pumpDispatcherUntil { $clock.Elapsed.TotalSeconds -gt 1.5 }.GetNewClosure() | Out-Null
+            $lines.Count | Should -Be 0
+
+            stopTimerHeartbeat
+            $state.Async.IsCompleted | Should -BeTrue
+            $state.Timer.IsEnabled | Should -BeFalse
+            $script:timerHeartbeat | Should -BeNullOrEmpty
+        }
+    }
 }
