@@ -14,7 +14,8 @@ BeforeAll {
         try {
             foreach ($item in $entries) {
                 $bytes = if ($item.Bytes) { $item.Bytes } else { $utf8.GetBytes($item.Text) }
-                $writer = $archive.CreateEntry($item.Name).Open()
+                $level = if ($item.Stored) { [System.IO.Compression.CompressionLevel]::NoCompression } else { [System.IO.Compression.CompressionLevel]::Optimal }
+                $writer = $archive.CreateEntry($item.Name, $level).Open()
                 $writer.Write($bytes, 0, $bytes.Length)
                 $writer.Dispose()
             }
@@ -266,6 +267,9 @@ Describe "check_commit.ps1 の findInZip（ZIP の中の ZIP）" -Tag Io {
         @{ label = "ZIP の中の暗号化された複合ドキュメント"; name = "a.docx"; kind = "inner"; expected = "word/embeddings/oleObject1.bin の パスワード付きの新形式" }
         @{ label = "プリンターの設定の場所に置いた暗号化された複合ドキュメント"; name = "a.xlsx"; kind = "printer"; expected = "xl/printerSettings/printerSettings1.bin の パスワード付きの新形式" }
         @{ label = "先頭が %PDF- でない暗号化された PDF"; name = "a.pdf"; kind = "pdfprefix"; expected = "暗号化された PDF" }
+        @{ label = "BOM の後の %PDF- の暗号化された PDF"; name = "a.pdf"; kind = "pdfbom"; expected = "暗号化された PDF" }
+        @{ label = "NUL の後の %PDF- の暗号化された PDF"; name = "a.pdf"; kind = "pdfnul"; expected = "暗号化された PDF" }
+        @{ label = "CR だけの改行の後の %PDF- の暗号化された PDF"; name = "a.pdf"; kind = "pdfcr"; expected = "暗号化された PDF" }
         @{ label = "4 段目の ZIP"; name = "a.docx"; kind = "deep"; expected = "ZIP の入れ子が深すぎて" }
     ) {
         $bytes = switch ($kind) {
@@ -273,6 +277,9 @@ Describe "check_commit.ps1 の findInZip（ZIP の中の ZIP）" -Tag Io {
             "odf" { newZipBytes @(@{ Name = "mimetype"; Text = "application/vnd.oasis.opendocument.text" }, @{ Name = "META-INF/manifest.xml"; Text = '<manifest:manifest><manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data manifest:checksum-type="SHA1"/></manifest:file-entry></manifest:manifest>' }) }
             "brokencfb" { [byte[]](@(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1) + (New-Object byte[] 600)) }
             "printer" { newZipBytes @(@{ Name = "xl/workbook.xml"; Text = "<workbook/>" }, @{ Name = "xl/printerSettings/printerSettings1.bin"; Bytes = (newCfbBytes @(@{ Name = "EncryptedPackage"; Bytes = [byte[]]@(1) })) }) }
+            "pdfbom" { [byte[]](@(0xEF, 0xBB, 0xBF) + [System.Text.Encoding]::ASCII.GetBytes("%PDF-1.7`r`ntrailer << /Encrypt 2 0 R >>`r`n%%EOF")) }
+            "pdfnul" { [byte[]](@(0, 0, 0, 0) + [System.Text.Encoding]::ASCII.GetBytes("%PDF-1.7`r`ntrailer << /Encrypt 2 0 R >>`r`n%%EOF")) }
+            "pdfcr" { [System.Text.Encoding]::ASCII.GetBytes("junk`r%PDF-1.7`rtrailer << /Encrypt 2 0 R >>`r%%EOF") }
             "pdfprefix" { [System.Text.Encoding]::ASCII.GetBytes("junk`r`n%PDF-1.7`r`ntrailer << /Root 1 0 R /Encrypt 2 0 R >>`r`n%%EOF") }
             "deep" {
                 $level4 = newZipBytes @(@{ Name = "a.xml"; Text = "<a/>" })
@@ -285,6 +292,31 @@ Describe "check_commit.ps1 の findInZip（ZIP の中の ZIP）" -Tag Io {
         $result = checkFile $name $bytes
         $result.Code | Should -Be 1
         $result.Out | Should -Match ([regex]::Escape($expected))
+    }
+
+    It "%PDF- と /Encrypt を書いたテキスト（スクリプト）は、PDF とみなさずに通す" {
+        $script = [System.Text.Encoding]::UTF8.GetBytes("# PDF を作る`r`n`$head = ""%PDF-1.7""`r`n`$trailer = ""trailer << /Encrypt 2 0 R >>""`r`n")
+        (checkFile "pdf_helper.ps1" ([byte[]](@(0xEF, 0xBB, 0xBF) + $script))).Code | Should -Be 0
+    }
+
+    It "先頭の 1024 バイトに %PDF- が見える暗号化された ODF も、ODF として調べる" {
+        # 無圧縮のエントリの中身は、ZIP のバイト列にそのまま出る（PDF の見分けを先にすると、PDF とみなして素通りする）
+        $odf = newZipBytes @(
+            @{ Name = "mimetype"; Text = "`n%PDF-1.7`n"; Stored = $true }
+            @{ Name = "META-INF/manifest.xml"; Text = '<manifest:manifest><manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data manifest:checksum-type="SHA1"/></manifest:file-entry></manifest:manifest>' }
+        )
+        $result = checkFile "a.odt" $odf
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match "暗号化された ODF"
+    }
+
+    It "先頭の 1024 バイトの中に %PDF- がある複合ドキュメントも、複合ドキュメントとして調べる" {
+        $cfb = newCfbBytes @(@{ Name = "EncryptedPackage"; Bytes = [System.Text.Encoding]::ASCII.GetBytes("`n%PDF-1.7") })
+        # ディレクトリの後（600 バイト目あたり）に %PDF- を置く
+        [Array]::Copy([System.Text.Encoding]::ASCII.GetBytes("`n%PDF-1.7`n"), 0, $cfb, 600, 10)
+        $result = checkFile "a.docx" $cfb
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match "EncryptedPackage"
     }
 
     It "暗号化されていない PDF・ODF は通す" {
