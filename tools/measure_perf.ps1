@@ -133,10 +133,11 @@ if (!$Index) {
     foreach ($line in @($lines | Select-Object -Skip 1)) {
         $f = $line.Split("`t")
         if ($f.Count -lt 3 -or $f[1] -eq "") { continue }
-        $wordList.Add(@{ Name = $f[0]; Word = $f[1]; Regex = ($f[2] -eq "true") })
+        # 4 列目は期待する件数（数、または "10000+" = 上限で打ち切り）。無ければ比べない
+        $wordList.Add(@{ Name = $f[0]; Word = $f[1]; Regex = ($f[2] -eq "true"); Expected = $(if ($f.Count -ge 4) { $f[3].Trim() } else { "" }) })
     }
 } else {
-    $wordList.Add(@{ Name = "0 件"; Word = "tebunko計測用の存在しない語"; Regex = $false })
+    $wordList.Add(@{ Name = "0 件"; Word = "tebunko計測用の存在しない語"; Regex = $false; Expected = "0" })
 }
 # 測る語を名前で絞る（-WordNames か -WordNamesFile。空なら全部）
 $selectedNames = @(getSelectedWordNames $WordNames $WordNamesFile)
@@ -272,8 +273,11 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
     $slope = getSlope $n $ws
     $res = @(getPhaseResources @($r.Samples) $cores | Where-Object { $_.Phase -eq "検索" })
     $search.Add([ordered]@{
-        Name = $r.Name; Regex = [bool]$r.Regex; Mode = [string]$r.Mode; Hits = $rows[0].Hits; Truncated = [bool]$rows[0].Truncated; Packs = $rows[0].Packs
-        AllPacks = $rows[0].AllPacks; GramUsed = @($rows | Where-Object { $_.GramUsed -eq $true }).Count; Runs = $rows.Count; FirstShownMs = $rows[0].ShownMs
+        Name = $r.Name; Regex = [bool]$r.Regex; Mode = [string]$r.Mode; Hits = $rows[0].Hits; Truncated = [bool]$rows[0].Truncated
+        Route = [string]$rows[0].Route; RouteCounts = (getRouteCounts $rows); PacksBeforeNarrow = $rows[0].PacksBeforeNarrow; PacksAfterNarrow = $rows[0].PacksAfterNarrow; HitPacks = $rows[0].HitPacks
+        FirstProcessReadBytes = $rows[0].ProcessReadBytes; ProcessReadBytes = getStats (valuesOf $statRows "ProcessReadBytes")
+        Expected = [string]$spec.Expected; ExpectationProblems = @(getSearchExpectationProblems ([string]$r.Name) ([string]$spec.Expected) $rows $SearchLimit)
+        Runs = $rows.Count; FirstShownMs = $rows[0].ShownMs
         TotalMs = getStats (valuesOf $statRows "TotalMs")
         ShownMs = getStats (valuesOf $statRows "ShownMs")
         HitTotal = $rows[0].HitTotal
@@ -346,9 +350,9 @@ if ($Index -and $Preview -gt 0) {
     }
 }
 
-# result.json（形式の版 7。版 7 で Search[].Cold を足し、-ColdCache のときは Search[] の時間の統計を 2 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
+# result.json（形式の版 8。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems を足した。版 7 で Search[].Cold を足し、-ColdCache のときは Search[] の時間の統計を 2 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
-$result = [ordered]@{ Schema = 7; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult
+$result = [ordered]@{ Schema = 8; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult
     Preview = $(if ($Index -and $Preview -gt 0) { [ordered]@{ Count = $Preview; Render = [bool]$Render; Words = $previewWords.ToArray(); Skipped = $previewSkipped.ToArray() } } else { $null })
     Typing = $(if ($Index -and $Typing -gt 0) { [ordered]@{
         Mode = [string]$typingRaw[0].Mode; Count = $Typing; IntervalMs = $TypingIntervalMs; MinLength = $TypingMinLength
@@ -428,9 +432,13 @@ foreach ($s in $search) {
         addMetric "search_cold_ratio" $s.Name "value" $s.Cold.ColdRatio "ratio"
         addMetric "search_warm_ratio" $s.Name "median" $s.Cold.WarmRatioMedian "ratio"
     }
-    addMetric "search_packs" $s.Name "value" $s.Packs "count"
-    addMetric "search_all_packs" $s.Name "value" $s.AllPacks "count"
-    addMetric "search_gram_used" $s.Name "value" $s.GramUsed "count"
+    addMetric "search_packs_before_narrow" $s.Name "value" $s.PacksBeforeNarrow "count"
+    addMetric "search_packs_after_narrow" $s.Name "value" $s.PacksAfterNarrow "count"
+    addMetric "search_hit_packs" $s.Name "value" $s.HitPacks "count"
+    foreach ($route in $s.RouteCounts.Keys) { addMetric "search_route_$route" $s.Name "value" $s.RouteCounts[$route] "count" }
+    addMetric "search_process_read_bytes" $s.Name "first" $s.FirstProcessReadBytes "bytes"
+    if ($s.ProcessReadBytes) { addMetric "search_process_read_bytes" $s.Name "median" $s.ProcessReadBytes.Median "bytes" }
+    addMetric "search_expectation_problems" $s.Name "value" @($s.ExpectationProblems).Count "count"
     addMetric "search_first_shown_ms" $s.Name "value" $s.FirstShownMs "ms"
     addMetric "search_working_set_mb" $s.Name "max" $s.WorkingSetMaxMB "MB"
     addMetric "search_working_set_per10_mb" $s.Name "value" $s.WorkingSetPer10MB "MB"
@@ -706,16 +714,28 @@ if ($ColdCache) {
     add "下の表の時間の統計（最小・中央値・平均・最大と内訳）は、2 回目以降だけから作った（$($Count - 1) 回）。「1 回目」の列は、冷えた 1 回目の ShownMs。"
     add
 }
-add "「列挙」は、gram 索引で絞る時間を含む。「照合した pack」は、gram 索引で絞った後の数／全部の数（gram 索引を使わなかった語は「–／全部」）。「1 回目」は、語ごとの新しいプロセスの 1 回目（画面を開いた直後に当たる）の ShownMs、「数え終わるまで」は TotalMs。「gram を使った回数」が 0 の語、またはこの列が無い結果は、gram 索引なしの数字なので、比べるときは区別する。"
+add "「列挙」は、gram 索引で絞る時間を含む。「経路」は、検索の回ごとの経路と回数（gram = gram 索引で pack を絞って照合した・all = 絞らずに全部を照合した・narrow = 前の検索のヒットだけを照合し直した）。「1 回目」は、語ごとの新しいプロセスの 1 回目（画面を開いた直後に当たる）の ShownMs、「数え終わるまで」は TotalMs。経路が gram の回の無い語は、gram 索引なしの数字なので、比べるときは区別する。"
 add
-add "| 語 | ヒット件数 | 総数（HitTotal） | 最小 | 中央値 | 平均 | 最大 | 表がそろうまで（ShownMs。中央値／最大） | lib.ps1 の読み込み（中央値／最大） | 列挙（中央値／最大） | 照合（中央値／最大） | 1 回目（ShownMs。N=1） | 数え終わるまで（TotalMs。中央値／最大） | 照合した pack（gram で絞った数／全部） | gram を使った回数／回数 |"
-add "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+add "| 語 | ヒット件数 | 総数（HitTotal） | 最小 | 中央値 | 平均 | 最大 | 表がそろうまで（ShownMs。中央値／最大） | lib.ps1 の読み込み（中央値／最大） | 列挙（中央値／最大） | 照合（中央値／最大） | 1 回目（ShownMs。N=1） | 数え終わるまで（TotalMs。中央値／最大） | 経路（回数） |"
+add "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
 foreach ($s in $search) {
-    add ("| {0} | {1}{2} | {12} | {3} ms | {4} ms | {5} ms | {6} ms | {13}／{14} ms | {7} | {8}／{9} ms | {10}／{11} ms | {15} | {16}／{17} ms | {18} | {19}／{20} |" -f $s.Name, $s.Hits, $(if ($s.Truncated) { "+" } else { "" }),
+    add ("| {0} | {1}{2} | {12} | {3} ms | {4} ms | {5} ms | {6} ms | {13}／{14} ms | {7} | {8}／{9} ms | {10}／{11} ms | {15} | {16}／{17} ms | {18} |" -f $s.Name, $s.Hits, $(if ($s.Truncated) { "+" } else { "" }),
         (ms $s.TotalMs "Min"), (ms $s.TotalMs "Median"), (ms $s.TotalMs "Mean"), (ms $s.TotalMs "Max"),
         $(if ($s.LoadMs) { "{0}／{1} ms" -f (ms $s.LoadMs "Median"), (ms $s.LoadMs "Max") } else { "–" }), (ms $s.ListMs "Median"), (ms $s.ListMs "Max"), (ms $s.MatchMs "Median"), (ms $s.MatchMs "Max"), $(if ($null -ne $s.HitTotal) { "{0:N0}" -f [int]$s.HitTotal } else { "–" }), (ms $s.ShownMs "Median"), (ms $s.ShownMs "Max"),
         $(if ($null -ne $s.FirstShownMs) { "{0:N0} ms" -f $s.FirstShownMs } else { "–" }), (ms $s.TotalMs "Median"), (ms $s.TotalMs "Max"),
-        (formatPerfPacks $s.Packs $s.AllPacks $s.GramUsed), $(if ($null -ne $s.GramUsed) { $s.GramUsed } else { "–" }), $(if ($null -ne $s.Runs) { $s.Runs } else { $Count }))
+        (formatPerfRoutes $s.RouteCounts))
+}
+add
+add "### 経路ごとの数え方と、期待する値との比べ"
+add
+add "1 回目の検索の値。「pack（絞る前）」は置き場の全部の pack の数、「照合した pack（絞った後）」は gram 索引で絞った後に照合した数（経路が all なら全部と同じ）、「ヒットのあった pack」はヒットの Root・RelPath の重なりを除いた数（上限で打ち切った回は打ち切るまでの数）、「読んだ量」はその検索の間にプロセスが読んだ量（キャッシュから返した分も入る）。「期待」は語の表（words.tsv）の 4 列目の件数。期待との比べは、件数が期待どおりか（N+ は上限で打ち切ること）と、経路が gram の回で、上限で打ち切らなかったときに照合した pack の数がヒットのあった pack の数と同じか（0 件の語は 0・まれな語は語のある pack の数）。外れた語があれば、結果を書いた後に計測を失敗にする。"
+add
+add "| 語 | 経路（1 回目） | pack（絞る前） | 照合した pack（絞った後） | ヒットのあった pack | 読んだ量（1 回目／中央値） | 期待 | 期待との比べ |"
+add "|---|---|---|---|---|---|---|---|"
+foreach ($s in $search) {
+    $problemsText = $(if (@($s.ExpectationProblems).Count) { "**" + (@($s.ExpectationProblems) -join "／") + "**" } elseif ($s.Expected) { "合う" } else { "–" })
+    add ("| {0} | {1} | {2} | {3} | {4} | {5}／{6} | {7} | {8} |" -f $s.Name, $(if ($s.Route) { $s.Route } else { "–" }), (formatPerfCount $s.PacksBeforeNarrow), (formatPerfCount $s.PacksAfterNarrow), (formatPerfCount $s.HitPacks),
+        (formatReadBytes $s.FirstProcessReadBytes), $(if ($s.ProcessReadBytes) { formatReadBytes $s.ProcessReadBytes.Median } else { "–" }), $(if ($s.Expected) { $s.Expected } else { "–" }), $problemsText)
 }
 add
 add "### 検索のリソース"
@@ -873,6 +893,10 @@ if ($renderWords.Count -gt 0) {
 [System.IO.File]::WriteAllLines((Join-Path $Out "summary.md"), [string[]]$md, $utf8)
 Write-Host "結果を書きました: summary.md・result.json・metrics.csv（と searches.csv・resource-*.csv）"
 
-# 冷えた 1 回目を測ったのに冷えていなかった語があれば、結果を書いた後に失敗にする
+# 冷えた 1 回目を測ったのに冷えていなかった語・期待する値から外れた語があれば、結果を書いた後に失敗にする
+$failures = New-Object System.Collections.Generic.List[string]
 $coldProblems = @(getColdProblems $search.ToArray())
-if ($coldProblems.Count -gt 0) { throw "冷えていなかった計測があります（ボリュームが読んだ量 ÷ プロセスが読んだ量が線を下回る）: $($coldProblems -join '、')" }
+if ($coldProblems.Count -gt 0) { $failures.Add("冷えていなかった計測があります（ボリュームが読んだ量 ÷ プロセスが読んだ量が線を下回る）: $($coldProblems -join '、')") }
+$expectationProblems = @($search | ForEach-Object { foreach ($p in @($_.ExpectationProblems)) { "$($_.Name): $p" } })
+if ($expectationProblems.Count -gt 0) { $failures.Add("期待する値から外れた検索があります: $($expectationProblems -join '、')") }
+if ($failures.Count -gt 0) { throw ($failures -join " ") }

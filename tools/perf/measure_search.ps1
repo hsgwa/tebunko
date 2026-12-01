@@ -4,7 +4,13 @@
 #              lib.ps1 の読み込みと照合のプールの用意は、司令のスレッドが始めに 1 回だけ行う（1 回目の検索の時間に含まれる）
 #   runspace … #102 より前。検索のたびに新しい Runspace で lib.ps1 を読み込み、列挙して照合する（newSearchService が無い版）
 # 置き場が <W>\store\content\<名前> の形で、要求に workDir を渡せる版では、検索先を画面と同じ形（Root = <W>\store\content・RelPath = <名前>）で渡し、
-# 要求に workDir も渡す（検索が <W>\store\gram の gram 索引を探せる）。GramUsed は gram 索引で絞ったか、AllPacks は絞る前の全部の pack の数（Packs は照合した数）。
+# 要求に workDir も渡す（検索が <W>\store\gram の gram 索引を探せる）。
+# 検索 1 回ごとの数え方の名前:
+#   Route             … 経路。gram（gram 索引で pack を絞って照合した）・all（絞らずに全部を照合した）・narrow（前の検索のヒットだけを照合し直した）
+#   PacksBeforeNarrow … 絞る前の全部の pack の数（ループの前に 1 回数える）
+#   PacksAfterNarrow  … 絞った後の、照合した pack の数（Route が all なら全部の数と同じ）
+#   HitPacks          … ヒットのあった pack の数（ヒットの Root・RelPath の重なりを除いた数。上限で打ち切った回は、打ち切るまでの数）
+#   ProcessReadBytes・VolumeReadBytes … その検索の間にプロセスが読んだ量・置き場のボリュームが物理的に読んだ量（バイト）
 # 検索のキャッシュ（newTsvTextCache）は、画面と同じくプロセスで 1 つを持ち続ける。1 回目は「画面を開き直した直後の検索」に当たる。
 # -Limit は検索結果の件数の上限（既定 10000。0 は制限なし。設定 searchLimit と同じ）。
 # 検索する語は -WordFile の JSON（Name・Word・Regex）で受け取る（日本語や正規表現を引数で渡すと崩れることがあるため）。
@@ -71,8 +77,10 @@ function invokeServiceSearch($service) {
     $hitTotal = if ($request.ContainsKey("HitTotal")) { [int]$request.HitTotal } else { $null }
     $hits = 0
     $hit = $null
-    while ($request.Queue.TryDequeue([ref]$hit)) { $hits++ }
-    return @{ TotalMs = $totalMs; ShownMs = $shownMs; HitTotal = $hitTotal; LoadMs = $null; ListMs = $listMs; MatchMs = $totalMs - $listMs; Packs = [int]$request.IndexTotal; GramUsed = [bool]$request.GramUsed; Hits = $hits; Truncated = [bool]$request.Truncated }
+    $hitPacks = New-Object System.Collections.Generic.HashSet[string]
+    while ($request.Queue.TryDequeue([ref]$hit)) { $hits++; [void]$hitPacks.Add("$($hit.Root)|$($hit.RelPath)") }
+    $route = if ($request.ContainsKey("Narrowed") -and $request.Narrowed) { "narrow" } elseif ($request.GramUsed) { "gram" } else { "all" }
+    return @{ TotalMs = $totalMs; ShownMs = $shownMs; HitTotal = $hitTotal; LoadMs = $null; ListMs = $listMs; MatchMs = $totalMs - $listMs; PacksAfterNarrow = [int]$request.IndexTotal; Route = $route; HitPacks = $hitPacks.Count; Hits = $hits; Truncated = [bool]$request.Truncated }
 }
 
 # runspace: #102 より前の画面の流れ（検索のたびに新しい Runspace で lib.ps1 を読み込む）
@@ -87,7 +95,8 @@ $runspaceScript = {
     if (!$filesName) { throw "取得した本文インデックスの一覧に項目がありません" }
     $files = $found[$filesName]
     $r = & $searchIndex $word $files $simple $Limit -cache $cache
-    @{ LoadMs = $load; ListMs = $list; MatchMs = $step.Elapsed.TotalMilliseconds; TotalMs = $total.Elapsed.TotalMilliseconds; ShownMs = $total.Elapsed.TotalMilliseconds; HitTotal = $null; Packs = $files.Count; GramUsed = $false; Hits = $r.Hits.Count; Truncated = [bool]$r.Truncated }
+    $hitPacks = @($r.Hits | ForEach-Object { "$($_.Root)|$($_.RelPath)" } | Select-Object -Unique).Count
+    @{ LoadMs = $load; ListMs = $list; MatchMs = $step.Elapsed.TotalMilliseconds; TotalMs = $total.Elapsed.TotalMilliseconds; ShownMs = $total.Elapsed.TotalMilliseconds; HitTotal = $null; PacksAfterNarrow = $files.Count; Route = "all"; HitPacks = $hitPacks; Hits = $r.Hits.Count; Truncated = [bool]$r.Truncated }
 }
 function invokeRunspaceSearch($cache) {
     $ps = [powershell]::Create()
@@ -121,7 +130,7 @@ try {
         $r = if ($mode -eq "service") { invokeServiceSearch $service } else { invokeRunspaceSearch $cache }
         $io = getColdRatio $before (getReadCounters $volume)
         $row = [ordered]@{ N = $i; TotalMs = (roundMs $r.TotalMs); ShownMs = (roundMs $r.ShownMs); HitTotal = $r.HitTotal; LoadMs = (roundMs $r.LoadMs); ListMs = (roundMs $r.ListMs)
-            MatchMs = (roundMs $r.MatchMs); Packs = $r.Packs; AllPacks = $allPacks; GramUsed = $r.GramUsed; Hits = $r.Hits; Truncated = $r.Truncated
+            MatchMs = (roundMs $r.MatchMs); Route = $r.Route; PacksBeforeNarrow = $allPacks; PacksAfterNarrow = $r.PacksAfterNarrow; HitPacks = $r.HitPacks; Hits = $r.Hits; Truncated = $r.Truncated
             VolumeReadBytes = $io.VolumeReadBytes; ProcessReadBytes = $io.ProcessReadBytes; ColdRatio = $io.ColdRatio }
         $snap = getProcessSnapshot
         foreach ($k in $snap.Keys) { $row[$k] = $snap[$k] }

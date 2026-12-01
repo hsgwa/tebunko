@@ -111,7 +111,10 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
     [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10 } }) }
 }
 [void][System.IO.Directory]::CreateDirectory($Out)
-$run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null }
+# CPU の型は、PERF_FAKE_CPU_<side>（無ければ同じ型）
+$cpu = [Environment]::GetEnvironmentVariable("PERF_FAKE_CPU_$side")
+if (!$cpu) { $cpu = "偽の CPU" }
+$run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null; Cpu = $cpu }
 [System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 '@
         [System.IO.File]::WriteAllText($script:fake, $fakeText, (New-Object System.Text.UTF8Encoding($true)))
@@ -174,6 +177,28 @@ $run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null }
         # 起動ごとの結果にある Defender の状態を、重ねずに書く
         @($script:plain.Json.Defender) -join "," | Should -BeExactly "無効"
         $script:plain.Md | Should -Match "(?m)^- Defender のリアルタイム保護: 無効$"
+    }
+
+    It "measure_compare は CPU の型を ref ごとに結果に書き、前と後で同じなら失敗にしない" {
+        @($script:plain.Json.Cpu.base) -join "," | Should -BeExactly "偽の CPU"
+        @($script:plain.Json.Cpu.target) -join "," | Should -BeExactly "偽の CPU"
+        $script:plain.Json.CpuMatch | Should -BeTrue
+        $script:plain.Md | Should -Match "(?m)^- CPU: 偽の CPU$"
+    }
+
+    It "measure_compare は前と後で CPU の型が違えば、結果を書いた後に失敗にする" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "cpu.log"
+        $env:PERF_FAKE_CPU_base = "AMD EPYC 7763 64-Core Processor"
+        $env:PERF_FAKE_CPU_target = "AMD EPYC 9V74 80-Core Processor"
+        $out = Join-Path $TestDrive "cpu\result"
+        try {
+            { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
+                -Work (Join-Path $TestDrive "cpu\work") -Out $out 6>$null | Out-Null } | Should -Throw "*CPU の型が違います*"
+        } finally { Remove-Item Env:\PERF_FAKE_CPU_base, Env:\PERF_FAKE_CPU_target -ErrorAction SilentlyContinue }
+        $json = readJson (Join-Path $out "compare.json")
+        $json.CpuMatch | Should -BeFalse
+        [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "CPU の型が違います（前: AMD EPYC 7763 64-Core Processor・後: AMD EPYC 9V74 80-Core Processor）"
     }
 
     It "measure_compare は -ColdCache を子の起動のすべてに渡し、冷えた 1 回目も前と後で比べる" {

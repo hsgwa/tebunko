@@ -26,6 +26,8 @@
 #      1 組目は TSV を pack にするので、インデックス作成も測る。2 組目からは pack だけの置き場なので、検索だけを測る
 #   3. 語ごと・ref ごとに、組ごとの TotalMs の中央値を並べ、その中央値を「その ref の値」にする。
 #      揺れは (最大 − 最小) ÷ 中央値、比は 後 ÷ 前。件数（Hits）は組と ref をまたいで同じかを見る。GC は組ごとの値の中央値
+#   4. 起動ごとの結果（result.json の Run.Cpu）から CPU の型を ref ごとに集め、前と後で違えば、結果を書いた後に失敗にする
+#      （同じジョブの中なら同じはず。CPU の型が違う数字どうしは比べない、という決まりを機械で守る）
 param (
     [string]$MeasureScript,
     [string]$WordNames = "",
@@ -169,6 +171,7 @@ function invokeRounds($sides, $dataSets, $places) {
                 $result = [System.IO.File]::ReadAllText((Join-Path $runOut "result.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
                 addRoundRecords $records $data.Key $side.Key @($result.Search)
                 $script:runInfos.Add($result.Run)
+                $script:cpuBySide[$side.Key].Add([string]$result.Run.Cpu)
             }
         }
     }
@@ -232,12 +235,30 @@ function getDefenderConditions($runs) {
     return , @(@($runs | ForEach-Object { formatDefenderCondition ([string]$_.DefenderRealtime) $_.DefenderWorkExcluded }) | Select-Object -Unique)
 }
 
+function getCpuTypes($cpuBySide) {
+    # ref ごとの CPU の型（重ねずに）
+    $types = [ordered]@{}
+    foreach ($key in @("base", "target")) {
+        if ($cpuBySide.Contains($key) -and $cpuBySide[$key].Count -gt 0) { $types[$key] = @($cpuBySide[$key] | Select-Object -Unique) }
+    }
+    return $types
+}
+
+function getCpuProblem($types) {
+    # 前と後で CPU の型が違えば、その説明を返す（同じなら空）。前が無いときは比べない
+    if (!$types.Contains("base") -or !$types.Contains("target")) { return "" }
+    $base = @($types["base"] | Sort-Object) -join "・"
+    $target = @($types["target"] | Sort-Object) -join "・"
+    if (@($types["base"]).Count -eq 1 -and $base -eq $target) { return "" }
+    return "前と後で CPU の型が違います（前: $base・後: $target）。CPU の型が違う数字どうしは比べません。"
+}
+
 function formatMs($value) { if ($null -eq $value) { return "–" }; return ("{0:N0} ms" -f $value) }
 function formatPlain($value) { if ($null -eq $value) { return "–" }; return [string]$value }
 function formatGc($gc) { if ($null -eq $gc) { return "–" }; return "$(formatPlain $gc.Gc0)/$(formatPlain $gc.Gc1)/$(formatPlain $gc.Gc2)" }
 function formatRounds($values) { if ($null -eq $values) { return "–" }; return (@($values | ForEach-Object { "{0:N0}" -f $_ }) -join "・") }
 
-function newCompareMarkdown($sides, $words, $selectedNames, $defender) {
+function newCompareMarkdown($sides, $words, $selectedNames, $defender, $cpuTypes, [string]$cpuProblem) {
     # compare.md（Summary に足す節）
     $base = @($sides | Where-Object { $_.Key -eq "base" })
     $target = @($sides | Where-Object { $_.Key -eq "target" })[0]
@@ -252,10 +273,13 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender) {
         $md.Add("場所ごとに 1 件ずつ散らばる語のデータを、ほかの計測と別の置き場に作って測った（measure_perf.ps1 を $Rounds 回起動。1 回の中の検索は $Count 回）。値は「数え終わるまで」（TotalMs）の中央値。GC 回数は検索の間の 0/1/2 世代。")
     }
     $md.Add("")
+    $allCpu = @(@($cpuTypes.Values | ForEach-Object { $_ }) | Where-Object { $_ } | Select-Object -Unique)
+    if ($allCpu.Count -gt 0) { $md.Add("- CPU: $($allCpu -join '・')") }
+    if ($cpuProblem) { $md.Add("- **$cpuProblem**") }
     if ($defender.Count -gt 0) { $md.Add("- Defender のリアルタイム保護: $($defender -join '・')") }
     if ($selectedNames.Count -gt 0) { $md.Add("- 測る語を絞った（perfdata）: $($selectedNames -join '・')") }
     if ($ReusePack) { $md.Add("- 本文インデックス（pack）を使い回した: 前が作った pack を後に写し、後は pack を作らず gram 索引だけを作った。pack の形が前と後で違うと結果が誤るので、流す人が明示して選んだ（後のインデックス作成は pack を測っていない）。") }
-    if ($defender.Count -gt 0 -or $selectedNames.Count -gt 0 -or $ReusePack) { $md.Add("") }
+    if ($allCpu.Count -gt 0 -or $defender.Count -gt 0 -or $selectedNames.Count -gt 0 -or $ReusePack) { $md.Add("") }
     $md.Add("| データ | 語 | 前 | 後 | 比 | 前の揺れ | 後の揺れ | 前の組ごと | 後の組ごと | 件数（前／後） | GC（前／後） |")
     $md.Add("|---|---|---|---|---|---|---|---|---|---|---|")
     foreach ($w in $words) {
@@ -292,17 +316,21 @@ if ($selectedNames.Count -gt 0) {
 }
 $places = copyDataSets $sides $dataSets $Work
 $script:runInfos = New-Object System.Collections.Generic.List[object]
+$script:cpuBySide = @{ base = (New-Object System.Collections.Generic.List[string]); target = (New-Object System.Collections.Generic.List[string]) }
 $records = invokeRounds $sides $dataSets $places
 $words = newWordResults $records
 $defender = getDefenderConditions $script:runInfos.ToArray()
+$cpuTypes = getCpuTypes $script:cpuBySide
+$cpuProblem = getCpuProblem $cpuTypes
 $compare = [ordered]@{
     Rounds = $Rounds; Count = $Count; RunId = $RunId; Scale = $Scale; Scattered = [bool]$ScatteredIndex
-    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; ColdCache = [bool]$ColdCache
+    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; ColdCache = [bool]$ColdCache; Cpu = $cpuTypes; CpuMatch = !$cpuProblem
     Base = $(if ($BaseTool) { [ordered]@{ Ref = $sides[0].Ref; Sha = $sides[0].Sha } }); Target = [ordered]@{ Ref = $sides[-1].Ref; Sha = $sides[-1].Sha }
     Words = $words
 }
 if ($PerfdataSha) { $compare.PerfdataSha = $PerfdataSha.Trim() }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Out "compare.json"), ($compare | ConvertTo-Json -Depth 6), $utf8)
-[System.IO.File]::WriteAllText((Join-Path $Out "compare.md"), (newCompareMarkdown $sides $words $selectedNames $defender), $utf8)
+[System.IO.File]::WriteAllText((Join-Path $Out "compare.md"), (newCompareMarkdown $sides $words $selectedNames $defender $cpuTypes $cpuProblem), $utf8)
 Write-Information "前と後の比べを書きました（語 $($words.Count)・組 $Rounds）。" -InformationAction Continue
+if ($cpuProblem) { throw $cpuProblem }
