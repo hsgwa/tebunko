@@ -18,7 +18,7 @@ function scan { param([string[]]$Pattern)
 | 2 | 難読化されたコマンド（Base64・`-EncodedCommand`） | 該当 0 件 | `scan 'FromBase64String','EncodedCommand'` |
 | 3 | ネットワーク通信 | 該当 0 件 | `scan 'Invoke-WebRequest','Invoke-RestMethod','WebClient','HttpClient','Net\.Sockets','Start-BitsTransfer','DownloadFile','DownloadString','System\.Net\.'` |
 | 4 | Windows API の直接呼び出し（P/Invoke） | 該当 0 件 | `scan 'DllImport','GetDelegateForFunctionPointer'` |
-| 5 | C# ソースの実行時コンパイル | 該当 0 件 | `scan 'Add-Type'` で出る行がすべて `-AssemblyName` であること（下表の 3 行） |
+| 5 | C# ソースの実行時コンパイル | 該当 0 件（範囲は `scripts/`。計測の道具の `tools/perf/cold_cache.ps1` は、OS のファイルキャッシュを空にするために `Add-Type -TypeDefinition` で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。`tools/` でこれを使うのはこのファイルだけ） | `scan 'Add-Type'` で出る行がすべて `-AssemblyName` であること（下表の 3 行） |
 | 6 | レジストリの読み書き | 該当 0 件 | 表の下の「レジストリの確認コマンド」 |
 | 7 | 権限・サービス・自動起動の変更 | 該当 0 件 | `scan 'Set-Acl','icacls','schtasks','New-Service','Start-Service','\bsc\.exe','RunAs'` |
 | 8 | 実行ポリシーの恒久変更・`Bypass` | 該当 0 件 | `scan 'Set-ExecutionPolicy','ExecutionPolicy\s+Bypass'` と `Select-String -Path .\tebunko.bat -Pattern 'Bypass','Set-ExecutionPolicy'` |
