@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -4285,7 +4315,7 @@
 
 <h1 id="設計の概要">設計の概要<a class="headerlink" href="#設計の概要" title="Permanent link">&para;</a></h1>
 <p>扱うこと: 設計書全体の目的・方式（用語）・全体構成・動作環境と、読む人ごとの入口。扱わないこと: 各処理の仕様そのもの（各区分のページで扱う）。先に読むページ: なし（ここが設計書の入口）。</p>
-<p>設計書は <code>scripts/*.ps1</code> および起動用 <code>tebunko.bat</code> の実装から仕様を書き起こしたものである。記載内容は<strong>現行実装の挙動</strong>を正とする。</p>
+<p>設計書は <code>scripts/*.ps1</code> および起動用 <code>tebunko.bat</code> の実装から仕様を書き起こしたものである。記載内容は<strong>現行実装の挙動</strong>を正とする。決まったがまだコードに入っていない形は、その主題のページの <code>## これからの形（検討中）</code> の節に書き、今の動きの節と分ける。コードに入れた PR で本文へ移し、その節を消す。ただし方針の文（採用・不採用・判断待ち）と一覧の表は、その場で書き換えて「検討中。まだコードに無い」と添える。その形に付く未決も、同じ「これからの形（検討中）」の節に書く。目標・今の数字・採らなかった案は形ではないので、そのページの本文に書く。</p>
 <p>本ツールは画面（<code>tebunko.bat</code>）から使う。インデックス作成・検索はすべて画面から行い、コンソールでの操作（<code>.bat</code> の実行・設定ファイルの手編集・キー入力）は前提としない。</p>
 <h2 id="設計書の構成">設計書の構成<a class="headerlink" href="#設計書の構成" title="Permanent link">&para;</a></h2>
 <p>初めて読む・変更に取りかかるときの入口は <a href="start/onboarding/">はじめに</a>（読む順番・1 周の流れ）と <a href="start/review-map/">変更の種類から見る設計書を引く</a> にある。</p>
@@ -4306,7 +4336,7 @@
     search -. 見せる .-&gt; gui</code></pre>
 <ul>
 <li><strong>はじめに</strong>：<a href="start/onboarding/">読む順番と 1 周の流れ</a>、<a href="start/review-map/">変更の種類から見る設計書を引く</a></li>
-<li><strong>全体の構成</strong>：<a href="structure/source/">ソースの分け方</a>、<a href="structure/folders/">配布物と開発用のフォルダ構成</a>、<a href="structure/data/">データの置き場所とパスの決め方</a>、<a href="structure/io-files/">どの処理がどのファイルを読み書きするか</a>、<a href="structure/settings-file/">設定ファイル（setting.config）</a>、<a href="structure/threads/">プロセスとスレッド</a>、<a href="structure/classes/">クラスと関数の使い分け</a></li>
+<li><strong>全体の構成</strong>：<a href="structure/source/">ソースの分け方</a>、<a href="structure/folders/">配布物と開発用のフォルダ構成</a>、<a href="structure/data/">データの置き場所とパスの決め方</a>、<a href="structure/io-files/">どの処理がどのファイルを読み書きするか</a>、<a href="structure/settings-file/">設定ファイル（setting.config）</a>、<a href="structure/threads/">プロセスとスレッド</a>、<a href="structure/classes/">クラスと関数の使い分け</a>、<a href="structure/native/">C# の部品（DLL）</a></li>
 <li><strong>インデックス作成</strong>：<a href="indexing/">インデックス作成</a></li>
 <li><strong>インデックスのデータ</strong>：<a href="index-data/format/">インデックスのファイルの形</a></li>
 <li><strong>検索</strong>：<a href="search/">検索</a></li>
@@ -4414,6 +4444,12 @@
 <td>検索で照合する本文インデックスのファイルを絞るための索引。インデックス 1 つにつき、目録 1 つと区画のファイル。<code>work/store/gram/&lt;インデックス名&gt;/toc.tsv</code>・<code>g&lt;10 桁&gt;.seg</code>。作り直せる派生データ</td>
 <td>出さない</td>
 <td><code>gram</code></td>
+</tr>
+<tr>
+<td>C# の部品（DLL）</td>
+<td>件数ぶん回る計算（照合・出力・索引・抽出）を速くする C# の部品。管理者が導入のときに <code>scripts/native/</code> のソースからビルドする <code>tebunko.core.dll</code>。無ければ PowerShell だけで同じ結果を出す。決まったがまだコードに入っていない（<a href="structure/native/">C# の部品（DLL）</a>）</td>
+<td>出さない（DLL が置いてあるのに使えないときだけステータスバーに出す）</td>
+<td><code>native</code></td>
 </tr>
 <tr>
 <td>本文インデックスに入れる前の TSV</td>

@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -4401,6 +4431,12 @@
 <td><code>settings</code></td>
 <td><code>workspaceFolder</code> を空にし、既定のワークスペースにほかのファイルを置く</td>
 <td>起動時の警告 → 作成の開始で警告 → ［既定に戻す］→ 閉じる</td>
+</tr>
+<tr>
+<td>S6 既定のワークスペース（ツールのフォルダに書けない）</td>
+<td><code>settings</code></td>
+<td>設定を既定のワークスペースの直下に置き、ツールのフォルダは今の利用者がファイル・フォルダを作れない状態（ACL の Deny。<code>setGuiToolReadOnly</code>）にする</td>
+<td>［変更…］でワークスペースを空のフォルダに変える → 既定のワークスペースの <code>setting.config</code> に書かれる。ツールのフォルダの下に <code>setting.config</code>・<code>work</code> はできない → 閉じる</td>
 </tr>
 <tr>
 <td>S7 起動時の確認</td>

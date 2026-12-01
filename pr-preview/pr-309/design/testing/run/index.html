@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -3740,6 +3770,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4335,6 +4376,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4440,7 +4492,7 @@
 </tr>
 <tr>
 <td><code>tests/helpers/load.ps1</code></td>
-<td><code>lib.ps1</code> を読む前に、変数が空なら使い捨てを入れる（<code>Invoke-Pester</code> を直接流したとき）。<code>initWorkspace</code> のあとで、決まったワークスペースが利用者の既定のワークスペースでないことを確かめる</td>
+<td><code>lib.ps1</code> を読む前に、変数が空なら使い捨てを入れる（<code>Invoke-Pester</code> を直接流したとき）。<code>initWorkspace</code> のあとで、決まったワークスペースが利用者の既定のワークスペースでないことと、使い捨ての中であること（<code>assertWorkspaceIsolated</code>。設定ファイルの <code>workspaceFolder</code> が外を指すと止まる）を確かめる</td>
 </tr>
 <tr>
 <td><code>tests/gui/gui_helpers.ps1</code></td>
@@ -4468,7 +4520,7 @@
 </tr>
 </tbody>
 </table>
-<p>実機で画面や取り込みを確かめるときは <code>tools/run_isolated.ps1</code> を通す。<code>%TEMP%</code> の下の新しいフォルダに <code>scripts\</code> と <code>tebunko.bat</code> の写し・<code>setting.config</code>（<code>-Settings</code> で指定）・使い捨てのワークスペースを作り、起動の前に設定ファイルの場所と <code>work</code> の場所が使い捨ての中であることを確かめてから起動する（外を指していれば起動しない）。画面を自動で確かめるときは <code>-WaitSeconds &lt;秒&gt;</code> で待つ秒数を指定する（過ぎても生きていれば、起動した PID とその子だけを止める。待つ前に 0 以外で終わると終了コード 1）。終わったら、既定のワークスペースと、リポジトリの <code>setting.config</code>・<code>work\</code> の前後を比べ、違いがあれば一覧を出して終了コード 1 にする。共通の関数は <code>tools/isolation/isolation_common.ps1</code>。</p>
+<p>実機で画面や取り込みを確かめるときは <code>tools/run_isolated.ps1</code> を通す。<code>%TEMP%</code> の下の新しいフォルダに <code>scripts\</code> と <code>tebunko.bat</code> の写し・<code>setting.config</code>（<code>-Settings</code> で指定）・使い捨てのワークスペースを作り、起動の前に設定ファイルの場所と <code>work</code> の場所が使い捨ての中であることを確かめてから起動する（外を指していれば起動しない）。画面を自動で確かめるときは <code>-WaitSeconds &lt;秒&gt;</code> で待つ秒数を指定する（過ぎても生きていれば、起動した PID とその子だけを止める。待つ前に 0 以外で終わると終了コード 1）。終わったら、既定のワークスペースと、リポジトリの <code>setting.config</code>・<code>work\</code> の前後を比べる（リポジトリの <code>work\test\</code> は、テストが正規に書く場所なので前後の比べから除く。<code>work\testing\</code> など別名は除かない。見張る <code>work</code> の場所はテスト用の <code>-RealWorkRoot</code> で差し替えられる）。違いがあれば一覧を出して終了コード 1 にする。共通の関数は <code>tools/isolation/isolation_common.ps1</code>。</p>
 <p>前後の比べは、このプロセスの外が既定のワークスペースに書いた場合（利用者自身の操作・別の作業ツリーのテスト）も失敗にする。失敗したときは、一覧（名前・大きさ・更新時刻）の更新時刻を手がかりに、何が書いたかを確かめる。</p>
 <p>守りの限界: 既定のワークスペースの場所との同じ・下かどうかは、パスの文字で比べる。8.3 形式の短い名前・ジャンクション・<code>subst</code> で既定のワークスペースを指す場所は、事前の確かめでは見つけられない（流したあとの前後の比べが、書かれたことを見つける）。前後の比べはフォルダの更新時刻を比べないので、比べの間に作られて消えたもの（跡が残らないもの）は見つけられない。また <code>tools/perf/</code> のうち上の表に無い道具（<code>measure_index</code>・<code>measure_typing</code>・<code>measure_preview</code>・<code>measure_export</code>・<code>measure_xlsx</code> など）は、単独で動かしたときの守りが無い（<code>measure_perf.ps1</code> の子として動くときは、親が入れた差し替えを引き継ぐ）。<code>lib.ps1</code> を読む <code>tools/</code> の道具は、守りを持つ一覧か除外の一覧（理由つき）のどちらかに載せる（<code>tests/meta/test_isolation.Tests.ps1</code> が、載っていない道具を見つけて落ちる）。</p>
 <p>入力と期待値だけが違うテストは、<code>-TestCases</code> の 1 つの <code>It</code> にまとめる（例: <code>tests/tebunko/ui/search/result_types.Tests.ps1</code> の <code>HitRow.MatchesFileName</code>）。表は <code>It</code> の中にそのまま書き、計算で作らない。キーには <code>input</code>・<code>args</code>・<code>_</code>・<code>Matches</code> など PowerShell の自動変数の名前を使わない。各行に <code>name</code> を持たせ、<code>It "&lt;name&gt;"</code> で失敗した行が分かるようにする。表の中で変数（<code>$stateDone</code> など）を使うときは、<code>BeforeDiscovery</code> で用意する（表はテストを探す段階で作られ、<code>BeforeAll</code> より先に評価されるため）。</p>
@@ -4558,7 +4610,7 @@
 </tr>
 <tr>
 <td><code>Office</code></td>
-<td>Excel・Word・PowerPoint の COM を実際に動かすもの（<code>indexer.Tests.ps1</code> の「利用者のPowerPointが起動している場合」と、<code>indexer_office.Tests.ps1</code> の <code>indexer.ps1</code> の通し・本文インデックスの全文の比べ。ほかは <code>Mock</code> で確かめる。<code>.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\indexer_office.Tests.ps1</code>）</td>
+<td>Excel・Word・PowerPoint の COM を実際に動かすもの（<code>indexer.Tests.ps1</code> の「利用者のPowerPointが起動している場合」と、<code>indexer_office.Tests.ps1</code> の <code>indexer.ps1</code> の通し・本文インデックスの全文の比べ、<code>xlsx_answers.Tests.ps1</code> の試験ブックと Excel の答えの比べ。ほかは <code>Mock</code> で確かめる。<code>.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\indexer_office.Tests.ps1</code>）</td>
 <td>必要</td>
 <td>しない（<code>-All</code> で実行）</td>
 </tr>
@@ -4594,6 +4646,8 @@
 .\tests\run.ps1 -Quiet       失敗したテストだけを表示する
 </code></pre></div>
 <p>いずれも失敗したテストの数を終了コードにする（フックと CI が見る）。1 件も実行しなかったときも失敗にする（終了コード 1）。タグの打ち間違いで、何も確かめないまま通るのを防ぐため。</p>
+<p>テストは StrictMode（Set-StrictMode -Version 2）で流す（
+un.ps1 が Invoke-Pester の前に掛ける）。未定義の変数・無いプロパティを読むと例外になるので、打ち間違いが $null で素通りしてテストが緑になることはない。Latest にしないのは、将来の版で厳しくなって急に落ちるのを避けるため。直せないテストファイルだけ、最上位の BeforeAll の先頭に Set-StrictMode -Off を書き、  ests/helpers/strict_mode_exceptions.ps1 の getStrictModeExceptions（パスと理由の表）に載せる。 ests/meta/strict_mode.Tests.ps1 が、一覧と Set-StrictMode -Off を書いたファイルの一致と、全部に理由があることを確かめる。増やさない（まず本番かテストを直す）。</p>
 <h3 id="snapshot-の作り直し">snapshot の作り直し<a class="headerlink" href="#snapshot-の作り直し" title="Permanent link">&para;</a></h3>
 <p>抽出した結果（本文インデックスのファイルの全文）を期待値のファイルと比べるテストがある（<code>tests/tebunko/indexer/indexer_office.Tests.ps1</code>。比べる関数は <code>tests/helpers/snapshot.ps1</code> の <code>assertSnapshot</code>）。期待値は <code>tests/testdata/snapshot/</code>（Office が要る形式は <code>office/</code>、要らない形式は <code>io/</code>。UTF-8（BOM なし）・LF）。違えば最初に違う行を出して落ちる。</p>
 <p>本文インデックスの形式の版を上げる、取り出しの中身を変えるなど、期待値が変わるのが正しい変更のときは、環境変数 <code>TEBUNKO_UPDATE_SNAPSHOT=1</code> を付けて流すと、比べずに期待値を書き直す。Office が要る形式（<code>office/</code>）は Office の入った機械で <code>-Tag Office</code> を付けて流す。書き直した差分を PR に載せ、変わった行が意図どおりかを確かめる。書き直したときは、書き直したファイルを <code>Write-Warning</code> に出す。CI（環境変数 <code>CI</code> が <code>true</code>）で <code>TEBUNKO_UPDATE_SNAPSHOT=1</code> が立っていたら、書き直さずに例外にする（期待値を黙って上書きして通らないように）。</p>
@@ -4607,6 +4661,12 @@
 <li>全体の目標値は決めない。判断層は 95% 以上を保ち、数字を上げるためだけのテスト（結果を確かめないもの）は書かない（AGENTS.md「テストカバレッジの方針」）。</li>
 <li>カバレッジはブレークポイントを使わない計測（Pester の Profiler。<code>CodeCoverage.UseBreakpoints = $false</code>）で取る。ブレークポイントを使う計測より速い。</li>
 <li><code>-Ci</code> はカバレッジを Cobertura 形式の XML（<code>work\test\coverage.xml</code>）にも書き出す。Pester が書き出す XML には利用者名を含む絶対パスが入るため使わず、<code>tests/run.ps1</code> が結果（コマンド単位）から行単位に組み立てる。1 行に実行されたコマンドが 1 つでもあれば、その行は通ったものとする。そのため、行単位の値（Codecov の表示）はコマンド単位の値と少し違う。ファイル名はリポジトリからの相対パスで書き、利用者名を含む絶対パスは入れない。</li>
+</ul>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「タグと実行」のカバレッジの下限の見方が変わる。</p>
+<ul>
+<li><code>.\tests\run.ps1</code> は、C# の部品の DLL がある環境ではそれを使い、無い環境では PowerShell の経路で流れる。同じプロセスでは DLL を外せないので、「DLL あり → なし」を手元で試すときは、<code>getNativeCore</code> に「使わない」と言わせる切り替えを使う（<a href="../../structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）。CI は 2 通りで流す（<a href="../ci/#これからの形検討中">CI の「これからの形」</a>）。</li>
+<li>カバレッジの下限（<code>tests/coverage.baseline</code>）は 2 つの run を合わせた数で見る（合わせ方は <a href="../ci/#これからの形検討中">CI の「これからの形」</a> の未決）。</li>
 </ul>
 
 
