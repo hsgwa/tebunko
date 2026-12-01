@@ -584,62 +584,74 @@ function newTimer {
         [scriptblock]$onTick
     )
 
-    # 画面のタイマーは、ここだけで作る（tests/meta/timers.Tests.ps1）。止まったときの張り直し（startTimerHeartbeat）が全部に効くようにする
+    # 画面のタイマーは、ここだけで作る（tests/meta/timers.Tests.ps1）。優先度や調べの手（止まりの見張りなど）を 1 か所で入れられるように
     $timer = New-Object System.Windows.Threading.DispatcherTimer
     $timer.Interval = [TimeSpan]::FromMilliseconds($milliseconds)
     $timer.Add_Tick($onTick)
     return $timer
 }
 
-# ---- 画面のタイマーの張り直し（心拍） ----
+# ---- 画面のタイマーの見張り（心拍） ----
 #
-# WPF は、同じ Dispatcher の DispatcherTimer を全部 1 つの Win32 のタイマーで動かす。UI オートメーションの問い合わせが続くと、
-# それが失われて全部のタイマーが止まり、問い合わせが止んでも止まったままになることがある（検索の結果の取り出し・進み具合が進まない）。
-# どれか 1 つのタイマーを止めて始め直すと、Win32 のタイマーが張り直されて全部が戻る。
+# 確かめたこと（docs/design/gui/responsiveness.md「タイマーが止まったときの見張り」）:
+#   ・CI の S13 D（検索中に UI オートメーションの問い合わせを出す）で、画面の DispatcherTimer が全部止まり、そのまま戻らないことがある
+#     （main で 15 回中 4 回、#337 の直しを入れて 15 回中 6 回）。
+#   ・確かめの仕事を 1 秒ごとに積むだけ（心拍のタイマーを始め直さない形）では、止まった 1 回は 120 秒戻らなかった（積んだ仕事は毎秒動いていた）。
+#   ・確かめの仕事が心拍のタイマーを止めて始め直す今の形では、15 回の 3 組で止まりは 0 回。
+# 推定: WPF は同じ Dispatcher の DispatcherTimer を 1 つの Win32 のタイマーで動かし、その張り方が狂うと全部が止まる。
+#   どれか 1 つのタイマーを始め直すと、いちばん早い期限が変わって Win32 のタイマーが張り直される。
+#   （手元で Win32 のタイマーを消す実験では、逆に仕事を 1 つ積むだけで戻り、始め直しでは戻らなかった。CI の止まりはこれと形が違う）
 # そこで心拍のタイマーを 1 つ置き、最後に Tick した時刻を控える。画面の外のスレッド（タイマーの見張り）が 1 秒ごとに、
 # 画面のスレッドへ確かめの仕事を積む（Dispatcher.BeginInvoke。前の仕事が終わるまで次を積まない）。確かめの仕事は時刻を比べ、
-# limit ミリ秒来ていなければ心拍のタイマーを止めて始め直し、onRearm に記録の 1 行を渡す。確かめの仕事そのものが遅れたとき
-# （画面のスレッドが別の仕事で塞がっていた）は、タイマーが止まったのではないので張り直さない（getTimerHeartbeatAction）。
-# Dispatcher.Hooks.DispatcherInactive で確かめる形は、UI オートメーションの問い合わせ 1 つごとに呼ばれて画面を遅くしたため使わない
-# （docs/design/gui/responsiveness.md「タイマーが止まったときの張り直し」）
-$script:timerHeartbeat = $null
+# limit ミリ秒来ていなければ心拍のタイマーを止めて始め直し、onLost に記録の 1 行を渡す（上限あり。testTimerLogAllowed）。
+# 確かめの仕事そのものが遅れたとき（画面のスレッドが別の仕事で塞がっていた）は、止まったのではないと見なす（getTimerHeartbeatAction）。
+# Dispatcher.Hooks.DispatcherInactive で確かめる形は、UI オートメーションの問い合わせ 1 つごとに呼ばれて画面を遅くしたため使わない$script:timerHeartbeat = $null
 
 function startTimerHeartbeat {
     param (
         [System.Windows.Threading.Dispatcher]$dispatcher,
-        # 張り直したときに呼ぶ（引数は記録の 1 行。getTimerRearmLogText）。GetNewClosure したブロックから呼ぶので、関数の実体か閉じ込めたブロックを渡す
-        [scriptblock]$onRearm = $null,
+        # 止まりに気づいたときに呼ぶ（引数は記録の 1 行。getTimerLostLogText）。GetNewClosure したブロックから呼ぶので、関数の実体か閉じ込めたブロックを渡す
+        [scriptblock]$onLost = $null,
         [int]$intervalMilliseconds = 1000,
         [int]$limitMilliseconds = 3000
     )
 
-    $state = @{ LastTick = [DateTime]::UtcNow.Ticks; LastCheck = 0L; Timer = $null; Rearms = 0; Stop = (New-Object System.Threading.ManualResetEvent($false)); Shell = $null; Async = $null }
-    $state.Timer = newTimer $intervalMilliseconds { $state.LastTick = [DateTime]::UtcNow.Ticks }.GetNewClosure()
+    # 時刻は Stopwatch のミリ秒（時計の時刻を合わせ直しても狂わない）
+    $state = @{ Clock = [System.Diagnostics.Stopwatch]::StartNew(); LastTick = 0L; LastCheck = -1L; Gaps = (New-Object System.Collections.Generic.List[long])
+        Lost = 0; Logged = 0; LastLog = -1L; Timer = $null; Stop = (New-Object System.Threading.ManualResetEvent($false)); Shell = $null; Async = $null }
+    $state.Timer = newTimer $intervalMilliseconds { $state.LastTick = $state.Clock.ElapsedMilliseconds }.GetNewClosure()
     # GetNewClosure したブロックの中では関数を名前で探せないため、実体を変数に入れて & で呼ぶ
     $decide = ${function:getTimerHeartbeatAction}
-    $getText = ${function:getTimerRearmLogText}
+    $allowLog = ${function:testTimerLogAllowed}
+    $getText = ${function:getTimerLostLogText}
     $interval = $intervalMilliseconds
     $limit = $limitMilliseconds
-    $notify = $onRearm
+    $notify = $onLost
     # 確かめの仕事。画面のランスペースで作り、外のスレッドは積むだけ（実行は画面のスレッド）
     $check = [System.Action]{
-        $now = [DateTime]::UtcNow.Ticks
+        $now = $state.Clock.ElapsedMilliseconds
         $action = & $decide $state.LastTick $state.LastCheck $now $interval $limit
+        if ($state.LastCheck -ge 0) {
+            $state.Gaps.Add($now - $state.LastCheck)
+            if ($state.Gaps.Count -gt 2) { $state.Gaps.RemoveAt(0) }
+        }
         $state.LastCheck = $now
         if ($action -eq "Blocked") {
             # 画面のスレッドが塞がっていて遅れただけ。心拍の待ちを今から数え直す
             $state.LastTick = $now
             return
         }
-        if ($action -ne "Rearm") { return }
-        $line = & $getText $state.LastTick $now
-        # 続けて張り直さないよう、張り直した時刻を最後の心拍とみなす
+        if ($action -ne "Lost") { return }
+        $line = & $getText $state.LastTick $now ([DateTime]::Now) $state.Gaps.ToArray()
+        # 続けて数えないよう、気づいた時刻を最後の心拍とみなす
         $state.LastTick = $now
-        $state.Rearms++
+        $state.Lost++
         $state.Timer.Stop()
         $state.Timer.Start()
-        if ($null -ne $notify) {
-            try { & $notify $line } catch { Write-Verbose "張り直しの記録を書けませんでした" }
+        if ($null -ne $notify -and (& $allowLog $state.Logged $state.LastLog $now)) {
+            $state.Logged++
+            $state.LastLog = $now
+            try { & $notify $line } catch { Write-Verbose "止まりの記録を書けませんでした" }
         }
     }.GetNewClosure()
     $runspace = [runspacefactory]::CreateRunspace([System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault2())

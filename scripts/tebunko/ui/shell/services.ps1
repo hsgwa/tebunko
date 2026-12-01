@@ -13,8 +13,8 @@
     # safe で包んでいない処理（PreviewKeyDown・Closing・活性化のタイマーなど）が
     # 投げた例外や、XAML の描画中に WPF が投げる例外を、画面のスレッドの Dispatcher で受ける
     [void](registerUnhandledErrorHandler $window.Dispatcher)
-    # 画面のタイマーが止まったまま戻らないときの張り直し（心拍）。張り直したら gui_error_log.txt に 1 件残す
-    # （docs/design/gui/responsiveness.md「タイマーが止まったときの張り直し」）
+    # 画面のタイマーが止まったまま戻らないときの見張り（心拍）。止まりに気づいたら gui_error_log.txt に 1 件残す（上限あり）
+    # （docs/design/gui/responsiveness.md「タイマーが止まったときの見張り」）
     . ([WildcardPattern]::Escape("$TebunkoDir\..\shared\ui\timer_heartbeat_view.ps1".Replace('`', '``')))
     $writeLog = ${function:writeErrorLog}
     startTimerHeartbeat $window.Dispatcher { param ([string]$line) & $writeLog "画面のタイマー" $null @($line) }.GetNewClosure()

@@ -185,7 +185,7 @@ function startGui {
     $pool = [runspacefactory]::CreateRunspacePool(1, 4)
     $pool.Open()
     $S = @{ Tool = $Tool; Scene = $Scene; Step = "起動"; Async = New-Object System.Collections.ArrayList; Pool = $pool; Window = $null; Timing = [ordered]@{}; Extra = @() }
-    # 同じワークスペースを使う前の場面の張り直しを数えないよう、起動前の記録の行数を控える（writeGuiTimerRearms）
+    # 同じワークスペースを使う前の場面の止まりを数えないよう、起動前の記録の行数を控える（writeGuiTimerRearms）
     $S.RearmsBefore = @(getGuiTimerRearms $S).Count
     $S.Process = startGuiProcess $Tool
     return $S
@@ -709,23 +709,23 @@ function invokeGuiScene {
 }
 
 function getGuiTimerRearms {
-    # 画面のタイマーを張り直した記録（gui_error_log.txt の「張り直しました」の行）を返す
+    # 画面のタイマーの止まりに気づいた記録（gui_error_log.txt の「画面のタイマーの心拍が … 来ていなかった」の行）を返す
     param ($S)
 
     if (!$S.Tool -or !$S.Tool.Work) { return @() }
     $log = Join-Path $S.Tool.Work "gui_error_log.txt"
     if (!(Test-Path -LiteralPath $log)) { return @() }
-    return @(Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -like "*張り直しました*" })
+    return @(Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -like "*画面のタイマーの心拍が*来ていなかった*" })
 }
 
 function writeGuiTimerRearms {
-    # 場面の中で画面のタイマーを張り直していたら、その行を出力に出す（CI の繰り返しで、成功した回の張り直しも数えられるように。
-    # docs/design/gui/responsiveness.md「タイマーが止まったときの張り直し」）
+    # 場面の中で画面のタイマーの止まりに気づいていたら、その行を出力に出す（CI の繰り返しで、成功した回の止まりも数えられるように。
+    # docs/design/gui/responsiveness.md「タイマーが止まったときの見張り」）
     param ($S)
 
     try {
-        foreach ($line in @(getGuiTimerRearms $S | Select-Object -Skip ([int]$S.RearmsBefore))) { Write-Host "[$($S.Scene)] 画面のタイマーの張り直し: $line" }
-    } catch { Write-Verbose "張り直しの記録を読めなかった: $($_.Exception.Message)" }
+        foreach ($line in @(getGuiTimerRearms $S | Select-Object -Skip ([int]$S.RearmsBefore))) { Write-Host "[$($S.Scene)] 画面のタイマーの止まり: $line" }
+    } catch { Write-Verbose "止まりの記録を読めなかった: $($_.Exception.Message)" }
 }
 
 # ---- OS のフォルダ選択（Win32 のダイアログ。ボタンと欄は UI オートメーションのパターンを持たないため、窓のメッセージで操作する） ----

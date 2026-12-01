@@ -1,6 +1,6 @@
 ﻿# 画面のタイマー（DispatcherTimer）は、shell.ps1 の newTimer だけで作ることを確かめるテスト。
-# 全部のタイマーを 1 か所で作ると、止まったまま戻らないとき（docs/design/gui/responsiveness.md「タイマーが止まったときの張り直し」）の
-# 張り直しや調べの手を、1 か所に入れれば全部に効く。直接 New-Object で作ると、それが漏れる。
+# 全部のタイマーを 1 か所で作ると、優先度や調べの手（docs/design/gui/responsiveness.md「タイマーが止まったときの見張り」など）を
+# 1 か所で入れられる。直接 New-Object で作ると、それが漏れる。
 # 構文の木で、scripts\ の .ps1 から DispatcherTimer を作る式（New-Object の型・[...DispatcherTimer]::new）を探す。
 BeforeAll {
     . "$PSScriptRoot\..\helpers\load.ps1"
@@ -38,6 +38,6 @@ BeforeAll {
 Describe "画面のタイマーを作る所" -Tag Meta {
     It "DispatcherTimer を作るのは shell.ps1 の newTimer だけ" {
         $creations = @(getDispatcherTimerCreations)
-        $creations | Should -Be @("shared\ui\shell.ps1:newTimer") -Because "タイマーは newTimer で作る（止まったときの張り直しが全部に効くように）"
+        $creations | Should -Be @("shared\ui\shell.ps1:newTimer") -Because "タイマーは newTimer で作る（優先度や調べの手を 1 か所で入れられるように）"
     }
 }

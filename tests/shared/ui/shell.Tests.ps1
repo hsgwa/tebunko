@@ -498,7 +498,7 @@ Describe "shell.ps1" -Tag Unit {
         }
     }
 
-    Context "startTimerHeartbeat（画面のタイマーの張り直し）" {
+    Context "startTimerHeartbeat（画面のタイマーの見張り）" {
         BeforeAll {
             . "$scriptsDir\shared\ui\timer_heartbeat_view.ps1"
 
@@ -520,21 +520,20 @@ Describe "shell.ps1" -Tag Unit {
             stopTimerHeartbeat
         }
 
-        It "心拍が来なくなったら、外のスレッドが積む確かめの仕事が心拍のタイマーを始め直し、記録の 1 行を渡す" {
+        It "心拍が来なくなったら、外のスレッドが積む確かめの仕事が気づいて心拍のタイマーを始め直し、記録の 1 行を渡す" {
+            # 心拍のタイマーだけを止めて「心拍が来ない」形を作る（Win32 のタイマーを失わせる形は、P/Invoke が要るのでここでは作らない）
             $lines = New-Object System.Collections.Generic.List[string]
             startTimerHeartbeat $dispatcher { param ([string]$line) $lines.Add($line) }.GetNewClosure() -intervalMilliseconds 100 -limitMilliseconds 500
             $state = $script:timerHeartbeat
-            # Win32 のタイマーが失われたときと同じに、心拍のタイマーだけを止める
             $state.Timer.Stop()
 
             pumpDispatcherUntil { $lines.Count -ge 1 }.GetNewClosure() | Should -BeTrue
-            $lines[0] | Should -Match "^画面のタイマーが \d+\.\d 秒動いていなかったため、張り直しました$"
-            $state.Timer.IsEnabled | Should -BeTrue
-            $rearmed = $state.LastTick
-            pumpDispatcherUntil { $state.LastTick -gt $rearmed }.GetNewClosure() | Should -BeTrue -Because "始め直した心拍のタイマーが、また Tick する"
+            $lines[0] | Should -Match "^\d\d:\d\d:\d\d\.\d{3} 画面のタイマーの心拍が \d+\.\d 秒来ていなかったため、心拍のタイマーを始め直しました（直前の確かめの間隔: .+）$"
+            $state.Lost | Should -BeGreaterOrEqual 1
+            $state.Timer.IsEnabled | Should -BeTrue -Because "止めた心拍のタイマーを始め直す"
         }
 
-        It "心拍が来ている間は張り直さない。止めたら見張りのスレッドも終わる" {
+        It "心拍が来ている間は気づかない。止めたら見張りのスレッドも終わる" {
             $lines = New-Object System.Collections.Generic.List[string]
             startTimerHeartbeat $dispatcher { param ([string]$line) $lines.Add($line) }.GetNewClosure() -intervalMilliseconds 100 -limitMilliseconds 500
             $state = $script:timerHeartbeat

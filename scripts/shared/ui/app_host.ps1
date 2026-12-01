@@ -172,7 +172,7 @@ function getGuiErrorLogHeader {
 
 # 予期しないエラーを getGuiErrorLogFile のファイルに残す。画面に出したメッセージだけでは、
 # どこで起きたのかが後から分からないため（利用者に見せるのは従来どおりメッセージだけ）。
-# 例外ではない異常（画面のタイマーを張り直したなど）は、record を $null にして lines に文を渡す
+# 例外ではない異常（画面のタイマーの止まりに気づいたなど）は、record を $null にして lines に文を渡す
 function writeErrorLog {
     param (
         [string]$context,
