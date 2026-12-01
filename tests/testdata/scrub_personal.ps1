@@ -158,6 +158,8 @@ function scrubXml([string]$text, [string[]]$names) {
     }
     # 作成者の頭文字（2 文字の英字の頭文字は名前として集めないため、形で消す）
     $text = [regex]::Replace($text, '((?:<(?:p188:author|p:cmAuthor)\b[^>]*?\binitials=")|\bw:initials=")[^"]*"', "`${1}t`"")
+    # 秘密度ラベルの組織の ID（docMetadata/LabelInfo.xml の siteId）… 0 の GUID
+    $text = [regex]::Replace($text, '(\bsiteId="\{?)[0-9A-Fa-f-]+(\}?")', '${1}00000000-0000-0000-0000-000000000000$2')
     # 保存先の絶対パス（Excel が mc:AlternateContent に包んで書く）
     $text = [regex]::Replace($text, '<mc:AlternateContent\b[^>]*>(?:(?!</mc:AlternateContent>).)*?absPath\b(?:(?!</mc:AlternateContent>).)*</mc:AlternateContent>', '')
     $text = [regex]::Replace($text, '<x15ac:absPath\b[^>]*/>', '')
@@ -173,10 +175,17 @@ function scrubXml([string]$text, [string[]]$names) {
     return $text
 }
 
-# コメント・スレッドのコメントの作成者の表示名が入る属性（Excel の xl/persons、Word の people.xml・コメント・変更履歴、
-# PowerPoint の authors.xml・commentAuthors.xml）。グループ 2 が名前
+# 作成者・利用者の名前が入る属性（Excel の xl/persons・変更の記録（revisions）・ピボットの更新者・ブックの保護、Word の people.xml・コメント・
+# 変更履歴・編集の許可（w:ed）、PowerPoint の authors.xml・commentAuthors.xml・共同編集の記録（changesInfos））。グループ 2 が名前。
+# 外部データの接続（xl/connections.xml）とユーザー設定のプロパティ（docProps/custom.xml）は、壊さずに消せないため取り除かず、tools/check_commit.ps1 が止める
 $authorNamePatterns = @(
-    '(<person\b[^>]*?\bdisplayName=")([^"]*)"',
+    '(<[\w:]*person\b[^>]*?\b(?:\w+:)?displayName=")([^"]*)"',
+    '(<[\w:]*chgData\b[^>]*?\bname=")([^"]*)"',
+    '(<[\w:]*header\b[^>]*?\buserName=")([^"]*)"',
+    '(<[\w:]*userInfo\b[^>]*?\bname=")([^"]*)"',
+    '(<[\w:]*pivotCacheDefinition\b[^>]*?\brefreshedBy=")([^"]*)"',
+    '(<[\w:]*fileSharing\b[^>]*?\buserName=")([^"]*)"',
+    '(\bw:ed=")([^"]*)"',
     '(\bw15:author=")([^"]*)"',
     '(\bw:author=")([^"]*)"',
     '(<(?:p188:author|p:cmAuthor)\b[^>]*?\bname=")([^"]*)"'
@@ -205,6 +214,8 @@ function collectAuthorNames([byte[]]$bytes, [int]$depth = 1) {
             foreach ($match in [regex]::Matches($text, '<(dc:creator|cp:lastModifiedBy|meta:initial-creator)>([^<]*)</\1>')) {
                 if ($match.Groups[2].Value -notmatch '^[0-9A-Fa-f]{16}$') { $found.Add([System.Net.WebUtility]::HtmlDecode($match.Groups[2].Value)) }
             }
+            # xl/comments の作成者（スレッドのコメントの tc={…} は名前ではない）
+            foreach ($match in [regex]::Matches($text, '<author>([^<]*)</author>')) { if ($match.Groups[1].Value -notmatch '^tc=') { $found.Add([System.Net.WebUtility]::HtmlDecode($match.Groups[1].Value)) } }
             foreach ($pattern in $authorNamePatterns) {
                 foreach ($match in [regex]::Matches($text, $pattern)) { $found.Add([System.Net.WebUtility]::HtmlDecode($match.Groups[2].Value)) }
             }

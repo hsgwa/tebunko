@@ -373,6 +373,33 @@ Describe "scrub_personal.ps1" -Tag Io {
         $utf8.GetString((readZip $docx)["word/comments.xml"]) | Should -Be '<w:comments><w:t>test の確認</w:t><w:t>test の確認</w:t></w:comments>'
     }
 
+    It "共同編集・変更の記録・ピボット・ブックの保護・編集の許可の名前と、秘密度ラベルの組織の ID を消す" {
+        $xlsx = Join-Path $dir "記録.xlsx"
+        newZip $xlsx @(
+            @{ Name = "xl/revisions/revisionHeaders.xml"; Text = "<headers><header guid=""{1}"" userName=""$fullName""/></headers>" }
+            @{ Name = "xl/revisions/userNames.xml"; Text = "<users><userInfo guid=""{1}"" name=""$fullName"" id=""1""/></users>" }
+            @{ Name = "xl/pivotCache/pivotCacheDefinition1.xml"; Text = "<pivotCacheDefinition refreshedBy=""$fullName""/>" }
+            @{ Name = "xl/workbook.xml"; Text = "<workbook><fileSharing userName=""$jpName""/></workbook>" }
+            @{ Name = "xl/comments1.xml"; Text = "<comments><authors><author>tc={1}</author><author>$titleName Hanako</author></authors></comments>" }
+            @{ Name = "docMetadata/LabelInfo.xml"; Text = '<clbl:labelList><clbl:label id="{11111111-2222-3333-4444-555555555555}" siteId="{12345678-90ab-cdef-1234-567890abcdef}"/></clbl:labelList>' }
+        )
+        $pptx = Join-Path $dir "共同編集.pptx"
+        newZip $pptx @(@{ Name = "ppt/changesInfos/changesInfo1.xml"; Text = "<pc:chgInfo><pc:chgData name=""$fullName"" userId=""$accountId""/></pc:chgInfo>" })
+        $docx = Join-Path $dir "許可.docx"
+        newZip $docx @(@{ Name = "word/document.xml"; Text = "<w:body><w:permStart w:id=""1"" w:ed=""$name@example.com""/></w:body>" })
+        runScrub @()
+
+        $book = readZip $xlsx
+        $utf8.GetString($book["xl/revisions/revisionHeaders.xml"]) | Should -Be '<headers><header guid="{1}" userName="test"/></headers>'
+        $utf8.GetString($book["xl/revisions/userNames.xml"]) | Should -Be '<users><userInfo guid="{1}" name="test" id="1"/></users>'
+        $utf8.GetString($book["xl/pivotCache/pivotCacheDefinition1.xml"]) | Should -Be '<pivotCacheDefinition refreshedBy="test"/>'
+        $utf8.GetString($book["xl/workbook.xml"]) | Should -Be '<workbook><fileSharing userName="test"/></workbook>'
+        $utf8.GetString($book["xl/comments1.xml"]) | Should -Be '<comments><authors><author>tc={1}</author><author>test</author></authors></comments>'
+        $utf8.GetString($book["docMetadata/LabelInfo.xml"]) | Should -Be '<clbl:labelList><clbl:label id="{11111111-2222-3333-4444-555555555555}" siteId="{00000000-0000-0000-0000-000000000000}"/></clbl:labelList>'
+        $utf8.GetString((readZip $pptx)["ppt/changesInfos/changesInfo1.xml"]) | Should -Be '<pc:chgInfo><pc:chgData name="test" userId="0000000000000000"/></pc:chgInfo>'
+        $utf8.GetString((readZip $docx)["word/document.xml"]) | Should -Be '<w:body><w:permStart w:id="1" w:ed="test"/></w:body>'
+    }
+
     It "名前が無いファイルは書き換えない（更新日時が変わらない）" {
         $docx = Join-Path $dir "無関係.docx"
         newZip $docx @(@{ Name = "docProps/core.xml"; Text = '<dc:creator>test</dc:creator>' })

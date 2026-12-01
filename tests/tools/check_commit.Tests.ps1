@@ -103,8 +103,8 @@ BeforeAll {
     }
 
     # 一時のリポジトリに 1 つのファイルを置いて check_commit.ps1 を流す。-Full ならコミットしてから全部を調べ、そうでなければステージして -Staged。
-    # $pending を渡すと、写した check_commit.ps1 の「扱いを決めるまで通す」一覧に、そのファイルの blob を足す
-    function checkFile([string]$name, [byte[]]$bytes, [switch]$Full, [switch]$Pending) {
+    # -Verified を渡すと、写した check_commit.ps1 の「確かめて通す」一覧に、そのファイルの blob を足す
+    function checkFile([string]$name, [byte[]]$bytes, [switch]$Full, [switch]$Verified) {
         $repo = Join-Path $TestDrive "repo"
         if (Test-Path -LiteralPath $repo) { Remove-Item -LiteralPath $repo -Recurse -Force }
         initTestRepo $repo $TestDrive
@@ -113,9 +113,9 @@ BeforeAll {
         git -C $repo config user.name "test"
         [System.IO.File]::WriteAllBytes((Join-Path $repo $name), $bytes)
         $script = [System.IO.File]::ReadAllText("$PSScriptRoot\..\..\tools\check_commit.ps1")
-        if ($Pending) {
+        if ($Verified) {
             $sha = (git -C $repo hash-object (Join-Path $repo $name)).Trim()
-            $script = $script.Replace('$pendingEncryptedBlobs = @{', "`$pendingEncryptedBlobs = @{`r`n    ""$sha"" = ""$name""")
+            $script = $script.Replace('$verifiedEncryptedBlobs = @{', "`$verifiedEncryptedBlobs = @{`r`n    ""$sha"" = ""$name""")
         }
         [System.IO.File]::WriteAllText((Join-Path $repo "tools\check_commit.ps1"), $script, (New-Object System.Text.UTF8Encoding($true)))
         git -C $repo add $name
@@ -154,11 +154,29 @@ Describe "check_commit.ps1 の findInZip（ZIP の中の ZIP）" -Tag Io {
 
     It "Office の部品の中の、コメントの作成者の表示名・保存先のパス・外部を指す関係・プリンター名を止める: <label>" -TestCases @(
         # 名前・サーバー名は実行時に組み立てる（ソースに書くと自分自身が止まる）
-        @{ label = "スレッドのコメントの作成者"; part = "xl/persons/person.xml"; text = '<personList><person displayName="{0}" id="{{1}}"/></personList>'; expected = "コメントの作成者の表示名" }
-        @{ label = "Word の people.xml"; part = "word/people.xml"; text = '<w15:person w15:author="{0}"/>'; expected = "コメントの作成者の表示名" }
-        @{ label = "Word のコメント"; part = "word/comments.xml"; text = '<w:comment w:id="0" w:author="{0}"/>'; expected = "コメントの作成者の表示名" }
-        @{ label = "PowerPoint の authors.xml"; part = "ppt/authors.xml"; text = '<p188:author id="{{2}}" name="{0}" initials="YT"/>'; expected = "コメントの作成者の表示名" }
+        @{ label = "スレッドのコメントの作成者"; part = "xl/persons/person.xml"; text = '<personList><person displayName="{0}" id="{{1}}"/></personList>'; expected = "作成者・利用者の名前" }
+        @{ label = "Word の people.xml"; part = "word/people.xml"; text = '<w15:person w15:author="{0}"/>'; expected = "作成者・利用者の名前" }
+        @{ label = "Word のコメント"; part = "word/comments.xml"; text = '<w:comment w:id="0" w:author="{0}"/>'; expected = "作成者・利用者の名前" }
+        @{ label = "PowerPoint の authors.xml"; part = "ppt/authors.xml"; text = '<p188:author id="{{2}}" name="{0}" initials="YT"/>'; expected = "作成者・利用者の名前" }
         @{ label = "PowerPoint の作成者の頭文字"; part = "ppt/authors.xml"; text = '<p188:author id="{{2}}" name="test" initials="{0}"/>'; expected = "作成者の頭文字" }
+        @{ label = "PowerPoint の共同編集の記録"; part = "ppt/changesInfos/changesInfo1.xml"; text = '<pc:chgInfo><pc:chgData name="{0}" userId="0"/></pc:chgInfo>'; expected = "作成者・利用者の名前" }
+        @{ label = "Excel のコメントの作成者"; part = "xl/comments1.xml"; text = '<comments><authors><author>tc={{1}}</author><author>{0}</author></authors></comments>'; expected = "コメントの作成者" }
+        @{ label = "ピボットの更新者"; part = "xl/pivotCache/pivotCacheDefinition1.xml"; text = '<pivotCacheDefinition refreshedBy="{0}"/>'; expected = "作成者・利用者の名前" }
+        @{ label = "ブックの保護の利用者"; part = "xl/workbook.xml"; text = '<workbook><fileSharing readOnlyRecommended="1" userName="{0}"/></workbook>'; expected = "作成者・利用者の名前" }
+        @{ label = "会社名"; part = "docProps/app.xml"; text = '<Properties><Company>{0} 商事</Company></Properties>'; expected = "会社・管理者" }
+        @{ label = "管理者"; part = "docProps/app.xml"; text = '<Properties><Manager>{0}</Manager></Properties>'; expected = "会社・管理者" }
+        @{ label = "外部データの接続のサーバー名"; part = "xl/connections.xml"; text = '<connections><connection id="1" name="a"><dbPr connection="Provider=SQLOLEDB;Data Source={0}-db;Initial Catalog=x"/></connection></connections>'; expected = "外部データの接続" }
+        @{ label = "外部データの接続の利用者"; part = "xl/connections.xml"; text = '<connections><connection id="1" name="a"><dbPr connection="Provider=SQLOLEDB;User ID={0}"/></connection></connections>'; expected = "外部データの接続" }
+        @{ label = "外部データの接続の UNC のファイル"; part = "xl/connections.xml"; text = '<connections><connection id="1" odcFile="\\{0}-srv\share\a.odc" name="a"/></connections>'; expected = "外部データの接続のファイル" }
+        @{ label = "知らないスキームの外部の関係"; part = "word/_rels/document.xml.rels"; text = '<Relationships><Relationship Id="rId1" Target="onenote:{0}" TargetMode="External"/></Relationships>'; expected = "外部を指す関係" }
+        @{ label = "一重引用符と = の前後の空白"; part = "word/_rels/document.xml.rels"; text = "<Relationships><Relationship Id='rId1' Target = 'https://{0}.co.jp/a' TargetMode = 'External'/></Relationships>"; expected = "外部を指す関係" }
+        @{ label = "一重引用符の表示名"; part = "xl/persons/person.xml"; text = "<personList><person id='1' displayName = '{0}'/></personList>"; expected = "作成者・利用者の名前" }
+        @{ label = "秘密度ラベルの組織の ID"; part = "docMetadata/LabelInfo.xml"; text = '<clbl:labelList><clbl:label id="{{11111111-2222-3333-4444-555555555555}}" enabled="1" siteId="{{12345678-90ab-cdef-1234-567890abcdef}}"/></clbl:labelList>'; expected = "秘密度ラベルの組織の ID" }
+        @{ label = "編集の許可の利用者"; part = "word/document.xml"; text = '<w:body><w:permStart w:id="1" w:ed="{0}"/></w:body>'; expected = "作成者・利用者の名前" }
+        @{ label = "接頭辞付きの person の表示名"; part = "xl/persons/person.xml"; text = '<x18tc:personList><x18tc:person displayName="{0}" id="{{1}}"/></x18tc:personList>'; expected = "作成者・利用者の名前" }
+        @{ label = "変更の記録の利用者"; part = "xl/revisions/revisionHeaders.xml"; text = '<headers><header guid="{{1}}" dateTime="2026-01-01T00:00:00" userName="{0}"/></headers>'; expected = "作成者・利用者の名前" }
+        @{ label = "変更の記録の利用者の一覧"; part = "xl/revisions/userNames.xml"; text = '<users><userInfo guid="{{1}}" name="{0}" id="1"/></users>'; expected = "作成者・利用者の名前" }
+        @{ label = "ユーザー設定のプロパティ"; part = "docProps/custom.xml"; text = '<Properties><property name="担当" pid="2"><vt:lpwstr>{0}</vt:lpwstr></property></Properties>'; expected = "ユーザー設定のプロパティの値" }
         @{ label = "C:\Users の外の absPath"; part = "xl/workbook.xml"; text = '<workbook><x15ac:absPath url="D:\{0}\共有\"/></workbook>'; expected = "保存先の絶対パス" }
         @{ label = "共有フォルダを指す外部の関係"; part = "xl/externalLinks/_rels/externalLink1.xml.rels"; text = '<Relationships><Relationship Id="rId1" Target="file:///\\{0}-srv\share\a.xlsx" TargetMode="External"/></Relationships>'; expected = "外部を指す関係" }
         @{ label = "例示用でない URL"; part = "xl/worksheets/_rels/sheet1.xml.rels"; text = '<Relationships><Relationship Id="rId1" Target="https://{0}.co.jp/a" TargetMode="External"/></Relationships>'; expected = "外部を指す関係" }
@@ -207,14 +225,33 @@ Describe "check_commit.ps1 の findInZip（ZIP の中の ZIP）" -Tag Io {
         (checkFile "a.doc" $plain).Code | Should -Be 0
     }
 
-    It "扱いを決めるまで通す一覧のものは、全部を調べる検査では通し、コミットの前の検査では止める" {
+    It "確かめて通す一覧の blob は、コミットの前の検査でも全部の検査でも通し、一覧に無ければどちらでも止める" {
         $encrypted = newCfbBytes @(@{ Name = "EncryptedPackage"; Bytes = [byte[]]@(1) })
-        $full = checkFile "a.docx" $encrypted -Full -Pending
-        $full.Code | Should -Be 0
-        $full.Out | Should -Match "扱いを決めるまで"
-        (checkFile "a.docx" $encrypted -Pending).Code | Should -Be 1
-        # 一覧に無ければ、全部を調べる検査でも止める
+        (checkFile "a.docx" $encrypted -Verified).Code | Should -Be 0
+        (checkFile "a.docx" $encrypted -Full -Verified).Code | Should -Be 0
         (checkFile "a.docx" $encrypted -Full).Code | Should -Be 1
+    }
+
+    It "暗号化を止める: <label>" -TestCases @(
+        @{ label = "暗号化された PDF"; name = "a.pdf"; kind = "pdf"; expected = "暗号化された PDF" }
+        @{ label = "暗号化された ODF"; name = "a.odt"; kind = "odf"; expected = "暗号化された ODF" }
+        @{ label = "壊れていて読めない複合ドキュメント"; name = "a.doc"; kind = "brokencfb"; expected = "壊れていて読めない複合ドキュメント" }
+        @{ label = "ZIP の中の暗号化された複合ドキュメント"; name = "a.docx"; kind = "inner"; expected = "word/embeddings/oleObject1.bin の パスワード付きの新形式" }
+    ) {
+        $bytes = switch ($kind) {
+            "pdf" { [System.Text.Encoding]::ASCII.GetBytes("%PDF-1.7`r`n1 0 obj << >> endobj`r`ntrailer << /Root 1 0 R /Encrypt 2 0 R >>`r`n%%EOF") }
+            "odf" { newZipBytes @(@{ Name = "mimetype"; Text = "application/vnd.oasis.opendocument.text" }, @{ Name = "META-INF/manifest.xml"; Text = '<manifest:manifest><manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data manifest:checksum-type="SHA1"/></manifest:file-entry></manifest:manifest>' }) }
+            "brokencfb" { [byte[]](@(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1) + (New-Object byte[] 600)) }
+            "inner" { newZipBytes @(@{ Name = "word/document.xml"; Text = "<w:t>本文</w:t>" }, @{ Name = "word/embeddings/oleObject1.bin"; Bytes = (newCfbBytes @(@{ Name = "EncryptedPackage"; Bytes = [byte[]]@(1) })) }) }
+        }
+        $result = checkFile $name $bytes
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match ([regex]::Escape($expected))
+    }
+
+    It "暗号化されていない PDF・ODF は通す" {
+        (checkFile "a.pdf" ([System.Text.Encoding]::ASCII.GetBytes("%PDF-1.7`r`ntrailer << /Root 1 0 R /EncryptMetadata false >>`r`n%%EOF"))).Code | Should -Be 0
+        (checkFile "a.odt" (newZipBytes @(@{ Name = "META-INF/manifest.xml"; Text = '<manifest:manifest><manifest:file-entry manifest:full-path="content.xml"/></manifest:manifest>' }))).Code | Should -Be 0
     }
 
     It "absPath は x15ac:absPath の url だけを見る（ほかの名前空間の absPath は見ない）" {
