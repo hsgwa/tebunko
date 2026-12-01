@@ -3,12 +3,19 @@
 #   ・空にする（clearFileCache）… システムのファイルキャッシュの作業セットを空にし（SetSystemFileCacheSize）、変更された一覧を書き出し（MemoryFlushModifiedList）、
 #     スタンバイの一覧を捨てる（MemoryPurgeStandbyList）。Windows の API（kernel32・advapi32・ntdll）だけを使い、外の道具は使わない。
 #     PC 全体のキャッシュを捨てるので、CI の実行機（GitHub のホストのランナー。管理者で動く）の上だけで行う。手元の PC では止める
-#   ・ボリュームが読んだ量 … Win32_PerfRawData_PerfDisk_LogicalDisk の DiskReadBytesPersec（生の値は起動からの累計のバイト数）。キャッシュから返した読みは入らない
+#   ・ボリュームが読んだ量 … tools\perf\volume_io.ps1（Win32_PerfRawData_PerfDisk_LogicalDisk の DiskReadBytesPersec の累計）。キャッシュから返した読みは入らない
 #   ・プロセスが読んだ量 … Win32_Process の ReadTransferCount（キャッシュから返した分も入る）
-#   冷えていたことの指標は「その検索の間にボリュームが読んだ量 ÷ プロセスが読んだ量」。冷えていれば 1 に近く（Defender やほかのプロセスの読みで 1 を超えることもある）、温まっていれば 0 に近い
+#   冷えていたことの指標は「その検索の間にボリュームが読んだ量 ÷ プロセスが読んだ量」。冷えていれば 1 に近く（Defender やほかのプロセスの読みで 1 を超えることもある）、温まっていれば 0 に近い。
+#   プロセスが読んだ量が 1 MB 未満の回は、ほかの読みだけで割合が跳ねるので「見分けられない」とし、冷えていたかの根拠にしない
+#   呼ぶ側（measure_search.ps1）は、型の用意（initFileCacheClearer）と WMI の空読みを司令のスレッドを作る前に済ませ、
+#   司令のスレッドを作る直前に空にする（lib.ps1 の読み込みを含めて、1 回目の検索が冷えた状態から始まる）
+# 決まりとの関係: Add-Type -TypeDefinition・DllImport は製品（scripts\）では使わない決まり（docs/safety/checks.md の 5 番。範囲は scripts\）。
+# tools\ で使うのはこのファイルだけ（tests/meta/tools_native.Tests.ps1 が確かめる）で、CI の実行機の上でしか型を作らない
 
-function clearFileCache {
-    # OS のファイルキャッシュ（システムの作業セットと、変更された一覧・スタンバイの一覧）を空にする。かかった秒を返す
+$coldMinProcessBytes = 1MB
+
+function initFileCacheClearer {
+    # キャッシュを空にする型を用意する（Add-Type のコンパイルを計測の外で 1 回だけ済ませる）。CI の実行機の上でなければ、型を作る前に止める
     if (!(isCiRunner)) { throw "OS のファイルキャッシュを空にするのは、GitHub のホストのランナーの上だけです（手元の PC のキャッシュは捨てない）。" }
     if (!("TebunkoPerfColdCache" -as [type])) {
         Add-Type -TypeDefinition @'
@@ -61,25 +68,20 @@ public static class TebunkoPerfColdCache {
 }
 '@
     }
+}
+
+function clearFileCache {
+    # OS のファイルキャッシュ（システムの作業セットと、変更された一覧・スタンバイの一覧）を空にする。かかった秒を返す
+    initFileCacheClearer
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     [TebunkoPerfColdCache]::Clear()
     return [Math]::Round($watch.Elapsed.TotalSeconds, 2)
 }
 
-function getVolumeName([string]$path) {
-    # パスのボリュームの名前（Win32_PerfRawData_PerfDisk_LogicalDisk の Name。例 D:）。ドライブ文字でなければ空
-    $root = [System.IO.Path]::GetPathRoot([System.IO.Path]::GetFullPath($path))
-    if ($root -match '^([A-Za-z]:)\\?$') { return $Matches[1].ToUpperInvariant() }
-    return ""
-}
-
 function getReadCounters([string]$volume) {
     # ボリュームが物理的に読んだ累計と、このプロセスが読んだ累計（バイト）。読めなければその項目は $null
-    $volumeBytes = $null
+    $volumeBytes = getVolumeReadBytes $volume
     $processBytes = $null
-    if ($volume) {
-        try { $volumeBytes = [double](Get-CimInstance Win32_PerfRawData_PerfDisk_LogicalDisk -Filter "Name='$volume'" -ErrorAction Stop).DiskReadBytesPersec } catch { $volumeBytes = $null }
-    }
     try { $processBytes = [double](Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -ErrorAction Stop).ReadTransferCount } catch { $processBytes = $null }
     return @{ Volume = $volumeBytes; Process = $processBytes }
 }
@@ -101,27 +103,44 @@ function formatReadBytes($bytes) {
 }
 
 function newColdResult($first, $warmRows, [double]$minRatio) {
-    # 冷えた 1 回目の記録（検索 1 回目の行）と、温まった 2 回目以降の割合の中央値から、結果の Search[].Cold を作る。
-    # Ok は、割合が測れて、線（minRatio）以上であること
+    # 冷えた 1 回目の記録（検索 1 回目の行）と、温まった回（呼ぶ側が決める。-ColdCache では 3 回目以降）の割合の中央値から、結果の Search[].Cold を作る。
+    # Ok: 割合が線（minRatio）以上なら $true・下回る（か測れない）なら $false。プロセスが読んだ量が 1 MB 未満なら $null（見分けられない。根拠にしない）
     $warm = [double[]]@(@($warmRows) | ForEach-Object { $_.ColdRatio } | Where-Object { $null -ne $_ })
     $warmStats = getStats $warm
     $ratio = $first.ColdRatio
+    $distinguishable = ($null -ne $first.ProcessReadBytes -and [double]$first.ProcessReadBytes -ge $coldMinProcessBytes)
+    $ok = $(if (!$distinguishable) { $null } else { ($null -ne $ratio -and [double]$ratio -ge $minRatio) })
     return [ordered]@{
         TotalMs = $first.TotalMs; ShownMs = $first.ShownMs
         VolumeReadBytes = $first.VolumeReadBytes; ProcessReadBytes = $first.ProcessReadBytes; ColdRatio = $ratio
         WarmRatioMedian = $(if ($warmStats) { $warmStats.Median } else { $null })
-        MinRatio = $minRatio; Ok = ($null -ne $ratio -and [double]$ratio -ge $minRatio)
+        MinRatio = $minRatio; Distinguishable = $distinguishable; Ok = $ok
     }
 }
 
+function formatColdStatus($cold) {
+    # 「冷えていたか」の列
+    if ($null -eq $cold.Ok) { return "見分けられない（読みが 1 MB 未満）" }
+    if ($cold.Ok) { return "はい" }
+    return "**いいえ**"
+}
+
 function getColdProblems($search) {
-    # 冷えていなかった（割合が線を下回る・測れない）語の一覧
+    # 冷えていなかった（見分けられる語で、割合が線を下回る・測れない）語の一覧。見分けられない語は挙げない
     $problems = New-Object System.Collections.Generic.List[string]
     foreach ($s in $search) {
-        if ($null -eq $s -or $null -eq $s.Cold -or $s.Cold.Ok) { continue }
+        if ($null -eq $s -or $null -eq $s.Cold -or $s.Cold.Ok -ne $false) { continue }
         $value = $(if ($null -ne $s.Cold.ColdRatio) { [string]$s.Cold.ColdRatio } else { "測れない" })
         $problems.Add("$($s.Name)（割合 $value・線 $($s.Cold.MinRatio)）")
     }
     # 呼ぶ側は @() で受ける（空なら 0 件）
     return $problems.ToArray()
+}
+
+function getColdWarning($search) {
+    # 冷えた 1 回目を測ったのに、見分けられる語（1 回目に 1 MB 以上を読む語）が 1 つも無ければ、その説明（失敗にはしない）。あれば空
+    $cold = @($search | Where-Object { $null -ne $_ -and $null -ne $_.Cold })
+    if ($cold.Count -eq 0) { return "" }
+    if (@($cold | Where-Object { $_.Cold.Distinguishable }).Count -gt 0) { return "" }
+    return "冷えていたかを見分けられる語（1 回目に 1 MB 以上を読む語）がありません。この起動の冷えた 1 回目は、冷えていたことを確かめられていません。"
 }

@@ -12,8 +12,7 @@ BeforeAll {
 Describe "期待する値との比べ（getSearchExpectationProblems）" -Tag Unit {
     It "<name>" -TestCases @(
         @{ name = "0 件の語で、照合する pack が 0 なら合う"; want = "0"; rows = { @((newRow 0 "gram" 0 0), (newRow 0 "gram" 0 0)) }; expect = @() }
-        @{ name = "0 件の語で、索引で絞った後も照合した pack が 0 でなければ外れ"; want = "0"; rows = { @((newRow 0 "gram" 2 0)) }; expect = @("検索 x: 0 件の語なのに、索引で絞った後も照合した pack が 0 でない回が 1 回（最初は 2）") }
-        @{ name = "0 件の語でも、索引が使えない回（all）は照合した pack を比べない"; want = "0"; rows = { @((newRow 0 "all" 521 0)) }; expect = @() }
+        @{ name = "0 件の語で、索引で絞った後も照合した pack が 0 でなくても、正しさとしては合う（警告に出す）"; want = "0"; rows = { @((newRow 0 "gram" 2 0)) }; expect = @() }
         @{ name = "まれな語で、照合した pack が語のある pack の数と同じなら合う"; want = "3"; rows = { @((newRow 3 "gram" 3 3)) }; expect = @() }
         @{ name = "照合した pack が語のある pack より多いだけなら合否にしない（今のファイル単位の索引の正しい動きでもある）"; want = "3"; rows = { @((newRow 3 "gram" 208 3)) }; expect = @() }
         @{ name = "照合した pack がヒットのあった pack より少なければ外れ（結果が欠けうる）"; want = "3"; rows = { @((newRow 3 "gram" 2 3)) }; expect = @("検索 x: 照合した pack（絞った後）がヒットのあった pack より少ない回が 1 回（最初は照合 2・ヒットのあった 3。結果が欠けうる）") }
@@ -28,15 +27,22 @@ Describe "期待する値との比べ（getSearchExpectationProblems）" -Tag Un
         ($problems -join "／") | Should -BeExactly ($expect -join "／")
     }
 
-    It "警告は、索引で絞った回に照合した pack がヒットのあった pack より多いときだけ出す（<name>）" -TestCases @(
-        @{ name = "絞り切れていない"; rows = { @((newRow 3 "gram" 208 3)) }; expect = "検索 x: 照合した pack（絞った後）がヒットのあった pack より多い回が 1 回（最初は照合 208・ヒットのあった 3）" }
-        @{ name = "語のある pack だけ"; rows = { @((newRow 3 "gram" 3 3)) }; expect = "" }
-        @{ name = "全部を照合した回"; rows = { @((newRow 3 "all" 521 3)) }; expect = "" }
-        @{ name = "上限で打ち切った回"; rows = { @((newRow 10000 "gram" 400 120 "True" 25000)) }; expect = "" }
-        @{ name = "0 件の語（ヒットのあった pack が 0）"; rows = { @((newRow 0 "gram" 2 0)) }; expect = "" }
+    It "警告は、絞り切れていない回と、0 件の語で索引で絞っても照合した pack が 0 でない回に出す（<name>）" -TestCases @(
+        @{ name = "絞り切れていない"; want = "3"; rows = { @((newRow 3 "gram" 208 3)) }; expect = "検索 x: 照合した pack（絞った後）がヒットのあった pack より多い回が 1 回（最初は照合 208・ヒットのあった 3）" }
+        @{ name = "語のある pack だけ"; want = "3"; rows = { @((newRow 3 "gram" 3 3)) }; expect = "" }
+        @{ name = "全部を照合した回"; want = "3"; rows = { @((newRow 3 "all" 521 3)) }; expect = "" }
+        @{ name = "上限で打ち切った回"; want = "10000+"; rows = { @((newRow 10000 "gram" 400 120 "True" 25000)) }; expect = "" }
+        @{ name = "0 件の語で照合した pack が 0 でない"; want = "0"; rows = { @((newRow 0 "gram" 2 0)) }; expect = "検索 x: 0 件の語なのに、索引で絞った後も照合した pack が 0 でない回が 1 回（最初は 2）" }
+        @{ name = "0 件の語で照合した pack が 0"; want = "0"; rows = { @((newRow 0 "gram" 0 0)) }; expect = "" }
+        @{ name = "0 件の語で索引が使えない回（all）"; want = "0"; rows = { @((newRow 0 "all" 521 0)) }; expect = "" }
     ) {
-        param ($name, $rows, $expect)
-        (@(getSearchExpectationWarnings "x" (& $rows)) -join "／") | Should -BeExactly $expect
+        param ($name, $want, $rows, $expect)
+        (@(getSearchExpectationWarnings "x" (& $rows) $want) -join "／") | Should -BeExactly $expect
+    }
+
+    It "CPU の型が AMD EPYC 7763 でなければ、目標の判定に使わない断り書きを出す" {
+        getGoalCpuNote "AMD EPYC 7763 64-Core Processor" | Should -BeExactly ""
+        getGoalCpuNote "AMD EPYC 9V74 80-Core Processor" | Should -Match "目標の判定には使わない"
     }
 
     It "絞れた比は 照合した pack ÷ ヒットのあった pack（<expect>）" -TestCases @(

@@ -4,6 +4,7 @@ BeforeAll {
     $script:repo = (Resolve-Path "$PSScriptRoot\..\..").ProviderPath
     . (Join-Path $script:repo "tools\perf\perf_common.ps1")
     . (Join-Path $script:repo "tools\perf\defender.ps1")
+    . (Join-Path $script:repo "tools\perf\volume_io.ps1")
     . (Join-Path $script:repo "tools\perf\cold_cache.ps1")
 }
 
@@ -42,6 +43,7 @@ Describe "cold_cache.ps1 の計算" -Tag Unit {
         $c.TotalMs | Should -Be 900
         $c.ShownMs | Should -Be 800
         $c.ProcessReadBytes | Should -Be 10MB
+        $c.Distinguishable | Should -BeTrue
         $c.WarmRatioMedian | Should -Be 0.1
         $c.MinRatio | Should -Be $line
     }
@@ -54,12 +56,31 @@ Describe "cold_cache.ps1 の計算" -Tag Unit {
         formatReadBytes $bytes | Should -BeExactly $expect
     }
 
+    It "1 回目にプロセスが読んだ量が 1 MB 未満なら、割合によらず「見分けられない」（Ok は null）" {
+        foreach ($ratio in @(0.0, 85.0)) {
+            $first = [pscustomobject]@{ TotalMs = 900; ShownMs = 800; VolumeReadBytes = 4MB; ProcessReadBytes = 48KB; ColdRatio = $ratio }
+            $c = newColdResult $first @() 0.5
+            $c.Distinguishable | Should -BeFalse
+            $c.Ok | Should -BeNullOrEmpty
+            formatColdStatus $c | Should -Match "^見分けられない"
+        }
+    }
+
+    It "見分けられる語が 1 つも無ければ警告を出し、1 つでもあれば出さない" {
+        $none = @([ordered]@{ Name = "0 件"; Cold = [ordered]@{ Distinguishable = $false; Ok = $null } })
+        getColdWarning $none | Should -Match "見分けられる語"
+        $some = $none + @([ordered]@{ Name = "まれ"; Cold = [ordered]@{ Distinguishable = $true; Ok = $true } })
+        getColdWarning $some | Should -BeExactly ""
+        getColdWarning @([ordered]@{ Name = "x"; Cold = $null }) | Should -BeExactly ""
+    }
+
     It "冷えていなかった語だけを挙げる（冷えた 1 回目を測っていない語は挙げない）" {
         $search = @(
             [ordered]@{ Name = "測っていない"; Cold = $null }
             [ordered]@{ Name = "冷えていた"; Cold = [ordered]@{ Ok = $true; ColdRatio = 0.9; MinRatio = 0.5 } }
             [ordered]@{ Name = "温まっていた"; Cold = [ordered]@{ Ok = $false; ColdRatio = 0.1; MinRatio = 0.5 } }
             [ordered]@{ Name = "測れない"; Cold = [ordered]@{ Ok = $false; ColdRatio = $null; MinRatio = 0.5 } }
+            [ordered]@{ Name = "見分けられない"; Cold = [ordered]@{ Ok = $null; ColdRatio = 0.01; MinRatio = 0.5 } }
         )
         @(getColdProblems $search) -join "／" | Should -BeExactly "温まっていた（割合 0.1・線 0.5）／測れない（割合 測れない・線 0.5）"
         @(getColdProblems @()).Count | Should -Be 0
@@ -82,8 +103,8 @@ Describe "OS のファイルキャッシュを空にするのは CI の実行機
             Should -Throw "*GitHub のホストのランナーの上だけ*"
     }
 
-    It "measure_perf.ps1 -ColdCache は、-Count が 2 未満なら止める" {
-        { & (Join-Path $script:repo "tools\measure_perf.ps1") -Index $TestDrive -Work (Join-Path $TestDrive "w") -Count 1 -ColdCache } | Should -Throw "*-Count を 2 以上*"
+    It "measure_perf.ps1 -ColdCache は、-Count が 3 未満なら止める" {
+        { & (Join-Path $script:repo "tools\measure_perf.ps1") -Index $TestDrive -Work (Join-Path $TestDrive "w") -Count 2 -ColdCache } | Should -Throw "*-Count を 3 以上*"
     }
 }
 

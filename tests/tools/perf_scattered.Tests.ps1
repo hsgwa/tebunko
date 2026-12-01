@@ -106,23 +106,33 @@ $parts = $Out.TrimEnd("\").Split("\")
 $data = $parts[-1]; $side = $parts[-2]; $round = [int]$parts[-3]
 $table = [System.IO.File]::ReadAllText($env:PERF_FAKE_TABLE, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 $ms = [double]$table."$side|$round"
+# 1 回目の検索の間のボリュームの読み（表に vol|<side>|<組> があればその値、無ければ 2 MB）
+$volume = $table."vol|$side|$round"
+if ($null -eq $volume) { $volume = 2MB }
 $failHere = [Environment]::GetEnvironmentVariable("PERF_FAKE_FAIL_$side")
+# 上限で打ち切った語の総数は PERF_FAKE_HITTOTAL_<side>（無ければ 25000）
+$hitTotal = [Environment]::GetEnvironmentVariable("PERF_FAKE_HITTOTAL_$side")
+if (!$hitTotal) { $hitTotal = 25000 }
 $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Text.Encoding]::UTF8) | Select-Object -Skip 1)) {
     $f = $line.Split("`t")
-    [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10 } }); ExpectationProblems = @($(if ($failHere) { "検索 $($f[0]): 偽の外れ" })) }
+    [ordered]@{ Name = $f[0]; Hits = 6; Truncated = $true; HitTotal = [int]$hitTotal; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; FirstVolumeReadBytes = [double]$volume; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10 } }); ExpectationProblems = @($(if ($failHere) { "検索 $($f[0]): 偽の外れ" })) }
 }
 [void][System.IO.Directory]::CreateDirectory($Out)
-# CPU の型は、PERF_FAKE_CPU_<side>（無ければ同じ型）
+# CPU の型は、PERF_FAKE_CPU_<side>（無ければ同じ型）。Defender の状態は PERF_FAKE_DEFENDER_<side>（無ければ False）
 $cpu = [Environment]::GetEnvironmentVariable("PERF_FAKE_CPU_$side")
 if (!$cpu) { $cpu = "偽の CPU" }
-$run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null; Cpu = $cpu }
+$realtime = [Environment]::GetEnvironmentVariable("PERF_FAKE_DEFENDER_$side")
+if (!$realtime) { $realtime = "False" }
+$run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null; Cpu = $cpu }
 [System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 # PERF_FAKE_FAIL_<side> があれば、結果を書いた後に失敗にする（期待する値から外れたときの measure_perf.ps1 と同じ）
 if ($failHere) { throw "期待する値から外れた検索があります: 偽" }
 '@
         [System.IO.File]::WriteAllText($script:fake, $fakeText, (New-Object System.Text.UTF8Encoding($true)))
         $script:table = Join-Path $TestDrive "fake_table.json"
-        $tableValues = [ordered]@{ "base|1" = 100; "base|2" = 110; "base|3" = 90; "target|1" = 120; "target|2" = 130; "target|3" = 110 }
+        # 組 0 は捨ての起動（値は使わない。使われたら比べがずれて分かるよう、大きな値にする）。前の組 3 は、ボリュームの読みが外れる
+        $tableValues = [ordered]@{ "base|0" = 9999; "target|0" = 9999; "base|1" = 100; "base|2" = 110; "base|3" = 90; "base|4" = 100; "target|1" = 120; "target|2" = 130; "target|3" = 110; "target|4" = 120
+            "vol|base|3" = 20MB }
         [System.IO.File]::WriteAllText($script:table, ($tableValues | ConvertTo-Json), $script:utf8)
         $env:PERF_FAKE_TABLE = $script:table
 
@@ -155,14 +165,16 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
         }
         function script:sideOf($call) { $p = $call.Out.TrimEnd("\").Split("\"); return "$($p[-2]) $($p[-1])" }
 
-        $script:plain = runCompare "plain" 3 $false
+        $script:plain = runCompare "plain" 4 $false
         $script:withScattered = runCompare "scattered" 2 $true
         $script:reused = runCompare "reused" 2 $true @{ ReusePack = $true; WordNames = "大量, まれ" }
         $script:cold = runCompare "cold" 2 $false @{ ColdCache = $true }
     }
 
     It "measure_compare は前と後を交互に（奇数の組は 前 → 後、偶数の組は 後 → 前）、組の数だけ測り、組ごとの中央値の中央値と揺れと比を出す" {
-        @($script:plain.Calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly "base perfdata,target perfdata,target perfdata,base perfdata,base perfdata,target perfdata"
+        # 最初の 2 つは捨ての起動（前 → 後）
+        @($script:plain.Calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly "base perfdata,target perfdata,base perfdata,target perfdata,target perfdata,base perfdata,base perfdata,target perfdata,target perfdata,base perfdata"
+        ($script:plain.Calls[0].Out -split "\\")[-3] | Should -BeExactly "0"
         $w = @($script:plain.Json.Words)
         $w.Count | Should -Be 1
         $w[0].Data | Should -BeExactly "perfdata"
@@ -171,15 +183,35 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
         $w[0].TargetMs | Should -Be 120
         $w[0].Ratio | Should -Be 1.2
         $w[0].BaseSpread | Should -Be 0.2
-        @($w[0].BaseRounds) -join "," | Should -BeExactly "100,110,90"
-        @($w[0].TargetRounds) -join "," | Should -BeExactly "120,130,110"
+        @($w[0].BaseRounds) -join "," | Should -BeExactly "100,110,90,100"
+        @($w[0].TargetRounds) -join "," | Should -BeExactly "120,130,110,120"
         $w[0].HitsMatch | Should -BeTrue
-        $script:plain.Json.Rounds | Should -Be 3
+        $script:plain.Json.Rounds | Should -Be 4
+        # ボリュームの読みが、同じ ref のほかの組の中央値の 3 倍を超えた組は「外れ」
+        @($w[0].BaseVolumeOutliers) -join "," | Should -BeExactly "3"
+        @($w[0].TargetVolumeOutliers).Count | Should -Be 0
+        $script:plain.Md | Should -Match "100・110・90（外れ）・100"
         $script:plain.Md | Should -Match "大量"
         $script:plain.Md | Should -Match "前"
         # 起動ごとの結果にある Defender の状態を、重ねずに書く
         @($script:plain.Json.Defender) -join "," | Should -BeExactly "無効"
         $script:plain.Md | Should -Match "(?m)^- Defender のリアルタイム保護: 無効$"
+        $script:plain.Json.DefenderMatch | Should -BeTrue
+    }
+
+    It "measure_compare は前と後で Defender の状態が違えば、結果を書いた後に失敗にする" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "defender.log"
+        $env:PERF_FAKE_DEFENDER_target = "True"
+        $out = Join-Path $TestDrive "defender\result"
+        try {
+            { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
+                -Work (Join-Path $TestDrive "defender\work") -Out $out 6>$null | Out-Null } | Should -Throw "*Defender の状態が違います*"
+        } finally { Remove-Item Env:\PERF_FAKE_DEFENDER_target -ErrorAction SilentlyContinue }
+        $json = readJson (Join-Path $out "compare.json")
+        $json.DefenderMatch | Should -BeFalse
+        @($json.DefenderBySide.base) -join "," | Should -BeExactly "無効"
+        [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "Defender の状態が違います（前: 無効・後: 有効（除外は不明））"
     }
 
     It "measure_compare は CPU の型を ref ごとに結果に書き、前と後で同じなら失敗にしない" {
@@ -213,21 +245,35 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
                 -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
                 -Work (Join-Path $TestDrive "childfail\work") -Out $out 6>$null | Out-Null } | Should -Throw "*失敗した起動*"
         } finally { Remove-Item Env:\PERF_FAKE_FAIL_target -ErrorAction SilentlyContinue }
-        @([System.IO.File]::ReadAllLines($env:PERF_FAKE_LOG)).Count | Should -Be 4 -Because "失敗しても 2 組とも前と後を測る"
+        @([System.IO.File]::ReadAllLines($env:PERF_FAKE_LOG)).Count | Should -Be 6 -Because "失敗しても、捨ての起動と 2 組とも前と後を測る"
         $json = readJson (Join-Path $out "compare.json")
-        @($json.ChildFailures).Count | Should -Be 2
+        @($json.ChildFailures).Count | Should -Be 3 -Because "捨ての起動の失敗も書く"
         @($json.Words)[0].TargetMs | Should -Be 125
         [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "失敗した起動: 組 1 の target の perfdata: 検索 大量: 偽の外れ"
     }
 
+    It "measure_compare は上限で打ち切った語の総数が前と後で違えば、結果を書いた後に失敗にする" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "hittotal.log"
+        $env:PERF_FAKE_HITTOTAL_target = "25001"
+        $out = Join-Path $TestDrive "hittotal\result"
+        try {
+            { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
+                -Work (Join-Path $TestDrive "hittotal\work") -Out $out 6>$null | Out-Null } | Should -Throw "*総数（HitTotal）が前と後・組で違う*"
+        } finally { Remove-Item Env:\PERF_FAKE_HITTOTAL_target -ErrorAction SilentlyContinue }
+        $json = readJson (Join-Path $out "compare.json")
+        @($json.Words)[0].HitTotalMatch | Should -BeFalse
+        $script:plain.Json.Words[0].HitTotalMatch | Should -BeTrue
+    }
+
     It "measure_compare は -ColdCache を子の起動のすべてに渡し、冷えた 1 回目も前と後で比べる" {
-        @($script:cold.Calls | ForEach-Object { $_.ColdCache }) -join "," | Should -BeExactly "True,True,True,True"
+        @($script:cold.Calls | ForEach-Object { $_.ColdCache }) -join "," | Should -BeExactly "True,True,True,True,True,True"
         @($script:plain.Calls | ForEach-Object { $_.ColdCache } | Where-Object { $_ }).Count | Should -Be 0
         $w = @($script:cold.Json.Words)[0]
         # 組 1 は前 100・後 120、組 2 は前 110・後 130（冷えた 1 回目は偽の道具でその 10 倍）
         $w.BaseColdMs | Should -Be 1050
         $w.TargetColdMs | Should -Be 1250
-        $w.ColdRatio | Should -Be 1.19
+        $w.ColdMsRatio | Should -Be 1.19
         @($w.BaseColdRounds) -join "," | Should -BeExactly "1000,1100"
         $script:cold.Json.ColdCache | Should -BeTrue
         $script:cold.Md | Should -Match "(?m)^### 冷えた 1 回目$"
@@ -235,12 +281,12 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
         $script:plain.Json.Words[0].BaseColdMs | Should -BeNullOrEmpty
     }
 
-    It "measure_compare は 1 組目だけインデックス作成を測り、ref ごとに別の置き場を使う" {
+    It "measure_compare は捨ての起動でだけインデックス作成を測り、ref ごとに別の置き場を使う" {
         $calls = $script:plain.Calls
         $base = @($calls | Where-Object { (sideOf $_) -eq "base perfdata" })
         $target = @($calls | Where-Object { (sideOf $_) -eq "target perfdata" })
-        @($base | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "True,False,False"
-        @($target | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "True,False,False"
+        @($base | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "True,False,False,False,False"
+        @($target | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "True,False,False,False,False"
         @($base.Index | Select-Object -Unique).Count | Should -Be 1
         @($base.Work | Select-Object -Unique).Count | Should -Be 1
         @($target.Index | Select-Object -Unique).Count | Should -Be 1
@@ -252,10 +298,10 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
 
     It "measure_compare は scattered のとき、1 組で perfdata と散らばる語を置き場と語の表を分けて 4 回起動し、起動ごとに別の -Out に書く" {
         $calls = $script:withScattered.Calls
-        $calls.Count | Should -Be 8
+        $calls.Count | Should -Be 12
         $order = @("base perfdata", "base scattered", "target perfdata", "target scattered")
         $swapped = @("target perfdata", "target scattered", "base perfdata", "base scattered")
-        @($calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly (($order + $swapped) -join ",")
+        @($calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly (($order + $order + $swapped) -join ",")
         $scatIndex = @($calls | Where-Object { (sideOf $_) -like "* scattered" } | ForEach-Object { $_.Index })
         foreach ($c in @($calls | Where-Object { (sideOf $_) -like "* perfdata" })) {
             $c.Words | Should -Be $script:perfWords
@@ -266,7 +312,7 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
             $c.Words | Should -Be $script:scatWords
             $perfIndex | Should -Not -Contain $c.Index
         }
-        @($calls.Out | Select-Object -Unique).Count | Should -Be 8
+        @($calls.Out | Select-Object -Unique).Count | Should -Be 12
         $data = @($script:withScattered.Json.Words | ForEach-Object { $_.Data })
         $data | Should -Contain "perfdata"
         $data | Should -Contain "scattered"
@@ -276,15 +322,15 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
         $calls = $script:reused.Calls
         $base = @($calls | Where-Object { (sideOf $_) -eq "base perfdata" })
         $target = @($calls | Where-Object { (sideOf $_) -eq "target perfdata" })
-        @($base | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "True,False"
-        @($target | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "False,False"
-        @($target | ForEach-Object { $_.HadPack }) -join "," | Should -BeExactly "True,True"
-        @($target | ForEach-Object { $_.PackReused }) -join "," | Should -BeExactly "True,True"
-        @($base | ForEach-Object { $_.PackReused }) -join "," | Should -BeExactly "False,False"
+        @($base | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "True,False,False"
+        @($target | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "False,False,False"
+        @($target | ForEach-Object { $_.HadPack }) -join "," | Should -BeExactly "True,True,True"
+        @($target | ForEach-Object { $_.PackReused }) -join "," | Should -BeExactly "True,True,True"
+        @($base | ForEach-Object { $_.PackReused }) -join "," | Should -BeExactly "False,False,False"
         # 散らばる語も同じ（データごとに前の pack を後に写す）
         $scat = @($calls | Where-Object { (sideOf $_) -eq "target scattered" })
-        @($scat | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "False,False"
-        @($scat | ForEach-Object { $_.HadPack }) -join "," | Should -BeExactly "True,True"
+        @($scat | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "False,False,False"
+        @($scat | ForEach-Object { $_.HadPack }) -join "," | Should -BeExactly "True,True,True"
         $script:reused.Json.ReusePack | Should -BeTrue
         $script:reused.Md | Should -Match "使い回した"
         $script:plain.Json.ReusePack | Should -BeFalse
@@ -300,6 +346,13 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
         $script:reused.Md | Should -Match "測る語を絞った"
         @($script:plain.Calls | ForEach-Object { $_.WordNames } | Where-Object { $_ }).Count | Should -Be 0
         $script:plain.Md | Should -Not -Match "測る語を絞った"
+    }
+
+    It "measure_compare は前と後を比べるとき、組の数が奇数なら測る前に止める" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "odd.log"
+        { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords `
+            -Rounds 3 -Count 2 -Work (Join-Path $TestDrive "odd\work") -Out (Join-Path $TestDrive "odd\result") | Out-Null } | Should -Throw -ExpectedMessage "*偶数*"
+        [System.IO.File]::Exists($env:PERF_FAKE_LOG) | Should -BeFalse
     }
 
     It "measure_compare は -ReusePack を前の tebunko（-BaseTool）が無いと受け付けない" {
@@ -322,7 +375,7 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
         }
         $env:PERF_FAKE_LOG = Join-Path $TestDrive "format-$name.log"
         { & $script:compare -MeasureScript $script:fake -BaseTool $tools.base -TargetTool $tools.target -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords `
-            -ReusePack -Rounds 1 -Count 2 -Work (Join-Path $TestDrive "format-$name\work") -Out (Join-Path $TestDrive "format-$name\result") | Out-Null } | Should -Throw -ExpectedMessage $expected
+            -ReusePack -Rounds 2 -Count 2 -Work (Join-Path $TestDrive "format-$name\work") -Out (Join-Path $TestDrive "format-$name\result") | Out-Null } | Should -Throw -ExpectedMessage $expected
         [System.IO.File]::Exists($env:PERF_FAKE_LOG) | Should -BeFalse -Because "測る前に止める"
     }
 
@@ -333,7 +386,7 @@ if ($failHere) { throw "期待する値から外れた検索があります: 偽
             -ScatteredIndex (Join-Path $script:src "scattered") -ScatteredWords $script:scatWords -Rounds 1 -Count 2 `
             -Work (Join-Path $TestDrive "only\work") -Out $out | Out-Null
         $calls = @([System.IO.File]::ReadAllLines($env:PERF_FAKE_LOG, [System.Text.Encoding]::UTF8) | ForEach-Object { $_ | ConvertFrom-Json })
-        @($calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly "target scattered"
+        @($calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly "target scattered,target scattered" -Because "捨ての起動と組 1"
         $w = @((readJson (Join-Path $out "compare.json")).Words)
         $w[0].TargetMs | Should -Be 120
         $w[0].BaseMs | Should -BeNullOrEmpty

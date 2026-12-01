@@ -238,6 +238,13 @@ function formatPerfCount {
     return ("{0:N0}" -f [double]$value)
 }
 
+function getGoalCpuNote {
+    # 目標の判定の数字は、実行機の CPU の型のうち遅い側（AMD EPYC 7763）の run を正とする。ほかの型なら、その断り書き（7763 なら空）
+    param ([string]$cpu)
+    if ($cpu -match 'EPYC 7763') { return "" }
+    return "この run の CPU（$cpu）は、目標の判定の正とする AMD EPYC 7763 ではない。この run の数字は目標の判定には使わない（同じ run の中の前と後の比べには使える）。"
+}
+
 function getHitCountProblems {
     # 件数が期待どおりかの判定。合わないものの一覧（文字列の配列）を返す。
     #   name  : 語の名前
@@ -283,7 +290,6 @@ function getSearchExpectationProblems {
     # perf.yml の計測で、結果の正しさを期待する値と比べる。合わないもの（失敗にするもの）の一覧を返す。空なら合う。期待（want）が空なら比べない。
     #   (1) 件数が語の表（words.tsv）の 4 列目の期待どおり（getHitCountProblems）
     #   (2) 結果が欠けない: どの回も、照合した pack（絞った後）≥ ヒットのあった pack（絞った後の候補が、ヒットのあるファイルを全部含む）
-    #   (3) 0 件の語で、経路が gram（索引が使えた）の回は、照合する pack が 0
     # どこまで絞れたか（照合した pack とヒットのあった pack の比）は合否にしない（getSearchNarrowRatio・getSearchExpectationWarnings）
     param (
         [string]$name,
@@ -299,27 +305,30 @@ function getSearchExpectationProblems {
     if ($missing.Count) {
         $problems.Add("検索 ${name}: 照合した pack（絞った後）がヒットのあった pack より少ない回が $($missing.Count) 回（最初は照合 $($missing[0].PacksAfterNarrow)・ヒットのあった $($missing[0].HitPacks)。結果が欠けうる）")
     }
-    if ($want -eq "0") {
-        $zero = @($rows | Where-Object { [string]$_.Route -eq "gram" -and [int]$_.PacksAfterNarrow -ne 0 })
-        if ($zero.Count) {
-            $problems.Add("検索 ${name}: 0 件の語なのに、索引で絞った後も照合した pack が 0 でない回が $($zero.Count) 回（最初は $($zero[0].PacksAfterNarrow)）")
-        }
-    }
     # 呼ぶ側は @() で受ける（空なら 0 件）
     return $problems.ToArray()
 }
 
 function getSearchExpectationWarnings {
-    # 合否にしない警告の一覧。経路が gram で上限で打ち切らなかった回で、ヒットのある語の照合した pack がヒットのあった pack より多い（索引で絞り切れていない）。
-    # 今の索引（ファイル単位）では、語の 2 文字の組が多くのファイルにある語（散らばる組など）は正しい動きでも当たる。まれな語で当たれば、索引の不具合の手がかり
+    # 合否にしない警告の一覧（どこまで絞れたか。正しさではない）。
+    #   ・経路が gram で上限で打ち切らなかった回で、ヒットのある語の照合した pack がヒットのあった pack より多い（索引で絞り切れていない）。
+    #     今の索引（ファイル単位）では、語の 2 文字の組が多くのファイルにある語（散らばる組など）は正しい動きでも当たる。まれな語で当たれば、索引の不具合の手がかり
+    #   ・期待が 0 件の語で、経路が gram（索引が使えた）の回に、照合した pack が 0 でない（語の 2 文字の組がどれかのファイルにそろっていれば、正しい動きでも当たる）
     param (
         [string]$name,
-        [object[]]$rows
+        [object[]]$rows,
+        [string]$want = ""
     )
 
+    $warnings = New-Object System.Collections.Generic.List[string]
     $loose = @($rows | Where-Object { [string]$_.Route -eq "gram" -and "$($_.Truncated)" -ne "True" -and [int]$_.HitPacks -gt 0 -and [int]$_.PacksAfterNarrow -gt [int]$_.HitPacks })
-    if ($loose.Count -eq 0) { return @() }
-    return @("検索 ${name}: 照合した pack（絞った後）がヒットのあった pack より多い回が $($loose.Count) 回（最初は照合 $($loose[0].PacksAfterNarrow)・ヒットのあった $($loose[0].HitPacks)）")
+    if ($loose.Count) { $warnings.Add("検索 ${name}: 照合した pack（絞った後）がヒットのあった pack より多い回が $($loose.Count) 回（最初は照合 $($loose[0].PacksAfterNarrow)・ヒットのあった $($loose[0].HitPacks)）") }
+    if ($want -eq "0") {
+        $zero = @($rows | Where-Object { [string]$_.Route -eq "gram" -and [int]$_.PacksAfterNarrow -ne 0 })
+        if ($zero.Count) { $warnings.Add("検索 ${name}: 0 件の語なのに、索引で絞った後も照合した pack が 0 でない回が $($zero.Count) 回（最初は $($zero[0].PacksAfterNarrow)）") }
+    }
+    # 呼ぶ側は @() で受ける（空なら 0 件）
+    return $warnings.ToArray()
 }
 
 function getSearchNarrowRatio {
