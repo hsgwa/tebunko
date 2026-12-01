@@ -52,7 +52,9 @@ flowchart TD
 `tebunko/lib.ps1` の関数のうち、画面が使うものは次のとおり（引数・戻り値・内容は [部品から関数一覧を引く](../reference/index.md) の関数一覧にある）：`isValidRegex`・`getContentIndexFiles`・`testIndexExists`・`getIndexSummary`・`newSearchRegex`・`searchContentIndex`・`toSearchResultLines`・`newExportRequest`・`readContentIndexLines`・`getSourceLocation`・`resolveSourcePath`・`findMovedSource`・`setIndexSourceFolder`・`getTargetFolders`・`writeTargetFolders`・`normalizeFolderPath`・`readSearchOption`・`writeSearchOption`・`readOpenMode`・`writeOpenMode`・`getSearchIndexes`・`newSearchService`・`newSearchRequest`・`newIndexingSession`・`newIndexerChannel`・`readIndexingProgress`・`requestIndexingStop`・`answerIndexingPlan`・`testIndexerRunning`・`readSearchExcludes`・`writeSearchExcludes`・`getIndexingState`・`getOfficeProcesses`・`stopOfficeProcesses`・`readVersionFile`。
 ### 実行時コンパイル（csc.exe）を使わない
 
-資産管理・EDR は「`powershell.exe` が `csc.exe` を起動して `%TEMP%` の一時 DLL を読み込む」動き（実行時コンパイル。MITRE ATT&CK T1027.004）を、良性でも拾うことがある。tebunko はこれを一切出さない設計にする（`tests/meta/safety.Tests.ps1` の「実行時にコードをコンパイルしない」が確かめる。[危険とされる処理の検査結果](../../safety/checks.md#検査項目と結果)）。
+資産管理・EDR は「`powershell.exe` が `csc.exe` を起動して `%TEMP%` の一時 DLL を読み込む」動き（実行時コンパイル。MITRE ATT&CK T1027.004）を、良性でも拾うことがある。tebunko は起動のたび・実行のたびにはコンパイルしない（`tests/meta/safety.Tests.ps1` の「実行時にコードをコンパイルしない」が確かめる。[危険とされる処理の検査結果](../../safety/checks.md#検査項目と結果)）。
+
+方針として、件数ぶん回る計算（照合・出力・索引・抽出）だけは、管理者が**導入のときに 1 回** Windows の `csc.exe` でビルドした DLL（`tebunko.core.dll`）を、同じプロセスで読み込んで使う形にすると決めた（検討中。まだコードに無い。[C# の部品（DLL）](../structure/native.md)）。`%TEMP%` に一時 DLL を作らず、読み込むのは `native.ps1` の 1 か所だけで、DLL が無ければ PowerShell だけで同じ結果を出す。画面は、この先も C# を使わず、下の形のまま作る。これがコードに入ると、下の「結果」の行と安全性の文書の「`csc.exe` を使わない」は、リリースと合わせて書き直す。
 
 - **画面で使う型は PowerShell class**（`HitRow`・`FileGroup`・`Segment`・`PreviewColumn`／`PreviewCell`／`PreviewRow`／`PreviewTable`・`FolderItem`・`SearchTarget`・`SearchExclude`・`IndexNode`・`ConfirmFact`）。PS class はエンジンがメモリ内で用意し、`csc.exe`・一時 DLL を出さない。`INotifyPropertyChanged` は `NotifyBase` を継承して実装する。
 - **検索・本文インデックスの読み取りは .NET を直接呼ぶ**（`searchContentIndexFiles`／`readContentIndexPlaces`／`readContentIndexLines`。`StreamReader`＋`[regex]`）。
