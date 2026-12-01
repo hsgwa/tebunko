@@ -6,11 +6,11 @@
 
 ```mermaid
 flowchart LR
-    W["gh workflow run perf.yml<br>ref・scale・count・ingest・typing<br>base_ref・rounds・words・reuse_pack・scattered・defender"] --> DATA["tebunko-perfdata の new_index.ps1<br>でデータを生成"]
+    W["gh workflow run perf.yml<br>ref・scale・count・ingest・typing<br>base_ref・rounds・words・reuse_pack・scattered・defender・cold"] --> DATA["tebunko-perfdata の new_index.ps1<br>でデータを生成"]
     DATA --> DEF["Defender のリアルタイム保護を有効にする<br>（defender = 1 のときだけ）"]
     DEF -.-> CMP & SEARCH
     W --> SCAT["散らばる語のデータを生成<br>（scattered = 1 のときだけ）"]
-    DATA & SCAT --> CMP["前と後の比べ measure_compare.ps1<br>（base_ref があるとき。前 → 後 を rounds 組）"]
+    DATA & SCAT --> CMP["前と後の比べ measure_compare.ps1<br>（base_ref があるとき。rounds 組、偶数の組は前後を入れ替える）"]
     W --> HIT["PSCustomObject 1 万件を作る時間<br>（scattered = 1 のときだけ）"]
     CMP & HIT --> OUT
     DATA --> ING["Office からの取り込み<br>（ingest ≠ 0 のときだけ）"]
@@ -27,20 +27,21 @@ flowchart LR
 gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
 ```
 
-- 入力: `ref`（測る ref。作業中のブランチも測れる。コミットを渡すときは 40 桁で書く（短い番号は `actions/checkout` で取れず、チェックアウトの段で止まる）。ブランチ・タグはそのまま書ける）、`scale`（データの量。`0.04` はブック約 2,100・TSV 約 6,400（入力しながらの検索の 7,000 件規模）、`1` でブック 5.4 万・TSV 16 万・約 1GB）、`count`（語ごとに続けて検索する回数。既定 20）、`ingest`（取り込みを測る .docx・.pptx のそれぞれの数。`0` `200` `1000`。既定 `0` は取り込みを測らない。検索だけを測る起動が長くならないようにする）、`xlsx`（Excel のブックを ZIP から読む部分を測る、普通のブックを読む回数。`0` `5`。既定 `0` は測らない）、`typing`（入力しながらの検索を測る、語ごとの入力の繰り返し回数。`0` `10` `20`。既定 `0` は測らない）、`typing_min_length`（入力しながらの検索で最初に送る語の長さ。`3`（既定。画面と同じで合否を決める）・`1`（短い語の取り消しを多く含む厳しめの参考値））、`base_ref`（比べる前の ref。既定は空で、空なら今までどおり `ref` だけを測る。コミットは `ref` と同じく 40 桁で書く。指定すると `ingest`・`xlsx`・`export`・`typing` は測らず、0 以外なら比べの段が警告を出す）、`rounds`（`base_ref` があるとき、前 → 後 を交互に測る組の数。`3` `5`。既定 `5`）、`scattered`（`0` `1`。既定 `0`。`1` なら場所ごとに 1 件ずつ散らばる語のデータも作って測り、PSCustomObject 1 万件を作る時間も測る）、`defender`（`0` `1`。既定 `0`。`1` なら Defender ありの条件で測る。下の「Defender ありの条件」）
+- 入力: `ref`（測る ref。作業中のブランチも測れる。コミットを渡すときは 40 桁で書く（短い番号は `actions/checkout` で取れず、チェックアウトの段で止まる）。ブランチ・タグはそのまま書ける）、`scale`（データの量。`0.04` はブック約 2,100・TSV 約 6,400（入力しながらの検索の 7,000 件規模）、`1` でブック 5.4 万・TSV 16 万・約 1GB）、`count`（語ごとに続けて検索する回数。既定 20）、`ingest`（取り込みを測る .docx・.pptx のそれぞれの数。`0` `200` `1000`。既定 `0` は取り込みを測らない。検索だけを測る起動が長くならないようにする）、`xlsx`（Excel のブックを ZIP から読む部分を測る、普通のブックを読む回数。`0` `5`。既定 `0` は測らない）、`typing`（入力しながらの検索を測る、語ごとの入力の繰り返し回数。`0` `10` `20`。既定 `0` は測らない）、`typing_min_length`（入力しながらの検索で最初に送る語の長さ。`3`（既定。画面と同じで合否を決める）・`1`（短い語の取り消しを多く含む厳しめの参考値））、`base_ref`（比べる前の ref。既定は空で、空なら今までどおり `ref` だけを測る。コミットは `ref` と同じく 40 桁で書く。指定すると `ingest`・`xlsx`・`export`・`typing` は測らず、0 以外なら比べの段が警告を出す）、`rounds`（`base_ref` があるとき、前と後を交互に測る組の数。`2` `4` `6`。既定 `4`。奇数の組は 前 → 後、偶数の組は 後 → 前 の順に測り、両方の順を同じ数にする）、`scattered`（`0` `1`。既定 `0`。`1` なら場所ごとに 1 件ずつ散らばる語のデータも作って測り、PSCustomObject 1 万件を作る時間も測る）、`defender`（`0` `1`。既定 `0`。`1` なら Defender ありの条件で測る。下の「Defender ありの条件」）、`cold`（`0` `1`。既定 `0`。`1` なら冷えた 1 回目を測る。下の「冷えた 1 回目」）
 - Defender ありの条件（`defender` が `1` のとき）… 実行機の初期設定は、Defender のリアルタイム保護が無効で、`C:\`・`D:\` を除外している（利用者の PC と違い、ファイルを初めて開くときの検査が入らない）。データを作った後・測る前に 1 回だけ、`tools/perf/enable_defender.ps1` が Defender を利用者の PC の既定に近づける。リアルタイム保護・ダウンロードしたファイルの検査（IOAV）・振る舞いの監視・スクリプトの検査をすべて有効にし（`Set-MpPreference` の `DisableRealtimeMonitoring`・`DisableIOAVProtection`・`DisableBehaviorMonitoring`・`DisableScriptScanning` を `$false` に。1 つずつ変える）、作業フォルダ（`<RUNNER_TEMP>\perf`）を含む除外を外す。保護を強める方向にだけ変え、弱める方向の変更はしない。有効にした後は、Defender の最初の走査などでボリュームの読みが続くので、作業フォルダのボリュームの 1 秒ごとの読みが 1 MB 未満の秒が 5 秒続くまで待つ（上限 120 秒。`tools/perf/volume_io.ps1` の `waitVolumeQuiet`。上限までに落ち着かなければ失敗にせず、Summary にそう書く。読みの数えが読めなければ 5 秒だけ待つ）。CI の実行機（`GITHUB_ACTIONS` が `true` で `RUNNER_ENVIRONMENT` が `github-hosted`）の上でなければ、設定に触らずに止める（手元の PC の設定は変えない）。後の状態で 4 つの設定のどれかが有効でない、IOAV か振る舞いの監視が実際に動いていない（`Get-MpComputerStatus` の `IoavProtectionEnabled`・`BehaviorMonitorEnabled`）、または作業フォルダがまだ除外に入っているときは、Defender なしの数字を Defender ありとして残さないよう、ジョブを失敗にする。前後の状態（4 つの設定・除外の一覧・外した除外・待った秒）は artifact の `defender.json` に、要点は Summary の「Defender の条件」の節（`defender.md`）に出る。`gram.yml` の同じ段（`measure_gram.ps1 -Stage defenderon`）と、部品（`tools/perf/defender.ps1`）を共有する（`gram.yml` も 4 つを有効にするようになったので、この変更より前の `gram.yml` の数字とは Defender の条件が違う）。`base_ref` があるときも効き、前と後の両方が同じ条件で測られる（前と後で Defender の状態が違えば、`measure_compare.ps1` が結果を書いた後に失敗にする）
 - 前と後の比べ（`base_ref` を渡したとき）は、直す前と後を同じ機械・同じデータで測るためのもの（ランナーの VM は実行ごとに CPU の型や Defender の状態が違いうるので、別々の実行どうしの差には機械の違いが入る）。`base_ref` を `base` のフォルダにもチェックアウトし、今の「計測する」の段の代わりに `tools/perf/measure_compare.ps1` を流す。取り込み・Excel・書き出し・入力しながらの検索・プレビューは測らない
   - 前と後のそれぞれに、データ（perfdata の TSV と、`scattered` が `1` なら散らばる語の TSV）の写しを、ref ごと・データごとの置き場 `<作業>\<base|target>\<perfdata|scattered>` に作る（置き場の中は、測る版のワークスペースの本文インデックスの置き場の形。gram 索引も作る）。`measure_perf.ps1` は TSV を pack に変えて消すので、写しを ref ごとに分ける
-  - 組ごとに、前の perfdata → 前の散らばる語 → 後の perfdata → 後の散らばる語 の順に `measure_perf.ps1` を起動する（`scattered` が `0` なら 前 → 後 の 2 回）。perfdata の語と散らばる語は、置き場と語の表を分けて別々に起動する（1 つにまとめると、どちらの語もほかのデータまで照合し、今の計測と別の数字になるため）。1 組目はインデックス作成（pack と gram 索引）も測り、2 組目からは pack だけの置き場で検索だけを測る。起動ごとの結果は artifact の `compare\<組>\<base|target>\<perfdata|scattered>` に置く
-  - 比べる値: 語ごと・ref ごとに、組ごとの「数え終わるまで」（`TotalMs`）の中央値を `rounds` 個並べ、その中央値を「その ref の値」にする。揺れは前の `rounds` 個の (最大 − 最小) ÷ 中央値、比は 後 ÷ 前。件数（前と後・組をまたいで同じか）と GC 回数（組ごとの値の中央値）も並べる。結果は Summary の「前と後の比べ」の節と、artifact の `compare.md`・`compare.json`。上限・合否は置かない（数字を並べるだけ）
-  - 同じ ref を `base_ref` と `ref` に渡すと、比は 1 に近くなる（同じ機械の中の揺れの目安になる）
+  - 組ごとに、前の perfdata → 前の散らばる語 → 後の perfdata → 後の散らばる語 の順に `measure_perf.ps1` を起動する（`scattered` が `0` なら 前 → 後 の 2 回）。偶数の組は前と後を入れ替え、後 → 前 の順に起動する（先に測る側が、ほかの起動の後始末や温まりの影響を受けやすいため、両方の順を同じ数にして打ち消す）。perfdata の語と散らばる語は、置き場と語の表を分けて別々に起動する（1 つにまとめると、どちらの語もほかのデータまで照合し、今の計測と別の数字になるため）。組 1 の前に、前 → 後 の順に「捨ての起動」を 1 回ずつ入れ、インデックス作成（pack と gram 索引）はここで行う（値は使わない。インデックス作成の直後の起動は、書き出しの後始末や Defender の走査でボリュームの読みが続き、組 1 だけが外れることがあったため）。捨ての起動の後は、作業フォルダのボリュームの読みが落ち着くまで待ってから組 1 を始める（`waitVolumeQuiet`。`compare.json` の `WarmupWait`）。捨ての起動で冷えていなかった語があっても、値は使わないので失敗にせず、警告にする（`WarmupWarnings`）。組 1 からは pack だけの置き場で検索だけを測る。前と後を比べるときは、組の数を偶数にする（奇数なら測る前に止める）。起動ごとの結果は artifact の `compare\<組>\<base|target>\<perfdata|scattered>` に置く
+  - 比べる値: 語ごと・ref ごとに、組ごとの「数え終わるまで」（`TotalMs`）の中央値を `rounds` 個並べ、その中央値を「その ref の値」にする。揺れは前の `rounds` 個の (最大 − 最小) ÷ 中央値、比は 後 ÷ 前。件数（前と後・組をまたいで同じか）と GC 回数（組ごとの値の中央値）も並べる。結果は Summary の「前と後の比べ」の節と、artifact の `compare.md`・`compare.json`。上限・合否は置かない（数字を並べるだけ）。`cold` が `1` なら、上の値は温まった 3 回目以降の中央値になり、冷えた 1 回目（語ごとの起動の 1 回目の `TotalMs`）の組ごとの値・中央値・比を「冷えた 1 回目」の表（`compare.json` の `BaseColdMs`・`TargetColdMs`・`ColdMsRatio`（後 ÷ 前の時間の比。冷えていたかの割合とは別）・`BaseColdRounds`・`TargetColdRounds`）に並べる。組ごとの値のうち、1 回目の検索の間のボリュームの読みが同じ ref のほかの組の中央値の 3 倍を超えた（1 MB 以上の）組は「（外れ）」と付ける（`compare.json` の `BaseVolumeOutliers`・`TargetVolumeOutliers`。値は使う）
+  - 同じ ref を `base_ref` と `ref` に渡すと、比は 1 に近くなる（同じ機械の中の揺れの目安になる）。下の「同じ ref どうしの比べの幅」
+  - 判断に使う比べは `rounds` 4 以上で流す（2 は動きの確かめだけ）
   - 比べを軽くする入力は 2 つ。既定は今までどおり（全部の語を測り、前と後がそれぞれ pack を作る）。`reuse_pack` は `base_ref` があるときだけ効き、`words` は `base_ref` が空の今の計測の段にも効く
     - `words` … 測る語を、perfdata の語の表（`words.tsv`）の 1 列目の名前（例 `0 件`・`まれ`・`大量`。使える名前は `PERFDATA_SHA` のコミットの表による）で絞る。`,` で並べる（例 `0 件,まれ`）。空なら全部。表に無い名前は計測の最初に止める。絞るのは `measure_perf.ps1`（`-WordNames`。`measure_compare.ps1` は名前の JSON のファイルを `-WordNamesFile` で子に渡す。`powershell.exe -File` の引数は日本語が崩れうるため）。入力 `scattered` で作る散らばる語のデータ（語の表は別）は絞らない。`base_ref` が空の今の計測の段にも効く。絞った名前は `result.json` の `Run.WordNames`・`compare.json` の `WordNames`・Summary に書く
     - `reuse_pack` … `1` で、本文インデックス（pack）を前と後で使い回す。1 組目に前が作った pack を後の置き場に写し（後の置き場には TSV を写さない）、後は pack を作らず gram 索引だけを自分の版で作る。pack の作成（scale 1 で前後それぞれ約 17 分）が 1 回で済む。**pack の形が前と後で違うと結果が誤る**ので、本文インデックスの形式を変える変更の比べには使わない（流す人が、前と後で pack の形が同じと分かっているときだけ `1` にする）。歯止めとして、前と後の `scripts/tebunko/index/content_index_format.ps1` の `${indexFormatVersion}` が違う（か読めない）ときは、`measure_compare.ps1` が測る前に止める（版を上げずに形を変えた変更は見分けられない）。使い回したことは `result.json` の `Run.PackReused`（後の起動）・`compare.json` の `ReusePack`・Summary に書く。後の「pack の作成」の時間は測っていない（前の値を見る）
 - 比べの進め方（実行時間を抑えるための決まり）
-  - ふだんの比べは `scale` 0.1（ブック約 5,400）か 0.3 で流す。`scale` 1（約 1GB・約 2.5 時間。`count` 3・`rounds` 3 でも、大量・正規表現の語の検索が 1 回約 108 秒かかり、前後で約 65 分、pack の作成が前後それぞれ約 17 分）は、数万ブックでの目標の確かめと、メモリ・大きさがデータ量に比例して膨らまないかの確かめだけに使う
+  - ふだんの比べは `scale` 0.1（ブック約 5,400）か 0.3 で流す。`scale` 1（約 1GB・約 2.5 時間。`count` 3・`rounds` 4 でも、大量・正規表現の語の検索が 1 回約 108 秒かかり、前後で約 65 分、pack の作成が前後それぞれ約 17 分）は、数万ブックでの目標の確かめと、メモリ・大きさがデータ量に比例して膨らまないかの確かめだけに使う
   - 本文インデックスの形を変える比べは `reuse_pack=0` で流す
-  - 経路が変わらない語（大量・正規表現）は、`words` で外す。直す変更の経路に当たる語（`0 件`・`まれ` など）だけを測る。前後で pack の形が同じなら `reuse_pack` も付ける（例 `-f scale=0.1 -f count=3 -f rounds=3 -f words="0 件,まれ" -f reuse_pack=1`）
+  - 経路が変わらない語（大量・正規表現）は、`words` で外す。直す変更の経路に当たる語（`0 件`・`まれ` など）だけを測る。前後で pack の形が同じなら `reuse_pack` も付ける（例 `-f scale=0.1 -f count=3 -f rounds=4 -f words="0 件,まれ" -f reuse_pack=1`）
   - 別の run どうしは比べない。ランナーの CPU の型が run ごとに違いうる（EPYC 9V74 と 7763 で約 2 倍違った）ため。比べるのは、同じ run の中の前と後だけ
 - 散らばる語（`scattered` が `1` のとき）は、`tools/perf/new_scattered_data.ps1` で、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所 × 1 行。ヒット 9,500 件で、検索の上限 1 万件より少なくする）を、ほかの計測のデータと混ざらない別の置き場に作る。TSV は Word のページ（`ページ001` など）の形で、1 つの TSV の 3 行のうち真ん中の 1 行だけに語を含める。語の表も同じスクリプトが書く。`base_ref` が空なら、散らばる語は `ref` だけを 1 回測る（Summary の「散らばる語の検索」の節）
   - 同じ実行の中で、`tools/perf/measure_hit_objects.ps1` が、検索のヒットと同じ 8 項目（Root・RelPath・RelDir・FileName・Book・Location・LineNumber・Line）の PSCustomObject を 1 万件、`List[psobject]` に作る時間を、新しいプロセスで `count` 回測る（tebunko の版によらないので、ref ごとには測らない）。結果は Summary の「PSCustomObject 1 万件を作る時間」の節と、artifact の `hit_objects.md`・`hit_objects.json`
@@ -57,14 +58,47 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
   - 入力しながらの検索 … `typing` が `0` でないときだけ。語ごとに新しいプロセス（`tools/perf/measure_typing.ps1`）を起動し、語を `typing_min_length` 文字目から 1 文字ずつ伸ばした語（画面のインクリメンタルサーチと同じ）を、150 ms おきに検索の司令のスレッド（`newSearchService`）へ送る（新しい要求は前の要求を取り消す）。これを 1 回の入力として `typing` 回繰り返す。測るのは、最後の要求を渡した時点（渡す時間を含む）から、前の要求がすべて終わるまで・最初のヒットまで・検索が終わるまでの時間。1 回目は画面を開き直した直後の入力に当たるため、統計（最小・中央値・平均・最大）は 2 回目以降から作る。時刻は Windows のタイマーの細かさの分、大きく出る側に最大で約 16 ms の誤差がある。画面はヒットを 100 ms ごとに取り込むため、画面に出るまでは最大で約 100 ms 長くなる。検索の司令のスレッドが無い版（#102 より前）は測らない（結果の `Typing.Mode` が `none` になる。失敗にはしない）
   - 選択行のプレビュー … `perf.yml` では測らない。`measure_perf.ps1 -Preview <件数>` で、検索で見つかったヒットの先頭から件数分を、結果の表を↓キーで移るのと同じ順に、検索のキャッシュ無し・ありの両方でプレビューする（語ごとに新しいプロセス `tools/perf/measure_preview.ps1`。ヒットの無い語は飛ばす）。1 回ごとの読み込み（画面の最初の読みと同じ呼び方の `readContentIndexLines`。前に読んだファイルの控えを次の読みに渡す）と表づくり（`HitRow.BuildPreview`）の時間・作ったセルの数・メモリを `preview.csv` に、語ごとの統計と、GC のあとに残るメモリ・検索のキャッシュを捨てた分を `result.json` の `Preview`・`metrics.csv`・`summary.md` の「プレビュー」に出す。`-Render`（`-Preview` と一緒に指定。STA で動く）は、いちばん大きな表を画面の部品に入れて Measure・Arrange する時間も 5 回測り（描画は、残るメモリを取ったあとに行うので、残るメモリには入らない）、1 回目（部品の初期化が入る）と 2 回目以降の中央値・最大、行・列・セルの数を `Preview.Words[].Render`（`FirstMs`・`RestMs`。形式の版 4 で追加）に出す。表を作る時間も、最初の 1 回と 2 回目以降に分けて `BuildFirstMs`・`BuildRestMs`（版 4）に出す。見えている範囲のセルだけを作る今の表のために、表の行がそのとき持っているセルの数（`CreatedCells`。見える範囲を作ったあとの数）と、描画の部品の数・右と下へスクロールして範囲を作り直す時間・横に 30 px 刻みで 1 画面ぶん動かす時間（`HScrollMs`）と範囲を決め直した回数（`HScrollChanges`。2 以下を確かめる）・描画のあとに残るメモリ（`Render` の `Elements`・`ScrollMs`・`RenderRetainedMB`）も出す（版 5）。`RenderRetainedMB` は、表を持ったまま描画を繰り返し、GC をしたあとのマネージドヒープの、描画の前からの増え（表と部品を保持している間の値。手放したあとの値ではない）。`-ReadMore`（`-Preview` と一緒に指定）は、セルの数が最大だった行の表へ下に 200 行ずつ最大 5 回読み足す時間（読む・行を作る・見える範囲のセルを作る）を `Preview.Words[].ReadMore`（版 5）に出す。`-PreviewFullRead`（`-Preview` と一緒に指定）は、控えを捨てて毎回ファイルの全体を読む（初めて開くファイルの最初の読みに当たる）読み方でも、別のプロセスで同じ選択を測り、`Preview.Words[].FullRead`（形式の版 3 で追加）に今の読み方と同じ形で並べる。切り替えが効いたかは、`readContentIndexText` が呼ばれた回数（`ReadTextCallsUncached`）で確かめ、呼ばれていなければ失敗にする。`perf-check.yml` の `search` ジョブが上限と比べる（[速さの回帰テストと上限の決め方](perf-check.md)）
   - リソース … 別のスレッドで 0.2 秒ごと（および段階の切り替わり）に、プロセスのワーキングセット・プライベート・マネージドヒープ、CPU 時間、スレッド・ハンドルの数、GC の回数と、PC 全体の CPU・空きメモリを記録する。検索では、検索 1 回ごとのメモリも記録し、10 回あたりの増え方（最小二乗の傾き）を出す（検索を続けたときにメモリが増え続けないかを見るため）
-- OS のファイルキャッシュは空にしない。本文インデックスは作成の直後なので OS のキャッシュに載っており、PC を起動した直後の検索（ディスクから読む）とは違う
+- 冷えた 1 回目（`cold` が `1` のとき）… 既定（`0`）では OS のファイルキャッシュは空にしない。本文インデックスは作成の直後なので OS のキャッシュに載っており、PC を起動した直後の検索（ディスクから読む）とは違う。`1` なら、検索の語ごとのプロセス（`measure_search.ps1 -ColdCache`）で、司令のスレッドを作る直前に、OS のファイルキャッシュを空にする（`tools/perf/cold_cache.ps1`）。読んだ量の数え（WMI）の空読みと、空にする型のコンパイルは、その前に済ませる（計測に入れない）。司令のスレッドの `lib.ps1` の読み込みも含めて、1 回目の検索が冷えた状態から始まる。1 回目の読んだ量は、空にした直後から 1 回目の検索が終わるまでを数える
+  - 空にし方: システムのファイルキャッシュの作業セットを空にし（`SetSystemFileCacheSize`）、変更された一覧を書き出し（`NtSetSystemInformation` の `MemoryFlushModifiedList`）、スタンバイの一覧を捨てる（`MemoryPurgeStandbyList`）。Windows の API だけを使い（`Add-Type` で呼ぶ。計測の道具なので製品の決まりの外）、外の道具はダウンロードしない。`Add-Type -TypeDefinition`・`DllImport` を使うのは `tools/` の中でこのファイルだけ（`tests/meta/tools_native.Tests.ps1` が確かめる。製品の `scripts/` では使わない。[安全性の検査](../../safety/checks.md)の 5 番）。PC 全体のキャッシュを捨てるので、CI の実行機（管理者で動く）の上でなければ測る前に止める（手元の PC のキャッシュは捨てない）
+  - 冷えていたことの指標: 検索 1 回ごとに、その検索の間に置き場のボリュームが物理的に読んだ量（`Win32_PerfRawData_PerfDisk_LogicalDisk` の `DiskReadBytesPersec` の累計の差。キャッシュから返した読みは入らない）÷ プロセスが読んだ量（`Win32_Process` の `ReadTransferCount` の差。キャッシュから返した分も入る）。冷えていれば 1 に近く（Defender やほかのプロセスの読みで 1 を超えることもある）、温まっていれば 0 に近い。1 回目にプロセスが読んだ量が 1 MB 未満の語は、ほかの読みだけで割合が跳ねるので「見分けられない」とし、冷えていたかの根拠にしない（Summary の「冷えていたか」に「見分けられない」と出る。見分けられる語が 1 つも無い起動は警告を出す。失敗にはしない）。量と割合は `cold` によらず `searches.csv` の `VolumeReadBytes`・`ProcessReadBytes`・`ColdRatio` に出る
+  - インデックス作成の後: `cold` が `1` なら、`measure_perf.ps1` はインデックス作成（pack と gram 索引）の後、置き場のボリュームの読みが落ち着くまで待ってから検索を測る（`Run.IndexSettle`。Summary の「冷えた 1 回目」の節に待った秒が出る）。書き出しの後始末や Defender の走査の読みが、1 語目の割合に混ざらないようにするため
+  - 効かない範囲: 空にするのは OS のファイルキャッシュだけで、Defender の検査済みの控え（同じファイルを二度は検査しない）・ほかのプロセスの作業セット・作業フォルダと別のボリューム（`C:` の .NET や PowerShell）は冷えない。指標も作業フォルダのボリュームの読みだけを見る
+  - 線: 見分けられる語で、冷えた 1 回目の割合が線（`measure_perf.ps1 -ColdMinRatio`。既定 0.5）を下回る（か測れない）語があれば、結果を書いた後に計測を失敗にする。線の決め方は下の「冷えた 1 回目の線」
+  - 結果: 「検索」の節が「冷えた 1 回目」（語ごとの 1 回目の時間・ボリュームとプロセスが読んだ量・割合・3 回目以降の割合の中央値・冷えていたか）と「温まった 3 回目以降」（今までの表。時間の統計は 3 回目以降だけから作る。2 回目は、1 回目に読まなかった部分がまだ冷えていることがあるので、どちらにも入れない）に分かれる。`result.json` の `Search[].Cold`（形式の版 7。`Distinguishable`・`Ok` は見分けられない語で `null`）、`metrics.csv` の `search_cold_*`・`search_warm_ratio`。`count` は 3 以上にする
 - 結果は、ジョブの Summary（表と Mermaid のグラフ）と、artifact `perf-<実行の番号>`（保存期間は 90 日）に出力する。パスやファイル名は出力しない
   - `summary.md` … Summary と同じ内容（「Excel の流れ読み」「Office からの取り込み」「入力しながらの検索」の節を含む）
-  - `result.json` … すべての数字。形式の版（`Schema`。gram 索引の項目を足した版が 6）と実行の情報（実行の番号・ref・コミット・scale・日時・ランナーの CPU）を含む
+  - `result.json` … すべての数字。形式の版（`Schema`。gram 索引の項目を足した版が 6、冷えた 1 回目（`Search[].Cold`）を足し、`cold` のときに時間の統計を 3 回目以降だけで作るようにした版が 7）と実行の情報（実行の番号・ref・コミット・scale・日時・ランナーの CPU）を含む
   - `metrics.csv` … 1 行 1 指標の縦長の形（`run_id, date, ref, sha, scale, metric, word, stat, value, unit`）。実行をまたいで数字を貯め、Grafana などで見るときに使う（貯める仕組みはまだ無い）
   - `searches.csv`（検索 1 回ごと）・`typing.csv`（入力しながらの検索、1 回の入力ごと）・`resource-xlsx.csv`・`resource-ingest.csv`・`resource-index.csv`・`resource-search.csv`・`resource-typing.csv`（リソースの記録）
 - ランナー（4 コア）は手元の PC と条件が違う。Defender の状態（リアルタイム保護の有無・利用者の PC の既定に近いか・作業フォルダが除外に入っているか。「有効（既定に近い・作業フォルダの除外なし）」が Defender ありの条件）は、結果の「環境」と `result.json` の `Run.DefenderRealtime`・`Run.DefenderLikeDefault`・`Run.DefenderWorkExcluded`（設定と除外の一覧を読むのは CI の実行機の上だけ。手元では `null`）に、前と後の比べでは `compare.json` の `Defender`・`DefenderBySide`・`DefenderMatch` と「前と後の比べ」の節に出力する。前と後で違えば失敗にする。比べるときは、同じワークフローで測った数字どうしで比べる。同じ条件でも、本文インデックスの作成の時間は 5 割ほどぶれることがある
 - 手元でも同じ計測スクリプトで測れる（`.\tools\measure_perf.ps1 -Index <TSV のフォルダ> -Work <作業フォルダ> -Words <words.tsv> -Typing <入力の回数>`）。渡した TSV は本文インデックスに変換され、元の TSV は削除される
+
+### 冷えた 1 回目の線
+
+線（`-ColdMinRatio` の既定）は 0.5。読む量がいちばん小さい語（`0 件`）とほかの語で、空にした直後（1 回目）と温まった後（2・3 回目）を、3 本の run で測って決めた（`count` 3。割合 = ボリュームが読んだ量 ÷ プロセスが読んだ量）。
+
+| run | 条件 | 1 回目（空にした直後）の割合 | 2・3 回目（温まった後）の割合 |
+|---|---|---|---|
+| [46559552017](https://github.com/hsgwa/tebunko/actions/runs/46559552017) | scale 0.1・Defender なし・EPYC 9V74 | `0 件` 85.86・`まれ` 4.66・大量 1.03・正規表現 1.03・正規表現（文字あり）4.64 | どの語も 0.00 |
+| [46559627750](https://github.com/hsgwa/tebunko/actions/runs/46559627750) | scale 0.1・Defender あり・EPYC 7763 | `0 件` 758.62・`まれ` 8.18・大量 1.08・正規表現 1.08・正規表現（文字あり）5.15 | ほとんど 0.00。ただし `0 件` の 2 回目 8.42、`まれ` 0.11、大量・正規表現の 3 回目は 58,504・3,072（プロセスが読んだのが 48〜60 バイトで、Defender の読みが分子に入った） |
+| [46559570426](https://github.com/hsgwa/tebunko/actions/runs/46559570426) | scale 1・Defender あり・EPYC 9V74 | `0 件` 96.22・`まれ` 1.59・大量 1.00・正規表現 1.00・正規表現（文字あり）1.64 | どの語も 0.00（大量・正規表現は 2 回目以降も約 1GB を読むが、OS のキャッシュから返るのでボリュームは 0） |
+
+- 空にした直後は、プロセスが読んだ分がすべてディスクから来るので、割合は 1 以上になる（いちばん小さかったのは 1.00）。ボリュームの側には、gram 索引を地図（MemoryMappedFile）で読んだ分・スクリプトの読み込み・Defender の読みも入るので、読む量の小さい語ほど 1 を大きく超える。
+- 温まった後は 0 に近い。1 と 0 の間の 0.5 を線にした。
+- 限界: プロセスが読む量が数十 KB 以下の回（`0 件` の語や、検索のキャッシュから答えた回）は、Defender やほかのプロセスの読みだけで割合が 1 を大きく超えることがある（上の 8.42 など）。そのため、`0 件` の語では、キャッシュを空にし損ねても線では見つけられない。空にし損ねを見つけるのは、1 回目に 1 MB 以上を読む語（`まれ`・大量など）の割合になる。
+
+### 同じ ref どうしの比べの幅
+
+同じ ref を `base_ref` と `ref` に渡して（scale 0.1・count 3・rounds 4・cold 1・defender 1）、同じ機械の中の揺れを 2 本の run で測った。
+
+| run | 条件 | 温まった 3 回目以降（7 語の比の範囲） | 冷えた 1 回目（7 語の比の範囲） |
+|---|---|---|---|
+| [46586883807](https://github.com/hsgwa/tebunko/actions/runs/46586883807) | 捨ての起動あり。「外れ」の組なし | 0.953〜1.042 | 0.977〜1.030 |
+| [46618186472](https://github.com/hsgwa/tebunko/actions/runs/46618186472) | 捨ての起動の後に読みが落ち着くまで待つ版（6 秒待った）。EPYC 9V74 | 0.916〜1.089 | 0.846〜1.062 |
+
+- 目安: 同じ条件（scale 0.1・rounds 4）の前と後の比べでは、温まった値で比が 0.91〜1.09、冷えた 1 回目で 0.85〜1.07 の中に入る差は、揺れの中として読まない。これは 2 本の run の値から出した、読まない差の下限の目安で、本当の揺れはこれより広いことがある（run を重ねて広げる）。100 ms に満たない語（`0 件`・`まれ` など）と、冷えた 1 回目の 2 秒ほどの語は、揺れの割合が大きい
+- rounds 2 では組ごとの値の中央値が 2 つの平均になり、1 つの外れで動くので、この幅は使えない（判断に使う比べは rounds 4 以上）
+- 幅は run の CPU の型・scale で変わりうる。目標の判定に使う比べ（scale 1）は、同じ ref の比べも scale 1 で流して幅を確かめる
 
 ## 取り込みの計測（手元の Windows。Excel・Word・PowerPoint が入った機械で）
 

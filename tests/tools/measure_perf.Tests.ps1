@@ -500,7 +500,7 @@ Describe "measure_perf.ps1" -Tag Io {
     }
 
     It "形式の版と実行の情報を書く" {
-        $result.Schema | Should -Be 6
+        $result.Schema | Should -Be 7
         $result.Run.RunId | Should -Be "1"
         $result.Run.Ref | Should -Be "main"
         $result.Run.Count | Should -Be 3
@@ -508,6 +508,18 @@ Describe "measure_perf.ps1" -Tag Io {
         $result.Run.PerfdataSha | Should -BeExactly "def5678"
         # main のコードは検索の司令のスレッド（SearchService）を持つので、画面と同じ流れで測る
         $result.Run.SearchMode | Should -Be "service"
+    }
+
+    It "検索 1 回ごとに、プロセスが読んだ量とボリュームが読んだ量を searches.csv に書き、冷えた 1 回目を測らないときは Cold を空にする" {
+        $rows = @(Import-Csv "$out\searches.csv")
+        $rows[0].PSObject.Properties.Name | Should -Contain "ProcessReadBytes"
+        $rows[0].PSObject.Properties.Name | Should -Contain "VolumeReadBytes"
+        $rows[0].PSObject.Properties.Name | Should -Contain "ColdRatio"
+        # 1 回目は本文インデックスを読むので、プロセスが読んだ量は 0 より大きい
+        [double]$rows[0].ProcessReadBytes | Should -BeGreaterThan 0
+        $result.Run.ColdCache | Should -BeFalse
+        @($result.Search | Where-Object { $null -ne $_.Cold }).Count | Should -Be 0
+        [System.IO.File]::ReadAllText("$out\summary.md", [System.Text.Encoding]::UTF8) | Should -Match "\| 空にしていない \|"
     }
 
     It "インデックス作成で pack を作り、フォルダ・ブック・TSV の数を数える" {
@@ -699,7 +711,7 @@ Describe "measure_perf.ps1" -Tag Io {
         $w = Join-Path $TestDrive "preview-full"
         & $measure -Index $index -Work $w -Words $words -Count 1 -Preview 3 -PreviewFullRead -SampleMs 50 6>$null | Out-Null
         $r = [System.IO.File]::ReadAllText("$w\result\result.json") | ConvertFrom-Json
-        $r.Schema | Should -Be 6
+        $r.Schema | Should -Be 7
         foreach ($p in $r.Preview.Words) {
             $p.FullRead | Should -Not -BeNullOrEmpty
             $p.FullRead.Name | Should -Be $p.Name
@@ -959,7 +971,7 @@ Describe "measure_perf.ps1 -Xlsx" -Tag Io {
     }
 
     It "Excel の流れ読みを測り、読んだ場所の数・行の数・失敗の数・時間を書く" {
-        $result.Schema | Should -Be 6
+        $result.Schema | Should -Be 7
         $result.Xlsx.Repeat | Should -Be 2
         $result.Xlsx.Rows | Should -Be 50
         $result.Xlsx.ManyRows | Should -Be 20
@@ -1089,7 +1101,7 @@ Describe "measure_perf.ps1 -Office" -Tag Io {
     }
 
     It "取り込みを測り、ファイル数・成功・失敗・スレッドの数・時間を書く" {
-        $result.Schema | Should -Be 6
+        $result.Schema | Should -Be 7
         $result.Ingest.Total | Should -Be 4
         $result.Ingest.Done | Should -Be 4
         $result.Ingest.Failed | Should -Be 0
