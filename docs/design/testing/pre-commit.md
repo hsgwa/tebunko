@@ -66,9 +66,21 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | 絶対パス | `C:\Users\<名前>`（`/` 区切り・`\\` のエスケープも） | `test`（`test_` のように長さを揃えたものも）・`a`・`Public`・`Default`・`%USERNAME%` `<利用者名>` のような置き換え用の表記 |
 | メールアドレス | すべて | `example.com` などの例示用のドメイン、GitHub の noreply |
 | Office ファイル | 作成者・最終更新者（`docProps/core.xml`・ODF の `meta.xml`・PDF の `/Author`）、コメント・変更履歴の作成者に付くアカウント ID（`userId`） | `test`、空、`0` だけの ID |
+| Office ファイルの中の部品 | コメントの作成者の表示名（`xl/persons` の `displayName`・`w15:author`・`w:author`・`ppt` の `authors.xml`・`commentAuthors.xml` の `name`）と頭文字、`x15ac:absPath` が `C:\Users\test\` で始まらないもの、プリンターの設定（`printerSettings`）のプリンター名、外部を指す関係（`TargetMode="External"`）の先 | 表示名は `test`、頭文字は `t` か空、プリンター名は `Microsoft Print to PDF` などどの PC にもある名前、外部の先は例示用のドメインの URL・相対パス・`test` の利用者フォルダの下 |
+| 暗号化された Office ファイル | パスワード付き（新形式の `EncryptedPackage`、旧形式の `.doc` の `fEncrypted`・`.xls` の `FILEPASS`・`.ppt` の `Current User`・`EncryptedSummary`）。中を調べられないため | 中身を確かめて `tools/check_commit.ps1` の `verifiedEncryptedBlobs` に blob の SHA-1 を足したもの。`pendingEncryptedBlobs` のもの（扱いを決めるまで）は、CI の全部の検査だけ通し、コミットの前の検査では止める |
 | 手元で実行したとき | Windows のユーザー名そのもの（CI では調べない） | — |
 | `.ps1`・`.xaml` | BOM 付き UTF-8 でない、改行が CRLF でない | — |
 | ファイル名・フォルダ名 | UTF-8 で 255 バイトを超えるもの（上の Scorecard の制約） | — |
 | コミットの作者・コミッター | GitHub の noreply 以外のメールアドレス | `noreply@github.com`（GitHub 上でマージしたときのコミッター） |
 
 Office ファイル（ZIP）は展開して中の XML・バイナリを 1 つずつ調べる。中のファイルがさらに ZIP（Word・PowerPoint のグラフが埋め込むブックなど）なら、それも開いて調べる（3 段まで。中の ZIP は圧縮されたバイト列で、そのままでは作成者名が見えない）。旧形式（`.doc` `.xls` `.ppt`）・PDF などはバイト列を UTF-8 と UTF-16LE の両方で読んで調べる。中身は作業ツリーではなく git に記録される内容を読む（改行だけは、git が LF にして記録するため作業ツリーのファイルで調べる）。例示用として通す名前・ドメインを増やすときは `tools/check_commit.ps1` の先頭で行う。
+
+この検査で見つけられないもの（取り除くのは `tests/testdata/scrub_personal.ps1` と、作った人の目）:
+
+| 見つけられないもの | 理由 | 補い |
+|---|---|---|
+| 本文・コメントに書いた実名・社名 | 名前の一覧を持たない（例示用の名前と区別できない） | テストデータは架空の名前で作る（AGENTS.md「個人情報を書かない」）。`scrub_personal.ps1` が、作成者名・表示名と同じ文字列をほかの場所でも置き換える |
+| 暗号化の中 | 鍵が無い | 暗号化されたファイルは止め、確かめたものだけを blob の SHA-1 で通す |
+| 画像の中の情報（撮影場所・作成者などのメタデータ） | 画像の形式を読まない | テストデータの画像はスクリプトで作る（撮った写真を入れない） |
+| `.xlsb` のプリンターの設定 | シートがバイナリで、`scrub_personal.ps1` が関係を消せない | プリンター名は止める。Excel でページ設定のプリンターを `Microsoft Print to PDF` にして保存し直すか、`.xlsx` で作る |
+| 旧形式・PDF の中の、圧縮された部分 | 展開しない（バイト列のまま UTF-8・UTF-16LE で読む） | `scrub_personal.ps1` が同じ名前をバイト列で置き換える |

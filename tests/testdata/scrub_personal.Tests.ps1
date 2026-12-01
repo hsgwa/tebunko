@@ -341,6 +341,38 @@ Describe "scrub_personal.ps1" -Tag Io {
         @((readZip $xlsb).Keys) -join "," | Should -Be "xl/workbook.bin,xl/printerSettings/printerSettings1.bin"
     }
 
+    It "Word のプリンターの設定（settings.xml の w:printerSettings と部品）を取り除く" {
+        $docx = Join-Path $dir "印刷.docx"
+        newZip $docx @(
+            @{ Name = "word/settings.xml"; Text = '<w:settings><w:zoom w:percent="100"/><w:printerSettings r:id="rId1"/></w:settings>' }
+            @{ Name = "word/_rels/settings.xml.rels"; Text = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings" Target="printerSettings/printerSettings1.bin"/></Relationships>' }
+            @{ Name = "word/printerSettings/printerSettings1.bin"; Bytes = [byte[]]@(1, 2) }
+        )
+        runScrub @()
+
+        $doc = readZip $docx
+        @($doc.Keys) -join "," | Should -Be "word/settings.xml,word/_rels/settings.xml.rels"
+        $utf8.GetString($doc["word/settings.xml"]) | Should -Be '<w:settings><w:zoom w:percent="100"/></w:settings>'
+        $utf8.GetString($doc["word/_rels/settings.xml.rels"]) | Should -Be '<Relationships></Relationships>'
+    }
+
+    It "作成者名（docProps/core.xml）も名前として集め、拡張子が .bin の中の ZIP からも集める" {
+        # 渡していない名前が、作成者名から集まってコメントの中でも消える。中の ZIP は名前でなく中身で見分ける
+        $inner = Join-Path $dir "inner.zip"
+        newZip $inner @(@{ Name = "xl/persons/person.xml"; Text = "<personList><person displayName=""$jpName""/></personList>" })
+        $innerBytes = [System.IO.File]::ReadAllBytes($inner)
+        Remove-Item -LiteralPath $inner
+        $docx = Join-Path $dir "作成者.docx"
+        newZip $docx @(
+            @{ Name = "docProps/core.xml"; Text = "<cp:coreProperties><dc:creator>$fullName</dc:creator></cp:coreProperties>" }
+            @{ Name = "word/comments.xml"; Text = "<w:comments><w:t>$fullName の確認</w:t><w:t>$jpName の確認</w:t></w:comments>" }
+            @{ Name = "word/embeddings/oleObject1.bin"; Bytes = $innerBytes }
+        )
+        runScrub @()
+
+        $utf8.GetString((readZip $docx)["word/comments.xml"]) | Should -Be '<w:comments><w:t>test の確認</w:t><w:t>test の確認</w:t></w:comments>'
+    }
+
     It "名前が無いファイルは書き換えない（更新日時が変わらない）" {
         $docx = Join-Path $dir "無関係.docx"
         newZip $docx @(@{ Name = "docProps/core.xml"; Text = '<dc:creator>test</dc:creator>' })

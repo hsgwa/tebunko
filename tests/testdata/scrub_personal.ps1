@@ -10,7 +10,7 @@
 #   - Windows のユーザー名（$env:USERNAME）と、プロファイルのフォルダ名（C:\Users\<名前>）
 #   - Office のユーザー名・頭文字（レジストリの HKCU\Software\Microsoft\Office\Common\UserInfo）
 #   - -Names で渡した名前
-#   - ファイルの中の、コメントの作成者の表示名（Microsoft アカウントの表示名。xl/persons の displayName、
+#   - ファイルの中の、作成者名（docProps/core.xml）とコメントの作成者の表示名（Microsoft アカウントの表示名。xl/persons の displayName、
 #     word/people.xml の w15:author、w:author、ppt の authors.xml・commentAuthors.xml の name）
 #
 # あわせて、名前を知らなくても消せるものは形で消す。
@@ -19,7 +19,7 @@
 #   - コメント・変更履歴に付く Microsoft アカウント ID（userId 属性）… 同じ長さの 0
 #   - コメントの作成者の表示名（上の属性）… test
 #   - 保存先の絶対パス（xl/workbook.xml の x15ac:absPath。包んでいる mc:AlternateContent ごと）… 取り除く
-#   - プリンターの設定（xl/printerSettings/*.bin。プリンター名を持つ）… 部品・関係・pageSetup の r:id・種類の登録を取り除く
+#   - プリンターの設定（xl/printerSettings/*.bin・word/printerSettings/*.bin。プリンター名を持つ）… 部品・関係・pageSetup の r:id・w:printerSettings・種類の登録を取り除く
 #     （シートがバイナリの .xlsb は、関係を消せないため残す。プリンター名は tools/check_commit.ps1 が確かめる）
 #
 # 形式によって置き換え方が違う。
@@ -165,6 +165,8 @@ function scrubXml([string]$text, [string[]]$names) {
         # プリンターの設定の部品（エントリは scrubZip が消す）への関係と、それを指す pageSetup の r:id、部品の種類の登録
         $text = [regex]::Replace($text, '<Relationship\b[^>]*relationships/printerSettings"[^>]*/>', '')
         $text = [regex]::Replace($text, '(<pageSetup\b[^>]*?)\s+r:id="[^"]*"', '$1')
+        # Word は word/settings.xml の w:printerSettings が関係を指す
+        $text = [regex]::Replace($text, '<w:printerSettings\b[^>]*/>', '')
         $text = [regex]::Replace($text, '<Override\b[^>]*ContentType="[^"]*printerSettings"[^>]*/>', '')
         if (!$keepBinDefault) { $text = [regex]::Replace($text, '<Default\b[^>]*ContentType="[^"]*printerSettings"[^>]*/>', '') }
     }
@@ -184,19 +186,25 @@ $printerSettingsPattern = '(?i)(^|/)printerSettings/[^/]+\.bin$'
 $removePrinterSettings = $false
 $keepBinDefault = $false
 
-# ZIP の中の部品から、コメントの作成者の表示名を集める（Microsoft アカウントの表示名は、レジストリにも環境変数にも無いため）
+# ZIP の中の部品から、作成者名（docProps/core.xml）とコメントの作成者の表示名を集める（Microsoft アカウントの表示名は、レジストリにも環境変数にも無いため。
+# 集めた名前は、ほかの場所（本文・コメント・変更履歴）の同じ名前の置き換えに使う）。中の ZIP は名前の拡張子でなく中身で見分ける（.bin の名前の埋め込みもある）
 function collectAuthorNames([byte[]]$bytes, [int]$depth = 1) {
     $found = New-Object System.Collections.Generic.List[string]
     $archive = New-Object System.IO.Compression.ZipArchive((New-Object System.IO.MemoryStream(, $bytes)), [System.IO.Compression.ZipArchiveMode]::Read)
     try {
         foreach ($entry in $archive.Entries) {
-            if ($entry.FullName -notmatch $zipXmlPattern -and $entry.FullName -notmatch '(?i)\.(xlsx|xlsm|docx|pptx)$') { continue }
+            if ($entry.FullName.EndsWith("/")) { continue }
             $data = readEntry $entry
             if ($depth -lt $maxZipDepth -and (isZipBytes $data)) {
                 try { foreach ($name in (collectAuthorNames $data ($depth + 1))) { $found.Add($name) } } catch { Write-Verbose "ZIP として開けない: $($entry.FullName)" }
                 continue
             }
+            if ($entry.FullName -notmatch $zipXmlPattern) { continue }
             $text = (New-Object System.Text.UTF8Encoding($false)).GetString($data)
+            # アカウント ID（16 桁の 16 進）は名前として集めない（userId と同じく 0 で埋める側で消える）
+            foreach ($match in [regex]::Matches($text, '<(dc:creator|cp:lastModifiedBy|meta:initial-creator)>([^<]*)</\1>')) {
+                if ($match.Groups[2].Value -notmatch '^[0-9A-Fa-f]{16}$') { $found.Add([System.Net.WebUtility]::HtmlDecode($match.Groups[2].Value)) }
+            }
             foreach ($pattern in $authorNamePatterns) {
                 foreach ($match in [regex]::Matches($text, $pattern)) { $found.Add([System.Net.WebUtility]::HtmlDecode($match.Groups[2].Value)) }
             }

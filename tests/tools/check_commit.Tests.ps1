@@ -58,6 +58,76 @@ BeforeAll {
         return @{ Code = $LASTEXITCODE; Out = $out }
     }
 
+    # 複合ドキュメント（CFB）のバイト列を作る。streams は名前とバイト列の組（3 つまで）。どのストリームも 4096 バイトに埋め、
+    # ミニストリームを使わない形にする（セクター 0 = FAT、1 = ディレクトリ、2 から = ストリーム）
+    function newCfbBytes([object[]]$streams) {
+        $sector = 512
+        $data = New-Object System.IO.MemoryStream
+        $header = New-Object byte[] 512
+        [Array]::Copy([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1), $header, 8)
+        $put = { param ([byte[]]$target, [int]$offset, [uint32]$value) [Array]::Copy([BitConverter]::GetBytes($value), 0, $target, $offset, 4) }
+        [Array]::Copy([BitConverter]::GetBytes([uint16]0x3E), 0, $header, 24, 2)
+        [Array]::Copy([BitConverter]::GetBytes([uint16]3), 0, $header, 26, 2)
+        [Array]::Copy([BitConverter]::GetBytes([uint16]0xFFFE), 0, $header, 28, 2)
+        [Array]::Copy([BitConverter]::GetBytes([uint16]9), 0, $header, 30, 2)
+        [Array]::Copy([BitConverter]::GetBytes([uint16]6), 0, $header, 32, 2)
+        & $put $header 44 1; & $put $header 48 1; & $put $header 56 4096
+        & $put $header 60 0xFFFFFFFEL; & $put $header 68 0xFFFFFFFEL
+        for ($i = 0; $i -lt 109; $i++) { & $put $header (76 + $i * 4) $(if ($i -eq 0) { 0 } else { 0xFFFFFFFFL }) }
+        $fat = New-Object byte[] $sector
+        for ($i = 0; $i -lt 128; $i++) { & $put $fat ($i * 4) 0xFFFFFFFFL }
+        & $put $fat 0 0xFFFFFFFDL; & $put $fat 4 0xFFFFFFFEL
+        $directory = New-Object byte[] $sector
+        $entry = {
+            param ([int]$index, [string]$name, [byte]$type, [uint32]$start, [uint32]$size)
+            $nameBytes = [System.Text.Encoding]::Unicode.GetBytes($name + [char]0)
+            [Array]::Copy($nameBytes, 0, $directory, $index * 128, $nameBytes.Length)
+            [Array]::Copy([BitConverter]::GetBytes([uint16]$nameBytes.Length), 0, $directory, $index * 128 + 64, 2)
+            $directory[$index * 128 + 66] = $type
+            foreach ($o in 68, 72, 76) { & $put $directory ($index * 128 + $o) 0xFFFFFFFFL }
+            & $put $directory ($index * 128 + 116) $start; & $put $directory ($index * 128 + 120) $size
+        }
+        & $entry 0 "Root Entry" 5 0xFFFFFFFEL 0
+        $next = 2
+        $bodies = New-Object System.IO.MemoryStream
+        for ($s = 0; $s -lt $streams.Count; $s++) {
+            $body = New-Object byte[] 4096
+            [Array]::Copy($streams[$s].Bytes, $body, $streams[$s].Bytes.Length)
+            & $entry ($s + 1) $streams[$s].Name 2 $next 4096
+            for ($k = 0; $k -lt 8; $k++) { & $put $fat (($next + $k) * 4) $(if ($k -eq 7) { 0xFFFFFFFEL } else { $next + $k + 1 }) }
+            $next += 8
+            $bodies.Write($body, 0, $body.Length)
+        }
+        foreach ($part in @($header, $fat, $directory, $bodies.ToArray())) { $data.Write($part, 0, $part.Length) }
+        return , $data.ToArray()
+    }
+
+    # 一時のリポジトリに 1 つのファイルを置いて check_commit.ps1 を流す。-Full ならコミットしてから全部を調べ、そうでなければステージして -Staged。
+    # $pending を渡すと、写した check_commit.ps1 の「扱いを決めるまで通す」一覧に、そのファイルの blob を足す
+    function checkFile([string]$name, [byte[]]$bytes, [switch]$Full, [switch]$Pending) {
+        $repo = Join-Path $TestDrive "repo"
+        if (Test-Path -LiteralPath $repo) { Remove-Item -LiteralPath $repo -Recurse -Force }
+        initTestRepo $repo $TestDrive
+        New-Item -ItemType Directory (Join-Path $repo "tools") | Out-Null
+        git -C $repo config user.email "1+test@users.noreply.github.com"
+        git -C $repo config user.name "test"
+        [System.IO.File]::WriteAllBytes((Join-Path $repo $name), $bytes)
+        $script = [System.IO.File]::ReadAllText("$PSScriptRoot\..\..\tools\check_commit.ps1")
+        if ($Pending) {
+            $sha = (git -C $repo hash-object (Join-Path $repo $name)).Trim()
+            $script = $script.Replace('$pendingEncryptedBlobs = @{', "`$pendingEncryptedBlobs = @{`r`n    ""$sha"" = ""$name""")
+        }
+        [System.IO.File]::WriteAllText((Join-Path $repo "tools\check_commit.ps1"), $script, (New-Object System.Text.UTF8Encoding($true)))
+        git -C $repo add $name
+        if ($Full) {
+            git -C $repo commit -q -m "test: x" 2>$null | Out-Null
+            $out = & (Join-Path $repo "tools\check_commit.ps1") *>&1 | Out-String
+        } else {
+            $out = & (Join-Path $repo "tools\check_commit.ps1") -Staged *>&1 | Out-String
+        }
+        return @{ Code = $LASTEXITCODE; Out = $out }
+    }
+
     # 埋め込みブック（xlsx）のバイト列。作成者名を引数で変える。名前は実行時に組み立てる（ソースに書くと自分自身が止まる）
     function newBook([string]$creator) {
         return , (newZipBytes @(
@@ -114,6 +184,41 @@ Describe "check_commit.ps1 の findInZip（ZIP の中の ZIP）" -Tag Io {
             @{ Name = "xl/worksheets/_rels/sheet1.xml.rels"; Text = '<Relationships><Relationship Id="rId1" Target="https://example.com/a" TargetMode="External"/><Relationship Id="rId2" Target="../../Documents/a.xlsx" TargetMode="External"/><Relationship Id="rId3" Target="file:///C:\Users\test\a.xlsx" TargetMode="External"/><Relationship Id="rId4" Target="/Users/test/a.xlsx" TargetMode="External"/></Relationships>' }
         )
         $result.Out | Should -Match "問題なし"
+        $result.Code | Should -Be 0
+    }
+
+    It "暗号化されていて中を調べられない Office ファイルを止める: <label>" -TestCases @(
+        @{ label = "パスワード付きの新形式"; name = "a.xlsx"; streams = @(@{ Name = "EncryptionInfo"; Bytes = [byte[]]@(4, 0, 4, 0) }, @{ Name = "EncryptedPackage"; Bytes = [byte[]]@(1, 2, 3) }); expected = "EncryptedPackage" }
+        @{ label = "パスワード付きの .doc"; name = "a.doc"; streams = @(@{ Name = "WordDocument"; Bytes = [byte[]]@(0xEC, 0xA5, 0xC1, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x01) }); expected = "fEncrypted" }
+        @{ label = "パスワード付きの .xls"; name = "a.xls"; streams = @(@{ Name = "Workbook"; Bytes = [byte[]]@(0x09, 0x08, 2, 0, 0, 6, 0x2F, 0, 2, 0, 0, 0) }); expected = "FILEPASS" }
+        @{ label = "パスワード付きの .ppt"; name = "a.ppt"; streams = @(@{ Name = "Current User"; Bytes = [byte[]]@(0, 0, 0xF6, 0x0F, 0x14, 0, 0, 0, 0x14, 0, 0, 0, 0xDF, 0xC4, 0xD1, 0xF3) }); expected = "Current User" }
+    ) {
+        $result = checkFile $name (newCfbBytes $streams)
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match ([regex]::Escape($expected))
+    }
+
+    It "暗号化されていない旧形式は通す" {
+        $plain = newCfbBytes @(
+            @{ Name = "WordDocument"; Bytes = [byte[]]@(0xEC, 0xA5, 0xC1, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x00) }
+            @{ Name = "Workbook"; Bytes = [byte[]]@(0x09, 0x08, 2, 0, 0, 6, 0x0A, 0, 0, 0) }
+            @{ Name = "Current User"; Bytes = [byte[]]@(0, 0, 0xF6, 0x0F, 0x14, 0, 0, 0, 0x14, 0, 0, 0, 0x5F, 0xC0, 0x91, 0xE3) }
+        )
+        (checkFile "a.doc" $plain).Code | Should -Be 0
+    }
+
+    It "扱いを決めるまで通す一覧のものは、全部を調べる検査では通し、コミットの前の検査では止める" {
+        $encrypted = newCfbBytes @(@{ Name = "EncryptedPackage"; Bytes = [byte[]]@(1) })
+        $full = checkFile "a.docx" $encrypted -Full -Pending
+        $full.Code | Should -Be 0
+        $full.Out | Should -Match "扱いを決めるまで"
+        (checkFile "a.docx" $encrypted -Pending).Code | Should -Be 1
+        # 一覧に無ければ、全部を調べる検査でも止める
+        (checkFile "a.docx" $encrypted -Full).Code | Should -Be 1
+    }
+
+    It "absPath は x15ac:absPath の url だけを見る（ほかの名前空間の absPath は見ない）" {
+        $result = checkBook @(@{ Name = "xl/workbook.xml"; Text = '<workbook><x15ac:absPath url="C:\Users\test\a\"/><other:absPath url="D:\x\"/></workbook>' })
         $result.Code | Should -Be 0
     }
 

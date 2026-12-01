@@ -9,6 +9,7 @@
 #   - Office ファイルの作成者・最終更新者（test か空であること）と、コメント等に付く Microsoft アカウント ID
 #     （Office ファイルは ZIP を展開して中の XML も調べる。旧形式・PDF はバイト列をそのまま調べる）
 #   - Office ファイルの中の、コメントの作成者の表示名と頭文字・保存先の絶対パス（absPath）・外部を指す関係・プリンター名（findInOfficeEntry）
+#   - 暗号化されていて中を調べられない Office ファイル（パスワード付き。findEncryptionProblems）。確かめたものだけを blob の SHA-1 で通す
 #   - 手元で実行したときは、Windows のユーザー名そのもの
 #   - .ps1・.xaml が BOM 付き UTF-8・CRLF であること
 #   - ファイル名・フォルダ名が UTF-8 で 255 バイト以下であること（Linux で取り出せないと OpenSSF Scorecard などが動かない）
@@ -181,7 +182,7 @@ function findInOfficeEntry([string]$entryName, [byte[]]$bytes) {
     if ($entryName -match '(?i)(^|/)printerSettings[^/]*\.bin$') {
         $device = [System.Text.Encoding]::Unicode.GetString($bytes, 0, [Math]::Min(64, $bytes.Length)).Split([char]0)[0]
         if ($allowedPrinters -notcontains $device) {
-            $found.Add("プリンター名（printerSettings）: $device")
+            $found.Add("プリンター名（printerSettings）: $device（tests/testdata/scrub_personal.ps1 で取り除く。.xlsb は取り除けないため、Excel でページ設定のプリンターを Microsoft Print to PDF にして保存し直す）")
         }
         return $found
     }
@@ -207,7 +208,7 @@ function findInOfficeEntry([string]$entryName, [byte[]]$bytes) {
             $found.Add("作成者の頭文字: $($match.Value)")
         }
     }
-    foreach ($match in [regex]::Matches($text, '\babsPath\s+url="([^"]*)"')) {
+    foreach ($match in [regex]::Matches($text, '<x15ac:absPath\b[^>]*?\burl="([^"]*)"')) {
         if (!$match.Groups[1].Value.StartsWith("C:\Users\test\", [StringComparison]::OrdinalIgnoreCase)) {
             $found.Add("保存先の絶対パス: $($match.Value)")
         }
@@ -233,6 +234,179 @@ function isAllowedExternalTarget([string]$target) {
     if ($target -match '^(?i)(file:|\\\\|//|[A-Z]:|/)') { return $false }
     # 相対パスは、利用者のフォルダを指していなければよい（..\..\Users\<名前> のようなもの）
     return $path -notmatch '(?i)(^|/)Users/(?!test/)'
+}
+
+# ---- 暗号化されたファイル（中を調べられない）
+# パスワード付きの Office ファイルは、作成者名などが暗号化の中にあり、上の検査では見えない。そのため止める。
+# 中身を確かめた（パスワードを外して開き、作成者名などが無いと見た）ものだけを、blob の SHA-1 で通す。
+$verifiedEncryptedBlobs = @{
+    # "<blob の SHA-1>" = "<パス>: 何を確かめたか"
+}
+# 扱いをメンテナが決めるまで、全部を調べる検査（CI）では通し、コミットの前の検査（-Staged）では止めるもの。
+# 中身を変えずに名前だけを変える・写すコミットも止まる（同じ blob でも -Staged では通さない）
+$pendingEncryptedBlobs = @{
+    "2e941467fe9cfd4443f6bcb94e242bf894640848" = "tests/testdata/office/Excel/異常系/読み取りパスワード付き.xlsx"
+    "b26965dbf97b1e63a0df8a01aca20521a5835687" = "tests/testdata/office/PowerPoint/異常系/読み取りパスワード付き.pptx"
+    "0d12e38af5a96143e94643e9efa94e862af4b7b8" = "tests/testdata/office/PowerPoint/異常系/読み取りパスワード付き旧形式.ppt"
+    "c8baf7d7cfcf5a387b3fa3c1ba50b7d96607a29f" = "tests/testdata/office/Word/異常系/読み取りパスワード付き.docx"
+    "9399a5d2023cdcc665628e5e2741cdf3b0c8786f" = "tests/testdata/office/Word/異常系/読み取りパスワード付き旧形式.doc"
+}
+
+# 複合ドキュメント（CFB。[MS-CFB]）を読み、エントリ名の一覧とストリームを読むための表を返す（readCompoundStream に渡す）。
+# CFB でない・壊れていれば $null。壊れたファイルで止まらないよう、鎖をたどる数に上限を置く
+${cfbChainLimit} = 100000
+
+function readCfbSector($compound, [uint32]$id) {
+    $size = $compound.SectorSize
+    $offset = [int64]$size * ([int64]$id + 1)
+    if ($offset + $size -gt $compound.Bytes.Length) { return $null }
+    $sector = New-Object byte[] $size
+    [Array]::Copy($compound.Bytes, $offset, $sector, 0, $size)
+    return , $sector
+}
+
+# 鎖をたどって、つないだバイト列（最大 $maxBytes）を返す。$mini なら $table はミニ FAT で、ミニストリームから読む
+function readCfbChain($compound, [uint32]$start, $table, [int]$maxBytes, [bool]$mini) {
+    $buffer = New-Object System.IO.MemoryStream
+    $unit = if ($mini) { $compound.MiniSize } else { $compound.SectorSize }
+    $id = $start
+    $count = 0
+    while ($id -lt 0xFFFFFFFAL -and $count++ -lt ${cfbChainLimit} -and $buffer.Length -lt $maxBytes) {
+        if ($mini) {
+            $offset = [int64]$id * $unit
+            if ($offset + $unit -gt $compound.MiniStream.Length) { break }
+            $buffer.Write($compound.MiniStream, [int]$offset, $unit)
+        } else {
+            $sector = readCfbSector $compound $id
+            if ($null -eq $sector) { break }
+            $buffer.Write($sector, 0, $unit)
+        }
+        if ($id -ge $table.Count) { break }
+        $id = $table[[int]$id]
+    }
+    return , $buffer.ToArray()
+}
+
+function readCompound([byte[]]$bytes) {
+    $signature = [byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)
+    if ($bytes.Length -lt 512) { return $null }
+    for ($i = 0; $i -lt 8; $i++) { if ($bytes[$i] -ne $signature[$i]) { return $null } }
+    $shift = [BitConverter]::ToUInt16($bytes, 30)
+    if ($shift -ne 9 -and $shift -ne 12) { return $null }
+    $compound = @{ Bytes = $bytes; SectorSize = (1 -shl $shift); MiniSize = (1 -shl [BitConverter]::ToUInt16($bytes, 32)); Cutoff = [BitConverter]::ToUInt32($bytes, 56) }
+    $size = $compound.SectorSize
+    # FAT のセクター（ヘッダーの 109 個と DIFAT の鎖）
+    $fatIds = New-Object 'System.Collections.Generic.List[uint32]'
+    for ($i = 0; $i -lt 109; $i++) {
+        $value = [BitConverter]::ToUInt32($bytes, 76 + $i * 4)
+        if ($value -lt 0xFFFFFFFAL) { $fatIds.Add($value) }
+    }
+    $difat = [BitConverter]::ToUInt32($bytes, 68)
+    $steps = 0
+    while ($difat -lt 0xFFFFFFFAL -and $steps++ -lt ${cfbChainLimit}) {
+        $sector = readCfbSector $compound $difat
+        if ($null -eq $sector) { break }
+        for ($i = 0; $i -lt ($size / 4) - 1; $i++) {
+            $value = [BitConverter]::ToUInt32($sector, $i * 4)
+            if ($value -lt 0xFFFFFFFAL) { $fatIds.Add($value) }
+        }
+        $difat = [BitConverter]::ToUInt32($sector, $size - 4)
+    }
+    $fat = New-Object 'System.Collections.Generic.List[uint32]'
+    foreach ($id in $fatIds) {
+        $sector = readCfbSector $compound $id
+        if ($null -eq $sector) { break }
+        for ($i = 0; $i -lt $size / 4; $i++) { $fat.Add([BitConverter]::ToUInt32($sector, $i * 4)) }
+    }
+    $compound.Fat = $fat
+    $directory = readCfbChain $compound ([BitConverter]::ToUInt32($bytes, 48)) $fat ([int]::MaxValue) $false
+    $entries = @{}
+    $names = New-Object System.Collections.Generic.List[string]
+    $root = $null
+    for ($offset = 0; $offset + 128 -le $directory.Length; $offset += 128) {
+        $nameLength = [BitConverter]::ToUInt16($directory, $offset + 64)
+        if ($nameLength -lt 2 -or $nameLength -gt 64) { continue }
+        $name = [System.Text.Encoding]::Unicode.GetString($directory, $offset, $nameLength - 2)
+        $entry = @{ Type = $directory[$offset + 66]; Start = [BitConverter]::ToUInt32($directory, $offset + 116); Size = [BitConverter]::ToUInt32($directory, $offset + 120) }
+        if ($offset -eq 0) { $root = $entry; continue }
+        $names.Add($name)
+        if (!$entries.ContainsKey($name)) { $entries[$name] = $entry }
+    }
+    if ($null -eq $root) { return $null }
+    $compound.Root = $root
+    $compound.Entries = $entries
+    $compound.Names = $names
+    return $compound
+}
+
+# ストリームの先頭（最大 $maxBytes）を返す。無ければ $null
+function readCompoundStream($compound, [string]$name, [int]$maxBytes) {
+    $entry = $compound.Entries[$name]
+    if ($null -eq $entry -or $entry.Type -ne 2) { return $null }
+    $want = [int][Math]::Min([int64]$maxBytes, [int64]$entry.Size)
+    if ($entry.Size -lt $compound.Cutoff) {
+        if (!$compound.ContainsKey("MiniStream")) {
+            $compound.MiniStream = readCfbChain $compound $compound.Root.Start $compound.Fat ([int]::MaxValue) $false
+            $miniFatBytes = readCfbChain $compound ([BitConverter]::ToUInt32($compound.Bytes, 60)) $compound.Fat ([int]::MaxValue) $false
+            $miniFat = New-Object 'System.Collections.Generic.List[uint32]'
+            for ($i = 0; $i + 4 -le $miniFatBytes.Length; $i += 4) { $miniFat.Add([BitConverter]::ToUInt32($miniFatBytes, $i)) }
+            $compound.MiniFat = $miniFat
+        }
+        $data = readCfbChain $compound $entry.Start $compound.MiniFat $want $true
+    } else {
+        $data = readCfbChain $compound $entry.Start $compound.Fat $want $false
+    }
+    if ($data.Length -le $want) { return , $data }
+    $head = New-Object byte[] $want
+    [Array]::Copy($data, $head, $want)
+    return , $head
+}
+
+# 暗号化された Office ファイルなら、その種類を返す（違えば $null）。
+#   新形式のパスワード付き … CFB の EncryptedPackage・EncryptionInfo
+#   旧形式 … .doc は WordDocument の FIB の fEncrypted、.xls は Workbook の FILEPASS（0x002F）レコード、
+#            .ppt は Current User の headerToken（0xF3D1C4DF）、プロパティを暗号化したものは EncryptedSummary
+function getEncryptionKind([byte[]]$bytes) {
+    try {
+        $compound = readCompound $bytes
+    } catch {
+        return $null
+    }
+    if ($null -eq $compound) { return $null }
+    $names = $compound.Names
+    if ($names -contains "EncryptedPackage" -or $names -contains "EncryptionInfo") { return "パスワード付きの新形式（EncryptedPackage）" }
+    if ($names -contains "EncryptedSummary") { return "プロパティを暗号化した旧形式（EncryptedSummary）" }
+    $word = readCompoundStream $compound "WordDocument" 16
+    if ($null -ne $word -and $word.Length -ge 12 -and [BitConverter]::ToUInt16($word, 0) -eq 0xA5EC -and ([BitConverter]::ToUInt16($word, 10) -band 0x0100)) {
+        return "パスワード付きの旧形式の Word（fEncrypted）"
+    }
+    foreach ($streamName in @("Workbook", "Book")) {
+        $book = readCompoundStream $compound $streamName 4096
+        if ($null -eq $book) { continue }
+        $position = 0
+        for ($k = 0; $k -lt 64 -and $position + 4 -le $book.Length; $k++) {
+            $type = [BitConverter]::ToUInt16($book, $position)
+            if ($type -eq 0x002F) { return "パスワード付きの旧形式の Excel（FILEPASS）" }
+            $position += 4 + [BitConverter]::ToUInt16($book, $position + 2)
+        }
+    }
+    $user = readCompoundStream $compound "Current User" 16
+    if ($null -ne $user -and $user.Length -ge 16 -and [BitConverter]::ToUInt32($user, 12) -eq 0xF3D1C4DFL) {
+        return "パスワード付きの旧形式の PowerPoint（Current User）"
+    }
+    return $null
+}
+
+# 暗号化されたファイルを止めるかを決め、止めるなら説明を返す
+function findEncryptionProblems([string]$sha, [byte[]]$bytes) {
+    $kind = getEncryptionKind $bytes
+    if ($null -eq $kind) { return @() }
+    if ($verifiedEncryptedBlobs.ContainsKey($sha)) { return @() }
+    if (!$Staged -and $pendingEncryptedBlobs.ContainsKey($sha)) {
+        Write-Warning "扱いを決めるまで、全部を調べる検査では通す（暗号化されていて中を調べられない）: $($pendingEncryptedBlobs[$sha])"
+        return @()
+    }
+    return @("${kind}は中を調べられない（パスワードを外して保存し直して中を調べさせるか、中身を確かめて tools/check_commit.ps1 の `$verifiedEncryptedBlobs に blob の SHA-1 を足す）")
 }
 
 function isZip([byte[]]$bytes) {
@@ -315,6 +489,7 @@ foreach ($target in $targets) {
         }
     } else {
         $items += @(findInBytes $bytes)
+        $items += @(findEncryptionProblems $target.Sha $bytes)
     }
     $items += @(findEncodingProblems $target.Path $bytes)
     $items += @(findNameProblems $target.Path)
