@@ -4573,7 +4573,7 @@
 <td><code>ingestThreads</code></td>
 <td>数値</td>
 <td>0</td>
-<td>インデックス作成で、Office を使わずに読むファイル（<code>.docx</code>・<code>.pptx</code> など）を並べて取り込む読み取りのスレッドの数（1〜4。4 より大きい値は 4 にする）。0 はコア数 − 1（1〜4）にする。取り込むファイルの数より多くはしない。Excel・Word・PowerPoint のファイルは、この値にかかわらず種類ごとにスレッド 1 つ・Office 1 つで取り込む。画面には出さない（手で書き換える）（<a href="../../indexing/parallel/">取り込みの並列化</a>）</td>
+<td>インデックス作成で、Office を使わずに読むファイル（<code>.docx</code>・<code>.pptx</code> など）を並べて取り込む読み取りのスレッドの数（1〜8。8 より大きい値は 8 にする）。0 はコア数 − 1（1〜8）にする。取り込むファイルの数より多くはしない。Excel・Word・PowerPoint のファイルは、この値にかかわらず種類ごとにスレッド 1 つ・Office 1 つで取り込む。画面には出さない（手で書き換える）（<a href="../../indexing/parallel/">取り込みの並列化</a>）</td>
 <td><code>readSettings</code>（インデクサの <code>getIngestWorkerCount</code>）</td>
 </tr>
 </tbody>

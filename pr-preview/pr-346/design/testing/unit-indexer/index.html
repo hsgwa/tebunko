@@ -4395,7 +4395,7 @@
 </tr>
 <tr>
 <td><code>getIngestWorkerCount</code></td>
-<td>Office を使わずに読む仕事の数。指定があればその数、無ければ設定（<code>ingestThreads</code>）、設定が 0 ならコア数から決める、ファイルの数より多くしない</td>
+<td>Office を使わずに読む仕事の数。指定があればその数、無ければ設定（<code>ingestThreads</code>）、設定が 0 ならコア数 − 1 から決める（どちらも上限 8）、ファイルの数より多くしない</td>
 </tr>
 <tr>
 <td><code>completeIngestJob</code>（<code>indexer.Tests.ps1</code>）</td>
