@@ -93,11 +93,14 @@ Describe "measure_compare.ps1" -Tag Io {
         # TSV を見つけたら pack に変えたことにして消す（measure_perf.ps1 と同じく、2 組目からは TSV が無い）
         $script:fake = Join-Path $TestDrive "fake_measure_perf.ps1"
         $fakeText = @'
-param ([string]$Index, [string]$Work, [string]$Tool, [string]$Words, [int]$Count, [string]$Out, [string]$Label, [string]$RunId, [string]$Ref, [string]$Sha, [string]$Scale, [int]$SearchLimit)
+param ([string]$Index, [string]$Work, [string]$Tool, [string]$Words, [int]$Count, [string]$Out, [string]$Label, [string]$RunId, [string]$Ref, [string]$Sha, [string]$Scale, [int]$SearchLimit, [string]$WordNamesFile, [switch]$PackReused)
 $ErrorActionPreference = "Stop"
 $tsv = @([System.IO.Directory]::GetFiles($Index, "*.tsv", "AllDirectories"))
+$hadPack = [System.IO.File]::Exists((Join-Path $Index "pack.bin"))
 foreach ($f in $tsv) { [System.IO.File]::Delete($f) }
-$log = [ordered]@{ Index = $Index; Work = $Work; Tool = $Tool; Words = $Words; Out = $Out; Count = $Count; HadTsv = ($tsv.Count -gt 0) }
+if ($tsv.Count -gt 0) { [System.IO.File]::WriteAllText((Join-Path $Index "pack.bin"), "pack") }
+$names = $(if ($WordNamesFile) { [System.IO.File]::ReadAllText($WordNamesFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json })
+$log = [ordered]@{ Index = $Index; Work = $Work; Tool = $Tool; Words = $Words; Out = $Out; Count = $Count; HadTsv = ($tsv.Count -gt 0); HadPack = $hadPack; PackReused = [bool]$PackReused; WordNames = @($names) }
 [System.IO.File]::AppendAllText($env:PERF_FAKE_LOG, (($log | ConvertTo-Json -Compress) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 $parts = $Out.TrimEnd("\").Split("\")
 $data = $parts[-1]; $side = $parts[-2]; $round = [int]$parts[-3]
@@ -128,14 +131,14 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
         $script:scatWords = Join-Path $script:src "scattered_words.tsv"
         newScattered (Join-Path $script:src "scattered") $script:scatWords 2 3
 
-        function script:runCompare([string]$name, [int]$rounds, [bool]$scattered) {
+        function script:runCompare([string]$name, [int]$rounds, [bool]$scattered, [hashtable]$extra = @{}) {
             $log = Join-Path $TestDrive "$name.log"
             $env:PERF_FAKE_LOG = $log
             $out = Join-Path $TestDrive "$name\result"
             $scat = @{}
             if ($scattered) { $scat = @{ ScatteredIndex = (Join-Path $script:src "scattered"); ScatteredWords = $script:scatWords } }
             & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
-                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords @scat -Rounds $rounds -Count 2 `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords @scat @extra -Rounds $rounds -Count 2 `
                 -Work (Join-Path $TestDrive "$name\work") -Out $out | Out-Null
             return @{
                 Calls = @([System.IO.File]::ReadAllLines($log, [System.Text.Encoding]::UTF8) | ForEach-Object { $_ | ConvertFrom-Json })
@@ -147,6 +150,7 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
 
         $script:plain = runCompare "plain" 3 $false
         $script:withScattered = runCompare "scattered" 2 $true
+        $script:reused = runCompare "reused" 2 $true @{ ReusePack = $true; WordNames = "大量, まれ" }
     }
 
     It "measure_compare は前と後を交互に、組の数だけ測り、組ごとの中央値の中央値と揺れと比を出す" {
@@ -203,6 +207,60 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
         $data | Should -Contain "scattered"
     }
 
+    It "measure_compare は -ReusePack のとき、後の置き場に TSV を写さず、前が作った pack を写して（copyPackToTarget）使い、使い回したことを結果（newCompareMarkdown の節・compare.json）に書く" {
+        $calls = $script:reused.Calls
+        $base = @($calls | Where-Object { (sideOf $_) -eq "base perfdata" })
+        $target = @($calls | Where-Object { (sideOf $_) -eq "target perfdata" })
+        @($base | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "True,False"
+        @($target | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "False,False"
+        @($target | ForEach-Object { $_.HadPack }) -join "," | Should -BeExactly "True,True"
+        @($target | ForEach-Object { $_.PackReused }) -join "," | Should -BeExactly "True,True"
+        @($base | ForEach-Object { $_.PackReused }) -join "," | Should -BeExactly "False,False"
+        # 散らばる語も同じ（データごとに前の pack を後に写す）
+        $scat = @($calls | Where-Object { (sideOf $_) -eq "target scattered" })
+        @($scat | ForEach-Object { $_.HadTsv }) -join "," | Should -BeExactly "False,False"
+        @($scat | ForEach-Object { $_.HadPack }) -join "," | Should -BeExactly "True,True"
+        $script:reused.Json.ReusePack | Should -BeTrue
+        $script:reused.Md | Should -Match "使い回した"
+        $script:plain.Json.ReusePack | Should -BeFalse
+        $script:plain.Md | Should -Not -Match "使い回した"
+        @($script:plain.Calls | ForEach-Object { $_.PackReused } | Where-Object { $_ }).Count | Should -Be 0
+    }
+
+    It "measure_compare は -WordNames を perfdata の起動にだけ名前の JSON で渡し、散らばる語は絞らず、結果に書く" {
+        $calls = $script:reused.Calls
+        foreach ($c in @($calls | Where-Object { (sideOf $_) -like "* perfdata" })) { @($c.WordNames) -join "," | Should -BeExactly "大量,まれ" }
+        foreach ($c in @($calls | Where-Object { (sideOf $_) -like "* scattered" })) { @($c.WordNames).Count | Should -Be 0 }
+        @($script:reused.Json.WordNames) -join "," | Should -BeExactly "大量,まれ"
+        $script:reused.Md | Should -Match "測る語を絞った"
+        @($script:plain.Calls | ForEach-Object { $_.WordNames } | Where-Object { $_ }).Count | Should -Be 0
+        $script:plain.Md | Should -Not -Match "測る語を絞った"
+    }
+
+    It "measure_compare は -ReusePack を前の tebunko（-BaseTool）が無いと受け付けない" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "noreuse.log"
+        { & $script:compare -MeasureScript $script:fake -TargetTool $script:repo -ScatteredIndex (Join-Path $script:src "scattered") -ScatteredWords $script:scatWords `
+            -ReusePack -Rounds 1 -Count 2 -Work (Join-Path $TestDrive "noreuse\work") -Out (Join-Path $TestDrive "noreuse\result") | Out-Null } | Should -Throw -ExpectedMessage "*-ReusePack*"
+    }
+
+    It "measure_compare は -ReusePack のとき、前と後の本文インデックスの形の版が <name> なら、測る前に止める" -TestCases @(
+        @{ name = "違う"; baseText = '${indexFormatVersion} = 2'; targetText = '${indexFormatVersion} = 3'; expected = "*前: 2・後: 3*" }
+        @{ name = "読めない"; baseText = '${indexFormatVersion} = 2'; targetText = $null; expected = "*前: 2・後: 読めない*" }
+    ) {
+        $tools = @{}
+        foreach ($side in @(@{ Key = "base"; Text = $baseText }, @{ Key = "target"; Text = $targetText })) {
+            $tool = Join-Path $TestDrive "format-$name\$($side.Key)"
+            $dir = Join-Path $tool "scripts\tebunko\index"
+            [void][System.IO.Directory]::CreateDirectory($dir)
+            if ($null -ne $side.Text) { [System.IO.File]::WriteAllText((Join-Path $dir "content_index_format.ps1"), "`r`n$($side.Text)`r`n", $script:utf8) }
+            $tools[$side.Key] = $tool
+        }
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "format-$name.log"
+        { & $script:compare -MeasureScript $script:fake -BaseTool $tools.base -TargetTool $tools.target -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords `
+            -ReusePack -Rounds 1 -Count 2 -Work (Join-Path $TestDrive "format-$name\work") -Out (Join-Path $TestDrive "format-$name\result") | Out-Null } | Should -Throw -ExpectedMessage $expected
+        [System.IO.File]::Exists($env:PERF_FAKE_LOG) | Should -BeFalse -Because "測る前に止める"
+    }
+
     It "measure_compare は前の ref が無ければ、後だけを測り、比を出さない（perfdata のコミットは compare.json に書く）" {
         $env:PERF_FAKE_LOG = Join-Path $TestDrive "only.log"
         $out = Join-Path $TestDrive "only\result"
@@ -237,6 +295,26 @@ Describe "measure_hit_objects.ps1" -Tag Io {
         $json.Ms.Count | Should -Be 3
         $md = [System.IO.File]::ReadAllText((Join-Path $out "hit_objects.md"), [System.Text.Encoding]::UTF8)
         $md | Should -Match "(?m)^\| 100 \| 3 \|"
+    }
+}
+
+Describe "getSelectedWordNames（測る語の名前の絞り込み）" -Tag Unit {
+    BeforeAll {
+        . ([WildcardPattern]::Escape("$script:repo\tools\perf\perf_common.ps1"))
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "空なら空"; names = ""; json = $null; expected = "" }
+        @{ name = ", で分け、前後の空白と空の名前を除く"; names = " 0 件 ,まれ,, "; json = $null; expected = "0 件|まれ" }
+        @{ name = "ファイルの名前（JSON 配列）も足し、重なりは 1 つにする"; names = "まれ"; json = '["大量","まれ"]'; expected = "まれ|大量" }
+        @{ name = "ファイルの名前が 1 つだけでも配列として読む"; names = ""; json = '"大量"'; expected = "大量" }
+    ) {
+        $file = ""
+        if ($null -ne $json) {
+            $file = Join-Path $TestDrive ("names-" + [guid]::NewGuid().ToString("N") + ".json")
+            [System.IO.File]::WriteAllText($file, $json, (New-Object System.Text.UTF8Encoding($false)))
+        }
+        (@(getSelectedWordNames $names $file) -join "|") | Should -BeExactly $expected
     }
 }
 
@@ -283,10 +361,28 @@ Describe "perf.yml の比べと散らばる語の入力" -Tag Unit {
             $run = [regex]::Match($step, "(?ms)^        run: \|\n(.*)$")
             if ($run.Success) { $run.Groups[1].Value | Should -Not -Match "[^\x00-\x7F]" -Because "$name の run は ASCII だけ" }
         }
-        $script:yml | Should -Match '(?m)^  group: perf-\$\{\{ inputs\.ref \}\}-\$\{\{ inputs\.base_ref \}\}-\$\{\{ inputs\.perfdata_ref \}\}$'
+        $script:yml | Should -Match '(?m)^  group: perf-\$\{\{ inputs\.ref \}\}-\$\{\{ inputs\.base_ref \}\}-\$\{\{ inputs\.perfdata_ref \}\}-\$\{\{ inputs\.words \}\}-\$\{\{ inputs\.reuse_pack \}\}$'
         # 結果の Summary には、比べと PSCustomObject の節があれば足す
         (stepNamed "結果を Summary に書き出す") | Should -Match "compare\.md"
         (stepNamed "結果を Summary に書き出す") | Should -Match "hit_objects\.md"
+    }
+
+    It "perf.yml は words（空なら全部）と reuse_pack（既定 0）の入力を持ち、比べの段と今の計測の段に渡す" {
+        $words = inputBlock "words"
+        $words | Should -Match "(?m)^        required: false$"
+        $words | Should -Match "(?m)^        default: `"`"$"
+        $reuse = inputBlock "reuse_pack"
+        $reuse | Should -Match '(?m)^        options: \["0", "1"\]$'
+        $reuse | Should -Match '(?m)^        default: "0"$'
+        $compare = stepNamed "前と後を比べて測る"
+        $compare | Should -Match '\$sides\.WordNames = \$env:WORDS'
+        $compare | Should -Match '\$sides\.ReusePack = \$true'
+        # 使い回しは base_ref があるときだけ（前の pack が要る）
+        $compare | Should -Match '(?s)\$env:BASE_REF -ne "".*ReusePack = \$true.*elseif'
+        (stepNamed "計測する") | Should -Match '@wordNames'
+        # 既存の入力は変えない
+        (inputBlock "scale") | Should -Match '(?m)^        options: \["0\.04", "0\.1", "0\.3", "1"\]$'
+        (inputBlock "ingest") | Should -Match '(?m)^        options: \["0", "200", "1000"\]$'
     }
 
     It "perf.yml は base_ref があるとき、取り込みのデータを作る段を飛ばす" {
