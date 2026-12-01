@@ -66,9 +66,22 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | 絶対パス | `C:\Users\<名前>`（`/` 区切り・`\\` のエスケープも） | `test`（`test_` のように長さを揃えたものも）・`a`・`Public`・`Default`・`%USERNAME%` `<利用者名>` のような置き換え用の表記 |
 | メールアドレス | すべて | `example.com` などの例示用のドメイン、GitHub の noreply |
 | Office ファイル | 作成者・最終更新者（`docProps/core.xml`・ODF の `meta.xml`・PDF の `/Author`）、コメント・変更履歴の作成者に付くアカウント ID（`userId`） | `test`、空、`0` だけの ID |
+| Office ファイルの中の部品 | 作成者・利用者の名前（`xl/persons` の `displayName`（接頭辞を問わない）・`w15:author`・`w:author`・`ppt` の `authors.xml`・`commentAuthors.xml` の `name`・`ppt/changesInfos` の `chgData` の `name`・`xl/comments` の `<author>`・`xl/revisions` の `userName`・`userInfo` の `name`・ピボットの `refreshedBy`・ブックの保護の `fileSharing` の `userName`・編集の許可の `w:ed`）と頭文字（接頭辞付きの `<x:author>` も）、ODF の最後に印刷した人（`meta:printed-by`）、`docProps/app.xml` の会社・管理者・ハイパーリンクの基点（接頭辞付きも）、秘密度ラベルの `siteId`、`docProps/custom.xml` のプロパティと `xl/connections.xml` の接続（1 つでもあれば止める）、`x15ac:absPath` が `C:\Users\test\` で始まらないもの、プリンターの設定（関係が指す部品と `printerSettings*.bin`）のプリンター名、外部を指す関係（`TargetMode="External"`）の先。属性は一重引用符・`=` の前後の空白・値の中の `>` も読み、部品は UTF-16 でも読む | 名前は `test`（スレッドのコメントの `tc={…}` も）、頭文字は `t` か空、会社・管理者・ハイパーリンクの基点は空、`siteId` は 0 の GUID、プリンター名は `Microsoft Print to PDF` などどの PC にもある名前、外部の先は `http`・`https`・`mailto`（`@` のあるもの）・`file` のうち、例示用のドメインの URL・相対パス・文書の中の場所（`#…`）・`test` の利用者フォルダの下 |
+| 暗号化されたファイル | パスワード付き（新形式の `EncryptedPackage`、旧形式の `.doc` の `fEncrypted`・`.xls` の `FILEPASS`・`.ppt` の `Current User`・`EncryptedSummary`、ODF の `encryption-data`、PDF の `/Encrypt`）と、壊れて読めない複合ドキュメント。中を調べられないため。ZIP の中に入ったもの（埋め込み）も止める。ZIP の入れ子が 3 段より深いものも、中を調べられないため止める | 中身を確かめて `tools/check_commit.ps1` の `verifiedEncryptedBlobs` に blob の SHA-1 を足したもの（埋め込みは通さない） |
 | 手元で実行したとき | Windows のユーザー名そのもの（CI では調べない） | — |
 | `.ps1`・`.xaml` | BOM 付き UTF-8 でない、改行が CRLF でない | — |
 | ファイル名・フォルダ名 | UTF-8 で 255 バイトを超えるもの（上の Scorecard の制約） | — |
 | コミットの作者・コミッター | GitHub の noreply 以外のメールアドレス | `noreply@github.com`（GitHub 上でマージしたときのコミッター） |
 
 Office ファイル（ZIP）は展開して中の XML・バイナリを 1 つずつ調べる。中のファイルがさらに ZIP（Word・PowerPoint のグラフが埋め込むブックなど）なら、それも開いて調べる（3 段まで。中の ZIP は圧縮されたバイト列で、そのままでは作成者名が見えない）。旧形式（`.doc` `.xls` `.ppt`）・PDF などはバイト列を UTF-8 と UTF-16LE の両方で読んで調べる。中身は作業ツリーではなく git に記録される内容を読む（改行だけは、git が LF にして記録するため作業ツリーのファイルで調べる）。例示用として通す名前・ドメインを増やすときは `tools/check_commit.ps1` の先頭で行う。
+
+この検査で見つけられないもの（取り除くのは `tests/testdata/scrub_personal.ps1` と、作った人の目）:
+
+| 見つけられないもの | 理由 | 補い |
+|---|---|---|
+| 本文・コメントに書いた実名・社名 | 名前の一覧を持たない（例示用の名前と区別できない） | テストデータは架空の名前で作る（AGENTS.md「個人情報を書かない」）。`scrub_personal.ps1` が、作成者名・表示名と同じ文字列をほかの場所でも置き換える |
+| 上の表に無い部品・属性に入った名前（カスタム XML の部品・マクロ（VBA）の中・知らない拡張の属性など） | 名前を探す場所を決め打ちにしている | 新しい種類の Office ファイルをテストデータに足すときは、作った人が中を見る。見つけた場所は表に足す |
+| 確かめて通した暗号化されたファイルの中 | 鍵が無く、blob の SHA-1 で通すため、確かめたのは人 | 作り直したら SHA-1 が変わって止まるので、`tests/testdata/README.md` の手順で確かめ直す |
+| 画像の中の情報（撮影場所・作成者などのメタデータ） | 画像の形式を読まない | テストデータの画像はスクリプトで作る（撮った写真を入れない） |
+| 暗号化された PDF のうち、`%PDF-` が先頭の 1024 バイトより後にあるもの・改行の無いごみの直後にあるもの（`junk%PDF-`）・`PK` で始まるごみの後にあるもの | PDF とみなすのは、ZIP（先頭が `PK`）でも複合ドキュメントでもないファイルの先頭 1024 バイトの中で、先頭から空白・NUL・BOM だけを挟んだ `%PDF-` か、CR か LF の直後の `%PDF-<版>` だけ（テキストの中の `%PDF-` と見分けるため） | ほかのデータの後ろに PDF を付けたファイルをテストデータにしない。スクリプトや文書の先頭 1024 バイトに、行頭の `%PDF-1.x` を書いた例を置かない（暗号化された PDF と見て止まる） |
+| 旧形式・PDF の中の、圧縮された部分 | 展開しない（バイト列のまま UTF-8・UTF-16LE で読む） | `scrub_personal.ps1` が同じ名前をバイト列で置き換える |

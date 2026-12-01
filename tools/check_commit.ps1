@@ -8,6 +8,10 @@
 #   - メールアドレス（example.com などの例示用のドメインと、GitHub の noreply は除く）
 #   - Office ファイルの作成者・最終更新者（test か空であること）と、コメント等に付く Microsoft アカウント ID
 #     （Office ファイルは ZIP を展開して中の XML も調べる。旧形式・PDF はバイト列をそのまま調べる）
+#   - Office ファイルの中の、作成者・利用者の名前と頭文字・会社と管理者・ユーザー設定のプロパティ・秘密度ラベルの組織の ID・
+#     外部データの接続・保存先の絶対パス（absPath）・外部を指す関係・プリンター名（findInOfficeEntry）
+#   - 暗号化されていて中を調べられないファイル（パスワード付きの Office・ODF・PDF、壊れて読めない複合ドキュメント。findEncryptionProblems）。
+#     確かめたものだけを blob の SHA-1 で通す。ZIP の中に入ったものは、確かめようが無いため止める
 #   - 手元で実行したときは、Windows のユーザー名そのもの
 #   - .ps1・.xaml が BOM 付き UTF-8・CRLF であること
 #   - ファイル名・フォルダ名が UTF-8 で 255 バイト以下であること（Linux で取り出せないと OpenSSF Scorecard などが動かない）
@@ -166,6 +170,358 @@ function findInBytes([byte[]]$bytes) {
     return $found
 }
 
+# プリンターの設定（xl/printerSettings/*.bin の DEVMODE）に入っていてよいプリンター名（どの PC にもある名前）
+$allowedPrinters = @("Microsoft Print to PDF", "Microsoft XPS Document Writer", "OneNote", "OneNote for Windows 10", "Fax")
+
+# 属性の値を取る正規表現（"…" と '…' のどちらの囲みも、= の前後の空白も受ける）。値は名前付きのグループ v
+function attributePattern([string]$element, [string]$attribute) {
+    return "<$element\b(?:[^>`"']|`"[^`"]*`"|'[^']*')*?\b$attribute\s*=\s*(?<q>[`"'])(?<v>.*?)\k<q>"
+}
+
+# 要素の開始タグ 1 つ分（属性の値の中の > で切らない）
+function elementPattern([string]$element) {
+    return "<$element\b(?:[^>`"']|`"[^`"]*`"|'[^']*')*>"
+}
+
+# XML の部品を文字列にする（UTF-16 の BOM があれば UTF-16 で、無ければ UTF-8 で読む）
+function decodeXmlPart([byte[]]$bytes) {
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { return [System.Text.Encoding]::BigEndianUnicode.GetString($bytes, 2, $bytes.Length - 2) }
+    # BOM が無い UTF-16（先頭が < と NUL）
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0x3C -and $bytes[1] -eq 0) { return [System.Text.Encoding]::Unicode.GetString($bytes) }
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0 -and $bytes[1] -eq 0x3C) { return [System.Text.Encoding]::BigEndianUnicode.GetString($bytes) }
+    return $utf8.GetString($bytes)
+}
+
+# 外部を指す関係の先として認めるスキーム（ほかのスキームは、何を指すか分からないため止める）
+$allowedExternalSchemes = @("http", "https", "mailto", "file")
+
+# Office ファイルの中の部品だけを調べる（ZIP の中のエントリの名前で決まるもの。ソースの文字列には当てない）。
+# 名前は test（isAllowedName）、頭文字は t か空、ほかは空でなければ止める:
+#   - コメント・変更履歴・共同編集の作成者（xl/persons の displayName、w15:author・w:author、ppt の authors.xml・
+#     commentAuthors.xml の name、ppt/changesInfos の chgData の name、xl/comments の <author>、xl/revisions の userName・
+#     userInfo の name）、ピボットの refreshedBy、ブックの保護の fileSharing の userName、編集の許可の w:ed … 名前
+#   - docProps/app.xml の Company・Manager・HyperlinkBase、秘密度ラベルの siteId（組織の ID）… 空。ODF の meta:printed-by … 名前
+#   - xl/connections.xml の接続、docProps/custom.xml のプロパティ … 1 つでもあれば止める
+#   - 保存先の絶対パス（x15ac:absPath）… 無いか C:\Users\test\ で始まること
+#   - 外部を指す関係（TargetMode="External"）… 例示用のドメインの URL、相対パス、C:\Users\test と /Users/test の下だけ
+#   - プリンターの設定（printerSettings の関係が指す部品か、名前が printerSettings*.bin のもの）… プリンター名が $allowedPrinters のどれか
+function findInOfficeEntry([string]$entryName, [byte[]]$bytes, $printerParts = @()) {
+    $found = New-Object System.Collections.Generic.List[string]
+    if ($entryName -match '(?i)(^|/)printerSettings[^/]*\.bin$' -or $printerParts -contains $entryName) {
+        $device = [System.Text.Encoding]::Unicode.GetString($bytes, 0, [Math]::Min(64, $bytes.Length)).Split([char]0)[0]
+        if ($allowedPrinters -notcontains $device) {
+            $found.Add("プリンター名（printerSettings）: $device（tests/testdata/scrub_personal.ps1 で取り除く。.xlsb は取り除けないため、Excel でページ設定のプリンターを Microsoft Print to PDF にして保存し直す）")
+        }
+        return $found
+    }
+    if ($entryName -notmatch '(?i)\.(xml|rels|vml)$') { return $found }
+    $text = decodeXmlPart $bytes
+    $decode = { param ([string]$value) [System.Net.WebUtility]::HtmlDecode($value) }
+    # 名前が入る属性（要素の名前は接頭辞を問わない）
+    $nameAttributes = @(
+        @("[\w:]*person", "(?:\w+:)?displayName"),
+        @("[\w:]+", "(?:w15|w):author"),
+        @("[\w:]*(?:author|cmAuthor)", "name"),
+        @("[\w:]*chgData", "name"),
+        @("[\w:]*header", "userName"),
+        @("[\w:]*userInfo", "name"),
+        @("[\w:]*pivotCacheDefinition", "refreshedBy"),
+        @("[\w:]*fileSharing", "userName"),
+        @("[\w:]+", "w:ed")
+    )
+    foreach ($pair in $nameAttributes) {
+        foreach ($match in [regex]::Matches($text, (attributePattern $pair[0] $pair[1]))) {
+            $value = & $decode $match.Groups["v"].Value
+            if (!(isAllowedName $value)) { $found.Add("作成者・利用者の名前: $($match.Value)") }
+        }
+    }
+    # xl/comments の作成者（スレッドのコメントは tc={…} の形）
+    if ($entryName -match '(?i)(^|/)comments\d*\.xml$') {
+        foreach ($match in [regex]::Matches($text, '<(?:\w+:)?author>([^<]*)</(?:\w+:)?author>')) {
+            $value = & $decode $match.Groups[1].Value
+            if (!(isAllowedName $value) -and $value -notmatch '^tc=\{[0-9A-Fa-f-]+\}$') { $found.Add("コメントの作成者: $($match.Value)") }
+        }
+    }
+    # 作成者の頭文字（scrub_personal.ps1 は t にする）
+    foreach ($element in @("[\w:]*(?:author|cmAuthor)", "[\w:]+")) {
+        $attribute = if ($element -eq "[\w:]+") { "w:initials" } else { "initials" }
+        foreach ($match in [regex]::Matches($text, (attributePattern $element $attribute))) {
+            $value = $match.Groups["v"].Value
+            if ($value -notin @("", "t") -and !(isAllowedName $value)) { $found.Add("作成者の頭文字: $($match.Value)") }
+        }
+    }
+    # 空でなければ止めるもの
+    if ($entryName -match '(?i)^docProps/app\.xml$') {
+        foreach ($match in [regex]::Matches($text, '<((?:\w+:)?(?:Company|Manager|HyperlinkBase))>([^<]+)</\1>')) { $found.Add("会社・管理者・ハイパーリンクの基点: $($match.Value)") }
+    }
+    if ($entryName -match '(?i)^docProps/custom\.xml$') {
+        # 名前（name 属性）にも値にも中身が入りうるため、プロパティが 1 つでもあれば止める
+        foreach ($match in [regex]::Matches($text, (elementPattern "(?:\w+:)?property"))) { $found.Add("ユーザー設定のプロパティ: $($match.Value)") }
+    }
+    foreach ($match in [regex]::Matches($text, (attributePattern "[\w:]*label" "siteId"))) {
+        if ($match.Groups["v"].Value -notmatch '^\{?0{8}-0{4}-0{4}-0{4}-0{12}\}?$' -and $match.Groups["v"].Value -ne "") { $found.Add("秘密度ラベルの組織の ID（siteId）: $($match.Value)") }
+    }
+    # 外部データの接続は、サーバー名・利用者・ファイルの場所のどれが入るか決めきれず、壊さずに消せないため、1 つでもあれば止める
+    if ($entryName -match '(?i)(^|/)connections\.xml$') {
+        foreach ($match in [regex]::Matches($text, (elementPattern "(?:\w+:)?connection"))) { $found.Add("外部データの接続: $($match.Value)") }
+    }
+    # ODF の最後に印刷した人
+    foreach ($match in [regex]::Matches($text, '<meta:printed-by>([^<]*)</meta:printed-by>')) {
+        if (!(isAllowedName (& $decode $match.Groups[1].Value))) { $found.Add("最後に印刷した人: $($match.Value)") }
+    }
+    foreach ($match in [regex]::Matches($text, (attributePattern "x15ac:absPath" "url"))) {
+        if (!$match.Groups["v"].Value.StartsWith("C:\Users\test\", [StringComparison]::OrdinalIgnoreCase)) {
+            $found.Add("保存先の絶対パス: $($match.Value)")
+        }
+    }
+    if ($entryName -match '(?i)\.rels$') {
+        foreach ($match in [regex]::Matches($text, (elementPattern "(?:\w+:)?Relationship"))) {
+            if ($match.Value -notmatch "\bTargetMode\s*=\s*([`"'])External\1") { continue }
+            $target = & $decode ([regex]::Match($match.Value, "\bTarget\s*=\s*(?<q>[`"'])(?<v>.*?)\k<q>").Groups["v"].Value)
+            if (!(isAllowedExternalTarget $target)) {
+                $found.Add("外部を指す関係: $target")
+            }
+        }
+    }
+    return $found
+}
+
+# ZIP の中の .rels から、プリンターの設定の関係が指す部品の名前を集める（部品の名前を問わずに調べるため）
+function getPrinterSettingsParts($archive) {
+    $parts = New-Object System.Collections.Generic.List[string]
+    foreach ($entry in $archive.Entries) {
+        if ($entry.FullName -notmatch '(?i)(^|/)_rels/([^/]*)\.rels$') { continue }
+        $reader = New-Object System.IO.StreamReader($entry.Open(), $utf8)
+        try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        $sourceDir = ($entry.FullName -replace '(?i)_rels/[^/]*$', '')
+        foreach ($match in [regex]::Matches($text, (elementPattern "(?:\w+:)?Relationship"))) {
+            if ($match.Value -notmatch 'relationships/printerSettings') { continue }
+            $target = [regex]::Match($match.Value, "\bTarget\s*=\s*(?<q>[`"'])(?<v>.*?)\k<q>").Groups["v"].Value
+            $path = if ($target.StartsWith("/")) { $target.TrimStart("/") } else { $sourceDir + $target }
+            # ../ をたどる
+            $segments = New-Object System.Collections.Generic.List[string]
+            foreach ($segment in $path.Split("/")) {
+                if ($segment -eq "..") { if ($segments.Count -gt 0) { $segments.RemoveAt($segments.Count - 1) } } elseif ($segment -ne "." -and $segment -ne "") { $segments.Add($segment) }
+            }
+            $parts.Add(($segments -join "/"))
+        }
+    }
+    return , $parts.ToArray()
+}
+
+# 外部を指す関係の先として認めるもの: 例示用のドメインの URL・メール、相対パス、test の利用者フォルダの下。
+# スキームは $allowedExternalSchemes だけ（ドライブ名の C: はスキームとみなさない）
+function isAllowedExternalTarget([string]$target) {
+    if ($target -match '^([A-Za-z][A-Za-z0-9+.-]+):' -and $allowedExternalSchemes -notcontains $Matches[1].ToLowerInvariant()) { return $false }
+    if ($target -match '^(?i)(https?)://([^/:?#]+)') { return $Matches[2] -match $allowedMailDomain }
+    if ($target -match '^(?i)mailto:') { return $target -match '^(?i)mailto:[^@?]*@([^?]+)' -and $Matches[1] -match $allowedMailDomain }
+    $path = $target -replace '^(?i)file:/*', '' -replace '\\', '/'
+    if ($path -match '^(?i)([A-Z]:/|/)?Users/test/') { return $true }
+    # \\サーバー\共有・ドライブ・/ で始まる絶対パスは、組織や人の情報を含みうる
+    if ($target -match '^(?i)(file:|\\\\|//|[A-Z]:|/)') { return $false }
+    # 相対パスは、利用者のフォルダを指していなければよい（..\..\Users\<名前> のようなもの）
+    return $path -notmatch '(?i)(^|/)Users/(?!test/)'
+}
+
+# ---- 暗号化されたファイル（中を調べられない）
+# パスワード付きの Office ファイルは、作成者名などが暗号化の中にあり、上の検査では見えない。そのため止める。
+# 中身を確かめた（パスワードを外して開き、作成者名などが無いと見た）ものだけを、blob の SHA-1 で通す。
+$verifiedEncryptedBlobs = @{
+    # "<blob の SHA-1>" = "<パス>: 何を確かめたか"
+    "3aff3a95333ee63d29622c88a9010fa5b201cdb7" = "tests/testdata/office/Excel/異常系/読み取りパスワード付き.xlsx: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
+    "441e078c17a0a7ab7fc8a2dbd69341ad786e82d3" = "tests/testdata/office/PowerPoint/異常系/読み取りパスワード付き.pptx: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
+    "0d12e38af5a96143e94643e9efa94e862af4b7b8" = "tests/testdata/office/PowerPoint/異常系/読み取りパスワード付き旧形式.ppt: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
+    "092a29f6baaa80783e4f6e62ec2e7e34378d5f88" = "tests/testdata/office/Word/異常系/読み取りパスワード付き.docx: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
+    "9a59bc3cbb0ef9686976d166c7dd5fb9ba9f117c" = "tests/testdata/office/Word/異常系/読み取りパスワード付き旧形式.doc: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
+}
+
+# 複合ドキュメント（CFB。[MS-CFB]）を読み、エントリ名の一覧とストリームを読むための表を返す（readCompoundStream に渡す）。
+# CFB でない・壊れていれば $null。壊れたファイルで止まらないよう、鎖をたどる数に上限を置く
+${cfbChainLimit} = 100000
+
+function readCfbSector($compound, [uint32]$id) {
+    $size = $compound.SectorSize
+    $offset = [int64]$size * ([int64]$id + 1)
+    if ($offset + $size -gt $compound.Bytes.Length) { return $null }
+    $sector = New-Object byte[] $size
+    [Array]::Copy($compound.Bytes, $offset, $sector, 0, $size)
+    return , $sector
+}
+
+# 鎖をたどって、つないだバイト列（最大 $maxBytes）を返す。$mini なら $table はミニ FAT で、ミニストリームから読む
+function readCfbChain($compound, [uint32]$start, $table, [int]$maxBytes, [bool]$mini) {
+    $buffer = New-Object System.IO.MemoryStream
+    $unit = if ($mini) { $compound.MiniSize } else { $compound.SectorSize }
+    $id = $start
+    $count = 0
+    while ($id -lt 0xFFFFFFFAL -and $count++ -lt ${cfbChainLimit} -and $buffer.Length -lt $maxBytes) {
+        if ($mini) {
+            $offset = [int64]$id * $unit
+            if ($offset + $unit -gt $compound.MiniStream.Length) { break }
+            $buffer.Write($compound.MiniStream, [int]$offset, $unit)
+        } else {
+            $sector = readCfbSector $compound $id
+            if ($null -eq $sector) { break }
+            $buffer.Write($sector, 0, $unit)
+        }
+        if ($id -ge $table.Count) { break }
+        $id = $table[[int]$id]
+    }
+    return , $buffer.ToArray()
+}
+
+function readCompound([byte[]]$bytes) {
+    $signature = [byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)
+    if ($bytes.Length -lt 512) { return $null }
+    for ($i = 0; $i -lt 8; $i++) { if ($bytes[$i] -ne $signature[$i]) { return $null } }
+    $shift = [BitConverter]::ToUInt16($bytes, 30)
+    if ($shift -ne 9 -and $shift -ne 12) { return $null }
+    $compound = @{ Bytes = $bytes; SectorSize = (1 -shl $shift); MiniSize = (1 -shl [BitConverter]::ToUInt16($bytes, 32)); Cutoff = [BitConverter]::ToUInt32($bytes, 56) }
+    $size = $compound.SectorSize
+    # FAT のセクター（ヘッダーの 109 個と DIFAT の鎖）
+    $fatIds = New-Object 'System.Collections.Generic.List[uint32]'
+    for ($i = 0; $i -lt 109; $i++) {
+        $value = [BitConverter]::ToUInt32($bytes, 76 + $i * 4)
+        if ($value -lt 0xFFFFFFFAL) { $fatIds.Add($value) }
+    }
+    $difat = [BitConverter]::ToUInt32($bytes, 68)
+    $steps = 0
+    while ($difat -lt 0xFFFFFFFAL -and $steps++ -lt ${cfbChainLimit}) {
+        $sector = readCfbSector $compound $difat
+        if ($null -eq $sector) { break }
+        for ($i = 0; $i -lt ($size / 4) - 1; $i++) {
+            $value = [BitConverter]::ToUInt32($sector, $i * 4)
+            if ($value -lt 0xFFFFFFFAL) { $fatIds.Add($value) }
+        }
+        $difat = [BitConverter]::ToUInt32($sector, $size - 4)
+    }
+    $fat = New-Object 'System.Collections.Generic.List[uint32]'
+    foreach ($id in $fatIds) {
+        $sector = readCfbSector $compound $id
+        if ($null -eq $sector) { break }
+        for ($i = 0; $i -lt $size / 4; $i++) { $fat.Add([BitConverter]::ToUInt32($sector, $i * 4)) }
+    }
+    $compound.Fat = $fat
+    $directory = readCfbChain $compound ([BitConverter]::ToUInt32($bytes, 48)) $fat ([int]::MaxValue) $false
+    $entries = @{}
+    $names = New-Object System.Collections.Generic.List[string]
+    $root = $null
+    for ($offset = 0; $offset + 128 -le $directory.Length; $offset += 128) {
+        $nameLength = [BitConverter]::ToUInt16($directory, $offset + 64)
+        if ($nameLength -lt 2 -or $nameLength -gt 64) { continue }
+        $name = [System.Text.Encoding]::Unicode.GetString($directory, $offset, $nameLength - 2)
+        $entry = @{ Type = $directory[$offset + 66]; Start = [BitConverter]::ToUInt32($directory, $offset + 116); Size = [BitConverter]::ToUInt32($directory, $offset + 120) }
+        if ($offset -eq 0) { $root = $entry; continue }
+        $names.Add($name)
+        if (!$entries.ContainsKey($name)) { $entries[$name] = $entry }
+    }
+    if ($null -eq $root) { return $null }
+    $compound.Root = $root
+    $compound.Entries = $entries
+    $compound.Names = $names
+    return $compound
+}
+
+# ストリームの先頭（最大 $maxBytes）を返す。無ければ $null
+function readCompoundStream($compound, [string]$name, [int]$maxBytes) {
+    $entry = $compound.Entries[$name]
+    if ($null -eq $entry -or $entry.Type -ne 2) { return $null }
+    $want = [int][Math]::Min([int64]$maxBytes, [int64]$entry.Size)
+    if ($entry.Size -lt $compound.Cutoff) {
+        if (!$compound.ContainsKey("MiniStream")) {
+            $compound.MiniStream = readCfbChain $compound $compound.Root.Start $compound.Fat ([int]::MaxValue) $false
+            $miniFatBytes = readCfbChain $compound ([BitConverter]::ToUInt32($compound.Bytes, 60)) $compound.Fat ([int]::MaxValue) $false
+            $miniFat = New-Object 'System.Collections.Generic.List[uint32]'
+            for ($i = 0; $i + 4 -le $miniFatBytes.Length; $i += 4) { $miniFat.Add([BitConverter]::ToUInt32($miniFatBytes, $i)) }
+            $compound.MiniFat = $miniFat
+        }
+        $data = readCfbChain $compound $entry.Start $compound.MiniFat $want $true
+    } else {
+        $data = readCfbChain $compound $entry.Start $compound.Fat $want $false
+    }
+    if ($data.Length -le $want) { return , $data }
+    $head = New-Object byte[] $want
+    [Array]::Copy($data, $head, $want)
+    return , $head
+}
+
+# 暗号化された Office ファイルなら、その種類を返す（違えば $null）。
+#   新形式のパスワード付き … CFB の EncryptedPackage・EncryptionInfo
+#   旧形式 … .doc は WordDocument の FIB の fEncrypted、.xls は Workbook の FILEPASS（0x002F）レコード、
+#            .ppt は Current User の headerToken（0xF3D1C4DF）、プロパティを暗号化したものは EncryptedSummary
+function getEncryptionKind([byte[]]$bytes) {
+    # ODF の暗号化（META-INF/manifest.xml の encryption-data）
+    if (isZip $bytes) {
+        try {
+            $archive = New-Object System.IO.Compression.ZipArchive((New-Object System.IO.MemoryStream(, $bytes)), [System.IO.Compression.ZipArchiveMode]::Read)
+            try {
+                $manifest = $archive.GetEntry("META-INF/manifest.xml")
+                if ($null -ne $manifest) {
+                    $reader = New-Object System.IO.StreamReader($manifest.Open(), $utf8)
+                    try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                    if ($text -match '<manifest:encryption-data\b') { return "暗号化された ODF（encryption-data）" }
+                }
+            } finally {
+                $archive.Dispose()
+            }
+        } catch {
+            return $null
+        }
+        return $null
+    }
+    $signature = [byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)
+    $isCompound = $bytes.Length -ge 8
+    for ($i = 0; $isCompound -and $i -lt 8; $i++) { if ($bytes[$i] -ne $signature[$i]) { $isCompound = $false } }
+    if (!$isCompound) {
+        # PDF の暗号化（トレーラーの /Encrypt）。ZIP でも複合ドキュメントでもないときだけ見る。
+        # 先頭の 1024 バイトの中で、先頭から空白・NUL・BOM だけを挟んだ %PDF- か、CR か LF の直後の %PDF-<版> があれば PDF とみなす
+        # （前にほかのデータが付いたものもある）。改行の無いごみの直後の %PDF- は、テキストの中の文字と見分けられないため見ない
+        if ($bytes.Length -lt 5) { return $null }
+        $head = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes, 0, [Math]::Min(1024, $bytes.Length))
+        if (![regex]::IsMatch($head, '\A[\s\x00\xEF\xBB\xBF]*%PDF-|(?<=[\r\n])%PDF-\d\.\d')) { return $null }
+        if ([regex]::IsMatch([System.Text.Encoding]::GetEncoding(28591).GetString($bytes), '/Encrypt(?![A-Za-z])')) { return "暗号化された PDF（/Encrypt）" }
+        return $null
+    }
+    # ここからは複合ドキュメント。壊れていて読めないものは、暗号化かどうかを確かめられないため止める
+    try {
+        $compound = readCompound $bytes
+    } catch {
+        $compound = $null
+    }
+    if ($null -eq $compound -or $compound.Names.Count -eq 0) { return "壊れていて読めない複合ドキュメント" }
+    $names = $compound.Names
+    if ($names -contains "EncryptedPackage" -or $names -contains "EncryptionInfo") { return "パスワード付きの新形式（EncryptedPackage）" }
+    if ($names -contains "EncryptedSummary") { return "プロパティを暗号化した旧形式（EncryptedSummary）" }
+    $word = readCompoundStream $compound "WordDocument" 16
+    if ($null -ne $word -and $word.Length -ge 12 -and [BitConverter]::ToUInt16($word, 0) -eq 0xA5EC -and ([BitConverter]::ToUInt16($word, 10) -band 0x0100)) {
+        return "パスワード付きの旧形式の Word（fEncrypted）"
+    }
+    foreach ($streamName in @("Workbook", "Book")) {
+        $book = readCompoundStream $compound $streamName 4096
+        if ($null -eq $book) { continue }
+        $position = 0
+        for ($k = 0; $k -lt 64 -and $position + 4 -le $book.Length; $k++) {
+            $type = [BitConverter]::ToUInt16($book, $position)
+            if ($type -eq 0x002F) { return "パスワード付きの旧形式の Excel（FILEPASS）" }
+            $position += 4 + [BitConverter]::ToUInt16($book, $position + 2)
+        }
+    }
+    $user = readCompoundStream $compound "Current User" 16
+    if ($null -ne $user -and $user.Length -ge 16 -and [BitConverter]::ToUInt32($user, 12) -eq 0xF3D1C4DFL) {
+        return "パスワード付きの旧形式の PowerPoint（Current User）"
+    }
+    return $null
+}
+
+# 暗号化されたファイルを止めるかを決め、止めるなら説明を返す
+function findEncryptionProblems([string]$sha, [byte[]]$bytes) {
+    $kind = getEncryptionKind $bytes
+    if ($null -eq $kind) { return @() }
+    if ($verifiedEncryptedBlobs.ContainsKey($sha)) { return @() }
+    return @("${kind}は中を調べられない（パスワードを外して保存し直して中を調べさせるか、中身を確かめて tools/check_commit.ps1 の `$verifiedEncryptedBlobs に blob の SHA-1 を足す）")
+}
+
 function isZip([byte[]]$bytes) {
     return $bytes.Length -ge 4 -and $bytes[0] -eq 0x50 -and $bytes[1] -eq 0x4B -and $bytes[2] -eq 0x03 -and $bytes[3] -eq 0x04
 }
@@ -176,13 +532,17 @@ function findInZip([byte[]]$bytes, [int]$depth = 1) {
     $found = New-Object System.Collections.Generic.List[string]
     $archive = New-Object System.IO.Compression.ZipArchive((New-Object System.IO.MemoryStream(, $bytes)), [System.IO.Compression.ZipArchiveMode]::Read)
     try {
+        $printerParts = getPrinterSettingsParts $archive
         foreach ($entry in $archive.Entries) {
             $buffer = New-Object System.IO.MemoryStream
             $stream = $entry.Open()
             try { $stream.CopyTo($buffer) } finally { $stream.Dispose() }
             $data = $buffer.ToArray()
             $items = $null
-            if ($depth -lt 3 -and (isZip $data)) {
+            if ($depth -ge 3 -and (isZip $data)) {
+                # これより深い ZIP は開かない。中を調べられないため止める
+                $items = @("ZIP の入れ子が深すぎて中を調べられない（3 段まで）")
+            } elseif ($depth -lt 3 -and (isZip $data)) {
                 try {
                     $items = @(findInZip $data ($depth + 1))
                 } catch {
@@ -190,7 +550,10 @@ function findInZip([byte[]]$bytes, [int]$depth = 1) {
                     $items = $null
                 }
             }
-            if ($null -eq $items) { $items = @(findInBytes $data) }
+            if ($null -eq $items) { $items = @(findInBytes $data) + @(findInOfficeEntry $entry.FullName $data $printerParts) }
+            # 中に入った暗号化されたファイル（埋め込みのパスワード付きの文書など）は、blob で確かめられないため止める
+            $kind = getEncryptionKind $data
+            if ($null -ne $kind) { $items += "${kind}は中を調べられない（埋め込む前にパスワードを外す）" }
             foreach ($item in $items) {
                 $found.Add("$($entry.FullName) の $item")
             }
@@ -247,6 +610,7 @@ foreach ($target in $targets) {
     } else {
         $items += @(findInBytes $bytes)
     }
+    $items += @(findEncryptionProblems $target.Sha $bytes)
     $items += @(findEncodingProblems $target.Path $bytes)
     $items += @(findNameProblems $target.Path)
     foreach ($item in ($items | Select-Object -Unique)) {

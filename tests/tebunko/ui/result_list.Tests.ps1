@@ -119,6 +119,30 @@ BeforeAll {
         return $group
     }
 
+    function addHitRun {
+        # 1 つのファイルの 1 つの場所に、行番号 1..count のヒットをまとめて足す（addHit を count 回呼ぶのと同じ形。速さのため 1 回で作る）
+        param (
+            [string]$book,
+            [string]$location,
+            [int]$count
+        )
+
+        $key = "C:\共有\営業部\2024\$book"
+        $group = $null
+        if (!$script:fileGroups.TryGetValue($key, [ref]$group)) {
+            $group = newFileGroup $key "営業部\2024" $book
+        }
+        $numbers = [int[]](1..$count)
+        $group.RunStarts.Add($group.HitCount)
+        $group.Runs.Add((newRun "営業部\2024" $book $location $numbers ([string[]]@($numbers | ForEach-Object { "見積 $_" }))))
+        $group.HitCount += $count
+        [void]$group.AddLocation($location)
+        addFileGroupLocation $group $book $location
+        [void]$script:dirtyGroups.Add($group)
+        $script:hitCount += $count
+        return $group
+    }
+
     function getItemNames {
         # 表に並んでいる項目を、見出しは「#ファイル名」、行は「ファイル名:行番号」で返す
         return @($script:resultItems | ForEach-Object {
@@ -512,6 +536,181 @@ Describe "toggleFileGroup" -Tag Unit {
     }
 }
 
+Describe "結果全体の行の上限" -Tag Unit {
+    BeforeAll {
+        function addFiles {
+            # 合計が totalRowLimit（5,000）を少し超える結果: files 個のファイルに、場所 A・B を 500 件ずつ（1 ファイル 1,000 件）
+            param (
+                [int]$files = 6,
+                [int]$first = 1
+            )
+
+            foreach ($f in $first..($first + $files - 1)) {
+                [void](addHitRun "f$f.xlsx" "A" 500)
+                [void](addHitRun "f$f.xlsx" "B" 500)
+            }
+        }
+
+        function getDisplayedRowCount {
+            return @($script:resultItems | Where-Object { $_ -is [HitRow] }).Count
+        }
+    }
+
+    BeforeEach { resetResults }
+
+    It "［すべて開く］で合計が上限を超えると、各ファイルに上限 ÷ ファイル数の行を出し、残りは続きの行にする（まとまりの途中で切れる）" {
+        addFiles
+        flushResults
+        setAllFileGroupsExpanded $true
+
+        foreach ($g in $script:groupList) {
+            $g.IsExpanded | Should -Be $true
+            $g.RowLimit | Should -Be 833
+            $g.DisplayedCount | Should -Be 833
+            $null -ne $g.MoreRow | Should -Be $true
+            # 場所 A の 500 件のあと、場所 B の途中（333 件目）で切れる
+            "$($g.Rows[832].Location)/$($g.Rows[832].LineNumber)" | Should -Be "B/333"
+        }
+        getDisplayedRowCount | Should -Be (833 * 6)
+    }
+
+    It "上限で切れたファイルの「続き」は、切れた所の次から残りを出す" {
+        addFiles
+        flushResults
+        setAllFileGroupsExpanded $true
+        $g = $script:groupList[0]
+
+        showMoreGroupRows $g
+
+        $g.RowLimit | Should -Be 1833
+        $g.DisplayedCount | Should -Be 1000
+        $g.MoreRow | Should -BeNullOrEmpty
+        @($g.Rows | ForEach-Object { $_.Order }) -join "," | Should -Be ((0..999) -join ",")
+        "$($g.Rows[833].Location)/$($g.Rows[833].LineNumber)" | Should -Be "B/334"
+    }
+
+    It "合計が上限を超えるとき、閉じたままの並べ替えは各ファイル 1 行だけ作る" {
+        addFiles
+        flushResults
+        $ui.ResultGrid.Columns.Add((newSortColumn "LineNumber"))
+
+        applySort "LineNumber" $true
+
+        foreach ($g in $script:groupList) {
+            $g.Rows.Count | Should -Be 1
+            $g.IsExpanded | Should -Be $false
+        }
+    }
+
+    It "［すべて開く］のあと並べ替えても、開いたまま上限を保ち、行は並べ替えた順になる" {
+        addFiles
+        flushResults
+        setAllFileGroupsExpanded $true
+        $ui.ResultGrid.Columns.Add((newSortColumn "LineNumber"))
+
+        applySort "LineNumber" $true
+
+        foreach ($g in $script:groupList) {
+            $g.IsExpanded | Should -Be $true
+            $g.RowLimit | Should -Be 833
+            $g.DisplayedCount | Should -Be 833
+            $numbers = @($g.ShownRows | Select-Object -First 833 | ForEach-Object { $_.LineNumber })
+            $numbers[0] | Should -Be 500
+            $numbers[-1] | Should -Be 84
+            ($numbers -join ",") | Should -Be (@($numbers | Sort-Object -Descending) -join ",")
+        }
+        getDisplayedRowCount | Should -Be (833 * 6)
+    }
+
+    It "合計が上限を超えても、「続き」で広げた上限は並べ替えで戻す" {
+        [void](addHitRun "big.txt" "" 9000)
+        [void](addHitRun "small.txt" "" 1)
+        flushResults
+        $big = $script:groupList[0]
+        toggleFileGroup $big
+        foreach ($i in 1..6) { showMoreGroupRows $big }
+        $big.RowLimit | Should -Be 7000
+        $ui.ResultGrid.Columns.Add((newSortColumn "LineNumber"))
+
+        applySort "LineNumber" $true
+
+        $big.RowLimit | Should -Be 0
+        $big.DisplayedCount | Should -Be 1000
+        $big.ShownRows[0].LineNumber | Should -Be 9000
+    }
+
+    It "検索中に［すべて開く］を押したあとに来たファイルも、検索の終わりに上限を配る（並べ替え: <Sorted>）" -TestCases @(
+        @{ Sorted = $false }
+        @{ Sorted = $true }
+    ) {
+        [void](addHitRun "f0.xlsx" "A" 1)
+        flushResults
+        setAllFileGroupsExpanded $true
+        if ($Sorted) {
+            $script:resultSort = @{ Property = "LineNumber"; Descending = $true }
+        }
+        addFiles
+        flushResults
+
+        finishResults
+
+        # 7 ファイルで 6,001 件。上限は 5,000 ÷ 7 = 714
+        foreach ($g in $script:groupList) {
+            $g.IsExpanded | Should -Be $true
+            $g.RowLimit | Should -Be 714
+        }
+        getDisplayedRowCount | Should -Be (1 + 714 * 6)
+    }
+
+    It "［すべて開く］で上限を配ったあとに検索で来たファイルは、検索の途中から直前に配った上限で行を作る" {
+        addFiles
+        flushResults
+        setAllFileGroupsExpanded $true
+
+        [void](addHitRun "f7.xlsx" "A" 1000)
+        flushResults
+
+        $late = $script:groupList[6]
+        $late.IsExpanded | Should -Be $true
+        $late.RowLimit | Should -Be 833
+        $late.Rows.Count | Should -Be 833
+
+        finishResults
+
+        @($script:groupList | ForEach-Object { $_.RowLimit } | Select-Object -Unique) | Should -Be @(714)
+        getDisplayedRowCount | Should -Be (714 * 7)
+    }
+
+    It "合計が上限以下なら、［すべて開く］は「続き」で広げた上限に触らない" {
+        [void](addHitRun "big.txt" "" 3000)
+        flushResults
+        $big = $script:groupList[0]
+        toggleFileGroup $big
+        showMoreGroupRows $big
+        setAllFileGroupsExpanded $false
+
+        setAllFileGroupsExpanded $true
+
+        $big.RowLimit | Should -Be 2000
+        $big.DisplayedCount | Should -Be 2000
+    }
+
+    It "［すべて折りたたむ］は［すべて開く］で付けた小さい上限を戻し、あとで 1 つ開くと既定の数の行を出す" {
+        addFiles
+        flushResults
+        setAllFileGroupsExpanded $true
+
+        setAllFileGroupsExpanded $false
+
+        foreach ($g in $script:groupList) {
+            $g.RowLimit | Should -Be 0
+        }
+        $g = $script:groupList[0]
+        toggleFileGroup $g
+        $g.DisplayedCount | Should -Be 1000
+    }
+}
+
 Describe "setAllFileGroupsExpanded" -Tag Unit {
     BeforeEach { resetResults }
 
@@ -806,6 +1005,30 @@ Describe "applyResultFilter（予算ぶんずつ回す）" -Tag Unit {
 
         (getItemNames) -join "," | Should -Be "#見積3.xlsx,#見積2.xlsx,#見積1.xlsx"
         $whole = getResultItems $script:groupList
+        $script:resultItems.Count | Should -Be $whole.Count
+        for ($i = 0; $i -lt $whole.Count; $i++) {
+            [object]::ReferenceEquals($script:resultItems[$i], $whole[$i]) | Should -BeTrue
+        }
+    }
+
+    It "［すべて開く］の間に、絞り込みの途中で検索が終わっても（並べ替えなし）、終わった表は配り直した上限の表と同じ" {
+        [void](addHitRun "f0.xlsx" "A" 1)
+        flushResults
+        setAllFileGroupsExpanded $true
+        foreach ($f in 1..6) {
+            [void](addHitRun "f$f.xlsx" "A" 1000)
+        }
+        flushResults
+
+        startFilter "f"
+        [void](addHitRun "f7.xlsx" "A" 1000)
+        finishResults
+        tickResultTable
+
+        # 8 ファイルで 7,001 件。上限は 5,000 ÷ 8 = 625。見出し 8・行 1 + 625 × 7・続きの行 7
+        @($script:groupList | ForEach-Object { $_.RowLimit } | Select-Object -Unique) | Should -Be @(625)
+        $whole = getResultItems $script:groupList
+        $whole.Count | Should -Be (8 + 1 + 625 * 7 + 7)
         $script:resultItems.Count | Should -Be $whole.Count
         for ($i = 0; $i -lt $whole.Count; $i++) {
             [object]::ReferenceEquals($script:resultItems[$i], $whole[$i]) | Should -BeTrue
@@ -1237,7 +1460,7 @@ Describe "1 ファイルのヒットが多いとき" -Tag Unit {
 
         $script:big.Rows.Count | Should -Be 1000
         @($script:big.Rows[0..2] | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "1,2,3"
-        @($small.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "10,20"
+        @($small.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "10"   # 合計が 5,000 件を超えるので、少ないファイルも先頭の 1 件だけ
         # ファイルの順は先頭の行の値（多: 1、少: 10）
         @($script:groupList | ForEach-Object { $_.Book }) -join "," | Should -Be "多.txt,少.txt"
 
