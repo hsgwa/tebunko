@@ -190,23 +190,18 @@ Describe "getNextRowLimit" -Tag Unit {
     }
 }
 
-Describe "getExpandRowLimits" -Tag Unit {
-    It "getExpandRowLimits: 合計が上限以下なら null（上限に触らない）" {
-        getExpandRowLimits @(100, 200) 5000 | Should -BeNullOrEmpty
-        getExpandRowLimits @(2500, 2500) 5000 | Should -BeNullOrEmpty
-    }
-    It "getExpandRowLimits: 合計が上限を超えるなら上限をファイル数で割った数" {
-        $limits = getExpandRowLimits @(1..100 | ForEach-Object { 1000 }) 5000
-        $limits.Count | Should -Be 100
-        @($limits | Select-Object -Unique) | Should -Be @(50)
-    }
-    It "getExpandRowLimits: ファイル数が上限より多くても 1 件は出す" {
-        $limits = getExpandRowLimits @(1..10000 | ForEach-Object { 10 }) 5000
-        $limits.Count | Should -Be 10000
-        @($limits | Select-Object -Unique) | Should -Be @(1)
-    }
-    It "getExpandRowLimits: 1 ファイルあたりは groupRowLimit を超えない" {
-        (getExpandRowLimits @(100000, 100000) 5000)[0] | Should -Be 1000
+Describe "getExpandRowLimit" -Tag Unit {
+    It "getExpandRowLimit: <name>" -TestCases @(
+        @{ name = "合計が上限以下なら null（上限に触らない）"; files = 2; hits = 300; expected = $null }
+        @{ name = "合計がちょうど上限なら null"; files = 2; hits = 5000; expected = $null }
+        @{ name = "ファイルが無ければ null"; files = 0; hits = 6000; expected = $null }
+        @{ name = "合計が上限を超えるなら上限をファイル数で割った数"; files = 100; hits = 100000; expected = 50 }
+        @{ name = "割り切れなければ切り捨て"; files = 6; hits = 6000; expected = 833 }
+        @{ name = "ファイル数が上限より多くても 1 件は出す"; files = 10000; hits = 100000; expected = 1 }
+        @{ name = "1 ファイルあたりは groupRowLimit を超えない"; files = 2; hits = 200000; expected = 1000 }
+    ) {
+        param ($name, $files, $hits, $expected)
+        getExpandRowLimit $files $hits 5000 | Should -Be $expected
     }
 }
 

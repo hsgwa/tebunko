@@ -119,6 +119,30 @@ BeforeAll {
         return $group
     }
 
+    function addHitRun {
+        # 1 つのファイルの 1 つの場所に、行番号 1..count のヒットをまとめて足す（addHit を count 回呼ぶのと同じ形。速さのため 1 回で作る）
+        param (
+            [string]$book,
+            [string]$location,
+            [int]$count
+        )
+
+        $key = "C:\共有\営業部\2024\$book"
+        $group = $null
+        if (!$script:fileGroups.TryGetValue($key, [ref]$group)) {
+            $group = newFileGroup $key "営業部\2024" $book
+        }
+        $numbers = [int[]](1..$count)
+        $group.RunStarts.Add($group.HitCount)
+        $group.Runs.Add((newRun "営業部\2024" $book $location $numbers ([string[]]@($numbers | ForEach-Object { "見積 $_" }))))
+        $group.HitCount += $count
+        [void]$group.AddLocation($location)
+        addFileGroupLocation $group $book $location
+        [void]$script:dirtyGroups.Add($group)
+        $script:hitCount += $count
+        return $group
+    }
+
     function getItemNames {
         # 表に並んでいる項目を、見出しは「#ファイル名」、行は「ファイル名:行番号」で返す
         return @($script:resultItems | ForEach-Object {
@@ -514,30 +538,6 @@ Describe "toggleFileGroup" -Tag Unit {
 
 Describe "結果全体の行の上限" -Tag Unit {
     BeforeAll {
-        function addHitRun {
-            # 1 つのファイルの 1 つの場所に、行番号 1..count のヒットをまとめて足す（addHit を count 回呼ぶのと同じ形。速さのため 1 回で作る）
-            param (
-                [string]$book,
-                [string]$location,
-                [int]$count
-            )
-
-            $key = "C:\共有\営業部\2024\$book"
-            $group = $null
-            if (!$script:fileGroups.TryGetValue($key, [ref]$group)) {
-                $group = newFileGroup $key "営業部\2024" $book
-            }
-            $numbers = [int[]](1..$count)
-            $group.RunStarts.Add($group.HitCount)
-            $group.Runs.Add((newRun "営業部\2024" $book $location $numbers ([string[]]@($numbers | ForEach-Object { "見積 $_" }))))
-            $group.HitCount += $count
-            [void]$group.AddLocation($location)
-            addFileGroupLocation $group $book $location
-            [void]$script:dirtyGroups.Add($group)
-            $script:hitCount += $count
-            return $group
-        }
-
         function addFiles {
             # 合計が totalRowLimit（5,000）を少し超える結果: files 個のファイルに、場所 A・B を 500 件ずつ（1 ファイル 1,000 件）
             param (
@@ -660,6 +660,25 @@ Describe "結果全体の行の上限" -Tag Unit {
             $g.RowLimit | Should -Be 714
         }
         getDisplayedRowCount | Should -Be (1 + 714 * 6)
+    }
+
+    It "［すべて開く］で上限を配ったあとに検索で来たファイルは、検索の途中から直前に配った上限で行を作る" {
+        addFiles
+        flushResults
+        setAllFileGroupsExpanded $true
+
+        [void](addHitRun "f7.xlsx" "A" 1000)
+        flushResults
+
+        $late = $script:groupList[6]
+        $late.IsExpanded | Should -Be $true
+        $late.RowLimit | Should -Be 833
+        $late.Rows.Count | Should -Be 833
+
+        finishResults
+
+        @($script:groupList | ForEach-Object { $_.RowLimit } | Select-Object -Unique) | Should -Be @(714)
+        getDisplayedRowCount | Should -Be (714 * 7)
     }
 
     It "合計が上限以下なら、［すべて開く］は「続き」で広げた上限に触らない" {
@@ -986,6 +1005,30 @@ Describe "applyResultFilter（予算ぶんずつ回す）" -Tag Unit {
 
         (getItemNames) -join "," | Should -Be "#見積3.xlsx,#見積2.xlsx,#見積1.xlsx"
         $whole = getResultItems $script:groupList
+        $script:resultItems.Count | Should -Be $whole.Count
+        for ($i = 0; $i -lt $whole.Count; $i++) {
+            [object]::ReferenceEquals($script:resultItems[$i], $whole[$i]) | Should -BeTrue
+        }
+    }
+
+    It "［すべて開く］の間に、絞り込みの途中で検索が終わっても（並べ替えなし）、終わった表は配り直した上限の表と同じ" {
+        [void](addHitRun "f0.xlsx" "A" 1)
+        flushResults
+        setAllFileGroupsExpanded $true
+        foreach ($f in 1..6) {
+            [void](addHitRun "f$f.xlsx" "A" 1000)
+        }
+        flushResults
+
+        startFilter "f"
+        [void](addHitRun "f7.xlsx" "A" 1000)
+        finishResults
+        tickResultTable
+
+        # 8 ファイルで 7,001 件。上限は 5,000 ÷ 8 = 625。見出し 8・行 1 + 625 × 7・続きの行 7
+        @($script:groupList | ForEach-Object { $_.RowLimit } | Select-Object -Unique) | Should -Be @(625)
+        $whole = getResultItems $script:groupList
+        $whole.Count | Should -Be (8 + 1 + 625 * 7 + 7)
         $script:resultItems.Count | Should -Be $whole.Count
         for ($i = 0; $i -lt $whole.Count; $i++) {
             [object]::ReferenceEquals($script:resultItems[$i], $whole[$i]) | Should -BeTrue
