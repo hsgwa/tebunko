@@ -277,6 +277,7 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
         Route = [string]$rows[0].Route; RouteCounts = (getRouteCounts $rows); PacksBeforeNarrow = $rows[0].PacksBeforeNarrow; PacksAfterNarrow = $rows[0].PacksAfterNarrow; HitPacks = $rows[0].HitPacks
         FirstProcessReadBytes = $rows[0].ProcessReadBytes; ProcessReadBytes = getStats (valuesOf $statRows "ProcessReadBytes")
         Expected = [string]$spec.Expected; ExpectationProblems = @(getSearchExpectationProblems ([string]$r.Name) ([string]$spec.Expected) $rows $SearchLimit)
+        ExpectationWarnings = @(getSearchExpectationWarnings ([string]$r.Name) $rows); NarrowRatio = (getSearchNarrowRatio $rows[0])
         Runs = $rows.Count; FirstShownMs = $rows[0].ShownMs
         TotalMs = getStats (valuesOf $statRows "TotalMs")
         ShownMs = getStats (valuesOf $statRows "ShownMs")
@@ -350,7 +351,7 @@ if ($Index -and $Preview -gt 0) {
     }
 }
 
-# result.json（形式の版 8。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems を足した。版 7 で Search[].Cold を足し、-ColdCache のときは Search[] の時間の統計を 2 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
+# result.json（形式の版 8。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold を足し、-ColdCache のときは Search[] の時間の統計を 2 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
 $result = [ordered]@{ Schema = 8; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult
     Preview = $(if ($Index -and $Preview -gt 0) { [ordered]@{ Count = $Preview; Render = [bool]$Render; Words = $previewWords.ToArray(); Skipped = $previewSkipped.ToArray() } } else { $null })
@@ -439,6 +440,8 @@ foreach ($s in $search) {
     addMetric "search_process_read_bytes" $s.Name "first" $s.FirstProcessReadBytes "bytes"
     if ($s.ProcessReadBytes) { addMetric "search_process_read_bytes" $s.Name "median" $s.ProcessReadBytes.Median "bytes" }
     addMetric "search_expectation_problems" $s.Name "value" @($s.ExpectationProblems).Count "count"
+    addMetric "search_expectation_warnings" $s.Name "value" @($s.ExpectationWarnings).Count "count"
+    addMetric "search_narrow_ratio" $s.Name "value" $s.NarrowRatio "ratio"
     addMetric "search_first_shown_ms" $s.Name "value" $s.FirstShownMs "ms"
     addMetric "search_working_set_mb" $s.Name "max" $s.WorkingSetMaxMB "MB"
     addMetric "search_working_set_per10_mb" $s.Name "value" $s.WorkingSetPer10MB "MB"
@@ -728,14 +731,16 @@ foreach ($s in $search) {
 add
 add "### 経路ごとの数え方と、期待する値との比べ"
 add
-add "1 回目の検索の値。「pack（絞る前）」は置き場の全部の pack の数、「照合した pack（絞った後）」は gram 索引で絞った後に照合した数（経路が all なら全部と同じ）、「ヒットのあった pack」はヒットの Root・RelPath の重なりを除いた数（上限で打ち切った回は打ち切るまでの数）、「読んだ量」はその検索の間にプロセスが読んだ量（キャッシュから返した分も入る）。「期待」は語の表（words.tsv）の 4 列目の件数。期待との比べは、件数が期待どおりか（N+ は上限で打ち切ること）と、経路が gram の回で、上限で打ち切らなかったときに照合した pack の数がヒットのあった pack の数と同じか（0 件の語は 0・まれな語は語のある pack の数）。外れた語があれば、結果を書いた後に計測を失敗にする。"
+add "1 回目の検索の値。「pack（絞る前）」は置き場の全部の pack の数、「照合した pack（絞った後）」は gram 索引で絞った後に照合した数（経路が all なら全部と同じ）、「ヒットのあった pack」はヒットの Root・RelPath の重なりを除いた数（上限で打ち切った回は打ち切るまでの数）、「読んだ量」はその検索の間にプロセスが読んだ量（キャッシュから返した分も入る）。「絞れた比」は 照合した pack ÷ ヒットのあった pack（1 なら語のある pack だけを照合した。索引の効き目の測りで、合否にしない）。「期待」は語の表（words.tsv）の 4 列目の件数。期待との比べ（正しさ。外れた語があれば、結果を書いた後に計測を失敗にする）は、(1) 件数が期待どおりか（N+ は上限で打ち切ること）、(2) 結果が欠けないか（どの回も 照合した pack ≥ ヒットのあった pack）、(3) 0 件の語で、索引が使えた回は照合する pack が 0 か。「警告」は合否にしない手がかりで、索引で絞った回に照合した pack がヒットのあった pack より多いとき（今のファイル単位の索引では、語の 2 文字の組が多くのファイルにある語は正しい動きでも出る。まれな語で出れば索引の不具合の手がかり）。"
 add
-add "| 語 | 経路（1 回目） | pack（絞る前） | 照合した pack（絞った後） | ヒットのあった pack | 読んだ量（1 回目／中央値） | 期待 | 期待との比べ |"
-add "|---|---|---|---|---|---|---|---|"
+add "| 語 | 経路（1 回目） | pack（絞る前） | 照合した pack（絞った後） | ヒットのあった pack | 絞れた比 | 読んだ量（1 回目／中央値） | 期待 | 期待との比べ | 警告 |"
+add "|---|---|---|---|---|---|---|---|---|---|"
 foreach ($s in $search) {
     $problemsText = $(if (@($s.ExpectationProblems).Count) { "**" + (@($s.ExpectationProblems) -join "／") + "**" } elseif ($s.Expected) { "合う" } else { "–" })
-    add ("| {0} | {1} | {2} | {3} | {4} | {5}／{6} | {7} | {8} |" -f $s.Name, $(if ($s.Route) { $s.Route } else { "–" }), (formatPerfCount $s.PacksBeforeNarrow), (formatPerfCount $s.PacksAfterNarrow), (formatPerfCount $s.HitPacks),
-        (formatReadBytes $s.FirstProcessReadBytes), $(if ($s.ProcessReadBytes) { formatReadBytes $s.ProcessReadBytes.Median } else { "–" }), $(if ($s.Expected) { $s.Expected } else { "–" }), $problemsText)
+    $warningsText = $(if (@($s.ExpectationWarnings).Count) { "警告: " + (@($s.ExpectationWarnings) -join "／") } else { "–" })
+    add ("| {0} | {1} | {2} | {3} | {4} | {5} | {6}／{7} | {8} | {9} | {10} |" -f $s.Name, $(if ($s.Route) { $s.Route } else { "–" }), (formatPerfCount $s.PacksBeforeNarrow), (formatPerfCount $s.PacksAfterNarrow), (formatPerfCount $s.HitPacks),
+        $(if ($null -ne $s.NarrowRatio) { "{0:N2}" -f $s.NarrowRatio } else { "–" }),
+        (formatReadBytes $s.FirstProcessReadBytes), $(if ($s.ProcessReadBytes) { formatReadBytes $s.ProcessReadBytes.Median } else { "–" }), $(if ($s.Expected) { $s.Expected } else { "–" }), $problemsText, $warningsText)
 }
 add
 add "### 検索のリソース"

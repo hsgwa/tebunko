@@ -1246,6 +1246,9 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
         $byName["無い"].PacksAfterNarrow | Should -Be 0
         @($byName["無い"].ExpectationProblems).Count | Should -Be 0
         @($byName["まれ"].ExpectationProblems).Count | Should -Be 0
+        # どこまで絞れたかは数字で出し、語のある pack だけを照合したので警告は出ない
+        $byName["まれ"].NarrowRatio | Should -Be 1
+        @($byName["まれ"].ExpectationWarnings).Count | Should -Be 0
         $md = [System.IO.File]::ReadAllText("$out\summary.md")
         $md | Should -Match "\| まれ \| gram \| 2 \| 1 \| 1 \| .+ \| 1 \| 合う \|"
     }

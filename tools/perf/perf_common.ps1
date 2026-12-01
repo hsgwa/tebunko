@@ -280,10 +280,11 @@ function getHitCountProblems {
 }
 
 function getSearchExpectationProblems {
-    # perf.yml の計測で、期待する値と比べる。合わないものの一覧（文字列の配列）を返す。空なら合う。期待（want）が空なら比べない。
-    #   ・件数が語の表（words.tsv）の 4 列目の期待どおり（getHitCountProblems）
-    #   ・経路が gram の回で、上限で打ち切らなかったときは、照合した pack（絞った後）の数が、ヒットのあった pack の数と同じ
-    #     （0 件の語は照合する pack が 0・まれな語は語のある pack の数。多ければ、gram 索引が語の無い pack を候補に残している）
+    # perf.yml の計測で、結果の正しさを期待する値と比べる。合わないもの（失敗にするもの）の一覧を返す。空なら合う。期待（want）が空なら比べない。
+    #   (1) 件数が語の表（words.tsv）の 4 列目の期待どおり（getHitCountProblems）
+    #   (2) 結果が欠けない: どの回も、照合した pack（絞った後）≥ ヒットのあった pack（絞った後の候補が、ヒットのあるファイルを全部含む）
+    #   (3) 0 件の語で、経路が gram（索引が使えた）の回は、照合する pack が 0
+    # どこまで絞れたか（照合した pack とヒットのあった pack の比）は合否にしない（getSearchNarrowRatio・getSearchExpectationWarnings）
     param (
         [string]$name,
         [string]$want,
@@ -294,13 +295,38 @@ function getSearchExpectationProblems {
     if ([string]::IsNullOrWhiteSpace($want)) { return @() }
     $problems = New-Object System.Collections.Generic.List[string]
     foreach ($p in (getHitCountProblems $name $want $rows $limit)) { $problems.Add($p) }
-    $gramRows = @($rows | Where-Object { [string]$_.Route -eq "gram" -and "$($_.Truncated)" -ne "True" })
-    $badPacks = @($gramRows | Where-Object { [int]$_.PacksAfterNarrow -ne [int]$_.HitPacks })
-    if ($badPacks.Count) {
-        $problems.Add("検索 ${name}: 照合した pack（絞った後）がヒットのあった pack の数と違う回が $($badPacks.Count) 回（最初は照合 $($badPacks[0].PacksAfterNarrow)・ヒットのあった $($badPacks[0].HitPacks)）")
+    $missing = @($rows | Where-Object { "$($_.PacksAfterNarrow)" -ne "" -and "$($_.HitPacks)" -ne "" -and [int]$_.PacksAfterNarrow -lt [int]$_.HitPacks })
+    if ($missing.Count) {
+        $problems.Add("検索 ${name}: 照合した pack（絞った後）がヒットのあった pack より少ない回が $($missing.Count) 回（最初は照合 $($missing[0].PacksAfterNarrow)・ヒットのあった $($missing[0].HitPacks)。結果が欠けうる）")
+    }
+    if ($want -eq "0") {
+        $zero = @($rows | Where-Object { [string]$_.Route -eq "gram" -and [int]$_.PacksAfterNarrow -ne 0 })
+        if ($zero.Count) {
+            $problems.Add("検索 ${name}: 0 件の語なのに、索引で絞った後も照合した pack が 0 でない回が $($zero.Count) 回（最初は $($zero[0].PacksAfterNarrow)）")
+        }
     }
     # 呼ぶ側は @() で受ける（空なら 0 件）
     return $problems.ToArray()
+}
+
+function getSearchExpectationWarnings {
+    # 合否にしない警告の一覧。経路が gram で上限で打ち切らなかった回で、ヒットのある語の照合した pack がヒットのあった pack より多い（索引で絞り切れていない）。
+    # 今の索引（ファイル単位）では、語の 2 文字の組が多くのファイルにある語（散らばる組など）は正しい動きでも当たる。まれな語で当たれば、索引の不具合の手がかり
+    param (
+        [string]$name,
+        [object[]]$rows
+    )
+
+    $loose = @($rows | Where-Object { [string]$_.Route -eq "gram" -and "$($_.Truncated)" -ne "True" -and [int]$_.HitPacks -gt 0 -and [int]$_.PacksAfterNarrow -gt [int]$_.HitPacks })
+    if ($loose.Count -eq 0) { return @() }
+    return @("検索 ${name}: 照合した pack（絞った後）がヒットのあった pack より多い回が $($loose.Count) 回（最初は照合 $($loose[0].PacksAfterNarrow)・ヒットのあった $($loose[0].HitPacks)）")
+}
+
+function getSearchNarrowRatio {
+    # どこまで絞れたか: 1 回目の 照合した pack（絞った後）÷ ヒットのあった pack。1 なら語のある pack だけを照合した。ヒットが無い・記録が無ければ $null
+    param ($row)
+    if ($null -eq $row -or "$($row.HitPacks)" -eq "" -or [int]$row.HitPacks -le 0 -or "$($row.PacksAfterNarrow)" -eq "") { return $null }
+    return [Math]::Round([double]$row.PacksAfterNarrow / [double]$row.HitPacks, 2)
 }
 
 function getPerfGramLines {

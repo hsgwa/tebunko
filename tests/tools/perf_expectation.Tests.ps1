@@ -12,9 +12,11 @@ BeforeAll {
 Describe "期待する値との比べ（getSearchExpectationProblems）" -Tag Unit {
     It "<name>" -TestCases @(
         @{ name = "0 件の語で、照合する pack が 0 なら合う"; want = "0"; rows = { @((newRow 0 "gram" 0 0), (newRow 0 "gram" 0 0)) }; expect = @() }
-        @{ name = "0 件の語で、照合した pack が 0 でなければ外れ（gram 索引が語の無い pack を候補に残した）"; want = "0"; rows = { @((newRow 0 "gram" 2 0)) }; expect = @("検索 x: 照合した pack（絞った後）がヒットのあった pack の数と違う回が 1 回（最初は照合 2・ヒットのあった 0）") }
+        @{ name = "0 件の語で、索引で絞った後も照合した pack が 0 でなければ外れ"; want = "0"; rows = { @((newRow 0 "gram" 2 0)) }; expect = @("検索 x: 0 件の語なのに、索引で絞った後も照合した pack が 0 でない回が 1 回（最初は 2）") }
+        @{ name = "0 件の語でも、索引が使えない回（all）は照合した pack を比べない"; want = "0"; rows = { @((newRow 0 "all" 521 0)) }; expect = @() }
         @{ name = "まれな語で、照合した pack が語のある pack の数と同じなら合う"; want = "3"; rows = { @((newRow 3 "gram" 3 3)) }; expect = @() }
-        @{ name = "まれな語で、照合した pack が語のある pack より多ければ外れ"; want = "3"; rows = { @((newRow 3 "gram" 5 3)) }; expect = @("検索 x: 照合した pack（絞った後）がヒットのあった pack の数と違う回が 1 回（最初は照合 5・ヒットのあった 3）") }
+        @{ name = "照合した pack が語のある pack より多いだけなら合否にしない（今のファイル単位の索引の正しい動きでもある）"; want = "3"; rows = { @((newRow 3 "gram" 208 3)) }; expect = @() }
+        @{ name = "照合した pack がヒットのあった pack より少なければ外れ（結果が欠けうる）"; want = "3"; rows = { @((newRow 3 "gram" 2 3)) }; expect = @("検索 x: 照合した pack（絞った後）がヒットのあった pack より少ない回が 1 回（最初は照合 2・ヒットのあった 3。結果が欠けうる）") }
         @{ name = "件数が期待と違えば外れ"; want = "3"; rows = { @((newRow 2 "gram" 2 2)) }; expect = @("検索 x: 件数が期待の 3 と違う回が 1 回（最初は 2 件）") }
         @{ name = "全部を照合した回（経路 all）は、pack の数を比べない"; want = "3"; rows = { @((newRow 3 "all" 521 3)) }; expect = @() }
         @{ name = "上限で打ち切った回は、pack の数を比べない"; want = "10000+"; rows = { @((newRow 10000 "gram" 400 120 "True" 25000)) }; expect = @() }
@@ -24,6 +26,26 @@ Describe "期待する値との比べ（getSearchExpectationProblems）" -Tag Un
         param ($name, $want, $rows, $expect)
         $problems = @(getSearchExpectationProblems "x" $want (& $rows) 10000)
         ($problems -join "／") | Should -BeExactly ($expect -join "／")
+    }
+
+    It "警告は、索引で絞った回に照合した pack がヒットのあった pack より多いときだけ出す（<name>）" -TestCases @(
+        @{ name = "絞り切れていない"; rows = { @((newRow 3 "gram" 208 3)) }; expect = "検索 x: 照合した pack（絞った後）がヒットのあった pack より多い回が 1 回（最初は照合 208・ヒットのあった 3）" }
+        @{ name = "語のある pack だけ"; rows = { @((newRow 3 "gram" 3 3)) }; expect = "" }
+        @{ name = "全部を照合した回"; rows = { @((newRow 3 "all" 521 3)) }; expect = "" }
+        @{ name = "上限で打ち切った回"; rows = { @((newRow 10000 "gram" 400 120 "True" 25000)) }; expect = "" }
+        @{ name = "0 件の語（ヒットのあった pack が 0）"; rows = { @((newRow 0 "gram" 2 0)) }; expect = "" }
+    ) {
+        param ($name, $rows, $expect)
+        (@(getSearchExpectationWarnings "x" (& $rows)) -join "／") | Should -BeExactly $expect
+    }
+
+    It "絞れた比は 照合した pack ÷ ヒットのあった pack（<expect>）" -TestCases @(
+        @{ row = { newRow 3 "gram" 208 3 }; expect = 69.33 }
+        @{ row = { newRow 3 "gram" 3 3 }; expect = 1 }
+        @{ row = { newRow 0 "gram" 0 0 }; expect = $null }
+    ) {
+        param ($row, $expect)
+        getSearchNarrowRatio (& $row) | Should -Be $expect
     }
 
     It "期待の件数が上限より多ければ、上限で打ち切って総数が上限を超えれば合う" {
