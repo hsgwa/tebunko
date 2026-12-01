@@ -2660,6 +2660,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#文字のそろえ方lower-invariant-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        文字のそろえ方（lower-invariant-v1）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#安全側の決まり" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4470,6 +4481,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#文字のそろえ方lower-invariant-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        文字のそろえ方（lower-invariant-v1）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#安全側の決まり" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4650,7 +4672,7 @@
 
 
 <h1 id="gram-索引">gram 索引<a class="headerlink" href="#gram-索引" title="Permanent link">&para;</a></h1>
-<p>扱うこと: 検索で照合する本文インデックスのファイルを絞る、自前の 2-gram の索引（gram 索引）の形・作り方・安全側の決まり。扱わないこと: 検索の流れ全体（<a href="../../search/">検索</a>）。先に読むページ: <a href="../format/">インデックスのファイルの形</a>。</p>
+<p>扱うこと: 検索で照合する本文インデックスのファイルを絞る、自前の 2-gram の索引（gram 索引）の形・作り方・文字のそろえ方・安全側の決まり。扱わないこと: 検索の流れ全体（<a href="../../search/">検索</a>）。先に読むページ: <a href="../format/">インデックスのファイルの形</a>。</p>
 <p>検索のたびに本文インデックスのファイルを全部読まないよう、ファイルごとの 2-gram（隣り合う 2 文字）を索引に持つ。検索語を含むファイルには、検索語のすべての 2-gram が必ず入っている。そのため、検索語の 2-gram を 1 つでも含まないファイルは照合しなくてよい。絞っても結果（行・行番号・順番）は、すべてを照合したときと同じになる。</p>
 <div class="highlight"><pre><span></span><code>work/store/gram/&lt;インデックス名&gt;/toc.tsv          … 目録
 work/store/gram/&lt;インデックス名&gt;/g&lt;10 桁&gt;.seg     … 区画
@@ -4658,9 +4680,81 @@ work/store/gram/&lt;インデックス名&gt;/g&lt;10 桁&gt;.seg     … 区画
 <p>gram 索引は本文インデックスから作り直せる派生データで、無くても検索できる（すべて照合する）。</p>
 <h2 id="使う条件と順序">使う条件と順序<a class="headerlink" href="#使う条件と順序" title="Permanent link">&para;</a></h2>
 <ul>
-<li>検索語から 2-gram を作れるときだけ使う。正規表現で探すときは、式から「一致するなら必ず含まれる文字」を取り出し（<code>getRegexRequiredText</code>。いちばん外側の連接の、量指定で 0 回にならない文字だけ。<code>|</code> を外側に持つ式・先読みなど迷う書き方は取り出さない）、その文字から作る。正規表現として不正な式は、照合が文字どおりに探すので、式そのものから作る（<code>getGramSearchText</code>）。取り出せる文字が無い式は絞らず、すべて照合する。2-gram は空白で区切った部分の隣り合う 2 文字（小文字にそろえる）。多いときは 16 個に均等に間引く。</li>
+<li>検索語から 2-gram を作れるときだけ使う。正規表現で探すときは、式から「一致するなら必ず含まれる文字」を取り出し（<code>getRegexRequiredText</code>。いちばん外側の連接の、量指定で 0 回にならない文字だけ。<code>|</code> を外側に持つ式・先読みなど迷う書き方は取り出さない）、その文字から作る。正規表現として不正な式は、照合が文字どおりに探すので、式そのものから作る（<code>getGramSearchText</code>）。取り出せる文字が無い式は絞らず、すべて照合する。2-gram は空白で区切った部分の隣り合う 2 文字（小文字にそろえる）。多いときは 16 個に均等に間引く。細かい決まりは次の「文字のそろえ方」にある。</li>
 <li>検索の順序は、gram 索引（1 つもファイルを外せなかったときは使えない扱い）、使えなければすべて照合。</li>
 </ul>
+<h2 id="文字のそろえ方lower-invariant-v1">文字のそろえ方（lower-invariant-v1）<a class="headerlink" href="#文字のそろえ方lower-invariant-v1" title="Permanent link">&para;</a></h2>
+<p>索引に入れる 2-gram（書く側。<code>getContentIndexBodyText</code> と <code>addTextGrams</code>）と、検索語から作る 2-gram（読む側。<code>getSearchGramValues</code>）の文字のそろえ方を、<code>lower-invariant-v1</code> という名前の 1 つの決まりにする。書く側と読む側で 1 つでも食い違うと、索引で外したファイルに本当の一致があり、結果が欠ける。決まりを変えるときは名前を変える（名前を区画に書いて、変わったら作り直すのは別の段で行う。今はまだ書かない）。</p>
+<table>
+<thead>
+<tr>
+<th>番号</th>
+<th>決まり</th>
+<th>書く側（索引）</th>
+<th>読む側（検索語）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>N1</td>
+<td>元の文字列</td>
+<td>本文インデックスのファイルを UTF-16LE で読んだ全体から、メタ情報の行（行頭が RS（U+001E）の行。その行の改行まで）を除いたもの。行頭でない RS は除かない</td>
+<td>検索語（正規表現のときは、必ず含まれる文字。上の「使う条件と順序」）</td>
+</tr>
+<tr>
+<td>N2</td>
+<td>大文字と小文字</td>
+<td>文字列全体に <code>String.ToLowerInvariant</code>（Windows PowerShell 5.1 の .NET Framework 4.x の表）。長さは変わらない</td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>N3</td>
+<td>そろえないもの</td>
+<td>全角と半角（<code>ｱ</code> と <code>ア</code>）・ひらがなとカタカナ・結合文字（<code>か</code> + U+3099 と <code>が</code>）。どれもそのままの単位で組にする</td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>N4</td>
+<td>組の作り方</td>
+<td>UTF-16 の単位で隣り合う 2 つの全部。値は 先の単位 + 65536 × 後の単位（uint32）。サロゲートペアは単位で切る（前の文字と上位、上位と下位、下位と次の文字の 3 つ）</td>
+<td>同じ</td>
+</tr>
+<tr>
+<td>N5</td>
+<td>区切り</td>
+<td>区切らない。空白・タブ（セルの境目）・改行（行の境目）・U+2028（セルの中の改行）をまたぐ組も入る。メタ情報の行を除いた後の、前後の行をまたぐ組も入る</td>
+<td>正規表現 <code>[\s\u2028]+</code>（.NET の <code>\s</code>。空白・タブ・改行・U+3000・U+00A0・U+0085・U+2028・U+2029 を含み、U+200B は含まない）で区切り、区切った部分の中だけで組を作る</td>
+</tr>
+<tr>
+<td>N6</td>
+<td>重なりと順番</td>
+<td>重なりを除き、値の昇順で区画に書く</td>
+<td>重なりを除き、初めて出た順</td>
+</tr>
+<tr>
+<td>N7</td>
+<td>間引き</td>
+<td>しない</td>
+<td>16 個を超えたら、n 個のうち <code>round(k × (n − 1) / 15)</code> 番目（k = 0〜15）を取る。先頭と末尾は残る。分母が 15 なので .5 にならず、丸め方の違いは効かない</td>
+</tr>
+</tbody>
+</table>
+<p>N2 の細かい所の例（.NET Framework 4.x の不変カルチャの表。全部を挙げたものではない）:</p>
+<ul>
+<li>例: <code>I</code> は <code>i</code> になる。トルコ語の <code>İ</code>（U+0130）・<code>ı</code>（U+0131）はそのまま。</li>
+<li>例: <code>ß</code>・<code>ẞ</code>（U+1E9E）・ケルビンの記号 <code>K</code>（U+212A）・オームの記号 <code>Ω</code>（U+2126）はそのまま。</li>
+<li>例: 全角の英字は全角の小文字になる（<code>Ａ</code> → <code>ａ</code>）。ギリシャ文字の <code>Σ</code> は <code>σ</code> になり、語末の <code>ς</code> はそのまま。</li>
+<li>サロゲートペアの文字で小文字になるのは、4.x の表にあるもの（デザレット文字。<code>𐐀</code> U+10400 → <code>𐐨</code> U+10428）だけ。オセージ文字・アドラム文字・メデファイドリン文字の大文字はそのまま。</li>
+<li>BMP でも、4.x の表に無いもの（グルジア文字のムタヴルリ U+1C90・チェロキー文字 U+13A0・U+A7AE など）はそのまま（.NET の新しい版では小文字になる）。</li>
+</ul>
+<p>欠けない理由: 照合は大文字と小文字を区別しないとき <code>RegexOptions.IgnoreCase</code> と <code>CultureInvariant</code> で探す（<a href="../../search/">検索</a>）。この照合が同じと見なす 2 文字は、BMP のどの文字でも、<code>ToLowerInvariant</code> で同じ単位になる。そのため、本文に検索語と一致する所があれば、検索語の組（N5 で区切った部分の中の組）は全部、索引の組（区切らない）に入っている。大文字と小文字を区別する検索・N5 の区切りをまたぐ組・メタ情報の行を除いた前後の組は、索引が広めに候補を出すだけで、結果は欠けない。サロゲートペアの文字は、索引は小文字にそろえるが、照合は 1 単位ずつ比べるので同じと見なさない。これも広めになるだけ。</p>
+<p>確かめ: <code>tests/tebunko/search/search_gram.Tests.ps1</code> の「文字のそろえ方（lower-invariant-v1）」が、上の表の行を 1 つずつ（<code>-TestCases</code>）、書く側と読む側の両方で確かめる。同じ表を別の実装にも流して、同じ値になることを確かめる土台にする。N2 の表は実行する .NET の版で変わりうる（.NET 5 以降は Unicode の表が新しい）。そのため、表の行のうち N2 の細かい所は Windows PowerShell 5.1 でだけ流す。</p>
+<p>欠けない条件は次の 2 つ。別の実装を足すときは、両方をその実行環境で確かめる。</p>
+<ol>
+<li>書く側と読む側で、小文字にする表が同じ。</li>
+<li>照合が同じと見なす 2 文字が、その表で小文字にしても同じになる。.NET Framework 4.x では BMP の全部で成り立つ（上のテストの「BMP の全部の比べ」）。.NET 10 では、照合は同じと見なすのに小文字が違う組が 10 組ある（U+019B と U+A7DC、U+0264 と U+A7CB、U+1C89 と U+1C8A、U+A7CC と U+A7CD、U+A7DA と U+A7DB。それぞれの向きで 1 組ずつ）。</li>
+</ol>
+<p>BMP の全部の比べは、別の実装の実行環境でも流す。</p>
 <h2 id="安全側の決まり">安全側の決まり<a class="headerlink" href="#安全側の決まり" title="Permanent link">&para;</a></h2>
 <p>次のときは、そのファイルを必ず照合する（絞らない）。</p>
 <ul>
