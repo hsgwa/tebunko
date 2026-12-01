@@ -22,6 +22,7 @@
 #   -WordNamesFile … -WordNames と同じ絞り込みを、名前の JSON 配列のファイルで渡す（powershell.exe -File の引数は日本語が崩れうるため、子のプロセスにはこちらで渡す）
 #   -PackReused    … 本文インデックス（pack）を別の版から写して使ったことを、result.json の Run.PackReused に書く（この道具は何も判定しない。呼ぶ側が明示して渡す）
 #   -Count    … 語ごとに、同じプロセスで続けて検索する回数
+#   -PageHits … 「表の最初の 1 画面分」の件数（既定 50）。検索 1 回ごとに、最初の 1 件までと、この件数までの時間を測る（G1。measure_search.ps1 -PageHits）
 #   -SearchLimit … 検索結果の件数の上限（既定 10000。0 は制限なし。設定 searchLimit と同じ。上限を超えた分も数える版の、全件の時間を測るときに 0 にする）
 #   -Typing   … 入力しながらの検索を測る、語ごとの入力の繰り返し回数（既定 0 は測らない。1 は受け付けない）
 #   -TypingIntervalMs … 入力しながらの検索の、要求の間隔（ミリ秒。既定 150。画面の入力しながらの検索の待ち時間と同じ）
@@ -77,6 +78,7 @@ param (
     [switch]$PackReused,
     [int]$Count = 20,
     [int]$SearchLimit = 10000,
+    [int]$PageHits = 50,
     [int]$Threads = 2,
     [int]$Repeat = 3,
     [int]$Typing = 0,
@@ -107,6 +109,7 @@ $ErrorActionPreference = "Stop"
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\cold_cache.ps1".Replace('`', '``')))
 if (!$Index -and !$Office -and $Xlsx -le 0 -and $Export -le 0) { throw "-Index・-Office・-Xlsx・-Export の少なくとも 1 つを指定してください。" }
 if ($Export -gt 0 -and $ExportHits -le 0) { throw "-ExportHits は 1 以上にしてください。" }
+if ($PageHits -lt 1) { throw "-PageHits は 1 以上にしてください。" }
 if ($Typing -eq 1) { throw "-Typing は 0 か 2 以上にしてください。" }
 if ($ColdCache -and $Count -lt 3) { throw "-ColdCache は、-Count を 3 以上にしてください（1 回目が冷えた 1 回目、3 回目以降が温まった値）。" }
 if ($Preview -lt 0) { throw "-Preview は 0 以上にしてください。" }
@@ -163,7 +166,7 @@ function readJson([string]$path) { [System.IO.File]::ReadAllText($path, [System.
 $run = [ordered]@{
     RunId = $RunId; Date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", [System.Globalization.CultureInfo]::InvariantCulture); Ref = $Ref; Sha = $Sha; Scale = $Scale; Label = $Label
     PowerShell = $PSVersionTable.PSVersion.ToString(); OS = [Environment]::OSVersion.VersionString; Cores = $cores
-    Count = $Count; Threads = $(if ($Office) { $Threads } else { $null }); Repeat = $(if ($Office) { $Repeat } else { $null }); DataSeconds = $(if ($DataSeconds -ge 0) { [Math]::Round($DataSeconds, 1) } else { $null })
+    Count = $Count; PageHits = $(if ($Index) { $PageHits } else { $null }); Threads = $(if ($Office) { $Threads } else { $null }); Repeat = $(if ($Office) { $Repeat } else { $null }); DataSeconds = $(if ($DataSeconds -ge 0) { [Math]::Round($DataSeconds, 1) } else { $null })
     WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); PackReused = [bool]$PackReused
     ColdCache = [bool]$ColdCache; ColdMinRatio = $(if ($ColdCache) { $ColdMinRatio } else { $null })
 }
@@ -263,7 +266,7 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
     $wordFile = Join-Path $raw "word-$w.json"
     [System.IO.File]::WriteAllText($wordFile, ([pscustomobject]$spec | ConvertTo-Json), $utf8)
     $searchJson = Join-Path $raw "search-$w.json"
-    $searchArgs = @("-Tool", $Tool, "-Index", $Index, "-WordFile", $wordFile, "-Count", $Count, "-Limit", $SearchLimit, "-Out", $searchJson, "-SampleMs", $SampleMs)
+    $searchArgs = @("-Tool", $Tool, "-Index", $Index, "-WordFile", $wordFile, "-Count", $Count, "-Limit", $SearchLimit, "-PageHits", $PageHits, "-Out", $searchJson, "-SampleMs", $SampleMs)
     if ($ColdCache) { $searchArgs += "-ColdCache" }
     invokeChild "measure_search.ps1" $searchArgs
     $r = readJson $searchJson
@@ -290,6 +293,8 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
         Runs = $rows.Count; FirstShownMs = $rows[0].ShownMs; FirstVolumeReadBytes = $rows[0].VolumeReadBytes
         TotalMs = getStats (valuesOf $statRows "TotalMs")
         ShownMs = getStats (valuesOf $statRows "ShownMs")
+        FirstHitMs = getStats (valuesOf $statRows "FirstHitMs"); PageMs = getStats (valuesOf $statRows "PageMs")
+        FirstRunHitMs = $rows[0].FirstHitMs; FirstRunPageMs = $rows[0].PageMs; FirstRunTotalMs = $rows[0].TotalMs
         HitTotal = $rows[0].HitTotal
         LoadMs = getStats (valuesOf $statRows "LoadMs")
         ListMs = getStats (valuesOf $statRows "ListMs")
@@ -452,6 +457,11 @@ foreach ($s in $search) {
     addMetric "search_expectation_warnings" $s.Name "value" @($s.ExpectationWarnings).Count "count"
     addMetric "search_narrow_ratio" $s.Name "value" $s.NarrowRatio "ratio"
     addMetric "search_first_shown_ms" $s.Name "value" $s.FirstShownMs "ms"
+    foreach ($part in @(@("search_first_hit_ms", $s.FirstHitMs, $s.FirstRunHitMs), @("search_page_ms", $s.PageMs, $s.FirstRunPageMs))) {
+        addMetric $part[0] $s.Name "first" $part[2] "ms"
+        if ($null -eq $part[1]) { continue }
+        foreach ($stat in @("Min", "Median", "Mean", "Max")) { addMetric $part[0] $s.Name $stat.ToLower() $part[1][$stat] "ms" }
+    }
     addMetric "search_working_set_mb" $s.Name "max" $s.WorkingSetMaxMB "MB"
     addMetric "search_working_set_per10_mb" $s.Name "value" $s.WorkingSetPer10MB "MB"
     addMetric "search_handles" $s.Name "last" $s.HandlesLast "count"
@@ -747,6 +757,20 @@ foreach ($s in $search) {
         $(if ($s.LoadMs) { "{0}／{1} ms" -f (ms $s.LoadMs "Median"), (ms $s.LoadMs "Max") } else { "–" }), (ms $s.ListMs "Median"), (ms $s.ListMs "Max"), (ms $s.MatchMs "Median"), (ms $s.MatchMs "Max"), $(if ($null -ne $s.HitTotal) { "{0:N0}" -f [int]$s.HitTotal } else { "–" }), (ms $s.ShownMs "Median"), (ms $s.ShownMs "Max"),
         $(if ($null -ne $s.FirstShownMs) { "{0:N0} ms" -f $s.FirstShownMs } else { "–" }), (ms $s.TotalMs "Median"), (ms $s.TotalMs "Max"),
         (formatPerfRoutes $s.RouteCounts))
+}
+add
+add "### 最初の 1 件・最初の 1 画面分（G1）"
+add
+add ("G1 の、索引で絞れない語・当たりが上限近くに散らばる語は表の最初の 1 画面分（{0} 件）が出るまで、当たりが少なく 1 画面分がそろわない語は最初の 1 件が出るまでで測る。時間は、要求を送ってから、ヒットが司令のスレッドから画面への受け渡しに入るまで（画面がヒットを取り込む間隔の最大約 100 ms と、表を描く時間は含まない。待つ間隔の分、約 15 ms の誤差がある）。「1 回目」は語ごとの新しいプロセスの 1 回目（画面を開いた直後に当たる{1}）、「中央値」は{2}の中央値。そこまで届かなかった（ヒットが 1 画面分より少ない）ときは「–」。" -f $PageHits, $(if ($ColdCache) { "。OS のファイルキャッシュを空にした冷えた 1 回目" } else { "" }), $(if ($ColdCache) { "温まった 3 回目以降" } else { "全部の回" }))
+add
+add "| 語 | ヒット件数 | 最初の 1 件まで（1 回目／中央値） | 最初の 1 画面分まで（1 回目／中央値） | 表がそろうまで（1 回目／中央値） | 数え終わるまで（1 回目／中央値） |"
+add "|---|---|---|---|---|---|"
+function msOrDash($value) { if ($null -eq $value) { return "–" }; return ("{0:N0}" -f [double]$value) }
+foreach ($s in $search) {
+    add ("| {0} | {1}{2} | {3}／{4} ms | {5}／{6} ms | {7}／{8} ms | {9}／{10} ms |" -f $s.Name, $s.Hits, $(if ($s.Truncated) { "+" } else { "" }),
+        (msOrDash $s.FirstRunHitMs), $(if ($s.FirstHitMs) { msOrDash $s.FirstHitMs.Median } else { "–" }),
+        (msOrDash $s.FirstRunPageMs), $(if ($s.PageMs) { msOrDash $s.PageMs.Median } else { "–" }),
+        (msOrDash $s.FirstShownMs), (ms $s.ShownMs "Median"), (msOrDash $s.FirstRunTotalMs), (ms $s.TotalMs "Median"))
 }
 add
 add "### 経路ごとの数え方と、期待する値との比べ"

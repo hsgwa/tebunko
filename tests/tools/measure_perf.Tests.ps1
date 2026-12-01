@@ -1253,3 +1253,56 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
         $md | Should -Match "\| まれ \| gram \| 2 \| 1 \| 1 \| .+ \| 1 \| 合う \|"
     }
 }
+
+Describe "measure_perf.ps1 -PageHits（最初の 1 件・最初の 1 画面分）" -Tag Io {
+    # 3 件当たる語で、1 画面分を 2 件にすると、最初の 1 件・1 画面分・表がそろうまでの時間が出ることを確かめる
+    BeforeAll {
+        $work = Join-Path $TestDrive "page"
+        $index = Join-Path $work "index"
+        writeTsv "$index\総務\名簿.xlsx\シート1.tsv" @("10`t佐藤`t総務", "11`t鈴木`t総務", "12`t田中`t総務")
+        $words = Join-Path $TestDrive "page_words.tsv"
+        writeTsv $words @("名前`t語`t正規表現`t件数", "無い`t該当無し`tfalse`t0", "数字`t^\d{2}\t`ttrue`t3")
+        $out = Join-Path $work "result"
+        & $measure -Index $index -Work $work -Words $words -Count 2 -PageHits 2 -SampleMs 50 6>$null | Out-Null
+        $result = [System.IO.File]::ReadAllText("$out\result.json") | ConvertFrom-Json
+        $byName = @{}
+        foreach ($s in $result.Search) { $byName[$s.Name] = $s }
+    }
+
+    It "ヒットがあれば、最初の 1 件と 1 画面分までの時間を、検索が終わるまでの時間以下で出す" {
+        $result.Run.PageHits | Should -Be 2
+        $s = $byName["数字"]
+        $s.FirstRunHitMs | Should -Not -BeNullOrEmpty
+        $s.FirstRunPageMs | Should -Not -BeNullOrEmpty
+        $s.FirstRunHitMs | Should -Not -BeGreaterThan $s.FirstRunPageMs
+        $s.FirstRunPageMs | Should -Not -BeGreaterThan $s.FirstRunTotalMs
+        $s.FirstHitMs.Count | Should -Be 2
+        $s.PageMs.Count | Should -Be 2
+        foreach ($row in @(Import-Csv "$out\searches.csv" | Where-Object { $_.Word -eq "数字" })) {
+            [double]$row.PageMs | Should -Not -BeGreaterThan ([double]$row.TotalMs)
+        }
+    }
+
+    It "ヒットが無ければ、最初の 1 件も 1 画面分も出さない" {
+        $s = $byName["無い"]
+        $s.FirstRunHitMs | Should -BeNullOrEmpty
+        $s.FirstRunPageMs | Should -BeNullOrEmpty
+        $s.FirstHitMs | Should -BeNullOrEmpty
+        $s.PageMs | Should -BeNullOrEmpty
+    }
+
+    It "metrics.csv と summary.md に書く" {
+        $metrics = @(Import-Csv "$out\metrics.csv")
+        @($metrics | Where-Object { $_.metric -eq "search_first_hit_ms" -and $_.word -eq "数字" -and $_.stat -eq "first" }).Count | Should -Be 1
+        @($metrics | Where-Object { $_.metric -eq "search_page_ms" -and $_.word -eq "数字" -and $_.stat -eq "median" }).Count | Should -Be 1
+        @($metrics | Where-Object { $_.metric -like "search_*_ms" -and $_.metric -ne "search_total_ms" -and $_.word -eq "無い" -and $_.metric -in @("search_first_hit_ms", "search_page_ms") }).Count | Should -Be 0
+        $md = [System.IO.File]::ReadAllText("$out\summary.md")
+        $md | Should -Match "### 最初の 1 件・最初の 1 画面分（G1）"
+        $md | Should -Match "1 画面分（2 件）"
+        $md | Should -Match "\| 無い \| 0 \| –／– ms \| –／– ms \|"
+    }
+
+    It "-PageHits が 0 以下なら止める" {
+        { & $measure -Index $index -Work (Join-Path $TestDrive "page_bad") -PageHits 0 6>$null } | Should -Throw "*-PageHits*"
+    }
+}
