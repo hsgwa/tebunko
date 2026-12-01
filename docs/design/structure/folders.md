@@ -62,9 +62,21 @@ flowchart LR
 | `tools/mkdocs/` | 開発用 | 設計書の Web サイトを作る設定（`mkdocs.yml`）・フック（`hooks.py`）・使うパッケージ（`requirements.txt`）（[CI](../testing/ci.md)） |
 | `tools/pr_checks_comment.ps1` | 開発用 | 動いたワークフロー自身の結果（成功・失敗など）と実行へのリンクを、そのワークフローの PR コメント（ワークフローごとに 1 件）に書く・書き換える。`.github/actions/pr-comment`（複合アクション）から、test・title・docs・codeql・gui・perf-check の各ワークフローの `pr-comment` ジョブが呼ぶ（[CI](../testing/ci.md)） |
 | `.github/actions/pr-comment/` | 開発用 | 上の `tools/pr_checks_comment.ps1` を呼ぶ共有の複合アクション。呼び出し側のジョブ（`pr-comment`）だけに `pull-requests: write` を持たせる（[CI](../testing/ci.md)） |
-| `.github/workflows/` | 開発用 | CI（`test.yml`・`title.yml`・`docs.yml`・`codeql.yml`・`scorecard.yml`）、画面のスモークテスト（`gui.yml`）、性能の計測（`perf.yml`・`gram.yml`）・速さの回帰テスト（`perf-check.yml`）と配布物の公開（`release.yml`）（[CI](../testing/ci.md)） |
+| `.github/workflows/` | 開発用 | CI（`test.yml`・`title.yml`・`docs.yml`・`codeql.yml`・`scorecard.yml`）、画面のスモークテスト（`gui.yml`）、毎日 1 回のテスト（`nightly.yml`）、性能の計測（`perf.yml`・`gram.yml`）・速さの回帰テスト（`perf-check.yml`）と配布物の公開（`release.yml`）（[CI](../testing/ci.md)） |
 | `.github/codecov.yml` | 開発用 | Codecov の設定。ASCII の文字だけで書く（[CI](../testing/ci.md)） |
 | `.github/dependabot.yml`・`.github/release.yml` | 開発用 | 依存（GitHub Actions・MkDocs のパッケージ）の更新 PR の設定と、リリースノートを PR のラベルで分ける設定 |
 | `.github/ISSUE_TEMPLATE/`・`.github/pull_request_template.md`・`.github/title_comment.md` | 開発用 | Issue・PR のテンプレートと、形の違う Issue のタイトルに付けるコメント |
 | `.gitattributes` | 開発用 | `.ps1`・`.xaml`・`.bat`・`.iss`・`.cs` を CRLF、`tools/hooks/*` を LF に固定する |
 | `AGENTS.md`・`.claude/CLAUDE.md` | 開発用 | コーディングエージェント向けの決まり。`CLAUDE.md` は `AGENTS.md` を読み込む |
+
+## これからの形（検討中）
+
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「利用者が使うもの」と「開発用（配布しない）」の表に次の行が加わる・変わる（[C# の部品（DLL）](native.md)）。
+
+| パス | 種別 | 説明 |
+|---|---|---|
+| `scripts/native/*.cs` | 配布用 | C# の部品のソース（C# 5 の範囲）。配布物に入れる |
+| `scripts/native/build.ps1` | 配布用 | 管理者が導入のときに動かし、`csc.exe` で `tebunko.core.dll` をビルドし、ソースのハッシュを版の印として書き込む。tebunko の動作中は「閉じてから実行する」と言って止まる |
+| `tebunko.core.dll` | 配布用 | 管理者がビルドして、配布物の中の決まった場所に置く。公式の zip・インストーラー・単一 .ps1 版は含まない |
+| `scripts/tebunko/core/native.ps1` | 配布用 | DLL を使うかを決めて読み込む 1 か所（`getNativeCore`） |
+| `tools/new_installer.ps1` | 配布用 | 管理者が、ビルドした DLL を含めたインストーラーを作れるように直す。今は配布物（zip）に入っておらず（`tools/new_release_package.ps1`）、git の SHA が取れないと止まり、DLL をステージに入れる処理も無い。直すか、「管理者はタグを clone する」と手順書に書くかは、管理者向けの手順を作るときに決める |

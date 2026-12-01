@@ -83,6 +83,7 @@ flowchart TB
 | HTA（mshta） | 不採用 | 技術が古く、セキュリティ製品にブロックされやすい |
 | C# で exe 化（csc.exe） | 不採用 | 自作 exe は SmartScreen 等に止められやすい |
 | 実行時コンパイル（`Add-Type`／csc.exe） | 不採用 | `powershell.exe → csc.exe` と一時 DLL の生成は資産管理・EDR に注目されやすい（MITRE ATT&CK T1027.004）。画面の型は PowerShell class、検索は .NET 直接呼び出しにした（[画面の実装](implementation.md#実行時コンパイルcscexeを使わない)） |
+| 導入のときにビルドした DLL を同じプロセスで読む | 採用（検討中。まだコードに無い） | 件数ぶん回る計算（照合・出力・索引・抽出）だけを C# にする。管理者が導入のときに Windows の `csc.exe` で 1 回ビルドし、起動のたびにはコンパイルしない。DLL が無ければ PowerShell だけで同じ結果を出す。画面は今までどおり PowerShell と WPF（[C# の部品（DLL）](../structure/native.md)） |
 
 ### 範囲
 

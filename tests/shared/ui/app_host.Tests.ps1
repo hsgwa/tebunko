@@ -70,6 +70,42 @@ Describe "loadXaml（theme.xaml への参照の差し替え）" -Tag Unit {
     }
 }
 
+Describe "loadXaml（フォルダ名に # % が入っている）" -Tag Unit {
+    It "フォルダ名に # % が入っていても loadXaml が theme.xaml を取り込み、Font.Body が入る" {
+        # bundledXaml を使わず、実ファイルを # % 入りのフォルダに置いて通る経路を通す
+        $root = Join-Path $TestDrive "a#b%c"
+        $mainPath = Join-Path $root "xaml\win.xaml"
+        $themePath = Join-Path $root "shared\xaml\theme.xaml"
+        New-Item -ItemType Directory -Path (Split-Path $mainPath), (Split-Path $themePath) -Force | Out-Null
+        $utf8 = New-Object System.Text.UTF8Encoding($true)
+        $mainXml = @'
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../shared/xaml/theme.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <SolidColorBrush x:Key="Own" Color="#111111" />
+</ResourceDictionary>
+'@
+        $themeXml = @'
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Accent" Color="#223344" />
+</ResourceDictionary>
+'@
+        [System.IO.File]::WriteAllText($mainPath, $mainXml, $utf8)
+        [System.IO.File]::WriteAllText($themePath, $themeXml, $utf8)
+        $result = loadXaml $mainPath
+        $result.Contains("Own") | Should -Be $true
+        $result.Contains("Accent") | Should -Be $true
+        $result["Accent"].Color.ToString() | Should -Be "#FF223344"
+        # FrameworkElement のルートには Font.Body が入る
+        $elementPath = Join-Path $root "xaml\el.xaml"
+        [System.IO.File]::WriteAllText($elementPath, '<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" />', $utf8)
+        (loadXaml $elementPath).Resources["Font.Body"].Source | Should -Be "Segoe UI, Yu Gothic UI, Meiryo UI"
+    }
+}
+
 Describe "newAppFontFamily（画面の既定のフォント）" -Tag Unit {
     It "欧文は Segoe UI、足りない文字（日本語）は Yu Gothic UI・Meiryo UI で表す（Windows 標準のフォントだけ。同梱のフォルダを指さない）" {
         $family = newAppFontFamily
@@ -189,6 +225,14 @@ Describe "writeErrorLog（版と環境の見出しと、大きさでの入れ替
         $text | Should -Match "^﻿?==== テストの診断情報 ===="
         (countHeaders $global:testErrorLog) | Should -Be 1
         ([regex]::Matches($text, "==== [\d\- :]+ 確かめ ====")).Count | Should -Be 2
+    }
+
+    It "例外が無い（record が `$null）ときは、lines の行をそのまま書く" {
+        useTestHeader
+        writeErrorLog "画面のタイマー" $null @("1 行目", "2 行目")
+        $text = [System.IO.File]::ReadAllText($global:testErrorLog)
+        $text | Should -Match "==== [\d\- :]+ 画面のタイマー ====`r`n1 行目`r`n2 行目`r`n"
+        $text | Should -Not -Match "Exception"
     }
 
     It "1 MB 以上なら _previous に移し、新しいファイルの先頭に見出しを書いてから記録する" {

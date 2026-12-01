@@ -269,6 +269,7 @@ BeforeAll {
         @{ File = "tebunko\index\index_archive.ps1"; Owner = "exportIndexCore"; Calls = @("Move", "Open", "Remove-Item"); Reason = "エクスポートの zip を、利用者が選んだ出力先へ書く（一時ファイルに書いてから移し、同名の前のファイルと一時ファイルを消す）" }
         @{ File = "tebunko\index\index_archive.ps1"; Owner = "extractArchiveEntryToFile"; Calls = @("FileAccess.Write", "FileMode.CreateNew", "New-Object FileStream"); Reason = "インポートする zip の部品を、作業フォルダへ展開する" }
         @{ File = "tebunko\index\index_archive.ps1"; Owner = "openIndexArchive"; Calls = @("Open"); Reason = "インポートする zip を読み取りで開く" }
+        @{ File = "tebunko\index\index_archive.ps1"; Owner = "removeImportWorkDirKeeping"; Calls = @("WriteAllText"); Reason = "取り込みの入れ替えを戻せなかったとき、残した元のインデックスを守る印（keep_previous.txt）を作業フォルダの親（ワークスペースの publish\<PID>）に書く" }
         @{ File = "tebunko\index\index_archive.ps1"; Owner = "writeArchiveFile"; Calls = @("CopyTo"); Reason = "エクスポートの zip の部品を書く（作業フォルダの一時ファイル）" }
         @{ File = "tebunko\index\index_format_store.ps1"; Owner = "removeOldIndexOf"; Calls = @("Delete"); Reason = "古い形式のインデックスのファイルを消す（インデックスの置き場。元のファイルではない）" }
         @{ File = "tebunko\index\index_format_store.ps1"; Owner = "updateIndexFormat"; Calls = @("FileAccess.ReadWrite", "FileMode.OpenOrCreate", "New-Object FileStream"); Reason = "インデックスの目録ファイルを書き換える（ワークスペース）" }
@@ -289,7 +290,6 @@ BeforeAll {
         @{ File = "tebunko\search\search_export.ps1"; Owner = "removeSearchExportTemp"; Calls = @("Delete"); Reason = "検索結果の出力の一時ファイルを消す（作業フォルダ）" }
         @{ File = "tebunko\search\search_export.ps1"; Owner = "testSearchExportTarget"; Calls = @("FileAccess.ReadWrite", "Open"); Reason = "出力先に書けるかを、開くだけで確かめる（書き込まない。出力先は利用者が選んだ場所）" }
         @{ File = "tebunko\search\search_export.ps1"; Owner = "newSearchExportSink"; Calls = @("FileAccess.Write", "FileMode.Create", "FileStream::new", "StreamWriter::new"); Reason = "検索結果の出力を、一時ファイルへ書き出す口を開く（書き先は出力先の隣か作業フォルダの一時ファイル）" }
-        @{ File = "tebunko\search\search_overflow.ps1"; Owner = "newSearchOverflowWriter"; Calls = @("FileAccess.Write", "FileMode.Create", "FileStream::new", "StreamWriter::new"); Reason = "検索結果の溢れを作業フォルダへ書く（根は TmpRoot の search_overflow）" }
         @{ File = "tebunko\ui\open_source.ps1"; Owner = "openInExcel"; Calls = @("Open"); Reason = "利用者が選んだ開き方で元を開く（tebunko は書かない。「通常」で開いたあとの保存は利用者の操作）" }
         @{ File = "tebunko\ui\settings\settings.ps1"; Owner = "updateSearchLimitView"; Calls = @("IsReadOnly ="); Reason = "画面の入力欄の IsReadOnly（ファイルではない）" }
         @{ File = "tebunko\ui\startup_error.ps1"; Owner = "writeStartupErrorFile"; Calls = @("Add-Content", "Move-Item"); Reason = "起動できなかったときのエラーの記録を、ツールのフォルダへ書く" }

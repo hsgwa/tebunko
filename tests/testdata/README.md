@@ -10,6 +10,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_testdata
 ```
 
 - Excel・Word・PowerPoint（COM）が必要。所要時間は 5 分程度。
+- 生成の間は Office（Excel・Word・PowerPoint）を使わない（作る間だけ Office のユーザー名を `test` に替えるため、その間に保存したファイルの作成者も `test` になる。下の「生成し直すと」）。
 - PowerPoint は起動中のインスタンスに接続し、開いているプレゼンテーションを閉じてしまうため、PowerPoint を終了してから実行する（起動中の場合は PowerPoint のケースを作らず、エラー終了する）。
 - `tests\testdata\office\`（Office ファイル群。アプリごとに `Excel\` `Word\` `PowerPoint\` に分かれる。ファイル名・フォルダ・対象外・混在のケースはアプリに依らないため `office\` 直下に置く）と `tests\testdata\設定例\`（検索ワードの一覧）を削除して作り直す。
 - **`manual\` のファイルは手で作り、`make_testdata.ps1` が写すもの。** COM で作れなかった実物のテストデータ（例: ある環境で `AddChart2`・`SmartArtLayouts` が失敗する場合）は、Excel・Word・PowerPoint で手で作って `tests\testdata\manual\` の下（`office\` と同じ相対パス）に置く。`make_testdata.ps1` は `office\` を削除して作り直した後、最後（`scrub_personal.ps1` を呼ぶ前）に `manual\` の中身を `office\` の同じ相対パスへコピーするため、`office\` に直に置くと次の生成で消えてしまう。手で作るときは次のとおりにする。
@@ -17,21 +18,43 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_testdata
   - 保存した後、コミットの前に下の「埋め込まれる場所」に個人情報が残っていないか目で見て確かめる（`scrub_personal.ps1` の既定の対象に `manual\` も含むが、機械的な置き換えで消えない情報が入る場合があるため）。
 - 大量データの行数は `-BigRows 100000` のように変更できる（既定 20000 行）。
 - ファイル数が多いフォルダのファイル数は `-ManyFiles 1000` のように変更できる（既定 200 個）。
+- `-Only "Word\異常系\読み取りパスワード付き.docx"` のように `office\` からの相対パスを渡すと、全部を一時フォルダ（`%PUBLIC%\tebunko_testdata_only\`）に作ってから、そのファイルだけを `office\` に写す。ほかのファイルと `設定例\` はそのまま残る。読み取りパスワード付きのファイルのように、1 つのファイルだけを作り直すときに使う。絶対パスや `..` を含むパスは受け付けない。個人情報の取り除き（`scrub_personal.ps1`）は一時フォルダの写しにだけかけ、リポジトリの `manual\` は書き換えない。
 - `-WithRisky` を付けると、フォルダのループ（自分の親を指すジャンクション）と 260 文字を超えるパスも作る。インデックス作成が終わらなくなる・エラーになる可能性があるため既定では作らない。
 - 隠し属性・読み取り専用属性・空フォルダは git では再現されない（clone したままだと TC15 のロックファイル、TC16-13、TC17-6・7、空フォルダが下表と異なる）。下表どおりに確認するときは生成し直す。
 - TC16-12（144 字の名前のブック）はリポジトリに入れていない（`.gitignore`）。名前が UTF-8 で 437 バイトあり、Linux の上限（1 つの名前につき 255 バイト）を超えて、ubuntu のランナーや OpenSSF Scorecard が取り出せないため。確認するときは生成する。名前が 255 バイトを超えるファイルは、コミット時に `tools/check_commit.ps1` が止める。
 - **生成し直すと、実行した人の情報が Office ファイルに埋め込まれる。** リポジトリは公開しているため、コミットする前に必ず取り除く。
+  - 読み取りパスワード付きのファイルは中身が暗号化されていて、`scrub_personal.ps1` も `check_commit.ps1` も中を見られない。このため `make_testdata.ps1` は、作る間だけ Office のユーザー名（レジストリの `HKCU\Software\Microsoft\Office\Common\UserInfo`）を `test` にし、「サインインに関係なく常にこの値を使う」（`UseLocal`）を入れ（Microsoft アカウントでサインインしていると、その表示名が作成者になるため）、終わったら元の値に戻す（`office_user.ps1`）。元の値は書き換える前に控えのファイル（`%TEMP%\tebunko_testdata_office_user.json`）に書き、戻したら消す。強制終了などで戻らなかったときは、次に `make_testdata.ps1` を実行すると始めに控えから戻す。控えのファイルが空・壊れている・形が違うときや、レジストリに書き戻せなかったときは、控えを消さずに止まる（控えのパスを添えて、次の手で戻す手順へ案内する）。手で戻すときは、そのキーの `UseLocal`・`UserName`・`UserInitials` を控えのファイルの値にする（`Exists` が `false` の値は消す）か、Office の［オプション］→［全般］でユーザー名・頭文字を直し、「Office へのサインイン状態にかかわらず、常にこれらの設定を使用する」を元に戻してから、控えのファイルを消す。保存はいったん利用者のフォルダの外（`%PUBLIC%\tebunko_testdata\`。`%PUBLIC%` は Windows の全利用者の共有フォルダ）で行う。
   - `make_testdata.ps1` は最後に `scrub_personal.ps1` を呼んで取り除く。名前は Windows のユーザー名・プロファイルのフォルダ名・Office のユーザー名（レジストリ）から集める。Microsoft アカウントの表示名などそれ以外の名前が入る場合は、`scrub_personal.ps1 -Names "<名前>"` で追加して実行し直す。
   - 取り残しは、コミット時に pre-commit フック（`tools/check_commit.ps1`）が止める。CI も同じ検査をする。
   - 置き換え方: ZIP（OOXML・ODF）は中の XML を書き換え、書き換えないエントリは元の圧縮データのまま残す。中のエントリが ZIP（グラフの埋め込みブックなど）なら、それも開いて同じ決まりで書き換える。旧形式・PDF・`.xlsb` の `xl/workbook.bin` はレコード長とオフセットが崩れるため、バイト長を変えずに `test_` のように `_` で埋める。
   - 埋め込まれる場所は次のとおり。
     - `docProps\core.xml` の `dc:creator` `cp:lastModifiedBy`（ODF は `meta.xml` の `meta:initial-creator`）… Office の利用者名
-    - `xl\workbook.xml` の `x15ac:absPath`、`xl\workbook.bin`（`.xlsb`）… 保存時の絶対パス（`%TEMP%` 配下のため Windows のユーザー名を含む）
+    - `xl\workbook.xml` の `x15ac:absPath`、`xl\workbook.bin`（`.xlsb`）… 保存時の絶対パス（`make_testdata.ps1` は `%PUBLIC%`（全利用者の共有フォルダ）の下に保存するため、利用者名は入らない。手で作ったファイルは保存した場所の利用者名が入る）
     - `word\embeddings\*.xlsx`・`ppt\embeddings\*.xlsx`（Word・PowerPoint のグラフが埋め込むブック。ZIP の中の ZIP）の中の `docProps\core.xml` と `xl\workbook.xml` … 上の 2 つと同じもの。中の ZIP は圧縮されたバイト列で、外側の XML のようには名前が見えないため、`scrub_personal.ps1` と `check_commit.ps1` は中の ZIP も開いて調べる（3 段まで）
     - `word\comments.xml` `word\people.xml` `word\document.xml`（変更履歴）`ppt\authors.xml` `xl\comments1.xml`、`xl\pivotCache\pivotCacheDefinition1.xml` … コメント・変更履歴の作成者名、頭文字、Microsoft アカウント ID
+    - `xl\persons\person.xml` の `displayName`（スレッドのコメントの作成者）… Microsoft アカウントの表示名。`scrub_personal.ps1` が自分で集める名前に入らないため、`-Names` で渡す
+    - `xl\printerSettings\*.bin` … 印刷の設定を変えたシートの、プリンター名（DEVMODE）
     - `xl\externalLinks\_rels\externalLink1.xml.rels` … 外部リンク先の絶対パス
     - 旧形式（`.doc` `.xls` `.ppt`）の SummaryInformation、`.pdf` の `/Author` と XMP … Office の利用者名
     - リポジトリに入っているファイルは、これらをすべて `test` に置き換えてある。
+
+## サンプルとの違い
+
+`tools
+ew_sample.ps1` は、手での確認・スクリーンショット用のサンプルを作る別の道具。テストデータ（`make_testdata.ps1`）は壊れたファイルや危険な名前まで含めて決まった中身を持つが、サンプルは架空の会社 `(株)山田商事` の部署・年度のフォルダに、Excel・Word・PowerPoint を既定 40 件並べるだけ。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools
+ew_sample.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools
+ew_sample.ps1 -OutDir sample2 -Count 100
+powershell -NoProfile -ExecutionPolicy Bypass -File tools
+ew_sample.ps1 -PlanOnly
+```
+
+- 出力先（既定 `sample\`。git 管理外）は空のフォルダにする。同じ引数なら同じ中身になる。作ったあと `scrub_personal.ps1` で作成者名などを取り除く。
+- `-Count` は 500 まで。7,000 件・16 万件規模の性能用データは `tebunko-perfdata` の `new_index.ps1`・`new_books.ps1` で作る。
+- `-PlanOnly` は作るファイルの相対パスの一覧だけを返す（Office を使わない）。
 
 ## 使い方
 
@@ -313,6 +336,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\text\make_tes
 | `io\` | `.docx`・`.pptx`・`.pdf`・`.txt`（取り出しの関数と本文インデックスの組み立ての結果。`.docx`・`.pptx` は `Office` タグでも同じ期待値と比べる） | `Io` タグ（CI で毎回） |
 
 `compat\` の見本との違い: `compat\` は前の版が作った固定の見本で、変えると前の版と互換が無くなる（`!`）。`snapshot\` は今の版の出力で、取り出しや形式を変える PR が `TEBUNKO_UPDATE_SNAPSHOT=1` で作り直し、差分を PR に載せる（作り直し方は [run.md](../../docs/design/testing/run.md#snapshot-の作り直し)）。
+
+## Excel の答え（`xlsx_answers\`）
+
+`.xlsx` の試験ブックと、Excel（日本語の Excel 16）が出した字（答え）。`.xlsx` を Excel なしで読む読み手を作るとき、Excel と同じ字になることをここで確かめる。今の製品の経路は、この答えと同じ字になることを確かめてある。
+
+| フォルダ | 中身 |
+|---|---|
+| `books\` | 試験ブック。書式の総当たり（組み込み 55・ユーザー定義 147 の書式 × 数値 24 個。1900 年起点 `matrix_number`・1904 年起点 `matrix_number_1904`、文字 5 個 `matrix_text`）、丸めの境目（`precision`。374 値 × 9 書式）、テキスト保存の規則（`probe_layout`。囲み・前後の空白・長い文字・非表示の行と列・結合・真偽・エラー・ゼロを表示しないシート・数式を表示するシート・フィルタ・アウトライン・非表示のシート）、開いたときの再計算（`calc_*`。`calcPr` の違い）、表示形式を変える条件付き書式（`cond_format`）、図形・コメント・ヘッダー/フッター（`objects`。Excel で作ったもの） |
+| `save\<ブック>\<シート名>.tsv` | 今の製品の経路の字。Excel のテキスト保存（`SaveAs` の `xlUnicodeText`。英語（米国）の規則で書かれる。例: 組み込みの 14 番は `1/1/2025`）を `formatTsv` で整えたもの |
+| `display\<ブック>\<シート名>.tsv` | 画面の表示の字。`Range.Text`（列を表示して自動調整した後）を、テキスト保存と同じ囲みの規則で TSV にして `formatTsv` で整えたもの（例: 組み込みの 14 番は `2025/1/1`） |
+
+- 答えは、製品が書くシートの TSV と同じ形（BOM 付き UTF-8・行末 CRLF・空のシートと表示していないシートは書かない）。改行を変えないよう、`.gitattributes` で `-text` にしてある。
+- 確かめるテストは `tests\tebunko\indexer\xlsx_answers.Tests.ps1`。`Office` タグは、試験ブックを製品の `extractWorkbook` で読み、`save\` と 1 文字も違わないことを確かめる（`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\xlsx_answers.Tests.ps1`）。`Io` タグは、ブックと答えがそろっていることを CI で毎回確かめる。
+- 作り直しは、Excel の入った PC で `powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_answers.ps1`（約 2 分。`-AnswersOnly` を付けるとブックは作り直さず答えだけ）。`objects.xlsx` は Excel が保存するため、スクリプトが保存先のパス（`absPath`）とプリンターの設定（`printerSettings`）を部品ごと取り除き、スレッドのコメントの作成者の表示名をブックから読んで `scrub_personal.ps1 -Names` に渡し、作成者名を取り除く。`Io` のテストが、残っていないことを確かめる。ほかのブックは ZIP を直に書くので、個人の情報は入らない。作り直した差分は PR に載せ、変わった字が意図どおりかを確かめる。
+- 揮発性の関数（`TODAY`・`RAND` など）は、開くたびに答えが変わるので入れていない。
+- 答えには、PC の設定で変わる字がある。システムの長い日付・時刻（`[$-F800]`・`[$-F400]`）は Windows の地域の設定の形で出る（作った PC は `yyyy年M月d日`・`H:mm:ss`）。日本語以外の Excel では、組み込みの書式の字が変わりうる。
+- `display\` の字は列幅に左右されないよう自動調整した後のものだが、日付にできない値は列幅の数だけの `#` になる。`Range.Text` は長い文字を 8,221 文字で切る（`probe_layout` の 32,000 字のセル）。画面の表示を索引の正にするときは、この 2 つを見分けて扱う。
+- 書式の棚卸しの道具 `tools\count_xlsx_formats.ps1` は、現場のブックの書式と「Excel に回す見込みの形」を件数だけで数える（セルの値・名前・書式コードの中身は出さない）。テストはこのブックを数える（`tests\tools\count_xlsx_formats.Tests.ps1`）。
 
 ## 前の版のファイル（`compat\`）
 

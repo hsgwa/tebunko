@@ -98,9 +98,9 @@ function getSourceConnectFailureDialog {
 
 # ---- もらったインデックスの元のフォルダを確かめる ----
 
-# マクロ（ファイルの中に仕込まれたプログラム）を持てる形式。もらったインデックスのものは、読み取り専用で開く。
-# 取り込みの対象の拡張子（${officeExtensions}）のうち、マクロを持てるものを全部入れる（.xltm・.dotm などは取り込みの対象外のため入れない）
-${macroCapableExtensions} = @(".xlsm", ".xlsb", ".xls", ".docm", ".doc", ".pptm", ".ppt")
+# マクロ（ファイルの中に仕込まれたプログラム）を持てないと分かる形式。もらったインデックスのこれ以外の名前は、読み取り専用で開く。
+# 持てる形式の一覧でなく持てない形式の一覧にして、一覧から漏れた拡張子（.dotm・.xltm・.xla・ストリーム名つきの名前など）を安全側に倒す
+${macroFreeExtensions} = @(".xlsx", ".docx", ".pptx") + @(${pdfExtensions}) + @(${textExtensions})
 
 function testNameInList {
     # name が list のどれかと等しいか。大文字・小文字を区別せず、文字の並びそのもので比べる（OrdinalIgnoreCase。
@@ -188,7 +188,7 @@ function getSourceConfirmCanceledStatus {
 }
 
 function getSourceOpenMode {
-    # 元のファイルの開き方を決める。もらったインデックス（received）のマクロを持てる形式（${macroCapableExtensions}）は、
+    # 元のファイルの開き方を決める。もらったインデックス（received）の、マクロを持てないと分かる形式（${macroFreeExtensions}）以外は、
     # 開き方が通常・新規でも読み取り専用にする。
     # 返すもの: @{ Mode; Notice; Strict }
     #   Notice: 開けたときに添えて出す知らせ（読み取り専用に替えなかったとき、もう読み取り専用だったときは空）
@@ -201,7 +201,7 @@ function getSourceOpenMode {
 
     # Windows は名前の終わりの . と空白を落として開く（evil.xlsm. は evil.xlsm として開く）ので、落としてから拡張子を見る
     $extension = [System.IO.Path]::GetExtension(([string]$book).TrimEnd('.', ' ')).ToLowerInvariant()
-    if (!$received -or !(testNameInList $extension ${macroCapableExtensions})) {
+    if (!$received -or (testNameInList $extension ${macroFreeExtensions})) {
         return @{ Mode = $mode; Notice = ""; Strict = $false }
     }
     $notice = ""
@@ -281,6 +281,15 @@ function getOpenCopyOpenedStatus {
 
     $by = if ($app) { "${app}で" } else { "" }
     return "コピーを${by}新規で開きました（コピー：${copyPath}。保存してもこのコピーに書かれ、元のファイルは変わりません）：${path}"
+}
+
+function getSourceFolderShowFailedStatus {
+    # エクスプローラーで元のファイルを見せられなかったときのステータス
+    param (
+        [string]$path
+    )
+
+    return "エクスプローラーで元のファイルを見せられませんでした：${path}"
 }
 
 function getSourceReadOnlyFailedStatus {
@@ -372,14 +381,14 @@ function getExportOpenFailedText {
 }
 
 function getExportHeadOnlyReasonText {
-    # 表に出ている分だけを書いた理由（reason は検索の終わりの状態。CountTimeout / OverflowFailed / Cancelled）
+    # 表に出ている分だけを書いた理由（reason は検索の終わりの状態か出力の途中の状態。CountTimeout / Cancelled / ExportTimeout）
     param (
         [string]$reason
     )
 
     switch ($reason) {
         "CountTimeout" { return "総数を数える時間が切れたため、残りは出力していません" }
-        "OverflowFailed" { return "表に入らない分を一時ファイルに書けなかったため、残りは出力していません" }
+        "ExportTimeout" { return "出力のために照合し直す時間が切れたため、残りは出力していません" }
         "Cancelled" { return "検索を途中で止めたため、残りは出力していません" }
     }
     return "残りは出力していません"
@@ -390,6 +399,7 @@ function getExportDoneText {
     #   scope: All（表がすべて）/ Overflow（表に入らなかった分も書いた）/ HeadOnly（表に出ている分だけ。reason が理由）
     #   filtered: 絞り込み中か。sorted: 並べ替え中か（Overflow のときだけ、並べ替えは当てないと添える）
     #   droppedRows: Excel の行の上限で書かなかった件数。truncatedCells: 長すぎて途中で切ったセルの数
+    #   indexChanged: 表に入らなかった分を照合し直す間に、検索したときの本文インデックスのファイルが変わっていた
     param (
         [string]$name,
         [string]$scope,
@@ -398,7 +408,8 @@ function getExportDoneText {
         [string]$reason = "",
         [bool]$sorted = $false,
         [int]$droppedRows = 0,
-        [int]$truncatedCells = 0
+        [int]$truncatedCells = 0,
+        [bool]$indexChanged = $false
     )
 
     $number = $count.ToString('N0')
@@ -425,6 +436,9 @@ function getExportDoneText {
     }
     if ($truncatedCells -gt 0) {
         $text += "（$($truncatedCells.ToString('N0')) 個のセルは長すぎるため、途中で切りました）"
+    }
+    if ($indexChanged -and $scope -eq "Overflow") {
+        $text += "（検索の後にインデックスが変わったため、件数が検索の結果と違うことがあります）"
     }
     return $text
 }

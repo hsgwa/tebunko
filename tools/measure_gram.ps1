@@ -2,13 +2,15 @@
 #
 # 測るのは「本文インデックスのファイル（またはその一部のブロック）ごとの 2-gram の集合」から作る、gram -> ファイルの番号 の表の形。
 # 使うのは .NET の標準の部品だけ（FileStream・BinaryWriter・Buffer.BlockCopy・Array.Sort・Array.BinarySearch・HashSet・MemoryMappedFile）。
-# Add-Type・P/Invoke・子プロセスは使わない（段階ごとに別のプロセスで動かすのは、呼ぶ側のワークフロー）。
+# Add-Type・P/Invoke・子プロセスは使わない（段階ごとに別のプロセスで動かすのは、呼ぶ側のワークフロー）。Defender の部品は tools\perf\defender.ps1 を読み込む。
 #
 # 段階（-Stage）:
 #   前の段階の結果が要る段階（無いと止まる）: build・segbuild・merge・segsearch は prep の grams\meta.json、search は prep の queries.json と build の表・unitfile.bin・結果の JSON、
 #   merge は segbuild の seg_base、segsearch は segbuild の seg_base・seg_N・seg_rewrite、merge の merged_N、build の shape_list_files を読む。
 #   defenderon・prep・summary は単独で動く。share・defender は、前の段階のファイルが無ければ、その項目を飛ばして記録する。
-#   defenderon リアルタイム保護を有効にする方向に設定を変え、前後の状態を記録する（無効にする方向の変更はしない）
+#   defenderon Defender を利用者の PC の既定に近づける方向に設定を変え（リアルタイム保護・IOAV・振る舞いの監視・スクリプトの検査の 4 つを有効にし、作業フォルダを含む除外を外す。
+#              tools\perf\defender.ps1 を perf.yml と共有する）、前後の状態を記録する（無効にする方向の変更はしない）。
+#              以前の版はリアルタイム保護だけを有効にしていたので、この変更より前の gram.yml の数字とは Defender の条件が違う
 #   prep      データを作り（または読み）、ファイルごと・ブロックごとの 2-gram の集合を Work\grams に書く。検索語の表も作る
 #   build     -Shape（list / bitset / mixed）と -Unit（files / blocks）の表を作る。-Label で結果の名前に印を付ける（-Parts を変えた作り直しなど）
 #   search    作った表で語を検索する。FileStream で全部読む方法・FileStream の位置指定で二分探索する方法・MemoryMappedFile で読む方法を比べる
@@ -39,6 +41,7 @@ param (
 )
 
 $ErrorActionPreference = "Stop"
+. ([WildcardPattern]::Escape("$PSScriptRoot\perf\defender.ps1".Replace('`', '``')))
 [void][System.IO.Directory]::CreateDirectory($Work)
 [void][System.IO.Directory]::CreateDirectory($Out)
 $Work = (Resolve-Path -LiteralPath $Work).ProviderPath.TrimEnd("\")
@@ -1297,35 +1300,7 @@ function invokeDefender {
 
 # ---------------------------------------------------------------- defenderon（リアルタイム保護を有効にする試み）
 
-function isCiRunner {
-    return ($env:GITHUB_ACTIONS -eq "true" -and $env:RUNNER_ENVIRONMENT -eq "github-hosted")
-}
-
-function getDefenderState {
-    try {
-        $computer = Get-MpComputerStatus
-        $preference = Get-MpPreference
-        return [ordered]@{
-            RealTimeProtectionEnabled = $computer.RealTimeProtectionEnabled
-            AMServiceEnabled          = $computer.AMServiceEnabled
-            AntivirusEnabled          = $computer.AntivirusEnabled
-            DisableRealtimeMonitoring = $preference.DisableRealtimeMonitoring
-            DisableIOAVProtection     = $preference.DisableIOAVProtection
-            DisableBehaviorMonitoring = $preference.DisableBehaviorMonitoring
-            ExclusionPath             = @($preference.ExclusionPath | ForEach-Object { [string]$_ })
-            ExclusionExtension        = @($preference.ExclusionExtension | ForEach-Object { [string]$_ })
-            ExclusionProcess          = @($preference.ExclusionProcess | ForEach-Object { [string]$_ })
-        }
-    } catch { return [ordered]@{ Error = $_.Exception.Message } }
-}
-
-function testExclusionCovers {
-    # 除外の道（D:\ や D:\a など）が、調べるフォルダを含むか
-    param ([string]$exclusion, [string]$target)
-    $trimmed = $exclusion.TrimEnd('\')
-    if ($trimmed.Length -eq 0) { return $false }
-    return ($target.Equals($trimmed, [System.StringComparison]::OrdinalIgnoreCase) -or $target.StartsWith($trimmed + "\", [System.StringComparison]::OrdinalIgnoreCase))
-}
+# isCiRunner・getDefenderState・enableDefenderRealtime は perf.yml と共有する（tools\perf\defender.ps1）
 
 function invokeDefenderOn {
     # CI の実行機の上だけで、保護を強める方向に変える（リアルタイム保護を有効にする・作業フォルダを含む除外を外す）。弱める方向の変更はしない。
@@ -1334,32 +1309,8 @@ function invokeDefenderOn {
         writeResult "defenderon_$Dataset" ([ordered]@{ Type = "defenderon"; Dataset = $Dataset; Skipped = "CI の実行機ではないので何もしない" })
         return
     }
-    $before = getDefenderState
-    $message = ""
-    try {
-        Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop
-    } catch { $message = $_.Exception.Message }
-    # 作業フォルダを含む除外（実行機の初期設定は D:\ と C:\ を除外している）を外す
-    $target = [System.IO.Path]::GetFullPath($Work).TrimEnd('\')
-    $removed = New-Object System.Collections.ArrayList
-    $removeMessages = New-Object System.Collections.ArrayList
-    if ($before.Contains("ExclusionPath")) {
-        foreach ($exclusion in $before.ExclusionPath) {
-            if (!(testExclusionCovers $exclusion $target)) { continue }
-            try {
-                Remove-MpPreference -ExclusionPath $exclusion -ErrorAction Stop
-                [void]$removed.Add($exclusion)
-            } catch { [void]$removeMessages.Add(("{0}: {1}" -f $exclusion, $_.Exception.Message)) }
-        }
-    }
-    Start-Sleep -Seconds 5
-    $after = getDefenderState
-    $stillCovered = $null
-    if ($after.Contains("ExclusionPath")) {
-        $stillCovered = $false
-        foreach ($exclusion in $after.ExclusionPath) { if (testExclusionCovers $exclusion $target) { $stillCovered = $true } }
-    }
-    writeResult "defenderon_$Dataset" ([ordered]@{ Type = "defenderon"; Dataset = $Dataset; WorkFolderExcludedAfter = $stillCovered; RemovedExclusions = $removed.ToArray(); RemoveMessages = $removeMessages.ToArray(); Before = $before; SetMessage = $message; After = $after })
+    $r = enableDefenderRealtime $Work
+    writeResult "defenderon_$Dataset" ([ordered]@{ Type = "defenderon"; Dataset = $Dataset; WorkFolderExcludedAfter = $r.WorkFolderExcludedAfter; RemovedExclusions = $r.RemovedExclusions; RemoveMessages = $r.RemoveMessages; Before = $r.Before; SetMessage = $r.SetMessage; After = $r.After })
 }
 
 # ---------------------------------------------------------------- share（地図で開いている間に、ファイルを入れ替える・消せるか）
