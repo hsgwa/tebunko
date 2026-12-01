@@ -17,16 +17,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_testdata
   - 保存した後、コミットの前に下の「埋め込まれる場所」に個人情報が残っていないか目で見て確かめる（`scrub_personal.ps1` の既定の対象に `manual\` も含むが、機械的な置き換えで消えない情報が入る場合があるため）。
 - 大量データの行数は `-BigRows 100000` のように変更できる（既定 20000 行）。
 - ファイル数が多いフォルダのファイル数は `-ManyFiles 1000` のように変更できる（既定 200 個）。
+- `-Only "Word\異常系\読み取りパスワード付き.docx"` のように `office\` からの相対パスを渡すと、全部を一時フォルダ（`C:\Users\Public\tebunko_testdata_only\`）に作ってから、そのファイルだけを `office\` に写す。ほかのファイルと `設定例\` はそのまま残る。1 つのファイルだけを作り直すときに使う。
 - `-WithRisky` を付けると、フォルダのループ（自分の親を指すジャンクション）と 260 文字を超えるパスも作る。インデックス作成が終わらなくなる・エラーになる可能性があるため既定では作らない。
 - 隠し属性・読み取り専用属性・空フォルダは git では再現されない（clone したままだと TC15 のロックファイル、TC16-13、TC17-6・7、空フォルダが下表と異なる）。下表どおりに確認するときは生成し直す。
 - TC16-12（144 字の名前のブック）はリポジトリに入れていない（`.gitignore`）。名前が UTF-8 で 437 バイトあり、Linux の上限（1 つの名前につき 255 バイト）を超えて、ubuntu のランナーや OpenSSF Scorecard が取り出せないため。確認するときは生成する。名前が 255 バイトを超えるファイルは、コミット時に `tools/check_commit.ps1` が止める。
 - **生成し直すと、実行した人の情報が Office ファイルに埋め込まれる。** リポジトリは公開しているため、コミットする前に必ず取り除く。
+  - 読み取りパスワード付きのファイルは中身が暗号化されていて、`scrub_personal.ps1` も `check_commit.ps1` も中を見られない。このため `make_testdata.ps1` は、作る間だけ Office のユーザー名（レジストリの `HKCU\Software\Microsoft\Office\Common\UserInfo`）を `test` にし、「サインインに関係なく常にこの値を使う」（`UseLocal`）を入れ（Microsoft アカウントでサインインしていると、その表示名が作成者になるため）、終わったら元の値に戻す。保存はいったん利用者のフォルダの外（`C:\Users\Public\tebunko_testdata\`）で行う。
   - `make_testdata.ps1` は最後に `scrub_personal.ps1` を呼んで取り除く。名前は Windows のユーザー名・プロファイルのフォルダ名・Office のユーザー名（レジストリ）から集める。Microsoft アカウントの表示名などそれ以外の名前が入る場合は、`scrub_personal.ps1 -Names "<名前>"` で追加して実行し直す。
   - 取り残しは、コミット時に pre-commit フック（`tools/check_commit.ps1`）が止める。CI も同じ検査をする。
   - 置き換え方: ZIP（OOXML・ODF）は中の XML を書き換え、書き換えないエントリは元の圧縮データのまま残す。中のエントリが ZIP（グラフの埋め込みブックなど）なら、それも開いて同じ決まりで書き換える。旧形式・PDF・`.xlsb` の `xl/workbook.bin` はレコード長とオフセットが崩れるため、バイト長を変えずに `test_` のように `_` で埋める。
   - 埋め込まれる場所は次のとおり。
     - `docProps\core.xml` の `dc:creator` `cp:lastModifiedBy`（ODF は `meta.xml` の `meta:initial-creator`）… Office の利用者名
-    - `xl\workbook.xml` の `x15ac:absPath`、`xl\workbook.bin`（`.xlsb`）… 保存時の絶対パス（`%TEMP%` 配下のため Windows のユーザー名を含む）
+    - `xl\workbook.xml` の `x15ac:absPath`、`xl\workbook.bin`（`.xlsb`）… 保存時の絶対パス（`make_testdata.ps1` は `C:\Users\Public\` の下に保存するため、利用者名は入らない。手で作ったファイルは保存した場所の利用者名が入る）
     - `word\embeddings\*.xlsx`・`ppt\embeddings\*.xlsx`（Word・PowerPoint のグラフが埋め込むブック。ZIP の中の ZIP）の中の `docProps\core.xml` と `xl\workbook.xml` … 上の 2 つと同じもの。中の ZIP は圧縮されたバイト列で、外側の XML のようには名前が見えないため、`scrub_personal.ps1` と `check_commit.ps1` は中の ZIP も開いて調べる（3 段まで）
     - `word\comments.xml` `word\people.xml` `word\document.xml`（変更履歴）`ppt\authors.xml` `xl\comments1.xml`、`xl\pivotCache\pivotCacheDefinition1.xml` … コメント・変更履歴の作成者名、頭文字、Microsoft アカウント ID
     - `xl\persons\person.xml` の `displayName`（スレッドのコメントの作成者）… Microsoft アカウントの表示名。`scrub_personal.ps1` が自分で集める名前に入らないため、`-Names` で渡す

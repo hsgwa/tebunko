@@ -8,13 +8,59 @@ param (
     [string]$ConfigDir = "$PSScriptRoot\設定例",
     [int]$BigRows = 20000,
     [int]$ManyFiles = 200,
-    [switch]$WithRisky  # フォルダのループ（ジャンクション）と 260 文字を超えるパスも作る
+    [switch]$WithRisky,  # フォルダのループ（ジャンクション）と 260 文字を超えるパスも作る
+    # 出力フォルダからの相対パス。指定すると、全部を一時フォルダに作ってから、このファイルだけを出力フォルダへ写す
+    # （出力フォルダ・設定例のほかのファイルはそのまま残す）。
+    #   例: -Only "Word\異常系\読み取りパスワード付き.docx"
+    [string[]]$Only = @()
 )
 
 $ErrorActionPreference = "Stop"
 
-# Excel は [ ] を含むパスや長いパスに保存できないため、TEMP に保存してから移動する
-$stageDir = Join-Path ([System.IO.Path]::GetTempPath()) "tebunko_testdata"
+# Excel は [ ] を含むパスや長いパスに保存できないため、一時フォルダに保存してから移動する。
+# 一時フォルダは利用者のフォルダ（C:\Users\<利用者名>）の外に置く。Excel は保存先の絶対パスをブックに埋め込み、
+# 読み取りパスワード付きのファイルは暗号化されていて、後から scrub_personal.ps1 で取り除けないため
+$stageDir = Join-Path $env:PUBLIC "tebunko_testdata"
+
+# -Only のときは、出力フォルダ・設定例を一時フォルダに替えて全部を作り、最後に指定したファイルだけを写す
+$onlyDir = Join-Path $env:PUBLIC "tebunko_testdata_only"
+$onlyDestDir = $OutDir
+if ($Only.Count -gt 0) {
+    $OutDir = Join-Path $onlyDir "office"
+    $ConfigDir = Join-Path $onlyDir "設定例"
+}
+
+# Office の作成者名・最終更新者は、Office に Microsoft アカウントでサインインしているとその表示名になり、
+# Application.UserName を変えても効かない。「サインインに関係なく常にこの値を使う」（UseLocal）を入れ、
+# ユーザー名を test にしてから作る（暗号化したファイルは後から取り除けないため）。終わったら元に戻す
+$userInfoKey = "HKCU:\Software\Microsoft\Office\Common\UserInfo"
+$userInfoNames = @("UseLocal", "UserName", "UserInitials")
+$userInfoBackup = @{}
+
+function setTestUser {
+    if (!(Test-Path $userInfoKey)) {
+        New-Item -Path $userInfoKey -Force | Out-Null
+    }
+    $props = Get-ItemProperty -Path $userInfoKey
+    foreach ($name in $userInfoNames) {
+        $userInfoBackup[$name] = if ($null -ne $props.PSObject.Properties[$name]) { $props.$name } else { $null }
+    }
+    Set-ItemProperty -Path $userInfoKey -Name "UseLocal" -Value 1 -Type DWord
+    Set-ItemProperty -Path $userInfoKey -Name "UserName" -Value "test" -Type String
+    Set-ItemProperty -Path $userInfoKey -Name "UserInitials" -Value "test" -Type String
+}
+
+function restoreUser {
+    foreach ($name in $userInfoNames) {
+        if ($null -eq $userInfoBackup[$name]) {
+            Remove-ItemProperty -Path $userInfoKey -Name $name -ErrorAction SilentlyContinue
+        } elseif ($name -eq "UseLocal") {
+            Set-ItemProperty -Path $userInfoKey -Name $name -Value $userInfoBackup[$name] -Type DWord
+        } else {
+            Set-ItemProperty -Path $userInfoKey -Name $name -Value $userInfoBackup[$name] -Type String
+        }
+    }
+}
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 $missing = [Type]::Missing
 
@@ -447,12 +493,13 @@ foreach ($dir in @($OutDir, $ConfigDir, $stageDir)) {
     [System.IO.Directory]::CreateDirectory($dir) | Out-Null
 }
 
-$excel = New-Object -ComObject Excel.Application
-$excel.Visible = $false
-$excel.DisplayAlerts = $false
-$excel.ScreenUpdating = $false
-
+setTestUser
 try {
+    $excel = New-Object -ComObject Excel.Application
+    $excel.Visible = $false
+    $excel.DisplayAlerts = $false
+    $excel.ScreenUpdating = $false
+
     runCase "TC01 基本" {
         $wb = newBook @("Sheet1", "売上", "2024_上期")
 
@@ -1301,19 +1348,23 @@ try {
     }
     writeText "$ConfigDir\検索ワード_100件.txt" (($manyWords -join "`r`n") + "`r`n")
 } finally {
-    releaseApp $excel
+    if ($null -ne $excel) {
+        releaseApp $excel
+    }
     $excel = $null
+    restoreUser
 }
 
 # ----------------------------------------------------------------------------
 # Word
 # ----------------------------------------------------------------------------
 
-$word = New-Object -ComObject Word.Application
-$word.Visible = $false
-$word.DisplayAlerts = 0  # wdAlertsNone
-
+setTestUser
 try {
+    $word = New-Object -ComObject Word.Application
+    $word.Visible = $false
+    $word.DisplayAlerts = 0  # wdAlertsNone
+
     runCase "TC20-1 Word 基本" {
         $doc = $word.Documents.Add()
         [void](addParagraph $doc "TC20-01 見出し1" $wdStyleHeading1)
@@ -1605,8 +1656,11 @@ try {
         simpleDoc "混在\同名.docx" "TC22-docx"
     }
 } finally {
-    releaseApp $word
+    if ($null -ne $word) {
+        releaseApp $word
+    }
     $word = $null
+    restoreUser
 }
 
 # ----------------------------------------------------------------------------
@@ -1618,9 +1672,10 @@ if (@(Get-Process powerpnt -ErrorAction SilentlyContinue).Count -gt 0) {
     Write-Host "[TC21] PowerPoint が起動中のため作成しません。PowerPoint を終了してから再実行してください。" -ForegroundColor Red
     $failed.Add("TC21 PowerPoint（起動中のためスキップ）")
 } else {
-    $ppt = New-Object -ComObject PowerPoint.Application
-
+    setTestUser
     try {
+        $ppt = New-Object -ComObject PowerPoint.Application
+
         runCase "TC21-1 PowerPoint 基本" {
             $pres = $ppt.Presentations.Add(0)
             $slide = addSlide $pres $ppLayoutTitle "TC21-01 タイトルスライド"
@@ -1918,8 +1973,11 @@ if (@(Get-Process powerpnt -ErrorAction SilentlyContinue).Count -gt 0) {
             simplePres "混在\同名.pptx" "TC22-pptx"
         }
     } finally {
-        releaseApp $ppt
+        if ($null -ne $ppt) {
+            releaseApp $ppt
+        }
         $ppt = $null
+        restoreUser
     }
 }
 
@@ -1946,6 +2004,26 @@ if (Test-Path -LiteralPath $manualDir) {
 # 既定の対象に manual\ も含む
 Write-Host ""
 & "$PSScriptRoot\scrub_personal.ps1" -Path $OutDir, $ConfigDir, $manualDir
+
+if ($Only.Count -gt 0) {
+    Write-Host ""
+    Write-Host "[指定したファイルだけを写す]" -ForegroundColor Cyan
+    foreach ($relPath in $Only) {
+        $src = Join-Path $OutDir $relPath
+        if (![System.IO.File]::Exists($src)) {
+            Write-Host "  作れなかった: $relPath" -ForegroundColor Red
+            $failed.Add($relPath)
+            continue
+        }
+        $dest = Join-Path $onlyDestDir $relPath
+        [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($dest)) | Out-Null
+        [System.IO.File]::Copy($src, $dest, $true)
+        Write-Host "  $relPath"
+    }
+    Get-ChildItem -LiteralPath $onlyDir -Recurse -Force | ForEach-Object { $_.Attributes = "Normal" }
+    Remove-Item -LiteralPath $onlyDir -Recurse -Force
+    $OutDir = $onlyDestDir
+}
 
 Write-Host ""
 if ($failed.Count -gt 0) {
