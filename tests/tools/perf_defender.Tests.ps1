@@ -3,6 +3,7 @@
 BeforeAll {
     $script:repo = (Resolve-Path "$PSScriptRoot\..\..").ProviderPath
     . (Join-Path $script:repo "tools\perf\defender.ps1")
+    . (Join-Path $script:repo "tools\perf\volume_io.ps1")
     $script:enable = Join-Path $script:repo "tools\perf\enable_defender.ps1"
 }
 
@@ -28,15 +29,26 @@ Describe "defender.ps1 の判定" -Tag Unit {
         testWorkExcluded $state "D:\a\_temp\perf" | Should -Be $expect
     }
 
-    It "環境に出す語は、リアルタイム保護 <realtime>・除外 <excluded> なら <expect>" -TestCases @(
-        @{ realtime = "True"; excluded = $false; expect = "有効（作業フォルダの除外なし）" }
-        @{ realtime = "True"; excluded = $true; expect = "有効（作業フォルダは除外）" }
-        @{ realtime = "True"; excluded = $null; expect = "有効（除外は不明）" }
-        @{ realtime = "False"; excluded = $null; expect = "無効" }
-        @{ realtime = "不明"; excluded = $null; expect = "不明" }
-        @{ realtime = ""; excluded = $null; expect = "不明" }
+    It "環境に出す語は、リアルタイム保護 <realtime>・除外 <excluded>・既定に近いか <like> なら <expect>" -TestCases @(
+        @{ realtime = "True"; excluded = $false; like = $true; expect = "有効（既定に近い・作業フォルダの除外なし）" }
+        @{ realtime = "True"; excluded = $false; like = $false; expect = "有効（IOAV などの一部が無効・作業フォルダの除外なし）" }
+        @{ realtime = "True"; excluded = $true; like = $null; expect = "有効（作業フォルダは除外）" }
+        @{ realtime = "True"; excluded = $null; like = $null; expect = "有効（除外は不明）" }
+        @{ realtime = "False"; excluded = $null; like = $null; expect = "無効" }
+        @{ realtime = "不明"; excluded = $null; like = $null; expect = "不明" }
+        @{ realtime = ""; excluded = $null; like = $null; expect = "不明" }
     ) {
-        formatDefenderCondition $realtime $excluded | Should -BeExactly $expect
+        formatDefenderCondition $realtime $excluded $like | Should -BeExactly $expect
+    }
+
+    It "利用者の PC の既定に近いのは、リアルタイム保護・IOAV・振る舞いの監視・スクリプトの検査がどれも有効なとき（<name>）" -TestCases @(
+        @{ name = "全部有効"; state = [ordered]@{ RealTimeProtectionEnabled = $true; DisableIOAVProtection = $false; DisableBehaviorMonitoring = $false; DisableScriptScanning = $false }; expect = $true }
+        @{ name = "スクリプトの検査が無効"; state = [ordered]@{ RealTimeProtectionEnabled = $true; DisableIOAVProtection = $false; DisableBehaviorMonitoring = $false; DisableScriptScanning = $true }; expect = $false }
+        @{ name = "IOAV が無効"; state = [ordered]@{ RealTimeProtectionEnabled = $true; DisableIOAVProtection = $true; DisableBehaviorMonitoring = $false; DisableScriptScanning = $false }; expect = $false }
+        @{ name = "リアルタイム保護が無効"; state = [ordered]@{ RealTimeProtectionEnabled = $false; DisableIOAVProtection = $false; DisableBehaviorMonitoring = $false; DisableScriptScanning = $false }; expect = $false }
+        @{ name = "読めない"; state = [ordered]@{ Error = "読めない" }; expect = $false }
+    ) {
+        testDefenderLikeDefault $state | Should -Be $expect
     }
 
     It "CI の実行機かは、GITHUB_ACTIONS と RUNNER_ENVIRONMENT の両方で決める" {
@@ -55,41 +67,76 @@ Describe "defender.ps1 の判定" -Tag Unit {
 Describe "defender.ps1 の enableDefenderRealtime（設定は偽の関数で受ける）" -Tag Unit {
     BeforeEach {
         # 実行機の初期設定: リアルタイム保護は無効、D:\ と C:\ を除外
-        $script:state = @{ Realtime = $false; Exclusions = [System.Collections.ArrayList]@("C:\", "D:\", "D:\a") }
+        $script:state = @{ Realtime = $false; IOAV = $false; Behavior = $false; Script = $false; Exclusions = [System.Collections.ArrayList]@("C:\", "D:\", "D:\a") }
         $script:removeFails = @()
         Mock Get-MpComputerStatus { [pscustomobject]@{ RealTimeProtectionEnabled = $script:state.Realtime; AMServiceEnabled = $true; AntivirusEnabled = $true } }
-        Mock Get-MpPreference { [pscustomobject]@{ DisableRealtimeMonitoring = !$script:state.Realtime; DisableIOAVProtection = $false; DisableBehaviorMonitoring = $false; ExclusionPath = @($script:state.Exclusions); ExclusionExtension = @(); ExclusionProcess = @() } }
-        Mock Set-MpPreference { $script:state.Realtime = !$DisableRealtimeMonitoring }
+        Mock Get-MpPreference { [pscustomobject]@{ DisableRealtimeMonitoring = !$script:state.Realtime; DisableIOAVProtection = !$script:state.IOAV; DisableBehaviorMonitoring = !$script:state.Behavior; DisableScriptScanning = !$script:state.Script; ExclusionPath = @($script:state.Exclusions); ExclusionExtension = @(); ExclusionProcess = @() } }
+        # enableDefenderRealtime は リアルタイム保護 → IOAV → 振る舞いの監視 → スクリプトの検査 の順に 1 つずつ変える。呼ばれた順で受ける
+        $script:calls = 0
+        $script:failAt = 0
+        Mock Set-MpPreference {
+            $script:calls++
+            if ($script:calls -eq $script:failAt) { throw "変えられない" }
+            switch ($script:calls) { 1 { $script:state.Realtime = $true } 2 { $script:state.IOAV = $true } 3 { $script:state.Behavior = $true } 4 { $script:state.Script = $true } }
+        }
+        $script:noWait = { "待った" }
         Mock Remove-MpPreference {
             if ($script:removeFails -contains $ExclusionPath[0]) { throw "外せない" }
             $script:state.Exclusions.Remove($ExclusionPath[0])
         }
     }
 
-    It "リアルタイム保護を有効にし、作業フォルダを含む除外だけを外す（ほかの除外は残す）" {
-        $r = enableDefenderRealtime "D:\a\_temp\perf" 0
+    It "リアルタイム保護・IOAV・振る舞いの監視・スクリプトの検査を有効にし、作業フォルダを含む除外だけを外し（ほかの除外は残す）、待ちの結果を返す" {
+        $r = enableDefenderRealtime "D:\a\_temp\perf" $script:noWait
         $r.Ok | Should -BeTrue
         @($r.RemovedExclusions) -join "," | Should -BeExactly "D:\,D:\a"
         $r.WorkFolderExcludedAfter | Should -BeFalse
         $r.Before.RealTimeProtectionEnabled | Should -BeFalse
         $r.After.RealTimeProtectionEnabled | Should -BeTrue
         @($script:state.Exclusions) -join "," | Should -BeExactly "C:\"
-        Should -Invoke Set-MpPreference -Times 1 -Exactly -ParameterFilter { $DisableRealtimeMonitoring -eq $false }
+        foreach ($name in @("DisableRealtimeMonitoring", "DisableIOAVProtection", "DisableBehaviorMonitoring", "DisableScriptScanning")) { $r.After[$name] | Should -BeFalse }
+        $r.Wait | Should -BeExactly "待った"
+        Should -Invoke Set-MpPreference -Times 4 -Exactly
     }
 
     It "除外を外せなければ Ok にならず、理由を残す" {
         $script:removeFails = @("D:\")
-        $r = enableDefenderRealtime "D:\a\_temp\perf" 0
+        $r = enableDefenderRealtime "D:\a\_temp\perf" $script:noWait
         $r.Ok | Should -BeFalse
         $r.WorkFolderExcludedAfter | Should -BeTrue
         @($r.RemoveMessages)[0] | Should -Match "^D:\\: 外せない"
     }
 
+    It "スクリプトの検査が有効にならなければ Ok にならず、ほかは有効にする" {
+        $script:failAt = 4
+        $r = enableDefenderRealtime "D:\a\_temp\perf" $script:noWait
+        $r.Ok | Should -BeFalse
+        $r.After.RealTimeProtectionEnabled | Should -BeTrue
+        $r.SetMessage | Should -BeExactly "DisableScriptScanning: 変えられない"
+    }
+
     It "リアルタイム保護が有効にならなければ Ok にならない" {
         Mock Set-MpPreference { throw "変えられない" }
-        $r = enableDefenderRealtime "D:\a\_temp\perf" 0
+        $r = enableDefenderRealtime "D:\a\_temp\perf" $script:noWait
         $r.Ok | Should -BeFalse
-        $r.SetMessage | Should -BeExactly "変えられない"
+        $r.SetMessage | Should -Match "^DisableRealtimeMonitoring: 変えられない / "
+    }
+}
+
+Describe "volume_io.ps1 の waitVolumeQuiet（読みは偽の値で受ける）" -Tag Unit {
+    It "<name>" -TestCases @(
+        @{ name = "1 秒の読みが線の下の秒が続いたら、落ち着いたとして終わる"; values = @(0, 50MB, 100MB, 100MB, 100MB, 100MB); max = 10; settled = $true; seconds = 5 }
+        @{ name = "上限まで読みが続けば、落ち着かなかったとして終わる"; values = @(0, 10MB, 20MB, 30MB, 40MB); max = 4; settled = $false; seconds = 4 }
+        @{ name = "読みの数えが読めなければ、待たない"; values = @($null); max = 10; settled = $null; seconds = 0 }
+    ) {
+        param ($name, $values, $max, $settled, $seconds)
+        $script:i = 0
+        $script:vals = $values
+        $script:slept = 0
+        $read = { param ($v) $x = $script:vals[[Math]::Min($script:i, $script:vals.Count - 1)]; $script:i++; $x }
+        $r = waitVolumeQuiet "D:" $max 1MB 3 $read { $script:slept++ }
+        $r.Settled | Should -Be $settled
+        $script:slept | Should -Be $seconds
     }
 }
 

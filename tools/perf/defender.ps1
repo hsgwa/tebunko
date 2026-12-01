@@ -1,5 +1,6 @@
 ﻿# Defender のリアルタイム保護を読む・有効にする部品。perf.yml の enable_defender.ps1・measure_perf.ps1 と、gram.yml の measure_gram.ps1 -Stage defenderon が読み込む。
-# 設定を変えるのは CI の実行機（GitHub のホストのランナー）の上だけ。保護を強める方向（リアルタイム保護を有効にする・作業フォルダを含む除外を外す）にだけ変え、弱める方向の変更はしない。
+# 設定を変えるのは CI の実行機（GitHub のホストのランナー）の上だけ。利用者の PC の既定に近づける方向（リアルタイム保護・ダウンロードしたファイルの検査（IOAV）・振る舞いの監視・
+# スクリプトの検査をすべて有効にし、作業フォルダを含む除外を外す）にだけ変え、弱める方向の変更はしない。
 # 手元の PC では設定を読みも書きもしない（呼ぶ側が isCiRunner で確かめる）。
 
 function isCiRunner {
@@ -19,6 +20,7 @@ function getDefenderState {
             DisableRealtimeMonitoring = $preference.DisableRealtimeMonitoring
             DisableIOAVProtection     = $preference.DisableIOAVProtection
             DisableBehaviorMonitoring = $preference.DisableBehaviorMonitoring
+            DisableScriptScanning     = $preference.DisableScriptScanning
             ExclusionPath             = @($preference.ExclusionPath | ForEach-Object { [string]$_ })
             ExclusionExtension        = @($preference.ExclusionExtension | ForEach-Object { [string]$_ })
             ExclusionProcess          = @($preference.ExclusionProcess | ForEach-Object { [string]$_ })
@@ -47,15 +49,25 @@ function testWorkExcluded {
     return $false
 }
 
+function testDefenderLikeDefault {
+    # 状態が「利用者の PC の既定」に近いか: リアルタイム保護が有効で、IOAV・振る舞いの監視・スクリプトの検査のどれも無効にしていない
+    param ($state)
+    if (!$state -or !$state.Contains("RealTimeProtectionEnabled")) { return $false }
+    return ($state.RealTimeProtectionEnabled -eq $true -and $state.DisableIOAVProtection -eq $false -and $state.DisableBehaviorMonitoring -eq $false -and $state.DisableScriptScanning -eq $false)
+}
+
 function enableDefenderRealtime {
-    # リアルタイム保護を有効にし、作業フォルダを含む除外（実行機の初期設定は D:\ と C:\ を除外している）を外す。前後の状態を返す。
-    # Ok は「後の状態でリアルタイム保護が有効で、作業フォルダが除外に含まれない」こと
-    param ([string]$work, [int]$waitSeconds = 5)
+    # リアルタイム保護・IOAV・振る舞いの監視・スクリプトの検査を有効にし、作業フォルダを含む除外（実行機の初期設定は D:\ と C:\ を除外している）を外す。
+    # 変えた後に wait（既定は 5 秒待つ。perf.yml はボリュームの読みが落ち着くまで待つ）を呼び、その結果（Wait）と前後の状態を返す。
+    # Ok は「後の状態が利用者の PC の既定に近く（testDefenderLikeDefault）、作業フォルダが除外に含まれない」こと
+    param ([string]$work, [scriptblock]$wait = { Start-Sleep -Seconds 5 })
     $before = getDefenderState
-    $message = ""
-    try {
-        Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop
-    } catch { $message = $_.Exception.Message }
+    $messages = New-Object System.Collections.ArrayList
+    # 1 つずつ変える（1 つが変えられなくても、ほかは有効にする）
+    foreach ($name in @("DisableRealtimeMonitoring", "DisableIOAVProtection", "DisableBehaviorMonitoring", "DisableScriptScanning")) {
+        $arguments = @{ $name = $false; ErrorAction = "Stop" }
+        try { Set-MpPreference @arguments } catch { [void]$messages.Add(("{0}: {1}" -f $name, $_.Exception.Message)) }
+    }
     $target = [System.IO.Path]::GetFullPath($work).TrimEnd('\')
     $removed = New-Object System.Collections.ArrayList
     $removeMessages = New-Object System.Collections.ArrayList
@@ -68,20 +80,21 @@ function enableDefenderRealtime {
             } catch { [void]$removeMessages.Add(("{0}: {1}" -f $exclusion, $_.Exception.Message)) }
         }
     }
-    if ($waitSeconds -gt 0) { Start-Sleep -Seconds $waitSeconds }
+    $waited = & $wait
     $after = getDefenderState
     $stillCovered = testWorkExcluded $after $work
-    $ok = ($after.Contains("RealTimeProtectionEnabled") -and $after.RealTimeProtectionEnabled -eq $true -and $stillCovered -eq $false)
-    return [ordered]@{ Ok = $ok; WorkFolderExcludedAfter = $stillCovered; RemovedExclusions = $removed.ToArray(); RemoveMessages = $removeMessages.ToArray(); Before = $before; SetMessage = $message; After = $after }
+    $ok = ((testDefenderLikeDefault $after) -and $stillCovered -eq $false)
+    return [ordered]@{ Ok = $ok; WorkFolderExcludedAfter = $stillCovered; RemovedExclusions = $removed.ToArray(); RemoveMessages = $removeMessages.ToArray(); Before = $before; SetMessage = ($messages -join " / "); After = $after; Wait = $waited }
 }
 
 function formatDefenderCondition {
-    # 結果の「環境」に出す 1 語（リアルタイム保護と、作業フォルダが除外に入っているか）
-    param ([string]$realtime, $workExcluded)
+    # 結果の「環境」に出す 1 語（リアルタイム保護・利用者の PC の既定に近いか・作業フォルダが除外に入っているか）。likeDefault が $null なら既定かは書かない
+    param ([string]$realtime, $workExcluded, $likeDefault = $null)
     if ($realtime -eq "True") {
-        if ($workExcluded -eq $true) { return "有効（作業フォルダは除外）" }
-        if ($workExcluded -eq $false) { return "有効（作業フォルダの除外なし）" }
-        return "有効（除外は不明）"
+        $parts = New-Object System.Collections.Generic.List[string]
+        if ($likeDefault -eq $true) { $parts.Add("既定に近い") } elseif ($likeDefault -eq $false) { $parts.Add("IOAV などの一部が無効") }
+        if ($workExcluded -eq $true) { $parts.Add("作業フォルダは除外") } elseif ($workExcluded -eq $false) { $parts.Add("作業フォルダの除外なし") } else { $parts.Add("除外は不明") }
+        return "有効（$($parts -join '・')）"
     }
     if ($realtime -eq "False") { return "無効" }
     return "不明"

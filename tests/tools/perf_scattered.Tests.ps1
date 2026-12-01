@@ -111,7 +111,10 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
     [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10 } }) }
 }
 [void][System.IO.Directory]::CreateDirectory($Out)
-$run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null }
+# Defender の状態は PERF_FAKE_DEFENDER_<side>（無ければ False）
+$realtime = [Environment]::GetEnvironmentVariable("PERF_FAKE_DEFENDER_$side")
+if (!$realtime) { $realtime = "False" }
+$run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null }
 [System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 '@
         [System.IO.File]::WriteAllText($script:fake, $fakeText, (New-Object System.Text.UTF8Encoding($true)))
@@ -174,6 +177,22 @@ $run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null }
         # 起動ごとの結果にある Defender の状態を、重ねずに書く
         @($script:plain.Json.Defender) -join "," | Should -BeExactly "無効"
         $script:plain.Md | Should -Match "(?m)^- Defender のリアルタイム保護: 無効$"
+        $script:plain.Json.DefenderMatch | Should -BeTrue
+    }
+
+    It "measure_compare は前と後で Defender の状態が違えば、結果を書いた後に失敗にする" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "defender.log"
+        $env:PERF_FAKE_DEFENDER_target = "True"
+        $out = Join-Path $TestDrive "defender\result"
+        try {
+            { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
+                -Work (Join-Path $TestDrive "defender\work") -Out $out 6>$null | Out-Null } | Should -Throw "*Defender の状態が違います*"
+        } finally { Remove-Item Env:\PERF_FAKE_DEFENDER_target -ErrorAction SilentlyContinue }
+        $json = readJson (Join-Path $out "compare.json")
+        $json.DefenderMatch | Should -BeFalse
+        @($json.DefenderBySide.base) -join "," | Should -BeExactly "無効"
+        [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "Defender の状態が違います（前: 無効・後: 有効（除外は不明））"
     }
 
     It "measure_compare は -ColdCache を子の起動のすべてに渡し、冷えた 1 回目も前と後で比べる" {
