@@ -245,6 +245,8 @@ if ($Index) {
     $indexRaw = readJson $indexJson
     $indexSamples = @($indexRaw.Samples)
     $indexResult = [ordered]@{ Pack = $indexRaw.Pack; Gram = $indexRaw.Gram; Resources = (getPhaseResources $indexSamples $cores); PeakWorkingSetMB = $indexRaw.PeakWorkingSetMB }
+    # 冷えた 1 回目を測るときは、インデックス作成の書き出しの後始末や Defender の走査が検索の読みに混ざらないよう、置き場のボリュームの読みが落ち着くまで待つ
+    if ($ColdCache) { $run.IndexSettle = waitVolumeQuiet (getVolumeName $Index) }
 }
 
 # 3. 検索（語ごとに別のプロセス）
@@ -266,7 +268,7 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
     $r = readJson $searchJson
     $searchRaw.Add($r)
     $rows = @($r.Searches)
-    # 冷えた 1 回目を測るときは、時間の統計を温まった 2 回目以降だけで作り、1 回目は Cold に分ける
+    # 冷えた 1 回目を測るときは、時間の統計を温まった 3 回目以降だけで作り、1 回目は Cold に分ける
     $statRows = $rows
     $cold = $null
     if ($ColdCache) {
@@ -709,6 +711,13 @@ if ($ColdCache) {
     }
     $coldWarning = getColdWarning $search.ToArray()
     if ($coldWarning) { add; add "**警告: $coldWarning**" }
+    $settle = $run.IndexSettle
+    if ($settle) {
+        add
+        if ($null -eq $settle.Settled) { add ("インデックス作成の後、ボリュームの読みの数えが読めなかったので {0:N0} 秒待ってから測った。" -f $settle.Seconds) }
+        elseif ($settle.Settled) { add ("インデックス作成の後、ボリュームの読みが落ち着くまで {0:N0} 秒待ってから測った。" -f $settle.Seconds) }
+        else { add ("インデックス作成の後、上限の {0:N0} 秒待っても、ボリュームの読みが落ち着かなかった（1 語目の割合に、ほかの読みが混ざりうる）。" -f $settle.Seconds) }
+    }
     add
     add "### 温まった 3 回目以降"
     add

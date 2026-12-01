@@ -109,9 +109,11 @@ $ms = [double]$table."$side|$round"
 # 1 回目の検索の間のボリュームの読み（表に vol|<side>|<組> があればその値、無ければ 2 MB）
 $volume = $table."vol|$side|$round"
 if ($null -eq $volume) { $volume = 2MB }
+# PERF_FAKE_COLD_FAIL_WARMUP があれば、捨ての起動（組 0）で冷えていなかったとして、結果を書いた後に失敗にする
+$coldFail = ($round -eq 0 -and [Environment]::GetEnvironmentVariable("PERF_FAKE_COLD_FAIL_WARMUP"))
 $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Text.Encoding]::UTF8) | Select-Object -Skip 1)) {
     $f = $line.Split("`t")
-    [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; FirstVolumeReadBytes = [double]$volume; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10 } }) }
+    [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; FirstVolumeReadBytes = [double]$volume; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10; Ok = $(if ($coldFail) { $false } else { $true }); ColdRatio = $(if ($coldFail) { 0.1 } else { 1.0 }); MinRatio = 0.5 } }) }
 }
 [void][System.IO.Directory]::CreateDirectory($Out)
 # Defender の状態は PERF_FAKE_DEFENDER_<side>（無ければ False）
@@ -119,6 +121,7 @@ $realtime = [Environment]::GetEnvironmentVariable("PERF_FAKE_DEFENDER_$side")
 if (!$realtime) { $realtime = "False" }
 $run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null }
 [System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+if ($coldFail) { throw "冷えていなかった計測があります: 偽" }
 '@
         [System.IO.File]::WriteAllText($script:fake, $fakeText, (New-Object System.Text.UTF8Encoding($true)))
         $script:table = Join-Path $TestDrive "fake_table.json"
@@ -147,7 +150,7 @@ $run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null }
             $scat = @{}
             if ($scattered) { $scat = @{ ScatteredIndex = (Join-Path $script:src "scattered"); ScatteredWords = $script:scatWords } }
             & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
-                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords @scat @extra -Rounds $rounds -Count 2 `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords @scat @extra -Rounds $rounds -Count 2 -SettleMaxSeconds 0 `
                 -Work (Join-Path $TestDrive "$name\work") -Out $out | Out-Null
             return @{
                 Calls = @([System.IO.File]::ReadAllLines($log, [System.Text.Encoding]::UTF8) | ForEach-Object { $_ | ConvertFrom-Json })
@@ -197,7 +200,7 @@ $run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null }
         $out = Join-Path $TestDrive "defender\result"
         try {
             { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
-                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 -SettleMaxSeconds 0 `
                 -Work (Join-Path $TestDrive "defender\work") -Out $out 6>$null | Out-Null } | Should -Throw "*Defender の状態が違います*"
         } finally { Remove-Item Env:\PERF_FAKE_DEFENDER_target -ErrorAction SilentlyContinue }
         $json = readJson (Join-Path $out "compare.json")
@@ -288,6 +291,15 @@ $run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null }
         $script:plain.Md | Should -Not -Match "測る語を絞った"
     }
 
+    It "measure_compare は捨ての起動で冷えていなかった語があっても失敗にせず、警告にして組を測り続ける" {
+        $env:PERF_FAKE_COLD_FAIL_WARMUP = "1"
+        try { $r = runCompare "coldwarmup" 2 $false @{ ColdCache = $true } } finally { Remove-Item Env:\PERF_FAKE_COLD_FAIL_WARMUP -ErrorAction SilentlyContinue }
+        $r.Calls.Count | Should -Be 6
+        @($r.Json.WarmupWarnings).Count | Should -Be 2
+        $r.Md | Should -Match "警告: 捨ての起動の base の perfdata で冷えていなかった語: 大量"
+        @($script:cold.Json.WarmupWarnings).Count | Should -Be 0
+    }
+
     It "measure_compare は前と後を比べるとき、組の数が奇数なら測る前に止める" {
         $env:PERF_FAKE_LOG = Join-Path $TestDrive "odd.log"
         { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords `
@@ -323,7 +335,7 @@ $run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null }
         $env:PERF_FAKE_LOG = Join-Path $TestDrive "only.log"
         $out = Join-Path $TestDrive "only\result"
         & $script:compare -MeasureScript $script:fake -TargetTool $script:repo -TargetRef "後" -PerfdataSha "def5678" `
-            -ScatteredIndex (Join-Path $script:src "scattered") -ScatteredWords $script:scatWords -Rounds 1 -Count 2 `
+            -ScatteredIndex (Join-Path $script:src "scattered") -ScatteredWords $script:scatWords -Rounds 1 -Count 2 -SettleMaxSeconds 0 `
             -Work (Join-Path $TestDrive "only\work") -Out $out | Out-Null
         $calls = @([System.IO.File]::ReadAllLines($env:PERF_FAKE_LOG, [System.Text.Encoding]::UTF8) | ForEach-Object { $_ | ConvertFrom-Json })
         @($calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly "target scattered,target scattered" -Because "捨ての起動と組 1"

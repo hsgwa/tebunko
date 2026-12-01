@@ -8,6 +8,7 @@
 #   -PerfdataIndex・-PerfdataWords   … perfdata の TSV（tebunko-perfdata の new_index.ps1 で作る）と語の表。省くと測らない
 #   -ScatteredIndex・-ScatteredWords … 散らばる語の TSV と語の表（tools\perf\new_scattered_data.ps1 で作る）。省くと測らない
 #   -Rounds … 前と後を交互に測る組の数。奇数の組は 前 → 後、偶数の組は 後 → 前 の順に測る（順の偏りを打ち消すため、偶数にすると同じ数になる）。-Count … 語ごとに続けて検索する回数（measure_perf.ps1 の -Count）
+#   -SettleMaxSeconds … 捨ての起動の後に、ボリュームの読みが落ち着くまで待つ上限の秒（既定 120。0 は待たない。テストで使う）
 #   -ColdCache … 子の measure_perf.ps1 に -ColdCache を渡す（語ごとに 1 回目の直前に OS のファイルキャッシュを空にする。CI の実行機の上だけ）。冷えた 1 回目も前と後で比べる
 #   -Work   … ref ごと・データごとの置き場 <Work>\<base|target>\<perfdata|scattered> を作る。元の TSV は写して使い、消さない
 #   -Out    … 起動ごとの結果を <Out>\compare\<組>\<base|target>\<perfdata|scattered> に、比べた結果を compare.json・compare.md に書く
@@ -46,12 +47,15 @@ param (
     [string]$RunId = "",
     [string]$Scale = "",
     [string]$PerfdataSha = "",
-    [switch]$ColdCache
+    [switch]$ColdCache,
+    [int]$SettleMaxSeconds = 120
 )
 
 $ErrorActionPreference = "Stop"
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf_common.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\defender.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\volume_io.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\cold_cache.ps1".Replace('`', '``')))
 # Windows PowerShell 5.1 は -File で起動すると param の既定値の $PSScriptRoot が空になるため、既定の道具はここで決める
 if (!$MeasureScript) { $MeasureScript = Join-Path (Split-Path $PSScriptRoot -Parent) "measure_perf.ps1" }
 if ($Rounds -lt 1) { throw "-Rounds は 1 以上にしてください。" }
@@ -153,9 +157,12 @@ function getRoundSides($sides, [int]$round) {
 function invokeRounds($sides, $dataSets, $places) {
     # 組ごとに、ref ごと・データごとに measure_perf.ps1 を起動し、語ごとの値を集める（キーは「データ|語」、その下に ref ごとの組の並び）。
     # 組 0 は「捨ての起動」: 前 → 後 の順に 1 回ずつ起動し（TSV を pack にするインデックス作成もここで行う）、値は使わない。
-    # インデックス作成の直後の起動は、書き出しの後始末や Defender の走査でボリュームの読みが続き、1 組目だけが外れることがあったため
+    # インデックス作成の直後の起動は、書き出しの後始末や Defender の走査でボリュームの読みが続き、1 組目だけが外れることがあったため。
+    # 捨ての起動の後は、作業フォルダのボリュームの読みが落ち着くまで待ってから組 1 を始める（$script:warmupWait）。
+    # 捨ての起動で冷えていなかった語があっても、値は使わないので失敗にせず、警告にする（$script:warmupWarnings）
     $records = [ordered]@{}
     for ($r = 0; $r -le $Rounds; $r++) {
+        if ($r -eq 1 -and $SettleMaxSeconds -gt 0) { $script:warmupWait = waitVolumeQuiet (getVolumeName $Work) $SettleMaxSeconds }
         foreach ($side in (getRoundSides $sides $(if ($r -eq 0) { 1 } else { $r }))) {
             foreach ($data in $dataSets) {
                 $what = $(if ($r -eq 0) { "捨ての起動" } else { "組 $r / $($Rounds)" })
@@ -171,7 +178,16 @@ function invokeRounds($sides, $dataSets, $places) {
                     (getInfoArgs @{ RunId = $RunId; Ref = $side.Ref; Sha = $side.Sha; Scale = $Scale }) + $extra
                 # pack を使い回すときは、後の最初（捨ての起動）の直前に、前が作った pack を写す（前と後で、起動の直前の処理をそろえる）
                 if ($ReusePack -and $r -eq 0 -and $side.Key -eq "target") { copyPackToTarget $places $data.Key }
-                invokeChildScript $MeasureScript $runArgs
+                try {
+                    invokeChildScript $MeasureScript $runArgs
+                } catch {
+                    # 捨ての起動が、結果を書いた後に冷えていなかったとして失敗にしたときだけ、警告にして続ける
+                    if ($r -ne 0 -or ![System.IO.File]::Exists((Join-Path $runOut "result.json"))) { throw }
+                    $warmupResult = [System.IO.File]::ReadAllText((Join-Path $runOut "result.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                    $coldProblems = @(getColdProblems @($warmupResult.Search))
+                    if ($coldProblems.Count -eq 0) { throw }
+                    $script:warmupWarnings.Add("捨ての起動の $($side.Key) の $($data.Key) で冷えていなかった語: $($coldProblems -join '、')（値は使わない）")
+                }
                 $result = [System.IO.File]::ReadAllText((Join-Path $runOut "result.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
                 if ($r -eq 0) { continue }
                 addRoundRecords $records $data.Key $side.Key @($result.Search)
@@ -273,6 +289,14 @@ function getDefenderProblem($bySide) {
     return "前と後で Defender の状態が違います（前: $base・後: $target）。条件が違う数字どうしは比べません。"
 }
 
+function formatWarmupWait($wait) {
+    # 捨ての起動の後の待ちの 1 行
+    if ($null -eq $wait) { return "- 捨ての起動の後の待ち: 無し" }
+    if ($null -eq $wait.Settled) { return ("- 捨ての起動の後、ボリュームの読みの数えが読めなかったので {0:N0} 秒待った" -f $wait.Seconds) }
+    if ($wait.Settled) { return ("- 捨ての起動の後、ボリュームの読みが落ち着くまで {0:N0} 秒待った" -f $wait.Seconds) }
+    return ("- 捨ての起動の後、上限の {0:N0} 秒待っても、ボリュームの読みが落ち着かなかった" -f $wait.Seconds)
+}
+
 function formatMs($value) { if ($null -eq $value) { return "–" }; return ("{0:N0} ms" -f $value) }
 function formatPlain($value) { if ($null -eq $value) { return "–" }; return [string]$value }
 function formatGc($gc) { if ($null -eq $gc) { return "–" }; return "$(formatPlain $gc.Gc0)/$(formatPlain $gc.Gc1)/$(formatPlain $gc.Gc2)" }
@@ -295,14 +319,16 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender, [string]$
     } else {
         $md.Add("## 散らばる語の検索（$($target.Ref) ($($target.Sha))）")
         $md.Add("")
-        $md.Add("場所ごとに 1 件ずつ散らばる語のデータを、ほかの計測と別の置き場に作って測った（measure_perf.ps1 を $Rounds 回起動。1 回の中の検索は $Count 回）。値は「数え終わるまで」（TotalMs）の中央値。GC 回数は検索の間の 0/1/2 世代。")
+        $md.Add("場所ごとに 1 件ずつ散らばる語のデータを、ほかの計測と別の置き場に作って測った（measure_perf.ps1 を、捨ての起動 1 回と $Rounds 回の、合わせて $($Rounds + 1) 回起動。値は捨ての起動を除く $Rounds 回から。1 回の中の検索は $Count 回）。値は「数え終わるまで」（TotalMs）の中央値。GC 回数は検索の間の 0/1/2 世代。")
     }
     $md.Add("")
     if ($defender.Count -gt 0) { $md.Add("- Defender のリアルタイム保護: $($defender -join '・')") }
+    $md.Add((formatWarmupWait $script:warmupWait))
+    foreach ($w in $script:warmupWarnings) { $md.Add("- 警告: $w") }
     if ($defenderProblem) { $md.Add("- **$defenderProblem**") }
     if ($selectedNames.Count -gt 0) { $md.Add("- 測る語を絞った（perfdata）: $($selectedNames -join '・')") }
     if ($ReusePack) { $md.Add("- 本文インデックス（pack）を使い回した: 前が作った pack を後に写し、後は pack を作らず gram 索引だけを作った。pack の形が前と後で違うと結果が誤るので、流す人が明示して選んだ（後のインデックス作成は pack を測っていない）。") }
-    if ($defender.Count -gt 0 -or $selectedNames.Count -gt 0 -or $ReusePack) { $md.Add("") }
+    $md.Add("")
     $md.Add("| データ | 語 | 前 | 後 | 比 | 前の揺れ | 後の揺れ | 前の組ごと | 後の組ごと | 件数（前／後） | GC（前／後） |")
     $md.Add("|---|---|---|---|---|---|---|---|---|---|---|")
     foreach ($w in $words) {
@@ -339,6 +365,8 @@ if ($selectedNames.Count -gt 0) {
 }
 $places = copyDataSets $sides $dataSets $Work
 $script:runInfos = New-Object System.Collections.Generic.List[object]
+$script:warmupWait = $null
+$script:warmupWarnings = New-Object System.Collections.Generic.List[string]
 $records = invokeRounds $sides $dataSets $places
 $words = newWordResults $records
 $defenderBySide = getDefenderConditions $script:runInfos.ToArray()
@@ -346,7 +374,7 @@ $defender = @(@($defenderBySide.Values | ForEach-Object { $_ }) | Select-Object 
 $defenderProblem = getDefenderProblem $defenderBySide
 $compare = [ordered]@{
     Rounds = $Rounds; Count = $Count; RunId = $RunId; Scale = $Scale; Scattered = [bool]$ScatteredIndex
-    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; DefenderBySide = $defenderBySide; DefenderMatch = !$defenderProblem; ColdCache = [bool]$ColdCache
+    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; DefenderBySide = $defenderBySide; DefenderMatch = !$defenderProblem; ColdCache = [bool]$ColdCache; WarmupWait = $script:warmupWait; WarmupWarnings = $script:warmupWarnings.ToArray()
     Base = $(if ($BaseTool) { [ordered]@{ Ref = $sides[0].Ref; Sha = $sides[0].Sha } }); Target = [ordered]@{ Ref = $sides[-1].Ref; Sha = $sides[-1].Sha }
     Words = $words
 }
