@@ -111,7 +111,8 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
     [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1 }
 }
 [void][System.IO.Directory]::CreateDirectory($Out)
-[System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+$run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null }
+[System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 '@
         [System.IO.File]::WriteAllText($script:fake, $fakeText, (New-Object System.Text.UTF8Encoding($true)))
         $script:table = Join-Path $TestDrive "fake_table.json"
@@ -169,6 +170,9 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
         $script:plain.Json.Rounds | Should -Be 3
         $script:plain.Md | Should -Match "大量"
         $script:plain.Md | Should -Match "前"
+        # 起動ごとの結果にある Defender の状態を、重ねずに書く
+        @($script:plain.Json.Defender) -join "," | Should -BeExactly "無効"
+        $script:plain.Md | Should -Match "(?m)^- Defender のリアルタイム保護: 無効$"
     }
 
     It "measure_compare は 1 組目だけインデックス作成を測り、ref ごとに別の置き場を使う" {
@@ -396,7 +400,7 @@ Describe "perf.yml の比べと散らばる語の入力" -Tag Unit {
         $perfdataRef = inputBlock "perfdata_ref"
         $perfdataRef | Should -Match "(?m)^        required: false$"
         $perfdataRef | Should -Match "(?m)^        default: `"`"$"
-        $script:yml | Should -Match "(?m)^      perfdata_ref:\n(?:        .*\n)+\npermissions:" -Because "足した入力は末尾に置き、ほかの入力の並びを変えない"
+        $script:yml | Should -Match "(?m)^      scattered:\n(?:        .*\n)+      perfdata_ref:\n" -Because "足した入力は scattered の後ろに置き、ほかの入力の並びを変えない"
         $checkout = stepNamed "データ生成スクリプトをチェックアウトする"
         $checkout | Should -Match "(?m)^          ref: \$\{\{ inputs\.perfdata_ref != '' && inputs\.perfdata_ref \|\| env\.PERFDATA_SHA \}\}$"
         $script:yml | Should -Match "(?m)^  PERFDATA_SHA: [0-9a-f]{40}$"

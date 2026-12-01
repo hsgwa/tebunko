@@ -95,6 +95,7 @@ param (
 $ErrorActionPreference = "Stop"
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\perf_common.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\ingest_common.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\perf\defender.ps1".Replace('`', '``')))
 if (!$Index -and !$Office -and $Xlsx -le 0 -and $Export -le 0) { throw "-Index・-Office・-Xlsx・-Export の少なくとも 1 つを指定してください。" }
 if ($Export -gt 0 -and $ExportHits -le 0) { throw "-ExportHits は 1 以上にしてください。" }
 if ($Typing -eq 1) { throw "-Typing は 0 か 2 以上にしてください。" }
@@ -159,6 +160,8 @@ try { $run.Cpu = (@(Get-CimInstance Win32_Processor)[0].Name).Trim() } catch { $
 try { $run.MemoryGB = [Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1) } catch { $run.MemoryGB = $null }
 if ($PerfdataSha) { $run.PerfdataSha = $PerfdataSha.Trim() }
 try { $run.DefenderRealtime = [string](Get-MpComputerStatus -ErrorAction Stop).RealTimeProtectionEnabled } catch { $run.DefenderRealtime = "不明" }
+# 作業フォルダが Defender の除外に入っているか（除外の一覧を読むのは CI の実行機の上だけ。手元では null）
+$run.DefenderWorkExcluded = $(if (isCiRunner) { testWorkExcluded (getDefenderState) $Work } else { $null })
 
 # 0. Excel の流れ読み（別のプロセス）。-Xlsx が 0 のときは測らない
 $xlsxResult = $null
@@ -509,7 +512,7 @@ add "## 環境"
 add
 add "| PowerShell | OS | CPU | 論理コア | メモリ | Defender のリアルタイム保護 | OS のファイルキャッシュ | Office のビルド（Excel／Word／PowerPoint） |"
 add "|---|---|---|---|---|---|---|---|"
-add "| $($run.PowerShell) | $($run.OS) | $($run.Cpu) | $($run.Cores) | $($run.MemoryGB) GB | $($run.DefenderRealtime) | 空にしていない | $($run.Office.Excel)／$($run.Office.Word)／$($run.Office.PowerPoint) |"
+add "| $($run.PowerShell) | $($run.OS) | $($run.Cpu) | $($run.Cores) | $($run.MemoryGB) GB | $(formatDefenderCondition $run.DefenderRealtime $run.DefenderWorkExcluded) | 空にしていない | $($run.Office.Excel)／$($run.Office.Word)／$($run.Office.PowerPoint) |"
 if ($selectedNames.Count -gt 0) {
     add
     add "測る語を絞った: $($selectedNames -join '・')"
