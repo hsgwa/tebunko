@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1852,6 +1854,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -3840,6 +3870,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#性能の目標" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        性能の目標
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4423,6 +4475,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#性能の目標" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        性能の目標
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4444,7 +4518,7 @@
 
 
 <h1 id="性能とリソースの計測のしかた">性能とリソースの計測のしかた<a class="headerlink" href="#性能とリソースの計測のしかた" title="Permanent link">&para;</a></h1>
-<p>扱うこと: perf.yml による手動計測（取り込み・インデックス作成・検索・入力しながらの検索の速さとリソース）、手元の Windows での取り込み・入力しながらの検索の計測、取り込みの計測が頼る「計測の口」。扱わないこと: 速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）。先に読むページ: <a href="../ci/">CI</a>。</p>
+<p>扱うこと: perf.yml による手動計測（取り込み・インデックス作成・検索・入力しながらの検索の速さとリソース）、手元の Windows での取り込み・入力しながらの検索の計測、取り込みの計測が頼る「計測の口」、性能の目標（G1〜G4）とその測る条件。扱わないこと: 速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）。先に読むページ: <a href="../ci/">CI</a>。</p>
 <h2 id="perfyml性能とリソースの計測">perf.yml（性能とリソースの計測）<a class="headerlink" href="#perfyml性能とリソースの計測" title="Permanent link">&para;</a></h2>
 <pre class="mermaid"><code>flowchart LR
     W["gh workflow run perf.yml&lt;br&gt;ref・scale・count・ingest・typing&lt;br&gt;base_ref・rounds・words・reuse_pack・scattered・defender"] --&gt; DATA["tebunko-perfdata の new_index.ps1&lt;br&gt;でデータを生成"]
@@ -4465,7 +4539,7 @@
 </code></pre></div>
 <ul>
 <li>入力: <code>ref</code>（測る ref。作業中のブランチも測れる。コミットを渡すときは 40 桁で書く（短い番号は <code>actions/checkout</code> で取れず、チェックアウトの段で止まる）。ブランチ・タグはそのまま書ける）、<code>scale</code>（データの量。<code>0.04</code> はブック約 2,100・TSV 約 6,400（入力しながらの検索の 7,000 件規模）、<code>1</code> でブック 5.4 万・TSV 16 万・約 1GB）、<code>count</code>（語ごとに続けて検索する回数。既定 20）、<code>ingest</code>（取り込みを測る .docx・.pptx のそれぞれの数。<code>0</code> <code>200</code> <code>1000</code>。既定 <code>0</code> は取り込みを測らない。検索だけを測る起動が長くならないようにする）、<code>xlsx</code>（Excel のブックを ZIP から読む部分を測る、普通のブックを読む回数。<code>0</code> <code>5</code>。既定 <code>0</code> は測らない）、<code>typing</code>（入力しながらの検索を測る、語ごとの入力の繰り返し回数。<code>0</code> <code>10</code> <code>20</code>。既定 <code>0</code> は測らない）、<code>typing_min_length</code>（入力しながらの検索で最初に送る語の長さ。<code>3</code>（既定。画面と同じで合否を決める）・<code>1</code>（短い語の取り消しを多く含む厳しめの参考値））、<code>base_ref</code>（比べる前の ref。既定は空で、空なら今までどおり <code>ref</code> だけを測る。コミットは <code>ref</code> と同じく 40 桁で書く。指定すると <code>ingest</code>・<code>xlsx</code>・<code>export</code>・<code>typing</code> は測らず、0 以外なら比べの段が警告を出す）、<code>rounds</code>（<code>base_ref</code> があるとき、前 → 後 を交互に測る組の数。<code>3</code> <code>5</code>。既定 <code>5</code>）、<code>scattered</code>（<code>0</code> <code>1</code>。既定 <code>0</code>。<code>1</code> なら場所ごとに 1 件ずつ散らばる語のデータも作って測り、PSCustomObject 1 万件を作る時間も測る）、<code>defender</code>（<code>0</code> <code>1</code>。既定 <code>0</code>。<code>1</code> なら Defender ありの条件で測る。下の「Defender ありの条件」）</li>
-<li>Defender ありの条件（<code>defender</code> が <code>1</code> のとき）… 実行機の初期設定は、Defender のリアルタイム保護が無効で、<code>C:\</code>・<code>D:\</code> を除外している（利用者の PC と違い、ファイルを初めて開くときの検査が入らない）。データを作った後・測る前に 1 回だけ、<code>tools/perf/enable_defender.ps1</code> がリアルタイム保護を有効にし、作業フォルダ（<code>&lt;RUNNER_TEMP&gt;\perf</code>）を含む除外を外す。保護を強める方向にだけ変え、弱める方向の変更はしない。CI の実行機（<code>GITHUB_ACTIONS</code> が <code>true</code> で <code>RUNNER_ENVIRONMENT</code> が <code>github-hosted</code>）の上でなければ、設定に触らずに止める（手元の PC の設定は変えない）。後の状態でリアルタイム保護が有効でない、または作業フォルダがまだ除外に入っているときは、Defender なしの数字を Defender ありとして残さないよう、ジョブを失敗にする。前後の状態（リアルタイム保護・除外の一覧・外した除外）は artifact の <code>defender.json</code> に、要点は Summary の「Defender の条件」の節（<code>defender.md</code>）に出る。<code>gram.yml</code> の同じ段（<code>measure_gram.ps1 -Stage defenderon</code>）と、部品（<code>tools/perf/defender.ps1</code>）を共有する。<code>base_ref</code> があるときも効き、前と後の両方が同じ条件で測られる</li>
+<li>Defender ありの条件（<code>defender</code> が <code>1</code> のとき）… 実行機の初期設定は、Defender のリアルタイム保護が無効で、<code>C:\</code>・<code>D:\</code> を除外している（利用者の PC と違い、ファイルを初めて開くときの検査が入らない）。データを作った後・測る前に 1 回だけ、<code>tools/perf/enable_defender.ps1</code> が Defender を利用者の PC の既定に近づける。リアルタイム保護・ダウンロードしたファイルの検査（IOAV）・振る舞いの監視・スクリプトの検査をすべて有効にし（<code>Set-MpPreference</code> の <code>DisableRealtimeMonitoring</code>・<code>DisableIOAVProtection</code>・<code>DisableBehaviorMonitoring</code>・<code>DisableScriptScanning</code> を <code>$false</code> に。1 つずつ変える）、作業フォルダ（<code>&lt;RUNNER_TEMP&gt;\perf</code>）を含む除外を外す。保護を強める方向にだけ変え、弱める方向の変更はしない。有効にした後は、Defender の最初の走査などでボリュームの読みが続くので、作業フォルダのボリュームの 1 秒ごとの読みが 1 MB 未満の秒が 5 秒続くまで待つ（上限 120 秒。<code>tools/perf/volume_io.ps1</code> の <code>waitVolumeQuiet</code>。上限までに落ち着かなければ失敗にせず、Summary にそう書く）。CI の実行機（<code>GITHUB_ACTIONS</code> が <code>true</code> で <code>RUNNER_ENVIRONMENT</code> が <code>github-hosted</code>）の上でなければ、設定に触らずに止める（手元の PC の設定は変えない）。後の状態で 4 つのどれかが有効でない、または作業フォルダがまだ除外に入っているときは、Defender なしの数字を Defender ありとして残さないよう、ジョブを失敗にする。前後の状態（4 つの設定・除外の一覧・外した除外・待った秒）は artifact の <code>defender.json</code> に、要点は Summary の「Defender の条件」の節（<code>defender.md</code>）に出る。<code>gram.yml</code> の同じ段（<code>measure_gram.ps1 -Stage defenderon</code>）と、部品（<code>tools/perf/defender.ps1</code>）を共有する。<code>base_ref</code> があるときも効き、前と後の両方が同じ条件で測られる（前と後で Defender の状態が違えば、<code>measure_compare.ps1</code> が結果を書いた後に失敗にする）</li>
 <li>前と後の比べ（<code>base_ref</code> を渡したとき）は、直す前と後を同じ機械・同じデータで測るためのもの（ランナーの VM は実行ごとに CPU の型や Defender の状態が違いうるので、別々の実行どうしの差には機械の違いが入る）。<code>base_ref</code> を <code>base</code> のフォルダにもチェックアウトし、今の「計測する」の段の代わりに <code>tools/perf/measure_compare.ps1</code> を流す。取り込み・Excel・書き出し・入力しながらの検索・プレビューは測らない</li>
 <li>前と後のそれぞれに、データ（perfdata の TSV と、<code>scattered</code> が <code>1</code> なら散らばる語の TSV）の写しを、ref ごと・データごとの置き場 <code>&lt;作業&gt;\&lt;base|target&gt;\&lt;perfdata|scattered&gt;</code> に作る（置き場の中は、測る版のワークスペースの本文インデックスの置き場の形。gram 索引も作る）。<code>measure_perf.ps1</code> は TSV を pack に変えて消すので、写しを ref ごとに分ける</li>
 <li>組ごとに、前の perfdata → 前の散らばる語 → 後の perfdata → 後の散らばる語 の順に <code>measure_perf.ps1</code> を起動する（<code>scattered</code> が <code>0</code> なら 前 → 後 の 2 回）。perfdata の語と散らばる語は、置き場と語の表を分けて別々に起動する（1 つにまとめると、どちらの語もほかのデータまで照合し、今の計測と別の数字になるため）。1 組目はインデックス作成（pack と gram 索引）も測り、2 組目からは pack だけの置き場で検索だけを測る。起動ごとの結果は artifact の <code>compare\&lt;組&gt;\&lt;base|target&gt;\&lt;perfdata|scattered&gt;</code> に置く</li>
@@ -4504,7 +4578,7 @@
 <li><code>result.json</code> … すべての数字。形式の版（<code>Schema</code>。gram 索引の項目を足した版が 6）と実行の情報（実行の番号・ref・コミット・scale・日時・ランナーの CPU）を含む</li>
 <li><code>metrics.csv</code> … 1 行 1 指標の縦長の形（<code>run_id, date, ref, sha, scale, metric, word, stat, value, unit</code>）。実行をまたいで数字を貯め、Grafana などで見るときに使う（貯める仕組みはまだ無い）</li>
 <li><code>searches.csv</code>（検索 1 回ごと）・<code>typing.csv</code>（入力しながらの検索、1 回の入力ごと）・<code>resource-xlsx.csv</code>・<code>resource-ingest.csv</code>・<code>resource-index.csv</code>・<code>resource-search.csv</code>・<code>resource-typing.csv</code>（リソースの記録）</li>
-<li>ランナー（4 コア）は手元の PC と条件が違う。Defender の状態（リアルタイム保護の有無と、作業フォルダが除外に入っているか。「有効（作業フォルダの除外なし）」が Defender ありの条件）は、結果の「環境」と <code>result.json</code> の <code>Run.DefenderRealtime</code>・<code>Run.DefenderWorkExcluded</code>（除外の一覧を読むのは CI の実行機の上だけ。手元では <code>null</code>）に、前と後の比べでは <code>compare.json</code> の <code>Defender</code> と「前と後の比べ」の節に出力する。比べるときは、同じワークフローで測った数字どうしで比べる。同じ条件でも、本文インデックスの作成の時間は 5 割ほどぶれることがある</li>
+<li>ランナー（4 コア）は手元の PC と条件が違う。Defender の状態（リアルタイム保護の有無・利用者の PC の既定に近いか・作業フォルダが除外に入っているか。「有効（既定に近い・作業フォルダの除外なし）」が Defender ありの条件）は、結果の「環境」と <code>result.json</code> の <code>Run.DefenderRealtime</code>・<code>Run.DefenderLikeDefault</code>・<code>Run.DefenderWorkExcluded</code>（設定と除外の一覧を読むのは CI の実行機の上だけ。手元では <code>null</code>）に、前と後の比べでは <code>compare.json</code> の <code>Defender</code>・<code>DefenderBySide</code>・<code>DefenderMatch</code> と「前と後の比べ」の節に出力する。前と後で違えば失敗にする。比べるときは、同じワークフローで測った数字どうしで比べる。同じ条件でも、本文インデックスの作成の時間は 5 割ほどぶれることがある</li>
 <li>手元でも同じ計測スクリプトで測れる（<code>.\tools\measure_perf.ps1 -Index &lt;TSV のフォルダ&gt; -Work &lt;作業フォルダ&gt; -Words &lt;words.tsv&gt; -Typing &lt;入力の回数&gt;</code>）。渡した TSV は本文インデックスに変換され、元の TSV は削除される</li>
 </ul>
 <h2 id="取り込みの計測手元の-windowsexcelwordpowerpoint-が入った機械で">取り込みの計測（手元の Windows。Excel・Word・PowerPoint が入った機械で）<a class="headerlink" href="#取り込みの計測手元の-windowsexcelwordpowerpoint-が入った機械で" title="Permanent link">&para;</a></h2>
@@ -4726,6 +4800,100 @@
 <li>検索の中の内訳（読み込みと照合）は、<code>measure_search.ps1</code> の <code>LoadMs</code>・<code>ListMs</code>・<code>MatchMs</code> で補う。</li>
 <li>速さの計測は、手元でなく CI（<code>perf.yml</code>）で行うのが基本。この計測は、直す所を決めるための一度きりの切り分けで、<code>perf.yml</code> には入れていない。</li>
 </ul>
+<h2 id="性能の目標">性能の目標<a class="headerlink" href="#性能の目標" title="Permanent link">&para;</a></h2>
+<p>メンテナが 2026-11-30〜12-01 に決めた目標。速さの設計（各ページの「これからの形（検討中）」）は、この目標から決めている。性能は CI で、同じ run の中の前後の比べで測る。</p>
+<p>測る条件: tebunko-perfdata の scale 1（5.4 万ブック）。GitHub の実行機（4 vCPU）。結果に CPU の型を出す。Defender のリアルタイム保護はオン。C# の部品の DLL のある環境（<a href="../../structure/native/">C# の部品（DLL）</a>）。冷えた状態（OS のファイルキャッシュを空にした後）。判定の数字は、実行機の CPU の型のうち遅い側（AMD EPYC 7763）を正とする。速い型の run は参考。</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>操作</th>
+<th>目標</th>
+<th>測る所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1</td>
+<td>検索（開いた直後の 1 回目）</td>
+<td>3 秒以内</td>
+<td>下の「G1 の語の種類」</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>検索結果の全件のファイル出力</td>
+<td>100 万件を 10 秒以内</td>
+<td>出力を始めてから、ファイルができるまで（表に入らなかった分の照合し直しを含む）。当たる語なら何でも（索引で絞れるかは問わない）、温まった状態で判定する（出力は検索の後なので。2026-12-01）。測る語は、perfdata に足す「約 100 万件当たる語」</td>
+</tr>
+<tr>
+<td>G3</td>
+<td>インデックスを一から作る</td>
+<td>1 時間以内（数分〜数十分でもよい）</td>
+<td>作成を始めてから、検索できるようになるまで（2-gram の索引の作成を含む）。CI の判定は perfdata（Excel に回る割合 0%）で行う。Excel に回る分は、影の運転（<a href="../../indexing/excel/#これからの形検討中">Excel の「これからの形」</a>）で回る割合を見て別に見積もる</td>
+</tr>
+<tr>
+<td>G4</td>
+<td>DLL が無い環境</td>
+<td>今の版より遅くしない</td>
+<td>検索・出力・作成のそれぞれで、#334 を入れた時点の main（0a647f62）と比べる（固定）。許す幅は CI の揺れとして「5 組の中央値で +10% まで」。作成は、.docx・.pptx を CI で、.xlsx を Office のある PC で比べる</td>
+</tr>
+</tbody>
+</table>
+<p>G1 の語の種類:</p>
+<table>
+<thead>
+<tr>
+<th>語</th>
+<th>測る所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>索引で絞れる語</td>
+<td>要求を送ってから、表がそろうまで（上限の件数まで並ぶ、または検索が終わる）。表の上限は既定の 1 万件（1 万行の作成と画面の表示を含む）</td>
+</tr>
+<tr>
+<td>索引で絞れる語のうち、当たりが上限に近く、本文に一様に散らばる語</td>
+<td>表の最初の 1 画面分が出るまで</td>
+</tr>
+<tr>
+<td>索引で絞れない語（1 文字の語・よく出る 2-gram だけの語・文字を取り出せない正規表現）</td>
+<td>表の最初の 1 画面分（数十件）が出るまで</td>
+</tr>
+<tr>
+<td>索引で絞れない語と、当たりが上限に近く散らばる語のうち、当たりが少なく 1 画面分がそろわない語で、検索の順で本文の頭から 1 割の中に最初の当たりがある語</td>
+<td>最初の 1 件が出るまで</td>
+</tr>
+<tr>
+<td>当たりが 1 件も無い語・最初の当たりが本文の頭から 1 割より後ろにしか無い語</td>
+<td>目標の外。進み具合を出しながら全部を読み、今の版より遅くしない</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>1 画面分の件数は、画面の表の 1 画面分として、測ってから固定する。</li>
+<li>「本文の頭から 1 割」は、検索の順（作業の順）で数えた、本文インデックスの合計の大きさの 1 割（scale 1 で約 110 MB）（2026-12-01）。</li>
+<li>目標から出る設計への求めは、G1 が <a href="../../search/speed/#これからの形検討中">検索を速くする仕組み</a>、G2 が <a href="../../search/output/#これからの形検討中">検索結果ファイル</a>、G3 が <a href="../../indexing/parallel/#これからの形検討中">取り込みの並列化</a>、G4 が <a href="../../structure/native/">C# の部品（DLL）</a> にある。</li>
+</ul>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の perf.yml の計測に、性能の目標の測り方（冷えた 1 回目・全件の出力・一から作る時間・DLL の有無）が加わる。</p>
+<ul>
+<li>未確認: 目標（G1〜G3）に届くかは、どれも測っていない。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>決めること</th>
+<th>選択肢と良し悪し</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1 の「開いた直後」に、検索の司令のスレッドの用意（<code>lib.ps1</code> の読み込みとプール）を含めるか。時間を分けて測ってから決める</td>
+<td>含める: 利用者の感じ方に近い。含めない: 測りやすい</td>
+</tr>
+</tbody>
+</table>
 
 
 
