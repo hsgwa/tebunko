@@ -3,7 +3,7 @@
 #   -AnswersOnly … 試験ブックは作り直さず、今あるブックから答えだけを作り直す
 #
 # 作るもの（詳しくは tests\testdata\README.md の「Excel の答え」）:
-#   books\   … 試験ブック。objects.xlsx（図形など）だけ Excel で作り（保存先のパス・プリンターの設定・作成者名は取り除く）、ほかは Excel を使わずに ZIP を直に書く（書式・値・シートの形を思いどおりに置くため）
+#   books\   … 試験ブック。objects.xlsx（図形など）だけ Excel で作り（作成者名・保存先のパス・プリンターの設定は scrub_personal.ps1 が取り除く）、ほかは Excel を使わずに ZIP を直に書く（書式・値・シートの形を思いどおりに置くため）
 #   save\    … 今の製品の経路の字。Excel のテキスト保存（SaveAs の 42 = xlUnicodeText）を formatTsv で整えたもの（ブックごとのフォルダに <シート名>.tsv）
 #   display\ … 画面の表示の字。Range.Text（列は表示してから自動調整）を、テキスト保存と同じ囲みの規則で TSV にし、formatTsv で整えたもの
 # 答えのファイルは、製品が書く TSV と同じ形（BOM 付き UTF-8、行末 CRLF）。空のシート・表示していないシートは書かない。
@@ -323,53 +323,6 @@ function newObjectBook {
     }
 }
 
-function removeBookExtras {
-    # Excel が保存したブックから、答えに要らず PC の情報を持つ部品を取り除く:
-    #   保存先の絶対パス（xl/workbook.xml の x15ac:absPath）と、プリンターの設定（xl/printerSettings/*.bin。プリンター名を持つ）・その関係・pageSetup の r:id
-    param ([string]$path)
-    $zip = [System.IO.Compression.ZipFile]::Open($path, [System.IO.Compression.ZipArchiveMode]::Update)
-    try {
-        foreach ($entry in @($zip.Entries)) {
-            $name = $entry.FullName
-            if ($name -like "xl/printerSettings/*") { $entry.Delete(); continue }
-            if ($name -notmatch '\.(xml|rels)$') { continue }
-            $reader = New-Object System.IO.StreamReader($entry.Open(), $utf8)
-            try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            $new = $text
-            $new = [regex]::Replace($new, '<mc:AlternateContent\b[^>]*>(?:(?!</mc:AlternateContent>).)*?x15ac:absPath(?:(?!</mc:AlternateContent>).)*</mc:AlternateContent>', '')
-            $new = [regex]::Replace($new, '<Relationship\b[^>]*relationships/printerSettings"[^>]*/>', '')
-            $new = [regex]::Replace($new, '(<pageSetup\b[^>]*?)\s+r:id="[^"]*"', '$1')
-            $new = [regex]::Replace($new, '<(Default|Override)\b[^>]*printerSettings[^>]*/>', '')
-            if ($new -ceq $text) { continue }
-            $entry.Delete()
-            $replaced = $zip.CreateEntry($name)
-            $replaced.LastWriteTime = $fixedTime
-            $writer = New-Object System.IO.StreamWriter($replaced.Open(), $utf8)
-            try { $writer.Write($new) } finally { $writer.Dispose() }
-        }
-    } finally {
-        $zip.Dispose()
-    }
-}
-
-function getThreadedCommentPersons {
-    # スレッドのコメントの作成者の表示名（xl/persons/person.xml の displayName）を返す。画面には出さない
-    param ([string]$path)
-    $zip = [System.IO.Compression.ZipFile]::OpenRead($path)
-    try {
-        $names = foreach ($entry in @($zip.Entries | Where-Object { $_.FullName -like "xl/persons/*.xml" })) {
-            $reader = New-Object System.IO.StreamReader($entry.Open(), $utf8)
-            try { $xml = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            foreach ($match in [regex]::Matches($xml, 'displayName="([^"]*)"')) {
-                [System.Net.WebUtility]::HtmlDecode($match.Groups[1].Value)
-            }
-        }
-        return @($names | Where-Object { $_ -and $_ -ne "test" } | Sort-Object -Unique)
-    } finally {
-        $zip.Dispose()
-    }
-}
-
 # ---------------------------------------------------------------- 答え
 
 function quoteTsvCell {
@@ -483,11 +436,8 @@ try {
         newZipBooks
         $objectBook = Join-Path $booksDir "objects.xlsx"
         newObjectBook $excel.App $objectBook
-        removeBookExtras $objectBook
-        # Excel が保存したブックには、作成者名などが入る。取り除いてから答えを作る。
-        # スレッドのコメントの作成者（xl/persons/person.xml）は Microsoft アカウントの表示名で、scrub_personal.ps1 が
-        # 自分で集める名前に入らないため、ブックから読んで渡す
-        & "$PSScriptRoot\scrub_personal.ps1" -Path $booksDir -Names @(getThreadedCommentPersons $objectBook)
+        # Excel が保存したブックには、作成者名・コメントの作成者の表示名・保存先のパス・プリンターの設定が入る。取り除いてから答えを作る
+        & "$PSScriptRoot\scrub_personal.ps1" -Path $booksDir
     }
     foreach ($kind in @("save", "display")) {
         $dir = Join-Path $OutDir $kind
