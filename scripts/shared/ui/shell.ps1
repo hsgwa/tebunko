@@ -598,7 +598,8 @@ function newTimer {
 # どれか 1 つのタイマーを止めて始め直すと、Win32 のタイマーが張り直されて全部が戻る。
 # そこで心拍のタイマーを 1 つ置き、最後に Tick した時刻を控える。画面の外のスレッド（タイマーの見張り）が 1 秒ごとに、
 # 画面のスレッドへ確かめの仕事を積む（Dispatcher.BeginInvoke。前の仕事が終わるまで次を積まない）。確かめの仕事は時刻を比べ、
-# limit ミリ秒来ていなければ心拍のタイマーを止めて始め直し、onRearm に記録の 1 行を渡す。
+# limit ミリ秒来ていなければ心拍のタイマーを止めて始め直し、onRearm に記録の 1 行を渡す。確かめの仕事そのものが遅れたとき
+# （画面のスレッドが別の仕事で塞がっていた）は、タイマーが止まったのではないので張り直さない（getTimerHeartbeatAction）。
 # Dispatcher.Hooks.DispatcherInactive で確かめる形は、UI オートメーションの問い合わせ 1 つごとに呼ばれて画面を遅くしたため使わない
 # （docs/design/gui/responsiveness.md「タイマーが止まったときの張り直し」）
 $script:timerHeartbeat = $null
@@ -612,17 +613,25 @@ function startTimerHeartbeat {
         [int]$limitMilliseconds = 3000
     )
 
-    $state = @{ LastTick = [DateTime]::UtcNow.Ticks; Timer = $null; Rearms = 0; Stop = (New-Object System.Threading.ManualResetEvent($false)); Shell = $null; Async = $null }
+    $state = @{ LastTick = [DateTime]::UtcNow.Ticks; LastCheck = 0L; Timer = $null; Rearms = 0; Stop = (New-Object System.Threading.ManualResetEvent($false)); Shell = $null; Async = $null }
     $state.Timer = newTimer $intervalMilliseconds { $state.LastTick = [DateTime]::UtcNow.Ticks }.GetNewClosure()
     # GetNewClosure したブロックの中では関数を名前で探せないため、実体を変数に入れて & で呼ぶ
-    $isLost = ${function:testTimerHeartbeatLost}
+    $decide = ${function:getTimerHeartbeatAction}
     $getText = ${function:getTimerRearmLogText}
+    $interval = $intervalMilliseconds
     $limit = $limitMilliseconds
     $notify = $onRearm
     # 確かめの仕事。画面のランスペースで作り、外のスレッドは積むだけ（実行は画面のスレッド）
     $check = [System.Action]{
         $now = [DateTime]::UtcNow.Ticks
-        if (-not (& $isLost $state.LastTick $now $limit)) { return }
+        $action = & $decide $state.LastTick $state.LastCheck $now $interval $limit
+        $state.LastCheck = $now
+        if ($action -eq "Blocked") {
+            # 画面のスレッドが塞がっていて遅れただけ。心拍の待ちを今から数え直す
+            $state.LastTick = $now
+            return
+        }
+        if ($action -ne "Rearm") { return }
         $line = & $getText $state.LastTick $now
         # 続けて張り直さないよう、張り直した時刻を最後の心拍とみなす
         $state.LastTick = $now

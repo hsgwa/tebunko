@@ -4,16 +4,25 @@ BeforeAll {
     . "${scriptsDir}\shared\ui\timer_heartbeat_view.ps1"
 }
 
-Describe "testTimerHeartbeatLost" -Tag Unit {
-    It "最後の Tick から <elapsed> ミリ秒（上限 3000）なら <expected>" -TestCases @(
-        @{ last = 1000000000; elapsed = 0;     expected = $false }
-        @{ last = 1000000000; elapsed = 2999;  expected = $false }
-        @{ last = 1000000000; elapsed = 3000;  expected = $true }
-        @{ last = 1000000000; elapsed = 60000; expected = $true }
-        @{ last = 0;          elapsed = 60000; expected = $false }
-        @{ last = 1000000000; elapsed = -1000; expected = $false }
+Describe "getTimerHeartbeatAction" -Tag Unit {
+    # 時刻はミリ秒で書き、Ticks に直して渡す。間隔 1000・上限 3000。基準は 100000 ミリ秒
+    It "心拍から <sinceTick> ミリ秒・前の確かめから <sinceCheck> ミリ秒なら <expected>" -TestCases @(
+        @{ sinceTick = 0;     sinceCheck = 1000; expected = "Ok" }
+        @{ sinceTick = 2999;  sinceCheck = 1000; expected = "Ok" }
+        @{ sinceTick = 3000;  sinceCheck = 1000; expected = "Rearm" }
+        @{ sinceTick = 60000; sinceCheck = 2000; expected = "Rearm" }
+        @{ sinceTick = 60000; sinceCheck = 2001; expected = "Blocked" }
+        @{ sinceTick = 5000;  sinceCheck = 5000; expected = "Blocked" }
+        @{ sinceTick = -1000; sinceCheck = 1000; expected = "Ok" }
     ) {
-        testTimerHeartbeatLost $last ($last + [long]$elapsed * 10000) 3000 | Should -Be $expected
+        $now = 100000L * 10000
+        getTimerHeartbeatAction ($now - [long]$sinceTick * 10000) ($now - [long]$sinceCheck * 10000) $now 1000 3000 | Should -Be $expected
+    }
+
+    It "初めての確かめ（前の確かめが無い）は、心拍だけで決める" {
+        $now = 100000L * 10000
+        getTimerHeartbeatAction ($now - 3000L * 10000) 0 $now 1000 3000 | Should -Be "Rearm"
+        getTimerHeartbeatAction 0 0 $now 1000 3000 | Should -Be "Ok"
     }
 }
 
