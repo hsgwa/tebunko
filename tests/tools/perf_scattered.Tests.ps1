@@ -203,10 +203,10 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
         $data | Should -Contain "scattered"
     }
 
-    It "measure_compare は前の ref が無ければ、後だけを測り、比を出さない" {
+    It "measure_compare は前の ref が無ければ、後だけを測り、比を出さない（perfdata のコミットは compare.json に書く）" {
         $env:PERF_FAKE_LOG = Join-Path $TestDrive "only.log"
         $out = Join-Path $TestDrive "only\result"
-        & $script:compare -MeasureScript $script:fake -TargetTool $script:repo -TargetRef "後" `
+        & $script:compare -MeasureScript $script:fake -TargetTool $script:repo -TargetRef "後" -PerfdataSha "def5678" `
             -ScatteredIndex (Join-Path $script:src "scattered") -ScatteredWords $script:scatWords -Rounds 1 -Count 2 `
             -Work (Join-Path $TestDrive "only\work") -Out $out | Out-Null
         $calls = @([System.IO.File]::ReadAllLines($env:PERF_FAKE_LOG, [System.Text.Encoding]::UTF8) | ForEach-Object { $_ | ConvertFrom-Json })
@@ -215,6 +215,8 @@ $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Tex
         $w[0].TargetMs | Should -Be 120
         $w[0].BaseMs | Should -BeNullOrEmpty
         $w[0].Ratio | Should -BeNullOrEmpty
+        (readJson (Join-Path $out "compare.json")).PerfdataSha | Should -BeExactly "def5678"
+        $script:plain.Json.PerfdataSha | Should -BeNullOrEmpty
     }
 
     AfterAll {
@@ -281,7 +283,7 @@ Describe "perf.yml の比べと散らばる語の入力" -Tag Unit {
             $run = [regex]::Match($step, "(?ms)^        run: \|\n(.*)$")
             if ($run.Success) { $run.Groups[1].Value | Should -Not -Match "[^\x00-\x7F]" -Because "$name の run は ASCII だけ" }
         }
-        $script:yml | Should -Match '(?m)^  group: perf-\$\{\{ inputs\.ref \}\}-\$\{\{ inputs\.base_ref \}\}$'
+        $script:yml | Should -Match '(?m)^  group: perf-\$\{\{ inputs\.ref \}\}-\$\{\{ inputs\.base_ref \}\}-\$\{\{ inputs\.perfdata_ref \}\}$'
         # 結果の Summary には、比べと PSCustomObject の節があれば足す
         (stepNamed "結果を Summary に書き出す") | Should -Match "compare\.md"
         (stepNamed "結果を Summary に書き出す") | Should -Match "hit_objects\.md"
@@ -292,5 +294,20 @@ Describe "perf.yml の比べと散らばる語の入力" -Tag Unit {
         $if.Success | Should -BeTrue
         $if.Groups[1].Value | Should -Match "inputs\.ingest != '0'"
         $if.Groups[1].Value | Should -Match "&& inputs\.base_ref == ''"
+    }
+
+    It "perf.yml の perfdata_ref は入力の末尾にあり、既定は空で、空なら PERFDATA_SHA のコミットを取る" {
+        $perfdataRef = inputBlock "perfdata_ref"
+        $perfdataRef | Should -Match "(?m)^        required: false$"
+        $perfdataRef | Should -Match "(?m)^        default: `"`"$"
+        $script:yml | Should -Match "(?m)^      perfdata_ref:\n(?:        .*\n)+\npermissions:" -Because "足した入力は末尾に置き、ほかの入力の並びを変えない"
+        $checkout = stepNamed "データ生成スクリプトをチェックアウトする"
+        $checkout | Should -Match "(?m)^          ref: \$\{\{ inputs\.perfdata_ref != '' && inputs\.perfdata_ref \|\| env\.PERFDATA_SHA \}\}$"
+        $script:yml | Should -Match "(?m)^  PERFDATA_SHA: [0-9a-f]{40}$"
+        # 使ったコミットを Summary と結果（measure_perf.ps1・measure_compare.ps1 の -PerfdataSha）に残す
+        (stepNamed "データを生成する") | Should -Match "git -C perfdata rev-parse HEAD"
+        (stepNamed "データを生成する") | Should -Match "GITHUB_STEP_SUMMARY"
+        (stepNamed "計測する") | Should -Match "-PerfdataSha "
+        (stepNamed "前と後を比べて測る") | Should -Match "-PerfdataSha "
     }
 }
