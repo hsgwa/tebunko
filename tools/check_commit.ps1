@@ -241,15 +241,16 @@ function isAllowedExternalTarget([string]$target) {
 # 中身を確かめた（パスワードを外して開き、作成者名などが無いと見た）ものだけを、blob の SHA-1 で通す。
 $verifiedEncryptedBlobs = @{
     # "<blob の SHA-1>" = "<パス>: 何を確かめたか"
+    "3aff3a95333ee63d29622c88a9010fa5b201cdb7" = "tests/testdata/office/Excel/異常系/読み取りパスワード付き.xlsx: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
+    "441e078c17a0a7ab7fc8a2dbd69341ad786e82d3" = "tests/testdata/office/PowerPoint/異常系/読み取りパスワード付き.pptx: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
+    "0d12e38af5a96143e94643e9efa94e862af4b7b8" = "tests/testdata/office/PowerPoint/異常系/読み取りパスワード付き旧形式.ppt: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
+    "092a29f6baaa80783e4f6e62ec2e7e34378d5f88" = "tests/testdata/office/Word/異常系/読み取りパスワード付き.docx: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
+    "9a59bc3cbb0ef9686976d166c7dd5fb9ba9f117c" = "tests/testdata/office/Word/異常系/読み取りパスワード付き旧形式.doc: 復号し、作成者・最終更新者・会社・管理者が空、コメント・変更履歴の作成者と本文に test 以外の名前・利用者フォルダが無いことを確かめた"
 }
 # 扱いをメンテナが決めるまで、全部を調べる検査（CI）では通し、コミットの前の検査（-Staged）では止めるもの。
 # 中身を変えずに名前だけを変える・写すコミットも止まる（同じ blob でも -Staged では通さない）
 $pendingEncryptedBlobs = @{
-    "2e941467fe9cfd4443f6bcb94e242bf894640848" = "tests/testdata/office/Excel/異常系/読み取りパスワード付き.xlsx"
-    "b26965dbf97b1e63a0df8a01aca20521a5835687" = "tests/testdata/office/PowerPoint/異常系/読み取りパスワード付き.pptx"
-    "0d12e38af5a96143e94643e9efa94e862af4b7b8" = "tests/testdata/office/PowerPoint/異常系/読み取りパスワード付き旧形式.ppt"
-    "c8baf7d7cfcf5a387b3fa3c1ba50b7d96607a29f" = "tests/testdata/office/Word/異常系/読み取りパスワード付き.docx"
-    "9399a5d2023cdcc665628e5e2741cdf3b0c8786f" = "tests/testdata/office/Word/異常系/読み取りパスワード付き旧形式.doc"
+    # "<blob の SHA-1>" = "<パス>"
 }
 
 # 複合ドキュメント（CFB。[MS-CFB]）を読み、エントリ名の一覧とストリームを読むための表を返す（readCompoundStream に渡す）。
