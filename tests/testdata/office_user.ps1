@@ -12,6 +12,16 @@
 
 $officeUserValueNames = @("UseLocal", "UserName", "UserInitials")
 
+function officeUserRestoreError {
+    # 控えから戻せないときの例外の文言（控えのパスと、README の手で戻す手順への案内を添える）
+    param (
+        [string]$backupPath,
+        [string]$reason
+    )
+
+    return "控えのファイル（$backupPath）から Office のユーザー名を戻せません。tests\testdata\README.md の「生成」にある手で戻す手順で戻し、控えのファイルを消してください。（$reason）"
+}
+
 function readOfficeUserBackup {
     # 控えのファイルを読み、setTestOfficeUser が書いた形か確かめて返す。
     # 読めない・空・形が違うときは、元の値を消してしまわないよう、控えを残したまま例外にする
@@ -20,11 +30,10 @@ function readOfficeUserBackup {
         [string]$backupPath
     )
 
-    $guide = "控えのファイル（$backupPath）から Office のユーザー名を戻せません。tests\testdata\README.md の「生成」にある手で戻す手順で戻し、控えのファイルを消してください"
     try {
         $backup = [System.IO.File]::ReadAllText($backupPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
     } catch {
-        throw "$guide。（読めない: $($_.Exception.Message)）"
+        throw (officeUserRestoreError $backupPath "読めない: $($_.Exception.Message)")
     }
     $valid = ($backup -is [System.Management.Automation.PSCustomObject]) -and
         ($backup.KeyExisted -is [bool]) -and
@@ -34,11 +43,14 @@ function readOfficeUserBackup {
             $item = $backup.Values.$name
             if (-not ($item -is [System.Management.Automation.PSCustomObject] -and $item.Exists -is [bool])) {
                 $valid = $false
+            } elseif ($item.Exists -and $null -eq $item.Value) {
+                # 元にあった値なのに中身が無い（書き戻すと空の値になってしまう）
+                $valid = $false
             }
         }
     }
     if (-not $valid) {
-        throw "$guide。（中身が空か、形が違う）"
+        throw (officeUserRestoreError $backupPath "中身が空か、形が違う")
     }
     return $backup
 }
@@ -56,25 +68,29 @@ function restoreOfficeUser {
     }
     $backup = readOfficeUserBackup $backupPath
     if (Test-Path -LiteralPath $keyPath) {
-        foreach ($name in $officeUserValueNames) {
-            $item = $backup.Values.$name
-            if (-not $item.Exists) {
-                $props = Get-ItemProperty -LiteralPath $keyPath -ErrorAction Stop
-                if ($null -ne $props.PSObject.Properties[$name]) {
-                    Remove-ItemProperty -LiteralPath $keyPath -Name $name -ErrorAction Stop
+        try {
+            foreach ($name in $officeUserValueNames) {
+                $item = $backup.Values.$name
+                if (-not $item.Exists) {
+                    $props = Get-ItemProperty -LiteralPath $keyPath -ErrorAction Stop
+                    if ($null -ne $props.PSObject.Properties[$name]) {
+                        Remove-ItemProperty -LiteralPath $keyPath -Name $name -ErrorAction Stop
+                    }
+                } elseif ($name -eq "UseLocal") {
+                    Set-ItemProperty -LiteralPath $keyPath -Name $name -Value ([int]$item.Value) -Type DWord -ErrorAction Stop
+                } else {
+                    Set-ItemProperty -LiteralPath $keyPath -Name $name -Value ([string]$item.Value) -Type String -ErrorAction Stop
                 }
-            } elseif ($name -eq "UseLocal") {
-                Set-ItemProperty -LiteralPath $keyPath -Name $name -Value ([int]$item.Value) -Type DWord -ErrorAction Stop
-            } else {
-                Set-ItemProperty -LiteralPath $keyPath -Name $name -Value ([string]$item.Value) -Type String -ErrorAction Stop
             }
-        }
-        # 元はキーが無かったときは、作ったキーを消す（ほかの値が足されていれば残す）
-        if (-not $backup.KeyExisted) {
-            $key = Get-Item -LiteralPath $keyPath -ErrorAction Stop
-            if ($key.ValueCount -eq 0 -and $key.SubKeyCount -eq 0) {
-                Remove-Item -LiteralPath $keyPath -ErrorAction Stop
+            # 元はキーが無かったときは、作ったキーを消す（ほかの値が足されていれば残す）
+            if (-not $backup.KeyExisted) {
+                $key = Get-Item -LiteralPath $keyPath -ErrorAction Stop
+                if ($key.ValueCount -eq 0 -and $key.SubKeyCount -eq 0) {
+                    Remove-Item -LiteralPath $keyPath -ErrorAction Stop
+                }
             }
+        } catch {
+            throw (officeUserRestoreError $backupPath "レジストリに書き戻せない: $($_.Exception.Message)")
         }
     }
     [System.IO.File]::Delete($backupPath)
