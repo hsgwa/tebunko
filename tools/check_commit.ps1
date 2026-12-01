@@ -8,6 +8,7 @@
 #   - メールアドレス（example.com などの例示用のドメインと、GitHub の noreply は除く）
 #   - Office ファイルの作成者・最終更新者（test か空であること）と、コメント等に付く Microsoft アカウント ID
 #     （Office ファイルは ZIP を展開して中の XML も調べる。旧形式・PDF はバイト列をそのまま調べる）
+#   - Office ファイルの中の、コメントの作成者の表示名と頭文字・保存先の絶対パス（absPath）・外部を指す関係・プリンター名（findInOfficeEntry）
 #   - 手元で実行したときは、Windows のユーザー名そのもの
 #   - .ps1・.xaml が BOM 付き UTF-8・CRLF であること
 #   - ファイル名・フォルダ名が UTF-8 で 255 バイト以下であること（Linux で取り出せないと OpenSSF Scorecard などが動かない）
@@ -166,6 +167,74 @@ function findInBytes([byte[]]$bytes) {
     return $found
 }
 
+# プリンターの設定（xl/printerSettings/*.bin の DEVMODE）に入っていてよいプリンター名（どの PC にもある名前）
+$allowedPrinters = @("Microsoft Print to PDF", "Microsoft XPS Document Writer", "OneNote", "OneNote for Windows 10", "Fax")
+
+# Office ファイルの中の部品だけを調べる（ZIP の中のエントリの名前で決まるもの。ソースの文字列には当てない）:
+#   - スレッドのコメント・コメントの作成者の表示名（xl/persons の displayName、word/people.xml の w15:author、
+#     コメント・変更履歴の w:author、ppt/authors.xml・commentAuthors.xml の name）… Microsoft アカウントの表示名が入る。頭文字は t か空
+#   - 保存先の絶対パス（x15ac:absPath）… 無いか C:\Users\test\ で始まること
+#   - 外部を指す関係（TargetMode="External"）… 例示用のドメインの URL、相対パス、C:\Users\test と /Users/test の下だけ
+#   - プリンターの設定（printerSettings の .bin）… プリンター名が $allowedPrinters のどれか
+function findInOfficeEntry([string]$entryName, [byte[]]$bytes) {
+    $found = New-Object System.Collections.Generic.List[string]
+    if ($entryName -match '(?i)(^|/)printerSettings[^/]*\.bin$') {
+        $device = [System.Text.Encoding]::Unicode.GetString($bytes, 0, [Math]::Min(64, $bytes.Length)).Split([char]0)[0]
+        if ($allowedPrinters -notcontains $device) {
+            $found.Add("プリンター名（printerSettings）: $device")
+        }
+        return $found
+    }
+    if ($entryName -notmatch '(?i)\.(xml|rels|vml)$') { return $found }
+    $text = $utf8.GetString($bytes)
+    $namePatterns = @(
+        '<person\b[^>]*?\bdisplayName="([^"]*)"',
+        '\bw15:author="([^"]*)"',
+        '\bw:author="([^"]*)"',
+        '<(?:p188:author|p:cmAuthor)\b[^>]*?\bname="([^"]*)"'
+    )
+    foreach ($pattern in $namePatterns) {
+        foreach ($match in [regex]::Matches($text, $pattern)) {
+            $name = [System.Net.WebUtility]::HtmlDecode($match.Groups[1].Value)
+            if (!(isAllowedName $name)) {
+                $found.Add("コメントの作成者の表示名: $($match.Value)")
+            }
+        }
+    }
+    # 作成者の頭文字（scrub_personal.ps1 は t にする）
+    foreach ($match in [regex]::Matches($text, '(?:<(?:p188:author|p:cmAuthor)\b[^>]*?\binitials=|\bw:initials=)"([^"]*)"')) {
+        if ($match.Groups[1].Value -notin @("", "t") -and !(isAllowedName $match.Groups[1].Value)) {
+            $found.Add("作成者の頭文字: $($match.Value)")
+        }
+    }
+    foreach ($match in [regex]::Matches($text, '\babsPath\s+url="([^"]*)"')) {
+        if (!$match.Groups[1].Value.StartsWith("C:\Users\test\", [StringComparison]::OrdinalIgnoreCase)) {
+            $found.Add("保存先の絶対パス: $($match.Value)")
+        }
+    }
+    if ($entryName -match '(?i)\.rels$') {
+        foreach ($match in [regex]::Matches($text, '<Relationship\b[^>]*\bTargetMode="External"[^>]*>')) {
+            $target = [System.Net.WebUtility]::HtmlDecode([regex]::Match($match.Value, '\bTarget="([^"]*)"').Groups[1].Value)
+            if (!(isAllowedExternalTarget $target)) {
+                $found.Add("外部を指す関係: $target")
+            }
+        }
+    }
+    return $found
+}
+
+# 外部を指す関係の先として認めるもの: 例示用のドメインの URL・メール、相対パス、test の利用者フォルダの下
+function isAllowedExternalTarget([string]$target) {
+    if ($target -match '^(?i)(https?|ftp)://([^/:?#]+)') { return $Matches[2] -match $allowedMailDomain }
+    if ($target -match '^(?i)mailto:[^@]*@([^?]+)') { return $Matches[1] -match $allowedMailDomain }
+    $path = $target -replace '^(?i)file:/*', '' -replace '\\', '/'
+    if ($path -match '^(?i)([A-Z]:/|/)?Users/test/') { return $true }
+    # \\サーバー\共有・ドライブ・/ で始まる絶対パスは、組織や人の情報を含みうる
+    if ($target -match '^(?i)(file:|\\\\|//|[A-Z]:|/)') { return $false }
+    # 相対パスは、利用者のフォルダを指していなければよい（..\..\Users\<名前> のようなもの）
+    return $path -notmatch '(?i)(^|/)Users/(?!test/)'
+}
+
 function isZip([byte[]]$bytes) {
     return $bytes.Length -ge 4 -and $bytes[0] -eq 0x50 -and $bytes[1] -eq 0x4B -and $bytes[2] -eq 0x03 -and $bytes[3] -eq 0x04
 }
@@ -190,7 +259,7 @@ function findInZip([byte[]]$bytes, [int]$depth = 1) {
                     $items = $null
                 }
             }
-            if ($null -eq $items) { $items = @(findInBytes $data) }
+            if ($null -eq $items) { $items = @(findInBytes $data) + @(findInOfficeEntry $entry.FullName $data) }
             foreach ($item in $items) {
                 $found.Add("$($entry.FullName) の $item")
             }

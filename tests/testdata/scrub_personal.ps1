@@ -9,12 +9,18 @@
 # 名前は決め打ちにせず、次から集めて test に置き換える（実行する人ごとに違うため）。
 #   - Windows のユーザー名（$env:USERNAME）と、プロファイルのフォルダ名（C:\Users\<名前>）
 #   - Office のユーザー名・頭文字（レジストリの HKCU\Software\Microsoft\Office\Common\UserInfo）
-#   - -Names で渡した名前（Microsoft アカウントの表示名など）
+#   - -Names で渡した名前
+#   - ファイルの中の、コメントの作成者の表示名（Microsoft アカウントの表示名。xl/persons の displayName、
+#     word/people.xml の w15:author、w:author、ppt の authors.xml・commentAuthors.xml の name）
 #
 # あわせて、名前を知らなくても消せるものは形で消す。
 #   - docProps/core.xml の作成者・最終更新者、ODF の meta.xml の作成者 … test
 #   - docProps/app.xml の会社名・管理者 … 空
 #   - コメント・変更履歴に付く Microsoft アカウント ID（userId 属性）… 同じ長さの 0
+#   - コメントの作成者の表示名（上の属性）… test
+#   - 保存先の絶対パス（xl/workbook.xml の x15ac:absPath。包んでいる mc:AlternateContent ごと）… 取り除く
+#   - プリンターの設定（xl/printerSettings/*.bin。プリンター名を持つ）… 部品・関係・pageSetup の r:id・種類の登録を取り除く
+#     （シートがバイナリの .xlsb は、関係を消せないため残す。プリンター名は tools/check_commit.ps1 が確かめる）
 #
 # 形式によって置き換え方が違う。
 #   - ZIP（OOXML・ODF）: 中の XML を書き換える。書き換えが要らないエントリは元の圧縮データのまま残す
@@ -54,6 +60,14 @@ function getNames {
             $info = Get-ItemProperty $userInfo
             $found.Add([string]$info.UserName)
             $found.Add([string]$info.UserInitials)
+        }
+    }
+    # ファイルの中のコメントの作成者の表示名（Microsoft アカウントの表示名。-NoAutoNames でも集める。ファイルから決まり、実行する人に依らないため）
+    foreach ($root in $Path) {
+        if (!(Test-Path -LiteralPath $root)) { continue }
+        foreach ($item in @(Get-ChildItem -LiteralPath $root -Recurse -File -Force)) {
+            if ($item.Length -eq 0 -or !(isZip $item.FullName)) { continue }
+            try { foreach ($author in (collectAuthorNames ([System.IO.File]::ReadAllBytes($item.FullName)))) { $found.Add($author) } } catch { Write-Verbose "ZIP として開けない: $($item.FullName)" }
         }
     }
     # 短すぎる名前・ありふれた語は関係ない文字列まで置き換えてしまうため除く（user だと C:\Users まで変わる）。test 自体も除く
@@ -134,7 +148,63 @@ function scrubXml([string]$text, [string[]]$names) {
             param($match)
             $match.Groups[1].Value + ("0" * $match.Groups[2].Value.Length) + $match.Groups[3].Value
         })
+    # コメントの作成者の表示名（名前を集め損ねても残さない。集めた名前は getNames が先に置き換える）
+    foreach ($pattern in $authorNamePatterns) {
+        $text = [regex]::Replace($text, $pattern, {
+                param($match)
+                $value = $match.Groups[2]
+                $match.Value.Substring(0, $value.Index - $match.Index) + $replacement + $match.Value.Substring($value.Index - $match.Index + $value.Length)
+            })
+    }
+    # 作成者の頭文字（2 文字の英字の頭文字は名前として集めないため、形で消す）
+    $text = [regex]::Replace($text, '((?:<(?:p188:author|p:cmAuthor)\b[^>]*?\binitials=")|\bw:initials=")[^"]*"', "`${1}t`"")
+    # 保存先の絶対パス（Excel が mc:AlternateContent に包んで書く）
+    $text = [regex]::Replace($text, '<mc:AlternateContent\b[^>]*>(?:(?!</mc:AlternateContent>).)*?absPath\b(?:(?!</mc:AlternateContent>).)*</mc:AlternateContent>', '')
+    $text = [regex]::Replace($text, '<x15ac:absPath\b[^>]*/>', '')
+    if ($removePrinterSettings) {
+        # プリンターの設定の部品（エントリは scrubZip が消す）への関係と、それを指す pageSetup の r:id、部品の種類の登録
+        $text = [regex]::Replace($text, '<Relationship\b[^>]*relationships/printerSettings"[^>]*/>', '')
+        $text = [regex]::Replace($text, '(<pageSetup\b[^>]*?)\s+r:id="[^"]*"', '$1')
+        $text = [regex]::Replace($text, '<Override\b[^>]*ContentType="[^"]*printerSettings"[^>]*/>', '')
+        if (!$keepBinDefault) { $text = [regex]::Replace($text, '<Default\b[^>]*ContentType="[^"]*printerSettings"[^>]*/>', '') }
+    }
     return $text
+}
+
+# コメント・スレッドのコメントの作成者の表示名が入る属性（Excel の xl/persons、Word の people.xml・コメント・変更履歴、
+# PowerPoint の authors.xml・commentAuthors.xml）。グループ 2 が名前
+$authorNamePatterns = @(
+    '(<person\b[^>]*?\bdisplayName=")([^"]*)"',
+    '(\bw15:author=")([^"]*)"',
+    '(\bw:author=")([^"]*)"',
+    '(<(?:p188:author|p:cmAuthor)\b[^>]*?\bname=")([^"]*)"'
+)
+# プリンターの設定の部品（プリンター名を持つ）。XML の部品から関係をたどる .xlsx などでだけ消す（.xlsb はシートがバイナリで、関係を消せない）
+$printerSettingsPattern = '(?i)(^|/)printerSettings/[^/]+\.bin$'
+$removePrinterSettings = $false
+$keepBinDefault = $false
+
+# ZIP の中の部品から、コメントの作成者の表示名を集める（Microsoft アカウントの表示名は、レジストリにも環境変数にも無いため）
+function collectAuthorNames([byte[]]$bytes, [int]$depth = 1) {
+    $found = New-Object System.Collections.Generic.List[string]
+    $archive = New-Object System.IO.Compression.ZipArchive((New-Object System.IO.MemoryStream(, $bytes)), [System.IO.Compression.ZipArchiveMode]::Read)
+    try {
+        foreach ($entry in $archive.Entries) {
+            if ($entry.FullName -notmatch $zipXmlPattern -and $entry.FullName -notmatch '(?i)\.(xlsx|xlsm|docx|pptx)$') { continue }
+            $data = readEntry $entry
+            if ($depth -lt $maxZipDepth -and (isZipBytes $data)) {
+                try { foreach ($name in (collectAuthorNames $data ($depth + 1))) { $found.Add($name) } } catch { Write-Verbose "ZIP として開けない: $($entry.FullName)" }
+                continue
+            }
+            $text = (New-Object System.Text.UTF8Encoding($false)).GetString($data)
+            foreach ($pattern in $authorNamePatterns) {
+                foreach ($match in [regex]::Matches($text, $pattern)) { $found.Add([System.Net.WebUtility]::HtmlDecode($match.Groups[2].Value)) }
+            }
+        }
+    } finally {
+        $archive.Dispose()
+    }
+    return $found
 }
 
 # ZIP の中の ZIP（グラフに埋め込まれたブックなど）を開く段数の上限。壊れたデータで終わらなくならないよう置く
@@ -179,13 +249,29 @@ function readEntry($entry) {
 # 書き換えが要るエントリだけを選ぶ（読み取り。名前 → 新しい中身）
 function collectZipChanges($archive, [string[]]$names, [int]$depth) {
     $changes = @{}
-    foreach ($entry in $archive.Entries) {
-        if ($entry.FullName.EndsWith("/")) { continue }
-        $new = scrubEntry $entry.FullName (readEntry $entry) $names $depth
-        if ($null -ne $new) { $changes[$entry.FullName] = $new }
+    # プリンターの設定は、シートが XML の形（.xlsx・.xlsm）のときだけ消す（中の ZIP を調べる間も、この ZIP の判定を保つ）
+    $saved = @($script:removePrinterSettings, $script:keepBinDefault)
+    $script:removePrinterSettings = $null -eq $archive.GetEntry("xl/workbook.bin")
+    # printerSettings のほかに .bin の部品があれば、.bin の既定の種類（Default）は残す（その部品が頼っているかもしれないため）
+    $script:keepBinDefault = @($archive.Entries | Where-Object { $_.FullName -match '(?i)\.bin$' -and $_.FullName -notmatch $printerSettingsPattern }).Count -gt 0
+    try {
+        foreach ($entry in $archive.Entries) {
+            if ($entry.FullName.EndsWith("/")) { continue }
+            if ($script:removePrinterSettings -and $entry.FullName -match $printerSettingsPattern) {
+                $changes[$entry.FullName] = $deleteEntry
+                continue
+            }
+            $new = scrubEntry $entry.FullName (readEntry $entry) $names $depth
+            if ($null -ne $new) { $changes[$entry.FullName] = $new }
+        }
+    } finally {
+        $script:removePrinterSettings, $script:keepBinDefault = $saved
     }
     return $changes
 }
+
+# 消すエントリの印（collectZipChanges が付け、writeZipChanges が消す）
+$deleteEntry = "delete"
 
 # 更新モードで、選んだエントリだけを書き換える（開かなかったエントリは元の圧縮データのまま書き戻される）
 function writeZipChanges([System.IO.Stream]$stream, $changes) {
@@ -194,6 +280,10 @@ function writeZipChanges([System.IO.Stream]$stream, $changes) {
         foreach ($entry in @($archive.Entries)) {
             if (!$changes.ContainsKey($entry.FullName)) { continue }
             $content = $changes[$entry.FullName]
+            if ($content -is [string]) {
+                $entry.Delete()
+                continue
+            }
             $writer = $entry.Open()
             try {
                 $writer.SetLength(0)
