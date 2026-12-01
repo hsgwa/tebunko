@@ -88,6 +88,22 @@ function getChildCrashEvents {
     })
 }
 
+function getSelectedWordNames {
+    # 測る語の名前の絞り込み。-WordNames（, 区切り）と -WordNamesFile（名前の JSON 配列）を合わせ、空でない名前を重ならないように返す。どちらも空なら空
+    param (
+        [string]$names = "",
+        [string]$file = ""
+    )
+
+    $list = New-Object System.Collections.Generic.List[string]
+    foreach ($n in @($names -split ",")) { if ($n.Trim() -ne "") { $list.Add($n.Trim()) } }
+    if ($file) {
+        $json = [System.IO.File]::ReadAllText($file, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach ($n in @($json)) { if (([string]$n).Trim() -ne "") { $list.Add(([string]$n).Trim()) } }
+    }
+    return @($list.ToArray() | Select-Object -Unique)
+}
+
 function invokeChildScript {
     # 計測の子のスクリプトを別の powershell.exe で動かす。子の出力はそのまま流す（標準エラーも標準出力と同じ流れに入れる）。
     # 0 以外で終わったら、終了コード（10 進と 16 進。落ちたときの NTSTATUS が読める）と、子の出力の終わりの tailLines 行を、例外の文に入れて止める。
