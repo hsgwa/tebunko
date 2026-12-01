@@ -175,7 +175,22 @@ $allowedPrinters = @("Microsoft Print to PDF", "Microsoft XPS Document Writer", 
 
 # 属性の値を取る正規表現（"…" と '…' のどちらの囲みも、= の前後の空白も受ける）。値は名前付きのグループ v
 function attributePattern([string]$element, [string]$attribute) {
-    return "<$element\b[^>]*?\b$attribute\s*=\s*(?<q>[`"'])(?<v>.*?)\k<q>"
+    return "<$element\b(?:[^>`"']|`"[^`"]*`"|'[^']*')*?\b$attribute\s*=\s*(?<q>[`"'])(?<v>.*?)\k<q>"
+}
+
+# 要素の開始タグ 1 つ分（属性の値の中の > で切らない）
+function elementPattern([string]$element) {
+    return "<$element\b(?:[^>`"']|`"[^`"]*`"|'[^']*')*>"
+}
+
+# XML の部品を文字列にする（UTF-16 の BOM があれば UTF-16 で、無ければ UTF-8 で読む）
+function decodeXmlPart([byte[]]$bytes) {
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) { return [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2) }
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF) { return [System.Text.Encoding]::BigEndianUnicode.GetString($bytes, 2, $bytes.Length - 2) }
+    # BOM が無い UTF-16（先頭が < と NUL）
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0x3C -and $bytes[1] -eq 0) { return [System.Text.Encoding]::Unicode.GetString($bytes) }
+    if ($bytes.Length -ge 2 -and $bytes[0] -eq 0 -and $bytes[1] -eq 0x3C) { return [System.Text.Encoding]::BigEndianUnicode.GetString($bytes) }
+    return $utf8.GetString($bytes)
 }
 
 # 外部を指す関係の先として認めるスキーム（ほかのスキームは、何を指すか分からないため止める）
@@ -186,8 +201,8 @@ $allowedExternalSchemes = @("http", "https", "mailto", "file")
 #   - コメント・変更履歴・共同編集の作成者（xl/persons の displayName、w15:author・w:author、ppt の authors.xml・
 #     commentAuthors.xml の name、ppt/changesInfos の chgData の name、xl/comments の <author>、xl/revisions の userName・
 #     userInfo の name）、ピボットの refreshedBy、ブックの保護の fileSharing の userName、編集の許可の w:ed … 名前
-#   - docProps/app.xml の Company・Manager、docProps/custom.xml の値、秘密度ラベルの siteId（組織の ID）… 空
-#   - xl/connections.xml の接続（サーバー名・User ID・UNC の odcFile）… 止める
+#   - docProps/app.xml の Company・Manager・HyperlinkBase、秘密度ラベルの siteId（組織の ID）… 空。ODF の meta:printed-by … 名前
+#   - xl/connections.xml の接続、docProps/custom.xml のプロパティ … 1 つでもあれば止める
 #   - 保存先の絶対パス（x15ac:absPath）… 無いか C:\Users\test\ で始まること
 #   - 外部を指す関係（TargetMode="External"）… 例示用のドメインの URL、相対パス、C:\Users\test と /Users/test の下だけ
 #   - プリンターの設定（printerSettings の関係が指す部品か、名前が printerSettings*.bin のもの）… プリンター名が $allowedPrinters のどれか
@@ -201,7 +216,7 @@ function findInOfficeEntry([string]$entryName, [byte[]]$bytes, $printerParts = @
         return $found
     }
     if ($entryName -notmatch '(?i)\.(xml|rels|vml)$') { return $found }
-    $text = $utf8.GetString($bytes)
+    $text = decodeXmlPart $bytes
     $decode = { param ([string]$value) [System.Net.WebUtility]::HtmlDecode($value) }
     # 名前が入る属性（要素の名前は接頭辞を問わない）
     $nameAttributes = @(
@@ -223,7 +238,7 @@ function findInOfficeEntry([string]$entryName, [byte[]]$bytes, $printerParts = @
     }
     # xl/comments の作成者（スレッドのコメントは tc={…} の形）
     if ($entryName -match '(?i)(^|/)comments\d*\.xml$') {
-        foreach ($match in [regex]::Matches($text, '<author>([^<]*)</author>')) {
+        foreach ($match in [regex]::Matches($text, '<(?:\w+:)?author>([^<]*)</(?:\w+:)?author>')) {
             $value = & $decode $match.Groups[1].Value
             if (!(isAllowedName $value) -and $value -notmatch '^tc=\{[0-9A-Fa-f-]+\}$') { $found.Add("コメントの作成者: $($match.Value)") }
         }
@@ -238,21 +253,22 @@ function findInOfficeEntry([string]$entryName, [byte[]]$bytes, $printerParts = @
     }
     # 空でなければ止めるもの
     if ($entryName -match '(?i)^docProps/app\.xml$') {
-        foreach ($match in [regex]::Matches($text, '<(Company|Manager)>([^<]+)</\1>')) { $found.Add("会社・管理者: $($match.Value)") }
+        foreach ($match in [regex]::Matches($text, '<((?:\w+:)?(?:Company|Manager|HyperlinkBase))>([^<]+)</\1>')) { $found.Add("会社・管理者・ハイパーリンクの基点: $($match.Value)") }
     }
     if ($entryName -match '(?i)^docProps/custom\.xml$') {
-        foreach ($match in [regex]::Matches($text, '<vt:\w+>([^<]+)</vt:\w+>')) { $found.Add("ユーザー設定のプロパティの値: $($match.Value)") }
+        # 名前（name 属性）にも値にも中身が入りうるため、プロパティが 1 つでもあれば止める
+        foreach ($match in [regex]::Matches($text, (elementPattern "(?:\w+:)?property"))) { $found.Add("ユーザー設定のプロパティ: $($match.Value)") }
     }
     foreach ($match in [regex]::Matches($text, (attributePattern "[\w:]*label" "siteId"))) {
         if ($match.Groups["v"].Value -notmatch '^\{?0{8}-0{4}-0{4}-0{4}-0{12}\}?$' -and $match.Groups["v"].Value -ne "") { $found.Add("秘密度ラベルの組織の ID（siteId）: $($match.Value)") }
     }
+    # 外部データの接続は、サーバー名・利用者・ファイルの場所のどれが入るか決めきれず、壊さずに消せないため、1 つでもあれば止める
     if ($entryName -match '(?i)(^|/)connections\.xml$') {
-        foreach ($match in [regex]::Matches($text, (attributePattern "[\w:]*(?:connection|dbPr)" "connection"))) {
-            if ($match.Groups["v"].Value -match '(?i)(Data Source|Server|User ID|UID)\s*=\s*[^;"]+') { $found.Add("外部データの接続（サーバー名・利用者）: $($Matches[0])") }
-        }
-        foreach ($match in [regex]::Matches($text, (attributePattern "[\w:]*connection" "odcFile"))) {
-            if (!(isAllowedExternalTarget (& $decode $match.Groups["v"].Value))) { $found.Add("外部データの接続のファイル: $($match.Groups['v'].Value)") }
-        }
+        foreach ($match in [regex]::Matches($text, (elementPattern "(?:\w+:)?connection"))) { $found.Add("外部データの接続: $($match.Value)") }
+    }
+    # ODF の最後に印刷した人
+    foreach ($match in [regex]::Matches($text, '<meta:printed-by>([^<]*)</meta:printed-by>')) {
+        if (!(isAllowedName (& $decode $match.Groups[1].Value))) { $found.Add("最後に印刷した人: $($match.Value)") }
     }
     foreach ($match in [regex]::Matches($text, (attributePattern "x15ac:absPath" "url"))) {
         if (!$match.Groups["v"].Value.StartsWith("C:\Users\test\", [StringComparison]::OrdinalIgnoreCase)) {
@@ -260,7 +276,7 @@ function findInOfficeEntry([string]$entryName, [byte[]]$bytes, $printerParts = @
         }
     }
     if ($entryName -match '(?i)\.rels$') {
-        foreach ($match in [regex]::Matches($text, '<Relationship\b[^>]*>')) {
+        foreach ($match in [regex]::Matches($text, (elementPattern "(?:\w+:)?Relationship"))) {
             if ($match.Value -notmatch "\bTargetMode\s*=\s*([`"'])External\1") { continue }
             $target = & $decode ([regex]::Match($match.Value, "\bTarget\s*=\s*(?<q>[`"'])(?<v>.*?)\k<q>").Groups["v"].Value)
             if (!(isAllowedExternalTarget $target)) {
@@ -279,7 +295,8 @@ function getPrinterSettingsParts($archive) {
         $reader = New-Object System.IO.StreamReader($entry.Open(), $utf8)
         try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
         $sourceDir = ($entry.FullName -replace '(?i)_rels/[^/]*$', '')
-        foreach ($match in [regex]::Matches($text, '<Relationship\b[^>]*relationships/printerSettings[^>]*>')) {
+        foreach ($match in [regex]::Matches($text, (elementPattern "(?:\w+:)?Relationship"))) {
+            if ($match.Value -notmatch 'relationships/printerSettings') { continue }
             $target = [regex]::Match($match.Value, "\bTarget\s*=\s*(?<q>[`"'])(?<v>.*?)\k<q>").Groups["v"].Value
             $path = if ($target.StartsWith("/")) { $target.TrimStart("/") } else { $sourceDir + $target }
             # ../ をたどる
@@ -298,7 +315,7 @@ function getPrinterSettingsParts($archive) {
 function isAllowedExternalTarget([string]$target) {
     if ($target -match '^([A-Za-z][A-Za-z0-9+.-]+):' -and $allowedExternalSchemes -notcontains $Matches[1].ToLowerInvariant()) { return $false }
     if ($target -match '^(?i)(https?)://([^/:?#]+)') { return $Matches[2] -match $allowedMailDomain }
-    if ($target -match '^(?i)mailto:[^@]*@([^?]+)') { return $Matches[1] -match $allowedMailDomain }
+    if ($target -match '^(?i)mailto:') { return $target -match '^(?i)mailto:[^@?]*@([^?]+)' -and $Matches[1] -match $allowedMailDomain }
     $path = $target -replace '^(?i)file:/*', '' -replace '\\', '/'
     if ($path -match '^(?i)([A-Z]:/|/)?Users/test/') { return $true }
     # \\サーバー\共有・ドライブ・/ で始まる絶対パスは、組織や人の情報を含みうる
@@ -435,7 +452,8 @@ function readCompoundStream($compound, [string]$name, [int]$maxBytes) {
 #            .ppt は Current User の headerToken（0xF3D1C4DF）、プロパティを暗号化したものは EncryptedSummary
 function getEncryptionKind([byte[]]$bytes) {
     # PDF の暗号化（トレーラーの /Encrypt）
-    if ($bytes.Length -ge 5 -and [System.Text.Encoding]::ASCII.GetString($bytes, 0, 5) -eq "%PDF-") {
+    # PDF は、先頭の 1024 バイトのどこかに %PDF- があればそうとみなす（前にほかのデータが付いたものもある）
+    if ($bytes.Length -ge 5 -and [System.Text.Encoding]::ASCII.GetString($bytes, 0, [Math]::Min(1024, $bytes.Length)).Contains("%PDF-")) {
         if ([regex]::IsMatch([System.Text.Encoding]::GetEncoding(28591).GetString($bytes), '/Encrypt(?![A-Za-z])')) { return "暗号化された PDF（/Encrypt）" }
         return $null
     }
@@ -517,7 +535,10 @@ function findInZip([byte[]]$bytes, [int]$depth = 1) {
             try { $stream.CopyTo($buffer) } finally { $stream.Dispose() }
             $data = $buffer.ToArray()
             $items = $null
-            if ($depth -lt 3 -and (isZip $data)) {
+            if ($depth -ge 3 -and (isZip $data)) {
+                # これより深い ZIP は開かない。中を調べられないため止める
+                $items = @("ZIP の入れ子が深すぎて中を調べられない（3 段まで）")
+            } elseif ($depth -lt 3 -and (isZip $data)) {
                 try {
                     $items = @(findInZip $data ($depth + 1))
                 } catch {
@@ -527,7 +548,7 @@ function findInZip([byte[]]$bytes, [int]$depth = 1) {
             }
             if ($null -eq $items) { $items = @(findInBytes $data) + @(findInOfficeEntry $entry.FullName $data $printerParts) }
             # 中に入った暗号化されたファイル（埋め込みのパスワード付きの文書など）は、blob で確かめられないため止める
-            $kind = if ($entry.FullName -notmatch '(?i)^(xl/printerSettings|word/printerSettings)/') { getEncryptionKind $data } else { $null }
+            $kind = getEncryptionKind $data
             if ($null -ne $kind) { $items += "${kind}は中を調べられない（埋め込む前にパスワードを外す）" }
             foreach ($item in $items) {
                 $found.Add("$($entry.FullName) の $item")

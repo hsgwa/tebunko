@@ -15,7 +15,7 @@
 #
 # あわせて、名前を知らなくても消せるものは形で消す。
 #   - docProps/core.xml の作成者・最終更新者、ODF の meta.xml の作成者 … test
-#   - docProps/app.xml の会社名・管理者 … 空
+#   - docProps/app.xml の会社名・管理者・ハイパーリンクの基点 … 空。ODF の最後に印刷した人（meta:printed-by）… test
 #   - コメント・変更履歴に付く Microsoft アカウント ID（userId 属性）… 同じ長さの 0
 #   - コメントの作成者の表示名（上の属性）… test
 #   - 保存先の絶対パス（xl/workbook.xml の x15ac:absPath。包んでいる mc:AlternateContent ごと）… 取り除く
@@ -142,8 +142,8 @@ function scrubXml([string]$text, [string[]]$names) {
     foreach ($name in $names) {
         $text = [regex]::Replace($text, [regex]::Escape($name), $replacement, "IgnoreCase")
     }
-    $text = [regex]::Replace($text, '<(dc:creator|cp:lastModifiedBy|meta:initial-creator)>[^<]*</\1>', "<`$1>$replacement</`$1>")
-    $text = [regex]::Replace($text, '<(Company|Manager)>[^<]*</\1>', '<$1></$1>')
+    $text = [regex]::Replace($text, '<(dc:creator|cp:lastModifiedBy|meta:initial-creator|meta:printed-by)>[^<]*</\1>', "<`$1>$replacement</`$1>")
+    $text = [regex]::Replace($text, '<((?:\w+:)?(?:Company|Manager|HyperlinkBase))>[^<]*</\1>', '<$1></$1>')
     $text = [regex]::Replace($text, '(?i)\b((?:w15:)?userId=")([^"]*)(")', {
             param($match)
             $match.Groups[1].Value + ("0" * $match.Groups[2].Value.Length) + $match.Groups[3].Value

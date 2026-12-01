@@ -400,6 +400,17 @@ Describe "scrub_personal.ps1" -Tag Io {
         $utf8.GetString((readZip $docx)["word/document.xml"]) | Should -Be '<w:body><w:permStart w:id="1" w:ed="test"/></w:body>'
     }
 
+    It "ハイパーリンクの基点・接頭辞付きの会社名を空にし、ODF の最後に印刷した人を消す" {
+        $docx = Join-Path $dir "基点.docx"
+        newZip $docx @(@{ Name = "docProps/app.xml"; Text = '<ep:Properties><ep:Company>(株)山田商事</ep:Company><HyperlinkBase>\\srv\share\</HyperlinkBase></ep:Properties>' })
+        $odt = Join-Path $dir "印刷.odt"
+        newZip $odt @(@{ Name = "meta.xml"; Text = "<office:meta><meta:printed-by>$fullName</meta:printed-by></office:meta>" })
+        runScrub @()
+
+        $utf8.GetString((readZip $docx)["docProps/app.xml"]) | Should -Be '<ep:Properties><ep:Company></ep:Company><HyperlinkBase></HyperlinkBase></ep:Properties>'
+        $utf8.GetString((readZip $odt)["meta.xml"]) | Should -Be '<office:meta><meta:printed-by>test</meta:printed-by></office:meta>'
+    }
+
     It "名前が無いファイルは書き換えない（更新日時が変わらない）" {
         $docx = Join-Path $dir "無関係.docx"
         newZip $docx @(@{ Name = "docProps/core.xml"; Text = '<dc:creator>test</dc:creator>' })
