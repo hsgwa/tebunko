@@ -29,6 +29,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_testdata
     - `xl\workbook.xml` の `x15ac:absPath`、`xl\workbook.bin`（`.xlsb`）… 保存時の絶対パス（`%TEMP%` 配下のため Windows のユーザー名を含む）
     - `word\embeddings\*.xlsx`・`ppt\embeddings\*.xlsx`（Word・PowerPoint のグラフが埋め込むブック。ZIP の中の ZIP）の中の `docProps\core.xml` と `xl\workbook.xml` … 上の 2 つと同じもの。中の ZIP は圧縮されたバイト列で、外側の XML のようには名前が見えないため、`scrub_personal.ps1` と `check_commit.ps1` は中の ZIP も開いて調べる（3 段まで）
     - `word\comments.xml` `word\people.xml` `word\document.xml`（変更履歴）`ppt\authors.xml` `xl\comments1.xml`、`xl\pivotCache\pivotCacheDefinition1.xml` … コメント・変更履歴の作成者名、頭文字、Microsoft アカウント ID
+    - `xl\persons\person.xml` の `displayName`（スレッドのコメントの作成者）… Microsoft アカウントの表示名。`scrub_personal.ps1` が自分で集める名前に入らないため、`-Names` で渡す
+    - `xl\printerSettings\*.bin` … 印刷の設定を変えたシートの、プリンター名（DEVMODE）
     - `xl\externalLinks\_rels\externalLink1.xml.rels` … 外部リンク先の絶対パス
     - 旧形式（`.doc` `.xls` `.ppt`）の SummaryInformation、`.pdf` の `/Author` と XMP … Office の利用者名
     - リポジトリに入っているファイルは、これらをすべて `test` に置き換えてある。
@@ -344,7 +346,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\text\make_tes
 
 - 答えは、製品が書くシートの TSV と同じ形（BOM 付き UTF-8・行末 CRLF・空のシートと表示していないシートは書かない）。改行を変えないよう、`.gitattributes` で `-text` にしてある。
 - 確かめるテストは `tests\tebunko\indexer\xlsx_answers.Tests.ps1`。`Office` タグは、試験ブックを製品の `extractWorkbook` で読み、`save\` と 1 文字も違わないことを確かめる（`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\xlsx_answers.Tests.ps1`）。`Io` タグは、ブックと答えがそろっていることを CI で毎回確かめる。
-- 作り直しは、Excel の入った PC で `powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_answers.ps1`（約 2 分。`-AnswersOnly` を付けるとブックは作り直さず答えだけ）。`objects.xlsx` は Excel が保存するため、スクリプトが最後に `scrub_personal.ps1` で作成者名・保存先のパスを取り除く。ほかのブックは ZIP を直に書くので、個人の情報は入らない。作り直した差分は PR に載せ、変わった字が意図どおりかを確かめる。
+- 作り直しは、Excel の入った PC で `powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_answers.ps1`（約 2 分。`-AnswersOnly` を付けるとブックは作り直さず答えだけ）。`objects.xlsx` は Excel が保存するため、スクリプトが保存先のパス（`absPath`）とプリンターの設定（`printerSettings`）を部品ごと取り除き、スレッドのコメントの作成者の表示名をブックから読んで `scrub_personal.ps1 -Names` に渡し、作成者名を取り除く。`Io` のテストが、残っていないことを確かめる。ほかのブックは ZIP を直に書くので、個人の情報は入らない。作り直した差分は PR に載せ、変わった字が意図どおりかを確かめる。
 - 揮発性の関数（`TODAY`・`RAND` など）は、開くたびに答えが変わるので入れていない。
 - 答えには、PC の設定で変わる字がある。システムの長い日付・時刻（`[$-F800]`・`[$-F400]`）は Windows の地域の設定の形で出る（作った PC は `yyyy年M月d日`・`H:mm:ss`）。日本語以外の Excel では、組み込みの書式の字が変わりうる。
 - `display\` の字は列幅に左右されないよう自動調整した後のものだが、日付にできない値は列幅の数だけの `#` になる。`Range.Text` は長い文字を 8,221 文字で切る（`probe_layout` の 32,000 字のセル）。画面の表示を索引の正にするときは、この 2 つを見分けて扱う。

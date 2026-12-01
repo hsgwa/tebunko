@@ -26,7 +26,7 @@ Describe "count_xlsx_formats.ps1" -Tag Io {
         $counts[$item].ブック | Should -Be 1
     }
 
-    It "当てはまらない形は出さない（Excel が保存した新しいブック）" {
+    It "当てはまらない形は出さない（calcId が今の Excel のブック）" {
         $counts = countOf (Join-Path $books "calc_excel.xlsx")
         (@($counts.Keys | Where-Object { $_ -like "形:*" }) -join ", ") | Should -Be ""
     }

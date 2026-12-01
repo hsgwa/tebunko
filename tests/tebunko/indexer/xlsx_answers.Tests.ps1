@@ -50,6 +50,54 @@ Describe "試験ブックと Excel の答えがそろっている" -Tag Io {
         ($save -join "|") | Should -Be (@(getAnswerNames "display" $book) -join "|")
     }
 
+    It "save\・display\ のフォルダは、試験ブックと 1 対 1 に対応する" {
+        $bookNames = @(Get-ChildItem -LiteralPath "$answersDir\books" -Filter *.xlsx | ForEach-Object { $_.BaseName } | Sort-Object)
+        foreach ($kind in @("save", "display")) {
+            (@(Get-ChildItem -LiteralPath "$answersDir\$kind" -Directory | ForEach-Object { $_.Name } | Sort-Object) -join "|") | Should -Be ($bookNames -join "|") -Because $kind
+        }
+    }
+
+    It "<book> に、作成者名・保存先のパス・プリンター名・外部へのリンクが残っていない" -TestCases $bookCases {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $problems = New-Object System.Collections.Generic.List[string]
+        $zip = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $answersDir "books\$book.xlsx"))
+        try {
+            foreach ($entry in @($zip.Entries)) {
+                $name = $entry.FullName
+                $stream = $entry.Open()
+                try {
+                    $buffer = New-Object System.IO.MemoryStream
+                    $stream.CopyTo($buffer)
+                    $bytes = $buffer.ToArray()
+                } finally {
+                    $stream.Dispose()
+                }
+                if ($name -like "xl/printerSettings/*") {
+                    # DEVMODE の先頭 64 バイトがデバイス名（UTF-16LE）
+                    $device = [System.Text.Encoding]::Unicode.GetString($bytes, 0, [math]::Min(64, $bytes.Length)).TrimEnd([char]0)
+                    if ($device -ne "Microsoft Print to PDF") { $problems.Add("${name}: プリンター名") }
+                    continue
+                }
+                if ($name -notmatch '\.(xml|rels|vml)$') { continue }
+                $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+                if ($name -like "xl/persons/*") {
+                    foreach ($m in [regex]::Matches($text, 'displayName="([^"]*)"')) { if ($m.Groups[1].Value -ne "test") { $problems.Add("${name}: displayName") } }
+                    foreach ($m in [regex]::Matches($text, 'userId="([^"]*)"')) { if ($m.Groups[1].Value -notmatch '^0+$') { $problems.Add("${name}: userId") } }
+                }
+                foreach ($m in [regex]::Matches($text, '<(dc:creator|cp:lastModifiedBy|author)>([^<]*)<')) {
+                    if ($m.Groups[2].Value -ne "test" -and $m.Groups[2].Value -notmatch '^tc=\{[0-9A-Fa-f-]+\}$') { $problems.Add("${name}: $($m.Groups[1].Value)") }
+                }
+                foreach ($m in [regex]::Matches($text, 'absPath url="([^"]*)"')) {
+                    if (-not $m.Groups[1].Value.StartsWith("C:\Users\test\")) { $problems.Add("${name}: absPath") }
+                }
+                if ($name -like "*.rels" -and $text -match 'TargetMode="External"') { $problems.Add("${name}: 外部へのリンク") }
+            }
+        } finally {
+            $zip.Dispose()
+        }
+        ($problems -join ", ") | Should -Be ""
+    }
+
     It "答えは製品の書く TSV と同じ形（BOM 付き UTF-8、末尾が CRLF）" {
         $bad = foreach ($file in @(Get-ChildItem -LiteralPath $answersDir -Recurse -Filter *.tsv)) {
             $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
