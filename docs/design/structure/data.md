@@ -137,3 +137,11 @@ flowchart LR
 | `IndexingLogPreviousFile` | `<Dir>\indexing_log_previous.txt`（前回のインデックス作成の記録） |
 | `GuiErrorLogFile` | `<Dir>\gui_error_log.txt`（画面で起きた予期しないエラーの記録。追記。共通基盤の `writeErrorLog` は、画面が `setGuiErrorLogSource` で登録する `getToolGuiErrorLogFile` からこの場所を得る） |
 | `GuiErrorLogPreviousFile` | `<Dir>\gui_error_log_previous.txt`（`gui_error_log.txt` が 1 MB 以上になったときに移した前の分） |
+
+## これからの形（検討中）
+
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。
+
+- ワークスペースのファイルのうち変わるのは 2-gram の索引だけ（F1）。`work/store/gram/` の中身の名前が変わる: 目録 `toc.tsv` の版を上げ、区画は `<欄><10 桁の番号>.seg`（今は `g<10 桁>.seg`）。古い版の目録と区画は読まずに作り直す。置き場（`work/store/gram/<インデックス名>/`）と、作り直せる派生データであることは変わらない（[gram 索引 の「これからの形」](../index-data/gram-index.md#これからの形検討中)）。
+- そのほかの `work/` の中身（`store/format.tsv`・`store/ingest_status.tsv`・`store/journal/ingest.tsv`・`store/pending_remove.tsv`・`store/content/`・`publish/`・`tmp/`）は変えない（[インデックスのファイルの形 の「これからの形」](../index-data/format.md#これからの形検討中)）。
+- C# の道具の DLL（`tebunko.core.dll`）はツールのフォルダ（配布物の中）に置き、`work/` には置かない（[C# の道具（DLL）](native.md)）。

@@ -2,7 +2,7 @@
 
 扱うこと: 設計書全体の目的・方式（用語）・全体構成・動作環境と、読む人ごとの入口。扱わないこと: 各処理の仕様そのもの（各区分のページで扱う）。先に読むページ: なし（ここが設計書の入口）。
 
-設計書は `scripts/*.ps1` および起動用 `tebunko.bat` の実装から仕様を書き起こしたものである。記載内容は**現行実装の挙動**を正とする。
+設計書は `scripts/*.ps1` および起動用 `tebunko.bat` の実装から仕様を書き起こしたものである。記載内容は**現行実装の挙動**を正とする。決まったがまだコードに入っていない形は、その主題のページの `## これからの形（検討中）` の節に書き、今の動きの節と分ける。コードに入れた PR で本文へ移し、その節を消す。
 
 本ツールは画面（`tebunko.bat`）から使う。インデックス作成・検索はすべて画面から行い、コンソールでの操作（`.bat` の実行・設定ファイルの手編集・キー入力）は前提としない。
 
@@ -29,7 +29,7 @@ flowchart TB
 ```
 
 - **はじめに**：[読む順番と 1 周の流れ](start/onboarding.md)、[変更の種類から見る設計書を引く](start/review-map.md)
-- **全体の構成**：[ソースの分け方](structure/source.md)、[配布物と開発用のフォルダ構成](structure/folders.md)、[データの置き場所とパスの決め方](structure/data.md)、[どの処理がどのファイルを読み書きするか](structure/io-files.md)、[設定ファイル（setting.config）](structure/settings-file.md)、[プロセスとスレッド](structure/threads.md)、[クラスと関数の使い分け](structure/classes.md)、[速さのための全体設計（検討中）](structure/speed-architecture.md)
+- **全体の構成**：[ソースの分け方](structure/source.md)、[配布物と開発用のフォルダ構成](structure/folders.md)、[データの置き場所とパスの決め方](structure/data.md)、[どの処理がどのファイルを読み書きするか](structure/io-files.md)、[設定ファイル（setting.config）](structure/settings-file.md)、[プロセスとスレッド](structure/threads.md)、[クラスと関数の使い分け](structure/classes.md)、[C# の道具（DLL）](structure/native.md)
 - **インデックス作成**：[インデックス作成](indexing/index.md)
 - **インデックスのデータ**：[インデックスのファイルの形](index-data/format.md)
 - **検索**：[検索](search/index.md)
@@ -73,6 +73,7 @@ flowchart TB
 | インデックス | 登録したフォルダ 1 件ぶんの索引。本文インデックスと 2-gram の索引を合わせたもの | 出す | `index` |
 | 本文インデックス | 検索が照合する本体。フォルダ 1 つ・元のファイルの拡張子 1 つにつき、大きさで分けて 1 つ以上。`work/store/content/<インデックス名>/<相対フォルダ>/content_index.<拡張子>.<番号>.tsv`。1 つずつを指すときは「本文インデックスのファイル」 | 出さない | `contentIndex` |
 | 2-gram の索引（gram 索引） | 検索で照合する本文インデックスのファイルを絞るための索引。インデックス 1 つにつき、目録 1 つと区画のファイル。`work/store/gram/<インデックス名>/toc.tsv`・`g<10 桁>.seg`。作り直せる派生データ | 出さない | `gram` |
+| C# の道具（DLL） | 件数ぶん回る計算（照合・出力・索引・抽出）を速くする C# の部品。管理者が導入のときに `scripts/native/` のソースからビルドする `tebunko.core.dll`。無ければ PowerShell だけで同じ結果を出す。決まったがまだコードに入っていない（[C# の道具（DLL）](structure/native.md)） | 出さない（使えないときだけステータスバーに出す） | `native` |
 | 本文インデックスに入れる前の TSV | 取り込んでから本文インデックスに入れるまでの一時的な TSV。`work/store/content/<インデックス名>/<相対フォルダ>/<元のファイル名>/<場所>.tsv`。インデックス作成が途中で止まったときだけ残る | 出さない | 変えない（無し） |
 | 元のフォルダの記録 | `work/store/content/<インデックス名>/source_folder.txt`（インデックス名と登録したフォルダの対応。インデックスを写しても元の場所が分かるようにする） | 出さない | `sourceFolderFileName` |
 | 本文インデックスのフォルダ | ワークスペースの `store/content/` | 手引き・README ではフォルダの名前として出す | `Workspace.IndexDir` |

@@ -68,3 +68,15 @@ flowchart LR
 | `.github/ISSUE_TEMPLATE/`・`.github/pull_request_template.md`・`.github/title_comment.md` | 開発用 | Issue・PR のテンプレートと、形の違う Issue のタイトルに付けるコメント |
 | `.gitattributes` | 開発用 | `.ps1`・`.xaml`・`.bat`・`.iss`・`.cs` を CRLF、`tools/hooks/*` を LF に固定する |
 | `AGENTS.md`・`.claude/CLAUDE.md` | 開発用 | コーディングエージェント向けの決まり。`CLAUDE.md` は `AGENTS.md` を読み込む |
+
+## これからの形（検討中）
+
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。 入ると、上の「利用者が使うもの」と「開発用（配布しない）」の表に次の行が加わる・変わる（[C# の道具（DLL）](native.md)）。
+
+| パス | 用途 | 内容 |
+|---|---|---|
+| `scripts/native/*.cs` | 配布用 | C# の道具のソース（C# 5 の範囲）。配布物に入れる |
+| `scripts/native/build.ps1` | 配布用（管理者が使う） | `csc.exe` で `tebunko.core.dll` をビルドし、ソースのハッシュを版の印として書き込む。tebunko の動作中は「閉じてから実行する」と言って止まる |
+| `tebunko.core.dll` の置き場 | 管理者が置く | 配布物の中の決まった場所。公式の zip・インストーラー・単一 .ps1 版は DLL を含まない |
+| `scripts/tebunko/core/native.ps1` | 配布用 | DLL を使うかを決めて読み込む 1 か所（`getNativeCore`） |
+| `tools/new_installer.ps1` | 開発用 → 管理者も使う | 管理者が、ビルドした DLL を含めたインストーラーを作れるように直す。今は配布物（zip）に入っておらず（`tools/new_release_package.ps1`）、git の SHA が取れないと止まり、DLL をステージに入れる処理も無い。直すか、「管理者はタグを clone する」と手順書に書くかは、管理者向けの手順を作るときに決める |

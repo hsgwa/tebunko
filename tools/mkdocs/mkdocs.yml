@@ -152,7 +152,7 @@ nav:
           - 閉じるときの順番と GC: design/structure/closing.md
           - クラスと関数の使い分け: design/structure/classes.md
           - 単一 PowerShell のビルド: design/structure/single-script.md
-          - 速さのための全体設計（検討中）: design/structure/speed-architecture.md
+          - C# の道具（DLL）: design/structure/native.md
       - インデックス作成:
           - design/indexing/index.md
           - インデックス作成のメインフロー: design/indexing/flow.md

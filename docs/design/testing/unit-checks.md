@@ -83,3 +83,13 @@ PSScriptAnalyzer は Windows PowerShell 5.1 に標準では入っていないた
 | 起動口 `tebunko.exe`（`tebunko.cs`） | Windows 標準の `csc.exe` で警告なしにビルドできる、起動するのは Windows の PowerShell 5.1 だけで `-ExecutionPolicy RemoteSigned`（`Bypass` を使わない）、P/Invoke とレジストリを使わない、ミューテックスの名前がインストーラーの `AppMutex` と同じ |
 | インストーラー（`tebunko.iss`） | 既定は管理者権限なし、`[Registry]` を使わず PATH・関連付けも変えない、入れるのは `tebunko.exe`・`LICENSE`・`scripts\` だけ、更新では前の版の `scripts\` を消してから入れる、インストール後に起動するのは `tebunko.exe` だけ |
 | 文字コード | 2 つとも BOM 付き UTF-8・CRLF（Inno Setup は BOM の無いスクリプトを ANSI として読む） |
+
+## これからの形（検討中）
+
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。 入ると、上の「禁止する処理」の実行時コンパイルと「許す処理の限定」に、次の例外が加わる（[C# の道具（DLL）](../structure/native.md#ビルドと版の印)）。
+
+- コンパイラ（`csc.exe`）を呼んでよいのは `scripts/native/build.ps1` と `tools/new_installer.ps1` だけ（管理者が導入のときに使う。起動のたびにはコンパイルしない）。
+- アセンブリを読み込んでよい（`[Reflection.Assembly]::LoadFrom`）のは `scripts/tebunko/core/native.ps1` だけ。`Assembly.Load(byte[])` は使わない。
+- C# のソース（`scripts/native/*.cs`）にも禁止の語の検査をかける。
+- `build.ps1` は、起動口から読み込まれない（管理者が直接動かす）ので、「すべての .ps1 が起動口からたどれる」検査の例外にする。
+- 作業スレッドに `getNativeCore` の結果を必ず渡していることを `tests/meta/` で確かめる。

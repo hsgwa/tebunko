@@ -100,3 +100,11 @@ stateDiagram-v2
 
 各ファイルは拡張子で抽出方法を振り分ける（`ingestFile`）。`.xls*` は [Excel の抽出処理](excel.md#excel-の抽出処理extractworkbook)（Excel、[Excel](excel.md)）、`.doc*` `.ppt*` は [Word・PowerPoint の抽出処理](office-apps.md#wordpowerpoint-の抽出処理extractdocument)（Word・PowerPoint 共通、[Word・PowerPoint の共通処理と Office アプリの管理](office-apps.md)）と [Word の旧形式の変換](word.md#word-の旧形式の変換extractwithword)（Word、[Word](word.md)）・[PowerPoint の旧形式の変換](powerpoint.md#powerpoint-の旧形式の変換extractwithpowerpoint)（PowerPoint、[PowerPoint](powerpoint.md)）。テキストの拡張子は [テキストファイルの抽出処理](text.md#テキストファイルの抽出処理extracttextfile)（`extractTextFile`）。
 成功時は `TSV N 件を作成しました。` を表示する。
+
+## これからの形（検討中）
+
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。
+
+- .xlsx の索引の文字を「画面の表示」に切り替えるとき（[Excel の「これからの形」](excel.md#これからの形検討中)の P9）は、抽出版を上げて .xlsx・.xls を全部取り込み直す。取り込み直しが要るのは、この切り替えの 1 回だけ（本文インデックスの形は変えないので、索引の形の変更や C# の読み手を入れても取り込み直しは要らない）。
+- 案内に見込みの時間を書く（DLL の無い職場は Excel で読むので、5 万冊で約 25 時間）。取り込み直している間も、取り込み直していない分は前の字のまま検索できる。
+- 元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）と、前の版の zip を後から取り込んだものは、取り込み直せないので前の字のまま残る（受け入れて案内に書く。仮の決定）。
