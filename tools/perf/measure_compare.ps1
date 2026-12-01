@@ -26,6 +26,7 @@
 #      1 組目は TSV を pack にするので、インデックス作成も測る。2 組目からは pack だけの置き場なので、検索だけを測る
 #   3. 語ごと・ref ごとに、組ごとの TotalMs の中央値を並べ、その中央値を「その ref の値」にする。
 #      揺れは (最大 − 最小) ÷ 中央値、比は 後 ÷ 前。件数（Hits）は組と ref をまたいで同じかを見る。GC は組ごとの値の中央値
+#   子の measure_perf.ps1 が結果を書いた後に失敗にした（冷えていなかった・期待する値から外れた）起動は、比べを続けて compare.json の ChildFailures と compare.md に書き、最後に失敗にする
 #   4. 起動ごとの結果（result.json の Run.Cpu）から CPU の型を ref ごとに集め、前と後で違えば、結果を書いた後に失敗にする
 #      （同じジョブの中なら同じはず。CPU の型が違う数字どうしは比べない、という決まりを機械で守る）
 param (
@@ -167,7 +168,13 @@ function invokeRounds($sides, $dataSets, $places) {
                     (getInfoArgs @{ RunId = $RunId; Ref = $side.Ref; Sha = $side.Sha; Scale = $Scale }) + $extra
                 # pack を使い回すときは、後の 1 組目の起動の直前に、前が作った pack を写す（前と後で、起動の直前の処理をそろえる）
                 if ($ReusePack -and $r -eq 1 -and $side.Key -eq "target") { copyPackToTarget $places $data.Key }
-                invokeChildScript $MeasureScript $runArgs
+                try {
+                    invokeChildScript $MeasureScript $runArgs
+                } catch {
+                    # 子が結果を書いた後に失敗にした（冷えていなかった・期待する値から外れた）ときは、比べを続け、最後に失敗にする。結果が無ければそのまま止める
+                    if (![System.IO.File]::Exists((Join-Path $runOut "result.json"))) { throw }
+                    $script:childFailures.Add("組 $r の $($side.Key) の $($data.Key): $(@($_.Exception.Message -split "`n" | Where-Object { $_.Trim() })[-1])")
+                }
                 $result = [System.IO.File]::ReadAllText((Join-Path $runOut "result.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
                 addRoundRecords $records $data.Key $side.Key @($result.Search)
                 $script:runInfos.Add($result.Run)
@@ -276,10 +283,11 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender, $cpuTypes
     $allCpu = @(@($cpuTypes.Values | ForEach-Object { $_ }) | Where-Object { $_ } | Select-Object -Unique)
     if ($allCpu.Count -gt 0) { $md.Add("- CPU: $($allCpu -join '・')") }
     if ($cpuProblem) { $md.Add("- **$cpuProblem**") }
+    foreach ($f in $script:childFailures) { $md.Add("- **失敗した起動: $f**") }
     if ($defender.Count -gt 0) { $md.Add("- Defender のリアルタイム保護: $($defender -join '・')") }
     if ($selectedNames.Count -gt 0) { $md.Add("- 測る語を絞った（perfdata）: $($selectedNames -join '・')") }
     if ($ReusePack) { $md.Add("- 本文インデックス（pack）を使い回した: 前が作った pack を後に写し、後は pack を作らず gram 索引だけを作った。pack の形が前と後で違うと結果が誤るので、流す人が明示して選んだ（後のインデックス作成は pack を測っていない）。") }
-    if ($allCpu.Count -gt 0 -or $defender.Count -gt 0 -or $selectedNames.Count -gt 0 -or $ReusePack) { $md.Add("") }
+    if ($allCpu.Count -gt 0 -or $script:childFailures.Count -gt 0 -or $defender.Count -gt 0 -or $selectedNames.Count -gt 0 -or $ReusePack) { $md.Add("") }
     $md.Add("| データ | 語 | 前 | 後 | 比 | 前の揺れ | 後の揺れ | 前の組ごと | 後の組ごと | 件数（前／後） | GC（前／後） |")
     $md.Add("|---|---|---|---|---|---|---|---|---|---|---|")
     foreach ($w in $words) {
@@ -316,6 +324,7 @@ if ($selectedNames.Count -gt 0) {
 }
 $places = copyDataSets $sides $dataSets $Work
 $script:runInfos = New-Object System.Collections.Generic.List[object]
+$script:childFailures = New-Object System.Collections.Generic.List[string]
 $script:cpuBySide = @{ base = (New-Object System.Collections.Generic.List[string]); target = (New-Object System.Collections.Generic.List[string]) }
 $records = invokeRounds $sides $dataSets $places
 $words = newWordResults $records
@@ -324,7 +333,7 @@ $cpuTypes = getCpuTypes $script:cpuBySide
 $cpuProblem = getCpuProblem $cpuTypes
 $compare = [ordered]@{
     Rounds = $Rounds; Count = $Count; RunId = $RunId; Scale = $Scale; Scattered = [bool]$ScatteredIndex
-    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; ColdCache = [bool]$ColdCache; Cpu = $cpuTypes; CpuMatch = !$cpuProblem
+    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; ColdCache = [bool]$ColdCache; Cpu = $cpuTypes; CpuMatch = !$cpuProblem; ChildFailures = $script:childFailures.ToArray()
     Base = $(if ($BaseTool) { [ordered]@{ Ref = $sides[0].Ref; Sha = $sides[0].Sha } }); Target = [ordered]@{ Ref = $sides[-1].Ref; Sha = $sides[-1].Sha }
     Words = $words
 }
@@ -333,4 +342,5 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Out "compare.json"), ($compare | ConvertTo-Json -Depth 6), $utf8)
 [System.IO.File]::WriteAllText((Join-Path $Out "compare.md"), (newCompareMarkdown $sides $words $selectedNames $defender $cpuTypes $cpuProblem), $utf8)
 Write-Information "前と後の比べを書きました（語 $($words.Count)・組 $Rounds）。" -InformationAction Continue
-if ($cpuProblem) { throw $cpuProblem }
+$failures = @($(if ($cpuProblem) { $cpuProblem }) + @($script:childFailures | ForEach-Object { "失敗した起動: $_" }))
+if ($failures.Count -gt 0) { throw ($failures -join " ") }

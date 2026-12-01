@@ -116,6 +116,8 @@ $cpu = [Environment]::GetEnvironmentVariable("PERF_FAKE_CPU_$side")
 if (!$cpu) { $cpu = "偽の CPU" }
 $run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null; Cpu = $cpu }
 [System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+# PERF_FAKE_FAIL_<side> があれば、結果を書いた後に失敗にする（期待する値から外れたときの measure_perf.ps1 と同じ）
+if ([Environment]::GetEnvironmentVariable("PERF_FAKE_FAIL_$side")) { throw "期待する値から外れた検索があります: 偽" }
 '@
         [System.IO.File]::WriteAllText($script:fake, $fakeText, (New-Object System.Text.UTF8Encoding($true)))
         $script:table = Join-Path $TestDrive "fake_table.json"
@@ -199,6 +201,22 @@ $run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null; Cpu
         $json = readJson (Join-Path $out "compare.json")
         $json.CpuMatch | Should -BeFalse
         [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "CPU の型が違います（前: AMD EPYC 7763 64-Core Processor・後: AMD EPYC 9V74 80-Core Processor）"
+    }
+
+    It "measure_compare は子が結果を書いた後に失敗にしても残りの組を測り、失敗を結果に書いてから失敗にする" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "childfail.log"
+        $env:PERF_FAKE_FAIL_target = "1"
+        $out = Join-Path $TestDrive "childfail\result"
+        try {
+            { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
+                -Work (Join-Path $TestDrive "childfail\work") -Out $out 6>$null | Out-Null } | Should -Throw "*失敗した起動*"
+        } finally { Remove-Item Env:\PERF_FAKE_FAIL_target -ErrorAction SilentlyContinue }
+        @([System.IO.File]::ReadAllLines($env:PERF_FAKE_LOG)).Count | Should -Be 4 -Because "失敗しても 2 組とも前と後を測る"
+        $json = readJson (Join-Path $out "compare.json")
+        @($json.ChildFailures).Count | Should -Be 2
+        @($json.Words)[0].TargetMs | Should -Be 125
+        [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "失敗した起動: 組 1 の target の perfdata: .*期待する値から外れた"
     }
 
     It "measure_compare は -ColdCache を子の起動のすべてに渡し、冷えた 1 回目も前と後で比べる" {
