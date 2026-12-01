@@ -4565,7 +4565,7 @@ work\mkdocs-venv\Scripts\mkdocs serve -f tools/mkdocs/mkdocs.yml
 </code></pre></div>
 <p><code>tools/setup_dev.ps1</code> は上の <code>pip install --require-hashes -r tools/mkdocs/requirements.txt</code> を <code>work/mkdocs-venv</code> の中で行う。</p>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。</p>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の <code>test.yml</code> が 2 通り（DLL あり・なし）で流れ、カバレッジの数え方が変わる。</p>
 <ul>
 <li><strong>CI は「DLL あり」と「DLL なし」の 2 通りで既定のテストを流す</strong>（<a href="../../structure/native/#2-つの実装が同じ結果を出す守り">C# の道具（DLL）</a>）。2 つの実装がある道具は、同じ入力の表を両方に流し、出力が同じことを確かめる。C# の単体テストの枠組みは足さず（NuGet が要るため）、Pester から DLL を呼ぶ。CI の時間は約 2 倍になる。</li>
 <li>カバレッジ（下限 90.0・判断層 95%）は 2 つの run を合わせて数える。「DLL なし」だけで数えると、DLL があるときだけ通る PowerShell のコード（頼みの入れ物を作る所・<code>native.ps1</code> の読み込みの分岐）が数えられず、下限を押し下げる。C# のコードはカバレッジに数えられない。</li>
@@ -4575,14 +4575,12 @@ work\mkdocs-venv\Scripts\mkdocs serve -f tools/mkdocs/mkdocs.yml
 <table>
 <thead>
 <tr>
-<th>#</th>
 <th>決めること</th>
 <th>選択肢と良し悪し</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Q21</td>
 <td>カバレッジを 2 つの run（DLL あり・なし）で合わせる方法</td>
 <td>2 通りの CI を入れるときに決める</td>
 </tr>
