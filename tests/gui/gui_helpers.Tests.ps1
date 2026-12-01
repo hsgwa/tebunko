@@ -25,7 +25,7 @@ Describe "getGuiCrashPatterns" -Tag Unit {
 }
 
 Describe "getGuiValue" -Tag Unit {
-    It "部品が無い（$null）ときは、例外にせず $null を返す" {
+    It '部品が無い（$null）ときは、例外にせず $null を返す' {
         getGuiValue $null | Should -BeNullOrEmpty
     }
 }
