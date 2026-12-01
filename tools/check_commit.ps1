@@ -451,12 +451,6 @@ function readCompoundStream($compound, [string]$name, [int]$maxBytes) {
 #   旧形式 … .doc は WordDocument の FIB の fEncrypted、.xls は Workbook の FILEPASS（0x002F）レコード、
 #            .ppt は Current User の headerToken（0xF3D1C4DF）、プロパティを暗号化したものは EncryptedSummary
 function getEncryptionKind([byte[]]$bytes) {
-    # PDF の暗号化（トレーラーの /Encrypt）
-    # PDF は、先頭の 1024 バイトのどこかに %PDF- があればそうとみなす（前にほかのデータが付いたものもある）
-    if ($bytes.Length -ge 5 -and [System.Text.Encoding]::ASCII.GetString($bytes, 0, [Math]::Min(1024, $bytes.Length)).Contains("%PDF-")) {
-        if ([regex]::IsMatch([System.Text.Encoding]::GetEncoding(28591).GetString($bytes), '/Encrypt(?![A-Za-z])')) { return "暗号化された PDF（/Encrypt）" }
-        return $null
-    }
     # ODF の暗号化（META-INF/manifest.xml の encryption-data）
     if (isZip $bytes) {
         try {
@@ -477,8 +471,17 @@ function getEncryptionKind([byte[]]$bytes) {
         return $null
     }
     $signature = [byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1)
-    if ($bytes.Length -lt 8) { return $null }
-    for ($i = 0; $i -lt 8; $i++) { if ($bytes[$i] -ne $signature[$i]) { return $null } }
+    $isCompound = $bytes.Length -ge 8
+    for ($i = 0; $isCompound -and $i -lt 8; $i++) { if ($bytes[$i] -ne $signature[$i]) { $isCompound = $false } }
+    if (!$isCompound) {
+        # PDF の暗号化（トレーラーの /Encrypt）。ZIP でも複合ドキュメントでもないときだけ見る。
+        # 先頭が %PDF- か、先頭の 1024 バイトの中の行頭に %PDF-<版> があれば PDF とみなす（前にほかのデータが付いたものもある）
+        if ($bytes.Length -lt 5) { return $null }
+        $head = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes, 0, [Math]::Min(1024, $bytes.Length))
+        if (!$head.StartsWith("%PDF-") -and !([regex]::IsMatch($head, '(?m)^%PDF-\d\.\d'))) { return $null }
+        if ([regex]::IsMatch([System.Text.Encoding]::GetEncoding(28591).GetString($bytes), '/Encrypt(?![A-Za-z])')) { return "暗号化された PDF（/Encrypt）" }
+        return $null
+    }
     # ここからは複合ドキュメント。壊れていて読めないものは、暗号化かどうかを確かめられないため止める
     try {
         $compound = readCompound $bytes

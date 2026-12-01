@@ -287,6 +287,30 @@ Describe "check_commit.ps1 の findInZip（ZIP の中の ZIP）" -Tag Io {
         $result.Out | Should -Match ([regex]::Escape($expected))
     }
 
+    It "%PDF- と /Encrypt を書いたテキスト（スクリプト）は、PDF とみなさずに通す" {
+        $script = [System.Text.Encoding]::UTF8.GetBytes("# PDF を作る`r`n`$head = ""%PDF-1.7""`r`n`$trailer = ""trailer << /Encrypt 2 0 R >>""`r`n")
+        (checkFile "pdf_helper.ps1" ([byte[]](@(0xEF, 0xBB, 0xBF) + $script))).Code | Should -Be 0
+    }
+
+    It "ZIP の中のエントリ名に %PDF- がある暗号化された ODF は止める" {
+        $odf = newZipBytes @(
+            @{ Name = "%PDF-1.7.txt"; Text = "x" }
+            @{ Name = "META-INF/manifest.xml"; Text = '<manifest:manifest><manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data manifest:checksum-type="SHA1"/></manifest:file-entry></manifest:manifest>' }
+        )
+        $result = checkFile "a.odt" $odf
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match "暗号化された ODF"
+    }
+
+    It "先頭の 1024 バイトの中に %PDF- がある複合ドキュメントも、複合ドキュメントとして調べる" {
+        $cfb = newCfbBytes @(@{ Name = "EncryptedPackage"; Bytes = [System.Text.Encoding]::ASCII.GetBytes("`n%PDF-1.7") })
+        # ディレクトリの後（600 バイト目あたり）に %PDF- を置く
+        [Array]::Copy([System.Text.Encoding]::ASCII.GetBytes("`n%PDF-1.7`n"), 0, $cfb, 600, 10)
+        $result = checkFile "a.docx" $cfb
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match "EncryptedPackage"
+    }
+
     It "暗号化されていない PDF・ODF は通す" {
         (checkFile "a.pdf" ([System.Text.Encoding]::ASCII.GetBytes("%PDF-1.7`r`ntrailer << /Root 1 0 R /EncryptMetadata false >>`r`n%%EOF"))).Code | Should -Be 0
         (checkFile "a.odt" (newZipBytes @(@{ Name = "META-INF/manifest.xml"; Text = '<manifest:manifest><manifest:file-entry manifest:full-path="content.xml"/></manifest:manifest>' }))).Code | Should -Be 0

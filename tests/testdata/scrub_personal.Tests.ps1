@@ -400,7 +400,7 @@ Describe "scrub_personal.ps1" -Tag Io {
         $utf8.GetString((readZip $docx)["word/document.xml"]) | Should -Be '<w:body><w:permStart w:id="1" w:ed="test"/></w:body>'
     }
 
-    It "ハイパーリンクの基点・接頭辞付きの会社名を空にし、ODF の最後に印刷した人を消す" {
+    It "ハイパーリンクの基点・接頭辞付きの会社名を空にし、ODF の最後に印刷した人を test にする" {
         $docx = Join-Path $dir "基点.docx"
         newZip $docx @(@{ Name = "docProps/app.xml"; Text = '<ep:Properties><ep:Company>(株)山田商事</ep:Company><HyperlinkBase>\\srv\share\</HyperlinkBase></ep:Properties>' })
         $odt = Join-Path $dir "印刷.odt"
