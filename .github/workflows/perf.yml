@@ -8,6 +8,9 @@
 # ランナーには Office が無いので、Excel・Word・PowerPoint を使う取り込み（.xlsx・.doc・.ppt）は測らない。
 # Excel の流れ読み（入力 xlsx が 0 でないとき）は、ブックをその場で ZIP から組み立て（Office は使わない）、readXlsxObjectUnits の時間を測る。直す前と後の ref を、同じ形で測って比べる。
 # 検索結果の書き出し（入力 export が 0 でないとき）は、合成のヒット 1 万件を Excel ブック・CSV・TSV に書き出す部分（invokeSearchExport）の時間を測る。直す前と後の ref を、同じ形で測って比べる。
+# 全件の出力（入力 full_export が 0 でないとき）は、perfdata の「約 100 万件当たる語」（words.tsv の「多い（行の 5%）」）を 1 回検索した後（温まった状態）、
+# その結果の全件（表に入らなかった分の照合し直しを含む）を Excel ブック・CSV・TSV に出力する時間を、形式ごとに full_export 回測る（tools/perf/measure_full_export.ps1）。G2 の判定は scale 1 で行う。
+#   gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f words="多い（行の 5%）" -f full_export=1
 # 入力しながらの検索（入力 typing が 0 でないとき）は、語を typing_min_length 文字目から 1 文字ずつ、決まった間隔で検索の司令のスレッドへ送って測る。
 # 前と後の比べ（入力 base_ref が空でないとき）は、base_ref を base のフォルダにもチェックアウトし、今の「計測する」の代わりに tools/perf/measure_compare.ps1 で、
 # 同じジョブの中で前と後の検索を rounds 組、順を入れ替えながら（奇数の組は 前 → 後、偶数の組は 後 → 前）交互に測る（取り込み・Excel・書き出し・入力しながらの検索は測らない）。結果は compare.md・compare.json。
@@ -55,6 +58,11 @@ on:
         description: 検索結果をファイルに書き出す部分（Excel ブック・CSV・TSV。合成のヒット 1 万件）を測る、形式ごとの書き出しの回数（0 は測らない）
         type: choice
         options: ["0", "3"]
+        default: "0"
+      full_export:
+        description: 全件の出力（perfdata の約 100 万件当たる語。温まった状態。表に入らなかった分の照合し直しを含む）を測る、形式（Excel ブック・CSV・TSV）ごとの出力の回数（0 は測らない。base_ref があるときは測らない）
+        type: choice
+        options: ["0", "1", "3"]
         default: "0"
       typing:
         description: 入力しながらの検索を測る、語ごとの入力の繰り返し回数（0 は測らない）
@@ -202,6 +210,7 @@ jobs:
           INGEST: ${{ inputs.ingest }}
           XLSX: ${{ inputs.xlsx }}
           EXPORT: ${{ inputs.export }}
+          FULL_EXPORT: ${{ inputs.full_export }}
           REF: ${{ inputs.ref }}
           SCALE: ${{ inputs.scale }}
           COUNT: ${{ inputs.count }}
@@ -224,6 +233,7 @@ jobs:
           if ($env:XLSX -ne "0") { $xlsx.Xlsx = [int]$env:XLSX }
           $export = @{}
           if ($env:EXPORT -ne "0") { $export.Export = [int]$env:EXPORT }
+          if ($env:FULL_EXPORT -ne "0") { $export.FullExport = [int]$env:FULL_EXPORT }
           $wordNames = @{}
           if ("$env:WORDS".Trim() -ne "") { $wordNames.WordNames = $env:WORDS }
           $typing = @{}
@@ -246,6 +256,7 @@ jobs:
           INGEST: ${{ inputs.ingest }}
           XLSX: ${{ inputs.xlsx }}
           EXPORT: ${{ inputs.export }}
+          FULL_EXPORT: ${{ inputs.full_export }}
           TYPING: ${{ inputs.typing }}
           WORDS: ${{ inputs.words }}
           REUSE_PACK: ${{ inputs.reuse_pack }}
@@ -254,7 +265,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
           if ($env:BASE_REF -ne "") {
-            foreach ($name in @("INGEST", "XLSX", "EXPORT", "TYPING")) {
+            foreach ($name in @("INGEST", "XLSX", "EXPORT", "FULL_EXPORT", "TYPING")) {
               if ((Get-Item "env:$name").Value -ne "0") { Write-Warning "base_ref is set: input $($name.ToLower()) is ignored (the comparison measures search only)." }
             }
           }

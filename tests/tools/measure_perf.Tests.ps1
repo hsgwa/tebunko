@@ -1253,3 +1253,102 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
         $md | Should -Match "\| まれ \| gram \| 2 \| 1 \| 1 \| .+ \| 1 \| 合う \|"
     }
 }
+
+Describe "全件の出力の判定（getFullExportProblems）と集計（newFullExportResult）" -Tag Unit {
+    BeforeAll {
+        function newFullExportRaw([hashtable]$run, [bool]$truncated = $true, [int]$hitTotal = 5, [bool]$countTimeout = $false) {
+            $base = @{ Ms = 10.0; Outcome = "Done"; Scope = "Overflow"; HeadOnlyReason = ""; Written = 5; DroppedRows = 0; Error = "" }
+            foreach ($k in $run.Keys) { $base[$k] = $run[$k] }
+            return [pscustomobject]@{ Name = "多い"; Repeat = 1; Limit = 2; SearchMs = 3.0; Shown = 2; Truncated = $truncated; HitTotal = $hitTotal; CountTimeout = $countTimeout
+                Formats = @([pscustomobject]@{ Format = "csv"; SizeMB = 0.1; Runs = @([pscustomobject]$base) }); PeakWorkingSetMB = 50 }
+        }
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "全件を書けば合格"; run = @{}; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = $null }
+        @{ name = ".xlsx の行の上限で落とした分は、書いた件数に足して比べる"; run = @{ Written = 3; DroppedRows = 2 }; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = $null }
+        @{ name = "上限を超えなければ、表の件数と比べる"; run = @{ Scope = "All"; Written = 2 }; truncated = $false; hitTotal = 2; countTimeout = $false; pattern = $null }
+        @{ name = "書けなかった回は外れ"; run = @{ Outcome = "Failed"; Error = "ディスクが一杯" }; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = "*書けなかった（Failed。ディスクが一杯）*" }
+        @{ name = "先頭だけになった回は外れ"; run = @{ Scope = "HeadOnly"; HeadOnlyReason = "ExportTimeout"; Written = 2 }; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = "*書かなかった（HeadOnly。ExportTimeout）*" }
+        @{ name = "書いた件数が総数と合わなければ外れ"; run = @{ Written = 4 }; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = "*書いた件数 4 が、検索の件数 5 と合わない*" }
+        @{ name = "検索の総数を数え終えなければ外れ"; run = @{ Scope = "HeadOnly"; HeadOnlyReason = "CountTimeout"; Written = 2 }; truncated = $true; hitTotal = -1; countTimeout = $true; pattern = "*総数の時間切れ*" }
+    ) {
+        param ($name, $run, $truncated, $hitTotal, $countTimeout, $pattern)
+        $problems = @(getFullExportProblems (newFullExportRaw $run $truncated $hitTotal $countTimeout))
+        if ($null -eq $pattern) {
+            $problems.Count | Should -Be 0
+        } else {
+            ($problems -join "／") | Should -BeLike $pattern
+        }
+    }
+
+    It "形式ごとに、時間の統計と 1 回目・書いた件数・書けなかった回数を作る" {
+        $raw = newFullExportRaw @{}
+        $raw.Formats[0].Runs = @([pscustomobject]@{ Ms = 30.0; Outcome = "Done"; Scope = "Overflow"; HeadOnlyReason = ""; Written = 5; DroppedRows = 0 },
+            [pscustomobject]@{ Ms = 10.0; Outcome = "Failed"; Scope = ""; HeadOnlyReason = ""; Written = 0; DroppedRows = 0 })
+        $r = newFullExportResult $raw
+        $r.HitTotal | Should -Be 5
+        $r.Formats[0].Format | Should -Be "csv"
+        $r.Formats[0].FirstMs | Should -Be 30
+        $r.Formats[0].Ms.Min | Should -Be 10
+        $r.Formats[0].Ms.Count | Should -Be 2
+        $r.Formats[0].Written | Should -Be 5
+        $r.Formats[0].Scope | Should -Be "Overflow"
+        $r.Formats[0].Failures | Should -Be 1
+    }
+}
+
+Describe "measure_perf.ps1 -FullExport" -Tag Io {
+    # 上限（-SearchLimit 2）を超える語で、表の分と照合し直した溢れを合わせて全件を書くことを、置き場が <W>\store\content\<名前> の形の小さなインデックスで確かめる
+    BeforeAll {
+        $ws = Join-Path $TestDrive "full-export"
+        $index = Join-Path $ws "store\content\perfdata"
+        writeTsv "$index\営業\見積.xlsx\シート1.tsv" @("1`t注文の山田`t山田", "2`t注文の佐藤`t佐藤")
+        writeTsv "$index\総務\名簿.xlsx\シート1.tsv" @("10`t注文の鈴木`t総務", "11`tみかんの田中`t総務", "12`t注文の田中`t総務")
+        $words = Join-Path $TestDrive "full_export_words.tsv"
+        writeTsv $words @("名前`t語`t正規表現`t件数", "無い`t該当無し`tfalse`t0", "多い（行の 5%）`t注文`tfalse`t2+")
+        $out = Join-Path $ws "result"
+        & $measure -Index $index -Work $ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 2 -FullExport 2 -SampleMs 50 -RunId "7" -Sha "abc1234" 6>$null | Out-Null
+        $result = [System.IO.File]::ReadAllText("$out\result.json") | ConvertFrom-Json
+    }
+
+    It "検索の語の絞り込みに入っていない既定の語で、形式ごとに全件（表の分と溢れ）を書く" {
+        $fe = $result.FullExport
+        $fe.Name | Should -Be "多い（行の 5%）"
+        $fe.Truncated | Should -BeTrue
+        $fe.Shown | Should -Be 2
+        $fe.HitTotal | Should -Be 4
+        @($fe.Formats | ForEach-Object { $_.Format }) -join "," | Should -Be "xlsx,csv,tsv"
+        foreach ($f in @($fe.Formats)) {
+            $f.Written | Should -Be 4
+            $f.Scope | Should -Be "Overflow"
+            $f.Failures | Should -Be 0
+            $f.Ms.Count | Should -Be 2
+        }
+        @($fe.Problems).Count | Should -Be 0
+        @($result.Search | ForEach-Object { $_.Name }) -join "," | Should -Be "無い"
+    }
+
+    It "metrics.csv・summary.md・resource-full-export.csv に書き、パスを書かない" {
+        $metrics = @(Import-Csv "$out\metrics.csv")
+        @($metrics | Where-Object { $_.metric -eq "full_export_csv_ms" -and $_.stat -eq "median" -and $_.word -eq "多い（行の 5%）" }).Count | Should -Be 1
+        @($metrics | Where-Object { $_.metric -eq "full_export_tsv_written" }).value | Should -Be "4"
+        @($metrics | Where-Object { $_.metric -eq "full_export_problems" }).value | Should -Be "0"
+        $md = [System.IO.File]::ReadAllText("$out\summary.md")
+        $md | Should -Match "## 全件の出力"
+        $md | Should -Match "\| xlsx \| 4 \| 4 \| 0 \| Overflow \| 0 \|"
+        $md.Contains($TestDrive) | Should -Be $false
+        [System.IO.File]::Exists("$out\resource-full-export.csv") | Should -Be $true
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "-Index が無ければ止める"; extra = @{ FullExport = 1; Export = 1 }; pattern = "*-FullExport は -Index と一緒に*" }
+        @{ name = "語の表に無い名前なら止める"; extra = @{ FullExport = 1; FullExportWord = "無い名前" }; pattern = "*全件の出力で測る語が、語の表にありません*" }
+    ) {
+        param ($name, $extra, $pattern)
+        $args2 = @{ Work = (Join-Path $TestDrive ("bad_" + [guid]::NewGuid().ToString("N"))) }
+        if (!$extra.ContainsKey("Export")) { $args2.Index = $index; $args2.Words = $words }
+        foreach ($k in $extra.Keys) { $args2[$k] = $extra[$k] }
+        { & $measure @args2 6>$null } | Should -Throw $pattern
+    }
+}
