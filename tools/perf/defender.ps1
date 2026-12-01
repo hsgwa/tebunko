@@ -17,6 +17,8 @@ function getDefenderState {
             RealTimeProtectionEnabled = $computer.RealTimeProtectionEnabled
             AMServiceEnabled          = $computer.AMServiceEnabled
             AntivirusEnabled          = $computer.AntivirusEnabled
+            IoavProtectionEnabled     = $computer.IoavProtectionEnabled
+            BehaviorMonitorEnabled    = $computer.BehaviorMonitorEnabled
             DisableRealtimeMonitoring = $preference.DisableRealtimeMonitoring
             DisableIOAVProtection     = $preference.DisableIOAVProtection
             DisableBehaviorMonitoring = $preference.DisableBehaviorMonitoring
@@ -50,10 +52,14 @@ function testWorkExcluded {
 }
 
 function testDefenderLikeDefault {
-    # 状態が「利用者の PC の既定」に近いか: リアルタイム保護が有効で、IOAV・振る舞いの監視・スクリプトの検査のどれも無効にしていない
+    # 状態が「利用者の PC の既定」に近いか: リアルタイム保護が有効で、IOAV・振る舞いの監視・スクリプトの検査のどれも無効にしていない（設定）、
+    # かつ、実際に IOAV と振る舞いの監視が動いている（Get-MpComputerStatus の IoavProtectionEnabled・BehaviorMonitorEnabled。読めなかった項目は見ない）
     param ($state)
     if (!$state -or !$state.Contains("RealTimeProtectionEnabled")) { return $false }
-    return ($state.RealTimeProtectionEnabled -eq $true -and $state.DisableIOAVProtection -eq $false -and $state.DisableBehaviorMonitoring -eq $false -and $state.DisableScriptScanning -eq $false)
+    $settings = ($state.RealTimeProtectionEnabled -eq $true -and $state.DisableIOAVProtection -eq $false -and $state.DisableBehaviorMonitoring -eq $false -and $state.DisableScriptScanning -eq $false)
+    $running = $true
+    foreach ($name in @("IoavProtectionEnabled", "BehaviorMonitorEnabled")) { if ($state.Contains($name) -and $null -ne $state[$name] -and $state[$name] -ne $true) { $running = $false } }
+    return ($settings -and $running)
 }
 
 function enableDefenderRealtime {
