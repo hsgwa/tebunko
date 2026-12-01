@@ -6,15 +6,15 @@
 #
 #   .\tests\run.ps1 -Tag Slow -ExcludeTag Manual -Path tests\tools\perf_search.Tests.ps1
 #
-# 上限は、ランナー（GitHub の windows-latest。4 コア）で perf-check.yml と同じ構成で 5 回測った比べる値の最大に余裕を掛けて決めた。
+# 上限は、ランナー（GitHub の windows-latest。4 コア）のうち遅い CPU（AMD EPYC 7763）に当たった回だけを使い、perf-check.yml と同じ構成で 5 回測った比べる値の最大に余裕を掛けて決めた。
 # 検索は 1.5 倍を 50 ms 単位、pack の作成は 2 倍を 5 秒単位で切り上げる。決め方と変え方は docs\design\testing\ci.md。
 #   語ごとの上限（検索の中央値。ms）と、期待する件数は scale 0.1・種 1 のときの値（words.tsv の「件数」）
 #   pack の作成の上限（1 回の秒）
 BeforeAll {
     . "$PSScriptRoot\..\..\tools\perf\perf_common.ps1"
 
-    $script:searchLimitsMs = @{ "0 件" = 550; "まれ" = 750; "大量" = 2500; "正規表現" = 2300 }
-    $script:packLimitSeconds = 105
+    $script:searchLimitsMs = @{ "0 件" = 250; "まれ" = 300; "大量" = 1700; "正規表現" = 1550 }
+    $script:packLimitSeconds = 245
 }
 
 Describe "検索と pack の作成の速さ" -Tag Slow {
