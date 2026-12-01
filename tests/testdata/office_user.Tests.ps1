@@ -116,4 +116,108 @@ Describe "office_user.ps1" -Tag Io {
         restoreOfficeUser $key $backup | Should -BeFalse
         (readValues $key).UserName | Should -Be "山田 太郎"
     }
+
+    It "控えのファイルが <name> なら、値を消さず控えも残し、控えのパスと README を添えて例外にする" -TestCases @(
+        @{ name = "空（0 バイト）"; content = "" }
+        @{ name = "空白だけ"; content = "  `r`n" }
+        @{ name = "壊れた JSON"; content = '{"KeyExisted": tr' }
+        @{ name = "空のオブジェクト"; content = "{}" }
+        @{ name = "配列"; content = "[]" }
+        @{ name = "文字列"; content = '"abc"' }
+        @{ name = "Values が無い"; content = '{"KeyExisted": true}' }
+        @{ name = "Values の値が足りない"; content = '{"KeyExisted": true, "Values": {"UseLocal": {"Exists": false, "Value": null}}}' }
+        @{ name = "Exists が真偽でない"; content = '{"KeyExisted": true, "Values": {"UseLocal": {"Exists": "x"}, "UserName": {"Exists": false}, "UserInitials": {"Exists": false}}}' }
+        @{ name = "Exists が真なのに Value が null"; content = '{"KeyExisted": true, "Values": {"UseLocal": {"Exists": false, "Value": null}, "UserName": {"Exists": true, "Value": null}, "UserInitials": {"Exists": false, "Value": null}}}' }
+    ) {
+        param ($name, $content)
+
+        New-Item -Path $key -Force | Out-Null
+        setTestOfficeUser $key $backup
+        [System.IO.File]::WriteAllText($backup, $content, (New-Object System.Text.UTF8Encoding($false)))
+
+        $message = $null
+        try {
+            [void](restoreOfficeUser $key $backup)
+        } catch {
+            $message = $_.Exception.Message
+        }
+        $message | Should -BeLike "*README*"
+        $message.Contains($backup) | Should -BeTrue
+        $after = readValues $key
+        $after.UserName | Should -Be "test"
+        $after.UserInitials | Should -Be "test"
+        $after.UseLocal | Should -Be 1
+        $backup | Should -Exist
+        [System.IO.File]::ReadAllText($backup) | Should -Be $content
+
+        # 次の実行の始めでも同じく止まり、控えを上書きしない
+        { setTestOfficeUser $key $backup } | Should -Throw "*README*"
+        [System.IO.File]::ReadAllText($backup) | Should -Be $content
+    }
+
+    It "<command> が失敗したら、呼び出し側の ErrorActionPreference が Continue でも、控えを消さずに例外にし、直ってから戻すと元の値に戻る" -TestCases @(
+        @{ command = "Set-ItemProperty"; original = "山田 太郎"; expected = "山田 太郎" }
+        @{ command = "Remove-ItemProperty"; original = $null; expected = "(無し)" }
+    ) {
+        param ($command, $original, $expected)
+
+        New-Item -Path $key -Force | Out-Null
+        if ($null -ne $original) {
+            Set-ItemProperty -LiteralPath $key -Name "UserName" -Value $original -Type String
+        }
+        setTestOfficeUser $key $backup
+        # $script:registryFails が真の間だけ失敗させ、偽なら本物のコマンドを呼ぶ
+        # （Mock の後は名前で呼ぶと Mock に戻るため、本物のコマンドの情報を先に取っておく）
+        $script:realCommand = Get-Command $command -CommandType Cmdlet
+        $script:registryFails = $true
+        Mock $command {
+            if ($script:registryFails) {
+                Write-Error "レジストリに書けない"
+            } elseif ($script:realCommand.Name -eq "Set-ItemProperty") {
+                & $script:realCommand -LiteralPath $LiteralPath -Name $Name -Value $Value -Type $Type -ErrorAction Stop
+            } else {
+                & $script:realCommand -LiteralPath $LiteralPath -Name $Name -ErrorAction Stop
+            }
+        }
+
+        $ErrorActionPreference = "Continue"
+        $message = $null
+        try {
+            [void](restoreOfficeUser $key $backup)
+        } catch {
+            $message = $_.Exception.Message
+        }
+        $message | Should -BeLike "*レジストリに書けない*"
+        $message | Should -BeLike "*README*"
+        $message.Contains($backup) | Should -BeTrue
+        $backup | Should -Exist
+
+        # 失敗が直ってから戻し直すと、元の値に戻り、控えが消える
+        $script:registryFails = $false
+        restoreOfficeUser $key $backup | Should -BeTrue
+        $after = readValues $key
+        $after.UserName | Should -Be $expected
+        $after.UserInitials | Should -Be "(無し)"
+        $after.UseLocal | Should -Be "(無し)"
+        $backup | Should -Not -Exist
+    }
+
+    It "控えは一時ファイルを経て書き、一時ファイルを残さない。古い一時ファイルが残っていても次の実行は通る" {
+        New-Item -Path $key -Force | Out-Null
+        Set-ItemProperty -LiteralPath $key -Name "UserName" -Value "山田 太郎" -Type String
+        $tempPath = "$backup.tmp"
+
+        setTestOfficeUser $key $backup
+        $backup | Should -Exist
+        $tempPath | Should -Not -Exist
+        restoreOfficeUser $key $backup | Should -BeTrue
+
+        # 前の実行が一時ファイルを書く途中で止まった（控えの名前にはなっていない）
+        [System.IO.File]::WriteAllText($tempPath, '{"KeyExisted": tr', (New-Object System.Text.UTF8Encoding($false)))
+        setTestOfficeUser $key $backup
+        $tempPath | Should -Not -Exist
+        (readValues $key).UserName | Should -Be "test"
+        restoreOfficeUser $key $backup | Should -BeTrue
+        (readValues $key).UserName | Should -Be "山田 太郎"
+    }
 }
