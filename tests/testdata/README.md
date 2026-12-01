@@ -24,16 +24,21 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_testdata
 - TC16-12（144 字の名前のブック）はリポジトリに入れていない（`.gitignore`）。名前が UTF-8 で 437 バイトあり、Linux の上限（1 つの名前につき 255 バイト）を超えて、ubuntu のランナーや OpenSSF Scorecard が取り出せないため。確認するときは生成する。名前が 255 バイトを超えるファイルは、コミット時に `tools/check_commit.ps1` が止める。
 - **生成し直すと、実行した人の情報が Office ファイルに埋め込まれる。** リポジトリは公開しているため、コミットする前に必ず取り除く。
   - 読み取りパスワード付きのファイルは中身が暗号化されていて、`scrub_personal.ps1` も `check_commit.ps1` も中を見られない。このため `make_testdata.ps1` は、作る間だけ Office のユーザー名（レジストリの `HKCU\Software\Microsoft\Office\Common\UserInfo`）を `test` にし、「サインインに関係なく常にこの値を使う」（`UseLocal`）を入れ（Microsoft アカウントでサインインしていると、その表示名が作成者になるため）、終わったら元の値に戻す（`office_user.ps1`）。元の値は書き換える前に控えのファイル（`%TEMP%\tebunko_testdata_office_user.json`）に書き、戻したら消す。強制終了などで戻らなかったときは、次に `make_testdata.ps1` を実行すると始めに控えから戻す。控えのファイルが空・壊れている・形が違うときや、レジストリに書き戻せなかったときは、控えを消さずに止まる（控えのパスを添えて、次の手で戻す手順へ案内する）。手で戻すときは、そのキーの `UseLocal`・`UserName`・`UserInitials` を控えのファイルの値にする（`Exists` が `false` の値は消す）か、Office の［オプション］→［全般］でユーザー名・頭文字を直し、「Office へのサインイン状態にかかわらず、常にこれらの設定を使用する」を元に戻してから、控えのファイルを消す。保存はいったん利用者のフォルダの外（`%PUBLIC%\tebunko_testdata\`。`%PUBLIC%` は Windows の全利用者の共有フォルダ）で行う。
-  - `make_testdata.ps1` は最後に `scrub_personal.ps1` を呼んで取り除く。名前は Windows のユーザー名・プロファイルのフォルダ名・Office のユーザー名（レジストリ）から集める。Microsoft アカウントの表示名などそれ以外の名前が入る場合は、`scrub_personal.ps1 -Names "<名前>"` で追加して実行し直す。
-  - 取り残しは、コミット時に pre-commit フック（`tools/check_commit.ps1`）が止める。CI も同じ検査をする。
+  - `make_testdata.ps1` は最後に `scrub_personal.ps1` を呼んで取り除く。名前は Windows のユーザー名・プロファイルのフォルダ名・Office のユーザー名（レジストリ）から集める。コメント・スレッドのコメントの作成者の表示名（Microsoft アカウントの表示名。レジストリにも環境変数にも無い）は、ファイルの中の部品（下の `xl\persons\person.xml` など）から集める。それ以外の名前が入る場合は、`scrub_personal.ps1 -Names "<名前>"` で追加して実行し直す。名前を知らなくても消せるもの（保存先の絶対パス・プリンターの設定・作成者の表示名）は形で消す。
+  - 取り残しは、コミット時に pre-commit フック（`tools/check_commit.ps1`）が止める。CI も同じ検査をする。Office ファイルの中では、作成者の表示名が `test` 以外・`absPath` が `C:\Users\test\` で始まらない・プリンター名がどの PC にもある名前（`Microsoft Print to PDF` など）以外・外部を指す関係が例示用のドメインの URL・相対パス・`test` の利用者フォルダの下以外なら止める。`.xlsb` はプリンターの設定を取り除けないため、プリンター名で止まったら、Excel でページ設定のプリンターを `Microsoft Print to PDF` にして保存し直す。パスワード付きのファイルは中を調べられないため止める（中身を確かめたものだけを、`tools/check_commit.ps1` の `verifiedEncryptedBlobs` に blob の SHA-1 で足して通す。作り直すと SHA-1 が変わるので、確かめ直す）。
+  - パスワード付きのファイル（`異常系\読み取りパスワード付き*`。パスワードは `make_testdata.ps1` にある）を作り直したときの確かめ方:
+    1. 1 つずつ、そのアプリで開く（Excel は `Workbooks.Open` の 5 番目、Word は `Documents.Open` の 5 番目にパスワードを渡す。PowerPoint は `Presentations.Open("<パス>::<パスワード>")`）。起動したアプリは PID を控え、終わったらその PID だけを止める。
+    2. 開いたまま、文書のプロパティ（作成者・最終更新者・会社・管理者）が空か `test` であること、コメント・変更履歴の作成者が `test` であることを見る。
+    3. 本文と部品に、Windows のユーザー名・プロファイルのフォルダ名・Office のユーザー名・`C:\Users\<test 以外>` が無いことを見る（Word は保存せずに `WordOpenXML` を、Excel・PowerPoint はパスワードを外して作業用のフォルダに保存した写しを調べる。写しの `docProps/core.xml` の作成者・最終更新者と `absPath` は、保存した PC の値が入るので見ない）。写しは見終わったら消す。
+    4. 確かめたファイルの blob の SHA-1（`git ls-files -s -- <パス>` の 2 列目）を `tools/check_commit.ps1` の `verifiedEncryptedBlobs` に、何を確かめたかと一緒に足し、作り直す前の古い SHA-1 の行を消す。
   - 置き換え方: ZIP（OOXML・ODF）は中の XML を書き換え、書き換えないエントリは元の圧縮データのまま残す。中のエントリが ZIP（グラフの埋め込みブックなど）なら、それも開いて同じ決まりで書き換える。旧形式・PDF・`.xlsb` の `xl/workbook.bin` はレコード長とオフセットが崩れるため、バイト長を変えずに `test_` のように `_` で埋める。
   - 埋め込まれる場所は次のとおり。
     - `docProps\core.xml` の `dc:creator` `cp:lastModifiedBy`（ODF は `meta.xml` の `meta:initial-creator`）… Office の利用者名
-    - `xl\workbook.xml` の `x15ac:absPath`、`xl\workbook.bin`（`.xlsb`）… 保存時の絶対パス（`make_testdata.ps1` は `%PUBLIC%`（全利用者の共有フォルダ）の下に保存するため、利用者名は入らない。手で作ったファイルは保存した場所の利用者名が入る）
+    - `xl\workbook.xml` の `x15ac:absPath`、`xl\workbook.bin`（`.xlsb`）… 保存時の絶対パス（`make_testdata.ps1` は `%PUBLIC%`（全利用者の共有フォルダ）の下に保存するため、利用者名は入らない。手で作ったファイルは保存した場所の利用者名が入る）。`absPath` は包んでいる `mc:AlternateContent` ごと取り除く
     - `word\embeddings\*.xlsx`・`ppt\embeddings\*.xlsx`（Word・PowerPoint のグラフが埋め込むブック。ZIP の中の ZIP）の中の `docProps\core.xml` と `xl\workbook.xml` … 上の 2 つと同じもの。中の ZIP は圧縮されたバイト列で、外側の XML のようには名前が見えないため、`scrub_personal.ps1` と `check_commit.ps1` は中の ZIP も開いて調べる（3 段まで）
     - `word\comments.xml` `word\people.xml` `word\document.xml`（変更履歴）`ppt\authors.xml` `xl\comments1.xml`、`xl\pivotCache\pivotCacheDefinition1.xml` … コメント・変更履歴の作成者名、頭文字、Microsoft アカウント ID
-    - `xl\persons\person.xml` の `displayName`（スレッドのコメントの作成者）… Microsoft アカウントの表示名。`scrub_personal.ps1` が自分で集める名前に入らないため、`-Names` で渡す
-    - `xl\printerSettings\*.bin` … 印刷の設定を変えたシートの、プリンター名（DEVMODE）
+    - `xl\persons\person.xml` の `displayName`（スレッドのコメントの作成者）、`word\people.xml` の `w15:author`、`ppt\authors.xml`・`ppt\commentAuthors.xml` の `name` … Microsoft アカウントの表示名
+    - `xl\printerSettings\*.bin` … 印刷の設定を変えたシートの、プリンター名（DEVMODE）。部品・関係・`pageSetup` の `r:id` を取り除く（シートがバイナリの `.xlsb` は残す）
     - `xl\externalLinks\_rels\externalLink1.xml.rels` … 外部リンク先の絶対パス
     - 旧形式（`.doc` `.xls` `.ppt`）の SummaryInformation、`.pdf` の `/Author` と XMP … Office の利用者名
     - リポジトリに入っているファイルは、これらをすべて `test` に置き換えてある。
@@ -349,7 +354,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\text\make_tes
 
 - 答えは、製品が書くシートの TSV と同じ形（BOM 付き UTF-8・行末 CRLF・空のシートと表示していないシートは書かない）。改行を変えないよう、`.gitattributes` で `-text` にしてある。
 - 確かめるテストは `tests\tebunko\indexer\xlsx_answers.Tests.ps1`。`Office` タグは、試験ブックを製品の `extractWorkbook` で読み、`save\` と 1 文字も違わないことを確かめる（`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\xlsx_answers.Tests.ps1`）。`Io` タグは、ブックと答えがそろっていることを CI で毎回確かめる。
-- 作り直しは、Excel の入った PC で `powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_answers.ps1`（約 2 分。`-AnswersOnly` を付けるとブックは作り直さず答えだけ）。`objects.xlsx` は Excel が保存するため、スクリプトが保存先のパス（`absPath`）とプリンターの設定（`printerSettings`）を部品ごと取り除き、スレッドのコメントの作成者の表示名をブックから読んで `scrub_personal.ps1 -Names` に渡し、作成者名を取り除く。`Io` のテストが、残っていないことを確かめる。ほかのブックは ZIP を直に書くので、個人の情報は入らない。作り直した差分は PR に載せ、変わった字が意図どおりかを確かめる。
+- 作り直しは、Excel の入った PC で `powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_answers.ps1`（約 2 分。`-AnswersOnly` を付けるとブックは作り直さず答えだけ）。`objects.xlsx` は Excel が保存するため、スクリプトが最後に `scrub_personal.ps1` を呼び、作成者名・スレッドのコメントの作成者の表示名・保存先のパス（`absPath`）・プリンターの設定（`printerSettings`）を取り除く（上の「生成」）。`Io` のテストが、残っていないことを確かめる。ほかのブックは ZIP を直に書くので、個人の情報は入らない。作り直した差分は PR に載せ、変わった字が意図どおりかを確かめる。
 - 揮発性の関数（`TODAY`・`RAND` など）は、開くたびに答えが変わるので入れていない。
 - 答えには、PC の設定で変わる字がある。システムの長い日付・時刻（`[$-F800]`・`[$-F400]`）は Windows の地域の設定の形で出る（作った PC は `yyyy年M月d日`・`H:mm:ss`）。日本語以外の Excel では、組み込みの書式の字が変わりうる。
 - `display\` の字は列幅に左右されないよう自動調整した後のものだが、日付にできない値は列幅の数だけの `#` になる。`Range.Text` は長い文字を 8,221 文字で切る（`probe_layout` の 32,000 字のセル）。画面の表示を索引の正にするときは、この 2 つを見分けて扱う。
