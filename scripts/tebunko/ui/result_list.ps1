@@ -475,16 +475,36 @@ function setAllFileGroupsExpanded {
 
     waitResultTable
     $script:expandNew = $expanded
-    # ヒットの合計が多いときは、作る行の合計が totalRowLimit に収まるよう、ファイルごとの上限を配る
-    $limits = $(if ($expanded -and $script:groupList.Count -gt 0) { getExpandRowLimits @($script:groupList | ForEach-Object { $_.HitCount }) } else { $null })
-    for ($i = 0; $i -lt $script:groupList.Count; $i++) {
-        $group = $script:groupList[$i]
-        if ($null -ne $limits) {
-            $group.RowLimit = $limits[$i]
+    if ($expanded) {
+        [void](setExpandRowLimits)
+    }
+    foreach ($group in $script:groupList) {
+        if (!$expanded -and $group.RowLimit -gt 0 -and $group.RowLimit -lt ${groupRowLimit}) {
+            # 折りたたむときは、［すべて開く］で付けた小さい上限を戻す（あとで 1 つずつ開いたときは、既定の groupRowLimit 件）
+            $group.RowLimit = 0
         }
         $group.SetExpanded($expanded)
     }
     rebuildResults
+}
+
+function setExpandRowLimits {
+    # ［すべて開く］の間（expandNew）、作る行の合計が totalRowLimit に収まるよう、ファイルごとの上限を配る（getExpandRowLimits）。
+    # 「続き」で広げた上限（groupRowLimit より大きい）は変えない。ヒットの合計が上限以下なら何もしない。
+    # 検索中に［すべて開く］を押したあとに来たファイルにも配るため、［すべて開く］・検索の終わり・並べ替えから呼ぶ。上限を変えたら $true
+    $limits = $(if ($script:groupList.Count -gt 0) { getExpandRowLimits @($script:groupList | ForEach-Object { $_.HitCount }) } else { $null })
+    if ($null -eq $limits) {
+        return $false
+    }
+    $changed = $false
+    for ($i = 0; $i -lt $script:groupList.Count; $i++) {
+        $group = $script:groupList[$i]
+        if ($group.RowLimit -le ${groupRowLimit} -and $group.RowLimit -ne $limits[$i]) {
+            $group.RowLimit = $limits[$i]
+            $changed = $true
+        }
+    }
+    return $changed
 }
 
 function applyResultFilter {
@@ -629,8 +649,10 @@ function getKindByLocation {
 
 function applySort {
     # ファイルの中の行とファイルの順を並べ替え、絞り込みを当て直して表を作り直す。
-    # 並べ替えには全件の行を作る。ただしヒットが多いファイル（groupRowLimit 件を超える）は、行を作らずに生のヒットを並べ替えて
-    # （getSortedHitOrder）、その順に先頭の 1 件だけ作る（続きの分は、開くときと続きを出すときに同じ順で作る）
+    # ヒットが groupRowLimit 件以下のファイルは全件の行を作って並べ替える。ヒットが多いファイル（groupRowLimit 件を超える）と、
+    # 全ファイルのヒットの合計が totalRowLimit を超えるときの全ファイルは、行を作らずに生のヒットを並べ替えて（getSortedHitOrder）、
+    # その順に先頭の 1 件だけ作る（続きの分は、開くときと続きを出すときに同じ順で作る）。
+    # 「続き」で広げた上限は戻す。［すべて開く］の間は、ファイルごとの上限を配り直す（setExpandRowLimits）
     param (
         [string]$property,
         [bool]$descending
@@ -647,14 +669,17 @@ function applySort {
             $group.HitOrder = getSortedHitOrder $group.Runs $property $descending $(if ($property -eq "Kind") { getKindByLocation $group } else { @{} })
             $group.Rows.Clear()
             $group.RowRun = 0
-            if ($totalHits -le ${totalRowLimit}) {
-                # 合計が上限以下なら、「続き」で広げた上限を戻す。超えるときは［すべて開く］で付けた上限を保つ
+            if ($totalHits -le ${totalRowLimit} -or $group.RowLimit -gt ${groupRowLimit}) {
+                # 「続き」で広げた上限は戻す。合計が上限を超えるときに保つのは、［すべて開く］で付けた小さい上限だけ
                 $group.RowLimit = 0
             }
         } else {
             $group.HitOrder = $null
         }
-        ensureRows $group (getSortRowTarget $group.HitCount ${groupRowLimit} $totalHits)
+        ensureRows $group (getSortRowTarget $group.HitCount $totalHits)
+    }
+    if ($script:expandNew) {
+        [void](setExpandRowLimits)
     }
     $sorted = sortFileGroups $script:groupList $property $descending
     $script:groupList.Clear()
@@ -670,6 +695,9 @@ function finishResults {
     flushResults -SkipPaneHeight
     if (testSortStateActive $script:resultSort) {
         applySort $script:resultSort.Property $script:resultSort.Descending
+    } elseif ($script:expandNew -and (setExpandRowLimits)) {
+        # 検索中に［すべて開く］を押したあとに来たファイルも、合計の上限に収める
+        rebuildResults
     } else {
         updateResultPaneHeight $script:resultItems.Count
     }

@@ -191,8 +191,9 @@ Describe "getNextRowLimit" -Tag Unit {
 }
 
 Describe "getExpandRowLimits" -Tag Unit {
-    It "getExpandRowLimits: 合計が上限以下なら全部 0" {
-        (getExpandRowLimits @(100, 200) 5000) -join "," | Should -Be "0,0"
+    It "getExpandRowLimits: 合計が上限以下なら null（上限に触らない）" {
+        getExpandRowLimits @(100, 200) 5000 | Should -BeNullOrEmpty
+        getExpandRowLimits @(2500, 2500) 5000 | Should -BeNullOrEmpty
     }
     It "getExpandRowLimits: 合計が上限を超えるなら上限をファイル数で割った数" {
         $limits = getExpandRowLimits @(1..100 | ForEach-Object { 1000 }) 5000
@@ -211,8 +212,9 @@ Describe "getExpandRowLimits" -Tag Unit {
 
 Describe "totalRowLimit を超えるときの並べ替え" -Tag Unit {
     It "getSortRowTarget: 合計が上限を超えるなら 1" {
-        getSortRowTarget 500 1000 100000 | Should -Be 1
-        getSortRowTarget 500 1000 0 | Should -Be 500
+        getSortRowTarget 500 100000 | Should -Be 1
+        getSortRowTarget 500 0 | Should -Be 500
+        getSortRowTarget 500 0 400 | Should -Be 1
     }
     It "testSortByHitOrder" -ForEach @(
         @{ hits = 1001; total = 0; expected = $true }

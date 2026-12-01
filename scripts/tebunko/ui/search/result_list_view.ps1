@@ -246,8 +246,9 @@ function getNextRowLimit {
 
 function getExpandRowLimits {
     # ［すべて開く］で、ファイルごとに付ける行の上限（FileGroup.RowLimit）の並び。hitCounts はファイルごとのヒットの数。
-    # ヒットの合計が total 以下なら全部 0（既定の groupRowLimit のまま）。超えるなら、total をファイル数で割った数
-    # （1 件は出す。groupRowLimit 以下）を全ファイルに付ける
+    # ヒットの合計が total 以下なら $null（上限に触らない）。超えるなら、total をファイル数で割った数
+    # （1 件は出す。groupRowLimit 以下）を全ファイルに付ける。ファイル数が total より多いときは各 1 行になり、合計は total を超える。
+    # 割り切り: ヒットの少ないファイルの余りを多いファイルに回さず、全ファイルに同じ数を付ける（足りない分は「続き」で出せる）
     param (
         [int[]]$hitCounts,
         [int]$total = ${totalRowLimit}
@@ -258,7 +259,7 @@ function getExpandRowLimits {
         $sum += $count
     }
     if ($sum -le $total) {
-        return @($hitCounts | ForEach-Object { 0 })
+        return $null
     }
     $each = [Math]::Min(${groupRowLimit}, [Math]::Max(1, [int][Math]::Floor($total / $hitCounts.Count)))
     return @($hitCounts | ForEach-Object { $each })
@@ -282,8 +283,8 @@ function getSortRowTarget {
     # 全ファイルのヒットの合計（totalHits。0 は調べない）が totalRowLimit を超えるときも 1 件
     param (
         [int]$hitCount,
-        [int]$limit = ${groupRowLimit},
-        [int]$totalHits = 0
+        [int]$totalHits = 0,
+        [int]$limit = ${groupRowLimit}
     )
 
     return $(if (testSortByHitOrder $hitCount $totalHits $limit) { 1 } else { $hitCount })
