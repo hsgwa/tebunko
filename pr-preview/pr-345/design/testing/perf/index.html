@@ -4682,30 +4682,33 @@
 <li>限界: プロセスが読む量が数十 KB 以下の回（<code>0 件</code> の語や、検索のキャッシュから答えた回）は、Defender やほかのプロセスの読みだけで割合が 1 を大きく超えることがある（上の 8.42 など）。そのため、<code>0 件</code> の語では、キャッシュを空にし損ねても線では見つけられない。空にし損ねを見つけるのは、1 回目に 1 MB 以上を読む語（<code>まれ</code>・大量など）の割合になる。</li>
 </ul>
 <h3 id="同じ-ref-どうしの比べの幅">同じ ref どうしの比べの幅<a class="headerlink" href="#同じ-ref-どうしの比べの幅" title="Permanent link">&para;</a></h3>
-<p>同じ ref を <code>base_ref</code> と <code>ref</code> に渡して（scale 0.1・count 3・rounds 4・cold 1・defender 1）、同じ機械の中の揺れを測った（<a href="https://github.com/hsgwa/tebunko/actions/runs/46586883807">46586883807</a>。捨ての起動を入れた後の版。どの組も「外れ」は出なかった）。</p>
+<p>同じ ref を <code>base_ref</code> と <code>ref</code> に渡して（scale 0.1・count 3・rounds 4・cold 1・defender 1）、同じ機械の中の揺れを 2 本の run で測った。</p>
 <table>
 <thead>
 <tr>
-<th>値</th>
-<th>7 語の比（後 ÷ 前）の範囲</th>
-<th>いちばん離れた語</th>
+<th>run</th>
+<th>条件</th>
+<th>温まった 3 回目以降（7 語の比の範囲）</th>
+<th>冷えた 1 回目（7 語の比の範囲）</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>温まった 3 回目以降（<code>TotalMs</code> の中央値）</td>
+<td><a href="https://github.com/hsgwa/tebunko/actions/runs/46586883807">46586883807</a></td>
+<td>捨ての起動あり。「外れ」の組なし</td>
 <td>0.953〜1.042</td>
-<td><code>0 件</code> 0.953（約 60 ms）・<code>まれ</code> 1.042（約 65 ms）</td>
+<td>0.977〜1.030</td>
 </tr>
 <tr>
-<td>冷えた 1 回目（<code>TotalMs</code>）</td>
-<td>0.977〜1.030</td>
-<td>散らばる組（4 文字）1.030・<code>0 件</code> 0.977</td>
+<td><a href="https://github.com/hsgwa/tebunko/actions/runs/46618186472">46618186472</a></td>
+<td>捨ての起動の後に読みが落ち着くまで待つ版（6 秒待った）。EPYC 9V74</td>
+<td>0.916〜1.089</td>
+<td>0.846〜1.062</td>
 </tr>
 </tbody>
 </table>
 <ul>
-<li>目安: 同じ条件（scale 0.1・rounds 4）の前と後の比べでは、温まった値で比が 0.95〜1.05、冷えた 1 回目で 0.97〜1.03 の中に入る差は、揺れの中として読まない。これは 1 本の run の値から出した、読まない差の下限の目安で、本当の揺れはこれより広いことがある（run を重ねて広げる）。100 ms に満たない語は揺れの割合が大きい（1 組の値が数 ms ずれるだけで 5% 動く）</li>
+<li>目安: 同じ条件（scale 0.1・rounds 4）の前と後の比べでは、温まった値で比が 0.91〜1.09、冷えた 1 回目で 0.85〜1.07 の中に入る差は、揺れの中として読まない。これは 2 本の run の値から出した、読まない差の下限の目安で、本当の揺れはこれより広いことがある（run を重ねて広げる）。100 ms に満たない語（<code>0 件</code>・<code>まれ</code> など）と、冷えた 1 回目の 2 秒ほどの語は、揺れの割合が大きい</li>
 <li>rounds 2 では組ごとの値の中央値が 2 つの平均になり、1 つの外れで動くので、この幅は使えない（判断に使う比べは rounds 4 以上）</li>
 <li>幅は run の CPU の型・scale で変わりうる。目標の判定に使う比べ（scale 1）は、同じ ref の比べも scale 1 で流して幅を確かめる</li>
 </ul>
