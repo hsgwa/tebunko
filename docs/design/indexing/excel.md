@@ -209,4 +209,4 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
   - 時間: 1 冊あたり約 1.08 倍（シートの多いブックで約 1.17 倍）。DLL が無い環境で許す幅（+10%。[性能の目標](../testing/perf.md#性能の目標)の G4）に対し、余裕が小さい。
   - 注意: `Local:=True` は Excel の言語と地域の設定に従うので、日本語以外の設定の PC では字が変わることがある。
   - CSV UTF-8（62）は、長いセル（32,000 字）が空になるので使わない。
-  - この字は、試験ブックと Excel の答え（別の PR で足す）で確かめる。
+  - この字は、試験ブックと Excel の答え（`tests/testdata/xlsx_answers/`。`tests/tebunko/indexer/xlsx_answers.Tests.ps1`）で確かめる。
