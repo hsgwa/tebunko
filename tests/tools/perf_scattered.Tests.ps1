@@ -93,14 +93,14 @@ Describe "measure_compare.ps1" -Tag Io {
         # TSV を見つけたら pack に変えたことにして消す（measure_perf.ps1 と同じく、2 組目からは TSV が無い）
         $script:fake = Join-Path $TestDrive "fake_measure_perf.ps1"
         $fakeText = @'
-param ([string]$Index, [string]$Work, [string]$Tool, [string]$Words, [int]$Count, [string]$Out, [string]$Label, [string]$RunId, [string]$Ref, [string]$Sha, [string]$Scale, [int]$SearchLimit, [string]$WordNamesFile, [switch]$PackReused)
+param ([string]$Index, [string]$Work, [string]$Tool, [string]$Words, [int]$Count, [string]$Out, [string]$Label, [string]$RunId, [string]$Ref, [string]$Sha, [string]$Scale, [int]$SearchLimit, [string]$WordNamesFile, [switch]$PackReused, [switch]$ColdCache)
 $ErrorActionPreference = "Stop"
 $tsv = @([System.IO.Directory]::GetFiles($Index, "*.tsv", "AllDirectories"))
 $hadPack = [System.IO.File]::Exists((Join-Path $Index "pack.bin"))
 foreach ($f in $tsv) { [System.IO.File]::Delete($f) }
 if ($tsv.Count -gt 0) { [System.IO.File]::WriteAllText((Join-Path $Index "pack.bin"), "pack") }
 $names = $(if ($WordNamesFile) { [System.IO.File]::ReadAllText($WordNamesFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json })
-$log = [ordered]@{ Index = $Index; Work = $Work; Tool = $Tool; Words = $Words; Out = $Out; Count = $Count; HadTsv = ($tsv.Count -gt 0); HadPack = $hadPack; PackReused = [bool]$PackReused; WordNames = @($names) }
+$log = [ordered]@{ Index = $Index; Work = $Work; Tool = $Tool; Words = $Words; Out = $Out; Count = $Count; HadTsv = ($tsv.Count -gt 0); HadPack = $hadPack; PackReused = [bool]$PackReused; ColdCache = [bool]$ColdCache; WordNames = @($names) }
 [System.IO.File]::AppendAllText($env:PERF_FAKE_LOG, (($log | ConvertTo-Json -Compress) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 $parts = $Out.TrimEnd("\").Split("\")
 $data = $parts[-1]; $side = $parts[-2]; $round = [int]$parts[-3]
@@ -108,7 +108,7 @@ $table = [System.IO.File]::ReadAllText($env:PERF_FAKE_TABLE, [System.Text.Encodi
 $ms = [double]$table."$side|$round"
 $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Text.Encoding]::UTF8) | Select-Object -Skip 1)) {
     $f = $line.Split("`t")
-    [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1 }
+    [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10 } }) }
 }
 [void][System.IO.Directory]::CreateDirectory($Out)
 $run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null }
@@ -152,10 +152,11 @@ $run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null }
         $script:plain = runCompare "plain" 3 $false
         $script:withScattered = runCompare "scattered" 2 $true
         $script:reused = runCompare "reused" 2 $true @{ ReusePack = $true; WordNames = "大量, まれ" }
+        $script:cold = runCompare "cold" 2 $false @{ ColdCache = $true }
     }
 
-    It "measure_compare は前と後を交互に、組の数だけ測り、組ごとの中央値の中央値と揺れと比を出す" {
-        @($script:plain.Calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly (@(1..3 | ForEach-Object { "base perfdata", "target perfdata" }) -join ",")
+    It "measure_compare は前と後を交互に（奇数の組は 前 → 後、偶数の組は 後 → 前）、組の数だけ測り、組ごとの中央値の中央値と揺れと比を出す" {
+        @($script:plain.Calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly "base perfdata,target perfdata,target perfdata,base perfdata,base perfdata,target perfdata"
         $w = @($script:plain.Json.Words)
         $w.Count | Should -Be 1
         $w[0].Data | Should -BeExactly "perfdata"
@@ -173,6 +174,21 @@ $run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null }
         # 起動ごとの結果にある Defender の状態を、重ねずに書く
         @($script:plain.Json.Defender) -join "," | Should -BeExactly "無効"
         $script:plain.Md | Should -Match "(?m)^- Defender のリアルタイム保護: 無効$"
+    }
+
+    It "measure_compare は -ColdCache を子の起動のすべてに渡し、冷えた 1 回目も前と後で比べる" {
+        @($script:cold.Calls | ForEach-Object { $_.ColdCache }) -join "," | Should -BeExactly "True,True,True,True"
+        @($script:plain.Calls | ForEach-Object { $_.ColdCache } | Where-Object { $_ }).Count | Should -Be 0
+        $w = @($script:cold.Json.Words)[0]
+        # 組 1 は前 100・後 120、組 2 は前 110・後 130（冷えた 1 回目は偽の道具でその 10 倍）
+        $w.BaseColdMs | Should -Be 1050
+        $w.TargetColdMs | Should -Be 1250
+        $w.ColdRatio | Should -Be 1.19
+        @($w.BaseColdRounds) -join "," | Should -BeExactly "1000,1100"
+        $script:cold.Json.ColdCache | Should -BeTrue
+        $script:cold.Md | Should -Match "(?m)^### 冷えた 1 回目$"
+        $script:plain.Md | Should -Not -Match "冷えた 1 回目"
+        $script:plain.Json.Words[0].BaseColdMs | Should -BeNullOrEmpty
     }
 
     It "measure_compare は 1 組目だけインデックス作成を測り、ref ごとに別の置き場を使う" {
@@ -194,7 +210,8 @@ $run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null }
         $calls = $script:withScattered.Calls
         $calls.Count | Should -Be 8
         $order = @("base perfdata", "base scattered", "target perfdata", "target scattered")
-        @($calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly (($order + $order) -join ",")
+        $swapped = @("target perfdata", "target scattered", "base perfdata", "base scattered")
+        @($calls | ForEach-Object { sideOf $_ }) -join "," | Should -BeExactly (($order + $swapped) -join ",")
         $scatIndex = @($calls | Where-Object { (sideOf $_) -like "* scattered" } | ForEach-Object { $_.Index })
         foreach ($c in @($calls | Where-Object { (sideOf $_) -like "* perfdata" })) {
             $c.Words | Should -Be $script:perfWords
@@ -349,8 +366,8 @@ Describe "perf.yml の比べと散らばる語の入力" -Tag Unit {
         $base | Should -Match "(?m)^        default: `"`"$"
         $base | Should -Match "(?m)^        required: false$"
         $rounds = inputBlock "rounds"
-        $rounds | Should -Match '(?m)^        options: \["3", "5"\]$'
-        $rounds | Should -Match '(?m)^        default: "5"$'
+        $rounds | Should -Match '(?m)^        options: \["2", "4", "6"\]$' -Because "前 → 後 と 後 → 前 を同じ数にするため、偶数だけ"
+        $rounds | Should -Match '(?m)^        default: "4"$'
         $scattered = inputBlock "scattered"
         $scattered | Should -Match '(?m)^        options: \["0", "1"\]$'
         $scattered | Should -Match '(?m)^        default: "0"$'

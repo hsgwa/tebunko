@@ -31,6 +31,9 @@
 #   -ReadMore … -Preview のとき、セルの数が最大だった行の表に、下へ 200 行ずつ 5 回読み足す時間も測る（Preview.Words[].ReadMore）
 #   -PreviewFullRead … -Preview のとき、前の読み方（場所の一覧の控えを捨て、毎回ファイルの全体を読む）でも別のプロセスで測り、Preview.Words[].FullRead に並べる
 #   -SampleMs … リソースを記録する間隔（ミリ秒）
+#   -ColdCache … 検索の語ごとのプロセスで、1 回目の検索の直前に OS のファイルキャッシュを空にする（CI の実行機の上だけ。tools\perf\cold_cache.ps1）。
+#                1 回目を「冷えた 1 回目」（Search[].Cold）、2 回目以降を「温まった 2 回目以降」（Search[].TotalMs など）に分けて出す。-Count は 2 以上
+#   -ColdMinRatio … 冷えていたと見なす線。冷えた 1 回目の「ボリュームが物理的に読んだ量 ÷ プロセスが読んだ量」がこれを下回る（か測れない）語があれば、結果を書いた後に失敗にする
 #   -Label   … 結果の見出しに出す名前
 #   -RunId・-Ref・-Sha・-Scale・-DataSeconds … 実行の情報（result.json と metrics.csv に書く。-DataSeconds はデータの生成にかかった秒数）
 #   -PerfdataSha … データを作った tebunko-perfdata のコミット（result.json の Run.PerfdataSha に書く）
@@ -44,7 +47,7 @@
 #   3. 検索            … 語ごとに tools\perf\measure_search.ps1 を起動し、同じプロセスで -Count 回続けて検索する
 #   4. 入力しながらの検索 … -Typing が 0 でないときだけ。語ごとに tools\perf\measure_typing.ps1 を起動する
 #   5. プレビュー      … -Preview が 0 でないときだけ。語ごとに tools\perf\measure_preview.ps1 を起動する
-# OS のファイルキャッシュは空にしない（pack は作成の直後なので、OS のキャッシュに載っている）。
+# OS のファイルキャッシュは、-ColdCache のときだけ空にする（空にしなければ、pack は作成の直後なので OS のキャッシュに載っている）。
 #
 # 書くもの:
 #   summary.md          … 表と Mermaid のグラフ（GitHub Actions のジョブの Summary に出す）
@@ -82,6 +85,8 @@ param (
     [switch]$ReadMore,
     [switch]$PreviewFullRead,
     [int]$SampleMs = 200,
+    [switch]$ColdCache,
+    [double]$ColdMinRatio = 0.5,
     [string]$Label = "",
     [string]$RunId = "",
     [string]$Ref = "",
@@ -96,9 +101,11 @@ $ErrorActionPreference = "Stop"
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\perf_common.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\ingest_common.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\defender.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\perf\cold_cache.ps1".Replace('`', '``')))
 if (!$Index -and !$Office -and $Xlsx -le 0 -and $Export -le 0) { throw "-Index・-Office・-Xlsx・-Export の少なくとも 1 つを指定してください。" }
 if ($Export -gt 0 -and $ExportHits -le 0) { throw "-ExportHits は 1 以上にしてください。" }
 if ($Typing -eq 1) { throw "-Typing は 0 か 2 以上にしてください。" }
+if ($ColdCache -and $Count -lt 2) { throw "-ColdCache は、-Count を 2 以上にしてください（1 回目が冷えた 1 回目、2 回目以降が温まった値）。" }
 if ($Preview -lt 0) { throw "-Preview は 0 以上にしてください。" }
 if ($Render -and $Preview -le 0) { throw "-Render は -Preview と一緒に指定してください。" }
 if ($ReadMore -and $Preview -le 0) { throw "-ReadMore は -Preview と一緒に指定してください。" }
@@ -154,6 +161,7 @@ $run = [ordered]@{
     PowerShell = $PSVersionTable.PSVersion.ToString(); OS = [Environment]::OSVersion.VersionString; Cores = $cores
     Count = $Count; Threads = $(if ($Office) { $Threads } else { $null }); Repeat = $(if ($Office) { $Repeat } else { $null }); DataSeconds = $(if ($DataSeconds -ge 0) { [Math]::Round($DataSeconds, 1) } else { $null })
     WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); PackReused = [bool]$PackReused
+    ColdCache = [bool]$ColdCache; ColdMinRatio = $(if ($ColdCache) { $ColdMinRatio } else { $null })
 }
 $run.Office = getOfficeVersions
 try { $run.Cpu = (@(Get-CimInstance Win32_Processor)[0].Name).Trim() } catch { $run.Cpu = "不明" }
@@ -246,10 +254,19 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
     $wordFile = Join-Path $raw "word-$w.json"
     [System.IO.File]::WriteAllText($wordFile, ([pscustomobject]$spec | ConvertTo-Json), $utf8)
     $searchJson = Join-Path $raw "search-$w.json"
-    invokeChild "measure_search.ps1" @("-Tool", $Tool, "-Index", $Index, "-WordFile", $wordFile, "-Count", $Count, "-Limit", $SearchLimit, "-Out", $searchJson, "-SampleMs", $SampleMs)
+    $searchArgs = @("-Tool", $Tool, "-Index", $Index, "-WordFile", $wordFile, "-Count", $Count, "-Limit", $SearchLimit, "-Out", $searchJson, "-SampleMs", $SampleMs)
+    if ($ColdCache) { $searchArgs += "-ColdCache" }
+    invokeChild "measure_search.ps1" $searchArgs
     $r = readJson $searchJson
     $searchRaw.Add($r)
     $rows = @($r.Searches)
+    # 冷えた 1 回目を測るときは、時間の統計を温まった 2 回目以降だけで作り、1 回目は Cold に分ける
+    $statRows = $rows
+    $cold = $null
+    if ($ColdCache) {
+        $statRows = @($rows | Select-Object -Skip 1)
+        $cold = newColdResult $rows[0] $statRows $ColdMinRatio
+    }
     $n = [double[]]@($rows | ForEach-Object { $_.N })
     $ws = [double[]]@($rows | ForEach-Object { $_.WorkingSetMB })
     $slope = getSlope $n $ws
@@ -257,12 +274,13 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
     $search.Add([ordered]@{
         Name = $r.Name; Regex = [bool]$r.Regex; Mode = [string]$r.Mode; Hits = $rows[0].Hits; Truncated = [bool]$rows[0].Truncated; Packs = $rows[0].Packs
         AllPacks = $rows[0].AllPacks; GramUsed = @($rows | Where-Object { $_.GramUsed -eq $true }).Count; Runs = $rows.Count; FirstShownMs = $rows[0].ShownMs
-        TotalMs = getStats (valuesOf $rows "TotalMs")
-        ShownMs = getStats (valuesOf $rows "ShownMs")
+        TotalMs = getStats (valuesOf $statRows "TotalMs")
+        ShownMs = getStats (valuesOf $statRows "ShownMs")
         HitTotal = $rows[0].HitTotal
-        LoadMs = getStats (valuesOf $rows "LoadMs")
-        ListMs = getStats (valuesOf $rows "ListMs")
-        MatchMs = getStats (valuesOf $rows "MatchMs")
+        LoadMs = getStats (valuesOf $statRows "LoadMs")
+        ListMs = getStats (valuesOf $statRows "ListMs")
+        MatchMs = getStats (valuesOf $statRows "MatchMs")
+        Cold = $cold
         WorkingSetFirstMB = $ws[0]; WorkingSetLastMB = $ws[$ws.Count - 1]; WorkingSetMaxMB = ($ws | Measure-Object -Maximum).Maximum
         WorkingSetPer10MB = $(if ($null -ne $slope) { [Math]::Round($slope * 10, 2) } else { $null })
         HandlesFirst = $rows[0].Handles; HandlesLast = $rows[$rows.Count - 1].Handles
@@ -328,9 +346,9 @@ if ($Index -and $Preview -gt 0) {
     }
 }
 
-# result.json（形式の版 6。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
+# result.json（形式の版 7。版 7 で Search[].Cold を足し、-ColdCache のときは Search[] の時間の統計を 2 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
-$result = [ordered]@{ Schema = 6; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult
+$result = [ordered]@{ Schema = 7; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult
     Preview = $(if ($Index -and $Preview -gt 0) { [ordered]@{ Count = $Preview; Render = [bool]$Render; Words = $previewWords.ToArray(); Skipped = $previewSkipped.ToArray() } } else { $null })
     Typing = $(if ($Index -and $Typing -gt 0) { [ordered]@{
         Mode = [string]$typingRaw[0].Mode; Count = $Typing; IntervalMs = $TypingIntervalMs; MinLength = $TypingMinLength
@@ -402,6 +420,14 @@ foreach ($s in $search) {
         foreach ($stat in @("Min", "Median", "Mean", "Max")) { addMetric $part[0] $s.Name $stat.ToLower() $part[1][$stat] "ms" }
     }
     addMetric "search_hits" $s.Name "value" $s.Hits "count"
+    if ($s.Cold) {
+        addMetric "search_cold_total_ms" $s.Name "value" $s.Cold.TotalMs "ms"
+        addMetric "search_cold_shown_ms" $s.Name "value" $s.Cold.ShownMs "ms"
+        addMetric "search_cold_volume_read_bytes" $s.Name "value" $s.Cold.VolumeReadBytes "bytes"
+        addMetric "search_cold_process_read_bytes" $s.Name "value" $s.Cold.ProcessReadBytes "bytes"
+        addMetric "search_cold_ratio" $s.Name "value" $s.Cold.ColdRatio "ratio"
+        addMetric "search_warm_ratio" $s.Name "median" $s.Cold.WarmRatioMedian "ratio"
+    }
     addMetric "search_packs" $s.Name "value" $s.Packs "count"
     addMetric "search_all_packs" $s.Name "value" $s.AllPacks "count"
     addMetric "search_gram_used" $s.Name "value" $s.GramUsed "count"
@@ -512,7 +538,7 @@ add "## 環境"
 add
 add "| PowerShell | OS | CPU | 論理コア | メモリ | Defender のリアルタイム保護 | OS のファイルキャッシュ | Office のビルド（Excel／Word／PowerPoint） |"
 add "|---|---|---|---|---|---|---|---|"
-add "| $($run.PowerShell) | $($run.OS) | $($run.Cpu) | $($run.Cores) | $($run.MemoryGB) GB | $(formatDefenderCondition $run.DefenderRealtime $run.DefenderWorkExcluded) | 空にしていない | $($run.Office.Excel)／$($run.Office.Word)／$($run.Office.PowerPoint) |"
+add "| $($run.PowerShell) | $($run.OS) | $($run.Cpu) | $($run.Cores) | $($run.MemoryGB) GB | $(formatDefenderCondition $run.DefenderRealtime $run.DefenderWorkExcluded) | $(if ($ColdCache) { "語ごとに 1 回目の直前に空にした" } else { "空にしていない" }) | $($run.Office.Excel)／$($run.Office.Word)／$($run.Office.PowerPoint) |"
 if ($selectedNames.Count -gt 0) {
     add
     add "測る語を絞った: $($selectedNames -join '・')"
@@ -660,6 +686,26 @@ if ($run.SearchMode -eq "service") {
     add "語ごとに新しいプロセスを起動し、同じプロセスで $Count 回続けて検索した。測った版には検索の司令のスレッド（SearchService）が無いので、その版の画面と同じく、検索のたびに新しいスレッドで lib.ps1 を読み込み、集約ファイルを列挙して照合した（上限 1 万件）。1 回目は画面を開き直した直後の検索に当たり、たいてい最大の値になる。"
 }
 add
+if ($ColdCache) {
+    add "### 冷えた 1 回目"
+    add
+    add "語ごとのプロセスで、司令のスレッドを作った後・1 回目の検索の直前に OS のファイルキャッシュ（システムの作業セット・変更された一覧・スタンバイの一覧）を空にして測った。「割合」は、その検索の間に置き場のボリュームが物理的に読んだ量 ÷ プロセスが読んだ量（冷えていれば 1 に近く、Defender やほかのプロセスの読みで 1 を超えることもある。温まっていれば 0 に近い）。割合が線（$ColdMinRatio）を下回る語は、冷えていなかったとして計測を失敗にする。「温まった割合」は 2 回目以降の割合の中央値（比べの目安）。"
+    add
+    add "| 語 | ヒット件数 | 表がそろうまで（ShownMs） | 数え終わるまで（TotalMs） | ボリュームが読んだ量 | プロセスが読んだ量 | 割合 | 温まった割合 | 冷えていたか |"
+    add "|---|---|---|---|---|---|---|---|---|"
+    foreach ($s in $search) {
+        $c = $s.Cold
+        add ("| {0} | {1}{2} | {3} | {4} | {5} | {6} | {7} | {8} | {9} |" -f $s.Name, $s.Hits, $(if ($s.Truncated) { "+" } else { "" }),
+            $(if ($null -ne $c.ShownMs) { "{0:N0} ms" -f $c.ShownMs } else { "–" }), $(if ($null -ne $c.TotalMs) { "{0:N0} ms" -f $c.TotalMs } else { "–" }),
+            (formatReadBytes $c.VolumeReadBytes), (formatReadBytes $c.ProcessReadBytes),
+            $(if ($null -ne $c.ColdRatio) { "{0:N2}" -f $c.ColdRatio } else { "–" }), $(if ($null -ne $c.WarmRatioMedian) { "{0:N2}" -f $c.WarmRatioMedian } else { "–" }), $(if ($c.Ok) { "はい" } else { "**いいえ**" }))
+    }
+    add
+    add "### 温まった 2 回目以降"
+    add
+    add "下の表の時間の統計（最小・中央値・平均・最大と内訳）は、2 回目以降だけから作った（$($Count - 1) 回）。「1 回目」の列は、冷えた 1 回目の ShownMs。"
+    add
+}
 add "「列挙」は、gram 索引で絞る時間を含む。「照合した pack」は、gram 索引で絞った後の数／全部の数（gram 索引を使わなかった語は「–／全部」）。「1 回目」は、語ごとの新しいプロセスの 1 回目（画面を開いた直後に当たる）の ShownMs、「数え終わるまで」は TotalMs。「gram を使った回数」が 0 の語、またはこの列が無い結果は、gram 索引なしの数字なので、比べるときは区別する。"
 add
 add "| 語 | ヒット件数 | 総数（HitTotal） | 最小 | 中央値 | 平均 | 最大 | 表がそろうまで（ShownMs。中央値／最大） | lib.ps1 の読み込み（中央値／最大） | 列挙（中央値／最大） | 照合（中央値／最大） | 1 回目（ShownMs。N=1） | 数え終わるまで（TotalMs。中央値／最大） | 照合した pack（gram で絞った数／全部） | gram を使った回数／回数 |"
@@ -826,3 +872,7 @@ if ($renderWords.Count -gt 0) {
 }
 [System.IO.File]::WriteAllLines((Join-Path $Out "summary.md"), [string[]]$md, $utf8)
 Write-Host "結果を書きました: summary.md・result.json・metrics.csv（と searches.csv・resource-*.csv）"
+
+# 冷えた 1 回目を測ったのに冷えていなかった語があれば、結果を書いた後に失敗にする
+$coldProblems = @(getColdProblems $search.ToArray())
+if ($coldProblems.Count -gt 0) { throw "冷えていなかった計測があります（ボリュームが読んだ量 ÷ プロセスが読んだ量が線を下回る）: $($coldProblems -join '、')" }

@@ -7,7 +7,8 @@
 #   -TargetTool・-TargetRef … 後の tebunko のフォルダと、見出しに出す ref の名前
 #   -PerfdataIndex・-PerfdataWords   … perfdata の TSV（tebunko-perfdata の new_index.ps1 で作る）と語の表。省くと測らない
 #   -ScatteredIndex・-ScatteredWords … 散らばる語の TSV と語の表（tools\perf\new_scattered_data.ps1 で作る）。省くと測らない
-#   -Rounds … 前 → 後 を交互に測る組の数。-Count … 語ごとに続けて検索する回数（measure_perf.ps1 の -Count）
+#   -Rounds … 前と後を交互に測る組の数。奇数の組は 前 → 後、偶数の組は 後 → 前 の順に測る（順の偏りを打ち消すため、偶数にすると同じ数になる）。-Count … 語ごとに続けて検索する回数（measure_perf.ps1 の -Count）
+#   -ColdCache … 子の measure_perf.ps1 に -ColdCache を渡す（語ごとに 1 回目の直前に OS のファイルキャッシュを空にする。CI の実行機の上だけ）。冷えた 1 回目も前と後で比べる
 #   -Work   … ref ごと・データごとの置き場 <Work>\<base|target>\<perfdata|scattered> を作る。元の TSV は写して使い、消さない
 #   -Out    … 起動ごとの結果を <Out>\compare\<組>\<base|target>\<perfdata|scattered> に、比べた結果を compare.json・compare.md に書く
 #   -WordNames … 測る語を、perfdata の語の表の「名前」で絞る（, 区切り。例 "0 件,まれ"。空なら全部。散らばる語は絞らない）。名前は JSON のファイルにして、子の measure_perf.ps1 に渡す
@@ -21,7 +22,7 @@
 # 流れ:
 #   1. ref ごと・データごとに、元の TSV の写しを置き場の本文インデックスのフォルダ（測る版の Workspace の IndexDir）の下に作る
 #      （置き場の形を perf.yml の今の計測と同じ <W>\<IndexDir>\<データの名前> にし、gram 索引も作られるようにする）
-#   2. 組ごとに、前の perfdata → 前の散らばる語 → 後の perfdata → 後の散らばる語 の順に measure_perf.ps1 を起動する。
+#   2. 組ごとに、前の perfdata → 前の散らばる語 → 後の perfdata → 後の散らばる語 の順に measure_perf.ps1 を起動する（偶数の組は前と後を入れ替える）。
 #      1 組目は TSV を pack にするので、インデックス作成も測る。2 組目からは pack だけの置き場なので、検索だけを測る
 #   3. 語ごと・ref ごとに、組ごとの TotalMs の中央値を並べ、その中央値を「その ref の値」にする。
 #      揺れは (最大 − 最小) ÷ 中央値、比は 後 ÷ 前。件数（Hits）は組と ref をまたいで同じかを見る。GC は組ごとの値の中央値
@@ -43,7 +44,8 @@ param (
     [Parameter(Mandatory = $true)][string]$Out,
     [string]$RunId = "",
     [string]$Scale = "",
-    [string]$PerfdataSha = ""
+    [string]$PerfdataSha = "",
+    [switch]$ColdCache
 )
 
 $ErrorActionPreference = "Stop"
@@ -139,11 +141,17 @@ function copyPackToTarget($places, [string]$dataKey) {
     Write-Information "pack を使い回します（${dataKey}: 前が作った本文インデックスを後の置き場に写しました）。" -InformationAction Continue
 }
 
+function getRoundSides($sides, [int]$round) {
+    # 組の中の順。奇数の組は 前 → 後、偶数の組は 後 → 前（前が無ければ後だけ）
+    if ($round % 2 -eq 0) { return , @($sides[($sides.Count - 1)..0]) }
+    return , @($sides)
+}
+
 function invokeRounds($sides, $dataSets, $places) {
     # 組ごとに、ref ごと・データごとに measure_perf.ps1 を起動し、語ごとの値を集める（キーは「データ|語」、その下に ref ごとの組の並び）
     $records = [ordered]@{}
     for ($r = 1; $r -le $Rounds; $r++) {
-        foreach ($side in $sides) {
+        foreach ($side in (getRoundSides $sides $r)) {
             foreach ($data in $dataSets) {
                 Write-Information "組 $r / $($Rounds): $($side.Key) の $($data.Key) を測ります。" -InformationAction Continue
                 $place = $places["$($side.Key)|$($data.Key)"]
@@ -152,6 +160,7 @@ function invokeRounds($sides, $dataSets, $places) {
                 $extra = @()
                 if ($data.Key -eq "perfdata" -and $script:wordNamesFile) { $extra += @("-WordNamesFile", $script:wordNamesFile) }
                 if ($ReusePack -and $side.Key -eq "target") { $extra += "-PackReused" }
+                if ($ColdCache) { $extra += "-ColdCache" }
                 $runArgs = @("-Tool", $side.Tool, "-Index", $place.Index, "-Work", $place.Work, "-Words", $data.Words, "-Count", $Count, "-Out", $runOut, "-Label", $label) +
                     (getInfoArgs @{ RunId = $RunId; Ref = $side.Ref; Sha = $side.Sha; Scale = $Scale }) + $extra
                 # pack を使い回すときは、後の 1 組目の起動の直前に、前が作った pack を写す（前と後で、起動の直前の処理をそろえる）
@@ -171,7 +180,7 @@ function addRoundRecords($records, [string]$data, [string]$side, $search) {
     foreach ($s in $search) {
         $key = "$data|$($s.Name)"
         if (!$records.Contains($key)) { $records[$key] = @{ Data = $data; Name = [string]$s.Name; base = (New-Object System.Collections.Generic.List[object]); target = (New-Object System.Collections.Generic.List[object]) } }
-        $records[$key][$side].Add(@{ Ms = [double]$s.TotalMs.Median; Hits = $s.Hits; Gc0 = $s.Gc0; Gc1 = $s.Gc1; Gc2 = $s.Gc2 })
+        $records[$key][$side].Add(@{ Ms = [double]$s.TotalMs.Median; ColdMs = $(if ($s.Cold) { $s.Cold.TotalMs }); Hits = $s.Hits; Gc0 = $s.Gc0; Gc1 = $s.Gc1; Gc2 = $s.Gc2 })
     }
 }
 
@@ -190,6 +199,7 @@ function getSideSummary($rows) {
     $spread = $(if ($stats.Median -gt 0) { [Math]::Round(($stats.Max - $stats.Min) / $stats.Median, 3) } else { $null })
     return @{
         Ms = $stats.Median; Spread = $spread; Rounds = $ms; Hits = @($rows | ForEach-Object { $_.Hits })
+        ColdMs = (getMedianOf $rows "ColdMs"); ColdRounds = $(if ($ColdCache) { [double[]]@($rows | ForEach-Object { $_.ColdMs } | Where-Object { $null -ne $_ }) })
         Gc = [ordered]@{ Gc0 = (getMedianOf $rows "Gc0"); Gc1 = (getMedianOf $rows "Gc1"); Gc2 = (getMedianOf $rows "Gc2") }
     }
 }
@@ -209,6 +219,9 @@ function newWordResults($records) {
             BaseRounds = $(if ($base) { $base.Rounds }); TargetRounds = $target.Rounds
             BaseHits = $(if ($base) { $base.Hits[0] }); TargetHits = $target.Hits[0]; HitsMatch = ($allHits.Count -eq 1)
             BaseGc = $(if ($base) { $base.Gc }); TargetGc = $target.Gc
+            BaseColdMs = $(if ($base) { $base.ColdMs }); TargetColdMs = $target.ColdMs
+            ColdRatio = $(if ($base -and $base.ColdMs -gt 0 -and $null -ne $target.ColdMs) { [Math]::Round($target.ColdMs / $base.ColdMs, 3) })
+            BaseColdRounds = $(if ($base) { $base.ColdRounds }); TargetColdRounds = $target.ColdRounds
         })
     }
     return , $words.ToArray()
@@ -232,7 +245,7 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender) {
     if ($base.Count) {
         $md.Add("## 前と後の比べ（前: $($base[0].Ref) ($($base[0].Sha))・後: $($target.Ref) ($($target.Sha))）")
         $md.Add("")
-        $md.Add("同じジョブの中で、前 → 後 の順に $Rounds 組、交互に測った（データごと・ref ごとに measure_perf.ps1 を起動。1 組の中の検索は $Count 回）。値は、組ごとの「数え終わるまで」（TotalMs）の中央値を $Rounds 個並べた、その中央値。揺れは (最大 − 最小) ÷ 中央値（後の揺れは、後の組に外れ値が混ざっていないかを見る参考）、比は 後 ÷ 前。1 組目はインデックス作成のすぐ後に測る。GC 回数は検索の間の 0/1/2 世代の、組ごとの値の中央値。")
+        $md.Add("同じジョブの中で $Rounds 組、交互に測った（奇数の組は 前 → 後、偶数の組は 後 → 前。データごと・ref ごとに measure_perf.ps1 を起動。1 組の中の検索は $Count 回）。値は、組ごとの「数え終わるまで」（TotalMs）の中央値を $Rounds 個並べた、その中央値。揺れは (最大 − 最小) ÷ 中央値（後の揺れは、後の組に外れ値が混ざっていないかを見る参考）、比は 後 ÷ 前。1 組目はインデックス作成のすぐ後に測る。GC 回数は検索の間の 0/1/2 世代の、組ごとの値の中央値。")
     } else {
         $md.Add("## 散らばる語の検索（$($target.Ref) ($($target.Sha))）")
         $md.Add("")
@@ -248,6 +261,18 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender) {
     foreach ($w in $words) {
         $hits = "$(formatPlain $w.BaseHits)／$(formatPlain $w.TargetHits)$(if (!$w.HitsMatch) { '（違う）' })"
         $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseMs) | $(formatMs $w.TargetMs) | $(formatPlain $w.Ratio) | $(formatPlain $w.BaseSpread) | $(formatPlain $w.TargetSpread) | $(formatRounds $w.BaseRounds) | $(formatRounds $w.TargetRounds) | $hits | $(formatGc $w.BaseGc)／$(formatGc $w.TargetGc) |")
+    }
+    if ($ColdCache) {
+        $md.Add("")
+        $md.Add("### 冷えた 1 回目")
+        $md.Add("")
+        $md.Add("語ごとのプロセスで、1 回目の検索の直前に OS のファイルキャッシュを空にした。上の表は温まった 2 回目以降の値。下の表は冷えた 1 回目の「数え終わるまで」（TotalMs）の、組ごとの値とその中央値。")
+        $md.Add("")
+        $md.Add("| データ | 語 | 前 | 後 | 比 | 前の組ごと | 後の組ごと |")
+        $md.Add("|---|---|---|---|---|---|---|")
+        foreach ($w in $words) {
+            $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseColdMs) | $(formatMs $w.TargetColdMs) | $(formatPlain $w.ColdRatio) | $(formatRounds $w.BaseColdRounds) | $(formatRounds $w.TargetColdRounds) |")
+        }
     }
     return (($md -join "`n") + "`n")
 }
@@ -272,7 +297,7 @@ $words = newWordResults $records
 $defender = getDefenderConditions $script:runInfos.ToArray()
 $compare = [ordered]@{
     Rounds = $Rounds; Count = $Count; RunId = $RunId; Scale = $Scale; Scattered = [bool]$ScatteredIndex
-    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender
+    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; ColdCache = [bool]$ColdCache
     Base = $(if ($BaseTool) { [ordered]@{ Ref = $sides[0].Ref; Sha = $sides[0].Sha } }); Target = [ordered]@{ Ref = $sides[-1].Ref; Sha = $sides[-1].Sha }
     Words = $words
 }
