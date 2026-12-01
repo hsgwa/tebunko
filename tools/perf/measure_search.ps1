@@ -9,7 +9,7 @@
 # -Limit は検索結果の件数の上限（既定 10000。0 は制限なし。設定 searchLimit と同じ）。
 # 検索する語は -WordFile の JSON（Name・Word・Regex）で受け取る（日本語や正規表現を引数で渡すと崩れることがあるため）。
 # 検索 1 回ごとに、その検索の間に置き場のボリュームが物理的に読んだ量（VolumeReadBytes）・このプロセスが読んだ量（ProcessReadBytes）と、その割合（ColdRatio）を記録する（tools\perf\cold_cache.ps1）。
-# -ColdCache は、司令のスレッドを作った後・1 回目の検索の直前に OS のファイルキャッシュを空にする（CI の実行機の上だけ。1 回目が「冷えた 1 回目」になる）。
+# -ColdCache は、WMI の空読みとキャッシュを空にする型のコンパイルを済ませた後、司令のスレッドを作る直前に OS のファイルキャッシュを空にする（CI の実行機の上だけ。1 回目が「冷えた 1 回目」になる）。
 # 結果（検索 1 回ごとの時間・ヒット件数・メモリと、リソースの記録）を -Out の JSON に書く。
 param (
     [Parameter(Mandatory = $true)][string]$Tool,
@@ -25,6 +25,7 @@ param (
 $ErrorActionPreference = "Stop"
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf_common.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\defender.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\volume_io.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\cold_cache.ps1".Replace('`', '``')))
 # 手元の PC のキャッシュは捨てないので、測る前に止める
 if ($ColdCache -and !(isCiRunner)) { throw "-ColdCache（OS のファイルキャッシュを空にする）は、GitHub のホストのランナーの上だけで使えます。" }
@@ -109,15 +110,19 @@ try {
     # 絞る前の全部の pack の数（ループの前に 1 回だけ数える。検索の時間には含めない）
     $allPacks = @(getTebunkoProperty (& $getFiles @($Index)) @("ContentIndexFiles", "Packs")).Count
     setMonitorPhase $monitor "検索"
-    # 画面を開いたときに当たる（司令のスレッドを始める。lib.ps1 の読み込みは司令のスレッドで行われ、1 回目の検索の時間に含まれる）
-    if ($mode -eq "service") { $service = newSearchService $cache }
-    # 読んだ量の数え（WMI）の 1 回目は遅いので、検索の外で 1 回読んでおく
+    # 読んだ量の数え（WMI）の 1 回目と、キャッシュを空にする型のコンパイルは遅いので、司令のスレッドを作る前に済ませる
     $volume = getVolumeName $Index
     [void](getReadCounters $volume)
+    if ($ColdCache) { initFileCacheClearer }
+    # -ColdCache: 司令のスレッドを作る直前に空にする（司令のスレッドの lib.ps1 の読み込みも含めて、1 回目の検索が冷えた状態から始まる）。
+    # 1 回目の読んだ量は、空にした直後から数える（司令のスレッドを作る間の読みも 1 回目に入れる）
     $clearSeconds = $null
-    if ($ColdCache) { $clearSeconds = clearFileCache }
+    $firstBefore = $null
+    if ($ColdCache) { $clearSeconds = clearFileCache; $firstBefore = getReadCounters $volume }
+    # 画面を開いたときに当たる（司令のスレッドを始める。lib.ps1 の読み込みは司令のスレッドで行われ、1 回目の検索の時間に含まれる）
+    if ($mode -eq "service") { $service = newSearchService $cache }
     for ($i = 1; $i -le $Count; $i++) {
-        $before = getReadCounters $volume
+        $before = $(if ($i -eq 1 -and $firstBefore) { $firstBefore } else { getReadCounters $volume })
         $r = if ($mode -eq "service") { invokeServiceSearch $service } else { invokeRunspaceSearch $cache }
         $io = getColdRatio $before (getReadCounters $volume)
         $row = [ordered]@{ N = $i; TotalMs = (roundMs $r.TotalMs); ShownMs = (roundMs $r.ShownMs); HitTotal = $r.HitTotal; LoadMs = (roundMs $r.LoadMs); ListMs = (roundMs $r.ListMs)

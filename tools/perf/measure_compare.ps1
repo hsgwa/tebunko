@@ -12,7 +12,7 @@
 #   -Work   … ref ごと・データごとの置き場 <Work>\<base|target>\<perfdata|scattered> を作る。元の TSV は写して使い、消さない
 #   -Out    … 起動ごとの結果を <Out>\compare\<組>\<base|target>\<perfdata|scattered> に、比べた結果を compare.json・compare.md に書く
 #   -WordNames … 測る語を、perfdata の語の表の「名前」で絞る（, 区切り。例 "0 件,まれ"。空なら全部。散らばる語は絞らない）。名前は JSON のファイルにして、子の measure_perf.ps1 に渡す
-#   -ReusePack … 本文インデックス（pack）を前と後で使い回す。1 組目に前が作った pack を、後の置き場に写す（後は TSV から pack を作らず、gram 索引だけを自分の版で作る）。
+#   -ReusePack … 本文インデックス（pack）を前と後で使い回す。捨ての起動で前が作った pack を、後の置き場に写す（後は TSV から pack を作らず、gram 索引だけを自分の版で作る）。
 #                pack の形が前と後で違うと結果が誤るので、流す人が明示して選んだときだけ使う。-BaseTool が要る。使い回したことは compare.json・compare.md に書く。
 #                歯止めとして、前と後の scripts\tebunko\index\content_index_format.ps1 の ${indexFormatVersion} が違う（か読めない）ときは止める
 #   -MeasureScript … 起動する計測の道具（既定は tools\measure_perf.ps1。テストでは偽の道具を渡す）
@@ -22,8 +22,9 @@
 # 流れ:
 #   1. ref ごと・データごとに、元の TSV の写しを置き場の本文インデックスのフォルダ（測る版の Workspace の IndexDir）の下に作る
 #      （置き場の形を perf.yml の今の計測と同じ <W>\<IndexDir>\<データの名前> にし、gram 索引も作られるようにする）
+#   1b. 組 1 の前に「捨ての起動」を、前 → 後 の順に 1 回ずつ入れる（インデックス作成もここで行う。値は使わない）
 #   2. 組ごとに、前の perfdata → 前の散らばる語 → 後の perfdata → 後の散らばる語 の順に measure_perf.ps1 を起動する（偶数の組は前と後を入れ替える）。
-#      1 組目は TSV を pack にするので、インデックス作成も測る。2 組目からは pack だけの置き場なので、検索だけを測る
+#      捨ての起動が TSV を pack にする（インデックス作成）。組 1 からは pack だけの置き場なので、検索だけを測る
 #   3. 語ごと・ref ごとに、組ごとの TotalMs の中央値を並べ、その中央値を「その ref の値」にする。
 #      揺れは (最大 − 最小) ÷ 中央値、比は 後 ÷ 前。件数（Hits）は組と ref をまたいで同じかを見る。GC は組ごとの値の中央値
 param (
@@ -54,6 +55,8 @@ $ErrorActionPreference = "Stop"
 # Windows PowerShell 5.1 は -File で起動すると param の既定値の $PSScriptRoot が空になるため、既定の道具はここで決める
 if (!$MeasureScript) { $MeasureScript = Join-Path (Split-Path $PSScriptRoot -Parent) "measure_perf.ps1" }
 if ($Rounds -lt 1) { throw "-Rounds は 1 以上にしてください。" }
+# 前と後を比べるときは、前 → 後 と 後 → 前 を同じ数にするため、組の数は偶数にする
+if ($BaseTool -and $Rounds % 2 -ne 0) { throw "-Rounds は、前と後を比べるときは偶数にしてください（前 → 後 と 後 → 前 を同じ数にするため）。判断に使う比べは 4 以上にしてください。" }
 if ($ReusePack -and !$BaseTool) { throw "-ReusePack は、前の tebunko（-BaseTool）があるときだけ使えます。" }
 if (!$PerfdataIndex -and !$ScatteredIndex) { throw "-PerfdataIndex・-ScatteredIndex の少なくとも 1 つを指定してください。" }
 if (($PerfdataIndex -and !$PerfdataWords) -or ($ScatteredIndex -and !$ScatteredWords)) { throw "TSV を指定したデータには、語の表（-PerfdataWords・-ScatteredWords）も指定してください。" }
@@ -114,7 +117,7 @@ function copyDataSets($sides, $dataSets, [string]$work) {
             if ([System.IO.Directory]::Exists($root)) { [System.IO.Directory]::Delete($root, $true) }
             $index = Join-Path (getToolIndexDir $side.Tool $root) $data.Key
             [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($index))
-            # pack を使い回すときは、後の置き場には TSV を写さない（1 組目に、前が作った pack を写す）
+            # pack を使い回すときは、後の置き場には TSV を写さない（捨ての起動の前に、前が作った pack を写す）
             if (!($ReusePack -and $side.Key -eq "target")) { Copy-Item -LiteralPath $data.Source -Destination $index -Recurse }
             $places["$($side.Key)|$($data.Key)"] = @{ Work = $root; Index = $index }
         }
@@ -133,7 +136,7 @@ function getInfoArgs($info) {
 }
 
 function copyPackToTarget($places, [string]$dataKey) {
-    # pack を使い回す: 1 組目に前が作った本文インデックス（pack）を、後の置き場に写す
+    # pack を使い回す: 捨ての起動で前が作った本文インデックス（pack）を、後の置き場に写す
     $from = $places["base|$dataKey"].Index
     $to = $places["target|$dataKey"].Index
     if ([System.IO.Directory]::Exists($to)) { [System.IO.Directory]::Delete($to, $true) }
@@ -148,25 +151,29 @@ function getRoundSides($sides, [int]$round) {
 }
 
 function invokeRounds($sides, $dataSets, $places) {
-    # 組ごとに、ref ごと・データごとに measure_perf.ps1 を起動し、語ごとの値を集める（キーは「データ|語」、その下に ref ごとの組の並び）
+    # 組ごとに、ref ごと・データごとに measure_perf.ps1 を起動し、語ごとの値を集める（キーは「データ|語」、その下に ref ごとの組の並び）。
+    # 組 0 は「捨ての起動」: 前 → 後 の順に 1 回ずつ起動し（TSV を pack にするインデックス作成もここで行う）、値は使わない。
+    # インデックス作成の直後の起動は、書き出しの後始末や Defender の走査でボリュームの読みが続き、1 組目だけが外れることがあったため
     $records = [ordered]@{}
-    for ($r = 1; $r -le $Rounds; $r++) {
-        foreach ($side in (getRoundSides $sides $r)) {
+    for ($r = 0; $r -le $Rounds; $r++) {
+        foreach ($side in (getRoundSides $sides $(if ($r -eq 0) { 1 } else { $r }))) {
             foreach ($data in $dataSets) {
-                Write-Information "組 $r / $($Rounds): $($side.Key) の $($data.Key) を測ります。" -InformationAction Continue
+                $what = $(if ($r -eq 0) { "捨ての起動" } else { "組 $r / $($Rounds)" })
+                Write-Information "$($what): $($side.Key) の $($data.Key) を測ります。" -InformationAction Continue
                 $place = $places["$($side.Key)|$($data.Key)"]
                 $runOut = Join-Path $Out "compare\$r\$($side.Key)\$($data.Key)"
-                $label = "$($side.Key) $($data.Key) round $r ($($side.Ref) $($side.Sha))"
+                $label = "$($side.Key) $($data.Key) $(if ($r -eq 0) { 'warm-up' } else { "round $r" }) ($($side.Ref) $($side.Sha))"
                 $extra = @()
                 if ($data.Key -eq "perfdata" -and $script:wordNamesFile) { $extra += @("-WordNamesFile", $script:wordNamesFile) }
                 if ($ReusePack -and $side.Key -eq "target") { $extra += "-PackReused" }
                 if ($ColdCache) { $extra += "-ColdCache" }
                 $runArgs = @("-Tool", $side.Tool, "-Index", $place.Index, "-Work", $place.Work, "-Words", $data.Words, "-Count", $Count, "-Out", $runOut, "-Label", $label) +
                     (getInfoArgs @{ RunId = $RunId; Ref = $side.Ref; Sha = $side.Sha; Scale = $Scale }) + $extra
-                # pack を使い回すときは、後の 1 組目の起動の直前に、前が作った pack を写す（前と後で、起動の直前の処理をそろえる）
-                if ($ReusePack -and $r -eq 1 -and $side.Key -eq "target") { copyPackToTarget $places $data.Key }
+                # pack を使い回すときは、後の最初（捨ての起動）の直前に、前が作った pack を写す（前と後で、起動の直前の処理をそろえる）
+                if ($ReusePack -and $r -eq 0 -and $side.Key -eq "target") { copyPackToTarget $places $data.Key }
                 invokeChildScript $MeasureScript $runArgs
                 $result = [System.IO.File]::ReadAllText((Join-Path $runOut "result.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                if ($r -eq 0) { continue }
                 addRoundRecords $records $data.Key $side.Key @($result.Search)
                 $script:runInfos.Add(@{ Side = $side.Key; Run = $result.Run })
             }
@@ -180,7 +187,7 @@ function addRoundRecords($records, [string]$data, [string]$side, $search) {
     foreach ($s in $search) {
         $key = "$data|$($s.Name)"
         if (!$records.Contains($key)) { $records[$key] = @{ Data = $data; Name = [string]$s.Name; base = (New-Object System.Collections.Generic.List[object]); target = (New-Object System.Collections.Generic.List[object]) } }
-        $records[$key][$side].Add(@{ Ms = [double]$s.TotalMs.Median; ColdMs = $(if ($s.Cold) { $s.Cold.TotalMs }); Hits = $s.Hits; Gc0 = $s.Gc0; Gc1 = $s.Gc1; Gc2 = $s.Gc2 })
+        $records[$key][$side].Add(@{ Ms = [double]$s.TotalMs.Median; ColdMs = $(if ($s.Cold) { $s.Cold.TotalMs }); VolumeBytes = $s.FirstVolumeReadBytes; Hits = $s.Hits; Gc0 = $s.Gc0; Gc1 = $s.Gc1; Gc2 = $s.Gc2 })
     }
 }
 
@@ -191,6 +198,23 @@ function getMedianOf($rows, [string]$key) {
     return $stats.Median
 }
 
+# 外れの起動: 1 回目の検索の間のボリュームの読みが、同じ ref のほかの組の中央値の この倍 を超え、1 MB 以上の起動
+$volumeOutlierFactor = 3
+
+function getVolumeOutliers($values) {
+    # 組ごとのボリュームの読み（1 回目）から、外れの組の番号（1 から）を返す
+    $list = @($values)
+    $outliers = New-Object System.Collections.Generic.List[int]
+    for ($i = 0; $i -lt $list.Count; $i++) {
+        if ($null -eq $list[$i]) { continue }
+        $others = [double[]]@(for ($j = 0; $j -lt $list.Count; $j++) { if ($j -ne $i -and $null -ne $list[$j]) { $list[$j] } })
+        $stats = getStats $others
+        if ($null -eq $stats) { continue }
+        if ([double]$list[$i] -ge 1MB -and [double]$list[$i] -gt $volumeOutlierFactor * [Math]::Max($stats.Median, 1)) { $outliers.Add($i + 1) }
+    }
+    return , $outliers.ToArray()
+}
+
 function getSideSummary($rows) {
     # ref 1 つの組の並びから、その ref の値（中央値）・揺れ・件数・GC を返す。組が無ければ $null
     if ($rows.Count -eq 0) { return $null }
@@ -199,6 +223,7 @@ function getSideSummary($rows) {
     $spread = $(if ($stats.Median -gt 0) { [Math]::Round(($stats.Max - $stats.Min) / $stats.Median, 3) } else { $null })
     return @{
         Ms = $stats.Median; Spread = $spread; Rounds = $ms; Hits = @($rows | ForEach-Object { $_.Hits })
+        VolumeOutliers = (getVolumeOutliers @($rows | ForEach-Object { $_.VolumeBytes }))
         ColdMs = (getMedianOf $rows "ColdMs"); ColdRounds = $(if ($ColdCache) { [double[]]@($rows | ForEach-Object { $_.ColdMs } | Where-Object { $null -ne $_ }) })
         Gc = [ordered]@{ Gc0 = (getMedianOf $rows "Gc0"); Gc1 = (getMedianOf $rows "Gc1"); Gc2 = (getMedianOf $rows "Gc2") }
     }
@@ -220,7 +245,8 @@ function newWordResults($records) {
             BaseHits = $(if ($base) { $base.Hits[0] }); TargetHits = $target.Hits[0]; HitsMatch = ($allHits.Count -eq 1)
             BaseGc = $(if ($base) { $base.Gc }); TargetGc = $target.Gc
             BaseColdMs = $(if ($base) { $base.ColdMs }); TargetColdMs = $target.ColdMs
-            ColdRatio = $(if ($base -and $base.ColdMs -gt 0 -and $null -ne $target.ColdMs) { [Math]::Round($target.ColdMs / $base.ColdMs, 3) })
+            ColdMsRatio = $(if ($base -and $base.ColdMs -gt 0 -and $null -ne $target.ColdMs) { [Math]::Round($target.ColdMs / $base.ColdMs, 3) })
+            BaseVolumeOutliers = $(if ($base) { $base.VolumeOutliers }); TargetVolumeOutliers = $target.VolumeOutliers
             BaseColdRounds = $(if ($base) { $base.ColdRounds }); TargetColdRounds = $target.ColdRounds
         })
     }
@@ -250,7 +276,12 @@ function getDefenderProblem($bySide) {
 function formatMs($value) { if ($null -eq $value) { return "–" }; return ("{0:N0} ms" -f $value) }
 function formatPlain($value) { if ($null -eq $value) { return "–" }; return [string]$value }
 function formatGc($gc) { if ($null -eq $gc) { return "–" }; return "$(formatPlain $gc.Gc0)/$(formatPlain $gc.Gc1)/$(formatPlain $gc.Gc2)" }
-function formatRounds($values) { if ($null -eq $values) { return "–" }; return (@($values | ForEach-Object { "{0:N0}" -f $_ }) -join "・") }
+function formatRounds($values, $outliers = @()) {
+    # 組ごとの値を ・ で並べる。外れの組（ボリュームの読みがほかの組の中央値の 3 倍超）には「（外れ）」を付ける
+    if ($null -eq $values) { return "–" }
+    $list = @($values)
+    return (@(for ($i = 0; $i -lt $list.Count; $i++) { ("{0:N0}" -f $list[$i]) + $(if (@($outliers) -contains ($i + 1)) { "（外れ）" } else { "" }) }) -join "・")
+}
 
 function newCompareMarkdown($sides, $words, $selectedNames, $defender, [string]$defenderProblem) {
     # compare.md（Summary に足す節）
@@ -260,7 +291,7 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender, [string]$
     if ($base.Count) {
         $md.Add("## 前と後の比べ（前: $($base[0].Ref) ($($base[0].Sha))・後: $($target.Ref) ($($target.Sha))）")
         $md.Add("")
-        $md.Add("同じジョブの中で $Rounds 組、交互に測った（奇数の組は 前 → 後、偶数の組は 後 → 前。データごと・ref ごとに measure_perf.ps1 を起動。1 組の中の検索は $Count 回）。値は、組ごとの「数え終わるまで」（TotalMs）の中央値を $Rounds 個並べた、その中央値。揺れは (最大 − 最小) ÷ 中央値（後の揺れは、後の組に外れ値が混ざっていないかを見る参考）、比は 後 ÷ 前。1 組目はインデックス作成のすぐ後に測る。GC 回数は検索の間の 0/1/2 世代の、組ごとの値の中央値。")
+        $md.Add("同じジョブの中で $Rounds 組、交互に測った（奇数の組は 前 → 後、偶数の組は 後 → 前。データごと・ref ごとに measure_perf.ps1 を起動。1 組の中の検索は $Count 回）。値は、組ごとの「数え終わるまで」（TotalMs）の中央値を $Rounds 個並べた、その中央値。揺れは (最大 − 最小) ÷ 中央値（後の揺れは、後の組に外れ値が混ざっていないかを見る参考）、比は 後 ÷ 前。組 1 の前に、前と後それぞれ「捨ての起動」を 1 回入れ（インデックス作成もここで行う）、その値は使わない。「（外れ）」は、1 回目の検索の間のボリュームの読みが、同じ ref のほかの組の中央値の $volumeOutlierFactor 倍を超えた組（値は使うが、読むときに気を付ける）。GC 回数は検索の間の 0/1/2 世代の、組ごとの値の中央値。判断に使う比べは rounds 4 以上で流す。")
     } else {
         $md.Add("## 散らばる語の検索（$($target.Ref) ($($target.Sha))）")
         $md.Add("")
@@ -276,18 +307,18 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender, [string]$
     $md.Add("|---|---|---|---|---|---|---|---|---|---|---|")
     foreach ($w in $words) {
         $hits = "$(formatPlain $w.BaseHits)／$(formatPlain $w.TargetHits)$(if (!$w.HitsMatch) { '（違う）' })"
-        $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseMs) | $(formatMs $w.TargetMs) | $(formatPlain $w.Ratio) | $(formatPlain $w.BaseSpread) | $(formatPlain $w.TargetSpread) | $(formatRounds $w.BaseRounds) | $(formatRounds $w.TargetRounds) | $hits | $(formatGc $w.BaseGc)／$(formatGc $w.TargetGc) |")
+        $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseMs) | $(formatMs $w.TargetMs) | $(formatPlain $w.Ratio) | $(formatPlain $w.BaseSpread) | $(formatPlain $w.TargetSpread) | $(formatRounds $w.BaseRounds $w.BaseVolumeOutliers) | $(formatRounds $w.TargetRounds $w.TargetVolumeOutliers) | $hits | $(formatGc $w.BaseGc)／$(formatGc $w.TargetGc) |")
     }
     if ($ColdCache) {
         $md.Add("")
         $md.Add("### 冷えた 1 回目")
         $md.Add("")
-        $md.Add("語ごとのプロセスで、1 回目の検索の直前に OS のファイルキャッシュを空にした。上の表は温まった 2 回目以降の値。下の表は冷えた 1 回目の「数え終わるまで」（TotalMs）の、組ごとの値とその中央値。")
+        $md.Add("語ごとのプロセスで、司令のスレッドを作る直前に OS のファイルキャッシュを空にした。上の表は温まった 3 回目以降の値。下の表は冷えた 1 回目の「数え終わるまで」（TotalMs）の、組ごとの値とその中央値。")
         $md.Add("")
         $md.Add("| データ | 語 | 前 | 後 | 比 | 前の組ごと | 後の組ごと |")
         $md.Add("|---|---|---|---|---|---|---|")
         foreach ($w in $words) {
-            $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseColdMs) | $(formatMs $w.TargetColdMs) | $(formatPlain $w.ColdRatio) | $(formatRounds $w.BaseColdRounds) | $(formatRounds $w.TargetColdRounds) |")
+            $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseColdMs) | $(formatMs $w.TargetColdMs) | $(formatPlain $w.ColdMsRatio) | $(formatRounds $w.BaseColdRounds $w.BaseVolumeOutliers) | $(formatRounds $w.TargetColdRounds $w.TargetVolumeOutliers) |")
         }
     }
     return (($md -join "`n") + "`n")

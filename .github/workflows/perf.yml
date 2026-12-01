@@ -15,7 +15,7 @@
 # PSCustomObject 1 万件を作る時間（tools/perf/measure_hit_objects.ps1。結果は hit_objects.md・hit_objects.json）も測る。base_ref が空なら、散らばる語は ref だけを 1 回測る。
 #   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=0.04 -f count=5 -f rounds=4 -f scattered=1
 # 比べを軽くする入力: words（測る語を、words.tsv の 1 列目の名前で絞る。, で並べる。空なら全部）と、reuse_pack（1 で本文インデックス（pack）を前と後で使い回す。形が前後で違うと結果が誤るので、流す人が選んだときだけ。本文インデックスの形の版が前後で違えば止める）。
-#   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=0.1 -f count=3 -f rounds=2 -f words="0 件,まれ" -f reuse_pack=1
+#   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=0.1 -f count=3 -f rounds=4 -f words="0 件,まれ" -f reuse_pack=1
 # ref・base_ref にコミットを渡すときは 40 桁で書く（短い番号は actions/checkout で取れず、チェックアウトの段で止まる）。ブランチ・タグはそのまま書ける。
 # Defender（入力 defender が 1 のとき）は、計測の前に 1 回だけ、利用者の PC の既定に近づける（リアルタイム保護・IOAV・振る舞いの監視・スクリプトの検査を有効にし、作業フォルダを含む除外を外し、読みが落ち着くまで待つ。tools/perf/enable_defender.ps1。実行機の上だけ）。有効にできなければ失敗にする。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=0.1 -f defender=1
@@ -71,7 +71,7 @@ on:
         required: false
         default: ""
       rounds:
-        description: base_ref があるとき、前と後を交互に測る組の数（奇数の組は 前 → 後、偶数の組は 後 → 前。偶数なので両方の順が同じ数になる）
+        description: base_ref があるとき、前と後を交互に測る組の数（奇数の組は 前 → 後、偶数の組は 後 → 前。偶数なので両方の順が同じ数になる。組 1 の前に捨ての起動を 1 回入れる。判断に使う比べは 4 以上）
         type: choice
         options: ["2", "4", "6"]
         default: "4"
@@ -99,7 +99,7 @@ on:
         options: ["0", "1"]
         default: "0"
       cold:
-        description: 冷えた 1 回目を測る（1 で、検索の語ごとに 1 回目の直前に OS のファイルキャッシュを空にし、結果を「冷えた 1 回目」と「温まった 2 回目以降」に分ける。冷えていなかった語があれば失敗にする。count は 2 以上）
+        description: 冷えた 1 回目を測る（1 で、検索の語ごとに司令のスレッドを作る直前に OS のファイルキャッシュを空にし、結果を「冷えた 1 回目」と「温まった 3 回目以降」に分ける。冷えていなかった語があれば失敗にする。count は 3 以上）
         type: choice
         options: ["0", "1"]
         default: "0"
