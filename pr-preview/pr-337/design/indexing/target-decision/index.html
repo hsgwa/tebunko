@@ -1565,6 +1565,8 @@
       
         
       
+        
+      
     
     
     
@@ -1865,6 +1867,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2126,6 +2156,17 @@
     <span class="md-ellipsis">
       
         取り込み予定（画面の確認に出す件数）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
       
     </span>
   </a>
@@ -4323,6 +4364,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4431,6 +4483,13 @@
 </ul>
 <p>各ファイルは拡張子で抽出方法を振り分ける（<code>ingestFile</code>）。<code>.xls*</code> は <a href="../excel/#excel-の抽出処理extractworkbook">Excel の抽出処理</a>（Excel、<a href="../excel/">Excel</a>）、<code>.doc*</code> <code>.ppt*</code> は <a href="../office-apps/#wordpowerpoint-の抽出処理extractdocument">Word・PowerPoint の抽出処理</a>（Word・PowerPoint 共通、<a href="../office-apps/">Word・PowerPoint の共通処理と Office アプリの管理</a>）と <a href="../word/#word-の旧形式の変換extractwithword">Word の旧形式の変換</a>（Word、<a href="../word/">Word</a>）・<a href="../powerpoint/#powerpoint-の旧形式の変換extractwithpowerpoint">PowerPoint の旧形式の変換</a>（PowerPoint、<a href="../powerpoint/">PowerPoint</a>）。テキストの拡張子は <a href="../text/#テキストファイルの抽出処理extracttextfile">テキストファイルの抽出処理</a>（<code>extractTextFile</code>）。
 成功時は <code>TSV N 件を作成しました。</code> を表示する。</p>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「取り込み対象の決定」で、抽出版が上がった .xlsx・.xls が取り込み直しになる。</p>
+<ul>
+<li>.xlsx の索引の文字を「画面の表示」に切り替えるとき（<a href="../excel/#これからの形検討中">Excel の「これからの形」</a>）は、抽出版を上げて .xlsx・.xls を全部取り込み直す。取り込み直しが要るのは、この切り替えの 1 回だけ（本文インデックスの形は変えないので、索引の形の変更や C# の読み手を入れても取り込み直しは要らない）。</li>
+<li>案内に見込みの時間を書く（DLL の無い職場は Excel で読むので、5 万冊で約 25 時間）。取り込み直している間も、取り込み直していない分は前の字のまま検索できる。</li>
+<li>元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）と、前の版の zip を後から取り込んだものは、取り込み直せないので前の字のまま残る（受け入れて案内に書く）。</li>
+</ul>
 
 
 

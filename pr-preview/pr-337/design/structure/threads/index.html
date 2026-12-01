@@ -1567,6 +1567,8 @@
       
         
       
+        
+      
     
     
     
@@ -1865,6 +1867,56 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#スレッドの数と役目は索引を作る裏の仕事を除いて変えない" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        スレッドの数と役目は、索引を作る裏の仕事を除いて変えない
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#検索と出力は同じプロセスの中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        検索と出力は同じプロセスの中
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#抽出と索引の作成はまず同じプロセスの中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        抽出と索引の作成は、まず同じプロセスの中
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1945,6 +1997,34 @@
     
   
     単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
   
 
     
@@ -4345,6 +4425,56 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#スレッドの数と役目は索引を作る裏の仕事を除いて変えない" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        スレッドの数と役目は、索引を作る裏の仕事を除いて変えない
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#検索と出力は同じプロセスの中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        検索と出力は同じプロセスの中
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#抽出と索引の作成はまず同じプロセスの中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        抽出と索引の作成は、まず同じプロセスの中
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4395,6 +4525,10 @@
 <td>閉じるときの順番・GC とメモリ</td>
 <td><a href="../closing/">閉じるときの順番と GC</a></td>
 </tr>
+<tr>
+<td>決まったがまだコードに無い形（C# の部品を呼ぶスレッド・索引を作る裏の仕事）</td>
+<td><a href="#これからの形検討中">これからの形（検討中）</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="プロセス">プロセス<a class="headerlink" href="#プロセス" title="Permanent link">&para;</a></h2>
@@ -4424,12 +4558,35 @@
     ING -- COM --&gt; EXCEL &amp; WORD &amp; PPT
     UI -- COM --&gt; EXCEL
     UI --&gt; EXP</code></pre>
-<p>取り込むファイルの解析だけを子の <code>powershell.exe</code> に出し、時間やメモリの上限を超えたら親がプロセスごと止める案は、判断待ちである。決まるまでは、上の決まり（画面のプロセス 1 つで動き、インデックス作成のために <code>powershell.exe</code> を起動しない）が正である。判断するときは、次の 3 つを見る。</p>
+<p>取り込むファイルの解析（抽出）だけを別のプロセスに出し、時間やメモリの上限を超えたら親がプロセスごと止める案は、判断待ちである（未決）。決まるまでは、上の決まり（画面のプロセス 1 つで動き、インデックス作成のために <code>powershell.exe</code> を起動しない）が正である。抽出は「外から来たファイルを読む」所で、落ちる・固まる・メモリを食う課題がいちばん大きい。別のプロセスなら、落ちても画面が生き、固まったら止められ、メモリは終われば全部返る。抽出のインターフェースはファイルの受け渡し（作業のフォルダに TSV を書く）なので、どちらに決めてもインターフェースは変わらない（<a href="../../indexing/parallel/#これからの形検討中">取り込みの並列化 の「これからの形」</a>）。判断するときは、次の 4 つを見る。</p>
 <ul>
 <li>解析の中で期限を確かめる形（協調の中止）で、止められない場面が実際に残るか。</li>
 <li>EDR・AppLocker・WDAC の環境で、「PowerShell が PowerShell を起動する」形がどう見えるか（導入できなくならないか）。</li>
 <li>「画面のプロセス 1 つで動く」「<code>powershell.exe</code> を起動しない」という、この文書と<a href="../../../safety/">安全性の説明</a>の主張を書き直してよいか。</li>
+<li>インデックスを一から作る目標（1 時間以内）に届くのに要るか。同じプロセスの中ではスレッドを増やしても速くならない実測があり、原因は同じプロセスの GC が並列にならないことと見ている。別のプロセスなら GC が分かれる。スレッドの数とプロセスの数での伸びを測った数字だけで決める。</li>
 </ul>
+<p>別のプロセスに出すときの形の案:</p>
+<table>
+<thead>
+<tr>
+<th>形</th>
+<th>良い点</th>
+<th>悪い点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>子の <code>powershell.exe</code> に C# の部品の DLL を読ませる（<a href="../native/">C# の部品（DLL）</a>）</td>
+<td>新しい種類の実行ファイルを足さない</td>
+<td>「PowerShell が PowerShell を起動する」形が EDR に咎められることがある。今の決まりの書き直しが要る。起動に数百 ms</td>
+</tr>
+<tr>
+<td><code>csc.exe</code> で小さい exe を作る</td>
+<td>起動が速い。形が素直</td>
+<td>署名の無い exe は、アプリケーション制御で DLL より止められやすい（exe の規則は既定で効く）</td>
+</tr>
+</tbody>
+</table>
 <p>取り込みの全体を別プロセスにする案はとらない。閉じるときの後始末と、Office の受け渡し（今は同じプロセスの中で行う）を作り直すことになるため。</p>
 <h2 id="スレッドの一覧">スレッドの一覧<a class="headerlink" href="#スレッドの一覧" title="Permanent link">&para;</a></h2>
 <table>
@@ -4687,6 +4844,95 @@
 </ul>
 <p>インデクサの鍵（ミューテックス <code>newAppMutex "indexer"</code> と、ワークスペースの鍵のファイル <code>indexing.lock</code>。画面と <code>indexer.ps1</code>、ほかのセッション・ほかの PC が同時に作らないため。<code>enterIndexerLock</code>）は、インデクサの司令のスレッドで取得し、同じスレッドで解放する（<code>exitIndexerLock</code>）。ログは鍵を取ってから開く。［設定］タブは、ワークスペースを変える前に、ほかのインデックス作成が動いていないかをこの 2 つの鍵で調べる（<code>testIndexerRunning</code>。取らずに調べ、画面のスレッドなので待たずに 1 回で返す）。鍵のファイルを調べられなかったとき（アクセス拒否など）は、動いているものとして変更を断り、理由を示す。</p>
 <p>設定ファイル（<code>setting.config</code>）の「読み直す → 変える → 書く」は、画面（UI のスレッド）とインデクサ（別のプロセスの司令のスレッド）が同時に行うことがあるため、設定ファイルごとの名前付きミューテックス（<code>Local\tebunko_settings_&lt;鍵&gt;</code>。<code>invokeSettingsLocked</code>）の中で行う。時間（5 秒）を過ぎても取れなければ例外にする。前の持ち主が手放さずに終わっていた（abandoned）ときは、取れたものとして続ける。重い読み込み（取り込み一覧など）はミューテックスの外で済ませ、持つ時間を短くする。</p>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「スレッドの一覧」に「索引を作る裏の仕事」の行が増え、各スレッドが C# の部品（<a href="../native/">C# の部品（DLL）</a>）を呼ぶことが加わる。</p>
+<h3 id="スレッドの数と役目は索引を作る裏の仕事を除いて変えない">スレッドの数と役目は、索引を作る裏の仕事を除いて変えない<a class="headerlink" href="#スレッドの数と役目は索引を作る裏の仕事を除いて変えない" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 今のスレッドの構成のまま、各スレッドが C# の部品を呼ぶ。C# の中でスレッドを作らない（C# は呼んだスレッドの中で動く）。足すのは、索引を作る裏の仕事のスレッドだけ。</p>
+<table>
+<thead>
+<tr>
+<th>スレッド</th>
+<th>数</th>
+<th>優先度</th>
+<th>呼ぶ部品</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>画面</td>
+<td>1</td>
+<td>Normal</td>
+<td>呼ばない（0.2 秒を超える処理をしない決まり）</td>
+</tr>
+<tr>
+<td>検索の司令</td>
+<td>1</td>
+<td>Normal</td>
+<td>T4（索引の問い合わせ）・T6（出力）</td>
+</tr>
+<tr>
+<td>照合のプール</td>
+<td>コア数 − 1（1〜4）</td>
+<td>Normal</td>
+<td>T5（照合）</td>
+</tr>
+<tr>
+<td>バックグラウンド</td>
+<td>2</td>
+<td>Normal</td>
+<td>プレビューで本文を読む（今の <code>readContentIndexLines</code>。変えない）</td>
+</tr>
+<tr>
+<td>ネットワークを調べる</td>
+<td>2</td>
+<td>Normal</td>
+<td>呼ばない</td>
+</tr>
+<tr>
+<td>索引を作る裏の仕事（新しい。2026-12-01）</td>
+<td>1</td>
+<td>BelowNormal</td>
+<td>T3（索引の作成）。インデックス作成の回の外で、zip で取り込んだ直後と、索引が無い・古いと分かったときに作る（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。インデックス作成が動いている間は動かさない（同じ索引を 2 か所で書かない）。作り終えたら、検索の司令が開き直す</td>
+</tr>
+<tr>
+<td>インデクサの司令</td>
+<td>1</td>
+<td>BelowNormal</td>
+<td>T2（本文の組み立て）・T3（索引の作成）</td>
+</tr>
+<tr>
+<td>取り込み</td>
+<td>コア数 − 1（最大 4）＋ Office の数</td>
+<td>BelowNormal</td>
+<td>T1（抽出）</td>
+</tr>
+<tr>
+<td>監視</td>
+<td>取り込みのワーカー 1 つに 1 つ</td>
+<td>Normal</td>
+<td>呼ばない</td>
+</tr>
+<tr>
+<td>2-gram の索引のプール</td>
+<td>最大 4</td>
+<td>BelowNormal</td>
+<td>T3 の「数える」部分</td>
+</tr>
+</tbody>
+</table>
+<p>優先度は今の決まり（<a href="#スレッドの一覧">スレッドの一覧</a>）。</p>
+<p><strong>意図:</strong> 並列・中止・時間切れ・進み具合・優先度を、今の PowerShell の 1 か所で持ち続ける。C# が自分でスレッドを作ると、中止と時間切れの経路が 2 つになる。</p>
+<p><strong>課題:</strong> プールのスレッドの数（最大 4）は、PowerShell の遅さを前提に決めた値。C# にすると、ディスクの読みが詰まる所に変わることがある。数は測って決め直す。</p>
+<h3 id="検索と出力は同じプロセスの中">検索と出力は同じプロセスの中<a class="headerlink" href="#検索と出力は同じプロセスの中" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 検索（T4・T5）と出力（T6）は、画面のプロセスの中で動かす。</p>
+<p><strong>意図:</strong> 検索は 1 回が短く、回数が多い（入力しながらの検索もある）。別のプロセスでは、起動と受け渡しの時間で消える。読んだ内容の使い回し（約 128 MB）と開いた索引も、同じプロセスの中にあるから使える。</p>
+<h3 id="抽出と索引の作成はまず同じプロセスの中">抽出と索引の作成は、まず同じプロセスの中<a class="headerlink" href="#抽出と索引の作成はまず同じプロセスの中" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 抽出（T1）と索引の作成（T3）も、まず同じプロセスの中で動かす。インターフェースをファイルの受け渡しにしておき、別のプロセスに出すかは上の <a href="#プロセス">プロセス</a> の判断待ちで決める。</p>
+<p>同じプロセスの中での対策（まず入れるもの）:</p>
+<ul>
+<li>抽出の対策（ZIP の上限・XML の深さと大きさの上限・1 件の時間の上限）は <a href="../../indexing/parallel/#これからの形検討中">取り込みの並列化 の「これからの形」</a>。</li>
+<li>索引の作成は、文書 1 つずつ書き出し、1 回に持つ量に上限を置く。メモリのピークを perf の合否にする（作成の間、空きメモリが 1 GB を下回らないこと）。</li>
+</ul>
 
 
 
