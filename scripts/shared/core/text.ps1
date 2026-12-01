@@ -69,21 +69,42 @@ function toColumnName {
 }
 
 
+# splitTsvCells の分け方（タブで区切り、" で始まって " で閉じるまでを 1 セルとする）。全件の出力で 1 件ごとに呼ばれるので、作り直さない
+# 囲んだセルは inner（囲みの中）と rest（閉じた " の後ろ。同じセルの中）、囲まないセルは plain に取る
+${tsvCellRegex} = [regex]::new('\t(?:"(?<inner>(?:[^"]|"")*)"(?<rest>[^\t]*)|(?<plain>[^\t]*))', [System.Text.RegularExpressions.RegexOptions]::Compiled)
+
 function splitTsvCells {
     # TSVの1行をセルに分ける。" で始まるセルは閉じる " までを1セルとし、囲みの " を外して "" を " に戻す（countTsvFields と同じ区切り方）
+    # " が 1 つも無い行は、タブで分けるだけ（結果は同じ）
     param (
         [string]$line
     )
 
-    $cells = New-Object System.Collections.Generic.List[string]
-    foreach ($match in [regex]::Matches("`t${line}", '\t(?:"(?:[^"]|"")*"[^\t]*|[^\t]*)')) {
-        $cell = $match.Value.Substring(1)
-        if ($cell -match '^"(?<inner>(?:[^"]|"")*)"(?<rest>.*)$') {
-            $cell = $Matches.inner.Replace('""', '"') + $Matches.rest
-        }
-        $cells.Add($cell)
+    if ($line.IndexOf([char]34) -lt 0) {
+        return , $line.Split([char]9)
     }
-    return , $cells.ToArray()
+    $found = ${tsvCellRegex}.Matches("`t${line}")
+    $cells = [string[]]::new($found.Count)
+    for ($i = 0; $i -lt $cells.Length; $i++) {
+        $match = $found[$i]
+        $inner = $match.Groups["inner"]
+        if ($inner.Success) {
+            # 元の分け方（セルごとに ^"(inner)"(.*)$ で囲みを外す）は、閉じた " の後ろの . が LF に当たらない。
+            # 後ろに LF が無ければそのまま、末尾の 1 つだけなら $ が LF の前に合うので LF を落とし、途中にあれば囲みを外さずセルをそのまま返す
+            $rest = $match.Groups["rest"].Value
+            $lf = $rest.IndexOf([char]10)
+            if ($lf -lt 0) {
+                $cells[$i] = $inner.Value.Replace('""', '"') + $rest
+            } elseif ($lf -eq $rest.Length - 1) {
+                $cells[$i] = $inner.Value.Replace('""', '"') + $rest.Substring(0, $lf)
+            } else {
+                $cells[$i] = $match.Value.Substring(1)
+            }
+        } else {
+            $cells[$i] = $match.Groups["plain"].Value
+        }
+    }
+    return , $cells
 }
 
 function formatTime {

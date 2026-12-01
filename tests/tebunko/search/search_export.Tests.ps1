@@ -11,11 +11,12 @@ BeforeAll {
     }
 
     function script:newSource {
-        # 検索の要求の代わり（invokeSearchExport が読む欄だけ）
-        param ($own, $result, [string]$overflowDir)
+        # 検索の要求の代わり（invokeSearchExport が読む欄だけ）。上限を超えた分は、この条件と本文インデックスのファイルの一覧で照合し直す
+        param ($own, $result, [string]$word = "多い")
         return @{
-            WorkDir = $own.Dir; OverflowDir = $overflowDir
-            Truncated = [bool]$result.Truncated; CountTimeout = $false; OverflowFailed = $false; Cancelled = $false
+            WorkDir = $own.Dir; Word = $word; SimpleMatch = $true; CaseSensitive = $false; FileFilter = ""; IncludeShapes = $true; IncludeComments = $true
+            Limit = @($result.Hits).Count; ContentIndexFiles = $script:exportContentIndexFiles
+            Truncated = [bool]$result.Truncated; CountTimeout = $false; Cancelled = $false
         }
     }
 
@@ -100,6 +101,7 @@ Describe "結果のファイル出力" -Tag Io {
             newTsv "$tsvRoot\d$i\book$i.xlsx\S.tsv" $lines
         }
         $contentIndexFiles = newContentIndexFiles $tsvRoot (Join-Path $TestDrive "ex_content_index")
+        $script:exportContentIndexFiles = $contentIndexFiles
     }
 
     Context "上限を超えた分も書く" {
@@ -114,14 +116,13 @@ Describe "結果のファイル出力" -Tag Io {
             @{ Limit = 5; Mode = "single"; Filter = "存在しない"; Format = "csv" }
         ) {
             $own = newExportWorkspace "w-$Limit-$Mode-$Filter-$Format"
-            $dir = getSearchOverflowDir $own.TmpRoot 1
             $workers = if ($Mode -eq "single") { 1 } else { 3 }
             $all = searchContentIndex "多い" $contentIndexFiles $true 0 -workerCount $workers -taskBytes 1
             $expectedHits = @($all.Hits | Where-Object { testHitFilter $_.Book $Filter })
-            $result = searchContentIndex "多い" $contentIndexFiles $true $Limit -workerCount $workers -taskBytes 1 -checkEvery 1 -overflowDir $dir
+            $result = searchContentIndex "多い" $contentIndexFiles $true $Limit -workerCount $workers -taskBytes 1 -checkEvery 1
             $shown = @($result.Hits | Where-Object { testHitFilter $_.Book $Filter })
             $out = Join-Path $own.Dir "out.$Format"
-            $request = newExportRequest (newSource $own $result $dir) $out $shown $Filter "多い" $Format
+            $request = newExportRequest (newSource $own $result) $out $shown $Filter "多い" $Format
 
             invokeSearchExport $request
 
@@ -139,15 +140,14 @@ Describe "結果のファイル出力" -Tag Io {
             @{ Name = "並べ替えた順（Order）"; Reverse = $true }
         ) {
             $own = newExportWorkspace "w-parts-$Reverse"
-            $dir = getSearchOverflowDir $own.TmpRoot 1
-            $result = searchContentIndex "多い" $contentIndexFiles $true 7 -workerCount 1 -overflowDir $dir
+            $result = searchContentIndex "多い" $contentIndexFiles $true 7 -workerCount 1
             $parts = newExportParts $result.Hits $Reverse
             $out = Join-Path $own.Dir "parts.csv"
-            $request = newExportRequest (newSource $own $result $dir) $out $parts.Parts "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out $parts.Parts "" "多い" "csv"
             invokeSearchExport $request
             $request.Outcome | Should -Be "Done"
             $expectedOut = Join-Path $own.Dir "hits.csv"
-            $expectedRequest = newExportRequest (newSource $own $result $dir) $expectedOut $parts.Hits "" "多い" "csv"
+            $expectedRequest = newExportRequest (newSource $own $result) $expectedOut $parts.Hits "" "多い" "csv"
             invokeSearchExport $expectedRequest
 
             $request.Written | Should -Be $expectedRequest.Written
@@ -159,10 +159,9 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "<Format>: ファイルの先頭は BOM 付きの UTF-8 で、行の区切りは CRLF" -ForEach @(@{ Format = "csv" }, @{ Format = "tsv" }) {
             $own = newExportWorkspace "w-bom-$Format"
-            $dir = getSearchOverflowDir $own.TmpRoot 1
-            $result = searchContentIndex "多い" $contentIndexFiles $true 3 -workerCount 1 -overflowDir $dir
+            $result = searchContentIndex "多い" $contentIndexFiles $true 3 -workerCount 1
             $out = Join-Path $own.Dir "out.$Format"
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" $Format
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" $Format
             invokeSearchExport $request
             $bytes = [System.IO.File]::ReadAllBytes($out)
             $bytes[0..2] | Should -Be @(0xEF, 0xBB, 0xBF)
@@ -172,15 +171,13 @@ Describe "結果のファイル出力" -Tag Io {
     }
 
     Context "先頭だけを書く" {
-        It "<Reason>: 溢れは書かず、表の分だけを出力して理由を残す" -ForEach @(
+        It "<Reason>: 照合し直さず、表の分だけを出力して理由を残す" -ForEach @(
             @{ Reason = "CountTimeout" }
-            @{ Reason = "OverflowFailed" }
             @{ Reason = "Cancelled" }
         ) {
             $own = newExportWorkspace "w-head-$Reason"
-            $dir = getSearchOverflowDir $own.TmpRoot 1
-            $result = searchContentIndex "多い" $contentIndexFiles $true 3 -workerCount 1 -overflowDir $dir
-            $source = newSource $own $result $dir
+            $result = searchContentIndex "多い" $contentIndexFiles $true 3 -workerCount 1
+            $source = newSource $own $result
             $source[$Reason] = $true
             $out = Join-Path $own.Dir "out.csv"
             $request = newExportRequest $source $out @($result.Hits) "" "多い" "csv"
@@ -198,14 +195,13 @@ Describe "結果のファイル出力" -Tag Io {
     Context "中止・失敗" {
         BeforeEach {
             $own = newExportWorkspace "w-stop-$([guid]::NewGuid().ToString('N'))"
-            $dir = getSearchOverflowDir $own.TmpRoot 1
-            $result = searchContentIndex "多い" $contentIndexFiles $true 3 -workerCount 1 -overflowDir $dir
+            $result = searchContentIndex "多い" $contentIndexFiles $true 3 -workerCount 1
             $out = Join-Path $own.Dir "out.csv"
             [System.IO.File]::WriteAllText($out, "前の結果", ${utf8Bom})
         }
 
         It "始める前に中止されていたら、書かずに前のファイルを残す" {
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
             $request.Stop = $true
             invokeSearchExport $request
             $request.Outcome | Should -Be "Cancelled"
@@ -215,7 +211,7 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "書いている途中で中止されたら、一時ファイルと .new を消し、前のファイルを残す" {
             $many = 1..3000 | ForEach-Object { [pscustomobject]@{ RelDir = ""; Book = "b.txt"; Location = "p"; LineNumber = $_; Line = "行 $_" } }
-            $request = newExportRequest (newSource $own $result $dir) $out $many "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out $many "" "多い" "csv"
             # 出力先の確かめを通ったあと（書き始める前）に中止を立てる。書いている途中の確かめ（1 行ごと）で止まる
             $script:exportRequest = $request
             Mock testSearchExportTarget { $script:exportRequest.Stop = $true; return "" }
@@ -228,10 +224,10 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "書いている途中の中止は、次の 1 行で見つける（数百行ごとにしか見ないと、中止を押してから止まるまで数秒かかる）" {
             $many = 1..3000 | ForEach-Object { [pscustomobject]@{ RelDir = ""; Book = "b.txt"; Location = "p"; LineNumber = $_; Line = "行 $_" } }
-            $request = newExportRequest (newSource $own $result $dir) $out $many "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out $many "" "多い" "csv"
             $script:exportRequest = $request
             $script:rowsWritten = 0
-            Mock addSearchExportRow { $script:rowsWritten++; if ($script:rowsWritten -eq 7) { $script:exportRequest.Stop = $true } }
+            Mock addSearchExportHit { $script:rowsWritten++; if ($script:rowsWritten -eq 7) { $script:exportRequest.Stop = $true } }
             $watch = [System.Diagnostics.Stopwatch]::StartNew()
             invokeSearchExport $request
             $watch.Stop()
@@ -243,7 +239,7 @@ Describe "結果のファイル出力" -Tag Io {
         }
 
         It "ほかのアプリが開いているときは Locked にして、書き始めない" {
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
             $lock = [System.IO.File]::Open($out, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
             try {
                 invokeSearchExport $request
@@ -258,7 +254,7 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "出力先のフォルダを作れないとき（ファイルの下・届かない共有）は、Locked ではなく Failed にして、理由を残す" {
             $blocked = Join-Path $out "sub\a.csv"
-            $request = newExportRequest (newSource $own $result $dir) $blocked @($result.Hits) "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $blocked @($result.Hits) "" "多い" "csv"
             invokeSearchExport $request
             $request.Outcome | Should -Be "Failed"
             $request.Error | Should -Not -BeNullOrEmpty
@@ -279,7 +275,7 @@ Describe "結果のファイル出力" -Tag Io {
         }
 
         It "読み取り専用のときは Denied にして、書き始めない" {
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
             [System.IO.File]::SetAttributes($out, [System.IO.FileAttributes]::ReadOnly)
             try {
                 invokeSearchExport $request
@@ -292,7 +288,7 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "前の出力が止められて残った .new は、次の出力の始めに消える" {
             [System.IO.File]::WriteAllText("$out.new", "古い", ${utf8Bom})
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
             invokeSearchExport $request
             $request.Error | Should -BeNullOrEmpty
             $request.Outcome | Should -Be "Done"
@@ -302,7 +298,7 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "前の出力が強制終了で残した .part も、次の出力の始めに消える" {
             [System.IO.File]::WriteAllText("$out.part", "古い", ${utf8Bom})
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
             invokeSearchExport $request
             $request.Outcome | Should -Be "Done"
             [System.IO.File]::Exists("$out.part") | Should -BeFalse
@@ -310,7 +306,7 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "溢れの置き場所が使えないときは、本文の一時ファイルを出力先の横に作り、終わりに消す" {
             Mock testSearchOverflowRoot { return $false }
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
             invokeSearchExport $request
             $request.Outcome | Should -Be "Done"
             [System.IO.File]::Exists("$out.part") | Should -BeFalse
@@ -319,7 +315,7 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "書いている途中で想定外の例外が出たら Failed にして、理由を残し、前のファイルを残す" {
             Mock writeSearchExportBody { throw "壊れた" }
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
             invokeSearchExport $request
             $request.Outcome | Should -Be "Failed"
             $request.Error | Should -Be "壊れた"
@@ -327,21 +323,68 @@ Describe "結果のファイル出力" -Tag Io {
             [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8) | Should -Be "前の結果"
         }
 
-        It "溢れの置き場所が消えているときは、表の分だけを書き、理由は OverflowFailed" {
-            $source = newSource $own $result ""
+        It "出力のために照合し直す間に正規表現の照合が時間切れになったら、表の分だけを書き、理由は ExportTimeout" {
+            $source = newSource $own $result
             $source.Truncated = $true
             $request = newExportRequest $source $out @($result.Hits) "" "多い" "csv"
+            Mock searchContentIndex { throw "正規表現の照合に時間がかかりすぎるため、検索を中止しました。正規表現を見直してください。" }
             invokeSearchExport $request
             $request.Outcome | Should -Be "Done"
             $request.Scope | Should -Be "HeadOnly"
-            $request.HeadOnlyReason | Should -Be "OverflowFailed"
+            $request.HeadOnlyReason | Should -Be "ExportTimeout"
             $request.Written | Should -Be 3
+            assertSameRows (readExportRows $out "csv") (getReferenceRows "csv" $result.Hits)
+        }
+
+        It "照合し直す間に本文インデックスのファイルが変わっていたら、IndexChanged を立てる（変わっていなければ立てない）" -ForEach @(
+            @{ Change = $false }
+            @{ Change = $true }
+        ) {
+            $files = @(foreach ($f in $contentIndexFiles) { $f.Clone() })
+            $source = newSource $own $result
+            $source.Truncated = $true
+            if ($Change) {
+                $files[0].Size = [long]$files[0].Size + 1
+            }
+            $source.ContentIndexFiles = $files
+            $request = newExportRequest $source $out @($result.Hits) "" "多い" "csv"
+            invokeSearchExport $request
+            $request.Outcome | Should -Be "Done"
+            $request.IndexChanged | Should -Be $Change
+        }
+
+        It "照合し直す間に中止されたら、前のファイルを残す" {
+            $source = newSource $own $result
+            $source.Truncated = $true
+            $request = newExportRequest $source $out @($result.Hits) "" "多い" "csv"
+            $script:exportRequest = $request
+            Mock searchContentIndex { $script:exportRequest.Stop = $true; return @{ Hits = @(); HitTotal = 0 } }
+            invokeSearchExport $request
+            $request.Outcome | Should -Be "Cancelled"
+            [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8) | Should -Be "前の結果"
+        }
+
+        It "上限を超えた検索の出力で、溢れを書いている途中（照合し直したヒットの N 件目）に中止されたら、一時ファイルと .new を消し、前のファイルを残す" {
+            $source = newSource $own $result
+            $source.Truncated = $true
+            $request = newExportRequest $source $out @($result.Hits) "" "多い" "csv"
+            $script:exportRequest = $request
+            $script:rowsFormatted = 0
+            # 表の分（3 件）のあと、溢れの 2 件目の組み立てで中止を立てる。次の 1 件の前の確かめで止まる
+            Mock toResultCsvLine { $script:rowsFormatted++; if ($script:rowsFormatted -eq 5) { $script:exportRequest.Stop = $true }; return "x" }
+            invokeSearchExport $request
+            $request.Outcome | Should -Be "Cancelled"
+            $request.Finished | Should -BeTrue
+            $script:rowsFormatted | Should -Be 5 -Because "溢れの途中で、立った中止の次の 1 件を書かずに止まる（表の分 3 件・溢れの 2 件）"
+            [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8) | Should -Be "前の結果"
+            [System.IO.File]::Exists("$out.new") | Should -BeFalse
+            @(Get-ChildItem -LiteralPath (Join-Path (getSearchOverflowPidDir $own.TmpRoot) "export") -ErrorAction SilentlyContinue).Count | Should -Be 0
         }
 
         It "xlsx: ほかのアプリが開いているときは Locked にして、前のファイルを残す" {
             $xlsx = Join-Path $own.Dir "out.xlsx"
             [System.IO.File]::WriteAllText($xlsx, "前の結果", ${utf8Bom})
-            $request = newExportRequest (newSource $own $result $dir) $xlsx @($result.Hits) "" "多い" "xlsx"
+            $request = newExportRequest (newSource $own $result) $xlsx @($result.Hits) "" "多い" "xlsx"
             $lock = [System.IO.File]::Open($xlsx, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
             try {
                 invokeSearchExport $request
@@ -357,7 +400,7 @@ Describe "結果のファイル出力" -Tag Io {
             $xlsx = Join-Path $own.Dir "stop.xlsx"
             [System.IO.File]::WriteAllText($xlsx, "前の結果", ${utf8Bom})
             $many = 1..3000 | ForEach-Object { [pscustomobject]@{ RelDir = ""; Book = "b.txt"; Location = "p"; LineNumber = $_; Line = "行 $_" } }
-            $request = newExportRequest (newSource $own $result $dir) $xlsx $many "" "多い" "xlsx"
+            $request = newExportRequest (newSource $own $result) $xlsx $many "" "多い" "xlsx"
             $script:exportRequest = $request
             Mock testSearchExportTarget { $script:exportRequest.Stop = $true; return "" }
             invokeSearchExport $request
@@ -370,7 +413,7 @@ Describe "結果のファイル出力" -Tag Io {
             $xlsx = Join-Path $own.Dir "long.xlsx"
             $long = [pscustomobject]@{ RelDir = ""; Book = "b.txt"; Location = "p"; LineNumber = 1; Line = ("あ" * 40000) }
             $short = [pscustomobject]@{ RelDir = ""; Book = "b.txt"; Location = "p"; LineNumber = 2; Line = "短い" }
-            $source = newSource $own $result $dir
+            $source = newSource $own $result
             $source.Truncated = $false
             $request = newExportRequest $source $xlsx @($long, $short) "" "多い" "xlsx"
             invokeSearchExport $request
@@ -382,7 +425,7 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "出力先がまだ無くても書ける" {
             [System.IO.File]::Delete($out)
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" "csv"
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
             invokeSearchExport $request
             $request.Outcome | Should -Be "Done"
             [System.IO.File]::Exists($out) | Should -BeTrue
@@ -390,7 +433,7 @@ Describe "結果のファイル出力" -Tag Io {
 
         It "出力先の置き場が open_copy でなければ（リンクなど）、書かずに Failed にして知らせる" {
             $tmpRoot = Join-Path $own.Dir "tmp"
-            $request = newExportRequest (newSource $own $result $dir) $out @($result.Hits) "" "多い" "csv" $tmpRoot
+            $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv" $tmpRoot
             invokeSearchExport $request
             $request.Outcome | Should -Be "Failed"
             $request.Error | Should -BeLike "出力先の置き場が使えません*"
@@ -401,7 +444,7 @@ Describe "結果のファイル出力" -Tag Io {
             $tmpRoot = Join-Path $own.Dir "tmp"
             $copyDir = Join-Path (Join-Path $tmpRoot (getMachineKey)) "open_copy"
             $target = Join-Path (Join-Path $copyDir "abcdef123456") "検索結果.csv"
-            $request = newExportRequest (newSource $own $result $dir) $target @($result.Hits) "" "多い" "csv" $tmpRoot
+            $request = newExportRequest (newSource $own $result) $target @($result.Hits) "" "多い" "csv" $tmpRoot
             invokeSearchExport $request
             $request.Outcome | Should -Be "Done"
             [System.IO.File]::Exists($target) | Should -BeTrue
@@ -409,16 +452,72 @@ Describe "結果のファイル出力" -Tag Io {
     }
 }
 
+Describe "上限を超えた分の照合し直し（writeSearchExportOverflow・testSearchExportIndexChanged・restartSearchExportHeadOnly）" -Tag Io {
+    BeforeAll {
+        $tsvRoot = Join-Path $TestDrive "ov_tsv"
+        for ($i = 0; $i -lt 4; $i++) { newTsv "$tsvRoot\d$i\book$i.xlsx\S.tsv" @("多い $i", "x", "多い 多い") }
+        $files = newContentIndexFiles $tsvRoot (Join-Path $TestDrive "ov_content_index")
+        $script:exportContentIndexFiles = $files
+    }
+
+    It "testSearchExportIndexChanged: 同じなら偽、大きさ・更新日時が違う・無くなったら真" -ForEach @(
+        @{ Name = "同じ"; Change = "none"; Expected = $false }
+        @{ Name = "大きさが違う"; Change = "size"; Expected = $true }
+        @{ Name = "更新日時が違う"; Change = "ticks"; Expected = $true }
+        @{ Name = "無くなった"; Change = "path"; Expected = $true }
+    ) {
+        $list = @(foreach ($f in $files) { $f.Clone() })
+        switch ($Change) {
+            "size" { $list[0].Size = [long]$list[0].Size + 1 }
+            "ticks" { $list[0].Ticks = [long]$list[0].Ticks + 1 }
+            "path" { $list[0].Path = "$($list[0].Path).無い" }
+        }
+        testSearchExportIndexChanged $list | Should -Be $Expected
+    }
+
+    It "writeSearchExportOverflow: 表の分（先頭から Limit 件）を飛ばして残りを書く" {
+        $own = [Workspace]::new((Join-Path $TestDrive "w-ov"))
+        [void][System.IO.Directory]::CreateDirectory($own.Dir)
+        $all = (searchContentIndex "多い" $files $true 0 -workerCount 1).Hits
+        $result = searchContentIndex "多い" $files $true 5 -workerCount 1
+        $out = Join-Path $own.Dir "o.csv"
+        $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
+        $state = newSearchExportSink "csv" (Join-Path $own.Dir "b.tmp") "$out.new"
+        try {
+            writeSearchExportOverflow $request $state | Should -BeTrue
+            $state.Count | Should -Be ($all.Count - 5)
+            $state.TimedOut | Should -BeFalse
+        } finally {
+            abortSearchExportSink $state
+        }
+    }
+
+    It "restartSearchExportHeadOnly: 書き直した書き手に表の分だけが入り、理由は ExportTimeout" {
+        $own = [Workspace]::new((Join-Path $TestDrive "w-restart"))
+        [void][System.IO.Directory]::CreateDirectory($own.Dir)
+        $result = searchContentIndex "多い" $files $true 3 -workerCount 1
+        $out = Join-Path $own.Dir "o.csv"
+        $request = newExportRequest (newSource $own $result) $out @($result.Hits) "" "多い" "csv"
+        $body = Join-Path $own.Dir "b.tmp"
+        $old = newSearchExportSink "csv" $body "$out.new"
+        $fresh = restartSearchExportHeadOnly $request $old $body "$out.new"
+        try {
+            $fresh.Count | Should -Be 3
+            $request.HeadOnlyReason | Should -Be "ExportTimeout"
+            $request.Scope | Should -Be "HeadOnly"
+        } finally {
+            abortSearchExportSink $fresh
+        }
+    }
+}
+
 Describe "getSearchExportScope" -Tag Unit {
     It "<Name>" -ForEach @(
         @{ Name = "上限を超えていない"; Source = @{ Truncated = $false }; Scope = "All"; Reason = "" }
-        @{ Name = "上限を超え、溢れが書ける"; Source = @{ Truncated = $true; CountTimeout = $false; OverflowFailed = $false; Cancelled = $false; OverflowDir = $env:TEMP }; Scope = "Overflow"; Reason = "" }
-        @{ Name = "上限を超え、溢れの置き場所が消えている"; Source = @{ Truncated = $true; CountTimeout = $false; OverflowFailed = $false; Cancelled = $false; OverflowDir = "$env:TEMP\tebunko-無い-dir" }; Scope = "HeadOnly"; Reason = "OverflowFailed" }
-        @{ Name = "上限を超え、溢れの置き場所が空"; Source = @{ Truncated = $true; CountTimeout = $false; OverflowFailed = $false; Cancelled = $false; OverflowDir = "" }; Scope = "HeadOnly"; Reason = "OverflowFailed" }
-        @{ Name = "総数の時間切れ"; Source = @{ Truncated = $true; CountTimeout = $true; OverflowFailed = $false; Cancelled = $false }; Scope = "HeadOnly"; Reason = "CountTimeout" }
-        @{ Name = "溢れを書けなかった"; Source = @{ Truncated = $true; CountTimeout = $false; OverflowFailed = $true; Cancelled = $false }; Scope = "HeadOnly"; Reason = "OverflowFailed" }
-        @{ Name = "検索を止めた"; Source = @{ Truncated = $true; CountTimeout = $false; OverflowFailed = $false; Cancelled = $true }; Scope = "HeadOnly"; Reason = "Cancelled" }
-        @{ Name = "理由が重なったら時間切れを先に"; Source = @{ Truncated = $true; CountTimeout = $true; OverflowFailed = $true; Cancelled = $true }; Scope = "HeadOnly"; Reason = "CountTimeout" }
+        @{ Name = "上限を超え、照合し直して書ける"; Source = @{ Truncated = $true; CountTimeout = $false; Cancelled = $false }; Scope = "Overflow"; Reason = "" }
+        @{ Name = "総数の時間切れ"; Source = @{ Truncated = $true; CountTimeout = $true; Cancelled = $false }; Scope = "HeadOnly"; Reason = "CountTimeout" }
+        @{ Name = "検索を止めた"; Source = @{ Truncated = $true; CountTimeout = $false; Cancelled = $true }; Scope = "HeadOnly"; Reason = "Cancelled" }
+        @{ Name = "理由が重なったら時間切れを先に"; Source = @{ Truncated = $true; CountTimeout = $true; Cancelled = $true }; Scope = "HeadOnly"; Reason = "CountTimeout" }
     ) {
         $actual = getSearchExportScope $Source
         $actual.Scope | Should -Be $Scope

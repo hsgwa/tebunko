@@ -539,24 +539,23 @@ function updateGramIndexOf {
         # 「今のファイルの数 / 全区画のファイルの数」の割合で除く
         $postings = 0L
         $listedFiles = 0L
+        $unsorted = $false   # 名前が昇順でない区画（並び替えの不具合のころに作られたもの）があれば、まとめ直して直す
         foreach ($segment in $segments) {
             $postings += $segment.Header.PostingCount
             $listedFiles += $segment.Header.FileCount
+            if (!(testGramNamesSorted $segment.Names)) { $unsorted = $true }
         }
         if ($listedFiles -gt $items.Count) {
             $postings = [long][Math]::Floor([double]$postings * $items.Count / $listedFiles)
         }
         $existing = if ($toc) { @($toc.Segments | ForEach-Object { $_.Name }) } else { @() }
-        $merge = ($toc -and (testGramMergeNeeded ($segments.Count + 1) $postings))
+        $merge = ($toc -and ($unsorted -or (testGramMergeNeeded ($segments.Count + 1) $postings)))
         $todo = if ($merge) { $items } else { getGramFilesToAdd $items $segments.ToArray() }
         if ($todo.Count -eq 0) {
             return $result
         }
         # 作り直すときは、まとめた区画が新しい版になるよう、今の区画は使わない
-        $comparer = [System.StringComparer]::OrdinalIgnoreCase
-        $todo = [object[]]@($todo)
-        $keys = [string[]]@($todo | ForEach-Object { [string]$_.RelPath })
-        [System.Array]::Sort($keys, $todo, $comparer)
+        $todo = sortGramItemsByName $todo
 
         if (!(newDirectoryUnder $dir $gramRoot)) {
             throw "gram 索引の置き場の外か、途中にリンクがあるため、作れません: $dir"

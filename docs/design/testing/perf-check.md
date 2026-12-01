@@ -32,7 +32,7 @@ flowchart TD
   - main への push のうち、速さに効くファイル（`scripts/**`・`tools/measure_perf.ps1`・`tools/perf/**`・`tests/tools/perf_*.Tests.ps1`・`tests/testdata/office/**`・`.github/workflows/perf-check.yml`）が変わったとき。ラベルを付け忘れた回帰も、マージの後には見つかる
   - 手動（`workflow_dispatch`）。main への push と手動は、ラベルを見ずに流す
 - ラベル `perf-check` は、リポジトリに作ってある。付けるのはメンテナ。リリースノートの分類（`.github/release.yml`）には入れない（ほかの分類のラベルと一緒に付くので、その分類に入る）
-- ジョブは `search`（検索・本文インデックスの作成・選択行のプレビュー。プレビューは検索の測りのあとに別のプロセス・別のデータで流し、どちらかが落ちても、もう一方の結果は残す）と `ingest`（取り込み）の 2 つを、別のランナーで並べて流す。取り込みの後に同じジョブで検索すると遅く出る回があるため、分ける。どちらも `windows-latest`（4 コア）、`timeout-minutes: 30`。ランナーでかかる時間は `search` が 3〜4 分、`ingest` が 4〜5 分
+- ジョブは `search`（検索・本文インデックスの作成・選択行のプレビュー。プレビューは検索の測りのあとに別のプロセス・別のデータで流し、どちらかが落ちても、もう一方の結果は残す）と `ingest`（取り込み）の 2 つを、別のランナーで並べて流す。取り込みの後に同じジョブで検索すると遅く出る回があるため、分ける。どちらも `windows-latest`（4 コア）、`timeout-minutes: 30`。ランナーでかかる時間は、遅い CPU（7763）で `search` が約 18 分（検索と pack の作成が約 9 分、プレビューが約 9 分）、`ingest` が約 7.5 分。速い CPU（9V74）ではどちらも短い（`ingest` は 5〜6 分）
 - 各ジョブの `if` は、`github.event_name != 'pull_request'`（main への push・手動）、または `labeled` でラベル名が `perf-check`（付けたとき）、または `labeled` 以外（`synchronize`・`reopened`）で PR に `perf-check` が付いているとき。ほかのラベルを付けたときは流し直さない
 - 流れている実行の取り消し（`concurrency`）は、同じ PR に push を足したときと、`perf-check` を付け直したときだけ。グループは `perf-check-<PR の番号（無ければ ref）>` で、`perf-check` 以外のラベルを付けて起動した実行（ジョブはスキップになる）は、末尾に `run_id` を付けた別のグループに入れる。自分の PR に必ず付ける分類のラベル（`enhancement` など）を付けても、流れている `search`・`ingest` は取り消されない
 - 結果は PR の Checks の `search`・`ingest` の合否と、ジョブの Summary（`summary.md` の表）、artifact（`perf-check-search-<実行の番号>-<試行の番号>`・`perf-check-preview-...`・`perf-check-ingest-...`。保存期間は 90 日）で見る。このワークフロー自身の `pr-comment` ジョブ（[CI](ci.md) の「結果を PR のコメントに書く（`pr-comment` ジョブ）」）が、`search`・`ingest` のうち悪いほうの結果と実行へのリンクを PR のコメントに出すが、数字（Summary の表）はそこには書き写さない
@@ -43,9 +43,9 @@ flowchart TD
 
 | テスト | データ | 測り方 | 比べる値 |
 |---|---|---|---|
-| `tests/tools/perf_search.Tests.ps1`（検索と本文インデックスの作成） | tebunko-perfdata の `new_index.ps1 -Scale 0.1`（種は既定の 1。ブック 5,361・TSV 16,078 → 本文インデックスのファイル 521・118MB）。語は同じリポジトリの `words.tsv` | `measure_perf.ps1 -Index ... -Words ... -Count 20`（`perf.yml` の既定と同じ手順・同じ条件）。データは `<ワークスペース>\store\content\perfdata` に置き、pack の作成のあとに gram 索引を作ってから測る（検索は gram 索引で pack を絞る。この仕組みより前の数字は gram 索引なし） | 語ごとの検索の、表がそろうまで（上限を超えたと分かる時刻。超えなければ終わった時刻）の中央値（`Search[].ShownMs.Median`。0 件・まれでは総数が出るまでの `TotalMs` と同じ）。`TotalMs`（総数が出るまで）は判定に使わず、記録だけにする（上限を超えたあとも数え続ける分は、`measure_perf.ps1 -SearchLimit 0`（制限なし）で測った、上限を設けない版の値と、PR ごとに見比べる。目安は 1.2 倍以内）。総数（`HitTotal`）は件数の確かめにだけ使う。本文インデックスの作成の秒（`Index.Pack.Seconds`。1 回の値） |
+| `tests/tools/perf_search.Tests.ps1`（検索と本文インデックスの作成） | tebunko-perfdata の `new_index.ps1 -Scale 0.1`（種は既定の 1。ブック 5,361・TSV 16,078 → 本文インデックスのファイル 521・124MB）。語は同じリポジトリの `words.tsv` | `measure_perf.ps1 -Index ... -Words ... -Count 20`（`perf.yml` の既定と同じ手順・同じ条件）。データは `<ワークスペース>\store\content\perfdata` に置き、pack の作成のあとに gram 索引を作ってから測る（検索は gram 索引で pack を絞る。この仕組みより前の数字は gram 索引なし） | 語ごとの検索の、表がそろうまで（上限を超えたと分かる時刻。超えなければ終わった時刻）の中央値（`Search[].ShownMs.Median`。0 件・まれでは総数が出るまでの `TotalMs` と同じ）。`TotalMs`（総数が出るまで）は判定に使わず、記録だけにする（上限を超えたあとも数え続ける分は、`measure_perf.ps1 -SearchLimit 0`（制限なし）で測った、上限を設けない版の値と、PR ごとに見比べる。目安は 1.2 倍以内）。総数（`HitTotal`）は件数の確かめにだけ使う。本文インデックスの作成の秒（`Index.Pack.Seconds`。1 回の値） |
 | `tests/tools/perf_ingest.Tests.ps1`（取り込み） | `new_ingest_data.ps1 -Docx 50 -Pptx 50`（テストデータの複製。計 100 ファイル） | `measure_perf.ps1 -Office ... -Threads 2 -Repeat 3`（1 回ごとに新しいプロセス・空のワークスペース） | 1 ファイルあたりの ms の中央値（`Ingest.PerFileMs.Median`）・全体の秒の中央値（`Ingest.Seconds.Median`） |
-| `tests/tools/perf_preview.Tests.ps1`（選択行のプレビュー） | 検索と同じ `new_index.ps1 -Scale 0.1` に、テストの作業用の場所（`$TestDrive`）に作る本文インデックスのファイルを 2 つ足したもの。1 つは大きなファイル（約 10 MB・約 1 万行。架空の文で、ヒットは先頭の近くと終わりの近くに 10 行ずつ）、もう 1 つは横に広いファイル（2,000 列・1,300 行。語は 1,500 列目にだけ置く）。語はそれぞれのファイルに当たる 1 語（大きい本文・横に広い）を `words.tsv` に足す | `measure_perf.ps1 -Index ... -Words ... -Count 1 -Preview 20 -PreviewFullRead -Render -ReadMore`（語ごとに、ヒットの先頭から 20 件を、検索のキャッシュ無し・ありで 1 件ずつプレビューする。`tools/perf/measure_preview.ps1` が別のプロセスで測る。`-PreviewFullRead` は、前の読み方（毎回ファイルの全体を読む）でも同じ選択を測って並べる。`-Render` は表を画面を出さずに描画して部品の数・時間を測り、`-ReadMore` は下に 200 行ずつ読み足す時間を測る） | 語ごとの、キャッシュ無しの読み込みの中央値（`Preview.Words[].ReadUncachedMs.Median`）・プレビューのあと、GC のあとにマネージドヒープに残る増えの合計（`RetainedManagedMB`）。上限と比べるのは、perfdata の語と大きい本文の 4 語（`readLimitsMs` の語）で、横に広い語は値を出すだけで上限と比べない。前の読み方の値（`FullRead`）と、キャッシュ無しの選択で全体を読んだ回数（`ReadTextCallsUncached`）も出すだけ。`-Render` を付けた測りでは、計測が描画のために持つ表 1 枚（全部の列の文字を持つ）が残るメモリの値に入り、前の読み方（`-Render` を付けない）の値には入らない。同じ条件の比べではないので、横に広い語の差はそのまま読まない |
+| `tests/tools/perf_preview.Tests.ps1`（選択行のプレビュー） | 検索と同じ `new_index.ps1 -Scale 0.1` に、テストの作業用の場所（`$TestDrive`）に作る本文インデックスのファイルを 2 つ足したもの。1 つは大きなファイル（約 10 MB・約 1 万行。架空の文で、ヒットは先頭の近くと終わりの近くに 10 行ずつ）、もう 1 つは横に広いファイル（2,000 列・1,300 行。語は 1,500 列目にだけ置く）。語はそれぞれのファイルに当たる 1 語（大きい本文・横に広い）を `words.tsv` に足す。perfdata の語のうち測るのは、上限を持つ語（まれ・大量・正規表現）と、ヒットが無く飛ばすことを確かめる 0 件だけ（ほかの語は検索の回帰テストでだけ測る。全部の語を測ると、遅い CPU でジョブが 30 分の制限に近づくため） | `measure_perf.ps1 -Index ... -Words ... -Count 1 -Preview 20 -PreviewFullRead -Render -ReadMore`（語ごとに、ヒットの先頭から 20 件を、検索のキャッシュ無し・ありで 1 件ずつプレビューする。`tools/perf/measure_preview.ps1` が別のプロセスで測る。`-PreviewFullRead` は、前の読み方（毎回ファイルの全体を読む）でも同じ選択を測って並べる。`-Render` は表を画面を出さずに描画して部品の数・時間を測り、`-ReadMore` は下に 200 行ずつ読み足す時間を測る） | 語ごとの、キャッシュ無しの読み込みの中央値（`Preview.Words[].ReadUncachedMs.Median`）・プレビューのあと、GC のあとにマネージドヒープに残る増えの合計（`RetainedManagedMB`）。上限と比べるのは、perfdata の語と大きい本文の 4 語（`readLimitsMs` の語）で、横に広い語は値を出すだけで上限と比べない。前の読み方の値（`FullRead`）と、キャッシュ無しの選択で全体を読んだ回数（`ReadTextCallsUncached`）も出すだけ。`-Render` を付けた測りでは、計測が描画のために持つ表 1 枚（全部の列の文字を持つ）が残るメモリの値に入り、前の読み方（`-Render` を付けない）の値には入らない。同じ条件の比べではないので、横に広い語の差はそのまま読まない |
 
 gram 索引で絞った回（`GramUsed`）は、照合した pack が 0〜全部の間（`Packs`）で、全部の数（`AllPacks`）が pack の数と同じなら合格にする（絞らない回は今までどおり全部を照合する）。
 
@@ -61,19 +61,19 @@ gram 索引で絞った回（`GramUsed`）は、照合した pack が 0〜全部
 
 ## 上限
 
-上限は、ランナー（`windows-latest`）で、`perf-check.yml` と同じ構成（同じジョブ）で 5 回測った比べる値の最大に余裕を掛け、切り上げて決める。各テストファイルの先頭の表（`searchLimitsMs`・`packLimitSeconds`・`readLimitsMs`・`retainedLimitMB`・`perFileLimitMs`・`secondsLimit`）に置く。
+上限は、ランナー（`windows-latest`）で、`perf-check.yml` と同じ構成（同じジョブ）で 5 回測った比べる値の最大に余裕を掛け、切り上げて決める。ランナーの CPU は選べず、回によって AMD EPYC 7763・AMD EPYC 9V74・Intel Xeon Platinum 8370C のどれかに当たる。7763 がいちばん遅く、性能の判定は 7763 を正とするので、上限は 7763 に当たった回（結果の `result.json` の `Run.Cpu` で見分ける）だけで決める。7763 では、9V74 より検索が 1.3〜1.5 倍、pack の作成が約 1.5 倍、取り込みが約 1.4 倍遅い。各テストファイルの先頭の表（`searchLimitsMs`・`packLimitSeconds`・`readLimitsMs`・`retainedLimitMB`・`perFileLimitMs`・`secondsLimit`）に置く。
 
 | 対象 | 比べる値 | 5 回の実測（最小〜最大） | 余裕 | 上限 |
 |---|---|---|---|---|
-| 検索 0 件 | 中央値 | 298〜337 ms | 1.5 倍（50 ms 単位） | 550 ms |
-| 検索 まれ | 中央値 | 353〜500 ms | 1.5 倍（50 ms 単位） | 750 ms |
-| 検索 大量 | 中央値 | 1,290〜1,634 ms | 1.5 倍（50 ms 単位） | 2,500 ms |
-| 検索 正規表現 | 中央値 | 1,458〜1,517 ms | 1.5 倍（50 ms 単位） | 2,300 ms |
-| 本文インデックスの作成（段階 `pack の作成`） | 1 回の秒 | 39.8〜51.6 秒 | 2 倍（5 秒単位） | 105 秒 |
-| プレビュー 読み込み（キャッシュ無し。語ごと） | 中央値 | ランナーで 2 回測った値の最大（この行だけ 2 回） | 1.5 倍（10 ms 単位） | `perf_preview.Tests.ps1` の `readLimitsMs` |
-| プレビューのあとに残るメモリ（合計） | GC のあとのマネージドヒープの増え（1 回あたりではなく、語ごとの合計） | ランナーで 2 回測った値の最大（この行だけ 2 回。語のうち一番大きい値） | 2 倍（0.1 MB 単位） | `perf_preview.Tests.ps1` の `retainedLimitMB` |
-| 取り込み 1 ファイルあたり | 中央値 | 723〜793 ms | 1.5 倍（50 ms 単位） | 1,200 ms |
-| 取り込み 全体 | 中央値 | 73.2〜80.5 秒 | 1.5 倍（10 秒単位） | 130 秒 |
+| 検索 0 件 | 中央値 | 132.1〜146.9 ms | 1.5 倍（50 ms 単位） | 250 ms |
+| 検索 まれ | 中央値 | 154.8〜183.6 ms | 1.5 倍（50 ms 単位） | 300 ms |
+| 検索 大量 | 中央値 | 979〜1,133 ms | 1.5 倍（50 ms 単位） | 1,700 ms |
+| 検索 正規表現 | 中央値 | 920〜1,020 ms | 1.5 倍（50 ms 単位） | 1,550 ms |
+| 本文インデックスの作成（段階 `pack の作成`） | 1 回の秒 | 111.7〜122.5 秒 | 2 倍（5 秒単位） | 245 秒 |
+| プレビュー 読み込み（キャッシュ無し。語ごと） | 中央値 | まれ 74.7〜101.7 ms（この語だけ 6 回）・大量 3.1〜3.6 ms・正規表現 3.1〜3.6 ms・大きい本文 3.3〜4.2 ms | 1.5 倍（10 ms 単位） | まれ 160 ms・大量 10 ms・正規表現 10 ms・大きい本文 10 ms（`perf_preview.Tests.ps1` の `readLimitsMs`） |
+| プレビューのあとに残るメモリ（合計） | GC のあとのマネージドヒープの増え（1 回あたりではなく、語ごとの合計） | 6.2〜6.3 MB（語のうち一番大きい値） | 2 倍（0.1 MB 単位） | 12.6 MB（`perf_preview.Tests.ps1` の `retainedLimitMB`） |
+| 取り込み 1 ファイルあたり | 中央値 | 1,259〜1,321 ms | 1.5 倍（50 ms 単位） | 2,000 ms |
+| 取り込み 全体 | 中央値 | 129.8〜136.5 秒 | 1.5 倍（10 秒単位） | 210 秒 |
 | 画面の止まり（Gui。S13 の 5 つの操作。[gui-smoke.md](gui-smoke.md)） | 操作 1 回のあとの、画面が応答しなかった一番長い時間（1 回の値） | E 0.25〜0.92 秒・A 0.33〜0.46 秒・B 0.53〜0.83 秒・D 0.06〜0.13 秒・D2 0.06〜0.09 秒（D・D2 は 15 回のうち検索が終わった 10 回）・C 0.06〜0.30 秒 | 2 倍（0.5 秒単位。1.0 秒を下回らない） | E 2.0 秒・A 1.0 秒・B 2.0 秒・D 1.0 秒・D2 1.0 秒・C 1.0 秒（`tests/gui/index_many.Tests.ps1` の `stallLimits`。C だけ `stallLimitC`） |
 | 画面のそろうまでの時間（Gui。S13 の D・D2） | 操作から要約欄が変わるまでの時間（`measureGuiActionStall` の `Total`。絞り込みの入力の待ち 0.3 秒を含む） | D 0.7〜1.0 秒・D2 0.5〜0.8 秒（同じ 10 回） | 2 倍（0.5 秒単位。1.0 秒を下回らない） | D 2.0 秒・D2 2.0 秒（`totalLimits`） |
 

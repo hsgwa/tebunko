@@ -755,7 +755,8 @@ function waitAndRestartIndexing {
         $confirmText = $null
     )
 
-    $state = @{ Tries = 0; Names = @($onlyNames); ConfirmText = $confirmText }
+    # タイマーは newTimer で作ったあとに $state.Timer へ入れる（Tick のブロックを閉じ込める時点では、まだタイマーが無いため）
+    $state = @{ Tries = 0; Names = @($onlyNames); ConfirmText = $confirmText; Timer = $null }
     # GetNewClosure したブロックの中では、関数を名前で探せないことがあり、$script: の変数も読めない（閉じ込めた側の空の変数になる）。
     # 関数は先に変数へ入れて & で呼び、$script: の変数は閉じ込めの外のブロックで読む
     $start = ${function:startIndexingForRestart}
@@ -763,20 +764,18 @@ function waitAndRestartIndexing {
     $giveUpText = getIndexingRestartGiveUpText
     $notify = ${function:setStatus}
     $isNaming = { [bool]$script:targetsNaming }
-    $timer = New-Object System.Windows.Threading.DispatcherTimer
-    $timer.Interval = [TimeSpan]::FromMilliseconds(300)
-    $timer.Add_Tick({
+    $state.Timer = newTimer 300 {
             $state.Tries++
             $action = & $decide (& $isNaming) $state.Tries 150
             if ($action -eq "wait") { return }
-            $timer.Stop()
+            $state.Timer.Stop()
             if ($action -eq "start") {
                 try { & $start $state.Names $state.ConfirmText } catch { Write-Verbose "始め直しを始められませんでした" }
             } else {
                 & $notify $giveUpText
             }
-        }.GetNewClosure())
-    $timer.Start()
+        }.GetNewClosure()
+    $state.Timer.Start()
 }
 
 function getIndexingScanText {
