@@ -1874,14 +1874,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../structure/speed-architecture/" class="md-nav__link">
+      <a href="../../structure/native/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    速さのための全体設計（検討中）
+    C# の道具（DLL）
   
 
     
@@ -3870,6 +3870,34 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#性能の目標" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        性能の目標
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4453,6 +4481,34 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#性能の目標" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        性能の目標
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4501,7 +4557,7 @@
 <li>散らばる語（<code>scattered</code> が <code>1</code> のとき）は、<code>tools/perf/new_scattered_data.ps1</code> で、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所 × 1 行。ヒット 9,500 件で、検索の上限 1 万件より少なくする）を、ほかの計測のデータと混ざらない別の置き場に作る。TSV は Word のページ（<code>ページ001</code> など）の形で、1 つの TSV の 3 行のうち真ん中の 1 行だけに語を含める。語の表も同じスクリプトが書く。<code>base_ref</code> が空なら、散らばる語は <code>ref</code> だけを 1 回測る（Summary の「散らばる語の検索」の節）</li>
 <li>同じ実行の中で、<code>tools/perf/measure_hit_objects.ps1</code> が、検索のヒットと同じ 8 項目（Root・RelPath・RelDir・FileName・Book・Location・LineNumber・Line）の PSCustomObject を 1 万件、<code>List[psobject]</code> に作る時間を、新しいプロセスで <code>count</code> 回測る（tebunko の版によらないので、ref ごとには測らない）。結果は Summary の「PSCustomObject 1 万件を作る時間」の節と、artifact の <code>hit_objects.md</code>・<code>hit_objects.json</code></li>
 <li>計測スクリプト（<code>tools/measure_perf.ps1</code> と <code>tools/perf/</code>）はワークフローの ref から、計測対象のコードは入力の ref からチェックアウトする。計測スクリプトが呼ぶ関数（<code>publishIndexFolders</code>・<code>getContentIndexFiles</code>・<code>searchContentIndex</code>。名前を改める前の版の <code>getIndexPackFiles</code>・<code>searchPackIndex</code> でもよい）が無い ref（本文インデックスの形式より前の版）では、エラーメッセージを出して止まる</li>
-<li>データは <a href="https://github.com/hsgwa/tebunko-perfdata">tebunko-perfdata</a> の <code>new_index.ps1</code> で毎回生成する（取り込みの一時置き場と同じ形の TSV）。置き場は <code>&lt;作業フォルダ&gt;\store\content\perfdata</code>（ワークスペースの本文インデックスの置き場と同じ形。<code>&lt;作業フォルダ&gt;</code> がワークスペースになり、gram 索引は <code>&lt;作業フォルダ&gt;\store\gram</code> に作る）。使う版は <code>perf.yml</code> の <code>PERFDATA_SHA</code> でコミットに固定する。検索する語は同じリポジトリの <code>words.tsv</code>（0 件・まれ（3 件）・大量・正規表現）</li>
+<li>データは <a href="https://github.com/hsgwa/tebunko-perfdata">tebunko-perfdata</a> の <code>new_index.ps1</code> で毎回生成する（取り込みの一時置き場と同じ形の TSV）。置き場は <code>&lt;作業フォルダ&gt;\store\content\perfdata</code>（ワークスペースの本文インデックスの置き場と同じ形。<code>&lt;作業フォルダ&gt;</code> がワークスペースになり、gram 索引は <code>&lt;作業フォルダ&gt;\store\gram</code> に作る）。使う版は <code>perf.yml</code> の <code>PERFDATA_SHA</code> でコミットに固定する（perfdata の PR のコミットを試すときは、入力 <code>perfdata_ref</code> に 40 桁で書くと上書きできる）。使ったコミットは Summary の先頭と <code>result.json</code> の <code>Run.PerfdataSha</code>（前と後の比べでは <code>compare.json</code> の <code>PerfdataSha</code> も）に出る。検索する語は同じリポジトリの <code>words.tsv</code>（今の <code>PERFDATA_SHA</code> では 0 件・まれ（3 件）・大量・正規表現・正規表現（文字あり）。<code>perfdata_ref</code> で <a href="https://github.com/hsgwa/tebunko-perfdata/pull/3">tebunko-perfdata#3</a> 以降のコミットを指したときは、散らばる組（2 文字の組は多くのフォルダに現れるが、語そのものは 3 冊だけ。入力 <code>scattered</code> の散らばる語とは別物）も入る。名前の決め打ちは無く、表の行をそのまま測る）</li>
 <li>ジョブの制限時間（<code>timeout-minutes</code>）は 360 分（GitHub のホストのランナーの上限）。<code>scale</code> が大きいと、データの生成・pack の作成・gram 索引の作成・検索（大量の語・正規表現は gram 索引で絞れず、1 回が長い）の合計が 120 分を超える。段ごとの時間は Summary の「インデックス作成」と「検索」の表と、<code>data_seconds</code> で分かる</li>
 <li>測るもの（それぞれ別のプロセスで動かし、リソースが混ざらないようにする）</li>
 <li>Office からの取り込み … <code>ingest</code> が <code>0</code> でないときだけ。<code>tools/perf/new_ingest_data.ps1</code> でテストデータ（<code>tests/testdata/office</code>）の複製を作り（.docx・.pptx を <code>ingest</code> 個ずつ。50 ファイルごとにフォルダを分ける）、<code>measure_perf.ps1 -Office</code> で測る。ランナーには Office が無いので、Office を使わずに読むファイル（.docx・.pptx。読み取りのスレッド）だけを測り、Excel・Word・PowerPoint を使う取り込み（.xlsx・.doc・.ppt）は手元の Windows で測る（下の「取り込みの計測」）</li>
@@ -4743,6 +4799,100 @@
 <li>検索の中の内訳（読み込みと照合）は、<code>measure_search.ps1</code> の <code>LoadMs</code>・<code>ListMs</code>・<code>MatchMs</code> で補う。</li>
 <li>速さの計測は、手元でなく CI（<code>perf.yml</code>）で行うのが基本。この計測は、直す所を決めるための一度きりの切り分けで、<code>perf.yml</code> には入れていない。</li>
 </ul>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。</p>
+<h3 id="性能の目標">性能の目標<a class="headerlink" href="#性能の目標" title="Permanent link">&para;</a></h3>
+<p><strong>決定（P8）:</strong> 性能は CI で、同じ run の中の前後の比べで測る。</p>
+<p>測る条件: tebunko-perfdata の scale 1（5.4 万ブック）。GitHub の実行機（4 vCPU）。結果に CPU の型を出す。Defender のリアルタイム保護はオン。C# の道具の DLL のある環境（<a href="../../structure/native/">C# の道具（DLL）</a>）。冷えた状態（OS のファイルキャッシュを空にした後）。判定の数字は、実行機の CPU の型のうち遅い側（AMD EPYC 7763）を正とする。速い型の run は参考（仮の決定。メンテナが変えてよい）。</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>操作</th>
+<th>目標</th>
+<th>測る所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>G1</td>
+<td>検索（開いた直後の 1 回目）</td>
+<td>3 秒以内</td>
+<td>下の「G1 の語の種類」</td>
+</tr>
+<tr>
+<td>G2</td>
+<td>検索結果の全件のファイル出力</td>
+<td>100 万件を 10 秒以内</td>
+<td>出力を始めてから、ファイルができるまで（表に入らなかった分の照合し直しを含む）。当たる語なら何でも（索引で絞れるかは問わない）、温まった状態で判定する（出力は検索の後なので。2026-12-01）。測る語は、perfdata に足す「約 100 万件当たる語」</td>
+</tr>
+<tr>
+<td>G3</td>
+<td>インデックスを一から作る</td>
+<td>1 時間以内（数分〜数十分でもよい）</td>
+<td>作成を始めてから、検索できるようになるまで（2-gram の索引の作成を含む）。CI の判定は perfdata（Excel に回る割合 0%）で行う。Excel に回る分は、影の運転で回る割合を見て別に見積もる（仮の決定）</td>
+</tr>
+<tr>
+<td>G4</td>
+<td>DLL が無い環境</td>
+<td>今の版より遅くしない</td>
+<td>検索・出力・作成のそれぞれで、この目標を決めた時点（2026-11-30）の main と比べる。許す幅は CI の揺れとして「5 組の中央値で +10% まで」（仮の決定）。作成は、.docx・.pptx を CI で、.xlsx を Office のある PC で比べる</td>
+</tr>
+</tbody>
+</table>
+<p>G1 の語の種類:</p>
+<table>
+<thead>
+<tr>
+<th>語</th>
+<th>測る所</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>索引で絞れる語</td>
+<td>要求を送ってから、表がそろうまで（上限の件数まで並ぶ、または検索が終わる）。表の上限は既定の 1 万件（1 万行の作成と画面の表示を含む）</td>
+</tr>
+<tr>
+<td>索引で絞れる語のうち、当たりが上限に近く、本文に一様に散らばる語</td>
+<td>表の最初の 1 画面分が出るまで</td>
+</tr>
+<tr>
+<td>索引で絞れない語（1 文字の語・よく出る 2-gram だけの語・文字を取り出せない正規表現）</td>
+<td>表の最初の 1 画面分（数十件）が出るまで</td>
+</tr>
+<tr>
+<td>上の 2 つのうち、当たりが少なく 1 画面分がそろわない語で、検索の順で本文の頭から 1 割の中に最初の当たりがある語</td>
+<td>最初の 1 件が出るまで</td>
+</tr>
+<tr>
+<td>当たりが 1 件も無い語・最初の当たりが本文の頭から 1 割より後ろにしか無い語</td>
+<td>目標の外。進み具合を出しながら全部を読み、今の版より遅くしない</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>1 画面分の件数は、画面の表の 1 画面分として、測ってから固定する。</li>
+<li>「本文の頭から 1 割」は、検索の順（作業の順）で数えた、本文インデックスの合計の大きさの 1 割（scale 1 で約 110 MB）（2026-12-01）。</li>
+<li>目標から出る設計への求めは、G1 が <a href="../../search/speed/#これからの形検討中">検索を速くする仕組み</a>、G2 が <a href="../../search/output/#これからの形検討中">検索結果ファイル</a>、G3 が <a href="../../indexing/parallel/#これからの形検討中">取り込みの並列化</a>、G4 が <a href="../../structure/native/">C# の道具（DLL）</a> にある。</li>
+<li>未確認: 目標（G1〜G3）に届くかは、どれも測っていない。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>決めること</th>
+<th>選択肢と良し悪し</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q16</td>
+<td>G1 の「開いた直後」に、検索の司令のスレッドの用意（<code>lib.ps1</code> の読み込みとプール）を含めるか。時間を分けて測ってから決める</td>
+<td>含める: 利用者の感じ方に近い。含めない: 測りやすい</td>
+</tr>
+</tbody>
+</table>
 
 
 

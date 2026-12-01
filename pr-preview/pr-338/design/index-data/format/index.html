@@ -1874,14 +1874,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../structure/speed-architecture/" class="md-nav__link">
+      <a href="../../structure/native/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    速さのための全体設計（検討中）
+    C# の道具（DLL）
   
 
     
@@ -2799,6 +2799,45 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#p12-本文インデックスの形は変えない" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        P12. 本文インデックスの形は変えない
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#f2-採らなかった案-本文インデックスを塊で縮める" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        F2. 採らなかった案: 本文インデックスを塊で縮める
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -4707,6 +4746,45 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="これからの形（検討中）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#p12-本文インデックスの形は変えない" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        P12. 本文インデックスの形は変えない
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#f2-採らなかった案-本文インデックスを塊で縮める" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        F2. 採らなかった案: 本文インデックスを塊で縮める
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5274,6 +5352,70 @@ content_index/&lt;相対フォルダ&gt;/content_index.&lt;拡張子&gt;.&lt;番
 </table>
 <p><strong>抽出版を上げたときの扱い</strong>（<a href="../../indexing/ingest-list/">取り込み一覧</a> の <code>$extractVersions</code>）: 見本の取り込み一覧（<code>ingest_status.tsv</code>）の <code>抽出版</code> の列は、見本を作った時点のコードの <code>$extractVersions</code> を表す。今のコードの <code>$extractVersions</code> を上げると、見本の行は「前の抽出版で取り込んだ」ことになり、更新が無くても取り込み直しになる（これは仕様どおりの動き）。互換テスト（<code>index_compat.Tests.ps1</code>）は、見本の <code>expected.json</code> に書いた抽出版と今のコードの <code>getExtractVersion</code> を比べて、取り込み直しになるはずのファイルを求めて確かめる。そのため、抽出版を上げても見本を作り直す必要はなく、テストが落ちることもない。<strong>抽出版を上げるときに <code>!</code> を付けるか、見本にそのときの値を記録するかは、まだ決めていない。</strong> 今は、見本に抽出版の記録の仕組みを足さず、上のとおりテストが今のコードの値から期待を求める形にしておく。</p>
 <p><strong>取り込み一覧の列を足すときも <code>!</code> が要る</strong>: <code>readStatusFile</code> は列の数が見出しと違う行を読み捨てる（<a href="../../indexing/ingest-list/">取り込み一覧</a>）。列を足すと、前の版が書いた行（列数が足りない）を新しい版が読めなくなるため、列を足す変更も「見本を変える」と同じ扱いにし、<code>!</code> を付ける。</p>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。入ると、上の「配置・命名規則」の gram 索引の区画の名前（<code>g&lt;10 桁&gt;.seg</code>）と、「前の版との互換」の見本の一覧が変わる。</p>
+<h3 id="p12-本文インデックスの形は変えない">P12. 本文インデックスの形は変えない<a class="headerlink" href="#p12-本文インデックスの形は変えない" title="Permanent link">&para;</a></h3>
+<p><strong>決定（2026-12-01）:</strong> 本文インデックスの形は変えない。変えるのは 2-gram の索引（gram 索引）だけ（<a href="../gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</p>
+<p><strong>理由:</strong> 元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）を、取り込み直さずに使い続けられるようにするため。</p>
+<table>
+<thead>
+<tr>
+<th>ファイル</th>
+<th>変えるか</th>
+<th>互換の扱い</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>取り込み一覧・ジャーナル・置き場・本文インデックス</td>
+<td>変えない</td>
+<td>前の版のワークスペースと、前の版のエクスポートの zip は、そのまま使える。今の互換の見本（<code>v1</code>・<code>v2+store</code>・<code>v2+split</code> など）と、この節の上の約束（前の版をそのまま読む）は、そのまま守る</td>
+</tr>
+<tr>
+<td>索引の目録と区画</td>
+<td>変える</td>
+<td>古い版は読まずに作り直す（索引はエクスポートの zip に入れず、作り直せる派生データ。取り込み直しは要らない）。<code>gram/v1</code> の見本は変えず、「作り直される」見本を足す（PR は <code>!</code> にしない。仮の決定。メンテナが変えてよい）</td>
+</tr>
+<tr>
+<td>検索結果のファイル（CSV・TSV・.xlsx）</td>
+<td>変えない</td>
+<td>C# の道具の有無で中身が同じ（<a href="../../structure/native/">C# の道具（DLL）</a>）</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>前の版のワークスペースは、そのまま使える。2-gram の索引は、インデックス作成の回の終わりに加えて、zip で取り込んだ直後と、検索だけのインデックス・取り込んだインデックスで索引が無い・古いと分かったときに、裏で作り直される（2026-12-01）。元のフォルダに届かないインデックスでも、本文インデックスから作れる。取り込み直しの案内は要らない。</li>
+<li>取り込み直しが要るのは、.xlsx を「画面の表示」に切り替えるとき（抽出版を上げて .xlsx・.xls を取り込み直す）だけ（<a href="../../indexing/target-decision/#これからの形検討中">取り込み対象の決定 の「これからの形」</a>）。</li>
+</ul>
+<h3 id="f2-採らなかった案-本文インデックスを塊で縮める">F2. 採らなかった案: 本文インデックスを塊で縮める<a class="headerlink" href="#f2-採らなかった案-本文インデックスを塊で縮める" title="Permanent link">&para;</a></h3>
+<p><strong>採らない（メンテナの決定。2026-12-01）。</strong></p>
+<p><strong>理由:</strong> 形を変えると、元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの。<code>indexSources</code>）が、取り込み直せず検索できなくなる。手元に元のファイルが無いので、前の形を片付けて取り込み直す道が無い。</p>
+<p><strong>考えた中身（記録）:</strong></p>
+<ul>
+<li>本文インデックスを一定の大きさの塊に分けて Deflate で縮め、先頭に塊の表を持つ。テキストなので数分の 1 になる見込みだった。</li>
+<li>1 回目の読む量が減り、Defender や共有フォルダのある環境ほど効く見込みだった。</li>
+<li>形を変えるには、新しい置き場（例 <code>store\content4\</code>）・新しい取り込み一覧・版 4 以上・目録（<code>format.tsv</code>）の版を上げる・前の形の検出と片付け（今の <code>removeOldIndexOf</code> は古い置き場 1 つの作りなので 2 世代に広げる）・zip の <code>formatVersion</code> を上げる・この文書の約束と互換の見本の書き直し、が要った。</li>
+<li>大きさで決めている所（64 MB の線・16 MB の作業の分け方・前の本文の大きさの確かめ）を元の長さに替える、信用しない zip を戻すときの解凍爆弾の対策、温まった検索で戻す計算がかかる、も要った。</li>
+</ul>
+<p><strong>代わりに:</strong> 大きさの削減は索引の側だけで行う。1 回目の読む量は、候補の行だけを本文の途中から読むことで減らす（<a href="../../search/speed/#これからの形検討中">検索を速くする仕組み の「これからの形」</a>）。</p>
+<table>
+<thead>
+<tr>
+<th>そのほかの採らなかった案</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UTF-8 にする</td>
+<td>日本語は UTF-8 で 3 バイト、UTF-16 で 2 バイト。形も変わる</td>
+</tr>
+<tr>
+<td>NTFS の圧縮に任せる</td>
+<td>利用者の設定に頼る。共有フォルダでは効かないことがある</td>
+</tr>
+</tbody>
+</table>
 
 
 

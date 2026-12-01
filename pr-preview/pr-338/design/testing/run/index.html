@@ -1874,14 +1874,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../structure/speed-architecture/" class="md-nav__link">
+      <a href="../../structure/native/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    速さのための全体設計（検討中）
+    C# の道具（DLL）
   
 
     
@@ -3770,6 +3770,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4365,6 +4376,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4631,6 +4653,12 @@ un.ps1 が Invoke-Pester の前に掛ける）。未定義の変数・無いプ�
 <li>全体の目標値は決めない。判断層は 95% 以上を保ち、数字を上げるためだけのテスト（結果を確かめないもの）は書かない（AGENTS.md「テストカバレッジの方針」）。</li>
 <li>カバレッジはブレークポイントを使わない計測（Pester の Profiler。<code>CodeCoverage.UseBreakpoints = $false</code>）で取る。ブレークポイントを使う計測より速い。</li>
 <li><code>-Ci</code> はカバレッジを Cobertura 形式の XML（<code>work\test\coverage.xml</code>）にも書き出す。Pester が書き出す XML には利用者名を含む絶対パスが入るため使わず、<code>tests/run.ps1</code> が結果（コマンド単位）から行単位に組み立てる。1 行に実行されたコマンドが 1 つでもあれば、その行は通ったものとする。そのため、行単位の値（Codecov の表示）はコマンド単位の値と少し違う。ファイル名はリポジトリからの相対パスで書き、利用者名を含む絶対パスは入れない。</li>
+</ul>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。</p>
+<ul>
+<li><code>.\tests\run.ps1</code> は、C# の道具の DLL がある環境ではそれを使い、無い環境では PowerShell の道で流れる。同じプロセスでは DLL を外せないので、「DLL あり → なし」を手元で試すときは、<code>getNativeCore</code> に「使わない」と言わせる切り替えを使う（<a href="../../structure/native/#読み込みと倒し方">C# の道具（DLL）</a>）。CI は 2 通りで流す（<a href="../ci/#これからの形検討中">CI の「これからの形」</a>）。</li>
+<li>カバレッジの下限（<code>tests/coverage.baseline</code>）は 2 つの run を合わせた数で見る（合わせ方は未決 Q21）。</li>
 </ul>
 
 

@@ -1874,14 +1874,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../structure/speed-architecture/" class="md-nav__link">
+      <a href="../../structure/native/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    速さのための全体設計（検討中）
+    C# の道具（DLL）
   
 
     
@@ -2647,6 +2647,17 @@
     <span class="md-ellipsis">
       
         長いパス（260 文字超）の扱い
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
       
     </span>
   </a>
@@ -4353,6 +4364,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#これからの形検討中" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        これからの形（検討中）
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4458,6 +4480,25 @@
 <li>ネットワークのパス（<code>\\server\share\…</code>）は <code>\\?\UNC\server\share\…</code> にする。</li>
 <li>ファイル名・フォルダ名 1 つの上限（255 文字）は <code>\\?\</code> でも超えられない。</li>
 </ul>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、まだ決まっていないことを残す節である。決まってコードに入れる PR で上の節へ移し、この節を消す。</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>決めること</th>
+<th>選択肢と良し悪し</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q15</td>
+<td>インデックス作成の目標（1 時間）に届かないとき、置き場の形を変えるか（<a href="../../indexing/parallel/#これからの形検討中">取り込みの並列化 の「これからの形」</a>）。1 件の内訳を測った数字だけで決める</td>
+<td>変えない: 復旧の仕組みに触らない。目標に届かない見込みがある。変える（元のファイル 1 つにつき、できあがったまとまりを 1 ファイルだけ置く）: 届くが、復旧を作り直す。変えるなら、置き場を見る関数を全部 1 つの判定に通すこと・TSV と並んで残らないこと・ジャーナルが読めないときの復旧のテスト、を満たすこと</td>
+</tr>
+</tbody>
+</table>
+<p>書き方の決まりは今と同じ: 一時の名前（<code>.tmp</code>・<code>.new</code>）に書いてから置き換える。置き換えは PowerShell が行う。C# の道具（<a href="../../structure/native/">C# の道具（DLL）</a>）は、渡されたパスに書くだけ。</p>
 
 
 

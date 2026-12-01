@@ -1956,14 +1956,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../speed-architecture/" class="md-nav__link">
+      <a href="../native/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    速さのための全体設計（検討中）
+    C# の道具（DLL）
   
 
     
@@ -4467,6 +4467,11 @@
 <td>画面層（<code>$ui</code> を触る）</td>
 <td><code>gui.ps1</code>・<code>*_tab.ps1</code>・<code>shell.ps1</code>・<code>app_host.ps1</code>・<code>folder_dialog.ps1</code>、<code>result_list.ps1</code>・<code>open_source.ps1</code>・<code>preview.ps1</code>・<code>index_tree.ps1</code></td>
 <td><code>gui.ps1</code>・<code>*_tab.ps1</code>・<code>shell.ps1</code>・<code>app_host.ps1</code>・<code>*_dialog.ps1</code> は手で確かめる（カバレッジの対象外）。ほかは <code>$ui</code> を偽物にしてテストする</td>
+</tr>
+<tr>
+<td>計算の道具（C# の DLL か PowerShell。<strong>これからの形（検討中）</strong>。まだコードに無い）</td>
+<td><code>scripts/native/*.cs</code>・切り替えの <code>scripts/tebunko/core/native.ps1</code>（<a href="../native/">C# の道具（DLL）</a>）</td>
+<td>2 つの実装に同じ入力の表を流す（DLL あり・なしの 2 通りの CI）</td>
 </tr>
 </tbody>
 </table>

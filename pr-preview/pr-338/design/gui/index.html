@@ -1874,14 +1874,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../structure/speed-architecture/" class="md-nav__link">
+      <a href="../structure/native/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    速さのための全体設計（検討中）
+    C# の道具（DLL）
   
 
     
@@ -4545,6 +4545,11 @@
 <td>実行時コンパイル（<code>Add-Type</code>／csc.exe）</td>
 <td>不採用</td>
 <td><code>powershell.exe → csc.exe</code> と一時 DLL の生成は資産管理・EDR に注目されやすい（MITRE ATT&amp;CK T1027.004）。画面の型は PowerShell class、検索は .NET 直接呼び出しにした（<a href="implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）</td>
+</tr>
+<tr>
+<td>導入のときにビルドした DLL を同じプロセスで読む</td>
+<td>採用（検討中。まだコードに無い）</td>
+<td>件数ぶん回る計算（照合・出力・索引・抽出）だけを C# にする。管理者が導入のときに Windows の <code>csc.exe</code> で 1 回ビルドし、起動のたびにはコンパイルしない。DLL が無ければ PowerShell だけで同じ結果を出す。画面は今までどおり PowerShell と WPF（<a href="../structure/native/">C# の道具（DLL）</a>）</td>
 </tr>
 </tbody>
 </table>
