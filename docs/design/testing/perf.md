@@ -63,7 +63,7 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
       - 入力しながらの検索（`typing.csv`）の `Packs`・`GramUsed` は、今の名前のまま（検索の計測だけを改めた）
     - 期待する値との比べ … 語の表（`words.tsv`）の 4 列目（件数。数か、上限で打ち切る `10000+`）を期待とし、語ごとに比べる。失敗にするのは結果の「正しさ」だけで、「どこまで絞れたか」は合否にせず数字で出す
       - 失敗にするもの（`Search[].ExpectationProblems`。`metrics.csv` の `search_expectation_problems`）: (1) 件数が期待どおり（`10000+` は上限ちょうどで打ち切り、総数が上限より大きく回ごとに同じ。期待の件数が上限より多いときも、上限で打ち切ること）。(2) 結果が欠けない: どの回も、照合した pack（`PacksAfterNarrow`）≥ ヒットのあった pack（`HitPacks`）（絞った後の候補が、ヒットのあるファイルを全部含む）。(3) 0 件の語で、索引が使えた回（経路が `gram`）は、照合する pack が 0。外れた語があれば、結果を書いた後に計測を失敗にする（前と後の比べでは、外れた起動があっても残りの組を測り続け、`compare.json` の `ChildFailures` と「前と後の比べ」の節に書いてから失敗にする。冷えていなかった起動も同じ）。件数の判定は `perf-check.yml` の回帰テスト（`getSearchPerfProblems`）と同じ部品（`getHitCountProblems`）を使う
-      - 数字で出すもの（合否にしない）: 絞れた比 = 1 回目の 照合した pack ÷ ヒットのあった pack（`Search[].NarrowRatio`・`metrics.csv` の `search_narrow_ratio`。1 なら語のある pack だけを照合した）。索引の効き目の測りとして、前と後の比べに使う
+      - 数字で出すもの（合否にしない）: 絞れた比 = 1 回目の 照合した pack ÷ ヒットのあった pack（`Search[].NarrowRatio`・`metrics.csv` の `search_narrow_ratio`。1 なら語のある pack だけを照合した。上限で打ち切った回はヒットのあった pack が打ち切るまでの数になるので出さない）。索引の効き目の測りとして、前と後の比べに使う
       - 警告（合否にしない。`Search[].ExpectationWarnings`・`metrics.csv` の `search_expectation_warnings`）: 経路が `gram` で上限で打ち切らなかった回に、ヒットのある語の照合した pack がヒットのあった pack より多いとき。今の索引（ファイル単位）では、語の 2 文字の組が多くのファイルにある語（perfdata の散らばる組など）は、正しい動きでも警告になる（行の単位で絞るのは段 5 の目的）。まれな語など今の索引で絞れている語で出れば、索引の不具合の手がかりになる
       - 結果は Summary の「経路ごとの数え方と、期待する値との比べ」の表（絞れた比・期待との比べ・警告の列）
     - 司令のスレッドが無い版（#102 より前）は、その版の画面と同じく、検索のたびに新しい Runspace で `lib.ps1` を読み込んで測る（内訳に読み込みの時間も出す）。どちらで測ったかは結果の `SearchMode`（`service` / `runspace`）に出るので、#102 の前後を同じワークフローで比べられる

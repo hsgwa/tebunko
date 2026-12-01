@@ -323,9 +323,10 @@ function getSearchExpectationWarnings {
 }
 
 function getSearchNarrowRatio {
-    # どこまで絞れたか: 1 回目の 照合した pack（絞った後）÷ ヒットのあった pack。1 なら語のある pack だけを照合した。ヒットが無い・記録が無ければ $null
+    # どこまで絞れたか: 1 回目の 照合した pack（絞った後）÷ ヒットのあった pack。1 なら語のある pack だけを照合した。
+    # ヒットが無い・記録が無い・上限で打ち切った（ヒットのあった pack が打ち切るまでの数になる）回は $null
     param ($row)
-    if ($null -eq $row -or "$($row.HitPacks)" -eq "" -or [int]$row.HitPacks -le 0 -or "$($row.PacksAfterNarrow)" -eq "") { return $null }
+    if ($null -eq $row -or "$($row.Truncated)" -eq "True" -or "$($row.HitPacks)" -eq "" -or [int]$row.HitPacks -le 0 -or "$($row.PacksAfterNarrow)" -eq "") { return $null }
     return [Math]::Round([double]$row.PacksAfterNarrow / [double]$row.HitPacks, 2)
 }
 

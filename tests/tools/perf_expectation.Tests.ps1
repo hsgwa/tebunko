@@ -43,6 +43,7 @@ Describe "期待する値との比べ（getSearchExpectationProblems）" -Tag Un
         @{ row = { newRow 3 "gram" 208 3 }; expect = 69.33 }
         @{ row = { newRow 3 "gram" 3 3 }; expect = 1 }
         @{ row = { newRow 0 "gram" 0 0 }; expect = $null }
+        @{ row = { newRow 10000 "all" 521 3 "True" 25000 }; expect = $null }
     ) {
         param ($row, $expect)
         getSearchNarrowRatio (& $row) | Should -Be $expect
