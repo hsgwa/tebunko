@@ -475,10 +475,11 @@ function getEncryptionKind([byte[]]$bytes) {
     for ($i = 0; $isCompound -and $i -lt 8; $i++) { if ($bytes[$i] -ne $signature[$i]) { $isCompound = $false } }
     if (!$isCompound) {
         # PDF の暗号化（トレーラーの /Encrypt）。ZIP でも複合ドキュメントでもないときだけ見る。
-        # 先頭が %PDF- か、先頭の 1024 バイトの中の行頭に %PDF-<版> があれば PDF とみなす（前にほかのデータが付いたものもある）
+        # 先頭の 1024 バイトの中で、先頭から空白・NUL・BOM だけを挟んだ %PDF- か、CR か LF の直後の %PDF-<版> があれば PDF とみなす
+        # （前にほかのデータが付いたものもある）。改行の無いごみの直後の %PDF- は、テキストの中の文字と見分けられないため見ない
         if ($bytes.Length -lt 5) { return $null }
         $head = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes, 0, [Math]::Min(1024, $bytes.Length))
-        if (!$head.StartsWith("%PDF-") -and !([regex]::IsMatch($head, '(?m)^%PDF-\d\.\d'))) { return $null }
+        if (![regex]::IsMatch($head, '\A[\s\x00\xEF\xBB\xBF]*%PDF-|(?<=[\r\n])%PDF-\d\.\d')) { return $null }
         if ([regex]::IsMatch([System.Text.Encoding]::GetEncoding(28591).GetString($bytes), '/Encrypt(?![A-Za-z])')) { return "暗号化された PDF（/Encrypt）" }
         return $null
     }
