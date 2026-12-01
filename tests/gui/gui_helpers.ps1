@@ -597,8 +597,10 @@ function setGuiText {
 }
 
 function getGuiValue {
-    # 欄の文字（ValuePattern）。無ければ Name
+    # 欄の文字（ValuePattern）。無ければ Name。部品が無い（$null）ときは $null（getGuiText と同じ。画面を作り直している間は
+    # 探しても一時的に見つからないことがあり、waitGui の条件の中で例外にせず、次の調べで見直せるようにする）
     param ($Element)
+    if ($null -eq $Element) { return $null }
     $pattern = $null
     if ($Element.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { return $pattern.Current.Value }
     return $Element.Current.Name
