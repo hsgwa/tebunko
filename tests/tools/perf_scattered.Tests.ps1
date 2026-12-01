@@ -106,9 +106,10 @@ $parts = $Out.TrimEnd("\").Split("\")
 $data = $parts[-1]; $side = $parts[-2]; $round = [int]$parts[-3]
 $table = [System.IO.File]::ReadAllText($env:PERF_FAKE_TABLE, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 $ms = [double]$table."$side|$round"
+$failHere = [Environment]::GetEnvironmentVariable("PERF_FAKE_FAIL_$side")
 $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Text.Encoding]::UTF8) | Select-Object -Skip 1)) {
     $f = $line.Split("`t")
-    [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10 } }) }
+    [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10 } }); ExpectationProblems = @($(if ($failHere) { "検索 $($f[0]): 偽の外れ" })) }
 }
 [void][System.IO.Directory]::CreateDirectory($Out)
 # CPU の型は、PERF_FAKE_CPU_<side>（無ければ同じ型）
@@ -117,7 +118,7 @@ if (!$cpu) { $cpu = "偽の CPU" }
 $run = [ordered]@{ DefenderRealtime = "False"; DefenderWorkExcluded = $null; Cpu = $cpu }
 [System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 # PERF_FAKE_FAIL_<side> があれば、結果を書いた後に失敗にする（期待する値から外れたときの measure_perf.ps1 と同じ）
-if ([Environment]::GetEnvironmentVariable("PERF_FAKE_FAIL_$side")) { throw "期待する値から外れた検索があります: 偽" }
+if ($failHere) { throw "期待する値から外れた検索があります: 偽" }
 '@
         [System.IO.File]::WriteAllText($script:fake, $fakeText, (New-Object System.Text.UTF8Encoding($true)))
         $script:table = Join-Path $TestDrive "fake_table.json"
@@ -216,7 +217,7 @@ if ([Environment]::GetEnvironmentVariable("PERF_FAKE_FAIL_$side")) { throw "期�
         $json = readJson (Join-Path $out "compare.json")
         @($json.ChildFailures).Count | Should -Be 2
         @($json.Words)[0].TargetMs | Should -Be 125
-        [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "失敗した起動: 組 1 の target の perfdata: .*期待する値から外れた"
+        [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "失敗した起動: 組 1 の target の perfdata: 検索 大量: 偽の外れ"
     }
 
     It "measure_compare は -ColdCache を子の起動のすべてに渡し、冷えた 1 回目も前と後で比べる" {

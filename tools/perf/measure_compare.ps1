@@ -168,14 +168,16 @@ function invokeRounds($sides, $dataSets, $places) {
                     (getInfoArgs @{ RunId = $RunId; Ref = $side.Ref; Sha = $side.Sha; Scale = $Scale }) + $extra
                 # pack を使い回すときは、後の 1 組目の起動の直前に、前が作った pack を写す（前と後で、起動の直前の処理をそろえる）
                 if ($ReusePack -and $r -eq 1 -and $side.Key -eq "target") { copyPackToTarget $places $data.Key }
+                $failed = $false
                 try {
                     invokeChildScript $MeasureScript $runArgs
                 } catch {
                     # 子が結果を書いた後に失敗にした（冷えていなかった・期待する値から外れた）ときは、比べを続け、最後に失敗にする。結果が無ければそのまま止める
                     if (![System.IO.File]::Exists((Join-Path $runOut "result.json"))) { throw }
-                    $script:childFailures.Add("組 $r の $($side.Key) の $($data.Key): $(@($_.Exception.Message -split "`n" | Where-Object { $_.Trim() })[-1])")
+                    $failed = $true
                 }
                 $result = [System.IO.File]::ReadAllText((Join-Path $runOut "result.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                if ($failed) { $script:childFailures.Add("組 $r の $($side.Key) の $($data.Key): $(getChildFailureText $result)") }
                 addRoundRecords $records $data.Key $side.Key @($result.Search)
                 $script:runInfos.Add($result.Run)
                 $script:cpuBySide[$side.Key].Add([string]$result.Run.Cpu)
@@ -240,6 +242,17 @@ function newWordResults($records) {
 function getDefenderConditions($runs) {
     # 起動ごとの結果（result.json の Run）にある Defender の状態を、重ねずに並べる（同じジョブなので、ふつうは 1 つ）
     return , @(@($runs | ForEach-Object { formatDefenderCondition ([string]$_.DefenderRealtime) $_.DefenderWorkExcluded }) | Select-Object -Unique)
+}
+
+function getChildFailureText($result) {
+    # 子が結果を書いた後に失敗にした理由を、結果（result.json）から組み立てる（子の出力の文字は崩れうるので使わない）
+    $reasons = New-Object System.Collections.Generic.List[string]
+    foreach ($s in @($result.Search)) {
+        foreach ($p in @($s.ExpectationProblems)) { if ($p) { $reasons.Add([string]$p) } }
+        if ($s.Cold -and !$s.Cold.Ok) { $reasons.Add("検索 $($s.Name): 冷えていなかった（割合 $($s.Cold.ColdRatio)・線 $($s.Cold.MinRatio)）") }
+    }
+    if ($reasons.Count -eq 0) { return "measure_perf.ps1 が失敗した（理由は結果に無い）" }
+    return ($reasons -join "／")
 }
 
 function getCpuTypes($cpuBySide) {
