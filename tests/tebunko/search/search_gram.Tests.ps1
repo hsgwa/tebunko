@@ -201,3 +201,189 @@ Describe "getGramSearchText" -Tag Unit {
         getGramSearchText $word $simple | Should -Be $expected
     }
 }
+
+Describe "文字のそろえ方（lower-invariant-v1。docs/design/index-data/gram-index.md）" -Tag Unit {
+    # 表の行は、設計書の決まり（N1〜N7）を 1 つずつ確かめる。組は「2 文字の文字列」で書き、値（先 + 65536 × 後）に直して比べる
+    BeforeAll {
+        function convertToGramValue([string]$pair) {
+            return [uint32]([long][int]$pair[0] + 65536L * [long][int]$pair[1])
+        }
+
+        function formatGramValues($values) {
+            # 失敗したときに読めるよう、組を「先の単位+後の単位」の 16 進で並べる
+            if ($null -eq $values) { return "" }
+            return (@($values | ForEach-Object { '{0:X4}+{1:X4}' -f ([long]$_ -band 0xFFFF), ([long]$_ -shr 16) }) -join ',')
+        }
+
+        function getIndexGramValues([string]$text) {
+            # 書く側（getFileGramValues と同じ。メタ情報の行を除き、2-gram を数えて昇順に並べる）
+            $set = New-Object 'System.Collections.Generic.HashSet[uint32]'
+            addTextGrams $set (getContentIndexBodyText $text)
+            $values = New-Object 'uint32[]' $set.Count
+            $set.CopyTo($values)
+            [System.Array]::Sort($values)
+            return , $values
+        }
+
+        function getExpectedIndexValues([string[]]$pairs) {
+            $values = @(@($pairs) | Where-Object { $_ } | ForEach-Object { convertToGramValue $_ } | Sort-Object -Unique)
+            return , [uint32[]]$values
+        }
+    }
+
+    BeforeDiscovery {
+        $rs = [string][char]0x1E
+        $surrogate = [char]::ConvertFromUtf32(0x20BB7)            # 𠮷（D842 DFB7）
+        $high = [string]$surrogate[0]
+        $low = [string]$surrogate[1]
+        $deseretUpper = [char]::ConvertFromUtf32(0x10400)         # 𐐀（D801 DC00）
+        $deseretLower = [char]::ConvertFromUtf32(0x10428)         # 𐐨（D801 DC28）
+        $kana = [string][char]0x304B                              # か
+        $voiced = [string][char]0x3099                            # 結合用の濁点
+        # 間引き: 18 文字（重なりなしの 17 組）から 16 個を取ると、round(k × 16 / 15) で 9 番目（位置 8）だけが落ちる
+        $cjk = -join (0..17 | ForEach-Object { [char](0x4E00 + $_) })
+        $thinned = @(0..16 | Where-Object { $_ -ne 8 } | ForEach-Object { $cjk.Substring($_, 2) })
+    }
+
+    It "書く側 <rule>" -TestCases @(
+        @{ rule = "N2 ASCII の英字は小文字"; text = "aB"; pairs = @("ab") }
+        @{ rule = "N2 全角の英字は全角の小文字"; text = "ＡＢ"; pairs = @("ａｂ") }
+        @{ rule = "N2 Σ は σ、語末の ς はそのまま"; text = "ΣΑς"; pairs = @("σα", "ας") }
+        @{ rule = "N2 サロゲートペアの大文字は文字として小文字"; text = $deseretUpper; pairs = @($deseretLower) }
+        @{ rule = "N3 全角と半角はそろえない"; text = "ｱア"; pairs = @("ｱア") }
+        @{ rule = "N3 ひらがなとカタカナはそろえない"; text = "あア"; pairs = @("あア") }
+        @{ rule = "N3 結合文字は合成しない"; text = $kana + $voiced; pairs = @($kana + $voiced) }
+        @{ rule = "N4 サロゲートペアは単位で切る"; text = "a" + $surrogate + "野"; pairs = @(("a" + $high), $surrogate, ($low + "野")) }
+        @{ rule = "N4 1 文字は組なし"; text = "a"; pairs = @() }
+        @{ rule = "N4 空は組なし"; text = ""; pairs = @() }
+        @{ rule = "N5 空白をまたぐ組も入る"; text = "a b"; pairs = @("a ", " b") }
+        @{ rule = "N5 タブ（セルの境目）をまたぐ組も入る"; text = "a`tb"; pairs = @("a`t", "`tb") }
+        @{ rule = "N5 改行（行の境目）をまたぐ組も入る"; text = "a`nb`n"; pairs = @("a`n", "`nb", "b`n") }
+        @{ rule = "N5 U+2028 をまたぐ組も入る"; text = "a$([char]0x2028)b"; pairs = @("a$([char]0x2028)", "$([char]0x2028)b") }
+        @{ rule = "N1 メタ情報の行は除き、前後の行をまたぐ組は入る"; text = "ab`n$rs ファイル名=x`ncd`n"; pairs = @("ab", "b`n", "`nc", "cd", "d`n") }
+        @{ rule = "N1 先頭のメタ情報の行も除く"; text = "$rs 場所=Sheet1`nab`n"; pairs = @("ab", "b`n") }
+        @{ rule = "N1 行頭でない RS は除かない"; text = "a$($rs)b"; pairs = @("a$rs", "$($rs)b") }
+        @{ rule = "N6 重なりは 1 つ"; text = "abab"; pairs = @("ab", "ba") }
+    ) {
+        formatGramValues (getIndexGramValues $text) | Should -BeExactly (formatGramValues (getExpectedIndexValues $pairs))
+    }
+
+    It "読む側 <rule>" -TestCases @(
+        @{ rule = "N2 ASCII の英字は小文字"; word = "AB"; pairs = @("ab") }
+        @{ rule = "N2 全角の英字は全角の小文字"; word = "ＡＢ"; pairs = @("ａｂ") }
+        @{ rule = "N2 Σ は σ、語末の ς はそのまま"; word = "ΣΑς"; pairs = @("σα", "ας") }
+        @{ rule = "N2 サロゲートペアの大文字は文字として小文字"; word = $deseretUpper; pairs = @($deseretLower) }
+        @{ rule = "N3 全角と半角はそろえない"; word = "ｱア"; pairs = @("ｱア") }
+        @{ rule = "N3 結合文字は合成しない"; word = $kana + $voiced; pairs = @($kana + $voiced) }
+        @{ rule = "N4 サロゲートペアは単位で切る"; word = "a" + $surrogate + "野"; pairs = @(("a" + $high), $surrogate, ($low + "野")) }
+        @{ rule = "N5 空白で区切る"; word = "ab cd"; pairs = @("ab", "cd") }
+        @{ rule = "N5 タブで区切る"; word = "ab`tcd"; pairs = @("ab", "cd") }
+        @{ rule = "N5 改行で区切る"; word = "ab`r`ncd"; pairs = @("ab", "cd") }
+        @{ rule = "N5 U+2028 で区切る"; word = "ab$([char]0x2028)cd"; pairs = @("ab", "cd") }
+        @{ rule = "N5 U+2029 で区切る"; word = "ab$([char]0x2029)cd"; pairs = @("ab", "cd") }
+        @{ rule = "N5 全角の空白 U+3000 で区切る"; word = "ab$([char]0x3000)cd"; pairs = @("ab", "cd") }
+        @{ rule = "N5 U+00A0 で区切る"; word = "ab$([char]0xA0)cd"; pairs = @("ab", "cd") }
+        @{ rule = "N5 U+0085 で区切る"; word = "ab$([char]0x85)cd"; pairs = @("ab", "cd") }
+        @{ rule = "N5 U+200B では区切らない"; word = "a$([char]0x200B)b"; pairs = @("a$([char]0x200B)", "$([char]0x200B)b") }
+        @{ rule = "N5 前後の空白・続く空白は組を作らない"; word = " ab  `t c "; pairs = @("ab") }
+        @{ rule = "N5 区切った 1 文字は組なし"; word = "a b"; pairs = @() }
+        @{ rule = "N6 重なりを除き、初めて出た順"; word = "cdab cd"; pairs = @("cd", "da", "ab") }
+        @{ rule = "N6 小文字にしてから重なりを除く"; word = "AbaB"; pairs = @("ab", "ba") }
+        @{ rule = "N7 16 個を超えたら round(k × (n − 1) / 15) 番目を取る"; word = $cjk; pairs = $thinned }
+        @{ rule = "N7 重なりを除いた後の数で間引く（16 個なら間引かない）"; word = $cjk.Substring(0, 17) + " " + $cjk.Substring(0, 17); pairs = @(0..15 | ForEach-Object { $cjk.Substring($_, 2) }) }
+    ) {
+        $expected = @(@($pairs) | Where-Object { $_ } | ForEach-Object { convertToGramValue $_ })
+        formatGramValues (getSearchGramValues $word) | Should -BeExactly (formatGramValues $expected)
+    }
+
+    It "N2 の細かい所（.NET Framework 4.x の表）: <rule>" -Skip:($PSVersionTable.PSEdition -eq 'Core') -TestCases @(
+        @{ rule = "I は i、İ（U+0130）・ı（U+0131）はそのまま"; text = "İIı"; pairs = @("İi", "iı") }
+        @{ rule = "ß・ẞ（U+1E9E）はそのまま"; text = "ßẞ"; pairs = @("ßẞ") }
+        @{ rule = "ケルビンの記号（U+212A）・オームの記号（U+2126）はそのまま"; text = "$([char]0x212A)$([char]0x2126)"; pairs = @("$([char]0x212A)$([char]0x2126)") }
+    ) {
+        $expected = @(@($pairs) | Where-Object { $_ } | ForEach-Object { convertToGramValue $_ })
+        formatGramValues (getIndexGramValues $text) | Should -BeExactly (formatGramValues (getExpectedIndexValues $pairs))
+        formatGramValues (getSearchGramValues $text) | Should -BeExactly (formatGramValues $expected)
+    }
+
+    It "照合が一致する所があれば、語の組は全部索引に入っている: <name>" -TestCases @(
+        @{ name = "英字の大小"; text = "Hello World"; word = "LO WO"; caseSensitive = $false }
+        @{ name = "全角の英字の大小"; text = "ＴＥＳＴ用"; word = "ｔｅｓｔ用"; caseSensitive = $false }
+        @{ name = "ギリシャ文字の大小"; text = "ΑΒΓ"; word = "αβγ"; caseSensitive = $false }
+        @{ name = "大文字と小文字を区別するとき"; text = "ABC"; word = "ABC"; caseSensitive = $true }
+        @{ name = "サロゲートペア"; text = "x" + $surrogate + "野家"; word = $surrogate + "野"; caseSensitive = $false }
+        @{ name = "結合文字"; text = "で" + $kana + $voiced + "く"; word = $kana + $voiced + "く"; caseSensitive = $false }
+        @{ name = "空白をはさむ語（区切った部分の組だけを使う）"; text = "保守 サービス`t見積"; word = "保守 サービス"; caseSensitive = $false }
+        @{ name = "メタ情報の行の後ろの行"; text = "$rs ファイル名=見積.xlsx`n見積書`n"; word = "見積書"; caseSensitive = $false }
+    ) {
+        $regex = (newSearchRegex $word $true $caseSensitive).TextRegex
+        $body = getContentIndexBodyText $text
+        $regex.IsMatch($body) | Should -BeTrue
+        $index = getIndexGramValues $text
+        (getSearchGramValues $word).Count | Should -BeGreaterThan 0
+        foreach ($gram in (getSearchGramValues $word)) {
+            $index -contains $gram | Should -BeTrue
+        }
+    }
+
+    It "照合（IgnoreCase・CultureInvariant）が同じと見なす 2 文字は、ToLowerInvariant で同じ（大文字・小文字を持つ BMP の文字の全部）" -Skip:($PSVersionTable.PSEdition -eq 'Core') {
+        $cased = New-Object 'System.Collections.Generic.HashSet[int]'
+        for ($code = 0; $code -lt 0x10000; $code++) {
+            if ($code -ge 0xD800 -and $code -le 0xDFFF) { continue }
+            $c = [char]$code
+            foreach ($other in @([char]::ToLowerInvariant($c), [char]::ToUpperInvariant($c))) {
+                if ([int]$other -ne $code) {
+                    [void]$cased.Add($code)
+                    [void]$cased.Add([int]$other)
+                }
+            }
+        }
+        $all = -join @($cased | ForEach-Object { [char]$_ })
+        $options = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::CultureInvariant
+        $bad = New-Object System.Collections.Generic.List[string]
+        foreach ($code in $cased) {
+            $c = [string][char]$code
+            $lower = $c.ToLowerInvariant()
+            foreach ($m in [regex]::Matches($all, [regex]::Escape($c), $options)) {
+                if ($m.Value.ToLowerInvariant() -cne $lower) { $bad.Add(('U+{0:X4} ~ U+{1:X4}' -f $code, [int]$m.Value[0])) }
+            }
+        }
+        $cased.Count | Should -BeGreaterThan 1000
+        ($bad | Select-Object -First 5) -join ", " | Should -BeNullOrEmpty
+    }
+
+    It "乱数の本文と語で、照合が一致するなら語の組は全部索引に入っている" {
+        # 大文字と小文字・全角と半角・かな・結合文字・サロゲートペア・区切りの文字を混ぜた本文から語を切り出し、大小を変えて探す
+        $random = New-Object System.Random 20261201
+        $kana = [string][char]0x304B
+        $voiced = [string][char]0x3099
+        $surrogate = [char]::ConvertFromUtf32(0x20BB7)
+        $deseretUpper = [char]::ConvertFromUtf32(0x10400)
+        $deseretLower = [char]::ConvertFromUtf32(0x10428)
+        $pool = @("A", "a", "I", "i", [string][char]0x130, [string][char]0x131, "ß", [string][char]0x1E9E, [string][char]0x212A, "k", "K",
+            "Σ", "σ", "ς", "Ａ", "ａ", "ア", "あ", "ｱ", $kana, $voiced, " ", "`t", "`n", [string][char]0x2028, [string][char]0x3000,
+            $surrogate, $deseretUpper, $deseretLower, "見", "積")
+        $bad = New-Object System.Collections.Generic.List[string]
+        $hits = 0
+        for ($n = 0; $n -lt 400; $n++) {
+            $count = $random.Next(2, 20)
+            $units = @(for ($k = 0; $k -lt $count; $k++) { $pool[$random.Next($pool.Count)] })
+            $text = -join $units
+            $start = $random.Next($units.Count - 1)
+            $length = $random.Next(2, $units.Count - $start + 1)
+            $word = -join @($units[$start..($start + $length - 1)] | ForEach-Object {
+                    $unit = [string]$_
+                    switch ($random.Next(3)) { 0 { $unit.ToUpperInvariant() } 1 { $unit.ToLowerInvariant() } default { $unit } }
+                })
+            $caseSensitive = $random.Next(2) -eq 0
+            if (!(newSearchRegex $word $true $caseSensitive).TextRegex.IsMatch((getContentIndexBodyText $text))) { continue }
+            $hits++
+            $index = getIndexGramValues $text
+            foreach ($gram in (getSearchGramValues $word)) {
+                if ($index -notcontains $gram) { $bad.Add("本文 [$text] 語 [$word]") }
+            }
+        }
+        $hits | Should -BeGreaterThan 100
+        ($bad | Select-Object -First 5) -join "`n" | Should -BeNullOrEmpty
+    }
+}

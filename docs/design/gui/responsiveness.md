@@ -63,3 +63,23 @@ sequenceDiagram
 注意（PowerShell 5.1）：`[System.IO.Directory]::EnumerateFiles` などの列挙を `foreach` で回し、`break`・`return`・`throw` で途中で抜けると、列挙子が Dispose されず、GC されるまで調べていたフォルダを掴んだまま残る。その間、そのフォルダと上のフォルダを移動・削除できない（`Directory.Move` がアクセス拒否になる）。途中でやめる列挙は `testAnyEntry`・`selectFirstEntries`（`shared/core/fs.ps1`）を通すか、配列で受ける `GetFiles`・`GetDirectories` にする。`tests/meta/enumeration.Tests.ps1` が機械的に確かめる。
 
 注意（PowerShell 5.1）：`System.Collections.Generic.List[object]` を `@()` で配列にする・`[object[]]` 引数に渡すと例外（Argument types do not match）になる。結果のリストは `List[psobject]` にするか `.ToArray()` で返す。また PS class のメソッド内では、クラスのプロパティと同じ名前（大文字小文字を区別しない）のローカル変数は使えない（`$this.` の付け忘れとみなされる）ため、別名にする。**`GetNewClosure()` したスクリプトブロックの中では、関数を名前で呼ばず、`$script:` の変数も読まない**（`$script:` の変数は、ツールの変数ではなく閉じ込めた側の空の変数を指し、いつも空になる。閉じ込めの外のブロック `$isX = { $script:x }` で読んで `&` で呼ぶ。`tests/meta/closure_script_scope.Tests.ps1` が見張る）（`${function:関数名}` で先に関数の実体を変数に取り込み、`& $その変数` で呼ぶ）。`tebunko.bat` の起動（`powershell -Command "...; & gui.ps1"`）のように呼び出しが入れ子になっている実機では、閉じ込めたスクリプトブロックから名前で関数を解決できないため（`continueImportIndex` で見つかった不具合が一例。`scripts\tebunko\ui\open_source.ps1`・`scripts\tebunko\ui\index\index_archive.ps1` に例がある）。
+
+## これからの形（検討中）
+
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「別スレッドとタイマーの扱い」に、タイマーの作り方と見張りの決まりが加わる。
+
+### 画面のタイマーは 1 つの関数で作り、見張りを 1 つ置く
+
+**決定:** DispatcherTimer を作る所を全部 `newTimer`（`scripts/shared/ui/shell.ps1`）に通す。タイマーが止まったままになったら動かし直す見張りを 1 つ置く。裏の仕事の受け取りは「タイマーで覗く」形のまま変えない。
+
+**意図:** UI オートメーションの問い合わせが続くと全部の DispatcherTimer が止まり、止んでも戻らない。どれか 1 つを Start し直すと全部戻る（メンテナの計測）。タイマーは 13 種類あり、1 か所ずつ別の仕組みに書き換えるより、止まりを 1 か所で直すほうが直し漏れが無い。
+
+**具体的な形:**
+
+- 直接作っている 2 か所（`indexing_tab.ps1` のインデックス作成のタイマー・`activate_watch.ps1` の前面化のタイマー）を `newTimer` に寄せる。
+- 心拍のタイマーを 1 つ置き、最後に Tick した時刻を記録する。一定の時間（例 3 秒）来ていなければ、Stop・Start する。
+- 確かめる時機は、第 1 案が `Dispatcher.Hooks.DispatcherInactive`（外のスレッドが要らない。タイマーが止まった状態で呼ばれるかは未確認）、第 2 案が画面の外のスレッド 1 本。
+- テストの経路具（`tests/gui/gui_helpers.ps1` の `waitGui`）が 100 ms ごとに全部の窓を子孫まで探していて、これが問い合わせの洪水の主な出どころとみられる。先に直す。
+- テストの経路具の直しと見張りの両方を入れる（決定）。
+
+**課題:** 根拠がメンテナの計測だけ（洪水のあとにタイマーが戻る Gui テストを受け入れの条件にする）。洪水が続いている間は救えない（画面読み上げ・RPA）。これは限界として書く（決定）。

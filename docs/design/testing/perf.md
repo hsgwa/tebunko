@@ -1,12 +1,12 @@
 ﻿# 性能とリソースの計測のしかた
 
-扱うこと: perf.yml による手動計測（取り込み・インデックス作成・検索・入力しながらの検索の速さとリソース）、手元の Windows での取り込み・入力しながらの検索の計測、取り込みの計測が頼る「計測の口」。扱わないこと: 速さの回帰テスト（[速さの回帰テストと上限の決め方](perf-check.md)）。先に読むページ: [CI](ci.md)。
+扱うこと: perf.yml による手動計測（取り込み・インデックス作成・検索・入力しながらの検索の速さとリソース）、手元の Windows での取り込み・入力しながらの検索の計測、取り込みの計測が頼る「計測の口」、性能の目標（G1〜G4）とその測る条件。扱わないこと: 速さの回帰テスト（[速さの回帰テストと上限の決め方](perf-check.md)）。先に読むページ: [CI](ci.md)。
 
 ## perf.yml（性能とリソースの計測）
 
 ```mermaid
 flowchart LR
-    W["gh workflow run perf.yml<br>ref・scale・count・ingest・typing<br>base_ref・rounds・scattered"] --> DATA["tebunko-perfdata の new_index.ps1<br>でデータを生成"]
+    W["gh workflow run perf.yml<br>ref・scale・count・ingest・typing<br>base_ref・rounds・words・reuse_pack・scattered"] --> DATA["tebunko-perfdata の new_index.ps1<br>でデータを生成"]
     W --> SCAT["散らばる語のデータを生成<br>（scattered = 1 のときだけ）"]
     DATA & SCAT --> CMP["前と後の比べ measure_compare.ps1<br>（base_ref があるとき。前 → 後 を rounds 組）"]
     W --> HIT["PSCustomObject 1 万件を作る時間<br>（scattered = 1 のときだけ）"]
@@ -31,10 +31,18 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
   - 組ごとに、前の perfdata → 前の散らばる語 → 後の perfdata → 後の散らばる語 の順に `measure_perf.ps1` を起動する（`scattered` が `0` なら 前 → 後 の 2 回）。perfdata の語と散らばる語は、置き場と語の表を分けて別々に起動する（1 つにまとめると、どちらの語もほかのデータまで照合し、今の計測と別の数字になるため）。1 組目はインデックス作成（pack と gram 索引）も測り、2 組目からは pack だけの置き場で検索だけを測る。起動ごとの結果は artifact の `compare\<組>\<base|target>\<perfdata|scattered>` に置く
   - 比べる値: 語ごと・ref ごとに、組ごとの「数え終わるまで」（`TotalMs`）の中央値を `rounds` 個並べ、その中央値を「その ref の値」にする。揺れは前の `rounds` 個の (最大 − 最小) ÷ 中央値、比は 後 ÷ 前。件数（前と後・組をまたいで同じか）と GC 回数（組ごとの値の中央値）も並べる。結果は Summary の「前と後の比べ」の節と、artifact の `compare.md`・`compare.json`。上限・合否は置かない（数字を並べるだけ）
   - 同じ ref を `base_ref` と `ref` に渡すと、比は 1 に近くなる（同じ機械の中の揺れの目安になる）
+  - 比べを軽くする入力は 2 つ。既定は今までどおり（全部の語を測り、前と後がそれぞれ pack を作る）。`reuse_pack` は `base_ref` があるときだけ効き、`words` は `base_ref` が空の今の計測の段にも効く
+    - `words` … 測る語を、perfdata の語の表（`words.tsv`）の 1 列目の名前（例 `0 件`・`まれ`・`大量`。使える名前は `PERFDATA_SHA` のコミットの表による）で絞る。`,` で並べる（例 `0 件,まれ`）。空なら全部。表に無い名前は計測の最初に止める。絞るのは `measure_perf.ps1`（`-WordNames`。`measure_compare.ps1` は名前の JSON のファイルを `-WordNamesFile` で子に渡す。`powershell.exe -File` の引数は日本語が崩れうるため）。入力 `scattered` で作る散らばる語のデータ（語の表は別）は絞らない。`base_ref` が空の今の計測の段にも効く。絞った名前は `result.json` の `Run.WordNames`・`compare.json` の `WordNames`・Summary に書く
+    - `reuse_pack` … `1` で、本文インデックス（pack）を前と後で使い回す。1 組目に前が作った pack を後の置き場に写し（後の置き場には TSV を写さない）、後は pack を作らず gram 索引だけを自分の版で作る。pack の作成（scale 1 で前後それぞれ約 17 分）が 1 回で済む。**pack の形が前と後で違うと結果が誤る**ので、本文インデックスの形式を変える変更の比べには使わない（流す人が、前と後で pack の形が同じと分かっているときだけ `1` にする）。歯止めとして、前と後の `scripts/tebunko/index/content_index_format.ps1` の `${indexFormatVersion}` が違う（か読めない）ときは、`measure_compare.ps1` が測る前に止める（版を上げずに形を変えた変更は見分けられない）。使い回したことは `result.json` の `Run.PackReused`（後の起動）・`compare.json` の `ReusePack`・Summary に書く。後の「pack の作成」の時間は測っていない（前の値を見る）
+- 比べの進め方（実行時間を抑えるための決まり）
+  - ふだんの比べは `scale` 0.1（ブック約 5,400）か 0.3 で流す。`scale` 1（約 1GB・約 2.5 時間。`count` 3・`rounds` 3 でも、大量・正規表現の語の検索が 1 回約 108 秒かかり、前後で約 65 分、pack の作成が前後それぞれ約 17 分）は、数万ブックでの目標の確かめと、メモリ・大きさがデータ量に比例して膨らまないかの確かめだけに使う
+  - 本文インデックスの形を変える比べは `reuse_pack=0` で流す
+  - 経路が変わらない語（大量・正規表現）は、`words` で外す。直す変更の経路に当たる語（`0 件`・`まれ` など）だけを測る。前後で pack の形が同じなら `reuse_pack` も付ける（例 `-f scale=0.1 -f count=3 -f rounds=3 -f words="0 件,まれ" -f reuse_pack=1`）
+  - 別の run どうしは比べない。ランナーの CPU の型が run ごとに違いうる（EPYC 9V74 と 7763 で約 2 倍違った）ため。比べるのは、同じ run の中の前と後だけ
 - 散らばる語（`scattered` が `1` のとき）は、`tools/perf/new_scattered_data.ps1` で、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所 × 1 行。ヒット 9,500 件で、検索の上限 1 万件より少なくする）を、ほかの計測のデータと混ざらない別の置き場に作る。TSV は Word のページ（`ページ001` など）の形で、1 つの TSV の 3 行のうち真ん中の 1 行だけに語を含める。語の表も同じスクリプトが書く。`base_ref` が空なら、散らばる語は `ref` だけを 1 回測る（Summary の「散らばる語の検索」の節）
   - 同じ実行の中で、`tools/perf/measure_hit_objects.ps1` が、検索のヒットと同じ 8 項目（Root・RelPath・RelDir・FileName・Book・Location・LineNumber・Line）の PSCustomObject を 1 万件、`List[psobject]` に作る時間を、新しいプロセスで `count` 回測る（tebunko の版によらないので、ref ごとには測らない）。結果は Summary の「PSCustomObject 1 万件を作る時間」の節と、artifact の `hit_objects.md`・`hit_objects.json`
 - 計測スクリプト（`tools/measure_perf.ps1` と `tools/perf/`）はワークフローの ref から、計測対象のコードは入力の ref からチェックアウトする。計測スクリプトが呼ぶ関数（`publishIndexFolders`・`getContentIndexFiles`・`searchContentIndex`。名前を改める前の版の `getIndexPackFiles`・`searchPackIndex` でもよい）が無い ref（本文インデックスの形式より前の版）では、エラーメッセージを出して止まる
-- データは [tebunko-perfdata](https://github.com/hsgwa/tebunko-perfdata) の `new_index.ps1` で毎回生成する（取り込みの一時置き場と同じ形の TSV）。置き場は `<作業フォルダ>\store\content\perfdata`（ワークスペースの本文インデックスの置き場と同じ形。`<作業フォルダ>` がワークスペースになり、gram 索引は `<作業フォルダ>\store\gram` に作る）。使う版は `perf.yml` の `PERFDATA_SHA` でコミットに固定する。検索する語は同じリポジトリの `words.tsv`（0 件・まれ（3 件）・大量・正規表現）
+- データは [tebunko-perfdata](https://github.com/hsgwa/tebunko-perfdata) の `new_index.ps1` で毎回生成する（取り込みの一時置き場と同じ形の TSV）。置き場は `<作業フォルダ>\store\content\perfdata`（ワークスペースの本文インデックスの置き場と同じ形。`<作業フォルダ>` がワークスペースになり、gram 索引は `<作業フォルダ>\store\gram` に作る）。使う版は `perf.yml` の `PERFDATA_SHA` でコミットに固定する（perfdata の PR のコミットを試すときは、入力 `perfdata_ref` に 40 桁で書くと上書きできる）。使ったコミットは Summary の先頭と `result.json` の `Run.PerfdataSha`（前と後の比べでは `compare.json` の `PerfdataSha` も）に出る。検索する語は同じリポジトリの `words.tsv`（今の `PERFDATA_SHA`（[tebunko-perfdata#3](https://github.com/hsgwa/tebunko-perfdata/pull/3) のあと）では 0 件・まれ（3 件）・大量・正規表現・正規表現（文字あり）・散らばる組（`契約書`。3 件）・散らばる組（4 文字）（`請求明細`。3 件）。散らばる組は、2 文字の組は多くのフォルダに現れるが、語そのものは 3 冊だけの語で、入力 `scattered` の散らばる語とは別物。名前の決め打ちは無く、表の行をそのまま測る）
 - ジョブの制限時間（`timeout-minutes`）は 360 分（GitHub のホストのランナーの上限）。`scale` が大きいと、データの生成・pack の作成・gram 索引の作成・検索（大量の語・正規表現は gram 索引で絞れず、1 回が長い）の合計が 120 分を超える。段ごとの時間は Summary の「インデックス作成」と「検索」の表と、`data_seconds` で分かる
 - 測るもの（それぞれ別のプロセスで動かし、リソースが混ざらないようにする）
   - Office からの取り込み … `ingest` が `0` でないときだけ。`tools/perf/new_ingest_data.ps1` でテストデータ（`tests/testdata/office`）の複製を作り（.docx・.pptx を `ingest` 個ずつ。50 ファイルごとにフォルダを分ける）、`measure_perf.ps1 -Office` で測る。ランナーには Office が無いので、Office を使わずに読むファイル（.docx・.pptx。読み取りのスレッド）だけを測り、Excel・Word・PowerPoint を使う取り込み（.xlsx・.doc・.ppt）は手元の Windows で測る（下の「取り込みの計測」）
@@ -141,3 +149,40 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
 - `read_trace.ps1` はどの区分の記録にも使える（`-Category`）。区切りの定義を渡さないときは、記録に出てきた名前を経過の中央値の順に並べる。
 - 検索の中の内訳（読み込みと照合）は、`measure_search.ps1` の `LoadMs`・`ListMs`・`MatchMs` で補う。
 - 速さの計測は、手元でなく CI（`perf.yml`）で行うのが基本。この計測は、直す所を決めるための一度きりの切り分けで、`perf.yml` には入れていない。
+
+## 性能の目標
+
+メンテナが 2026-11-30〜12-01 に決めた目標。速さの設計（各ページの「これからの形（検討中）」）は、この目標から決めている。性能は CI で、同じ run の中の前後の比べで測る。
+
+測る条件: tebunko-perfdata の scale 1（5.4 万ブック）。GitHub の実行機（4 vCPU）。結果に CPU の型を出す。Defender のリアルタイム保護はオン。C# の部品の DLL のある環境（[C# の部品（DLL）](../structure/native.md)）。冷えた状態（OS のファイルキャッシュを空にした後）。判定の数字は、実行機の CPU の型のうち遅い側（AMD EPYC 7763）を正とする。速い型の run は参考。
+
+| # | 操作 | 目標 | 測る所 |
+|---|---|---|---|
+| G1 | 検索（開いた直後の 1 回目） | 3 秒以内 | 下の「G1 の語の種類」 |
+| G2 | 検索結果の全件のファイル出力 | 100 万件を 10 秒以内 | 出力を始めてから、ファイルができるまで（表に入らなかった分の照合し直しを含む）。当たる語なら何でも（索引で絞れるかは問わない）、温まった状態で判定する（出力は検索の後なので。2026-12-01）。測る語は、perfdata に足す「約 100 万件当たる語」 |
+| G3 | インデックスを一から作る | 1 時間以内（数分〜数十分でもよい） | 作成を始めてから、検索できるようになるまで（2-gram の索引の作成を含む）。CI の判定は perfdata（Excel に回る割合 0%）で行う。Excel に回る分は、影の運転（[Excel の「これからの形」](../indexing/excel.md#これからの形検討中)）で回る割合を見て別に見積もる |
+| G4 | DLL が無い環境 | 今の版より遅くしない | 検索・出力・作成のそれぞれで、#334 を入れた時点の main（0a647f62）と比べる（固定）。許す幅は CI の揺れとして「5 組の中央値で +10% まで」。作成は、.docx・.pptx を CI で、.xlsx を Office のある PC で比べる |
+
+G1 の語の種類:
+
+| 語 | 測る所 |
+|---|---|
+| 索引で絞れる語 | 要求を送ってから、表がそろうまで（上限の件数まで並ぶ、または検索が終わる）。表の上限は既定の 1 万件（1 万行の作成と画面の表示を含む） |
+| 索引で絞れる語のうち、当たりが上限に近く、本文に一様に散らばる語 | 表の最初の 1 画面分が出るまで |
+| 索引で絞れない語（1 文字の語・よく出る 2-gram だけの語・文字を取り出せない正規表現） | 表の最初の 1 画面分（数十件）が出るまで |
+| 索引で絞れない語と、当たりが上限に近く散らばる語のうち、当たりが少なく 1 画面分がそろわない語で、検索の順で本文の頭から 1 割の中に最初の当たりがある語 | 最初の 1 件が出るまで |
+| 当たりが 1 件も無い語・最初の当たりが本文の頭から 1 割より後ろにしか無い語 | 目標の外。進み具合を出しながら全部を読み、今の版より遅くしない |
+
+- 1 画面分の件数は、画面の表の 1 画面分として、測ってから固定する。
+- 「本文の頭から 1 割」は、検索の順（作業の順）で数えた、本文インデックスの合計の大きさの 1 割（scale 1 で約 110 MB）（2026-12-01）。
+- 目標から出る設計への求めは、G1 が [検索を速くする仕組み](../search/speed.md#これからの形検討中)、G2 が [検索結果ファイル](../search/output.md#これからの形検討中)、G3 が [取り込みの並列化](../indexing/parallel.md#これからの形検討中)、G4 が [C# の部品（DLL）](../structure/native.md) にある。
+
+## これからの形（検討中）
+
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の perf.yml の計測に、性能の目標の測り方（冷えた 1 回目・全件の出力・一から作る時間・DLL の有無）が加わる。
+
+- 未確認: 目標（G1〜G3）に届くかは、どれも測っていない。
+
+| 決めること | 選択肢と良し悪し |
+|---|---|
+| G1 の「開いた直後」に、検索の司令のスレッドの用意（`lib.ps1` の読み込みとプール）を含めるか。時間を分けて測ってから決める | 含める: 利用者の感じ方に近い。含めない: 測りやすい |

@@ -78,7 +78,7 @@ Pester 5 はテストを「探す段階」と「流す段階」に分けて動�
 | `Unit` | ファイルに触らないもの（判断層、画面の部品を偽物にしたもの） | 不要 | する |
 | `Io` | ファイルの読み書き（`$TestDrive` の中で完結する） | 不要 | する |
 | `Meta` | 構成を守るテスト・安全性の検査 | 不要（PSScriptAnalyzer があれば静的解析も行う） | する |
-| `Office` | Excel・Word・PowerPoint の COM を実際に動かすもの（`indexer.Tests.ps1` の「利用者のPowerPointが起動している場合」と、`indexer_office.Tests.ps1` の `indexer.ps1` の通し・本文インデックスの全文の比べ。ほかは `Mock` で確かめる。`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\indexer_office.Tests.ps1`） | 必要 | しない（`-All` で実行） |
+| `Office` | Excel・Word・PowerPoint の COM を実際に動かすもの（`indexer.Tests.ps1` の「利用者のPowerPointが起動している場合」と、`indexer_office.Tests.ps1` の `indexer.ps1` の通し・本文インデックスの全文の比べ、`xlsx_answers.Tests.ps1` の試験ブックと Excel の答えの比べ。ほかは `Mock` で確かめる。`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\indexer_office.Tests.ps1`） | 必要 | しない（`-All` で実行） |
 | `Gui` | 本物の画面（`scripts/tebunko/gui.ps1`）を別のプロセスで開いて UI オートメーションで操作するもの（`tests/gui/`。[画面のスモークテスト](gui-smoke.md)） | 不要（Windows の画面が要る。ランナーの Windows で動く） | しない（`-Tag Gui`・`-All` で実行。CI は `gui.yml`） |
 | `Slow` | 時間のかかるもの（検索・本文インデックスの作成・取り込みの速さの回帰テスト。`tests/tools/perf_*.Tests.ps1`。[`perf-check.yml`](perf-check.md)） | 検索の側は tebunko-perfdata（データを作るスクリプトのリポジトリ）が要る | しない（`-All` または `-Tag Slow` で実行） |
 | `Manual` | 手で確かめるもの（今は該当するテストが無い） | – | しない（`-All` でも実行しない） |
@@ -120,3 +120,9 @@ Pester 5 は除外（`ExcludeTag`）をタグ（`Tag`）より優先するため
 - カバレッジはブレークポイントを使わない計測（Pester の Profiler。`CodeCoverage.UseBreakpoints = $false`）で取る。ブレークポイントを使う計測より速い。
 - `-Ci` はカバレッジを Cobertura 形式の XML（`work\test\coverage.xml`）にも書き出す。Pester が書き出す XML には利用者名を含む絶対パスが入るため使わず、`tests/run.ps1` が結果（コマンド単位）から行単位に組み立てる。1 行に実行されたコマンドが 1 つでもあれば、その行は通ったものとする。そのため、行単位の値（Codecov の表示）はコマンド単位の値と少し違う。ファイル名はリポジトリからの相対パスで書き、利用者名を含む絶対パスは入れない。
 
+## これからの形（検討中）
+
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「タグと実行」のカバレッジの下限の見方が変わる。
+
+- `.\tests\run.ps1` は、C# の部品の DLL がある環境ではそれを使い、無い環境では PowerShell の経路で流れる。同じプロセスでは DLL を外せないので、「DLL あり → なし」を手元で試すときは、`getNativeCore` に「使わない」と言わせる切り替えを使う（[C# の部品（DLL）](../structure/native.md#読み込みと経路の切り替え)）。CI は 2 通りで流す（[CI の「これからの形」](ci.md#これからの形検討中)）。
+- カバレッジの下限（`tests/coverage.baseline`）は 2 つの run を合わせた数で見る（合わせ方は [CI の「これからの形」](ci.md#これからの形検討中) の未決）。
