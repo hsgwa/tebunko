@@ -144,4 +144,4 @@ flowchart LR
 
 - ワークスペースのファイルのうち変わるのは 2-gram の索引だけ。`work/store/gram/` の中身の名前が変わる: 目録 `toc.tsv` の版を上げ、区画は `<欄><10 桁の番号>.seg`（今は `g<10 桁>.seg`）。古い版の目録と区画は読まずに作り直す。置き場（`work/store/gram/<インデックス名>/`）と、作り直せる派生データであることは変わらない（[gram 索引 の「これからの形」](../index-data/gram-index.md#これからの形検討中)）。
 - そのほかの `work/` の中身（`store/format.tsv`・`store/ingest_status.tsv`・`store/journal/ingest.tsv`・`store/pending_remove.tsv`・`store/content/`・`publish/`・`tmp/`）は変えない（[インデックスのファイルの形 の「これからの形」](../index-data/format.md#これからの形検討中)）。
-- C# の道具の DLL（`tebunko.core.dll`）はツールのフォルダ（配布物の中）に置き、`work/` には置かない（[C# の道具（DLL）](native.md)）。
+- C# の部品の DLL（`tebunko.core.dll`）はツールのフォルダ（配布物の中）に置き、`work/` には置かない（[C# の部品（DLL）](native.md)）。

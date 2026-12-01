@@ -25,7 +25,7 @@ flowchart LR
 | `scripts/tebunko/search/` | [search/](../search/index.md) | `tests/tebunko/search/` | 同上 |
 | `scripts/tebunko/ui/`・`scripts/tebunko/xaml/` | [gui/](../gui/index.md) | `tests/tebunko/ui/` | `AGENTS.md`「ソースの分け方」（画面層は判断層・状態層に触らない） |
 | `scripts/shared/`・`scripts/tebunko/core/` | [structure/](../structure/source.md) | `tests/shared/`・`tests/tebunko/core/` | `AGENTS.md`「ソースの分け方」 |
-| `scripts/native/`・`scripts/tebunko/core/native.ps1`（C# の道具。まだコードに無い） | [structure/native.md](../structure/native.md)（あわせて、変えた道具を呼ぶ主題のページの「これからの形（検討中）」の節） | `tests/meta/`（層・安全性の検査）と、変えた道具の表のテスト | `AGENTS.md`「ソースの分け方」 |
+| `scripts/native/`・`scripts/tebunko/core/native.ps1`（C# の部品。まだコードに無い） | [structure/native.md](../structure/native.md)（あわせて、変えた部品を呼ぶ主題のページの「これからの形（検討中）」の節） | `tests/meta/`（層・安全性の検査）と、変えた部品の表のテスト | `AGENTS.md`「ソースの分け方」 |
 | `setting.config` の読み書き | [structure/settings-file.md](../structure/settings-file.md) | `tests/tebunko/core/` | 前の版と互換が無くなるときは PR タイトルに `!` |
 | `tests/`・`tools/`・`.github/workflows/` | [testing/](../testing/index.md) | `tests/meta/` | `AGENTS.md`「コミット前の検査と CI」「テストカバレッジの方針」 |
 | 関数を足した・消した | [reference/](../reference/index.md)（部品ごとのページ） | — | — |

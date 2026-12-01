@@ -154,7 +154,7 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
 
 メンテナが 2026-11-30〜12-01 に決めた目標。速さの設計（各ページの「これからの形（検討中）」）は、この目標から決めている。性能は CI で、同じ run の中の前後の比べで測る。
 
-測る条件: tebunko-perfdata の scale 1（5.4 万ブック）。GitHub の実行機（4 vCPU）。結果に CPU の型を出す。Defender のリアルタイム保護はオン。C# の道具の DLL のある環境（[C# の道具（DLL）](../structure/native.md)）。冷えた状態（OS のファイルキャッシュを空にした後）。判定の数字は、実行機の CPU の型のうち遅い側（AMD EPYC 7763）を正とする。速い型の run は参考。
+測る条件: tebunko-perfdata の scale 1（5.4 万ブック）。GitHub の実行機（4 vCPU）。結果に CPU の型を出す。Defender のリアルタイム保護はオン。C# の部品の DLL のある環境（[C# の部品（DLL）](../structure/native.md)）。冷えた状態（OS のファイルキャッシュを空にした後）。判定の数字は、実行機の CPU の型のうち遅い側（AMD EPYC 7763）を正とする。速い型の run は参考。
 
 | # | 操作 | 目標 | 測る所 |
 |---|---|---|---|
@@ -175,7 +175,7 @@ G1 の語の種類:
 
 - 1 画面分の件数は、画面の表の 1 画面分として、測ってから固定する。
 - 「本文の頭から 1 割」は、検索の順（作業の順）で数えた、本文インデックスの合計の大きさの 1 割（scale 1 で約 110 MB）（2026-12-01）。
-- 目標から出る設計への求めは、G1 が [検索を速くする仕組み](../search/speed.md#これからの形検討中)、G2 が [検索結果ファイル](../search/output.md#これからの形検討中)、G3 が [取り込みの並列化](../indexing/parallel.md#これからの形検討中)、G4 が [C# の道具（DLL）](../structure/native.md) にある。
+- 目標から出る設計への求めは、G1 が [検索を速くする仕組み](../search/speed.md#これからの形検討中)、G2 が [検索結果ファイル](../search/output.md#これからの形検討中)、G3 が [取り込みの並列化](../indexing/parallel.md#これからの形検討中)、G4 が [C# の部品（DLL）](../structure/native.md) にある。
 
 ## これからの形（検討中）
 
