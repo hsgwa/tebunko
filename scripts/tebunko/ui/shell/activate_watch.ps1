@@ -4,9 +4,7 @@
     # 画面のスレッドで一定間隔にイベントを確認する（P/Invoke を使わず、WPF の Activate で前面化する）。
     # ※以前は C# の SingleInstance（AttachThreadInput 等の P/Invoke）で行っていたが、
     #   実行時コンパイル（csc.exe）を無くすため、DispatcherTimer＋Window.Activate に置き換えた。
-    $activateTimer = New-Object System.Windows.Threading.DispatcherTimer
-    $activateTimer.Interval = [TimeSpan]::FromMilliseconds(300)
-    $activateTimer.Add_Tick({
+    $activateTimer = newTimer 300 {
         if ($activateEvent.WaitOne(0)) {
             if ($window.WindowState -eq [System.Windows.WindowState]::Minimized) {
                 $window.WindowState = [System.Windows.WindowState]::Normal
@@ -16,5 +14,5 @@
             $window.Topmost = $true
             $window.Topmost = $false
         }
-    })
+    }
     $activateTimer.Start()

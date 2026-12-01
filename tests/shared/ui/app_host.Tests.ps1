@@ -227,6 +227,14 @@ Describe "writeErrorLog（版と環境の見出しと、大きさでの入れ替
         ([regex]::Matches($text, "==== [\d\- :]+ 確かめ ====")).Count | Should -Be 2
     }
 
+    It "例外が無い（record が `$null）ときは、lines の行をそのまま書く" {
+        useTestHeader
+        writeErrorLog "画面のタイマー" $null @("1 行目", "2 行目")
+        $text = [System.IO.File]::ReadAllText($global:testErrorLog)
+        $text | Should -Match "==== [\d\- :]+ 画面のタイマー ====`r`n1 行目`r`n2 行目`r`n"
+        $text | Should -Not -Match "Exception"
+    }
+
     It "1 MB 以上なら _previous に移し、新しいファイルの先頭に見出しを書いてから記録する" {
         useTestHeader
         writeOneError
