@@ -47,6 +47,9 @@ Describe "defender.ps1 の判定" -Tag Unit {
         @{ name = "IOAV が無効"; state = [ordered]@{ RealTimeProtectionEnabled = $true; DisableIOAVProtection = $true; DisableBehaviorMonitoring = $false; DisableScriptScanning = $false }; expect = $false }
         @{ name = "リアルタイム保護が無効"; state = [ordered]@{ RealTimeProtectionEnabled = $false; DisableIOAVProtection = $false; DisableBehaviorMonitoring = $false; DisableScriptScanning = $false }; expect = $false }
         @{ name = "読めない"; state = [ordered]@{ Error = "読めない" }; expect = $false }
+        @{ name = "設定は有効でも IOAV が動いていない"; state = [ordered]@{ RealTimeProtectionEnabled = $true; IoavProtectionEnabled = $false; BehaviorMonitorEnabled = $true; DisableIOAVProtection = $false; DisableBehaviorMonitoring = $false; DisableScriptScanning = $false }; expect = $false }
+        @{ name = "設定は有効でも振る舞いの監視が動いていない"; state = [ordered]@{ RealTimeProtectionEnabled = $true; IoavProtectionEnabled = $true; BehaviorMonitorEnabled = $false; DisableIOAVProtection = $false; DisableBehaviorMonitoring = $false; DisableScriptScanning = $false }; expect = $false }
+        @{ name = "全部有効で動いている"; state = [ordered]@{ RealTimeProtectionEnabled = $true; IoavProtectionEnabled = $true; BehaviorMonitorEnabled = $true; DisableIOAVProtection = $false; DisableBehaviorMonitoring = $false; DisableScriptScanning = $false }; expect = $true }
     ) {
         testDefenderLikeDefault $state | Should -Be $expect
     }
@@ -69,7 +72,7 @@ Describe "defender.ps1 の enableDefenderRealtime（設定は偽の関数で受�
         # 実行機の初期設定: リアルタイム保護は無効、D:\ と C:\ を除外
         $script:state = @{ Realtime = $false; IOAV = $false; Behavior = $false; Script = $false; Exclusions = [System.Collections.ArrayList]@("C:\", "D:\", "D:\a") }
         $script:removeFails = @()
-        Mock Get-MpComputerStatus { [pscustomobject]@{ RealTimeProtectionEnabled = $script:state.Realtime; AMServiceEnabled = $true; AntivirusEnabled = $true } }
+        Mock Get-MpComputerStatus { [pscustomobject]@{ RealTimeProtectionEnabled = $script:state.Realtime; AMServiceEnabled = $true; AntivirusEnabled = $true; IoavProtectionEnabled = $script:state.IOAV; BehaviorMonitorEnabled = $script:state.Behavior } }
         Mock Get-MpPreference { [pscustomobject]@{ DisableRealtimeMonitoring = !$script:state.Realtime; DisableIOAVProtection = !$script:state.IOAV; DisableBehaviorMonitoring = !$script:state.Behavior; DisableScriptScanning = !$script:state.Script; ExclusionPath = @($script:state.Exclusions); ExclusionExtension = @(); ExclusionProcess = @() } }
         # enableDefenderRealtime は リアルタイム保護 → IOAV → 振る舞いの監視 → スクリプトの検査 の順に 1 つずつ変える。呼ばれた順で受ける
         $script:calls = 0
@@ -127,7 +130,7 @@ Describe "volume_io.ps1 の waitVolumeQuiet（読みは偽の値で受ける）"
     It "<name>" -TestCases @(
         @{ name = "1 秒の読みが線の下の秒が続いたら、落ち着いたとして終わる"; values = @(0, 50MB, 100MB, 100MB, 100MB, 100MB); max = 10; settled = $true; seconds = 5 }
         @{ name = "上限まで読みが続けば、落ち着かなかったとして終わる"; values = @(0, 10MB, 20MB, 30MB, 40MB); max = 4; settled = $false; seconds = 4 }
-        @{ name = "読みの数えが読めなければ、待たない"; values = @($null); max = 10; settled = $null; seconds = 0 }
+        @{ name = "読みの数えが読めなければ、決まった 5 秒だけ待つ"; values = @($null); max = 10; settled = $null; seconds = 5 }
     ) {
         param ($name, $values, $max, $settled, $seconds)
         $script:i = 0

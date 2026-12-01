@@ -8,7 +8,9 @@
 #   前の段階の結果が要る段階（無いと止まる）: build・segbuild・merge・segsearch は prep の grams\meta.json、search は prep の queries.json と build の表・unitfile.bin・結果の JSON、
 #   merge は segbuild の seg_base、segsearch は segbuild の seg_base・seg_N・seg_rewrite、merge の merged_N、build の shape_list_files を読む。
 #   defenderon・prep・summary は単独で動く。share・defender は、前の段階のファイルが無ければ、その項目を飛ばして記録する。
-#   defenderon リアルタイム保護を有効にする方向に設定を変え、前後の状態を記録する（無効にする方向の変更はしない）
+#   defenderon Defender を利用者の PC の既定に近づける方向に設定を変え（リアルタイム保護・IOAV・振る舞いの監視・スクリプトの検査の 4 つを有効にし、作業フォルダを含む除外を外す。
+#              tools\perf\defender.ps1 を perf.yml と共有する）、前後の状態を記録する（無効にする方向の変更はしない）。
+#              以前の版はリアルタイム保護だけを有効にしていたので、この変更より前の gram.yml の数字とは Defender の条件が違う
 #   prep      データを作り（または読み）、ファイルごと・ブロックごとの 2-gram の集合を Work\grams に書く。検索語の表も作る
 #   build     -Shape（list / bitset / mixed）と -Unit（files / blocks）の表を作る。-Label で結果の名前に印を付ける（-Parts を変えた作り直しなど）
 #   search    作った表で語を検索する。FileStream で全部読む方法・FileStream の位置指定で二分探索する方法・MemoryMappedFile で読む方法を比べる

@@ -16,23 +16,28 @@ function getVolumeReadBytes([string]$volume) {
 
 function waitVolumeQuiet {
     # ボリュームの読みが落ち着くまで待つ（1 秒ごとの読みが quietBytesPerSecond 未満の秒が quietSeconds 続いたら終わり。maxSeconds で打ち切る）。
-    # 待った秒・落ち着いたか・最後の 1 秒の読みを返す。読みの数えが読めなければ、待たずに Settled = $null を返す
+    # 待った秒・落ち着いたか・最後の 1 秒の読みを返す。読みの数えが読めなければ、fallbackSeconds 秒だけ待って Settled = $null を返す
     param (
         [string]$volume,
         [int]$maxSeconds = 120,
         [double]$quietBytesPerSecond = 1MB,
         [int]$quietSeconds = 5,
         [scriptblock]$readBytes = { param ($v) getVolumeReadBytes $v },
-        [scriptblock]$sleep = { Start-Sleep -Seconds 1 }
+        [scriptblock]$sleep = { Start-Sleep -Seconds 1 },
+        [int]$fallbackSeconds = 5
     )
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $previous = & $readBytes $volume
-    if ($null -eq $previous) { return [ordered]@{ Seconds = 0; Settled = $null; LastBytesPerSecond = $null } }
+    if ($null -eq $previous) {
+        for ($i = 0; $i -lt $fallbackSeconds; $i++) { & $sleep }
+        return [ordered]@{ Seconds = [Math]::Round($watch.Elapsed.TotalSeconds, 1); Settled = $null; LastBytesPerSecond = $null }
+    }
     $quiet = 0
     $last = $null
     for ($i = 0; $i -lt $maxSeconds; $i++) {
         & $sleep
         $now = & $readBytes $volume
+        # 途中で読めなくなったときは、それまで待った分で終える
         if ($null -eq $now) { return [ordered]@{ Seconds = [Math]::Round($watch.Elapsed.TotalSeconds, 1); Settled = $null; LastBytesPerSecond = $last } }
         $last = $now - $previous
         $previous = $now
