@@ -28,6 +28,14 @@ jobs:
           (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
           Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled | Format-List | Out-String | Write-Host
 
+      # perf.yml の入力 defender と同じ（利用者の PC の既定に近づける。写したツールとインデックスは TEMP の下に作る）
+      - name: Defender を利用者の PC の既定に近づける
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          & .\tools\perf\enable_defender.ps1 -Work $env:TEMP -Out work\poc-screen\defender
+          Get-Content work\poc-screen\defender\defender.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
       - name: 1 画面分の件数（見えている行を数える）
         shell: powershell
         run: .\tools\poc\screen\measure_screen.ps1 -Shapes "200x5" -Count 1 -Rows -OutDir work\poc-screen\rows

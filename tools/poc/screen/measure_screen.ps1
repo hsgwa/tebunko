@@ -294,7 +294,7 @@ foreach ($shape in $Shapes) {
         $runs = New-Object System.Collections.Generic.List[object]
         for ($i = 1; $i -le $Count; $i++) {
             $r = invokePocScreenRun $tool "${shape}_$i" -CountRows:$Rows
-            [Console]::Out.WriteLine("  {0}: {1}" -f $r.Label, $(if ($r.Failed) { "失敗" } else { "送り→総数の描画 {0:N0} ms" -f ($r["画面: 総数の描画"] - $r["画面: 送り"]) }))
+            [Console]::Out.WriteLine(("  {0}: {1}" -f $r.Label, $(if ($r.Failed) { "失敗" } else { "送り→総数の描画 {0:N0} ms" -f ($r["画面: 総数の描画"] - $r["画面: 送り"]) })))
             $runs.Add($r)
         }
         $all[$shape] = @{ Warm = $warm; Runs = $runs.ToArray() }
