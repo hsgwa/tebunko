@@ -501,7 +501,7 @@ Describe "measure_perf.ps1" -Tag Io {
     }
 
     It "形式の版と実行の情報を書く" {
-        $result.Schema | Should -Be 8
+        $result.Schema | Should -Be 9
         $result.Run.RunId | Should -Be "1"
         $result.Run.Ref | Should -Be "main"
         $result.Run.Count | Should -Be 3
@@ -723,7 +723,7 @@ Describe "measure_perf.ps1" -Tag Io {
         $w = Join-Path $TestDrive "preview-full"
         & $measure -Index $index -Work $w -Words $words -Count 1 -Preview 3 -PreviewFullRead -SampleMs 50 6>$null | Out-Null
         $r = [System.IO.File]::ReadAllText("$w\result\result.json") | ConvertFrom-Json
-        $r.Schema | Should -Be 8
+        $r.Schema | Should -Be 9
         foreach ($p in $r.Preview.Words) {
             $p.FullRead | Should -Not -BeNullOrEmpty
             $p.FullRead.Name | Should -Be $p.Name
@@ -983,7 +983,7 @@ Describe "measure_perf.ps1 -Xlsx" -Tag Io {
     }
 
     It "Excel の流れ読みを測り、読んだ場所の数・行の数・失敗の数・時間を書く" {
-        $result.Schema | Should -Be 8
+        $result.Schema | Should -Be 9
         $result.Xlsx.Repeat | Should -Be 2
         $result.Xlsx.Rows | Should -Be 50
         $result.Xlsx.ManyRows | Should -Be 20
@@ -1113,7 +1113,7 @@ Describe "measure_perf.ps1 -Office" -Tag Io {
     }
 
     It "取り込みを測り、ファイル数・成功・失敗・スレッドの数・時間を書く" {
-        $result.Schema | Should -Be 8
+        $result.Schema | Should -Be 9
         $result.Ingest.Total | Should -Be 4
         $result.Ingest.Done | Should -Be 4
         $result.Ingest.Failed | Should -Be 0
@@ -1283,5 +1283,217 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
         @($byName["まれ"].ExpectationWarnings).Count | Should -Be 0
         $md = [System.IO.File]::ReadAllText("$out\summary.md")
         $md | Should -Match "\| まれ \| gram \| 2 \| 1 \| 1 \| .+ \| 1 \| 合う \|"
+    }
+}
+
+Describe "measure_perf.ps1 -PageHits（最初の 1 件・最初の 1 画面分）" -Tag Io {
+    # 3 件当たる語で、1 画面分を 2 件にすると、最初の 1 件・1 画面分・表がそろうまでの時間が出ることを確かめる
+    BeforeAll {
+        $work = Join-Path $TestDrive "page"
+        $index = Join-Path $work "index"
+        writeTsv "$index\総務\名簿.xlsx\シート1.tsv" @("10`t佐藤`t総務", "11`t鈴木`t総務", "12`t田中`t総務")
+        $words = Join-Path $TestDrive "page_words.tsv"
+        writeTsv $words @("名前`t語`t正規表現`t件数", "無い`t該当無し`tfalse`t0", "数字`t^\d{2}\t`ttrue`t3")
+        $out = Join-Path $work "result"
+        & $measure -Index $index -Work $work -Words $words -Count 2 -PageHits 2 -SampleMs 50 6>$null | Out-Null
+        $result = [System.IO.File]::ReadAllText("$out\result.json") | ConvertFrom-Json
+        $byName = @{}
+        foreach ($s in $result.Search) { $byName[$s.Name] = $s }
+    }
+
+    It "ヒットがあれば、最初の 1 件と 1 画面分までの時間を、検索が終わるまでの時間以下で出す" {
+        $result.Run.PageHits | Should -Be 2
+        $s = $byName["数字"]
+        $s.FirstFirstHitMs | Should -Not -BeNullOrEmpty
+        $s.FirstPageMs | Should -Not -BeNullOrEmpty
+        $s.FirstFirstHitMs | Should -Not -BeGreaterThan $s.FirstPageMs
+        $s.FirstPageMs | Should -Not -BeGreaterThan $s.FirstTotalMs
+        $s.FirstHitMs.Count | Should -Be 2
+        $s.PageMs.Count | Should -Be 2
+        foreach ($row in @(Import-Csv "$out\searches.csv" | Where-Object { $_.Word -eq "数字" })) {
+            [double]$row.PageMs | Should -Not -BeGreaterThan ([double]$row.TotalMs)
+        }
+    }
+
+    It "ヒットが無ければ、最初の 1 件も 1 画面分も出さない" {
+        $s = $byName["無い"]
+        $s.FirstFirstHitMs | Should -BeNullOrEmpty
+        $s.FirstPageMs | Should -BeNullOrEmpty
+        $s.FirstHitMs | Should -BeNullOrEmpty
+        $s.PageMs | Should -BeNullOrEmpty
+    }
+
+    It "metrics.csv と summary.md に書く" {
+        $metrics = @(Import-Csv "$out\metrics.csv")
+        @($metrics | Where-Object { $_.metric -eq "search_first_hit_ms" -and $_.word -eq "数字" -and $_.stat -eq "first" }).Count | Should -Be 1
+        @($metrics | Where-Object { $_.metric -eq "search_page_ms" -and $_.word -eq "数字" -and $_.stat -eq "median" }).Count | Should -Be 1
+        @($metrics | Where-Object { $_.metric -like "search_*_ms" -and $_.metric -ne "search_total_ms" -and $_.word -eq "無い" -and $_.metric -in @("search_first_hit_ms", "search_page_ms") }).Count | Should -Be 0
+        $md = [System.IO.File]::ReadAllText("$out\summary.md")
+        $md | Should -Match "### 最初の 1 件・最初の 1 画面分（G1）"
+        $md | Should -Match "1 画面分（2 件）"
+        $md | Should -Match "\| 無い \| 0 \| –／– ms \| –／– ms \|"
+    }
+
+    It "最初の 1 件は出るが 1 画面分に届かない語は、最初の 1 件だけを出し、1 画面分は出さない" {
+        $work5 = Join-Path $TestDrive "page5"
+        $index5 = Join-Path $work5 "index"
+        writeTsv "$index5\総務\名簿.xlsx\シート1.tsv" @("10`t佐藤`t総務", "11`t鈴木`t総務", "12`t田中`t総務")
+        & $measure -Index $index5 -Work $work5 -Words $words -WordNames "数字" -Count 1 -PageHits 5 -SampleMs 50 6>$null | Out-Null
+        $s = @(([System.IO.File]::ReadAllText("$work5\result\result.json") | ConvertFrom-Json).Search)[0]
+        $s.Hits | Should -Be 3
+        $s.FirstFirstHitMs | Should -Not -BeNullOrEmpty
+        $s.FirstPageMs | Should -BeNullOrEmpty
+        $s.PageMs | Should -BeNullOrEmpty
+        # Summary の行: 最初の 1 件は値が出て、1 画面分は「–」
+        [System.IO.File]::ReadAllText((Join-Path (Join-Path $work5 "result") "summary.md")) | Should -Match "\| 数字 \| 3 \| [0-9,]+／[0-9,]+ ms \| –／– ms \|"
+    }
+
+    It "-PageHits が 0 以下なら止める" {
+        { & $measure -Index $index -Work (Join-Path $TestDrive "page_bad") -PageHits 0 6>$null } | Should -Throw "*-PageHits*"
+    }
+}
+
+Describe "全件の出力の判定（getFullExportProblems）と集計（newFullExportResult）" -Tag Unit {
+    BeforeAll {
+        function newFullExportRaw([hashtable]$run, [bool]$truncated = $true, [int]$hitTotal = 5, [bool]$countTimeout = $false) {
+            $base = @{ Ms = 10.0; Outcome = "Done"; Scope = "Overflow"; HeadOnlyReason = ""; Written = 5; DroppedRows = 0; Error = "" }
+            foreach ($k in $run.Keys) { $base[$k] = $run[$k] }
+            return [pscustomobject]@{ Name = "多い"; Repeat = 1; Limit = 2; SearchMs = 3.0; Shown = 2; Truncated = $truncated; HitTotal = $hitTotal; CountTimeout = $countTimeout
+                Formats = @([pscustomobject]@{ Format = "csv"; SizeMB = 0.1; Runs = @([pscustomobject]$base) }); PeakWorkingSetMB = 50 }
+        }
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "全件を書けば合格"; run = @{}; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = $null }
+        @{ name = ".xlsx の行の上限で落とした分は、書いた件数に足して比べる"; run = @{ Written = 3; DroppedRows = 2 }; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = $null }
+        @{ name = "上限を超えなければ、表の件数と比べる"; run = @{ Scope = "All"; Written = 2 }; truncated = $false; hitTotal = 2; countTimeout = $false; pattern = $null }
+        @{ name = "書けなかった回は外れ"; run = @{ Outcome = "Failed"; Error = "ディスクが一杯" }; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = "*書けなかった（Failed。ディスクが一杯）*" }
+        @{ name = "先頭だけになった回は外れ"; run = @{ Scope = "HeadOnly"; HeadOnlyReason = "ExportTimeout"; Written = 2 }; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = "*書かなかった（HeadOnly。ExportTimeout）*" }
+        @{ name = "書いた件数が総数と合わなければ外れ"; run = @{ Written = 4 }; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = "*書いた件数 4 が、検索の件数 5 と合わない*" }
+        @{ name = "書けたのにファイルが無ければ外れ"; run = @{ FileExists = $false }; truncated = $true; hitTotal = 5; countTimeout = $false; pattern = "*書けたのに、出力先のファイルが無い*" }
+        @{ name = "検索の総数を数え終えなければ外れ"; run = @{ Scope = "HeadOnly"; HeadOnlyReason = "CountTimeout"; Written = 2 }; truncated = $true; hitTotal = -1; countTimeout = $true; pattern = "*総数の時間切れ*" }
+    ) {
+        param ($name, $run, $truncated, $hitTotal, $countTimeout, $pattern)
+        $problems = @(getFullExportProblems (newFullExportRaw $run $truncated $hitTotal $countTimeout))
+        if ($null -eq $pattern) {
+            $problems.Count | Should -Be 0
+        } else {
+            ($problems -join "／") | Should -BeLike $pattern
+        }
+    }
+
+    It "形式ごとに、時間の統計と 1 回目・書いた件数・書けなかった回数を作る" {
+        $raw = newFullExportRaw @{}
+        $raw.Formats[0].Runs = @([pscustomobject]@{ Ms = 30.0; Outcome = "Done"; Scope = "Overflow"; HeadOnlyReason = ""; Written = 5; DroppedRows = 0 },
+            [pscustomobject]@{ Ms = 10.0; Outcome = "Failed"; Scope = ""; HeadOnlyReason = ""; Written = 0; DroppedRows = 0 })
+        $r = newFullExportResult $raw
+        $r.HitTotal | Should -Be 5
+        $r.Formats[0].Format | Should -Be "csv"
+        $r.Formats[0].FirstMs | Should -Be 30
+        $r.Formats[0].Ms.Min | Should -Be 10
+        $r.Formats[0].Ms.Count | Should -Be 2
+        $r.Formats[0].Written | Should -Be 5
+        $r.Formats[0].Scope | Should -Be "Overflow"
+        $r.Formats[0].Failures | Should -Be 1
+    }
+}
+
+Describe "measure_perf.ps1 -FullExport" -Tag Io {
+    # 上限（-SearchLimit 2）を超える語で、表の分と照合し直した溢れを合わせて全件を書くことを、置き場が <W>\store\content\<名前> の形の小さなインデックスで確かめる
+    # 小さな置き場では gram 索引が本文より大きくなるので、索引の大きさの上限は判定しない（-MaxGramRatio 0。下の Describe も同じ）
+    BeforeAll {
+        $ws = Join-Path $TestDrive "full-export"
+        $index = Join-Path $ws "store\content\perfdata"
+        writeTsv "$index\営業\見積.xlsx\シート1.tsv" @("1`t注文の山田`t山田", "2`t注文の佐藤`t佐藤")
+        writeTsv "$index\総務\名簿.xlsx\シート1.tsv" @("10`t注文の鈴木`t総務", "11`tみかんの田中`t総務", "12`t注文の田中`t総務")
+        $words = Join-Path $TestDrive "full_export_words.tsv"
+        writeTsv $words @("名前`t語`t正規表現`t件数", "無い`t該当無し`tfalse`t0", "多い（行の 5%）`t注文`tfalse`t2+")
+        $out = Join-Path $ws "result"
+        & $measure -Index $index -Work $ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 2 -FullExport 2 -MaxGramRatio 0 -SampleMs 50 -RunId "7" -Sha "abc1234" 6>$null | Out-Null
+        $result = [System.IO.File]::ReadAllText("$out\result.json") | ConvertFrom-Json
+    }
+
+    It "検索の語の絞り込みに入っていない既定の語で、形式ごとに全件（表の分と溢れ）を書く" {
+        $fe = $result.FullExport
+        $fe.Name | Should -Be "多い（行の 5%）"
+        $fe.Truncated | Should -BeTrue
+        $fe.Shown | Should -Be 2
+        $fe.HitTotal | Should -Be 4
+        @($fe.Formats | ForEach-Object { $_.Format }) -join "," | Should -Be "xlsx,csv,tsv"
+        foreach ($f in @($fe.Formats)) {
+            $f.Written | Should -Be 4
+            $f.Scope | Should -Be "Overflow"
+            $f.Failures | Should -Be 0
+            $f.Ms.Count | Should -Be 2
+        }
+        @($fe.Problems).Count | Should -Be 0
+        @($result.Search | ForEach-Object { $_.Name }) -join "," | Should -Be "無い"
+    }
+
+    It "metrics.csv・summary.md・resource-full-export.csv に書き、パスを書かない" {
+        $metrics = @(Import-Csv "$out\metrics.csv")
+        @($metrics | Where-Object { $_.metric -eq "full_export_csv_ms" -and $_.stat -eq "median" -and $_.word -eq "多い（行の 5%）" }).Count | Should -Be 1
+        @($metrics | Where-Object { $_.metric -eq "full_export_tsv_written" }).value | Should -Be "4"
+        @($metrics | Where-Object { $_.metric -eq "full_export_problems" }).value | Should -Be "0"
+        $md = [System.IO.File]::ReadAllText("$out\summary.md")
+        $md | Should -Match "## 全件の出力"
+        $md | Should -Match "\| xlsx \| 4 \| 4 \| 0 \| Overflow \| 0 \|"
+        $md.Contains($TestDrive) | Should -Be $false
+        [System.IO.File]::Exists("$out\resource-full-export.csv") | Should -Be $true
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "-Index が無ければ止める"; extra = @{ FullExport = 1; Export = 1 }; pattern = "*-FullExport は -Index と一緒に*" }
+        @{ name = "語の表に無い名前なら止める"; extra = @{ FullExport = 1; FullExportWord = "無い名前" }; pattern = "*全件の出力で測る語が、語の表にありません*" }
+    ) {
+        param ($name, $extra, $pattern)
+        $args2 = @{ Work = (Join-Path $TestDrive ("bad_" + [guid]::NewGuid().ToString("N"))) }
+        if (!$extra.ContainsKey("Export")) { $args2.Index = $index; $args2.Words = $words }
+        foreach ($k in $extra.Keys) { $args2[$k] = $extra[$k] }
+        { & $measure @args2 6>$null } | Should -Throw $pattern
+    }
+}
+
+Describe "measure_perf.ps1 -FullExport（全件を書けないとき・上限を超えないとき）" -Tag Io {
+    BeforeAll {
+        function newFullExportWork([string]$name) {
+            $ws = Join-Path $TestDrive $name
+            $index = Join-Path $ws "store\content\perfdata"
+            writeTsv "$index\営業\見積.xlsx\シート1.tsv" @("1`t注文の山田`t山田", "2`t注文の佐藤`t佐藤")
+            writeTsv "$index\総務\名簿.xlsx\シート1.tsv" @("10`t注文の鈴木`t総務")
+            return @{ Ws = $ws; Index = $index }
+        }
+        $words = Join-Path $TestDrive "full_export_words2.tsv"
+        writeTsv $words @("名前`t語`t正規表現`t件数", "無い`t該当無し`tfalse`t0", "多い（行の 5%）`t注文`tfalse`t3")
+    }
+
+    It "全件を書けなかった回があれば、result.json と summary.md を書いた後に失敗にする" {
+        $w = newFullExportWork "fe-fail"
+        # 出力先の名前のフォルダを先に作っておくと、.xlsx の出力は置き換えられずに失敗する
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $w.Ws "full_export\result.xlsx"))
+        { & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 2 -FullExport 1 -MaxGramRatio 0 -SampleMs 50 6>$null } | Should -Throw "*全件を書けなかった出力があります*xlsx 1 回目: 書けなかった*"
+        $result = [System.IO.File]::ReadAllText("$($w.Ws)\result\result.json") | ConvertFrom-Json
+        @($result.FullExport.Problems).Count | Should -BeGreaterThan 0
+        ($result.FullExport.Formats | Where-Object { $_.Format -eq "xlsx" }).Failures | Should -Be 1
+        ($result.FullExport.Formats | Where-Object { $_.Format -eq "csv" }).Failures | Should -Be 0
+        [System.IO.File]::ReadAllText("$($w.Ws)\result\summary.md") | Should -Match "## 全件の出力"
+    }
+
+    It "上限なし（-SearchLimit 0）で検索したときは、そう Summary に出す" {
+        $w = newFullExportWork "fe-nolimit"
+        & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 0 -FullExport 1 -MaxGramRatio 0 -SampleMs 50 6>$null | Out-Null
+        $summary = [System.IO.File]::ReadAllText((Join-Path (Join-Path $w.Ws "result") "summary.md"))
+        $summary | Should -Match "上限なしで検索したので、照合し直しを含まない"
+        $summary | Should -Not -Match "語が上限（"
+    }
+
+    It "語が上限を超えなかったときは、失敗にせず、照合し直しを含まないと Summary に出す" {
+        $w = newFullExportWork "fe-small"
+        & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 100 -FullExport 1 -MaxGramRatio 0 -SampleMs 50 6>$null | Out-Null
+        $result = [System.IO.File]::ReadAllText("$($w.Ws)\result\result.json") | ConvertFrom-Json
+        $result.FullExport.Truncated | Should -BeFalse
+        @($result.FullExport.Problems).Count | Should -Be 0
+        foreach ($f in @($result.FullExport.Formats)) { $f.Written | Should -Be 3; $f.Scope | Should -Be "All" }
+        [System.IO.File]::ReadAllText("$($w.Ws)\result\summary.md") | Should -Match "\*\*語が上限（100 件）を超えなかったので、照合し直しを含まない"
     }
 }

@@ -12,6 +12,9 @@
 #   -Export   … 検索結果をファイルに書き出す部分（invokeSearchExport。Excel ブック・CSV・TSV）を測る、形式ごとの書き出しの回数（既定 0 は測らない）。
 #                測る元は、その場で作る合成のヒット（Excel・Word・複数行・タブを含むセルを混ぜる）。tools\perf\measure_export.ps1 を起動する
 #   -ExportHits … -Export で書き出すヒットの件数（既定 10000）
+#   -FullExport … 全件の出力（表に入らなかった分の照合し直しを含む。温まった状態）を測る、形式（Excel ブック・CSV・TSV）ごとの出力の回数（既定 0 は測らない）。-Index と一緒に指定する。
+#                測る語は -FullExportWord。tools\perf\measure_full_export.ps1 を起動する
+#   -FullExportWord … -FullExport で測る語の、語の表（-Words）の名前（既定「多い（行の 5%）」。perfdata の「約 100 万件当たる語」）。-WordNames の絞り込みに入っていなくてよい
 #   -Threads  … 取り込みの、Office を使わずに読むファイル（.docx・.pptx）の読み取りのスレッドの数（既定 2）
 #   -Repeat   … 取り込みを測る回数（既定 3）。1 回ごとに新しいプロセス・空のワークスペースで流す（Office の起動を含む、初めての取り込みの時間）
 #   -Index    … 場所ごとの TSV（取り込みの一時置き場の形。tebunko-perfdata の new_index.ps1 で作る）。
@@ -22,6 +25,7 @@
 #   -WordNamesFile … -WordNames と同じ絞り込みを、名前の JSON 配列のファイルで渡す（powershell.exe -File の引数は日本語が崩れうるため、子のプロセスにはこちらで渡す）
 #   -PackReused    … 本文インデックス（pack）を別の版から写して使ったことを、result.json の Run.PackReused に書く（この道具は何も判定しない。呼ぶ側が明示して渡す）
 #   -Count    … 語ごとに、同じプロセスで続けて検索する回数
+#   -PageHits … 「表の最初の 1 画面分」の件数（既定 50）。検索 1 回ごとに、最初の 1 件までと、この件数までの時間を測る（G1。measure_search.ps1 -PageHits）
 #   -SearchLimit … 検索結果の件数の上限（既定 10000。0 は制限なし。設定 searchLimit と同じ。上限を超えた分も数える版の、全件の時間を測るときに 0 にする）
 #   -Typing   … 入力しながらの検索を測る、語ごとの入力の繰り返し回数（既定 0 は測らない。1 は受け付けない）
 #   -TypingIntervalMs … 入力しながらの検索の、要求の間隔（ミリ秒。既定 150。画面の入力しながらの検索の待ち時間と同じ）
@@ -50,6 +54,7 @@
 #   1. 取り込み        … tools\perf\measure_ingest.ps1（起動口の indexer.ps1 で Office ファイルを取り込む。-Repeat 回）
 #   2. インデックス作成 … tools\perf\measure_index.ps1（インデクサと同じ publishIndexFolders。Office からの取り込みは含まない）
 #   3. 検索            … 語ごとに tools\perf\measure_search.ps1 を起動し、同じプロセスで -Count 回続けて検索する
+#   3b. 全件の出力     … -FullExport が 0 でないときだけ。tools\perf\measure_full_export.ps1 を起動する（検索の後なので、本文インデックスは温まっている）
 #   4. 入力しながらの検索 … -Typing が 0 でないときだけ。語ごとに tools\perf\measure_typing.ps1 を起動する
 #   5. プレビュー      … -Preview が 0 でないときだけ。語ごとに tools\perf\measure_preview.ps1 を起動する
 # OS のファイルキャッシュは、-ColdCache のときだけ空にする（空にしなければ、pack は作成の直後なので OS のキャッシュに載っている）。
@@ -62,6 +67,7 @@
 #   typing.csv          … 入力しながらの検索の、1 回の入力ごとの時間・ヒット件数・メモリ（-Typing のときだけ）
 #   resource-xlsx.csv   … Excel の流れ読みのリソースの記録（-Xlsx のときだけ）
 #   resource-export.csv … 書き出しのリソースの記録（-Export のときだけ）
+#   resource-full-export.csv … 全件の出力のリソースの記録（-FullExport のときだけ）
 #   preview.csv         … プレビュー 1 回ごとの読み込み・表を作る時間・セルの数・メモリ（-Preview のときだけ）
 #   resource-ingest.csv・resource-index.csv・resource-search.csv・resource-typing.csv … リソースの記録（-SampleMs ごと。取り込みは段階が変わるたびにも記録する）
 param (
@@ -72,6 +78,8 @@ param (
     [int]$XlsxManyRows,
     [int]$Export = 0,
     [int]$ExportHits = 10000,
+    [int]$FullExport = 0,
+    [string]$FullExportWord = "多い（行の 5%）",
     [Parameter(Mandatory = $true)][string]$Work,
     [string]$Tool = (Split-Path $PSScriptRoot -Parent),
     [string]$Words,
@@ -80,6 +88,7 @@ param (
     [switch]$PackReused,
     [int]$Count = 20,
     [int]$SearchLimit = 10000,
+    [int]$PageHits = 50,
     [int]$Threads = 2,
     [int]$Repeat = 3,
     [int]$Typing = 0,
@@ -120,6 +129,8 @@ try {
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\perf_limits.ps1".Replace('`', '``')))
 if (!$Index -and !$Office -and $Xlsx -le 0 -and $Export -le 0) { throw "-Index・-Office・-Xlsx・-Export の少なくとも 1 つを指定してください。" }
 if ($Export -gt 0 -and $ExportHits -le 0) { throw "-ExportHits は 1 以上にしてください。" }
+if ($PageHits -lt 1) { throw "-PageHits は 1 以上にしてください。" }
+if ($FullExport -gt 0 -and !$Index) { throw "-FullExport は -Index と一緒に指定してください。" }
 if ($Typing -eq 1) { throw "-Typing は 0 か 2 以上にしてください。" }
 if ($ColdCache -and $Count -lt 3) { throw "-ColdCache は、-Count を 3 以上にしてください（1 回目が冷えた 1 回目、3 回目以降が温まった値）。" }
 if ($Preview -lt 0) { throw "-Preview は 0 以上にしてください。" }
@@ -155,6 +166,12 @@ if (!$Index) {
 } else {
     $wordList.Add(@{ Name = "0 件"; Word = "tebunko計測用の存在しない語"; Regex = $false; Expected = "0" })
 }
+# 全件の出力で測る語（-WordNames の絞り込みの前の表から選ぶ）
+$fullExportSpec = $null
+if ($FullExport -gt 0) {
+    $fullExportSpec = @($wordList | Where-Object { $_.Name -eq $FullExportWord }) | Select-Object -First 1
+    if (!$fullExportSpec) { throw "全件の出力で測る語が、語の表にありません: $FullExportWord（ある名前: $(@($wordList | ForEach-Object { $_.Name }) -join ', ')）" }
+}
 # 測る語を名前で絞る（-WordNames か -WordNamesFile。空なら全部）
 $selectedNames = @(getSelectedWordNames $WordNames $WordNamesFile)
 if ($Index -and $selectedNames.Count -gt 0) {
@@ -176,7 +193,7 @@ function readJson([string]$path) { [System.IO.File]::ReadAllText($path, [System.
 $run = [ordered]@{
     RunId = $RunId; Date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", [System.Globalization.CultureInfo]::InvariantCulture); Ref = $Ref; Sha = $Sha; Scale = $Scale; Label = $Label
     PowerShell = $PSVersionTable.PSVersion.ToString(); OS = [Environment]::OSVersion.VersionString; Cores = $cores
-    Count = $Count; Threads = $(if ($Office) { $Threads } else { $null }); Repeat = $(if ($Office) { $Repeat } else { $null }); DataSeconds = $(if ($DataSeconds -ge 0) { [Math]::Round($DataSeconds, 1) } else { $null })
+    Count = $Count; PageHits = $(if ($Index) { $PageHits } else { $null }); Threads = $(if ($Office) { $Threads } else { $null }); Repeat = $(if ($Office) { $Repeat } else { $null }); DataSeconds = $(if ($DataSeconds -ge 0) { [Math]::Round($DataSeconds, 1) } else { $null })
     WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); PackReused = [bool]$PackReused
     ColdCache = [bool]$ColdCache; ColdMinRatio = $(if ($ColdCache) { $ColdMinRatio } else { $null })
 }
@@ -276,7 +293,7 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
     $wordFile = Join-Path $raw "word-$w.json"
     [System.IO.File]::WriteAllText($wordFile, ([pscustomobject]$spec | ConvertTo-Json), $utf8)
     $searchJson = Join-Path $raw "search-$w.json"
-    $searchArgs = @("-Tool", $Tool, "-Index", $Index, "-WordFile", $wordFile, "-Count", $Count, "-Limit", $SearchLimit, "-Out", $searchJson, "-SampleMs", $SampleMs)
+    $searchArgs = @("-Tool", $Tool, "-Index", $Index, "-WordFile", $wordFile, "-Count", $Count, "-Limit", $SearchLimit, "-PageHits", $PageHits, "-Out", $searchJson, "-SampleMs", $SampleMs)
     if ($ColdCache) { $searchArgs += "-ColdCache" }
     invokeChild "measure_search.ps1" $searchArgs
     $r = readJson $searchJson
@@ -303,6 +320,8 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
         Runs = $rows.Count; FirstShownMs = $rows[0].ShownMs; FirstVolumeReadBytes = $rows[0].VolumeReadBytes
         TotalMs = getStats (valuesOf $statRows "TotalMs")
         ShownMs = getStats (valuesOf $statRows "ShownMs")
+        FirstHitMs = getStats (valuesOf $statRows "FirstHitMs"); PageMs = getStats (valuesOf $statRows "PageMs")
+        FirstFirstHitMs = $rows[0].FirstHitMs; FirstPageMs = $rows[0].PageMs; FirstTotalMs = $rows[0].TotalMs
         HitTotal = $rows[0].HitTotal
         LoadMs = getStats (valuesOf $statRows "LoadMs")
         ListMs = getStats (valuesOf $statRows "ListMs")
@@ -316,6 +335,23 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
         Gc0 = $(if ($res.Count) { $res[0].Gc0 } else { $null }); Gc1 = $(if ($res.Count) { $res[0].Gc1 } else { $null }); Gc2 = $(if ($res.Count) { $res[0].Gc2 } else { $null })
         PeakWorkingSetMB = $r.PeakWorkingSetMB
     })
+}
+
+# 3b. 全件の出力（別のプロセス）。-FullExport が 0 のときは測らない
+$fullExportResult = $null
+$fullExportRaw = $null
+$fullExportProblems = @()
+if ($fullExportSpec) {
+    Write-Information "全件の出力を測ります（$($fullExportSpec.Name)）。" -InformationAction Continue
+    $fullWordFile = Join-Path $raw "full-export-word.json"
+    [System.IO.File]::WriteAllText($fullWordFile, ([pscustomobject]$fullExportSpec | ConvertTo-Json), $utf8)
+    $fullExportJson = Join-Path $raw "full-export.json"
+    invokeChild "measure_full_export.ps1" @("-Tool", $Tool, "-Index", $Index, "-WordFile", $fullWordFile, "-Work", $Work, "-Out", $fullExportJson, "-Repeat", $FullExport, "-Limit", $SearchLimit, "-SampleMs", $SampleMs)
+    $fullExportRaw = readJson $fullExportJson
+    $fullExportResult = newFullExportResult $fullExportRaw
+    $fullExportResult.Resources = getPhaseResources @($fullExportRaw.Samples) $cores
+    $fullExportProblems = @(getFullExportProblems $fullExportRaw)
+    $fullExportResult.Problems = $fullExportProblems
 }
 
 # 4. 入力しながらの検索（語ごとに別のプロセス）。-Index が無い・-Typing が 0 のときは測らない
@@ -373,11 +409,11 @@ if ($Index -and $Preview -gt 0) {
     }
 }
 
-# result.json（形式の版 8。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
+# result.json（形式の版 9。版 9 で FullExport と、Run.PageHits・Search[] の FirstHitMs・PageMs・FirstFirstHitMs・FirstPageMs・FirstTotalMs（最初の 1 件・最初の 1 画面分）と、Limits（大きさとメモリの上限）・Index.ContentBytes・Index.ContentMB・Index.Gram.Bytes を足した。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
 # 大きさとメモリのピークを上限と比べる（-Index が無いときは測っていないので出さない）
 $limits = $(if ($Index) { getPerfLimitResult $indexResult $search.ToArray() $MaxGramRatio $MaxIndexPeakMB $MaxSearchPeakMB } else { $null })
-$result = [ordered]@{ Schema = 8; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; Limits = $limits
+$result = [ordered]@{ Schema = 9; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; FullExport = $fullExportResult; Limits = $limits
     Preview = $(if ($Index -and $Preview -gt 0) { [ordered]@{ Count = $Preview; Render = [bool]$Render; Words = $previewWords.ToArray(); Skipped = $previewSkipped.ToArray() } } else { $null })
     Typing = $(if ($Index -and $Typing -gt 0) { [ordered]@{
         Mode = [string]$typingRaw[0].Mode; Count = $Typing; IntervalMs = $TypingIntervalMs; MinLength = $TypingMinLength
@@ -413,6 +449,18 @@ if ($exportResult) {
         addMetric "export_$($f.Format)_size_mb" "" "value" $f.SizeMB "MB"
     }
     addMetric "export_peak_working_set_mb" "" "max" $exportResult.PeakWorkingSetMB "MB"
+}
+if ($fullExportResult) {
+    foreach ($f in $fullExportResult.Formats) {
+        foreach ($stat in @("Min", "Median", "Mean", "Max")) { addMetric "full_export_$($f.Format)_ms" $fullExportResult.Name $stat.ToLower() $f.Ms[$stat] "ms" }
+        addMetric "full_export_$($f.Format)_ms" $fullExportResult.Name "first" $f.FirstMs "ms"
+        addMetric "full_export_$($f.Format)_written" $fullExportResult.Name "value" $f.Written "count"
+        addMetric "full_export_$($f.Format)_failures" $fullExportResult.Name "max" $f.Failures "count"
+        addMetric "full_export_$($f.Format)_size_mb" $fullExportResult.Name "value" $f.SizeMB "MB"
+    }
+    addMetric "full_export_hit_total" $fullExportResult.Name "value" $fullExportResult.HitTotal "count"
+    addMetric "full_export_problems" $fullExportResult.Name "value" @($fullExportResult.Problems).Count "count"
+    addMetric "full_export_peak_working_set_mb" $fullExportResult.Name "max" $fullExportResult.PeakWorkingSetMB "MB"
 }
 if ($ingestResult) {
     addMetric "ingest_files" "" "value" $ingestResult.Total "count"
@@ -474,6 +522,11 @@ foreach ($s in $search) {
     addMetric "search_expectation_warnings" $s.Name "value" @($s.ExpectationWarnings).Count "count"
     addMetric "search_narrow_ratio" $s.Name "value" $s.NarrowRatio "ratio"
     addMetric "search_first_shown_ms" $s.Name "value" $s.FirstShownMs "ms"
+    foreach ($part in @(@("search_first_hit_ms", $s.FirstHitMs, $s.FirstFirstHitMs), @("search_page_ms", $s.PageMs, $s.FirstPageMs))) {
+        addMetric $part[0] $s.Name "first" $part[2] "ms"
+        if ($null -eq $part[1]) { continue }
+        foreach ($stat in @("Min", "Median", "Mean", "Max")) { addMetric $part[0] $s.Name $stat.ToLower() $part[1][$stat] "ms" }
+    }
     addMetric "search_working_set_mb" $s.Name "max" $s.WorkingSetMaxMB "MB"
     addMetric "search_working_set_per10_mb" $s.Name "value" $s.WorkingSetPer10MB "MB"
     addMetric "search_handles" $s.Name "last" $s.HandlesLast "count"
@@ -529,6 +582,9 @@ foreach ($p in $previewWords) {
 # searches.csv・resource-*.csv
 if ($xlsxRaw) {
     [System.IO.File]::WriteAllLines((Join-Path $Out "resource-xlsx.csv"), [string[]]@(@($xlsxRaw.Samples) | ConvertTo-Csv -NoTypeInformation), $utf8Bom)
+}
+if ($fullExportRaw) {
+    [System.IO.File]::WriteAllLines((Join-Path $Out "resource-full-export.csv"), [string[]]@(@($fullExportRaw.Samples) | ConvertTo-Csv -NoTypeInformation), $utf8Bom)
 }
 if ($exportRaw) {
     [System.IO.File]::WriteAllLines((Join-Path $Out "resource-export.csv"), [string[]]@(@($exportRaw.Samples) | ConvertTo-Csv -NoTypeInformation), $utf8Bom)
@@ -771,6 +827,20 @@ foreach ($s in $search) {
         (formatPerfRoutes $s.RouteCounts))
 }
 add
+add "### 最初の 1 件・最初の 1 画面分（G1）"
+add
+add ("G1 の、索引で絞れない語・当たりが上限近くに散らばる語は表の最初の 1 画面分（{0} 件）が出るまで、当たりが少なく 1 画面分がそろわない語は最初の 1 件が出るまでで測る。時間は、要求を送ってから、ヒットが司令のスレッドから画面への受け渡しに入るまで（画面がヒットを取り込む間隔の最大約 100 ms と、表を描く時間は含まない。待つ間隔の分、約 15 ms の誤差がある）。「1 回目」は語ごとの新しいプロセスの 1 回目（画面を開いた直後に当たる{1}）、「中央値」は{2}の中央値。そこまで届かなかった（ヒットが 1 画面分より少ない）ときは「–」。" -f $PageHits, $(if ($ColdCache) { "。OS のファイルキャッシュを空にした冷えた 1 回目" } else { "" }), $(if ($ColdCache) { "温まった 3 回目以降" } else { "全部の回" }))
+add
+add "| 語 | ヒット件数 | 最初の 1 件まで（1 回目／中央値） | 最初の 1 画面分まで（1 回目／中央値） | 表がそろうまで（1 回目／中央値） | 数え終わるまで（1 回目／中央値） |"
+add "|---|---|---|---|---|---|"
+function msOrDash($value) { if ($null -eq $value) { return "–" }; return ("{0:N0}" -f [double]$value) }
+foreach ($s in $search) {
+    add ("| {0} | {1}{2} | {3}／{4} ms | {5}／{6} ms | {7}／{8} ms | {9}／{10} ms |" -f $s.Name, $s.Hits, $(if ($s.Truncated) { "+" } else { "" }),
+        (msOrDash $s.FirstFirstHitMs), $(if ($s.FirstHitMs) { msOrDash $s.FirstHitMs.Median } else { "–" }),
+        (msOrDash $s.FirstPageMs), $(if ($s.PageMs) { msOrDash $s.PageMs.Median } else { "–" }),
+        (msOrDash $s.FirstShownMs), (ms $s.ShownMs "Median"), (msOrDash $s.FirstTotalMs), (ms $s.TotalMs "Median"))
+}
+add
 add "### 経路ごとの数え方と、期待する値との比べ"
 add
 add "1 回目の検索の値。「pack（絞る前）」は置き場の全部の pack の数、「照合した pack（絞った後）」は gram 索引で絞った後に照合した数（経路が all なら全部と同じ）、「ヒットのあった pack」はヒットの Root・RelPath の重なりを除いた数（上限で打ち切った回は打ち切るまでの数）、「読んだ量」はその検索の間にプロセスが読んだ量（キャッシュから返した分も入る）。「絞れた比」は 照合した pack ÷ ヒットのあった pack（上限で打ち切った語は出さない。1 なら語のある pack だけを照合した。索引の効き目の測りで、合否にしない）。「期待」は語の表（words.tsv）の 4 列目の件数。期待との比べ（正しさ。外れた語があれば、結果を書いた後に計測を失敗にする）は、(1) 件数が期待どおりか（N+ は上限で打ち切ること）、(2) 結果が欠けないか（どの回も 照合した pack ≥ ヒットのあった pack）。「警告」は合否にしない、どこまで絞れたかの手がかりで、索引で絞った回に照合した pack がヒットのあった pack より多いとき（今のファイル単位の索引では、語の 2 文字の組が多くのファイルにある語は正しい動きでも出る。まれな語で出れば索引の不具合の手がかり）と、0 件の語で索引が使えた回に照合した pack が 0 でないとき。"
@@ -806,6 +876,31 @@ if ($Count -ge 2) {
     add
     foreach ($l in (newLineChart "検索 1 回ごとのワーキングセット" "回" $xs "MB" @($searchRaw | ForEach-Object { , @(@($_.Searches) | ForEach-Object { $_.WorkingSetMB }) }) $colors)) { add $l }
 }
+}
+
+if ($fullExportResult) {
+    $fr = $fullExportResult
+    add
+    add "## 全件の出力"
+    add
+    add ("検索結果の全件を、画面と同じ流れでファイルに出力した時間（G2）。語「{0}」を、検索の司令のスレッドで 1 回検索し（上限 {1:N0} 件。{2:N0} ms。総数を数えるので本文インデックスを全部読み、温まった状態になる）、その結果を元に出力の要求を同じスレッドへ渡した（表の {3:N0} 件と、表に入らなかった分を照合し直して書く）。時間は、要求を渡してからファイルができるまで（前の検索と総数を数え終わるまでの時間、出力の後にファイルを開く時間は含まない）。形式ごとに {4} 回出力した。形式は .xlsx・CSV・TSV の順に同じプロセスで測ったので、順の影響（後の形式ほど温まる・GC の残り）は 1 回の run では切り分けられない。" -f $fr.Name, $fr.Limit, $fr.SearchMs, $fr.Shown, $fr.Repeat)
+    add
+    add "| 形式 | 総数（HitTotal） | 書いた件数 | 行の上限で落とした件数 | 書いたもの | 書けなかった回数 | ファイルの大きさ | 1 回目 | 最小 | 中央値 | 平均 | 最大 |"
+    add "|---|---|---|---|---|---|---|---|---|---|---|---|"
+    foreach ($f in $fr.Formats) {
+        add ("| {0} | {1:N0} | {2:N0} | {3:N0} | {4} | {5} | {6} MB | {7:N0} ms | {8:N0} ms | {9:N0} ms | {10:N0} ms | {11:N0} ms |" -f $f.Format, $fr.HitTotal, $f.Written, $f.DroppedRows,
+            $(if ($f.HeadOnlyReason) { "$($f.Scope)（$($f.HeadOnlyReason)）" } else { $f.Scope }), $f.Failures, $f.SizeMB, $f.FirstMs, $f.Ms.Min, $f.Ms.Median, $f.Ms.Mean, $f.Ms.Max)
+    }
+    add
+    add "「書いたもの」は All（上限を超えなかった）・Overflow（表の分と、照合し直した溢れ）・HeadOnly（表の分だけ）。全件を書けなかった回（書けなかった・書けたのにファイルが無い・先頭だけになった・書いた件数が総数と合わない・総数を数え終えなかった）があれば、結果を書いた後に計測を失敗にする。ワーキングセットのピークは $($fr.PeakWorkingSetMB) MB。"
+    if (!$fr.Truncated) { add; add $(if ($fr.Limit -le 0) { "**上限なしで検索したので、照合し直しを含まない（全件の出力の測りにならない）。**" } else { "**語が上限（$($fr.Limit) 件）を超えなかったので、照合し直しを含まない（全件の出力の測りにならない）。**" }) }
+    if (@($fr.Problems).Count) { add; add ("**" + (@($fr.Problems) -join "／") + "**") }
+    add
+    add "| 段階 | 時間 | CPU 時間 | CPU | ワーキングセット | マネージドヒープ | GC 回数（0/1/2 世代） |"
+    add "|---|---|---|---|---|---|---|"
+    foreach ($p in $fr.Resources) {
+        add ("| {0} | {1:N1} 秒 | {2:N1} 秒 | {3}% | {4:N0} MB | {5:N0} MB | {6}/{7}/{8} |" -f $p.Phase, $p.Seconds, $p.CpuSeconds, $p.CpuPercent, $p.WorkingSetMaxMB, $p.ManagedMaxMB, $p.Gc0, $p.Gc1, $p.Gc2)
+    }
 }
 
 if ($Index -and $Typing -gt 0) {
@@ -951,6 +1046,7 @@ if ($coldProblems.Count -gt 0) { $failures.Add("冷えていなかった計測�
 # 理由の文は「検索 <語>: …」で始まるので、語の名前は重ねない
 $expectationProblems = @($search | ForEach-Object { @($_.ExpectationProblems) })
 if ($expectationProblems.Count -gt 0) { $failures.Add("期待する値から外れた検索があります: $($expectationProblems -join '、')") }
+if ($fullExportProblems.Count -gt 0) { $failures.Add("全件を書けなかった出力があります: $($fullExportProblems -join '、')") }
 if ($limits -and @($limits.Problems).Count -gt 0) { $failures.Add("大きさかメモリのピークが上限を超えました: $(@($limits.Problems) -join '、')") }
 if ($failures.Count -gt 0) { throw ($failures -join " ") }
 } finally {
