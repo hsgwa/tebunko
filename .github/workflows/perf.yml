@@ -116,6 +116,11 @@ on:
         type: choice
         options: ["0", "1"]
         default: "0"
+      poc_export:
+        description: PoC（ブランチ poc/export-native だけ）。1 で、本文インデックスを作った後、全件の出力の C# の形を tools/poc/export/measure_poc_export.ps1 で測る（ほかの計測はしない）
+        type: choice
+        options: ["0", "1"]
+        default: "0"
       cold:
         description: 冷えた 1 回目を測る（1 で、検索の語ごとに司令のスレッドを作る直前に OS のファイルキャッシュを空にし、結果を「冷えた 1 回目」と「温まった 3 回目以降」に分ける。冷えていなかった語があれば失敗にする。count は 3 以上）
         type: choice
@@ -232,7 +237,7 @@ jobs:
           [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "defender.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
       - name: 計測する
-        if: ${{ inputs.base_ref == '' }}
+        if: ${{ inputs.base_ref == '' && inputs.poc_export == '0' }}
         shell: powershell
         env:
           INGEST: ${{ inputs.ingest }}
@@ -269,6 +274,28 @@ jobs:
           $cold = @{}
           if ($env:COLD -eq "1") { $cold.ColdCache = $true }
           & .\tool\tools\measure_perf.ps1 @office @xlsx @export @typing @wordNames @cold -Index (Join-Path $work "store\content\perfdata") -Work $work -Tool target -Words perfdata\words.tsv -Count ([int]$env:COUNT) -Label "$env:REF ($short) scale $env:SCALE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale $env:SCALE -DataSeconds $data -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
+
+      - name: PoC 全件の出力の C# の形を測る
+        if: ${{ inputs.poc_export == '1' }}
+        shell: powershell
+        env:
+          REF: ${{ inputs.ref }}
+          RUN_ID: ${{ github.run_id }}
+          SCALE: ${{ inputs.scale }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $index = Join-Path $work "store\content\perfdata"
+          $out = Join-Path $work "result"
+          [void][System.IO.Directory]::CreateDirectory($out)
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_index.ps1 -Tool target -Index $index -Work $work -Out (Join-Path $out "index.json")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $product = $(if ($env:SCALE -eq "1") { "csv" } else { "" })
+          $verify = @{}
+          if ($env:SCALE -ne "1") { $verify.Verify = $true }
+          & .\tool\tools\poc\export\measure_poc_export.ps1 @verify -Tool target -Index $index -Words perfdata\words.tsv -Work $work -Out $out -Rounds 5 -SampleRatio 0.1 -ProductFormats $product -RunId $env:RUN_ID -Ref $env:REF
+          Copy-Item -LiteralPath (Join-Path $out "summary.md") -Destination (Join-Path $out "poc_summary.md")
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "summary.md"), [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
 
       - name: 本物のブックの取り込みを測る
         if: ${{ inputs.books != '0' && inputs.base_ref == '' }}

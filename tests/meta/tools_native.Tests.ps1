@@ -4,7 +4,8 @@
 BeforeAll {
     $script:repo = (Resolve-Path "$PSScriptRoot\..\..").ProviderPath
     . (Join-Path $script:repo "tools\script_rules.ps1")
-    $script:allowed = @("tools\perf\cold_cache.ps1")
+    # tools\poc\export\export_native.ps1 は全件の出力の PoC（ブランチ poc/export-native だけ。マージしない）
+    $script:allowed = @("tools\perf\cold_cache.ps1", "tools\poc\export\export_native.ps1")
 
     function script:findNative([string]$pattern) {
         # コメントを除いた行で、パターンに当たる tools\ のファイル（リポジトリからの相対パス）
