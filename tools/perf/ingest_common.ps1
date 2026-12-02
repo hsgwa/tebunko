@@ -190,7 +190,8 @@ function selectBookSampleFolders {
 }
 
 # 標本から伸ばすときの 1 件あたりの値（名前・見出し）。newBookSampleEstimate の PerFileMs のキー。
-# 後ろの 3 つ（クロール・仕上げのまとめ・gram 索引）は、直線に伸ばしてよいか（件数とともに 1 件あたりの値が増えないか）を見るための値
+# 後ろの 3 つ（クロール・仕上げのまとめ・gram 索引）は、直線に伸ばしてよいか（件数とともに 1 件あたりの値が増えないか）を見るための値。
+# 件数によらない固定の分が乗るので、標本が小さいほど 1 件あたりが大きく出る。揺れ（getBookSampleSpread）は出さない
 $bookEstimateMetrics = [ordered]@{
     WallMs        = "全体"
     IngestMs      = "取り込みの段階"
@@ -201,10 +202,17 @@ $bookEstimateMetrics = [ordered]@{
     FinishFlushMs = "仕上げのまとめ"
     GramMs        = "gram 索引"
 }
+$bookEstimateFixedMetrics = @("CrawlMs", "FinishFlushMs", "GramMs")
+# 標本の中身の大きさ（TSV の 1 MB）あたりの値（秒／MB）。newBookSampleEstimate の PerMBSeconds のキー。
+# 標本ごとに 1 冊あたりの中身の量が違うので、1 件あたりの値の揺れのうち、どれだけが中身の違いかを見るためのもの
+$bookEstimatePerMB = [ordered]@{
+    WallSeconds = "全体"
+    CpuSeconds  = "CPU"
+}
 
 function newBookSampleEstimate {
     # 標本 1 つの取り込み（measure_ingest.ps1 の JSON を読んだもの）から、1 件あたりの値（ms）と、全体の件数に伸ばした時間を出す。
-    #   sample     : new_book_sample.ps1 の sample.json（Books・Folders）
+    #   sample     : new_book_sample.ps1 の sample.json（Books・Folders・TsvBytes）
     #   run        : measure_ingest.ps1 の JSON（Total・Done・Failed・Seconds・IngestSeconds・Stages・Kinds・Resources・PeakWorkingSetMB）
     #   population : 伸ばす先の件数（例 54,000）
     # 取り込んだファイルの数が標本の冊数と違うとき・失敗したファイルがあるときは止める（失敗を含む時間を伸ばさない）。
@@ -215,7 +223,9 @@ function newBookSampleEstimate {
     #   WorkerMs … ワーカーの抽出・コピー・置き場への移しの合計（StageTimings の Kinds。スレッドの数だけ並ぶ）
     #   FlushMs  … まとめ（StageTimings の StartupFlush・IngestFlush・FinishFlush。司令の 1 本の線に乗る）
     #   CrawlMs・FinishFlushMs・GramMs … StageTimings の Crawl・FinishFlush・Gram
-    # StageTimings の無い版では、StageTimings から出す値を $null にする。全体に伸ばした時間（EstimateHours）は WallMs × population
+    # StageTimings の無い版では、StageTimings から出す値を $null にする。
+    # 中身の 1 MB あたり（PerMBSeconds。÷ 標本の TSV のバイト数（MB））: WallSeconds・CpuSeconds。sample.json に TsvBytes が無ければ $null。
+    # 全体に伸ばした時間（EstimateHours）は WallMs × population
     param (
         $sample,
         $run,
@@ -245,10 +255,20 @@ function newBookSampleEstimate {
         $perFile.FinishFlushMs = (& $stage "FinishFlush") * 1000 / $files
         $perFile.GramMs = (& $stage "Gram") * 1000 / $files
     }
+    $perMB = [ordered]@{}
+    foreach ($name in $bookEstimatePerMB.Keys) { $perMB[$name] = $null }
+    $tsvProperty = $sample.PSObject.Properties["TsvBytes"]
+    $mb = if ($null -ne $tsvProperty -and $null -ne $tsvProperty.Value) { [double]$tsvProperty.Value / 1MB } else { 0.0 }
+    if ($mb -gt 0) {
+        $perMB.WallSeconds = [double]$run.Seconds / $mb
+        $perMB.CpuSeconds = $cpu / $mb
+    }
     return [ordered]@{
         Books = [int]$sample.Books; Folders = @($sample.Folders).Count; Files = $files
         Done = [int]$run.Done; Failed = [int]$run.Failed; Seconds = [double]$run.Seconds
+        TsvMB = $(if ($mb -gt 0) { $mb } else { $null })
         PerFileMs = $perFile
+        PerMBSeconds = $perMB
         PeakWorkingSetMB = $(if ($null -ne $run.PeakWorkingSetMB) { [double]$run.PeakWorkingSetMB } else { $null })
         Population = $population
         EstimateHours = $perFile.WallMs * $population / 1000 / 3600
@@ -256,27 +276,40 @@ function newBookSampleEstimate {
 }
 
 function getBookSampleSpread {
-    # 標本の件数ごとの 1 件あたりの値（newBookSampleEstimate の配列）が、どれだけ揺れるか。値ごとに (最大 - 最小) ÷ 中央値。
-    # 値の無い標本は除き、2 つ以上そろわない値は $null。ワーキングセットのピーク（PeakWorkingSetMB）も同じ形で出す
+    # 標本の件数ごとの値（newBookSampleEstimate の配列）が、どれだけ揺れるか。値ごとに (最大 - 最小) ÷ 中央値。
+    # キーは PerFileMs の名前（固定の分が乗る $bookEstimateFixedMetrics は出さない）・"PerMB.<PerMBSeconds の名前>"・PeakWorkingSetMB。
+    # 値の無い標本は除き、2 つ以上そろわない値は $null
     param (
         [object[]]$estimates
     )
 
+    $getters = [ordered]@{}
+    foreach ($name in $bookEstimateMetrics.Keys) {
+        if ($bookEstimateFixedMetrics -contains $name) { continue }
+        $n = $name
+        $getters[$name] = { param($e) $e.PerFileMs[$n] }.GetNewClosure()
+    }
+    foreach ($name in $bookEstimatePerMB.Keys) {
+        $n = $name
+        $getters["PerMB.$name"] = { param($e) $e.PerMBSeconds[$n] }.GetNewClosure()
+    }
+    $getters["PeakWorkingSetMB"] = { param($e) $e.PeakWorkingSetMB }
     $spread = [ordered]@{}
-    $names = @($bookEstimateMetrics.Keys) + @("PeakWorkingSetMB")
-    foreach ($name in $names) {
-        $values = [double[]]@($estimates | ForEach-Object { if ($name -eq "PeakWorkingSetMB") { $_.PeakWorkingSetMB } else { $_.PerFileMs[$name] } } | Where-Object { $null -ne $_ } | ForEach-Object { [double]$_ })
-        if ($values.Count -lt 2) { $spread[$name] = $null; continue }
+    foreach ($key in $getters.Keys) {
+        $get = $getters[$key]
+        $values = [double[]]@($estimates | ForEach-Object { & $get $_ } | Where-Object { $null -ne $_ } | ForEach-Object { [double]$_ })
+        if ($values.Count -lt 2) { $spread[$key] = $null; continue }
         $sorted = [double[]]($values | Sort-Object)
         $mid = [int][Math]::Floor($sorted.Count / 2)
         $median = if ($sorted.Count % 2) { $sorted[$mid] } else { ($sorted[$mid - 1] + $sorted[$mid]) / 2 }
-        $spread[$name] = if ($median -gt 0) { ($sorted[-1] - $sorted[0]) / $median } else { $null }
+        $spread[$key] = if ($median -gt 0) { ($sorted[-1] - $sorted[0]) / $median } else { $null }
     }
     return $spread
 }
 
 function formatBookEstimateMarkdown {
-    # 標本ごとの 1 件あたりの値・全体に伸ばした時間と、標本の件数による揺れを、Summary の節（Markdown）にする
+    # 標本ごとの 1 件あたりの値・中身の 1 MB あたりの値・全体に伸ばした時間と、標本の件数による揺れを、Summary の節（Markdown）にする。
+    # 1 件あたり 10 ms 未満の値は小数 2 桁で出す
     param (
         [object[]]$estimates,
         $spread
@@ -285,19 +318,22 @@ function formatBookEstimateMarkdown {
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $population = @($estimates)[0].Population
     $fmt = { param($v, $f) if ($null -eq $v) { "—" } else { [string]::Format($inv, $f, [double]$v) } }
+    $ms = { param($v) if ($null -ne $v -and [Math]::Abs([double]$v) -lt 10) { & $fmt $v "{0:N2}" } else { & $fmt $v "{0:N1}" } }
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine("## 取り込みの標本から全体への見積もり")
     [void]$sb.AppendLine()
-    [void]$sb.AppendLine([string]::Format($inv, "標本（フォルダをまるごと取った .docx）の 1 件あたりの値を、{0:N0} 件に伸ばした。どれも取り込んだファイルの数で割った値（ms）。1 回ずつ測った値で、同じ run の中の標本どうしで比べる。クロール・仕上げのまとめ・gram 索引の 1 件あたりの値とワーキングセットのピークは、直線に伸ばしてよいか（件数とともに増えないか）を見るためのもの。Defender なし・冷えていないので、G3 の判定の数字ではない。", $population))
+    [void]$sb.AppendLine([string]::Format($inv, "標本（フォルダをまるごと取った .docx）の 1 件あたりの値を、{0:N0} 件に伸ばした。1 件あたりの値は取り込んだファイルの数で割った値（ms）、1 MB あたりの値は標本の TSV の大きさ（MB）で割った値（秒）。1 回ずつ測った値で、同じ run の中の標本どうしで比べる。標本ごとに 1 冊あたりの中身の量が違うので、1 件あたりの値の揺れの一部は中身の違い（1 MB あたりの値と見比べる）。クロール・仕上げのまとめ・gram 索引の 1 件あたりの値とワーキングセットのピークは、直線に伸ばしてよいか（件数とともに増えないか）を見るためのもの。クロール・仕上げのまとめ・gram 索引は件数によらない固定の分が乗る（標本が小さいほど 1 件あたりが大きい）ので、揺れは出さない。Defender なし・冷えていないので、G3 の判定の数字ではない。", $population))
     [void]$sb.AppendLine()
-    $header = "| 標本の冊数 | フォルダ | 成功 | 失敗 | 全体（秒） | " + (($bookEstimateMetrics.Values | ForEach-Object { "$_（ms／件）" }) -join " | ") + " | ワーキングセットのピーク（MB） | $([string]::Format($inv, '{0:N0}', $population)) 件に伸ばした時間 |"
+    $header = "| 標本の冊数 | フォルダ | 成功 | 失敗 | 全体（秒） | TSV（MB） | " + (($bookEstimateMetrics.Values | ForEach-Object { "$_（ms／件）" }) -join " | ") + " | " + (($bookEstimatePerMB.Values | ForEach-Object { "$_（秒／MB）" }) -join " | ") + " | ワーキングセットのピーク（MB） | $([string]::Format($inv, '{0:N0}', $population)) 件に伸ばした時間 |"
     [void]$sb.AppendLine($header)
-    [void]$sb.AppendLine("|" + ("---|" * (7 + $bookEstimateMetrics.Count)))
+    [void]$sb.AppendLine("|" + ("---|" * (8 + $bookEstimateMetrics.Count + $bookEstimatePerMB.Count)))
     foreach ($e in $estimates) {
-        $cells = foreach ($name in $bookEstimateMetrics.Keys) { & $fmt $e.PerFileMs[$name] "{0:N1}" }
-        [void]$sb.AppendLine([string]::Format($inv, "| {0:N0} | {1} | {2:N0} | {3:N0} | {4:N1} | {5} | {6} | {7:N1} 時間 |", $e.Books, $e.Folders, $e.Done, $e.Failed, $e.Seconds, ($cells -join " | "), (& $fmt $e.PeakWorkingSetMB "{0:N1}"), $e.EstimateHours))
+        $cells = foreach ($name in $bookEstimateMetrics.Keys) { & $ms $e.PerFileMs[$name] }
+        $mbCells = foreach ($name in $bookEstimatePerMB.Keys) { & $fmt $e.PerMBSeconds[$name] "{0:N2}" }
+        [void]$sb.AppendLine([string]::Format($inv, "| {0:N0} | {1} | {2:N0} | {3:N0} | {4:N1} | {5} | {6} | {7} | {8} | {9:N1} 時間 |", $e.Books, $e.Folders, $e.Done, $e.Failed, $e.Seconds, (& $fmt $e.TsvMB "{0:N1}"), ($cells -join " | "), ($mbCells -join " | "), (& $fmt $e.PeakWorkingSetMB "{0:N1}"), $e.EstimateHours))
     }
-    $spreadCells = foreach ($name in $bookEstimateMetrics.Keys) { & $fmt $spread[$name] "{0:P1}" }
-    [void]$sb.AppendLine("| 揺れ（(最大 - 最小) ÷ 中央値） | | | | | $($spreadCells -join ' | ') | $(& $fmt $spread['PeakWorkingSetMB'] '{0:P1}') | |")
+    $spreadCells = foreach ($name in $bookEstimateMetrics.Keys) { if ($bookEstimateFixedMetrics -contains $name) { "（出さない）" } else { & $fmt $spread[$name] "{0:P1}" } }
+    $spreadMB = foreach ($name in $bookEstimatePerMB.Keys) { & $fmt $spread["PerMB.$name"] "{0:P1}" }
+    [void]$sb.AppendLine("| 揺れ（(最大 - 最小) ÷ 中央値） | | | | | | $($spreadCells -join ' | ') | $($spreadMB -join ' | ') | $(& $fmt $spread['PeakWorkingSetMB'] '{0:P1}') | |")
     return $sb.ToString()
 }

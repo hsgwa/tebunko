@@ -9,7 +9,7 @@
 # 本物のブックの取り込み（入力 books が 0 でないとき）は、perfdata の new_index.ps1 で scale 1 の TSV を別に作り、そこからフォルダ（部署 × 年度）をまるごと選んだ標本（およそ books 冊）を、
 # new_books.ps1 で同じ中身の .docx にして（tools/perf/new_book_sample.ps1）、1 回取り込んで測る。本物の .xlsx は 1 フォルダ（約 100 冊）だけ別に作って 1 回取り込む。
 # .xlsx は Excel で読むので、Office の無いランナーでは全部が失敗になる（作れることと、今の製品では読めないことを確かめる。時間は目標の判定に使わない）。
-# 結果の metrics.csv は、ほかの取り込みの計測と混ざらないよう、指標の名前の ingest_ を books_docx_ingest_・books_xlsx_ingest_ に改める（scale の列は、標本を取った元のデータの scale 1）。
+# 結果の metrics.csv は、ほかの取り込みの計測と混ざらないよう、指標の名前の ingest_ を books_<冊数>_docx_ingest_（冊数は入力 books の値）・books_xlsx_ingest_ に改める（scale の列は、標本を取った元のデータの scale 1）。
 # books に , で冊数を並べると（例 500,1000,2000）、冊数ごとに別の標本を作って .docx を 1 回ずつ取り込み、1 件あたりの値を 54,000 件に伸ばした見積もりと、
 # 標本の冊数による揺れ（tools/perf/book_estimate.ps1）を出す。.xlsx の 1 フォルダは、冊数によらず 1 回だけ取り込む。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=500,1000,2000
@@ -286,9 +286,10 @@ jobs:
             $format = $m[0]; $sample = Join-Path $work $m[1]; $name = $m[2]
             $out = Join-Path $work "result\$name"
             & .\tool\tools\measure_perf.ps1 -Office (Join-Path $sample $format) -Repeat 1 -Work (Join-Path $work "books\work-$name") -Tool target -Label "$env:REF ($short) $name" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out $out
-            # keep these metrics apart from the replicated-file ingest (input ingest): ingest_* -> books_<format>_ingest_*
+            # keep these metrics apart from the replicated-file ingest (input ingest) and from each other: ingest_* -> books_<n>_docx_ingest_* / books_xlsx_ingest_*
             $csv = Join-Path $out "metrics.csv"
-            $text = [System.IO.File]::ReadAllText($csv, [System.Text.Encoding]::UTF8).Replace(',"ingest_', ",`"books_${format}_ingest_")
+            $prefix = $name.Replace("-", "_") + "_ingest_"
+            $text = [System.IO.File]::ReadAllText($csv, [System.Text.Encoding]::UTF8).Replace(',"ingest_', ",`"$prefix")
             [System.IO.File]::WriteAllText($csv, $text, (New-Object System.Text.UTF8Encoding($true)))
             Copy-Item -LiteralPath (Join-Path $sample "sample.json") -Destination (Join-Path $work "result\$name-sample.json")
             if ($format -eq "docx") { $runs.Add((Join-Path $sample "sample.json") + "=" + (Join-Path $work "books\work-$name\raw\ingest-1.json")) }

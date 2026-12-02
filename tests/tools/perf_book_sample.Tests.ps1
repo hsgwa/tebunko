@@ -153,9 +153,12 @@ Describe "perf.yml の本物のブックの入力と段" -Tag Unit {
         $make | Should -Match "-Books \(\[int\]\`$n\) -Formats docx"
     }
 
-    It "取り込みの metrics.csv の指標の名前を books_<形式>_ingest_ に変える" {
+    It "取り込みの metrics.csv の指標の名前を、結果の名前から作った books_<冊数>_docx_ingest_・books_xlsx_ingest_ に変える" {
         $measure = stepNamed "本物のブックの取り込みを測る"
-        $measure.Contains('.Replace('',"ingest_'', ",`"books_${format}_ingest_")') | Should -BeTrue
+        $measure | Should -Match ([regex]::Escape('$measured.Add(@("docx", "books\sample-$n", "books-$n-docx"))'))
+        $measure | Should -Match ([regex]::Escape('$measured.Add(@("xlsx", "books\sample-xlsx", "books-xlsx"))'))
+        $measure | Should -Match ([regex]::Escape('$prefix = $name.Replace("-", "_") + "_ingest_"'))
+        $measure.Contains('.Replace('',"ingest_'', ",`"$prefix")') | Should -BeTrue
     }
 
     It "3 つのワークフローの PERFDATA_SHA は同じ値" {
@@ -183,8 +186,10 @@ Describe "newBookSampleEstimate・getBookSampleSpread・formatBookEstimateMarkdo
             # 本物と同じく JSON を通した形（PSCustomObject）にする
             return ($json | ConvertTo-Json -Depth 5 | ConvertFrom-Json)
         }
-        function newSample([int]$books) {
-            return ([ordered]@{ Books = $books; Folders = @(@{ Name = "a"; Books = $books - 1 }, @{ Name = "b"; Books = 1 }) } | ConvertTo-Json -Depth 4 | ConvertFrom-Json)
+        function newSample([int]$books, [double]$tsvMB = 0) {
+            $sample = [ordered]@{ Books = $books; Folders = @(@{ Name = "a"; Books = $books - 1 }, @{ Name = "b"; Books = 1 }) }
+            if ($tsvMB -gt 0) { $sample.TsvBytes = [long]($tsvMB * 1MB) }
+            return ($sample | ConvertTo-Json -Depth 4 | ConvertFrom-Json)
         }
     }
 
@@ -202,6 +207,15 @@ Describe "newBookSampleEstimate・getBookSampleSpread・formatBookEstimateMarkdo
         [Math]::Round($e.PerFileMs.GramMs, 6) | Should -Be 4
         $e.PeakWorkingSetMB | Should -Be 300
         $e.EstimateHours | Should -Be 22.5
+        # TSV の大きさが無い sample.json では、1 MB あたりの値は出さない
+        $e.PerMBSeconds.WallSeconds | Should -BeNullOrEmpty
+    }
+
+    It "1 MB あたりの値を、標本の TSV の大きさで割って出す" {
+        $e = newBookSampleEstimate (newSample 200 100) (newRun 200 300 250) 54000
+        $e.TsvMB | Should -Be 100
+        $e.PerMBSeconds.WallSeconds | Should -Be 3
+        [Math]::Round($e.PerMBSeconds.CpuSeconds, 6) | Should -Be 1.01
     }
 
     It "StageTimings の無い版では、StageTimings から出す値を空にする" {
@@ -228,17 +242,25 @@ Describe "newBookSampleEstimate・getBookSampleSpread・formatBookEstimateMarkdo
         [Math]::Round($spread.WallMs, 4) | Should -Be ([Math]::Round(200 / 1100, 4))
         $spread.IngestMs | Should -Be 0
         $spread.WorkerMs | Should -BeNullOrEmpty
+        # 固定の分が乗る値は揺れを出さない
+        $spread.Contains("CrawlMs") | Should -BeFalse
         [Math]::Round($spread.PeakWorkingSetMB, 4) | Should -Be ([Math]::Round(60 / 330, 4))
     }
 
     It "Summary の節に、標本ごとの行と揺れの行を書く" {
-        $a = newBookSampleEstimate (newSample 100) (newRun 100 100 80) 54000
-        $b = newBookSampleEstimate (newSample 200) (newRun 200 220 160) 54000
-        $md = formatBookEstimateMarkdown @($a, $b) (getBookSampleSpread @($a, $b))
+        $a = newBookSampleEstimate (newSample 100 50) (newRun 100 100 80) 54000
+        $b = newBookSampleEstimate (newSample 200 100) (newRun 200 220 160) 54000
+        $spread = getBookSampleSpread @($a, $b)
+        # 1 MB あたりの全体 2.0・2.2 秒 → 0.2 ÷ 2.1
+        [Math]::Round($spread["PerMB.WallSeconds"], 4) | Should -Be ([Math]::Round(0.2 / 2.1, 4))
+        $md = formatBookEstimateMarkdown @($a, $b) $spread
         $md | Should -Match "## 取り込みの標本から全体への見積もり"
         $md | Should -Match "54,000 件に伸ばした時間"
         $md | Should -Match "gram 索引（ms／件）"
-        $md | Should -Match "\| 200 \| 2 \| 200 \| 0 \| 220\.0 \| 1,100\.0 \|"
+        $md | Should -Match "\| 200 \| 2 \| 200 \| 0 \| 220\.0 \| 100\.0 \| 1,100\.0 \|"
+        # 10 ms 未満は小数 2 桁（クロール 2 ms・gram 索引 4 ms）、1 MB あたりは小数 2 桁
+        $md | Should -Match "\| 2\.00 \| 10\.0 \| 4\.00 \| 2\.20 \| 1\.01 \|"
+        $md | Should -Match "（出さない）"
         $md | Should -Match "\| 300\.0 \| 16\.5 時間 \|"
         $md | Should -Match "\| 揺れ"
         $md | Should -Match "9\.5 ?%"
@@ -267,7 +289,7 @@ Describe "book_estimate.ps1" -Tag Io {
         & $script:estimate -Runs $runs -Out $out -Population 1000
         $md = [System.IO.File]::ReadAllText((Join-Path $out "books.md"), [System.Text.Encoding]::UTF8)
         $md | Should -Match "1,000 件に伸ばした時間"
-        $md | Should -Match "\| 100 \| 1 \| 100 \| 0 \| 60\.0 \| 600\.0 \|"
+        $md | Should -Match "\| 100 \| 1 \| 100 \| 0 \| 60\.0 \| — \| 600\.0 \|"
         $json = [System.IO.File]::ReadAllText((Join-Path $out "books.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
         $json.Population | Should -Be 1000
         @($json.Samples).Count | Should -Be 2
