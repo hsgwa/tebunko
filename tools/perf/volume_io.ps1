@@ -1,11 +1,31 @@
 ﻿# ボリュームが物理的に読んだ量を数える部品。Defender を有効にした後の待ち（enable_defender.ps1）と、冷えた 1 回目の指標（cold_cache.ps1）が使う。
+# 共有の側の検索（perf.yml の入力 share）も、共有の元のフォルダのボリュームで数える。
 # 数えは Win32_PerfRawData_PerfDisk_LogicalDisk の DiskReadBytesPersec（生の値は起動からの累計のバイト数）。OS のキャッシュから返した読みは入らない。
 
-function getVolumeName([string]$path) {
-    # パスのボリュームの名前（Win32_PerfRawData_PerfDisk_LogicalDisk の Name。例 D:）。ドライブ文字でなければ空
+function getVolumeName([string]$path, [scriptblock]$sharePath = { param ($name) getLocalSharePath $name }) {
+    # パスのボリュームの名前（Win32_PerfRawData_PerfDisk_LogicalDisk の Name。例 D:）。
+    # この PC のホスト名の UNC（\\<ホスト名>\<共有>\…。perf.yml の入力 share）なら、共有の元のフォルダのボリューム（共有の側の検索でも、冷えた 1 回目の割合を数えるため）。
+    # どちらでもなければ空
     $root = [System.IO.Path]::GetPathRoot([System.IO.Path]::GetFullPath($path))
     if ($root -match '^([A-Za-z]:)\\?$') { return $Matches[1].ToUpperInvariant() }
+    if ($root -match '^\\\\([^\\]+)\\([^\\]+)$') {
+        $server = $Matches[1]
+        $share = $Matches[2]
+        if ($env:COMPUTERNAME -and $server -ieq $env:COMPUTERNAME) {
+            $local = & $sharePath $share
+            if ($local -and $local -match '^[A-Za-z]:') { return getVolumeName $local }
+        }
+    }
     return ""
+}
+
+function getLocalSharePath([string]$name) {
+    # この PC の共有の元のフォルダ。無い・読めなければ $null
+    try {
+        $s = @(Get-CimInstance Win32_Share -Filter ("Name='{0}'" -f $name.Replace("\", "\\").Replace("'", "\'")) -ErrorAction Stop) | Select-Object -First 1
+        if ($s) { return [string]$s.Path }
+    } catch { return $null }
+    return $null
 }
 
 function getVolumeReadBytes([string]$volume) {
