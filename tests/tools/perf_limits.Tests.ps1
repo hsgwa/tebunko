@@ -72,6 +72,13 @@ Describe "Summary の大きさとメモリの上限の節（getPerfLimitLines）
         $md | Should -Match "- 検索のメモリのピークは判定しない（上限を指定していない）"
     }
 
+    It "表の判定は丸めた比でなく合否（GramOver）を見る（丸めると 1.000 倍でも、バイトで超えれば「超える」）" {
+        $limits = getPerfLimitResult (newIndex 1000000 1000400) @() 1.0 0 0
+        $limits.GramOver | Should -BeTrue
+        $md = (getPerfLimitLines $limits) -join "`n"
+        $md | Should -Match "\| 索引 ÷ 本文 \| 1\.000 倍 \| 1 倍 \| \*\*超える\*\* \|"
+    }
+
     It "上限の中なら「内」と書き、失敗の行を書かない" {
         $md = (getPerfLimitLines (getPerfLimitResult (newIndex 100MB 4MB 300) @((newSearch "まれ" 200)) 1.0 1024 1024)) -join "`n"
         $md | Should -Match "\| 索引 ÷ 本文 \| 0\.040 倍 \| 1 倍 \| 内 \|"

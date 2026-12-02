@@ -33,9 +33,12 @@ function getPerfLimitResult {
     $searchPeak = $(if ($searchPeaks.Count) { ($searchPeaks | Measure-Object -Maximum).Maximum } else { $null })
     $searchPeakWord = $(if ($searchPeaks.Count) { [string](@($search | Where-Object { $null -ne $_ -and [double]$_.PeakWorkingSetMB -eq $searchPeak })[0].Name) } else { $null })
 
+    # 索引の大きさの合否（判定しなかったときは $null）。Summary の表もこれを見る（丸めた比では比べない）
+    $gramOver = $null
     if ($maxGramRatio -le 0) { $notes.Add("索引の大きさは判定しない（上限を指定していない）") }
     elseif ($null -eq $gramRatio) { $notes.Add("索引の大きさは判定しない（$(if ($null -eq $gramBytes) { 'gram 索引を作っていない' } else { '本文インデックスの大きさが測れない' })）") }
-    elseif ([double]$gramBytes -gt [double]$contentBytes * $maxGramRatio) { $problems.Add(("索引の大きさ: gram 索引 {0:N1} MB が本文インデックス {1:N1} MB の {2:N3} 倍で、上限 {3} 倍を超える" -f [double]$gramMB, [double]$contentMB, $gramRatio, $maxGramRatio)) }
+    else { $gramOver = ([double]$gramBytes -gt [double]$contentBytes * $maxGramRatio) }
+    if ($gramOver) { $problems.Add(("索引の大きさ: gram 索引 {0:N1} MB が本文インデックス {1:N1} MB の {2:N3} 倍で、上限 {3} 倍を超える" -f [double]$gramMB, [double]$contentMB, $gramRatio, $maxGramRatio)) }
 
     foreach ($item in @(
             @{ Name = "インデックス作成のメモリのピーク"; Value = $indexPeak; Max = $maxIndexPeakMB; Suffix = " " },
@@ -46,7 +49,7 @@ function getPerfLimitResult {
     }
 
     return [ordered]@{
-        ContentMB = $contentMB; ContentBytes = $contentBytes; GramMB = $gramMB; GramBytes = $gramBytes; GramRatio = $gramRatio; MaxGramRatio = $maxGramRatio
+        ContentMB = $contentMB; ContentBytes = $contentBytes; GramMB = $gramMB; GramBytes = $gramBytes; GramRatio = $gramRatio; MaxGramRatio = $maxGramRatio; GramOver = $gramOver
         IndexPeakWorkingSetMB = $indexPeak; MaxIndexPeakMB = $maxIndexPeakMB
         SearchPeakWorkingSetMB = $searchPeak; SearchPeakWord = $searchPeakWord; MaxSearchPeakMB = $maxSearchPeakMB
         Problems = $problems.ToArray(); Notes = $notes.ToArray()
@@ -71,7 +74,7 @@ function getPerfLimitLines {
     $lines.Add("|---|---|---|---|")
     $lines.Add(("| 本文インデックスの合計 | {0} | – | – |" -f (cell $limits.ContentMB "{0:N1} MB")))
     $lines.Add(("| gram 索引の合計 | {0} | – | – |" -f (cell $limits.GramMB "{0:N1} MB")))
-    $lines.Add(("| 索引 ÷ 本文 | {0} | {1} | {2} |" -f (cell $limits.GramRatio "{0:N3} 倍"), (maxCell $limits.MaxGramRatio "{0} 倍"), (judge $limits.GramRatio $limits.MaxGramRatio)))
+    $lines.Add(("| 索引 ÷ 本文 | {0} | {1} | {2} |" -f (cell $limits.GramRatio "{0:N3} 倍"), (maxCell $limits.MaxGramRatio "{0} 倍"), $(if ($null -eq $limits.GramOver) { "–" } elseif ($limits.GramOver) { "**超える**" } else { "内" })))
     $lines.Add(("| インデックス作成のメモリのピーク | {0} | {1} | {2} |" -f (cell $limits.IndexPeakWorkingSetMB "{0:N0} MB"), (maxCell $limits.MaxIndexPeakMB "{0:N0} MB"), (judge $limits.IndexPeakWorkingSetMB $limits.MaxIndexPeakMB)))
     $lines.Add(("| 検索のメモリのピーク{0} | {1} | {2} | {3} |" -f $(if ($limits.SearchPeakWord) { "（$($limits.SearchPeakWord)）" } else { "" }), (cell $limits.SearchPeakWorkingSetMB "{0:N0} MB"), (maxCell $limits.MaxSearchPeakMB "{0:N0} MB"), (judge $limits.SearchPeakWorkingSetMB $limits.MaxSearchPeakMB)))
     $items = @(@(@($limits.Problems) | Where-Object { $_ } | ForEach-Object { "- **$_**" }) + @(@($limits.Notes) | Where-Object { $_ } | ForEach-Object { "- $_" }))
