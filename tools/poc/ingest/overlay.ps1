@@ -9,6 +9,8 @@
 #   POC_FIX_STATIC=1 … 司令が結果を受けるたびに呼ぶ [IngestTiming]::GetKind・GetOutcome（PowerShell のクラスの静的メソッド）を、同じ判定の関数に置き換える。
 #                    ワーカーの Runspace も同じクラスを読み込むので、司令の [IngestTiming] が後から定義されたワーカーの型に解決され、
 #                    静的メソッドの本体がそのワーカーの Runspace で動くのを待つ（ワーカーが .NET の呼び出しや列の待ちにいる間は進まない）疑いを確かめる。PowerShell のままの削減
+#   POC_LEAN=1     … 司令が渡す側の手数を減らす（PowerShell のまま）: 並びの先を見る数（${ingestLookAhead}。今 200）を 8 にし、
+#                    Office の要らないファイルの渡し先を決める selectIngestWorker を、同じ結果の短い形にする（空きが無いときに並びの先を見て回る手数を減らす）
 #   POC_DISPLAY=1  … C# の読み手を「画面の表示」の型にする（[PocXlsx.Format]::Display）
 # 司令の分の時間は、completeIngestJob を包んで AppDomain のデータ "pocCommander" に貯める（measure_ingest_poc.ps1 が読む）。
 
@@ -130,22 +132,6 @@ function clearTmpDir {
     try { pocOriginalClearTmpDir } finally { $script:pocClearMs += $watch.Elapsed.TotalMilliseconds }
 }
 
-# 司令の繰り返しの中の部品ごとの時間（壁時計・回数）を、AppDomain のデータ "pocParts"（名前 → @(ミリ秒, 回数)）に貯める。
-# 渡す側（selectIngestWorker・splitIndexRelPath・convertToIngestJournalLine・reportIngestProgress）と、結果を受けた直後の addReceivedTiming。
-function pocAddPart {
-    param ([string]$name, [double]$ms)
-    $parts = [AppDomain]::CurrentDomain.GetData("pocParts")
-    if ($null -eq $parts) { return }
-    if (!$parts.ContainsKey($name)) { $parts[$name] = @(0.0, 0) }
-    $parts[$name] = @(($parts[$name][0] + $ms), ($parts[$name][1] + 1))
-}
-foreach ($pocName in @("selectIngestWorker", "splitIndexRelPath", "convertToIngestJournalLine", "reportIngestProgress", "postponeAbandonedEntries")) {
-    if (!(Get-Command $pocName -CommandType Function -ErrorAction SilentlyContinue)) { continue }
-    if (!(Get-Command "pocOrig_$pocName" -CommandType Function -ErrorAction SilentlyContinue)) {
-        Set-Item -Path "function:pocOrig_$pocName" -Value (Get-Item -Path "function:$pocName").ScriptBlock
-    }
-    Set-Item -Path "function:$pocName" -Value ([scriptblock]::Create("`$pocWatch = [System.Diagnostics.Stopwatch]::StartNew(); try { pocOrig_$pocName @args } finally { pocAddPart '$pocName' `$pocWatch.Elapsed.TotalMilliseconds }"))
-}
 # 結果を受けた時: ワーカーが結果を置いてから司令が受け取るまでの待ち（列に残っていた時間）
 if (!(Get-Command pocOrig_addReceivedTiming -CommandType Function -ErrorAction SilentlyContinue)) { ${function:pocOrig_addReceivedTiming} = ${function:addReceivedTiming} }
 function addReceivedTiming {
@@ -187,4 +173,48 @@ if ($env:POC_FIX_STATIC -eq "1") {
         param ([string]$relPath)
         if ($null -ne $script:ingestTiming) { $script:ingestTiming.AddPostponed((pocIngestKind $relPath)) }
     }
+}
+
+if ($env:POC_LEAN -eq "1") {
+    ${ingestLookAhead} = 8
+    if (!(Get-Command pocOrig_selectIngestWorkerLean -CommandType Function -ErrorAction SilentlyContinue)) { ${function:pocOrig_selectIngestWorkerLean} = ${function:selectIngestWorker} }
+    function selectIngestWorker {
+        # Office の要らないファイル（app が空）だけ短い形で決める（Office を持たない空きのワーカーのうち渡してある数の少ないもの、無ければ空きのワーカー。
+        # 生きているワーカーが無ければ Abandoned、空きが無ければ Wait）。Office の要るファイルは今の関数のまま
+        param ($workers, [string]$app, [int]$capacity)
+        if ($app) { return (pocOrig_selectIngestWorkerLean $workers $app $capacity) }
+        $bare = -1; $any = -1; $alive = $false
+        for ($i = 0; $i -lt $workers.Count; $i++) {
+            $w = $workers[$i]
+            if ($w.Abandoned) { continue }
+            $alive = $true
+            $busy = [int]$w.Busy
+            if ($busy -ge $capacity) { continue }
+            if (@($w.Owns).Count -eq 0) {
+                if ($bare -lt 0 -or $busy -lt [int]$workers[$bare].Busy) { $bare = $i }
+            }
+            if ($any -lt 0 -or $busy -lt [int]$workers[$any].Busy) { $any = $i }
+        }
+        if (!$alive) { return @{ Kind = "Abandoned"; Index = -1 } }
+        $index = if ($bare -ge 0) { $bare } else { $any }
+        if ($index -lt 0) { return @{ Kind = "Wait"; Index = -1 } }
+        return @{ Kind = "Worker"; Index = $index }
+    }
+}
+
+# 司令の繰り返しの中の部品ごとの時間（壁時計・回数）を、AppDomain のデータ "pocParts"（名前 → @(ミリ秒, 回数)）に貯める。
+# 渡す側（selectIngestWorker・splitIndexRelPath・convertToIngestJournalLine・reportIngestProgress）と、結果を受けた直後の addReceivedTiming。
+function pocAddPart {
+    param ([string]$name, [double]$ms)
+    $parts = [AppDomain]::CurrentDomain.GetData("pocParts")
+    if ($null -eq $parts) { return }
+    if (!$parts.ContainsKey($name)) { $parts[$name] = @(0.0, 0) }
+    $parts[$name] = @(($parts[$name][0] + $ms), ($parts[$name][1] + 1))
+}
+foreach ($pocName in @("selectIngestWorker", "splitIndexRelPath", "convertToIngestJournalLine", "reportIngestProgress", "postponeAbandonedEntries")) {
+    if (!(Get-Command $pocName -CommandType Function -ErrorAction SilentlyContinue)) { continue }
+    if (!(Get-Command "pocOrig_$pocName" -CommandType Function -ErrorAction SilentlyContinue)) {
+        Set-Item -Path "function:pocOrig_$pocName" -Value (Get-Item -Path "function:$pocName").ScriptBlock
+    }
+    Set-Item -Path "function:$pocName" -Value ([scriptblock]::Create("`$pocWatch = [System.Diagnostics.Stopwatch]::StartNew(); try { pocOrig_$pocName @args } finally { pocAddPart '$pocName' `$pocWatch.Elapsed.TotalMilliseconds }"))
 }

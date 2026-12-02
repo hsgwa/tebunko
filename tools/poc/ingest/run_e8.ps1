@@ -16,8 +16,8 @@ param (
     [int[]]$Threads = @(1, 2, 3),
     [int[]]$ProductThreads = @(1, 2, 3),
     [int]$Split = 3,
-    [string[]]$Variants = @("xlsx-fix", "xlsx-fix-publish"),
-    [string[]]$ProductVariants = @("product", "product-fix"),
+    [string[]]$Variants = @("xlsx-fix-publish", "xlsx-lean", "xlsx-lean-publish"),
+    [string[]]$ProductVariants = @("product", "product-lean"),
     [string]$Full = "",
     [string]$RunId = "",
     [switch]$Display
@@ -105,9 +105,9 @@ function kindOf($r) {
     if ($k.Count) { return $k[0].Value } else { return $null }
 }
 
-$full = $null
-if ($Full -and (Test-Path -LiteralPath $Full)) { $full = Get-Content -LiteralPath $Full -Raw -Encoding UTF8 | ConvertFrom-Json }
-$gramSeconds = if ($full -and $full.Gram) { [double]$full.Gram.Seconds } else { 0.0 }
+$fullData = $null
+if ($Full -and (Test-Path -LiteralPath $Full)) { $fullData = Get-Content -LiteralPath $Full -Raw -Encoding UTF8 | ConvertFrom-Json }
+$gramSeconds = if ($fullData -and $fullData.Gram) { [double]$fullData.Gram.Seconds } else { 0.0 }
 
 $rows = New-Object System.Collections.Generic.List[object]
 foreach ($group in ($runs | Group-Object { "$($_.Variant)|$($_.Threads)" })) {
@@ -139,17 +139,17 @@ foreach ($group in ($runs | Group-Object { "$($_.Variant)|$($_.Threads)" })) {
     $row.HoursAt54k = [Math]::Round(($row.IngestMsPerFile * $target / 1000 + $row.CrawlMsPerFile * $target / 1000 + $row.StartupSeconds + $gramSeconds) / 3600, 2)
     $cs = $row.CoreSecondsPerFile + $(if ($null -ne $row.DefenderCoreSecondsPerFile) { $row.DefenderCoreSecondsPerFile } else { 0 })
     $row.CoreLine = $(if ($cs -le $budgetCoreSeconds) { "入る" } else { "超える" })
-    $row.CommanderLine = $(if ($null -ne $row.CommanderMsPerFile -and $row.CommanderMsPerFile / 1000 -le $budgetCommander) { "入る" } else { "超える" })
+    $row.CommanderLine = $(if ($null -ne $row.CommanderCpuMsPerFile -and $row.CommanderCpuMsPerFile / 1000 -le $budgetCommander) { "入る" } else { "超える" })
     $rows.Add($row)
 }
-$rowsSorted = @($rows | Sort-Object @{ Expression = { @("product", "product-fix", "xlsx", "xlsx-publish", "xlsx-fix", "xlsx-fix-publish").IndexOf($_.Variant) } }, Threads)
+$rowsSorted = @($rows | Sort-Object @{ Expression = { @("product", "product-fix", "product-lean", "xlsx", "xlsx-publish", "xlsx-fix", "xlsx-fix-publish", "xlsx-lean", "xlsx-lean-publish").IndexOf($_.Variant) } }, Threads)
 
 $machine = [ordered]@{
     Cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim(); Cores = [Environment]::ProcessorCount
     Defender = $(try { $s = Get-MpComputerStatus -ErrorAction Stop; "リアルタイム保護 $($s.RealTimeProtectionEnabled)" } catch { "不明" })
     RunId = $RunId
 }
-$summary = [ordered]@{ Machine = $machine; Budget = [ordered]@{ CoreSecondsPerFile = [Math]::Round($budgetCoreSeconds, 4); CommanderSecondsPerFile = [Math]::Round($budgetCommander, 4) }; Rows = $rowsSorted; Split = $splitRuns.ToArray(); Full = $full }
+$summary = [ordered]@{ Machine = $machine; Budget = [ordered]@{ CoreSecondsPerFile = [Math]::Round($budgetCoreSeconds, 4); CommanderSecondsPerFile = [Math]::Round($budgetCommander, 4) }; Rows = $rowsSorted; Split = $splitRuns.ToArray(); Full = $fullData }
 [System.IO.File]::WriteAllText((Join-Path $Out "e8.json"), ($summary | ConvertTo-Json -Depth 7), (New-Object System.Text.UTF8Encoding($false)))
 
 $md = New-Object System.Collections.Generic.List[string]
@@ -167,7 +167,7 @@ foreach ($r in $rowsSorted) {
     $md.Add("| $($r.Variant) | $($r.Threads) | $($r.Runs) | $($r.Files) | $($r.Failed) | $(f1 $r.IngestMsPerFile) | $(f3 $r.CoreSecondsPerFile) | $(f3 $r.DefenderCoreSecondsPerFile) | $(f1 $r.CommanderMsPerFile) | $(f1 $r.CommanderCpuMsPerFile) | $(f1 $r.FlushMsPerFile) | $(f1 $r.WorkerTaskMsPerFile) | $(f1 $r.WorkerTaskCpuMsPerFile) | $(f1 $r.WorkerClearMsPerFile) | $(f1 $r.ExtractMsPerFile) | $(f1 $r.PublishMsPerFile) | $(f1 $r.BusyCores) | $(f1 $r.Gen2) | $($r.HoursAt54k) | $($r.CoreLine) | $($r.CommanderLine) |")
 }
 $md.Add("")
-$md.Add("値は中央値。「取り込みの段」は製品の StageTimings の Ingest ÷ 件数（並列の効きを含む 1 件あたりの壁時計）。「コア秒/件」は計測のプロセスの CPU 時間 ÷ 件数（取り込み全体・GC を含む）。「司令 1 件」は completeIngestJob（取り込み一覧・ジャーナル・ログ・まとめ）の壁時計、「司令の CPU」は司令のスレッドの CPU 時間（渡す側を含む）。「抽出」「置き場へ移す」はワーカーの 1 件の時間（並列に重なる）。本文の指紋が形の間で同じかは e8.json の Fingerprints。")
+$md.Add("値は中央値。「取り込みの段」は製品の StageTimings の Ingest ÷ 件数（並列の効きを含む 1 件あたりの壁時計）。「コア秒/件」は計測のプロセスの CPU 時間 ÷ 件数（取り込み全体・GC を含む）。「司令 1 件」は completeIngestJob（取り込み一覧・ジャーナル・ログ・まとめ）の壁時計、「司令の CPU」は司令のスレッドの CPU 時間（渡す側を含む。司令の線はこれで見る）。「抽出」「置き場へ移す」はワーカーの 1 件の時間（並列に重なる）。本文の指紋が形の間で同じかは e8.json の Fingerprints。")
 if ($splitRuns.Count -gt 0) {
     $md.Add("")
     $md.Add("参考: プロセスを分けた（スレッド 1 本のプロセスを同時に動かす）")
@@ -176,7 +176,8 @@ if ($splitRuns.Count -gt 0) {
     $md.Add("|---|---|---|---|---|---|---|")
     foreach ($s in $splitRuns) { $md.Add("| $($s.Variant) | $($s.Processes) | $($s.Total) | $($s.WallSeconds) | $($s.ProcessCpuSeconds) | $(($s.IngestSeconds | ForEach-Object { f1 $_ }) -join ' / ') | $($s.Gen2 -join ' / ') |") }
 }
-if ($full) {
+if ($fullData) {
+    $full = $fullData
     $md.Add("")
     $md.Add("5.4 万冊（perfdata scale 1）のまとめと gram 索引（司令と同じく 1 本）")
     $md.Add("")
