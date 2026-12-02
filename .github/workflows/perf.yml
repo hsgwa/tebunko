@@ -6,6 +6,11 @@
 # データ（場所ごとの TSV）は、tebunko-perfdata の new_index.ps1 で毎回生成する。
 # 取り込み（入力 ingest が 0 でないとき）は、Office を使わずに読む .docx・.pptx だけを測る（テストデータの複製を new_ingest_data.ps1 で作る）。
 # ランナーには Office が無いので、Excel・Word・PowerPoint を使う取り込み（.xlsx・.doc・.ppt）は測らない。
+# 本物のブックの取り込み（入力 books が 0 でないとき）は、perfdata の new_index.ps1 で scale 1 の TSV を別に作り、そこからフォルダ（部署 × 年度）をまるごと選んだ標本（およそ books 冊）を、
+# new_books.ps1 で同じ中身の .docx にして（tools/perf/new_book_sample.ps1）、1 回取り込んで測る。本物の .xlsx は 1 フォルダ（約 100 冊）だけ別に作って 1 回取り込む。
+# .xlsx は Excel で読むので、Office の無いランナーでは全部が失敗になる（作れることと、今の製品では読めないことを確かめる。時間は目標の判定に使わない）。
+# 結果の metrics.csv は、ほかの取り込みの計測と混ざらないよう、指標の名前の ingest_ を books_docx_ingest_・books_xlsx_ingest_ に改める（scale の列は、標本を取った元のデータの scale 1）。
+#   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=2000
 # Excel の流れ読み（入力 xlsx が 0 でないとき）は、ブックをその場で ZIP から組み立て（Office は使わない）、readXlsxObjectUnits の時間を測る。直す前と後の ref を、同じ形で測って比べる。
 # 検索結果の書き出し（入力 export が 0 でないとき）は、合成のヒット 1 万件を Excel ブック・CSV・TSV に書き出す部分（invokeSearchExport）の時間を測る。直す前と後の ref を、同じ形で測って比べる。
 # 全件の出力（入力 full_export が 0 でないとき）は、perfdata の「約 100 万件当たる語」（words.tsv の「多い（行の 5%）」）を 1 回検索した後（温まった状態）、
@@ -48,6 +53,11 @@ on:
         description: 取り込みを測る .docx・.pptx のそれぞれの数（0 は取り込みを測らない）
         type: choice
         options: ["0", "200", "1000"]
+        default: "0"
+      books:
+        description: 本物のブック（perfdata の scale 1 の .xlsx と、同じ中身の .docx）の取り込みを測る標本のおよその冊数（フォルダをまるごと取る。0 は測らない。base_ref があるときは測らない）
+        type: choice
+        options: ["0", "500", "2000"]
         default: "0"
       xlsx:
         description: Excel のブックを ZIP から読む部分（Office を使わない。シートの流れ読み）を測る、普通のブックを読む回数（0 は測らない）。同じシートの部品を指す <sheet> を 200 個並べたブックも 1 回読む
@@ -122,7 +132,7 @@ concurrency:
 
 env:
   # データ生成スクリプトのリポジトリ（https://github.com/hsgwa/tebunko-perfdata）のコミット。更新するときは手で書き換える
-  PERFDATA_SHA: 57a4a4cc18a1d2b2156caeb566498e4c283e72cc
+  PERFDATA_SHA: 0a35ccc9c96ab43de23d30be9eecec13e28fe83e
 
 jobs:
   perf:
@@ -184,6 +194,24 @@ jobs:
           & .\tool\tools\perf\new_ingest_data.ps1 -Dest (Join-Path $work "office") -Source .\tool\tests\testdata\office -Docx ([int]$env:INGEST) -Pptx ([int]$env:INGEST)
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: 本物のブックの標本を作る
+        if: ${{ inputs.books != '0' && inputs.base_ref == '' }}
+        shell: powershell
+        env:
+          BOOKS: ${{ inputs.books }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $all = Join-Path $work "books\index"
+          $watch = [System.Diagnostics.Stopwatch]::StartNew()
+          & .\perfdata\tools\new_index.ps1 -Dest $all -Scale 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Host ("new_index.ps1 (scale 1): {0:N0} s" -f $watch.Elapsed.TotalSeconds)
+          & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample") -Books ([int]$env:BOOKS) -Formats docx
+          # .xlsx only proves that the books can be made and that the current product cannot read them without Office: one folder is enough
+          & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample-xlsx") -Books 1 -Formats xlsx
+          [System.IO.Directory]::Delete($all, $true)
+
       - name: 散らばる語のデータを生成する
         if: ${{ inputs.scattered == '1' }}
         shell: powershell
@@ -241,6 +269,30 @@ jobs:
           $cold = @{}
           if ($env:COLD -eq "1") { $cold.ColdCache = $true }
           & .\tool\tools\measure_perf.ps1 @office @xlsx @export @typing @wordNames @cold -Index (Join-Path $work "store\content\perfdata") -Work $work -Tool target -Words perfdata\words.tsv -Count ([int]$env:COUNT) -Label "$env:REF ($short) scale $env:SCALE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale $env:SCALE -DataSeconds $data -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
+
+      - name: 本物のブックの取り込みを測る
+        if: ${{ inputs.books != '0' && inputs.base_ref == '' }}
+        shell: powershell
+        env:
+          REF: ${{ inputs.ref }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $sha = git -C target rev-parse HEAD
+          $short = $sha.Substring(0, 7)
+          $perfdataSha = [System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))
+          # .docx (read without Office) first, then .xlsx (Excel is not installed on the runner, so every book is expected to fail)
+          foreach ($pair in @(@("docx", "books\sample"), @("xlsx", "books\sample-xlsx"))) {
+            $format = $pair[0]
+            $out = Join-Path $work "result\books-$format"
+            & .\tool\tools\measure_perf.ps1 -Office (Join-Path $work "$($pair[1])\$format") -Repeat 1 -Work (Join-Path $work "books\work-$format") -Tool target -Label "$env:REF ($short) books $format" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out $out
+            # keep these metrics apart from the replicated-file ingest (input ingest): ingest_* -> books_<format>_ingest_*
+            $csv = Join-Path $out "metrics.csv"
+            $text = [System.IO.File]::ReadAllText($csv, [System.Text.Encoding]::UTF8).Replace(',"ingest_', ",`"books_${format}_ingest_")
+            [System.IO.File]::WriteAllText($csv, $text, (New-Object System.Text.UTF8Encoding($true)))
+            Copy-Item -LiteralPath (Join-Path $work "$($pair[1])\sample.json") -Destination (Join-Path $work "result\books-$format-sample.json")
+          }
 
       - name: 前と後を比べて測る
         if: ${{ inputs.base_ref != '' || inputs.scattered == '1' }}
@@ -300,7 +352,7 @@ jobs:
           if (Test-Path -LiteralPath $summary) {
             [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText($summary, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
           }
-          foreach ($name in @("compare.md", "hit_objects.md")) {
+          foreach ($name in @("compare.md", "hit_objects.md", "books-docx\summary.md", "books-xlsx\summary.md")) {
             $part = Join-Path $env:RUNNER_TEMP "perf\result\$name"
             if (Test-Path -LiteralPath $part) {
               [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "`n" + [System.IO.File]::ReadAllText($part, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))

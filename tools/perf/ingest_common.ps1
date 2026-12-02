@@ -158,3 +158,33 @@ function newIngestResult {
         PeakWorkingSetMB = ($runs | ForEach-Object { $_.PeakWorkingSetMB } | Measure-Object -Maximum).Maximum
     }
 }
+
+function selectBookSampleFolders {
+    # 取り込みの標本にするフォルダを選ぶ（フォルダはまるごと取る。まとめの重さは 1 フォルダの冊数で変わるので、
+    # フォルダをまたいで薄く取ると、司令の分を軽く見積もるため）。
+    #   folders : @{ Name; Count } の配列（Name はデータのフォルダからの相対パス、Count はその中の冊数）。並びは呼び出し側が決める
+    #   target  : 標本のおよその冊数。選んだフォルダの冊数の合計が target 以上になる最小のフォルダの数 k を探し、
+    #             並びの中から等間隔に k 個（i 番目は floor((i + 0.5) × フォルダの数 ÷ k)）を選ぶ。全部でも足りなければ全部
+    # 同じ引数からは同じフォルダを選ぶ。選んだ Name の配列を、並びの順で返す。
+    # 等間隔に取るので、並びに周期がある（perfdata では 部署 × 年度 で、名前の順に 年度0〜9 が 10 個ずつ繰り返す）と、
+    # 間隔がその周期と重なったとき、同じ年度ばかりを選ぶことがある。perfdata の冊は乱数で部署・年度に配るので、年度による中身の偏りは無い見込み
+    param (
+        [object[]]$folders,
+        [int]$target
+    )
+
+    $all = @($folders)
+    if ($target -le 0) { throw "標本の冊数は 1 以上にしてください（$target）。" }
+    if ($all.Count -eq 0) { throw "標本を選ぶフォルダがありません。" }
+    for ($k = 1; $k -le $all.Count; $k++) {
+        $picked = New-Object System.Collections.Generic.List[string]
+        $sum = 0
+        for ($i = 0; $i -lt $k; $i++) {
+            $f = $all[[int][Math]::Floor(($i + 0.5) * $all.Count / $k)]
+            $picked.Add([string]$f.Name)
+            $sum += [int]$f.Count
+        }
+        if ($sum -ge $target) { return , $picked.ToArray() }
+    }
+    return , [string[]]@($all | ForEach-Object { [string]$_.Name })
+}
