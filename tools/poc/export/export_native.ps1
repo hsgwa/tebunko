@@ -58,7 +58,13 @@ function newPocMatchSpec {
     if ($filter.Include) { $spec.IncludePattern = $filter.Include.ToString(); $spec.IncludeOptions = [int]$filter.Include.Options }
     if ($filter.Exclude) { $spec.ExcludePattern = $filter.Exclude.ToString(); $spec.ExcludeOptions = [int]$filter.Exclude.Options }
     if ($excludePlace) { $spec.ExcludePlacePattern = $excludePlace.ToString(); $spec.ExcludePlaceOptions = [int]$excludePlace.Options }
-    return @{ Spec = $spec; Search = $search; Filter = $filter; ExcludePlace = $excludePlace }
+    # 序数の IndexOf で探してよい語（判断層の判定の試作）: 文字どおりに探す・lines の照合・空でない・大文字と小文字で形の変わる文字を含まない（区別するときは何でもよい）
+    $literal = $null
+    if ($search.SimpleMatch -and $search.ScanMode -eq "lines" -and $word.Length -gt 0 -and
+        ($caseSensitive -or ($word.ToUpperInvariant() -ceq $word -and $word.ToLowerInvariant() -ceq $word))) {
+        $literal = $word
+    }
+    return @{ Spec = $spec; Search = $search; Filter = $filter; ExcludePlace = $excludePlace; Literal = $literal }
 }
 
 function newPocFileArrays {
@@ -104,6 +110,8 @@ function newPocMatcherPool {
 }
 
 ${pocMatcherScript} = 'param ($request) [TebunkoPoc.Matcher]::Run($request)'
+# 照合して、その作業の行まで組み立てる（pool-build）。照合の結果（Hits を外したもの）と組み立てた行を返す
+${pocMatchBuildScript} = 'param ($request, $build) $found = [TebunkoPoc.Matcher]::Run($request); if (!$found.Timeout) { $build.Hits = $found.Hits; $built = [TebunkoPoc.ExportWriter]::Build($build); $found.Hits = $null } else { $built = $null }; $found; $built'
 
 function invokePocExport {
     # 全件の出力を C# で行う（表の分 → 溢れを照合し直して書く。今の invokeSearchExport と同じ順・同じ中身）。
@@ -122,7 +130,8 @@ function invokePocExport {
         [string]$bodyPath,
         $pool = $null,
         [int]$compression = 1,
-        [string]$filterText = ""
+        [string]$filterText = "",
+        [switch]$buildInWorkers
     )
 
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -137,6 +146,7 @@ function invokePocExport {
     $sink = [TebunkoPoc.ExportWriter]::Open($open)
     $matchTicks = @{ Read = 0L; Places = 0L; Regex = 0L; Total = 0L; Chars = 0L }
     $waitMs = 0.0
+    $buildTicks = 0L
     try {
         $write = New-Object TebunkoPoc.ExportWriteRequest
         $write.Contract = [TebunkoPoc.Contract]::Version
@@ -151,12 +161,22 @@ function invokePocExport {
             if ($pool) {
                 while ($pending.Count -lt $pool.Size * 2 -and $next -lt $tasks.Count) {
                     $task = $tasks[$next]
-                    $pending.Enqueue($pool.Submit(${pocMatcherScript}, @((newPocMatchRequest $arrays $task.Start $task.Count $spec $rules -1 $stop))))
+                    $matchRequest = newPocMatchRequest $arrays $task.Start $task.Count $spec $rules -1 $stop
+                    if ($buildInWorkers) {
+                        $build = New-Object TebunkoPoc.ExportBuildRequest
+                        $build.Contract = [TebunkoPoc.Contract]::Version
+                        $build.Format = $format; $build.FilterText = $filterText; $build.ObjectPlacePattern = ${objectPlacePattern}; $build.Rules = $rules
+                        $pending.Enqueue($pool.Submit(${pocMatchBuildScript}, @($matchRequest, $build)))
+                    } else {
+                        $pending.Enqueue($pool.Submit(${pocMatcherScript}, @($matchRequest)))
+                    }
                     $next++
                 }
                 $w0 = $watch.Elapsed.TotalMilliseconds
-                $found = @($pool.Receive($pending.Dequeue()))[0]
+                $output = @($pool.Receive($pending.Dequeue()))
                 $waitMs += $watch.Elapsed.TotalMilliseconds - $w0
+                $found = $output[0]
+                $built = $(if ($buildInWorkers) { $output[1] } else { $null })
             } else {
                 $task = $tasks[$next]
                 $next++
@@ -164,9 +184,17 @@ function invokePocExport {
             }
             if ($found.Timeout) { throw "照合が時間切れになりました（PoC は表の分だけで書き直す処理を持たない）" }
             $matchTicks.Read += $found.ReadTicks; $matchTicks.Places += $found.PlacesTicks; $matchTicks.Regex += $found.RegexTicks; $matchTicks.Total += $found.TotalTicks; $matchTicks.Chars += $found.ReadChars
-            $write.Hits = $found.Hits
-            $write.Skip = $skipLeft
-            $written = [TebunkoPoc.ExportWriter]::Write($write)
+            if ($built) {
+                $writeBuilt = New-Object TebunkoPoc.ExportWriteBuiltRequest
+                $writeBuilt.Contract = [TebunkoPoc.Contract]::Version
+                $writeBuilt.Sink = $sink; $writeBuilt.Built = $built; $writeBuilt.Skip = $skipLeft; $writeBuilt.Stop = $stop
+                $written = [TebunkoPoc.ExportWriter]::WriteBuilt($writeBuilt)
+                $buildTicks += $built.BuildTicks
+            } else {
+                $write.Hits = $found.Hits
+                $write.Skip = $skipLeft
+                $written = [TebunkoPoc.ExportWriter]::Write($write)
+            }
             $skipLeft -= $written.SkipUsed
         }
         $closed = [TebunkoPoc.ExportWriter]::Close($sink)
@@ -188,7 +216,7 @@ function invokePocExport {
         MatchReadMs = [Math]::Round($matchTicks.Read / $f, 1); MatchPlacesMs = [Math]::Round($matchTicks.Places / $f, 1); MatchRegexMs = [Math]::Round($matchTicks.Regex / $f, 1)
         MatchHitMs = [Math]::Round(($matchTicks.Total - $matchTicks.Read - $matchTicks.Places - $matchTicks.Regex) / $f, 1); MatchTotalMs = [Math]::Round($matchTicks.Total / $f, 1)
         ReadMChars = [Math]::Round($matchTicks.Chars / 1e6, 1)
-        BuildMs = [Math]::Round($sink.BuildTicks / $f, 1); WriteMs = [Math]::Round($sink.WriteTicks / $f, 1); CloseMs = [Math]::Round($sink.CloseTicks / $f, 1); ReplaceMs = [Math]::Round($replaceMs, 1)
+        BuildMs = [Math]::Round(($sink.BuildTicks + $buildTicks) / $f, 1); WriteMs = [Math]::Round($sink.WriteTicks / $f, 1); CloseMs = [Math]::Round($sink.CloseTicks / $f, 1); ReplaceMs = [Math]::Round($replaceMs, 1)
         WaitMs = [Math]::Round($waitMs, 1)
     }
 }

@@ -17,7 +17,7 @@ param (
     [int]$Limit = 10000,
     [double]$SampleRatio = 0.1,
     [string]$Formats = "csv,tsv,xlsx,xlsx-store",
-    [string]$Shapes = "seq,pool",
+    [string]$Shapes = "seq,pool,pool-build,pool-build+lit",
     [string]$ProductFormats = "",
     [switch]$Verify,
     [string]$RunId = "",
@@ -58,6 +58,13 @@ foreach ($f in $files) { $totalBytes += [long]$f.Size }
 $run.Files = $files.Count; $run.Tasks = $tasks.Count; $run.IndexMB = [Math]::Round($totalBytes / 1MB, 1)
 $made = newPocMatchSpec $word $simple
 $spec = $made.Spec
+# 序数の IndexOf で探す形（+lit）の条件（Literal 以外は同じ）
+$litSpec = $null
+if ($made.Literal) {
+    $litSpec = (newPocMatchSpec $word $simple).Spec
+    $litSpec.Literal = $made.Literal
+}
+$run.Literal = [string]$made.Literal
 $rules = newPocRules
 Write-Information ("本文インデックス: {0:N0} ファイル・{1:N0} MB・作業 {2}・照合のしかた {3}" -f $files.Count, ($totalBytes / 1MB), $tasks.Count, $spec.ScanMode) -InformationAction Continue
 
@@ -130,8 +137,13 @@ function invokeNative([string]$format, [string]$shape, [string]$path, $pool) {
     $realFormat = $(if ($format -eq "xlsx-store") { "xlsx" } else { $format })
     $compression = $(if ($format -eq "xlsx-store") { 2 } else { 1 })
     $body = $(if ($realFormat -ne "xlsx") { Join-Path $dir "body.tmp" } else { "" })
-    $usePool = $(if ($shape -eq "pool") { $pool } else { $null })
-    $r = invokePocExport $arrays $tasks $spec $rules $shown $Limit $realFormat $path $body $usePool $compression
+    $usePool = $(if ($shape -like "pool*") { $pool } else { $null })
+    $useSpec = $spec
+    if ($shape -like "*+lit") {
+        if (!$litSpec) { throw "この語は序数の IndexOf で探せません: $word" }
+        $useSpec = $litSpec
+    }
+    $r = invokePocExport $arrays $tasks $useSpec $rules $shown $Limit $realFormat $path $body $usePool $compression -buildInWorkers:($shape -like "pool-build*")
     $r.Insert(0, "Shape", $shape)
     $r.Insert(0, "Format", $format)
     $r.SizeMB = [Math]::Round(([System.IO.FileInfo]$path).Length / 1MB, 1)
@@ -152,7 +164,7 @@ if ($Verify -or $productList.Count -gt 0) {
                 Write-Information ("今の製品 {0}: {1:N0} ms（{2:N0} 件）" -f $format, $p.Ms, $p.Written) -InformationAction Continue
                 $result.Product += $p
                 if ($Verify) {
-                    foreach ($shape in @("seq", "pool")) {
+                    foreach ($shape in @("seq", "pool", "pool-build", "pool-build+lit")) {
                         $nativePath = Join-Path $dir "native.$format"
                         $n = invokeNative $format $shape $nativePath $pool
                         $same = $(if ($format -eq "xlsx") { (@(compareZipEntries $productPath $nativePath) -join ",") } else { $(if ((getFileHash $productPath) -eq (getFileHash $nativePath)) { "" } else { "ファイル" }) })

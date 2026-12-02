@@ -68,6 +68,8 @@ namespace TebunkoPoc
         public int ExcludeOptions;
         public string ExcludePlacePattern;  // 除く場所（null は除かない）
         public int ExcludePlaceOptions;
+        // 文字どおりの語で、大文字・小文字の区別が結果を変えない語のとき、正規表現の代わりに序数の IndexOf で探す（判断層が決めて渡す。null は正規表現）
+        public string Literal;
     }
 
     public sealed class MatchRequest
@@ -274,7 +276,7 @@ namespace TebunkoPoc
                     if (mode != "scan")
                     {
                         long r0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                        try { matched = textRegex.IsMatch(text); }
+                        try { matched = spec.Literal != null ? text.IndexOf(spec.Literal, StringComparison.Ordinal) >= 0 : textRegex.IsMatch(text); }
                         catch (RegexMatchTimeoutException) { mode = "scan"; }
                         result.RegexTicks += System.Diagnostics.Stopwatch.GetTimestamp() - r0;
                     }
@@ -282,7 +284,7 @@ namespace TebunkoPoc
                     long p0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     List<Place> places = ReadPlaces(text, rules);
                     result.PlacesTicks += System.Diagnostics.Stopwatch.GetTimestamp() - p0;
-                    Context ctx = new Context { Text = text, Places = places, Rules = rules, Regex = regex, TextRegex = textRegex, Include = include, Exclude = exclude, ExcludePlace = excludePlace, Hits = hits, Limit = limit, Request = request, Index = i, Result = result };
+                    Context ctx = new Context { Literal = mode == "lines" ? spec.Literal : null, Text = text, Places = places, Rules = rules, Regex = regex, TextRegex = textRegex, Include = include, Exclude = exclude, ExcludePlace = excludePlace, Hits = hits, Limit = limit, Request = request, Index = i, Result = result };
                     if (mode == "lines")
                     {
                         try
@@ -320,6 +322,7 @@ namespace TebunkoPoc
 
         sealed class Context
         {
+            public string Literal;
             public string Text;
             public List<Place> Places;
             public RuleSet Rules;
@@ -384,11 +387,10 @@ namespace TebunkoPoc
             int p = 0, number = 0, pos = -1, lastP = -1;
             bool isTextBook = false;
             long r0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            Match m = c.TextRegex.Match(text);
+            int index = Find(c, 0);
             c.Result.RegexTicks += System.Diagnostics.Stopwatch.GetTimestamp() - r0;
-            while (m.Success)
+            while (index >= 0)
             {
-                int index = m.Index;
                 if (index >= length) break;
                 int lineStart = index == 0 ? 0 : text.LastIndexOf('\n', index - 1) + 1;
                 int lineEnd = text.IndexOf('\n', index);
@@ -433,10 +435,18 @@ namespace TebunkoPoc
                     }
                 }
                 r0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                m = c.TextRegex.Match(text, next);
+                index = Find(c, next);
                 c.Result.RegexTicks += System.Diagnostics.Stopwatch.GetTimestamp() - r0;
             }
             return false;
+        }
+
+        // 全文の start から後ろの、次の一致の位置（無ければ -1）
+        static int Find(Context c, int start)
+        {
+            if (c.Literal != null) return start >= c.Text.Length ? -1 : c.Text.IndexOf(c.Literal, start, StringComparison.Ordinal);
+            Match m = c.TextRegex.Match(c.Text, start);
+            return m.Success ? m.Index : -1;
         }
 
         // filter・scan（と lines の時間切れ）: 場所ごとに 1 行ずつ照合する。上限に達したら true
@@ -617,6 +627,37 @@ namespace TebunkoPoc
         public int DroppedRows;
     }
 
+    // 行の組み立てを作業のスレッドで行う形（pool-build）。作業 1 つ分のヒットを、書く前の行にする。
+    // 飛ばす件数は作業のスレッドには分からないので、全部のヒットの行を作り、絞り込みに合うかを Pass で返す（書く側が飛ばしてから Pass を見る）
+    public sealed class ExportBuildRequest
+    {
+        public int Contract;
+        public string Format;          // xlsx・csv・tsv
+        public Hit[] Hits;
+        public string FilterText;
+        public string ObjectPlacePattern;
+        public ContentRules Rules;
+        public int XlsxColumnCount = 5;
+    }
+
+    public sealed class ExportBuildResult
+    {
+        public string Text;        // 行をつないだもの（csv・tsv は行末の CRLF まで。xlsx は行の番号の所に U+0001 を置いた <row> の型）
+        public int[] RowEnds;      // 行 k の終わりの位置（Text の中）
+        public bool[] Pass;        // 絞り込みに合うか
+        public int[] Cells;        // csv・tsv: 該当行のセルの数。xlsx: 切り詰めたセルの数
+        public long BuildTicks;
+    }
+
+    public sealed class ExportWriteBuiltRequest
+    {
+        public int Contract;
+        public ExportSink Sink;
+        public ExportBuildResult Built;
+        public int Skip;
+        public int[] Stop;
+    }
+
     public static class ExportWriter
     {
         static readonly Regex TsvCell = new Regex("\\t(?:\"(?<inner>(?:[^\"]|\"\")*)\"(?<rest>[^\\t]*)|(?<plain>[^\\t]*))", RegexOptions.Compiled);
@@ -719,6 +760,111 @@ namespace TebunkoPoc
                 result.Count++;
             }
             return result;
+        }
+
+        // 作業のスレッドで行を組み立てる（書き手は持たない。どのスレッドからも呼べる）
+        public static ExportBuildResult Build(ExportBuildRequest request)
+        {
+            if (request.Contract != Contract.Version) throw new ArgumentException("口の版が違います: " + request.Contract);
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            ExportSink sink = new ExportSink();
+            sink.Format = request.Format;
+            sink.Rules = new RuleSet(request.Rules);
+            sink.ObjectPlace = new Regex(request.ObjectPlacePattern, RegexOptions.IgnoreCase);
+            sink.Delimiter = request.Format == "tsv" ? "\t" : ",";
+            sink.XlsxColumns = new string[request.XlsxColumnCount];
+            for (int i = 0; i < sink.XlsxColumns.Length; i++) sink.XlsxColumns[i] = ColumnName(i + 1);
+            Hit[] hits = request.Hits;
+            string filter = request.FilterText ?? "";
+            ExportBuildResult result = new ExportBuildResult();
+            result.RowEnds = new int[hits.Length];
+            result.Pass = new bool[hits.Length];
+            result.Cells = new int[hits.Length];
+            StringBuilder text = new StringBuilder(hits.Length * 160 + 16);
+            for (int k = 0; k < hits.Length; k++)
+            {
+                Hit hit = hits[k];
+                result.Pass[k] = filter.Length == 0 || (hit.Book ?? "").IndexOf(filter, StringComparison.CurrentCultureIgnoreCase) >= 0;
+                if (sink.Format == "xlsx")
+                {
+                    int truncated = sink.TruncatedCells;
+                    AppendXlsxRow(sink, text, ResultCellsXlsx(sink, hit), "\u0001", false);
+                    result.Cells[k] = sink.TruncatedCells - truncated;
+                }
+                else
+                {
+                    int hitCells;
+                    text.Append(ResultCsvLine(sink, hit, out hitCells)).Append("\r\n");
+                    result.Cells[k] = hitCells;
+                }
+                result.RowEnds[k] = text.Length;
+            }
+            result.Text = text.ToString();
+            result.BuildTicks = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            return result;
+        }
+
+        // 組み立てた行を書く（司令のスレッド）。先頭の Skip 件を飛ばし、絞り込みに合う行だけを書く
+        public static ExportWriteResult WriteBuilt(ExportWriteBuiltRequest request)
+        {
+            if (request.Contract != Contract.Version) throw new ArgumentException("口の版が違います: " + request.Contract);
+            ExportSink sink = request.Sink;
+            ExportBuildResult built = request.Built;
+            ExportWriteResult result = new ExportWriteResult();
+            int count = built.RowEnds.Length;
+            int first = Math.Min(Math.Max(request.Skip, 0), count);
+            result.SkipUsed = first;
+            string text = built.Text;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            TextWriter target = sink.Format == "xlsx" ? (TextWriter)sink.XlsxSheet : sink.Body;
+            for (int k = first; k < count; k++)
+            {
+                if (request.Stop != null && Volatile.Read(ref request.Stop[0]) != 0) { result.Stopped = true; break; }
+                sink.Seen++;
+                if (!built.Pass[k]) continue;
+                int start = k == 0 ? 0 : built.RowEnds[k - 1];
+                int end = built.RowEnds[k];
+                if (sink.Format == "xlsx")
+                {
+                    if (sink.RowCount >= sink.XlsxMaxRows) { sink.DroppedRows++; continue; }
+                    sink.RowCount++;
+                    string row = sink.RowCount.ToString(CultureInfo.InvariantCulture);
+                    int pos = start;
+                    while (pos < end)
+                    {
+                        int mark = text.IndexOf('\u0001', pos, end - pos);
+                        if (mark < 0) { WriteSpan(target, text, pos, end - pos); break; }
+                        WriteSpan(target, text, pos, mark - pos);
+                        target.Write(row);
+                        pos = mark + 1;
+                    }
+                    sink.TruncatedCells += built.Cells[k];
+                    sink.Count++;
+                }
+                else
+                {
+                    WriteSpan(target, text, start, end - start);
+                    sink.Count++;
+                    if (built.Cells[k] > sink.Columns) sink.Columns = built.Cells[k];
+                }
+                result.Count++;
+            }
+            sink.WriteTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            return result;
+        }
+
+        // 文字列の一部を、写しを作らずに書く
+        static void WriteSpan(TextWriter target, string text, int start, int length)
+        {
+            char[] buffer = new char[Math.Min(length, 4096)];
+            while (length > 0)
+            {
+                int n = Math.Min(length, buffer.Length);
+                text.CopyTo(start, buffer, 0, n);
+                target.Write(buffer, 0, n);
+                start += n;
+                length -= n;
+            }
         }
 
         public static ExportCloseResult Close(ExportSink sink)
@@ -1015,9 +1161,17 @@ namespace TebunkoPoc
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             StringBuilder sb = sink.Sb;
             sb.Length = 0;
-            string row = rowNumber.ToString(CultureInfo.InvariantCulture);
+            AppendXlsxRow(sink, sb, cells, rowNumber.ToString(CultureInfo.InvariantCulture), isHeader);
+            long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
+            sink.BuildTicks += t1 - t0;
+            sink.XlsxSheet.Write(sb.ToString());
+            sink.WriteTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t1;
+        }
+
+        static void AppendXlsxRow(ExportSink sink, StringBuilder sb, string[] cells, string row, bool isHeader)
+        {
             sb.Append("<row r=\"").Append(row).Append("\">");
-            for (int i = 0; i < sink.XlsxHeaders.Length; i++)
+            for (int i = 0; i < sink.XlsxColumns.Length; i++)
             {
                 bool truncated;
                 string text = LimitCell(i < cells.Length ? cells[i] : "", out truncated);
@@ -1032,10 +1186,6 @@ namespace TebunkoPoc
                 sb.Append("</t></is></c>");
             }
             sb.Append("</row>");
-            long t1 = System.Diagnostics.Stopwatch.GetTimestamp();
-            sink.BuildTicks += t1 - t0;
-            sink.XlsxSheet.Write(sb.ToString());
-            sink.WriteTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t1;
         }
     }
 }
