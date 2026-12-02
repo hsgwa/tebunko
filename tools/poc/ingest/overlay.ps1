@@ -80,7 +80,7 @@ function completeIngestJob {
     param ($run, $received)
     $t = [AppDomain]::CurrentDomain.GetData("pocCommander")
     if ($null -eq $t) {
-        $t = @{ Calls = 0; CompleteMs = 0.0; FirstCpuMs = $null; LastCpuMs = 0.0; FirstWallMs = 0.0; LastWallMs = 0.0; Watch = [System.Diagnostics.Stopwatch]::StartNew(); PublishCSharp = 0; PublishFallback = 0 }
+        $t = @{ Calls = 0; CompleteMs = 0.0; FirstCpuMs = $null; LastCpuMs = 0.0; FirstWallMs = 0.0; LastWallMs = 0.0; Watch = [System.Diagnostics.Stopwatch]::StartNew(); PublishCSharp = 0; PublishFallback = 0; TaskMs = 0.0; TaskCpuMs = 0.0; ClearMs = 0.0 }
         [AppDomain]::CurrentDomain.SetData("pocCommander", $t)
     }
     if ($null -eq $t.FirstCpuMs) {
@@ -94,6 +94,32 @@ function completeIngestJob {
         $t.LastWallMs = $t.Watch.Elapsed.TotalMilliseconds
         $t.CompleteMs += $t.LastWallMs - $start
         $t.Calls++
+        if ($null -ne $received.Result -and $null -ne $received.Result.Timing -and $received.Result.Timing.ContainsKey('TaskMs')) {
+            $t.TaskMs += [double]$received.Result.Timing.TaskMs; $t.TaskCpuMs += [double]$received.Result.Timing.TaskCpuMs; $t.ClearMs += [double]$received.Result.Timing.ClearMs
+        }
         $t.LastCpuMs = [PocIngest.Clock]::ThreadCpuMs()
     }
+}
+
+# ワーカーの 1 件の全体（invokeIngestTask。作業フォルダの片付け・抽出・置き場へ移す・後始末）の壁時計と CPU を、結果の Timing に足す（司令が上の包みで貯める）
+if (!(Get-Command pocOriginalInvokeIngestTask -CommandType Function -ErrorAction SilentlyContinue)) { ${function:pocOriginalInvokeIngestTask} = ${function:invokeIngestTask} }
+function invokeIngestTask {
+    param ([hashtable]$task, [int]$fileTimeoutMinutes, $channel = $null)
+    $script:pocClearMs = 0.0
+    $cpu = [PocIngest.Clock]::ThreadCpuMs()
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $result = pocOriginalInvokeIngestTask $task $fileTimeoutMinutes $channel
+    if ($null -ne $result -and $null -ne $result.Timing) {
+        $result.Timing.TaskMs = $watch.Elapsed.TotalMilliseconds
+        $result.Timing.TaskCpuMs = [PocIngest.Clock]::ThreadCpuMs() - $cpu
+        $result.Timing.ClearMs = $script:pocClearMs
+    }
+    return $result
+}
+
+# 作業フォルダの片付け（clearTmpDir）の時間
+if (!(Get-Command pocOriginalClearTmpDir -CommandType Function -ErrorAction SilentlyContinue)) { ${function:pocOriginalClearTmpDir} = ${function:clearTmpDir} }
+function clearTmpDir {
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    try { pocOriginalClearTmpDir } finally { $script:pocClearMs += $watch.Elapsed.TotalMilliseconds }
 }

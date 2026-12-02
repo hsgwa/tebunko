@@ -25,11 +25,11 @@ env:
   BOOKS: "500"           # PoC の形（.xlsx）の標本のおよその冊数
   PRODUCT_BOOKS: "200"   # 今の製品（.docx）の標本のおよその冊数
   ROUNDS: "1"
-  THREADS: "1,2,3"
-  PRODUCT_THREADS: "1,2,3"
-  SPLIT: "3"
+  THREADS: "1,3"
+  PRODUCT_THREADS: "1"
+  SPLIT: "0"
   DISPLAY: "1"           # C# の読み手を「画面の表示」の型にする
-  FULL: "1"              # 5.4 万冊のまとめと gram 索引を測る
+  FULL: "0"              # 5.4 万冊のまとめと gram 索引を測る
 
 jobs:
   e8:

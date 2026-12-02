@@ -119,6 +119,9 @@ foreach ($group in ($runs | Group-Object { "$($_.Variant)|$($_.Threads)" })) {
         DefenderCoreSecondsPerFile = median ($g | ForEach-Object { if ($null -ne $_.DefenderCpuSeconds) { [double]$_.DefenderCpuSeconds / $n } else { $null } })
         CommanderMsPerFile = median ($g | ForEach-Object { if ($_.Commander) { [double]$_.Commander.CompleteSeconds * 1000 / $n } else { $null } })
         CommanderCpuMsPerFile = median ($g | ForEach-Object { if ($_.Commander) { [double]$_.Commander.ThreadCpuSeconds * 1000 / $n } else { $null } })
+        WorkerTaskMsPerFile = median ($g | ForEach-Object { if ($_.Commander -and $null -ne $_.Commander.WorkerTaskSeconds) { [double]$_.Commander.WorkerTaskSeconds * 1000 / $n } else { $null } })
+        WorkerTaskCpuMsPerFile = median ($g | ForEach-Object { if ($_.Commander -and $null -ne $_.Commander.WorkerTaskCpuSeconds) { [double]$_.Commander.WorkerTaskCpuSeconds * 1000 / $n } else { $null } })
+        WorkerClearMsPerFile = median ($g | ForEach-Object { if ($_.Commander -and $null -ne $_.Commander.WorkerClearSeconds) { [double]$_.Commander.WorkerClearSeconds * 1000 / $n } else { $null } })
         FlushMsPerFile = median ($g | ForEach-Object { [double]$_.Stages.IngestFlush * 1000 / $n })
         ExtractMsPerFile = median ($g | ForEach-Object { $k = kindOf $_; if ($k) { [double]$k.ExtractSeconds * 1000 / [Math]::Max(1, $k.Count) } else { $null } })
         PublishMsPerFile = median ($g | ForEach-Object { $k = kindOf $_; if ($k) { [double]$k.PublishSeconds * 1000 / [Math]::Max(1, $k.Count) } else { $null } })
@@ -153,10 +156,10 @@ $md.Add("CPU: $($machine.Cpu)（$($machine.Cores) 論理コア）・Defender: $(
 $md.Add("")
 $md.Add("線（1 件あたり。固定の時間 10 分）: コア秒 $([Math]::Round($budgetCoreSeconds, 3))・司令 $([Math]::Round($budgetCommander * 1000, 1)) ms")
 $md.Add("")
-$md.Add("| 形 | スレッド | 回 | 件数 | 失敗 | 取り込みの段 1 件 (ms) | コア秒/件 | Defender コア秒/件 | 司令 1 件 (ms) | 司令の CPU 1 件 (ms) | うちまとめ 1 件 (ms) | 抽出 1 件 (ms) | 置き場へ移す 1 件 (ms) | 使ったコア | Gen2 | 5.4 万件の見込み (時間) | コア秒の線 | 司令の線 |")
-$md.Add("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+$md.Add("| 形 | スレッド | 回 | 件数 | 失敗 | 取り込みの段 1 件 (ms) | コア秒/件 | Defender コア秒/件 | 司令 1 件 (ms) | 司令の CPU 1 件 (ms) | うちまとめ 1 件 (ms) | ワーカー 1 件の全体 (ms) | ワーカーの CPU 1 件 (ms) | 作業フォルダの片付け 1 件 (ms) | 抽出 1 件 (ms) | 置き場へ移す 1 件 (ms) | 使ったコア | Gen2 | 5.4 万件の見込み (時間) | コア秒の線 | 司令の線 |")
+$md.Add("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
 foreach ($r in $rowsSorted) {
-    $md.Add("| $($r.Variant) | $($r.Threads) | $($r.Runs) | $($r.Files) | $($r.Failed) | $(f1 $r.IngestMsPerFile) | $(f3 $r.CoreSecondsPerFile) | $(f3 $r.DefenderCoreSecondsPerFile) | $(f1 $r.CommanderMsPerFile) | $(f1 $r.CommanderCpuMsPerFile) | $(f1 $r.FlushMsPerFile) | $(f1 $r.ExtractMsPerFile) | $(f1 $r.PublishMsPerFile) | $(f1 $r.BusyCores) | $(f1 $r.Gen2) | $($r.HoursAt54k) | $($r.CoreLine) | $($r.CommanderLine) |")
+    $md.Add("| $($r.Variant) | $($r.Threads) | $($r.Runs) | $($r.Files) | $($r.Failed) | $(f1 $r.IngestMsPerFile) | $(f3 $r.CoreSecondsPerFile) | $(f3 $r.DefenderCoreSecondsPerFile) | $(f1 $r.CommanderMsPerFile) | $(f1 $r.CommanderCpuMsPerFile) | $(f1 $r.FlushMsPerFile) | $(f1 $r.WorkerTaskMsPerFile) | $(f1 $r.WorkerTaskCpuMsPerFile) | $(f1 $r.WorkerClearMsPerFile) | $(f1 $r.ExtractMsPerFile) | $(f1 $r.PublishMsPerFile) | $(f1 $r.BusyCores) | $(f1 $r.Gen2) | $($r.HoursAt54k) | $($r.CoreLine) | $($r.CommanderLine) |")
 }
 $md.Add("")
 $md.Add("値は中央値。「取り込みの段」は製品の StageTimings の Ingest ÷ 件数（並列の効きを含む 1 件あたりの壁時計）。「コア秒/件」は計測のプロセスの CPU 時間 ÷ 件数（取り込み全体・GC を含む）。「司令 1 件」は completeIngestJob（取り込み一覧・ジャーナル・ログ・まとめ）の壁時計、「司令の CPU」は司令のスレッドの CPU 時間（渡す側を含む）。「抽出」「置き場へ移す」はワーカーの 1 件の時間（並列に重なる）。本文の指紋が形の間で同じかは e8.json の Fingerprints。")

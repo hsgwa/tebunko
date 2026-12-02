@@ -119,6 +119,7 @@ if ($null -ne $c) {
         ThreadCpuSeconds = [Math]::Round(($c.LastCpuMs - $c.FirstCpuMs) / 1000, 3)
         ResultSpanSeconds = [Math]::Round(($c.LastWallMs - $c.FirstWallMs) / 1000, 3)
         PublishCSharp = $c.PublishCSharp; PublishFallback = $c.PublishFallback
+        WorkerTaskSeconds = [Math]::Round($c.TaskMs / 1000, 3); WorkerTaskCpuSeconds = [Math]::Round($c.TaskCpuMs / 1000, 3); WorkerClearSeconds = [Math]::Round($c.ClearMs / 1000, 3)
     }
 }
 $cores = [Environment]::ProcessorCount
