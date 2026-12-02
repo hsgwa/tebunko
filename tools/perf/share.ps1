@@ -114,7 +114,7 @@ function getShareLines {
     $lines.Add("| 語 | ヒット件数（ローカル／共有） | 経路（ローカル／共有） | 表がそろうまで 1 回目 | 表がそろうまで 2 回目 | 数え終わるまで 1 回目 | 数え終わるまで 2 回目 |")
     $lines.Add("|---|---|---|---|---|---|---|")
     foreach ($w in @($share.Words)) {
-        $lines.Add(("| {0} | {1}／{2}{3} | {4}／{5} | {6} | {7} | {8} | {9} |" -f $w.Name, $w.Hits, $w.ShareHits, $(if ($w.Truncated) { "+" } else { "" }),
+        $lines.Add(("| {0} | {1}{3}／{2}{3} | {4}／{5} | {6} | {7} | {8} | {9} |" -f $w.Name, $w.Hits, $w.ShareHits, $(if ($w.Truncated) { "+" } else { "" }),
             $(if ($w.Route) { $w.Route } else { "–" }), $(if ($w.ShareRoute) { $w.ShareRoute } else { "–" }),
             (formatSharePair $w.FirstShownMs), (formatSharePair $w.SecondShownMs), (formatSharePair $w.FirstTotalMs), (formatSharePair $w.SecondTotalMs)))
     }
