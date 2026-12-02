@@ -75,6 +75,7 @@ function getDefenderCpuMs {
 
 Write-Output ("取り込みを測ります（{0} ファイル・形 {1}・スレッド {2}・対象フォルダ {3}）…" -f $total, $Variant, $Threads, $Targets.Count)
 [AppDomain]::CurrentDomain.SetData("pocCommander", $null)
+[AppDomain]::CurrentDomain.SetData("pocParts", [hashtable]::Synchronized(@{}))
 $proc = [System.Diagnostics.Process]::GetCurrentProcess()
 $gc0 = @(0, 1, 2 | ForEach-Object { [GC]::CollectionCount($_) })
 $sys0 = [PocIngest.Clock]::SystemTimes()
@@ -119,6 +120,7 @@ if ($null -ne $c) {
         ThreadCpuSeconds = [Math]::Round(($c.LastCpuMs - $c.FirstCpuMs) / 1000, 3)
         ResultSpanSeconds = [Math]::Round(($c.LastWallMs - $c.FirstWallMs) / 1000, 3)
         PublishCSharp = $c.PublishCSharp; PublishFallback = $c.PublishFallback
+        Parts = $(if ($null -ne ($pp = [AppDomain]::CurrentDomain.GetData("pocParts"))) { $o = [ordered]@{}; foreach ($k in @($pp.Keys | Sort-Object)) { $o[$k] = [ordered]@{ Seconds = [Math]::Round($pp[$k][0] / 1000, 3); Calls = $pp[$k][1] } }; $o } else { $null })
         WorkerTaskSeconds = [Math]::Round($c.TaskMs / 1000, 3); WorkerTaskCpuSeconds = [Math]::Round($c.TaskCpuMs / 1000, 3); WorkerClearSeconds = [Math]::Round($c.ClearMs / 1000, 3)
     }
 }

@@ -92,6 +92,7 @@ function completeIngestJob {
         pocOriginalCompleteIngestJob $run $received
     } finally {
         $t.LastWallMs = $t.Watch.Elapsed.TotalMilliseconds
+        $t.LastDoneMs = $t.LastWallMs
         $t.CompleteMs += $t.LastWallMs - $start
         $t.Calls++
         if ($null -ne $received.Result -and $null -ne $received.Result.Timing -and $received.Result.Timing.ContainsKey('TaskMs')) {
@@ -113,6 +114,7 @@ function invokeIngestTask {
         $result.Timing.TaskMs = $watch.Elapsed.TotalMilliseconds
         $result.Timing.TaskCpuMs = [PocIngest.Clock]::ThreadCpuMs() - $cpu
         $result.Timing.ClearMs = $script:pocClearMs
+        $result.Timing.DoneTicks = [System.Diagnostics.Stopwatch]::GetTimestamp()
     }
     return $result
 }
@@ -122,4 +124,33 @@ if (!(Get-Command pocOriginalClearTmpDir -CommandType Function -ErrorAction Sile
 function clearTmpDir {
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     try { pocOriginalClearTmpDir } finally { $script:pocClearMs += $watch.Elapsed.TotalMilliseconds }
+}
+
+# 司令の繰り返しの中の部品ごとの時間（壁時計・回数）を、AppDomain のデータ "pocParts"（名前 → @(ミリ秒, 回数)）に貯める。
+# 渡す側（selectIngestWorker・splitIndexRelPath・convertToIngestJournalLine・reportIngestProgress）と、結果を受けた直後の addReceivedTiming。
+function pocAddPart {
+    param ([string]$name, [double]$ms)
+    $parts = [AppDomain]::CurrentDomain.GetData("pocParts")
+    if ($null -eq $parts) { return }
+    if (!$parts.ContainsKey($name)) { $parts[$name] = @(0.0, 0) }
+    $parts[$name] = @(($parts[$name][0] + $ms), ($parts[$name][1] + 1))
+}
+foreach ($pocName in @("selectIngestWorker", "splitIndexRelPath", "convertToIngestJournalLine", "reportIngestProgress", "postponeAbandonedEntries")) {
+    if (!(Get-Command $pocName -CommandType Function -ErrorAction SilentlyContinue)) { continue }
+    if (!(Get-Command "pocOrig_$pocName" -CommandType Function -ErrorAction SilentlyContinue)) {
+        Set-Item -Path "function:pocOrig_$pocName" -Value (Get-Item -Path "function:$pocName").ScriptBlock
+    }
+    Set-Item -Path "function:$pocName" -Value ([scriptblock]::Create("`$pocWatch = [System.Diagnostics.Stopwatch]::StartNew(); try { pocOrig_$pocName @args } finally { pocAddPart '$pocName' `$pocWatch.Elapsed.TotalMilliseconds }"))
+}
+# 結果を受けた時: ワーカーが結果を置いてから司令が受け取るまでの待ち（列に残っていた時間）
+if (!(Get-Command pocOrig_addReceivedTiming -CommandType Function -ErrorAction SilentlyContinue)) { ${function:pocOrig_addReceivedTiming} = ${function:addReceivedTiming} }
+function addReceivedTiming {
+    param ($lastResult, $received)
+    if ($null -ne $lastResult -and $null -ne $lastResult.Timing -and $lastResult.Timing.ContainsKey("DoneTicks")) {
+        $ms = ([System.Diagnostics.Stopwatch]::GetTimestamp() - [long]$lastResult.Timing.DoneTicks) * 1000.0 / [System.Diagnostics.Stopwatch]::Frequency
+        pocAddPart "queueLatency" $ms
+    }
+    $c = [AppDomain]::CurrentDomain.GetData("pocCommander")
+    if ($null -ne $c -and $c.ContainsKey("LastDoneMs")) { pocAddPart "sinceLastComplete" ($c.Watch.Elapsed.TotalMilliseconds - $c.LastDoneMs) }
+    pocOrig_addReceivedTiming $lastResult $received
 }
