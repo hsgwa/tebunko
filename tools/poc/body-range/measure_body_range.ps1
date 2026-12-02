@@ -5,6 +5,7 @@
 #   whole-ps … 候補のファイルを、今の製品の searchContentIndexFiles で読む（1 スレッド。DLL の無い環境の今の読み方）
 #   range-ps … range-cs と同じ読み方を PowerShell だけで（DLL の無い環境で途中から読むとき）
 #   head-cs  … 索引で絞れない語: 全部のファイルを検索の順に頭から読む（C#・1 スレッド）。最初の 1 件・1 画面分・-PageHits 件までの時間
+#   head-cs4・whole-cs4 … head-cs・whole-cs と同じだが、照合の前のファイルを 4 本のスレッドで先に読む（照合は検索の順に 1 本）
 # 候補の行は、語の 2 文字の組を全部含む行（行まで絞る索引が返す行の仮の作り方。BodyRange.cs の Plan）。計測の前に、温まった状態で作る。
 # 1 組（round）ごとに、形を測る前に毎回 OS のファイルキャッシュを空にする（-ColdCache。CI の実行機の上だけ）。組 0 は捨てる（Defender が初めてファイルを開く検査を受ける組）。
 # 奇数の組は形を並べた順、偶数の組は逆の順に測る。冷えた 1 回の直後に、同じ形をもう 1 回（温まった状態）測る。
@@ -163,6 +164,8 @@ function invokeForm([string]$form, $spec, [int]$w, [int[]]$files, [int]$stopAt, 
     switch ($form) {
         "whole-cs" { $run = [TebunkoPoc.BodyRange]::ReadWhole($plans, $files, $search.TextRegex, $Limit, $ScreenHits, $PageHits, $stopAt) }
         "head-cs" { $run = [TebunkoPoc.BodyRange]::ReadWhole($plans, $files, $search.TextRegex, $Limit, $ScreenHits, $PageHits, $stopAt) }
+        "head-cs4" { $run = [TebunkoPoc.BodyRange]::ReadWhole($plans, $files, $search.TextRegex, $Limit, $ScreenHits, $PageHits, $stopAt, 4) }
+        "whole-cs4" { $run = [TebunkoPoc.BodyRange]::ReadWhole($plans, $files, $search.TextRegex, $Limit, $ScreenHits, $PageHits, $stopAt, 4) }
         "range-cs" { $run = [TebunkoPoc.BodyRange]::ReadRange($plans, $files, $w, $search.Regex, $Limit, $ScreenHits, $PageHits, $stopAt, $BufferChars) }
         "whole-ps" {
             $subset = [hashtable[]]@(foreach ($f in $files) { $entries[$f] })
@@ -175,7 +178,7 @@ function invokeForm([string]$form, $spec, [int]$w, [int[]]$files, [int]$stopAt, 
     $r.Hits = $run.Hits.Count
     $r.Truncated = [bool]$run.Truncated
     $r.FilesOpened = $run.FilesOpened
-    if ($form -like "*-cs") {
+    if ($form -like "*-cs*") {
         foreach ($k in @("FirstHitMs", "ScreenMs", "PageMs")) { $r[$k] = $(if ($run.$k -ge 0) { [Math]::Round($run.$k, 1) } else { $null }) }
         $r.OpenMs = [Math]::Round($run.OpenMs, 1); $r.ReadMs = [Math]::Round($run.ReadMs, 1)
         $r.BytesRequested = $run.BytesRequested; $r.Seeks = $run.Seeks; $r.LinesParsed = $run.LinesParsed
@@ -210,7 +213,7 @@ for ($w = 0; $w -lt $wordSpecs.Count; $w++) {
         foreach ($i in $files) { $candidateLines += $plans[$i].Lines[$w].Length; $candidateBytes += $plans[$i].Size }
         foreach ($p in $plans) { if ($p.DocHas[$w]) { $docFiles++ } }
     }
-    $forms = if ($head) { @("head-cs") } elseif ($spec.WholePs) { @("whole-cs", "range-cs", "whole-ps", "range-ps") } else { @("whole-cs", "range-cs", "range-ps") }
+    $forms = if ($head) { @("head-cs", "head-cs4") } elseif ($spec.WholePs) { @("whole-cs", "range-cs", "whole-ps", "range-ps") } else { @("whole-cs", "whole-cs4", "range-cs", "range-ps") }
     $stopAt = if ($spec.Stop -eq "page") { $PageHits } else { 0 }
     Write-Information ("{0}: 候補のファイル {1:N0}（{2:N0} MB）・候補の行 {3:N0}・文書まで絞ったファイル {4:N0}" -f $spec.Name, $files.Count, ($candidateBytes / 1MB), $candidateLines, $docFiles) -InformationAction Continue
     $runs = New-Object System.Collections.Generic.List[object]

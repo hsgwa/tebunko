@@ -201,25 +201,52 @@ namespace TebunkoPoc
         // files はファイルの番号（検索の順）。limit を超えた（limit+1 件目）か、stopAt 件に届いたら止める（0 は止めない）
         public static BrRun ReadWhole(BrFilePlan[] plans, int[] files, Regex textRegex, int limit, int screen, int page, int stopAt)
         {
+            return ReadWhole(plans, files, textRegex, limit, screen, page, stopAt, 1);
+        }
+
+        // threads が 2 以上なら、照合する前のファイルを threads 個まで先に別のスレッドで読む（照合は検索の順に 1 本で行う）。
+        // そのときの ReadMs は、照合の側が読み終わりを待った時間（OpenMs は測らない）
+        public static BrRun ReadWhole(BrFilePlan[] plans, int[] files, Regex textRegex, int limit, int screen, int page, int stopAt, int threads)
+        {
             var run = new BrRun();
             var watch = Stopwatch.StartNew();
             var io = new Stopwatch();
             var open = new Stopwatch();
-            foreach (int f in files)
+            var ahead = new System.Threading.Tasks.Task<string>[files.Length];
+            int started = 0;
+            for (int i = 0; i < files.Length; i++)
             {
+                int f = files[i];
                 var plan = plans[f];
                 string text;
-                io.Start(); open.Start();
-                using (var stream = new FileStream(plan.Path, FileMode.Open, FileAccess.Read, Share))
+                if (threads > 1)
                 {
-                    open.Stop();
-                    run.FilesOpened++;
-                    using (var reader = new StreamReader(stream, System.Text.Encoding.Unicode, true))
+                    while (started < files.Length && started < i + threads)
                     {
-                        text = reader.ReadToEnd();
+                        string path = plans[files[started]].Path;
+                        ahead[started] = System.Threading.Tasks.Task.Run(() => ReadAll(path));
+                        started++;
                     }
+                    io.Start();
+                    text = ahead[i].Result;
+                    io.Stop();
+                    ahead[i] = null;
+                    run.FilesOpened++;
                 }
-                io.Stop();
+                else
+                {
+                    io.Start(); open.Start();
+                    using (var stream = new FileStream(plan.Path, FileMode.Open, FileAccess.Read, Share))
+                    {
+                        open.Stop();
+                        run.FilesOpened++;
+                        using (var reader = new StreamReader(stream, System.Text.Encoding.Unicode, true))
+                        {
+                            text = reader.ReadToEnd();
+                        }
+                    }
+                    io.Stop();
+                }
                 run.BytesRequested += plan.Size;
                 var state = new State();
                 string book = "";
@@ -250,6 +277,8 @@ namespace TebunkoPoc
                 if (run.Truncated || (stopAt > 0 && run.Hits.Count >= stopAt)) break;
             }
             run.TotalMs = watch.Elapsed.TotalMilliseconds;
+            // 先に読み始めた分は、時間を測った後に待つ（次の計測に読みが混ざらないように）
+            foreach (var task in ahead) { if (task != null) { try { task.Wait(); } catch (AggregateException) { } } }
             run.ReadMs = io.Elapsed.TotalMilliseconds;
             run.OpenMs = open.Elapsed.TotalMilliseconds;
             return run;

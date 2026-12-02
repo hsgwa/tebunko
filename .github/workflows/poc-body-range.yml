@@ -44,7 +44,7 @@ permissions:
 
 env:
   PERFDATA_SHA: 0a35ccc9c96ab43de23d30be9eecec13e28fe83e
-  SCALE: ${{ inputs.scale || '0.1' }}
+  SCALE: ${{ inputs.scale || '1' }}
   ROUNDS: ${{ inputs.rounds || '5' }}
   RUNS: ${{ inputs.search_runs || '5' }}
   EVERY: ${{ inputs.every || '64' }}
