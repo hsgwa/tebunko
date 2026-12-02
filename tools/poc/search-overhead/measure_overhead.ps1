@@ -138,7 +138,7 @@ try {
         $row.Marks = readMarks $origin
         $row.VolumeReadBytes = $io.VolumeReadBytes; $row.ProcessReadBytes = $io.ProcessReadBytes; $row.ColdRatio = $io.ColdRatio
         $searches.Add($row)
-        [Console]::Out.WriteLine("  {0} [{1}] {2}: total {3:N0} ms / first {4} / page {5} / list {6}（{7} 件 {8}）" -f $Name, $Fix, $i, $r.TotalMs, $r.FirstHitMs, $r.PageMs, $r.ListMs, $r.Hits, $r.Digest)
+        [Console]::Out.WriteLine(("  {0} [{1}] {2}: total {3:N0} ms / first {4} / page {5} / list {6}（{7} 件 {8}）" -f $Name, $Fix, $i, $r.TotalMs, $r.FirstHitMs, $r.PageMs, $r.ListMs, $r.Hits, $r.Digest))
     }
 } finally {
     if ($service) { $service.Close() }
