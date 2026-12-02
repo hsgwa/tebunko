@@ -20,6 +20,10 @@ param (
     [string[]]$ProductVariants = @("product", "product-lean"),
     [string]$Full = "",
     [string]$RunId = "",
+    # 測り終えた <Out> の runs の JSON から、表だけを作り直す（測らない）。プロセスを分けた回の壁時計は、各プロセスの全体の時間の最大で代える
+    [switch]$SummarizeOnly,
+    # 表に書く CPU の型（空なら、この機械のもの。-SummarizeOnly で別の機械の結果をまとめるとき）
+    [string]$Cpu = "",
     [switch]$Display
 )
 
@@ -49,7 +53,7 @@ function invokeMeasure {
 }
 
 # 1. 今の製品
-if ($Docx) {
+if ($Docx -and !$SummarizeOnly) {
     foreach ($t in $ProductThreads) {
         $order = if ($t % 2 -eq 1) { $ProductVariants } else { @($ProductVariants[($ProductVariants.Count - 1)..0]) }
         foreach ($v in $order) { invokeMeasure "$v-t$t" @($Docx) $v $t 0 }
@@ -58,7 +62,7 @@ if ($Docx) {
 
 # 2. PoC の形を交互に
 $variants = @($Variants)
-for ($r = 1; $r -le $Rounds; $r++) {
+for ($r = 1; $r -le $Rounds -and !$SummarizeOnly; $r++) {
     $order = if ($r % 2 -eq 1) { $variants } else { @($variants[($variants.Count - 1)..0]) }
     $threadOrder = if ($r % 2 -eq 1) { $Threads } else { @($Threads | Sort-Object -Descending) }
     foreach ($t in $threadOrder) {
@@ -68,7 +72,7 @@ for ($r = 1; $r -le $Rounds; $r++) {
 
 # 3. 参考: プロセスを分ける
 $splitRuns = New-Object System.Collections.Generic.List[object]
-if ($Split -gt 1) {
+if ($Split -gt 1 -and !$SummarizeOnly) {
     $leafs = @([System.IO.Directory]::GetDirectories($Xlsx, "*", "AllDirectories") | Where-Object { @([System.IO.Directory]::GetFiles($_, "*.xlsx")).Count -gt 0 } | Sort-Object)
     foreach ($v in @($variants[-1])) {
         $groups = @(for ($k = 0; $k -lt $Split; $k++) { , @(for ($i = $k; $i -lt $leafs.Count; $i += $Split) { $leafs[$i] }) })
@@ -85,6 +89,28 @@ if ($Split -gt 1) {
         $parts = @(for ($k = 0; $k -lt $Split; $k++) { Get-Content -LiteralPath (Join-Path $runsDir ("split-{0}-p{1}.json" -f $v, $k)) -Raw -Encoding UTF8 | ConvertFrom-Json })
         $splitRuns.Add([ordered]@{
             Variant = $v; Processes = $Split; WallSeconds = [Math]::Round($wall, 2)
+            Total = ($parts | Measure-Object -Property Total -Sum).Sum; Done = ($parts | Measure-Object -Property Done -Sum).Sum
+            ProcessCpuSeconds = [Math]::Round(($parts | Measure-Object -Property ProcessCpuSeconds -Sum).Sum, 2)
+            IngestSeconds = @($parts | ForEach-Object { $_.Stages.Ingest }); Gen2 = @($parts | ForEach-Object { $_.GcCounts.Gen2 })
+            SystemBusyCores = @($parts | ForEach-Object { $_.SystemBusyCores })
+        })
+    }
+}
+
+if ($SummarizeOnly) {
+    foreach ($f in @([System.IO.Directory]::GetFiles($runsDir, "*.json") | Sort-Object)) {
+        $name = [System.IO.Path]::GetFileNameWithoutExtension($f)
+        $r = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($name -match '^(\d{3})-.*?(?:-r(\d+))?$') {
+            $r | Add-Member -NotePropertyName Round -NotePropertyValue $(if ($Matches[2]) { [int]$Matches[2] } else { 0 })
+            $r | Add-Member -NotePropertyName Seq -NotePropertyValue ([int]$Matches[1])
+            $runs.Add($r)
+        }
+    }
+    foreach ($group in @([System.IO.Directory]::GetFiles($runsDir, "split-*.json") | Group-Object { ([System.IO.Path]::GetFileNameWithoutExtension($_)) -replace '-p\d+$', '' })) {
+        $parts = @($group.Group | Sort-Object | ForEach-Object { Get-Content -LiteralPath $_ -Raw -Encoding UTF8 | ConvertFrom-Json })
+        $splitRuns.Add([ordered]@{
+            Variant = $parts[0].Variant; Processes = $parts.Count; WallSeconds = ($parts | Measure-Object -Property Seconds -Maximum).Maximum
             Total = ($parts | Measure-Object -Property Total -Sum).Sum; Done = ($parts | Measure-Object -Property Done -Sum).Sum
             ProcessCpuSeconds = [Math]::Round(($parts | Measure-Object -Property ProcessCpuSeconds -Sum).Sum, 2)
             IngestSeconds = @($parts | ForEach-Object { $_.Stages.Ingest }); Gen2 = @($parts | ForEach-Object { $_.GcCounts.Gen2 })
@@ -145,7 +171,7 @@ foreach ($group in ($runs | Group-Object { "$($_.Variant)|$($_.Threads)" })) {
 $rowsSorted = @($rows | Sort-Object @{ Expression = { @("product", "product-fix", "product-lean", "xlsx", "xlsx-publish", "xlsx-fix", "xlsx-fix-publish", "xlsx-lean", "xlsx-lean-publish").IndexOf($_.Variant) } }, Threads)
 
 $machine = [ordered]@{
-    Cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim(); Cores = [Environment]::ProcessorCount
+    Cpu = $(if ($Cpu) { $Cpu } else { (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim() }); Cores = [Environment]::ProcessorCount
     Defender = $(try { $s = Get-MpComputerStatus -ErrorAction Stop; "リアルタイム保護 $($s.RealTimeProtectionEnabled)" } catch { "不明" })
     RunId = $RunId
 }
@@ -177,17 +203,17 @@ if ($splitRuns.Count -gt 0) {
     foreach ($s in $splitRuns) { $md.Add("| $($s.Variant) | $($s.Processes) | $($s.Total) | $($s.WallSeconds) | $($s.ProcessCpuSeconds) | $(($s.IngestSeconds | ForEach-Object { f1 $_ }) -join ' / ') | $($s.Gen2 -join ' / ') |") }
 }
 if ($fullData) {
-    $full = $fullData
+    $fd = $fullData
     $md.Add("")
     $md.Add("5.4 万冊（perfdata scale 1）のまとめと gram 索引（司令と同じく 1 本）")
     $md.Add("")
     $md.Add("| | 秒 | CPU 秒 | 1 冊 (ms) | Gen2 |")
     $md.Add("|---|---|---|---|---|")
-    $md.Add("| 製品のまとめ（$($full.Books) 冊・$($full.Folders) フォルダ） | $($full.Product.Seconds) | $($full.Product.CpuSeconds) | $(f1 ($full.Product.Seconds * 1000 / $full.Books)) | $($full.Product.Gen2) |")
-    $md.Add("| C# のまとめ | $($full.CSharp.Seconds) | $($full.CSharp.CpuSeconds) | $(f1 ($full.CSharp.Seconds * 1000 / $full.Books)) | $($full.CSharp.Gen2) |")
-    if ($full.Gram) { $md.Add("| gram 索引 | $($full.Gram.Seconds) | $($full.Gram.CpuSeconds) | $(f1 ($full.Gram.Seconds * 1000 / $full.Books)) | $($full.Gram.Gen2) |") }
+    $md.Add("| 製品のまとめ（$($fd.Books) 冊・$($fd.Folders) フォルダ） | $($fd.Product.Seconds) | $($fd.Product.CpuSeconds) | $(f1 ($fd.Product.Seconds * 1000 / $fd.Books)) | $($fd.Product.Gen2) |")
+    $md.Add("| C# のまとめ | $($fd.CSharp.Seconds) | $($fd.CSharp.CpuSeconds) | $(f1 ($fd.CSharp.Seconds * 1000 / $fd.Books)) | $($fd.CSharp.Gen2) |")
+    if ($fd.Gram) { $md.Add("| gram 索引 | $($fd.Gram.Seconds) | $($fd.Gram.CpuSeconds) | $(f1 ($fd.Gram.Seconds * 1000 / $fd.Books)) | $($fd.Gram.Gen2) |") }
     $md.Add("")
-    $md.Add("本文インデックスのファイル: 同じ $($full.Compare.Same)・違う $($full.Compare.Different)・製品だけ $($full.Compare.OnlyProduct)・C# だけ $($full.Compare.OnlyCSharp)")
+    $md.Add("本文インデックスのファイル: 同じ $($fd.Compare.Same)・違う $($fd.Compare.Different)・製品だけ $($fd.Compare.OnlyProduct)・C# だけ $($fd.Compare.OnlyCSharp)")
 }
 [System.IO.File]::WriteAllText((Join-Path $Out "e8.md"), ($md -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
 Write-Output ($md -join "`n")

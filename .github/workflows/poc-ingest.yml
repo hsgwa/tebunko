@@ -30,12 +30,23 @@ env:
   SPLIT: "3"
   DISPLAY: "1"           # C# の読み手を「画面の表示」の型にする
   FULL: "1"              # 5.4 万冊のまとめと gram 索引を測る
+  REQUIRE_CPU: "7763"    # 判定は EPYC 7763 の run を正とする。違う型の実行機なら、測らずにすぐ止める（流し直して当たるまで待つ）
+  VARIANTS: "xlsx-lean,xlsx-lean-publish"
+  PRODUCT_VARIANTS: "product,product-lean"
 
 jobs:
   e8:
     runs-on: windows-latest
     timeout-minutes: 360
     steps:
+      - name: Check the CPU type
+        shell: powershell
+        run: |
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "CPU: $cpu`n`n", (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "CPU: $cpu"
+          if ($env:REQUIRE_CPU -and $cpu -notmatch $env:REQUIRE_CPU) { Write-Host "::error::CPU is not $($env:REQUIRE_CPU). Re-run to get one."; exit 1 }
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: tool
@@ -102,7 +113,7 @@ jobs:
           $opt = @{}
           if ($env:DISPLAY -eq "1") { $opt.Display = $true }
           $fullJson = Join-Path $work "result\full.json"
-          & .\tool\tools\poc\ingest\run_e8.ps1 @opt -Tool tool -Dll (Join-Path $work "dll\poc.dll") -Xlsx (Join-Path $work "sample-xlsx\xlsx") -Docx (Join-Path $work "sample-docx\docx") -Work (Join-Path $work "w") -Out (Join-Path $work "result") -Rounds ([int]$env:ROUNDS) -Threads $threads -ProductThreads $productThreads -Split ([int]$env:SPLIT) -Full $fullJson -RunId $env:GITHUB_RUN_ID
+          & .\tool\tools\poc\ingest\run_e8.ps1 @opt -Tool tool -Dll (Join-Path $work "dll\poc.dll") -Xlsx (Join-Path $work "sample-xlsx\xlsx") -Docx (Join-Path $work "sample-docx\docx") -Work (Join-Path $work "w") -Out (Join-Path $work "result") -Rounds ([int]$env:ROUNDS) -Threads $threads -ProductThreads $productThreads -Split ([int]$env:SPLIT) -Variants ($env:VARIANTS.Split(",")) -ProductVariants ($env:PRODUCT_VARIANTS.Split(",")) -Full $fullJson -RunId $env:GITHUB_RUN_ID
           Copy-Item (Join-Path $work "sample-xlsx\sample.json") (Join-Path $work "result\sample-xlsx.json")
           Copy-Item (Join-Path $work "sample-docx\sample.json") (Join-Path $work "result\sample-docx.json")
 
