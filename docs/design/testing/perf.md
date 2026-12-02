@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-    W["gh workflow run perf.yml<br>ref・scale・count・ingest・books・typing<br>base_ref・rounds・words・reuse_pack・scattered・defender・cold"] --> DATA["tebunko-perfdata の new_index.ps1<br>でデータを生成"]
+    W["gh workflow run perf.yml<br>ref・scale・count・ingest・books・typing・full_export<br>base_ref・rounds・words・reuse_pack・scattered・defender・cold"] --> DATA["tebunko-perfdata の new_index.ps1<br>でデータを生成"]
     DATA --> DEF["Defender のリアルタイム保護を有効にする<br>（defender = 1 のときだけ）"]
     DEF -.-> CMP & SEARCH
     W --> SCAT["散らばる語のデータを生成<br>（scattered = 1 のときだけ）"]
@@ -19,8 +19,9 @@ flowchart LR
     BING --> RES
     DATA --> IDX["インデックス作成<br>publishIndexFolders と gram 索引"]
     DATA --> SEARCH["検索<br>語ごとに新しいプロセス"]
+    DATA --> FULL["全件の出力<br>（full_export ≠ 0 のときだけ）"]
     DATA --> TYPING["入力しながらの検索<br>（typing ≠ 0 のときだけ。語ごとに新しいプロセス）"]
-    ING & IDX & SEARCH & TYPING --> RES["リソースの記録<br>（0.2 秒ごと）"]
+    ING & IDX & SEARCH & FULL & TYPING --> RES["リソースの記録<br>（0.2 秒ごと）"]
     RES --> OUT["Summary（表・Mermaid）<br>result.json・metrics.csv"]
 ```
 
@@ -30,7 +31,7 @@ flowchart LR
 gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
 ```
 
-- 入力: `ref`（測る ref。作業中のブランチも測れる。コミットを渡すときは 40 桁で書く（短い番号は `actions/checkout` で取れず、チェックアウトの段で止まる）。ブランチ・タグはそのまま書ける）、`scale`（データの量。`0.04` はブック約 2,100・TSV 約 6,400（入力しながらの検索の 7,000 件規模）、`1` でブック 5.4 万・TSV 16 万・約 1GB）、`count`（語ごとに続けて検索する回数。既定 20）、`ingest`（取り込みを測る .docx・.pptx のそれぞれの数。`0` `200` `1000`。既定 `0` は取り込みを測らない。検索だけを測る起動が長くならないようにする）、`books`（本物のブックの取り込みを測る標本のおよその冊数。`0` `500` `2000`。既定 `0` は測らない。下の「本物のブックの取り込み」）、`xlsx`（Excel のブックを ZIP から読む部分を測る、普通のブックを読む回数。`0` `5`。既定 `0` は測らない）、`typing`（入力しながらの検索を測る、語ごとの入力の繰り返し回数。`0` `10` `20`。既定 `0` は測らない）、`typing_min_length`（入力しながらの検索で最初に送る語の長さ。`3`（既定。画面と同じで合否を決める）・`1`（短い語の取り消しを多く含む厳しめの参考値））、`base_ref`（比べる前の ref。既定は空で、空なら今までどおり `ref` だけを測る。コミットは `ref` と同じく 40 桁で書く。指定すると `ingest`・`xlsx`・`export`・`typing` は測らず、0 以外なら比べの段が警告を出す）、`rounds`（`base_ref` があるとき、前と後を交互に測る組の数。`2` `4` `6`。既定 `4`。奇数の組は 前 → 後、偶数の組は 後 → 前 の順に測り、両方の順を同じ数にする）、`scattered`（`0` `1`。既定 `0`。`1` なら場所ごとに 1 件ずつ散らばる語のデータも作って測り、PSCustomObject 1 万件を作る時間も測る）、`defender`（`0` `1`。既定 `0`。`1` なら Defender ありの条件で測る。下の「Defender ありの条件」）、`cold`（`0` `1`。既定 `0`。`1` なら冷えた 1 回目を測る。下の「冷えた 1 回目」）
+- 入力: `ref`（測る ref。作業中のブランチも測れる。コミットを渡すときは 40 桁で書く（短い番号は `actions/checkout` で取れず、チェックアウトの段で止まる）。ブランチ・タグはそのまま書ける）、`scale`（データの量。`0.04` はブック約 2,100・TSV 約 6,400（入力しながらの検索の 7,000 件規模）、`1` でブック 5.4 万・TSV 16 万・約 1GB）、`count`（語ごとに続けて検索する回数。既定 20）、`ingest`（取り込みを測る .docx・.pptx のそれぞれの数。`0` `200` `1000`。既定 `0` は取り込みを測らない。検索だけを測る起動が長くならないようにする）、`books`（本物のブックの取り込みを測る標本のおよその冊数。`0` `500` `2000`。既定 `0` は測らない。下の「本物のブックの取り込み」）、`xlsx`（Excel のブックを ZIP から読む部分を測る、普通のブックを読む回数。`0` `5`。既定 `0` は測らない）、`full_export`（全件の出力を測る、形式ごとの出力の回数。`0` `1` `3`。既定 `0` は測らない。下の「測るもの」の全件の出力）、`typing`（入力しながらの検索を測る、語ごとの入力の繰り返し回数。`0` `10` `20`。既定 `0` は測らない）、`typing_min_length`（入力しながらの検索で最初に送る語の長さ。`3`（既定。画面と同じで合否を決める）・`1`（短い語の取り消しを多く含む厳しめの参考値））、`base_ref`（比べる前の ref。既定は空で、空なら今までどおり `ref` だけを測る。コミットは `ref` と同じく 40 桁で書く。指定すると `ingest`・`xlsx`・`export`・`full_export`・`typing` は測らず、0 以外なら比べの段が警告を出す）、`rounds`（`base_ref` があるとき、前と後を交互に測る組の数。`2` `4` `6`。既定 `4`。奇数の組は 前 → 後、偶数の組は 後 → 前 の順に測り、両方の順を同じ数にする）、`scattered`（`0` `1`。既定 `0`。`1` なら場所ごとに 1 件ずつ散らばる語のデータも作って測り、PSCustomObject 1 万件を作る時間も測る）、`defender`（`0` `1`。既定 `0`。`1` なら Defender ありの条件で測る。下の「Defender ありの条件」）、`cold`（`0` `1`。既定 `0`。`1` なら冷えた 1 回目を測る。下の「冷えた 1 回目」）
 - Defender ありの条件（`defender` が `1` のとき）… 実行機の初期設定は、Defender のリアルタイム保護が無効で、`C:\`・`D:\` を除外している（利用者の PC と違い、ファイルを初めて開くときの検査が入らない）。データを作った後・測る前に 1 回だけ、`tools/perf/enable_defender.ps1` が Defender を利用者の PC の既定に近づける。リアルタイム保護・ダウンロードしたファイルの検査（IOAV）・振る舞いの監視・スクリプトの検査をすべて有効にし（`Set-MpPreference` の `DisableRealtimeMonitoring`・`DisableIOAVProtection`・`DisableBehaviorMonitoring`・`DisableScriptScanning` を `$false` に。1 つずつ変える）、作業フォルダ（`<RUNNER_TEMP>\perf`）を含む除外を外す。保護を強める方向にだけ変え、弱める方向の変更はしない。有効にした後は、Defender の最初の走査などでボリュームの読みが続くので、作業フォルダのボリュームの 1 秒ごとの読みが 1 MB 未満の秒が 5 秒続くまで待つ（上限 120 秒。`tools/perf/volume_io.ps1` の `waitVolumeQuiet`。上限までに落ち着かなければ失敗にせず、Summary にそう書く。読みの数えが読めなければ 5 秒だけ待つ）。CI の実行機（`GITHUB_ACTIONS` が `true` で `RUNNER_ENVIRONMENT` が `github-hosted`）の上でなければ、設定に触らずに止める（手元の PC の設定は変えない）。後の状態で 4 つの設定のどれかが有効でない、IOAV か振る舞いの監視が実際に動いていない（`Get-MpComputerStatus` の `IoavProtectionEnabled`・`BehaviorMonitorEnabled`）、または作業フォルダがまだ除外に入っているときは、Defender なしの数字を Defender ありとして残さないよう、ジョブを失敗にする。前後の状態（4 つの設定・除外の一覧・外した除外・待った秒）は artifact の `defender.json` に、要点は Summary の「Defender の条件」の節（`defender.md`）に出る。`gram.yml` の同じ段（`measure_gram.ps1 -Stage defenderon`）と、部品（`tools/perf/defender.ps1`）を共有する（`gram.yml` も 4 つを有効にするようになったので、この変更より前の `gram.yml` の数字とは Defender の条件が違う）。`base_ref` があるときも効き、前と後の両方が同じ条件で測られる（前と後で Defender の状態が違えば、`measure_compare.ps1` が結果を書いた後に失敗にする）
 - 前と後の比べ（`base_ref` を渡したとき）は、直す前と後を同じ機械・同じデータで測るためのもの（ランナーの VM は実行ごとに CPU の型や Defender の状態が違いうるので、別々の実行どうしの差には機械の違いが入る）。`base_ref` を `base` のフォルダにもチェックアウトし、今の「計測する」の段の代わりに `tools/perf/measure_compare.ps1` を流す。取り込み・Excel・書き出し・入力しながらの検索・プレビューは測らない
   - 前と後のそれぞれに、データ（perfdata の TSV と、`scattered` が `1` なら散らばる語の TSV）の写しを、ref ごと・データごとの置き場 `<作業>\<base|target>\<perfdata|scattered>` に作る（置き場の中は、測る版のワークスペースの本文インデックスの置き場の形。gram 索引も作る）。`measure_perf.ps1` は TSV を pack に変えて消すので、写しを ref ごとに分ける
@@ -57,6 +58,7 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
   - 本物のブックの取り込み … `books` が `0` でなく、`base_ref` が空のときだけ。perfdata の `new_index.ps1` で `scale` によらず scale 1（ブック 53,603 冊と大きいブック 1 冊）の TSV を検索のデータとは別の置き場に作り、`tools/perf/new_book_sample.ps1` が標本を選んで、perfdata の `new_books.ps1` で本物の .xlsx と同じ中身の .docx（`-Format docx`。シートごとに 1 つの表、シートの間に改ページ）にする。標本は、ブックのフォルダの親（perfdata では 部署 × 年度。1 フォルダに約 100 冊）をまるごと取る（まとめの重さは 1 フォルダの冊数で変わるので、フォルダをまたいで薄く取ると、司令の分を軽く見積もるため）。名前の順に並べたフォルダの中から等間隔に、冊数の合計が `books` 以上になる最小の数を選ぶ（`ingest_common.ps1` の `selectBookSampleFolders`。同じ入力からは同じフォルダ）。大きいブックのフォルダは入れない（5.4 万冊の中の 1 冊なので）。.xlsx は、作れることと今の製品では読めないことを確かめるためだけなので、標本とは別に 1 フォルダ（約 100 冊）だけ作る（`-Books 1 -Formats xlsx`）。.docx → .xlsx の順に、`measure_perf.ps1 -Office -Repeat 1` で 1 回ずつ取り込む。結果は Summary の後ろの 2 つの「Office からの取り込み」の節（見出しの名前に `books docx`・`books xlsx`）と、artifact の `books-docx`・`books-xlsx`（`result.json` など）・`books-docx-sample.json`・`books-xlsx-sample.json`（選んだフォルダと、その冊数・シートの数・TSV のバイト数、全体の同じ値、作るのにかかった秒）。`metrics.csv` の指標の名前は、テストデータの複製の取り込み（入力 `ingest`）と混ざらないよう `ingest_` を `books_docx_ingest_`・`books_xlsx_ingest_` に改める（`scale` の列は、標本を取った元のデータの `1`）。.xlsx は Excel で読むので、Office の無いランナーでは全部が失敗になる（作れることと、今の製品では読めないことを確かめる。時間は目標の判定に使わない。今の製品の .xlsx の基準は Office のある PC で測る）
   - Excel の流れ読み … `xlsx` が `0` でないときだけ。`tools/perf/measure_xlsx.ps1` を起動し、ブックをその場で ZIP から組み立てて（`tools/perf/xlsx_data.ps1`。Office は使わず、テストデータにも置かない）、`readXlsxObjectUnits`（図形・コメント・ヘッダー／フッターを読む。シートの流れ読みを含む）の時間を測る。シート 1 枚の普通のブックを `xlsx` 回読んだ時間（最小・中央値・平均・最大）と、同じシートの部品を指す `<sheet>` を 200 個並べたブックを 1 回読んだ時間を出す。直す前と後の ref を、それぞれ同じ形で測って比べる（`metrics.csv` の `xlsx_normal_ms`・`xlsx_many_ms`）
   - 検索結果の書き出し … `export` が `0` でないときだけ。`tools/perf/measure_export.ps1` を起動し、合成のヒット 1 万件（Excel・Word・複数行・タブを含むセルを混ぜる）を `invokeSearchExport`（検索の司令のスレッドが使う書き手）で Excel ブック・CSV・TSV に書き出す時間を、形式ごとに `export` 回測る（最小・中央値・平均・最大）。書いた件数・書けなかった回数・ファイルの大きさ・ワーキングセットも出す。直す前と後の ref を、それぞれ同じ形で測って比べる（`metrics.csv` の `export_<形式>_ms`）
+  - 全件の出力（G2）… `full_export` が `0` でないときだけ。検索の計測の後に、`tools/perf/measure_full_export.ps1` を新しいプロセスで起動する。語は語の表の「多い（行の 5%）」（perfdata の「約 100 万件当たる語」`注文`。scale 1 で約 101 万件。`measure_perf.ps1 -FullExportWord` で変えられる。`words` の絞り込みに入っていなくてよい）。画面と同じく、検索の司令のスレッド（`newSearchService`）にその語の検索を 1 回送り（上限 1 万件。総数を数えるので本文インデックスを全部読み、温まった状態になる）、その要求を元にした出力の要求（`newExportRequest`。表の分は検索で受け取ったヒットを見つかった順のまま渡す）を同じスレッドへ渡す（`SearchService.Export`。表に入らなかった分は `invokeSearchExport` が照合し直して書く）。時間は、要求を渡してからファイルができるまで（前の検索と、その総数を数え終わるまでを待つ時間（`SearchMs`。結果に別に出す）と、出力の後にファイルを開く時間は含まない）。Excel ブック・CSV・TSV の形式ごとに `full_export` 回測り、1 回目と最小・中央値・平均・最大、総数（`HitTotal`）・書いた件数・.xlsx の行の上限で落とした件数・書いたもの（`Scope`）・ファイルの大きさ・リソースを出す（`result.json` の `FullExport`、`metrics.csv` の `full_export_<形式>_ms` など、Summary の「全件の出力」の節、`resource-full-export.csv`）。全件を書けなかった回（書けなかった・書けたのにファイルが無い・表の分だけになった・書いた件数と .xlsx で落とした件数の和が総数と合わない・総数を数え終えなかった）があれば、結果を書いた後に計測を失敗にする。語が上限を超えなかったとき（照合し直しが無い）は失敗にせず、Summary に太字でそう出す。形式は .xlsx・CSV・TSV の順に同じプロセスで測るので、順の影響（後の形式ほど温まる・GC の残り）は 1 回の run では切り分けられない。G2 の判定は scale 1・Defender ありの run で行う（`gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f words="多い（行の 5%）" -f full_export=1 -f defender=1`）。上の「検索結果の書き出し」（合成のヒット 1 万件・溢れなし）とは別の計測
   - インデックス作成 … インデクサと同じ `publishIndexFolders`（本文インデックスを書く・TSV を消す）。Office からの取り込みは、下の取り込みの計測で別に測る。画面ではインデックス作成のスレッドの優先度を下げている（BelowNormal）が、計測ではほかに動くものが無いので、優先度は下げずに測る。pack の作成のあとに、検索が使う gram 索引を `updateGramIndexes` で作り、秒・ファイル数・大きさ（`Index.Gram`。`metrics.csv` の `gram_seconds`・`gram_files`・`gram_mb`）を出す。置き場が `<W>\store\content\<名前>` の形でないときと、測る版に `updateGramIndexes` が無いとき（#235 より前）は作らず、`Index.Gram.Skipped` に理由を書く（失敗にしない）。この PR より前の結果は gram 索引なしの数字なので、比べるときは区別する
   - 検索 … 語ごとに新しいプロセスを起動し、同じプロセスで `count` 回続けて検索する（上限 1 万件）。画面と同じく、検索の司令のスレッド（`newSearchService`）を 1 つ作り、要求（`newSearchRequest`）を順に送る。`lib.ps1` の読み込みと照合のスレッドの用意は司令のスレッドが始めに 1 回だけ行うので、1 回目の時間に含まれる。検索のキャッシュも画面と同じくプロセスで 1 つを持ち続ける。語ごとに、検索時間の最小・中央値・平均・最大と、その内訳（列挙・照合）を出す。1 回目は画面を開き直した直後の検索に当たり、たいてい最大の値になる。置き場が `<W>\store\content\<名前>` の形で、要求に `workDir` を渡せる版では、検索先を画面と同じ形（`Root` = `<W>\store\content`・`RelPath` = `<名前>`）で渡し、`workDir` も渡すので、検索は gram 索引で pack を絞る（そうでない版・置き場は今までどおり文字列で渡し、絞らない）。「1 回目」は 1 回目の `ShownMs`、「数え終わるまで」は `TotalMs`。列挙の時間は、gram 索引で絞る時間を含む
     - 経路ごとの数え方の名前（検索 1 回ごと。`searches.csv` の列と、`result.json` の `Search[]` の 1 回目の値。形式の版 8 で、前の `Packs`・`AllPacks`・`GramUsed` から改めた）
@@ -84,7 +86,7 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
   - 結果: 「検索」の節が「冷えた 1 回目」（語ごとの 1 回目の時間・ボリュームとプロセスが読んだ量・割合・3 回目以降の割合の中央値・冷えていたか）と「温まった 3 回目以降」（今までの表。時間の統計は 3 回目以降だけから作る。2 回目は、1 回目に読まなかった部分がまだ冷えていることがあるので、どちらにも入れない）に分かれる。`result.json` の `Search[].Cold`（形式の版 7。`Distinguishable`・`Ok` は見分けられない語で `null`）、`metrics.csv` の `search_cold_*`・`search_warm_ratio`。`count` は 3 以上にする
 - 結果は、ジョブの Summary（表と Mermaid のグラフ）と、artifact `perf-<実行の番号>`（保存期間は 90 日）に出力する。パスやファイル名は出力しない
   - `summary.md` … Summary と同じ内容（「Excel の流れ読み」「Office からの取り込み」「入力しながらの検索」の節を含む）
-  - `result.json` … すべての数字。形式の版（`Schema`。gram 索引の項目を足した版が 6、冷えた 1 回目（`Search[].Cold`）を足し、`cold` のときに時間の統計を 3 回目以降だけで作るようにした版が 7、`Search[]` の `Packs`・`AllPacks`・`GramUsed` を `PacksAfterNarrow`・`PacksBeforeNarrow`・`Route`・`RouteCounts` に改め、`HitPacks`・読んだバイト数・期待する値との比べ（`Expected`・`ExpectationProblems`・`ExpectationWarnings`・`NarrowRatio`）を足した版が 8）と実行の情報（実行の番号・ref・コミット・scale・日時・ランナーの CPU）を含む
+  - `result.json` … すべての数字。形式の版（`Schema`。gram 索引の項目を足した版が 6、冷えた 1 回目（`Search[].Cold`）を足し、`cold` のときに時間の統計を 3 回目以降だけで作るようにした版が 7、`Search[]` の `Packs`・`AllPacks`・`GramUsed` を `PacksAfterNarrow`・`PacksBeforeNarrow`・`Route`・`RouteCounts` に改め、`HitPacks`・読んだバイト数・期待する値との比べ（`Expected`・`ExpectationProblems`・`ExpectationWarnings`・`NarrowRatio`）を足した版が 8、全件の出力（`FullExport`）を足した版が 9）と実行の情報（実行の番号・ref・コミット・scale・日時・ランナーの CPU）を含む
   - `metrics.csv` … 1 行 1 指標の縦長の形（`run_id, date, ref, sha, scale, metric, word, stat, value, unit`）。実行をまたいで数字を貯め、Grafana などで見るときに使う（貯める仕組みはまだ無い）
   - `searches.csv`（検索 1 回ごと）・`typing.csv`（入力しながらの検索、1 回の入力ごと）・`resource-xlsx.csv`・`resource-ingest.csv`・`resource-index.csv`・`resource-search.csv`・`resource-typing.csv`（リソースの記録）
 - ランナー（4 コア）は手元の PC と条件が違う。Defender の状態（リアルタイム保護の有無・利用者の PC の既定に近いか・作業フォルダが除外に入っているか。「有効（既定に近い・作業フォルダの除外なし）」が Defender ありの条件）は、結果の「環境」と `result.json` の `Run.DefenderRealtime`・`Run.DefenderLikeDefault`・`Run.DefenderWorkExcluded`（設定と除外の一覧を読むのは CI の実行機の上だけ。手元では `null`）に、前と後の比べでは `compare.json` の `Defender`・`DefenderBySide`・`DefenderMatch` と「前と後の比べ」の節に出力する。前と後で違えば失敗にする。比べるときは、同じワークフローで測った数字どうしで比べる。同じ条件でも、本文インデックスの作成の時間は 5 割ほどぶれることがある
@@ -213,7 +215,7 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
 | # | 操作 | 目標 | 測る所 |
 |---|---|---|---|
 | G1 | 検索（開いた直後の 1 回目） | 3 秒以内 | 下の「G1 の語の種類」 |
-| G2 | 検索結果の全件のファイル出力 | 100 万件を 10 秒以内 | 出力を始めてから、ファイルができるまで（表に入らなかった分の照合し直しを含む）。当たる語なら何でも（索引で絞れるかは問わない）、温まった状態で判定する（出力は検索の後なので。2026-12-01）。測る語は、perfdata に足す「約 100 万件当たる語」 |
+| G2 | 検索結果の全件のファイル出力 | 100 万件を 10 秒以内 | 出力を始めてから、ファイルができるまで（表に入らなかった分の照合し直しを含む）。当たる語なら何でも（索引で絞れるかは問わない）、温まった状態で判定する（出力は検索の後なので。2026-12-01）。測る語は、perfdata の「約 100 万件当たる語」 |
 | G3 | インデックスを一から作る | 1 時間以内（数分〜数十分でもよい） | 作成を始めてから、検索できるようになるまで（2-gram の索引の作成を含む）。CI の判定は perfdata（Excel に回る割合 0%）で行う。Excel に回る分は、影の運転（[Excel の「これからの形」](../indexing/excel.md#これからの形検討中)）で回る割合を見て別に見積もる |
 | G4 | DLL が無い環境 | 今の版より遅くしない | 検索・出力・作成のそれぞれで、#334 を入れた時点の main（0a647f62）と比べる（固定）。許す幅は CI の揺れとして「5 組の中央値で +10% まで」。作成は、.docx・.pptx を CI で、.xlsx を Office のある PC で比べる |
 
@@ -233,9 +235,10 @@ G1 の語の種類:
 
 ## これからの形（検討中）
 
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の perf.yml の計測に、性能の目標の測り方（冷えた 1 回目・全件の出力・一から作る時間・DLL の有無）が加わる。
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の perf.yml の計測に、性能の目標の測り方（一から作る時間・DLL の有無）が加わる。冷えた 1 回目と全件の出力は、上の perf.yml の節で測るようになった。
 
-- 未確認: 目標（G1〜G3）に届くかは、どれも測っていない。
+- G2（全件の出力）は測った: scale 1・AMD EPYC 7763・Defender なし（参考。run 46772163284）で、約 101 万件の出力は CSV・TSV が約 550 秒、.xlsx が約 2,700 秒で、10 秒に届いていない。
+- 未確認: G1・G3 に届くかは、まだ測っていない。
 
 | 決めること | 選択肢と良し悪し |
 |---|---|

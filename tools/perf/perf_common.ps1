@@ -1035,3 +1035,64 @@ function newTypingWordResult {
         Skipped = $null
     }
 }
+
+function newFullExportResult {
+    # 全件の出力の計測（measure_full_export.ps1）の生の結果から、形式ごとの統計（時間の最小・中央値・平均・最大と 1 回目）・書いた件数・書けなかった回数を作る
+    param (
+        $raw
+    )
+
+    $formats = New-Object System.Collections.Generic.List[object]
+    foreach ($f in @($raw.Formats)) {
+        $runs = @($f.Runs)
+        $formats.Add([ordered]@{
+            Format = [string]$f.Format; SizeMB = $f.SizeMB
+            Ms = getStats ([double[]]@($runs | ForEach-Object { $_.Ms })); FirstMs = $runs[0].Ms
+            Written = $runs[0].Written; DroppedRows = $runs[0].DroppedRows; Scope = [string]$runs[0].Scope; HeadOnlyReason = [string]$runs[0].HeadOnlyReason
+            Failures = @($runs | Where-Object { $_.Outcome -ne "Done" }).Count
+        })
+    }
+    return [ordered]@{
+        Name = [string]$raw.Name; Repeat = $raw.Repeat; Limit = $raw.Limit; SearchMs = $raw.SearchMs; Shown = $raw.Shown; Truncated = [bool]$raw.Truncated
+        HitTotal = $raw.HitTotal; CountTimeout = [bool]$raw.CountTimeout; Formats = $formats.ToArray(); PeakWorkingSetMB = $raw.PeakWorkingSetMB
+    }
+}
+
+function getFullExportProblems {
+    # 全件の出力が全件を書けたかを確かめる。外れた理由の文の一覧（空なら合格）を返す。
+    #   書けなかった（Outcome が Done でない）・書けたのにファイルが無い・溢れを書かずに先頭だけになった（上限を超えた検索で Scope が Overflow でない）・
+    #   書いた件数（.xlsx の行の上限で落とした分を足す）が、検索の総数（上限を超えなければ表の件数）と合わない
+    param (
+        $raw
+    )
+
+    $problems = New-Object System.Collections.Generic.List[string]
+    $expected = $(if ($raw.Truncated) { [long]$raw.HitTotal } else { [long]$raw.Shown })
+    if ($raw.Truncated -and ($raw.CountTimeout -or $expected -lt 0)) {
+        $problems.Add("全件の出力 $($raw.Name): 検索の総数を数え終えなかった（総数の時間切れ）")
+    }
+    foreach ($f in @($raw.Formats)) {
+        $i = 0
+        foreach ($r in @($f.Runs)) {
+            $i++
+            $at = "全件の出力 $($raw.Name) $($f.Format) $i 回目"
+            if ($r.Outcome -ne "Done") {
+                $problems.Add("${at}: 書けなかった（$($r.Outcome)$(if ($r.Error) { "。$($r.Error)" })）")
+                continue
+            }
+            if ($r.FileExists -eq $false) {
+                $problems.Add("${at}: 書けたのに、出力先のファイルが無い")
+                continue
+            }
+            if ($raw.Truncated -and $r.Scope -ne "Overflow") {
+                $problems.Add("${at}: 表に入らなかった分を書かなかった（$($r.Scope)$(if ($r.HeadOnlyReason) { "。$($r.HeadOnlyReason)" })）")
+                continue
+            }
+            $written = [long]$r.Written + [long]$r.DroppedRows
+            if ($expected -ge 0 -and $written -ne $expected) {
+                $problems.Add("${at}: 書いた件数 $written が、検索の件数 $expected と合わない")
+            }
+        }
+    }
+    return $problems.ToArray()
+}
