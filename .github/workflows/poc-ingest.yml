@@ -22,14 +22,14 @@ concurrency:
 
 env:
   PERFDATA_SHA: 0a35ccc9c96ab43de23d30be9eecec13e28fe83e
-  BOOKS: "500"           # PoC の形（.xlsx）の標本のおよその冊数
-  PRODUCT_BOOKS: "200"   # 今の製品（.docx）の標本のおよその冊数
-  ROUNDS: "1"
-  THREADS: "1,3"
-  PRODUCT_THREADS: "1"
-  SPLIT: "0"
+  BOOKS: "2000"          # PoC の形（.xlsx）の標本のおよその冊数
+  PRODUCT_BOOKS: "500"   # 今の製品（.docx）の標本のおよその冊数
+  ROUNDS: "5"
+  THREADS: "1,2,3"
+  PRODUCT_THREADS: "1,2,3"
+  SPLIT: "3"
   DISPLAY: "1"           # C# の読み手を「画面の表示」の型にする
-  FULL: "0"              # 5.4 万冊のまとめと gram 索引を測る
+  FULL: "1"              # 5.4 万冊のまとめと gram 索引を測る
 
 jobs:
   e8:

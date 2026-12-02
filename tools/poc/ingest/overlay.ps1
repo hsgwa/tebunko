@@ -6,6 +6,9 @@
 #                    書く TSV は製品と同じ（シートは prettyTsv と同じ「中身 + CRLF」を BOM 付き UTF-8、図形などは writeUnits）。
 #                    読めない形（未対応の部品）は Office が要るとして返す（製品の回し直し。実行機には Excel が無いので失敗に数える）
 #   POC_PUBLISH=1  … 司令のまとめ（updateFolderContentIndex）を C#（[PocXlsx.Ingest]::PublishFolder）にする。扱えない形は製品の関数に戻す
+#   POC_FIX_STATIC=1 … 司令が結果を受けるたびに呼ぶ [IngestTiming]::GetKind・GetOutcome（PowerShell のクラスの静的メソッド）を、同じ判定の関数に置き換える。
+#                    ワーカーの Runspace も同じクラスを読み込むので、司令の [IngestTiming] が後から定義されたワーカーの型に解決され、
+#                    静的メソッドの本体がそのワーカーの Runspace で動くのを待つ（ワーカーが .NET の呼び出しや列の待ちにいる間は進まない）疑いを確かめる。PowerShell のままの削減
 #   POC_DISPLAY=1  … C# の読み手を「画面の表示」の型にする（[PocXlsx.Format]::Display）
 # 司令の分の時間は、completeIngestJob を包んで AppDomain のデータ "pocCommander" に貯める（measure_ingest_poc.ps1 が読む）。
 
@@ -88,6 +91,7 @@ function completeIngestJob {
         $t.FirstWallMs = $t.Watch.Elapsed.TotalMilliseconds
     }
     $start = $t.Watch.Elapsed.TotalMilliseconds
+    if ($t.ContainsKey("ReceivedAtMs")) { pocAddPart "receivedToComplete" ($start - $t.ReceivedAtMs) }
     try {
         pocOriginalCompleteIngestJob $run $received
     } finally {
@@ -152,5 +156,35 @@ function addReceivedTiming {
     }
     $c = [AppDomain]::CurrentDomain.GetData("pocCommander")
     if ($null -ne $c -and $c.ContainsKey("LastDoneMs")) { pocAddPart "sinceLastComplete" ($c.Watch.Elapsed.TotalMilliseconds - $c.LastDoneMs) }
+    $pocWatch = [System.Diagnostics.Stopwatch]::StartNew()
     pocOrig_addReceivedTiming $lastResult $received
+    pocAddPart "addReceivedTiming" $pocWatch.Elapsed.TotalMilliseconds
+    if ($null -ne $c) { $c.ReceivedAtMs = $c.Watch.Elapsed.TotalMilliseconds }
+}
+
+if ($env:POC_FIX_STATIC -eq "1") {
+    function pocIngestKind {
+        param ([string]$relPath)
+        $ext = [System.IO.Path]::GetExtension($relPath).ToLowerInvariant()
+        if ($ext -eq "") { return "(なし)" }
+        return $ext
+    }
+    function pocIngestOutcome {
+        param ($result)
+        if ($result.Ok) { return "Ok" }
+        if ($result.Reroute) { return "Reroute" }
+        if ($result.Postponed -or $result.Stopped) { return "Postponed" }
+        return "Failed"
+    }
+    function addIngestResultTiming {
+        param ($result)
+        if ($null -eq $script:ingestTiming -or $null -eq $result) { return }
+        $time = $result.Timing
+        if ($null -eq $time) { $time = @{ CopyMs = 0.0; ExtractMs = 0.0; PublishMs = 0.0 } }
+        $script:ingestTiming.AddFile((pocIngestKind ([string]$result.RelPath)), (pocIngestOutcome $result), [double]$time.CopyMs, [double]$time.ExtractMs, [double]$time.PublishMs)
+    }
+    function addPostponedTiming {
+        param ([string]$relPath)
+        if ($null -ne $script:ingestTiming) { $script:ingestTiming.AddPostponed((pocIngestKind $relPath)) }
+    }
 }

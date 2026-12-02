@@ -1,8 +1,8 @@
 ﻿# PoC: 取り込みは 1 時間に届くか。製品の取り込みの流れで、今の製品（.docx）と、C# の読み手をつないだ形（.xlsx）を、
 # スレッドの数を変えて測り、1 件の内訳・CPU（コア秒）・司令の分・GC を出して 5.4 万件に伸ばす。測る 1 回ごとに新しいプロセス（measure_ingest_poc.ps1）。
-#   1. 今の製品（-Docx の標本・形 product）を、-ProductThreads の各スレッド数で 1 回ずつ
-#   2. PoC の形 xlsx・xlsx-publish を、-Threads の各スレッド数で -Rounds 組。組ごとに形の順とスレッド数の順を入れ替える（奇数の組は 前 → 後、偶数の組は 後 → 前）
-#   3. 参考: 標本のフォルダを -Split 個に分け、スレッド 1 本のプロセスを -Split 個同時に動かす（抽出を別のプロセスにしたときに GC が分かれて伸びるか）
+#   1. 今の製品（-Docx の標本・形 -ProductVariants）を、-ProductThreads の各スレッド数で 1 回ずつ（形の順はスレッド数ごとに入れ替える）
+#   2. PoC の形（-Variants。既定 xlsx-fix・xlsx-fix-publish）を、-Threads の各スレッド数で -Rounds 組。組ごとに形の順とスレッド数の順を入れ替える（奇数の組は 前 → 後、偶数の組は 後 → 前）
+#   3. 参考: 最後の形で、標本のフォルダを -Split 個に分け、スレッド 1 本のプロセスを -Split 個同時に動かす（抽出を別のプロセスにしたときに GC が分かれて伸びるか）
 #   4. -Full（measure_publish_full.ps1 の結果）があれば、5.4 万冊のまとめと gram 索引の時間を見積もりに使う
 # 結果は <Out>\e8.json・<Out>\e8.md と、回ごとの <Out>\runs\*.json。
 param (
@@ -16,6 +16,8 @@ param (
     [int[]]$Threads = @(1, 2, 3),
     [int[]]$ProductThreads = @(1, 2, 3),
     [int]$Split = 3,
+    [string[]]$Variants = @("xlsx-fix", "xlsx-fix-publish"),
+    [string[]]$ProductVariants = @("product", "product-fix"),
     [string]$Full = "",
     [string]$RunId = "",
     [switch]$Display
@@ -48,13 +50,16 @@ function invokeMeasure {
 
 # 1. 今の製品
 if ($Docx) {
-    foreach ($t in $ProductThreads) { invokeMeasure "product-t$t" @($Docx) "product" $t 0 }
+    foreach ($t in $ProductThreads) {
+        $order = if ($t % 2 -eq 1) { $ProductVariants } else { @($ProductVariants[($ProductVariants.Count - 1)..0]) }
+        foreach ($v in $order) { invokeMeasure "$v-t$t" @($Docx) $v $t 0 }
+    }
 }
 
 # 2. PoC の形を交互に
-$variants = @("xlsx", "xlsx-publish")
+$variants = @($Variants)
 for ($r = 1; $r -le $Rounds; $r++) {
-    $order = if ($r % 2 -eq 1) { $variants } else { @($variants[1], $variants[0]) }
+    $order = if ($r % 2 -eq 1) { $variants } else { @($variants[($variants.Count - 1)..0]) }
     $threadOrder = if ($r % 2 -eq 1) { $Threads } else { @($Threads | Sort-Object -Descending) }
     foreach ($t in $threadOrder) {
         foreach ($v in $order) { invokeMeasure "$v-t$t-r$r" @($Xlsx) $v $t $r }
@@ -65,7 +70,7 @@ for ($r = 1; $r -le $Rounds; $r++) {
 $splitRuns = New-Object System.Collections.Generic.List[object]
 if ($Split -gt 1) {
     $leafs = @([System.IO.Directory]::GetDirectories($Xlsx, "*", "AllDirectories") | Where-Object { @([System.IO.Directory]::GetFiles($_, "*.xlsx")).Count -gt 0 } | Sort-Object)
-    foreach ($v in $variants) {
+    foreach ($v in @($variants[-1])) {
         $groups = @(for ($k = 0; $k -lt $Split; $k++) { , @(for ($i = $k; $i -lt $leafs.Count; $i += $Split) { $leafs[$i] }) })
         $procs = @()
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -137,7 +142,7 @@ foreach ($group in ($runs | Group-Object { "$($_.Variant)|$($_.Threads)" })) {
     $row.CommanderLine = $(if ($null -ne $row.CommanderMsPerFile -and $row.CommanderMsPerFile / 1000 -le $budgetCommander) { "入る" } else { "超える" })
     $rows.Add($row)
 }
-$rowsSorted = @($rows | Sort-Object @{ Expression = { @("product", "xlsx", "xlsx-publish").IndexOf($_.Variant) } }, Threads)
+$rowsSorted = @($rows | Sort-Object @{ Expression = { @("product", "product-fix", "xlsx", "xlsx-publish", "xlsx-fix", "xlsx-fix-publish").IndexOf($_.Variant) } }, Threads)
 
 $machine = [ordered]@{
     Cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim(); Cores = [Environment]::ProcessorCount

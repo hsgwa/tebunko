@@ -4,6 +4,7 @@
 #   product      … 今の製品のまま（司令の分を測る包みだけ足す）
 #   xlsx         … .xlsx を C# の読み手で読む（Office を使わないワーカー）。司令・置き場・まとめは製品のまま
 #   xlsx-publish … 上に加えて、司令のまとめ（updateFolderContentIndex）を C# にする
+#   *-fix*       … 司令が結果を受けるたびのクラスの静的メソッドの呼び出しを、関数に置き換える（overlay.ps1 の POC_FIX_STATIC）
 #
 #   .\measure_ingest_poc.ps1 -Tool <リポジトリ> -Targets <フォルダ>[,<フォルダ>…] -Work <作業> -Out <結果.json> -Threads 3 -Variant xlsx -Dll <PoC の DLL>
 param (
@@ -13,7 +14,7 @@ param (
     [Parameter(Mandatory = $true)][string]$Out,
     [Parameter(Mandatory = $true)][string]$Dll,
     [int]$Threads = 3,
-    [ValidateSet("product", "xlsx", "xlsx-publish")][string]$Variant = "product",
+    [ValidateSet("product", "product-fix", "xlsx", "xlsx-fix", "xlsx-fix-publish", "xlsx-publish")][string]$Variant = "product",
     [switch]$Display
 )
 
@@ -26,8 +27,9 @@ try {
 . ([WildcardPattern]::Escape("$Tool\tools\perf\ingest_common.ps1".Replace('`', '``')))
 
 $env:POC_INGEST_DLL = (Resolve-Path -LiteralPath $Dll).ProviderPath
-$env:POC_XLSX = $(if ($Variant -ne "product") { "1" } else { "0" })
-$env:POC_PUBLISH = $(if ($Variant -eq "xlsx-publish") { "1" } else { "0" })
+$env:POC_XLSX = $(if ($Variant -like "xlsx*") { "1" } else { "0" })
+$env:POC_PUBLISH = $(if ($Variant -like "*publish") { "1" } else { "0" })
+$env:POC_FIX_STATIC = $(if ($Variant -like "*fix*") { "1" } else { "0" })
 $env:POC_DISPLAY = $(if ($Display) { "1" } else { "0" })
 
 # -File で呼ばれると配列を 1 つの文字列で受けるため、, で分ける
