@@ -19,7 +19,7 @@ function readJson([string]$path) { [System.IO.File]::ReadAllText($path, [System.
 
 $estimates = New-Object System.Collections.Generic.List[object]
 foreach ($pair in $Runs) {
-    $parts = $pair.Split("=")
+    $parts = $pair.Split([char[]]"=", 2)
     if ($parts.Count -ne 2) { throw "-Runs は「sample.json のパス=取り込みの JSON のパス」で渡してください: $pair" }
     $estimates.Add((newBookSampleEstimate (readJson $parts[0]) (readJson $parts[1]) $Population))
 }
