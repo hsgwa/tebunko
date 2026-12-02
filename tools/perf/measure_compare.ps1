@@ -177,6 +177,9 @@ function invokeRounds($sides, $dataSets, $places) {
                 if ($data.Key -eq "perfdata" -and $script:wordNamesFile) { $extra += @("-WordNamesFile", $script:wordNamesFile) }
                 if ($ReusePack -and $side.Key -eq "target") { $extra += "-PackReused" }
                 if ($ColdCache) { $extra += "-ColdCache" }
+                # 大きさとメモリのピークの上限は、後（直した版）の捨ての起動（インデックス作成をした回）だけで合否にする。
+                # 前の版は数字を出すだけにする。組 1 からは同じ置き場を測り直すだけなので、同じ理由が組の数だけ並ばないよう判定しない
+                if ($side.Key -eq "base" -or $r -ne 0) { $extra += @("-MaxGramRatio", "0", "-MaxIndexPeakMB", "0", "-MaxSearchPeakMB", "0") }
                 $runArgs = @("-Tool", $side.Tool, "-Index", $place.Index, "-Work", $place.Work, "-Words", $data.Words, "-Count", $Count, "-Out", $runOut, "-Label", $label) +
                     (getInfoArgs @{ RunId = $RunId; Ref = $side.Ref; Sha = $side.Sha; Scale = $Scale }) + $extra
                 # pack を使い回すときは、後の最初（捨ての起動）の直前に、前が作った pack を写す（前と後で、起動の直前の処理をそろえる）
@@ -195,12 +198,12 @@ function invokeRounds($sides, $dataSets, $places) {
                 if ($failed -and $r -eq 0) {
                     # 捨ての起動: 冷えていなかった語は警告、期待する値から外れた語は失敗（どちらも無いのに失敗したときも失敗）
                     $coldProblems = @(getColdProblems @($result.Search))
-                    $otherProblems = @(@($result.Search) | ForEach-Object { @($_.ExpectationProblems) } | Where-Object { $_ })
+                    $otherProblems = @(@(@($result.Search) | ForEach-Object { @($_.ExpectationProblems) }) + @(getLimitProblems $result) | Where-Object { $_ })
                     if ($coldProblems.Count -gt 0) { $script:warmupWarnings.Add("捨ての起動の $($side.Key) の $($data.Key) で冷えていなかった語: $($coldProblems -join '、')（値は使わない）") }
                     if ($otherProblems.Count -gt 0) { $script:childFailures.Add("$roundName の $($side.Key) の $($data.Key): $($otherProblems -join '／')") }
                     elseif ($coldProblems.Count -eq 0) { $script:childFailures.Add("$roundName の $($side.Key) の $($data.Key): $(getChildFailureText $result)") }
                 } elseif ($failed) { $script:childFailures.Add("$roundName の $($side.Key) の $($data.Key): $(getChildFailureText $result)") }
-                if ($r -eq 0) { continue }
+                if ($r -eq 0) { addWarmupLimits $data.Key $side.Key $result; continue }
                 addRoundRecords $records $data.Key $side.Key @($result.Search)
                 $script:runInfos.Add(@{ Side = $side.Key; Run = $result.Run })
                 $script:cpuBySide[$side.Key].Add([string]$result.Run.Cpu)
@@ -314,6 +317,41 @@ function getHitTotalProblems($words) {
     return $problems.ToArray()
 }
 
+function addWarmupLimits([string]$data, [string]$side, $result) {
+    # 捨ての起動（インデックス作成をした回）の、大きさとメモリのピーク（result.json の Limits）を控える。上限の判定が無い版の結果なら控えない
+    if (!$result.PSObject.Properties["Limits"] -or $null -eq $result.Limits) { return }
+    $script:warmupLimits.Add([ordered]@{ Data = $data; Side = $side; Limits = $result.Limits })
+}
+
+function getLimitLines($limitRows) {
+    # compare.md の「大きさとメモリのピーク」の節（捨ての起動の値。控えが無ければ空）
+    if (@($limitRows).Count -eq 0) { return , @() }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("")
+    $lines.Add("### 大きさとメモリのピーク")
+    $lines.Add("")
+    $lines.Add("捨ての起動（インデックス作成をした回）の値。索引 ÷ 本文は gram 索引の合計 ÷ 本文インデックスの合計。メモリはプロセスのワーキングセットのピーク（検索は語ごとのプロセスのうち最大）。上限の合否は後だけで行い、超えた起動は「失敗した起動」に出る。")
+    $lines.Add("")
+    $lines.Add("| データ | ref | 本文インデックス | gram 索引 | 索引 ÷ 本文 | インデックス作成のピーク | 検索のピーク |")
+    $lines.Add("|---|---|---|---|---|---|---|")
+    foreach ($row in $limitRows) {
+        $l = $row.Limits
+        $lines.Add(("| {0} | {1} | {2} | {3} | {4} | {5} | {6} |" -f $row.Data, $(if ($row.Side -eq "base") { "前" } else { "後" }),
+            $(if ($null -ne $l.ContentMB) { "{0:N1} MB" -f [double]$l.ContentMB } else { "–" }), $(if ($null -ne $l.GramMB) { "{0:N1} MB" -f [double]$l.GramMB } else { "–" }),
+            $(if ($null -ne $l.GramRatio) { "{0:N3}" -f [double]$l.GramRatio } else { "–" }),
+            $(if ($null -ne $l.IndexPeakWorkingSetMB) { "{0:N0} MB" -f [double]$l.IndexPeakWorkingSetMB } else { "–" }),
+            $(if ($null -ne $l.SearchPeakWorkingSetMB) { "{0:N0} MB" -f [double]$l.SearchPeakWorkingSetMB } else { "–" })))
+    }
+    return , $lines.ToArray()
+}
+
+function getLimitProblems($result) {
+    # 子が上限（大きさ・メモリのピーク）を超えたとして失敗にした理由（result.json の Limits.Problems。上限の判定が無い版の結果なら空）
+    # 呼ぶ側は @() で受ける
+    if (!$result.PSObject.Properties["Limits"] -or $null -eq $result.Limits) { return }
+    @($result.Limits.Problems) | Where-Object { $_ } | ForEach-Object { [string]$_ }
+}
+
 function getChildFailureText($result) {
     # 子が結果を書いた後に失敗にした理由を、結果（result.json）から組み立てる（子の出力の文字は崩れうるので使わない）
     $reasons = New-Object System.Collections.Generic.List[string]
@@ -321,6 +359,7 @@ function getChildFailureText($result) {
         foreach ($p in @($s.ExpectationProblems)) { if ($p) { $reasons.Add([string]$p) } }
         if ($s.Cold -and $s.Cold.Ok -eq $false) { $reasons.Add("検索 $($s.Name): 冷えていなかった（割合 $($s.Cold.ColdRatio)・線 $($s.Cold.MinRatio)）") }
     }
+    foreach ($p in @(getLimitProblems $result)) { $reasons.Add($p) }
     if ($reasons.Count -eq 0) { return "measure_perf.ps1 が失敗した（理由は結果に無い）" }
     return ($reasons -join "／")
 }
@@ -395,6 +434,7 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender, [string]$
         $hits = "$(formatPlain $w.BaseHits)／$(formatPlain $w.TargetHits)$(if (!$w.HitsMatch) { '（違う）' })"
         $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseMs) | $(formatMs $w.TargetMs) | $(formatPlain $w.Ratio) | $(formatPlain $w.BaseSpread) | $(formatPlain $w.TargetSpread) | $(formatRounds $w.BaseRounds) | $(formatRounds $w.TargetRounds) | $hits | $(formatGc $w.BaseGc)／$(formatGc $w.TargetGc) |")
     }
+    foreach ($l in (getLimitLines $script:warmupLimits.ToArray())) { $md.Add($l) }
     if ($ColdCache) {
         $md.Add("")
         $md.Add("### 冷えた 1 回目")
@@ -429,6 +469,7 @@ $script:childFailures = New-Object System.Collections.Generic.List[string]
 $script:cpuBySide = @{ base = (New-Object System.Collections.Generic.List[string]); target = (New-Object System.Collections.Generic.List[string]) }
 $script:warmupWait = $null
 $script:warmupWarnings = New-Object System.Collections.Generic.List[string]
+$script:warmupLimits = New-Object System.Collections.Generic.List[object]
 $records = invokeRounds $sides $dataSets $places
 $words = newWordResults $records
 $defenderBySide = getDefenderConditions $script:runInfos.ToArray()
@@ -438,7 +479,7 @@ $cpuTypes = getCpuTypes $script:cpuBySide
 $cpuProblem = getCpuProblem $cpuTypes
 $compare = [ordered]@{
     Rounds = $Rounds; Count = $Count; RunId = $RunId; Scale = $Scale; Scattered = [bool]$ScatteredIndex
-    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; DefenderBySide = $defenderBySide; DefenderMatch = !$defenderProblem; ColdCache = [bool]$ColdCache; Cpu = $cpuTypes; CpuMatch = !$cpuProblem; ChildFailures = $script:childFailures.ToArray(); WarmupWait = $script:warmupWait; WarmupWarnings = $script:warmupWarnings.ToArray()
+    WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; DefenderBySide = $defenderBySide; DefenderMatch = !$defenderProblem; ColdCache = [bool]$ColdCache; Cpu = $cpuTypes; CpuMatch = !$cpuProblem; ChildFailures = $script:childFailures.ToArray(); WarmupWait = $script:warmupWait; WarmupWarnings = $script:warmupWarnings.ToArray(); WarmupLimits = $script:warmupLimits.ToArray()
     Base = $(if ($BaseTool) { [ordered]@{ Ref = $sides[0].Ref; Sha = $sides[0].Sha } }); Target = [ordered]@{ Ref = $sides[-1].Ref; Sha = $sides[-1].Sha }
     Words = $words
 }

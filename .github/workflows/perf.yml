@@ -9,8 +9,10 @@
 # 本物のブックの取り込み（入力 books が 0 でないとき）は、perfdata の new_index.ps1 で scale 1 の TSV を別に作り、そこからフォルダ（部署 × 年度）をまるごと選んだ標本（およそ books 冊）を、
 # new_books.ps1 で同じ中身の .docx にして（tools/perf/new_book_sample.ps1）、1 回取り込んで測る。本物の .xlsx は 1 フォルダ（約 100 冊）だけ別に作って 1 回取り込む。
 # .xlsx は Excel で読むので、Office の無いランナーでは全部が失敗になる（作れることと、今の製品では読めないことを確かめる。時間は目標の判定に使わない）。
-# 結果の metrics.csv は、ほかの取り込みの計測と混ざらないよう、指標の名前の ingest_ を books_docx_ingest_・books_xlsx_ingest_ に改める（scale の列は、標本を取った元のデータの scale 1）。
-#   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=2000
+# 結果の metrics.csv は、ほかの取り込みの計測と混ざらないよう、指標の名前の ingest_ を books_<冊数>_docx_ingest_（冊数は入力 books の値）・books_xlsx_ingest_ に改める（scale の列は、標本を取った元のデータの scale 1）。
+# books に , で冊数を並べると（例 500,1000,2000）、冊数ごとに別の標本を作って .docx を 1 回ずつ取り込み、1 件あたりの値を 54,000 件に伸ばした見積もりと、
+# 標本の冊数による揺れ（tools/perf/book_estimate.ps1）を出す。.xlsx の 1 フォルダは、冊数によらず 1 回だけ取り込む。
+#   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=500,1000,2000
 # Excel の流れ読み（入力 xlsx が 0 でないとき）は、ブックをその場で ZIP から組み立て（Office は使わない）、readXlsxObjectUnits の時間を測る。直す前と後の ref を、同じ形で測って比べる。
 # 検索結果の書き出し（入力 export が 0 でないとき）は、合成のヒット 1 万件を Excel ブック・CSV・TSV に書き出す部分（invokeSearchExport）の時間を測る。直す前と後の ref を、同じ形で測って比べる。
 # 全件の出力（入力 full_export が 0 でないとき）は、perfdata の「約 100 万件当たる語」（words.tsv の「多い（行の 5%）」）を 1 回検索した後（温まった状態）、
@@ -57,7 +59,7 @@ on:
       books:
         description: 本物のブック（perfdata の scale 1 の .xlsx と、同じ中身の .docx）の取り込みを測る標本のおよその冊数（フォルダをまるごと取る。0 は測らない。base_ref があるときは測らない）
         type: choice
-        options: ["0", "500", "2000"]
+        options: ["0", "500", "2000", "500,1000,2000"]
         default: "0"
       xlsx:
         description: Excel のブックを ZIP から読む部分（Office を使わない。シートの流れ読み）を測る、普通のブックを読む回数（0 は測らない）。同じシートの部品を指す <sheet> を 200 個並べたブックも 1 回読む
@@ -207,7 +209,9 @@ jobs:
           & .\perfdata\tools\new_index.ps1 -Dest $all -Scale 1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Write-Host ("new_index.ps1 (scale 1): {0:N0} s" -f $watch.Elapsed.TotalSeconds)
-          & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample") -Books ([int]$env:BOOKS) -Formats docx
+          foreach ($n in $env:BOOKS.Split(",")) {
+            & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample-$n") -Books ([int]$n) -Formats docx
+          }
           # .xlsx only proves that the books can be made and that the current product cannot read them without Office: one folder is enough
           & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample-xlsx") -Books 1 -Formats xlsx
           [System.IO.Directory]::Delete($all, $true)
@@ -276,23 +280,31 @@ jobs:
         env:
           REF: ${{ inputs.ref }}
           RUN_ID: ${{ github.run_id }}
+          BOOKS: ${{ inputs.books }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
           $sha = git -C target rev-parse HEAD
           $short = $sha.Substring(0, 7)
           $perfdataSha = [System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))
-          # .docx (read without Office) first, then .xlsx (Excel is not installed on the runner, so every book is expected to fail)
-          foreach ($pair in @(@("docx", "books\sample"), @("xlsx", "books\sample-xlsx"))) {
-            $format = $pair[0]
-            $out = Join-Path $work "result\books-$format"
-            & .\tool\tools\measure_perf.ps1 -Office (Join-Path $work "$($pair[1])\$format") -Repeat 1 -Work (Join-Path $work "books\work-$format") -Tool target -Label "$env:REF ($short) books $format" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out $out
-            # keep these metrics apart from the replicated-file ingest (input ingest): ingest_* -> books_<format>_ingest_*
+          $runs = New-Object System.Collections.Generic.List[string]
+          $measured = New-Object System.Collections.Generic.List[object]
+          foreach ($n in $env:BOOKS.Split(",")) { $measured.Add(@("docx", "books\sample-$n", "books-$n-docx")) }
+          # .docx (read without Office) first, then .xlsx once (Excel is not installed on the runner, so every book is expected to fail)
+          $measured.Add(@("xlsx", "books\sample-xlsx", "books-xlsx"))
+          foreach ($m in $measured) {
+            $format = $m[0]; $sample = Join-Path $work $m[1]; $name = $m[2]
+            $out = Join-Path $work "result\$name"
+            & .\tool\tools\measure_perf.ps1 -Office (Join-Path $sample $format) -Repeat 1 -Work (Join-Path $work "books\work-$name") -Tool target -Label "$env:REF ($short) $name" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out $out
+            # keep these metrics apart from the replicated-file ingest (input ingest) and from each other: ingest_* -> books_<n>_docx_ingest_* / books_xlsx_ingest_*
             $csv = Join-Path $out "metrics.csv"
-            $text = [System.IO.File]::ReadAllText($csv, [System.Text.Encoding]::UTF8).Replace(',"ingest_', ",`"books_${format}_ingest_")
+            $prefix = $name.Replace("-", "_") + "_ingest_"
+            $text = [System.IO.File]::ReadAllText($csv, [System.Text.Encoding]::UTF8).Replace(',"ingest_', ",`"$prefix")
             [System.IO.File]::WriteAllText($csv, $text, (New-Object System.Text.UTF8Encoding($true)))
-            Copy-Item -LiteralPath (Join-Path $work "$($pair[1])\sample.json") -Destination (Join-Path $work "result\books-$format-sample.json")
+            Copy-Item -LiteralPath (Join-Path $sample "sample.json") -Destination (Join-Path $work "result\$name-sample.json")
+            if ($format -eq "docx") { $runs.Add((Join-Path $sample "sample.json") + "=" + (Join-Path $work "books\work-$name\raw\ingest-1.json")) }
           }
+          & .\tool\tools\perf\book_estimate.ps1 -Runs $runs.ToArray() -Out (Join-Path $work "result")
 
       - name: 前と後を比べて測る
         if: ${{ inputs.base_ref != '' || inputs.scattered == '1' }}
@@ -352,7 +364,8 @@ jobs:
           if (Test-Path -LiteralPath $summary) {
             [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText($summary, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
           }
-          foreach ($name in @("compare.md", "hit_objects.md", "books-docx\summary.md", "books-xlsx\summary.md")) {
+          $books = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "perf\result") -Directory -Filter "books-*" -ErrorAction SilentlyContinue | Sort-Object { $d = 0; [void][int]::TryParse($_.Name.Split("-")[1], [ref]$d); if ($d -gt 0) { $d } else { [int]::MaxValue } } | ForEach-Object { "$($_.Name)\summary.md" })
+          foreach ($name in @(@("compare.md", "hit_objects.md", "books.md") + $books)) {
             $part = Join-Path $env:RUNNER_TEMP "perf\result\$name"
             if (Test-Path -LiteralPath $part) {
               [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "`n" + [System.IO.File]::ReadAllText($part, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
