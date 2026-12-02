@@ -1,0 +1,99 @@
+﻿# PoC: 計測のために写したツール（<Work>\tool\scripts）の indexer_main.ps1 の最後から dot-source して、製品の取り込みの流れの一部を差し替える。
+# リポジトリの scripts\ は変えない（measure_ingest_poc.ps1 が写しの末尾に 1 行足す）。司令（indexer.ps1）と取り込みのワーカー（Runspace）の両方で読まれる。
+# 何を差し替えるかは、プロセスの環境変数で決める（ワーカーの Runspace も同じプロセスなので同じ値を見る）:
+#   POC_INGEST_DLL … PoC の C#（tools\poc\xlsx\*.cs・tools\poc\ingest\PocIngest.cs）をまとめた DLL。読み込むだけ
+#   POC_XLSX=1     … .xlsx・.xlsm を Office のレーンに回さず、Office を使わずに読むワーカーで C# の読み手（[PocXlsx.Reader]::Export）で読む。
+#                    書く TSV は製品と同じ（シートは prettyTsv と同じ「中身 + CRLF」を BOM 付き UTF-8、図形などは writeUnits）。
+#                    読めない形（未対応の部品）は Office が要るとして返す（製品の回し直し。実行機には Excel が無いので失敗に数える）
+#   POC_PUBLISH=1  … 司令のまとめ（updateFolderContentIndex）を C#（[PocXlsx.Ingest]::PublishFolder）にする。扱えない形は製品の関数に戻す
+#   POC_DISPLAY=1  … C# の読み手を「画面の表示」の型にする（[PocXlsx.Format]::Display）
+# 司令の分の時間は、completeIngestJob を包んで AppDomain のデータ "pocCommander" に貯める（measure_ingest_poc.ps1 が読む）。
+
+if ($env:POC_INGEST_DLL -and -not ("PocIngest.Clock" -as [type])) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    [void][System.Reflection.Assembly]::LoadFrom($env:POC_INGEST_DLL)
+}
+if ($env:POC_DISPLAY -eq "1" -and ("PocXlsx.Format" -as [type])) {
+    [PocXlsx.Format]::Display = $true
+}
+
+if ($env:POC_XLSX -eq "1") {
+    if (!(Get-Command pocOriginalGetIngestApp -CommandType Function -ErrorAction SilentlyContinue)) { ${function:pocOriginalGetIngestApp} = ${function:getIngestApp} }
+    function getIngestApp {
+        param ([string]$relPath)
+        $ext = [System.IO.Path]::GetExtension($relPath).ToLowerInvariant()
+        if ($ext -eq ".xlsx" -or $ext -eq ".xlsm") { return "" }
+        return (pocOriginalGetIngestApp $relPath)
+    }
+
+    if (!(Get-Command pocOriginalIngestFile -CommandType Function -ErrorAction SilentlyContinue)) { ${function:pocOriginalIngestFile} = ${function:ingestFile} }
+    function ingestFile {
+        param ([string]$sourcePath, [hashtable]$timing = $null)
+        $ext = [System.IO.Path]::GetExtension($sourcePath).ToLowerInvariant()
+        if ($ext -ne ".xlsx" -and $ext -ne ".xlsm") {
+            return (pocOriginalIngestFile $sourcePath -timing $timing)
+        }
+        try {
+            $book = [PocXlsx.Reader]::Export((toLongPath $sourcePath))
+        } catch {
+            # ZIP でない・Strict などの読めない形は、Office が要るとして返す（製品と同じ回し直し）
+            throw (New-Object System.OperationCanceledException ${officeRequiredMessage})
+        }
+        foreach ($sheet in $book.Sheets) {
+            if ($sheet.UnsupportedParts.Count -gt 0) { throw (New-Object System.OperationCanceledException ${officeRequiredMessage}) }
+        }
+        $count = 0
+        foreach ($sheet in $book.Sheets) {
+            if ($sheet.Text -eq "") { continue }
+            [System.IO.File]::WriteAllText((toLongPath (Join-Path $tmpDir (toIndexFileName $sheet.Name))), $sheet.Text + "`r`n", ${utf8Bom})
+            $count++
+        }
+        if ($book.NeedsObjectReader) {
+            $units = New-Object System.Collections.Specialized.OrderedDictionary
+            foreach ($unit in [PocXlsx.Objects]::ReadUnits((toLongPath $sourcePath))) { $units[$unit.Place] = [string[]]$unit.Lines.ToArray() }
+            $count += writeUnits $units $tmpDir
+        }
+        return $count
+    }
+}
+
+if ($env:POC_PUBLISH -eq "1") {
+    if (!(Get-Command pocOriginalUpdateFolder -CommandType Function -ErrorAction SilentlyContinue)) { ${function:pocOriginalUpdateFolder} = ${function:updateFolderContentIndex} }
+    function updateFolderContentIndex {
+        param ([string]$folder, [string[]]$removeBooks = @())
+        try {
+            [void][PocXlsx.Ingest]::PublishFolder((toLongPath $folder), [string[]]@($removeBooks))
+            $c = [AppDomain]::CurrentDomain.GetData("pocCommander"); if ($null -ne $c) { $c.PublishCSharp++ }
+            return @{ Requeued = @(); Dropped = @() }
+        } catch {
+            if ($_.Exception.GetBaseException() -isnot [System.NotSupportedException]) { throw }
+            $c = [AppDomain]::CurrentDomain.GetData("pocCommander"); if ($null -ne $c) { $c.PublishFallback++ }
+            return (pocOriginalUpdateFolder $folder $removeBooks)
+        }
+    }
+}
+
+# 司令の 1 件ごとの分（結果を受けて取り込み一覧・ジャーナル・ログ・まとめに反映する completeIngestJob）を測る。
+# CPU は司令のスレッドの CPU 時間で、最初の結果を受けた時から最後の結果を受け終えた時まで（渡す側の手数も入る）
+if (!(Get-Command pocOriginalCompleteIngestJob -CommandType Function -ErrorAction SilentlyContinue)) { ${function:pocOriginalCompleteIngestJob} = ${function:completeIngestJob} }
+function completeIngestJob {
+    param ($run, $received)
+    $t = [AppDomain]::CurrentDomain.GetData("pocCommander")
+    if ($null -eq $t) {
+        $t = @{ Calls = 0; CompleteMs = 0.0; FirstCpuMs = $null; LastCpuMs = 0.0; FirstWallMs = 0.0; LastWallMs = 0.0; Watch = [System.Diagnostics.Stopwatch]::StartNew(); PublishCSharp = 0; PublishFallback = 0 }
+        [AppDomain]::CurrentDomain.SetData("pocCommander", $t)
+    }
+    if ($null -eq $t.FirstCpuMs) {
+        $t.FirstCpuMs = [PocIngest.Clock]::ThreadCpuMs()
+        $t.FirstWallMs = $t.Watch.Elapsed.TotalMilliseconds
+    }
+    $start = $t.Watch.Elapsed.TotalMilliseconds
+    try {
+        pocOriginalCompleteIngestJob $run $received
+    } finally {
+        $t.LastWallMs = $t.Watch.Elapsed.TotalMilliseconds
+        $t.CompleteMs += $t.LastWallMs - $start
+        $t.Calls++
+        $t.LastCpuMs = [PocIngest.Clock]::ThreadCpuMs()
+    }
+}
