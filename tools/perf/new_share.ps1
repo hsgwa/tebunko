@@ -32,7 +32,7 @@ $connection = @(Get-SmbConnection -ServerName $env:COMPUTERNAME -ErrorAction Sil
 $dialect = $(if ($connection) { [string]$connection.Dialect } else { "不明" })
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($RootFile, $root, $utf8)
-$state = [ordered]@{ Host = "ホスト名"; Dialect = $dialect; Entries = $local.Count }
+$state = [ordered]@{ Dialect = $dialect; Entries = $local.Count }
 [System.IO.File]::WriteAllText((Join-Path $Out "share.json"), ($state | ConvertTo-Json), $utf8)
 $md = New-Object System.Collections.Generic.List[string]
 $md.Add("## 共有フォルダの条件")

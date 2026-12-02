@@ -43,6 +43,16 @@ Describe "share.ps1 の比べ" -Tag Unit {
         $r.ShareCold | Should -BeNullOrEmpty
     }
 
+    It "上限で打ち切った語は、両方の側に + を付け、総数（HitTotal）を並べる" {
+        $local = newSearchRaw "大量" @(@{ ShownMs = 100; TotalMs = 120; Hits = 2; HitTotal = 30; Truncated = $true; Route = "all" })
+        $share = newSearchRaw "大量" @(@{ ShownMs = 200; TotalMs = 240; Hits = 2; HitTotal = -1; Truncated = $true; Route = "all" })
+        $r = newShareSearchResult $local $share $false 0.5
+        $r.HitTotal | Should -Be 30
+        $r.ShareHitTotal | Should -Be -1
+        $md = (getShareLines ([ordered]@{ Words = @($r); FullExport = $null; Problems = @() }) $false) -join "`n"
+        $md | Should -Match ([regex]::Escape("| 大量 | 2+／2+ | 30／時間切れ | all／all |"))
+    }
+
     It "1 回しか測っていなければ 2 回目は出さない。冷えた 1 回目を測ったときは、共有の側の割合も線で判定する" {
         $local = newSearchRaw "大量" @(@{ ShownMs = 100; TotalMs = 120; Hits = 9; Route = "all"; ProcessReadBytes = 5MB; ColdRatio = 1.0 })
         $share = newSearchRaw "大量" @(@{ ShownMs = 200; TotalMs = 240; Hits = 9; Route = "all"; ProcessReadBytes = 5MB; ColdRatio = 0.1 })
@@ -65,13 +75,16 @@ Describe "share.ps1 の比べ" -Tag Unit {
     }
 
     It "答えがローカルと違えば外れにする（<name>）" -TestCases @(
-        @{ name = "同じなら合格"; shareHits = 3; shareTotal = 5; extra = @(); pattern = $null }
-        @{ name = "ヒット件数が違う"; shareHits = 2; shareTotal = 5; extra = @(); pattern = "*共有の検索 まれ: ヒット件数 2 が、ローカルの 3 と合わない*" }
-        @{ name = "全件の出力の総数が違う"; shareHits = 3; shareTotal = 4; extra = @(); pattern = "*共有の全件の出力: 総数 4 が、ローカルの 5 と合わない*" }
-        @{ name = "共有の側で全件を書けなかった"; shareHits = 3; shareTotal = 5; extra = @("csv 1 回目: 書けなかった"); pattern = "*共有の全件の出力: csv 1 回目: 書けなかった*" }
+        @{ name = "同じなら合格"; shareHits = 3; hitTotal = 30; shareHitTotal = 30; shareTotal = 5; extra = @(); pattern = $null }
+        @{ name = "ヒット件数が違う"; shareHits = 2; hitTotal = 30; shareHitTotal = 30; shareTotal = 5; extra = @(); pattern = "*共有の検索 まれ: ヒット件数 2 が、ローカルの 3 と合わない*" }
+        @{ name = "ヒット件数（上限で打ち切り）は同じで総数が違う"; shareHits = 3; hitTotal = 30; shareHitTotal = 29; shareTotal = 5; extra = @(); pattern = "*共有の検索 まれ: 総数 29 が、ローカルの 30 と合わない*" }
+        @{ name = "総数の時間切れ（-1）の回は比べない"; shareHits = 3; hitTotal = 30; shareHitTotal = -1; shareTotal = 5; extra = @(); pattern = $null }
+        @{ name = "総数を数えていない版は比べない"; shareHits = 3; hitTotal = $null; shareHitTotal = $null; shareTotal = 5; extra = @(); pattern = $null }
+        @{ name = "全件の出力の総数が違う"; shareHits = 3; hitTotal = 30; shareHitTotal = 30; shareTotal = 4; extra = @(); pattern = "*共有の全件の出力: 総数 4 が、ローカルの 5 と合わない*" }
+        @{ name = "共有の側で全件を書けなかった"; shareHits = 3; hitTotal = 30; shareHitTotal = 30; shareTotal = 5; extra = @("csv 1 回目: 書けなかった"); pattern = "*共有の全件の出力: csv 1 回目: 書けなかった*" }
     ) {
-        param ($name, $shareHits, $shareTotal, $extra, $pattern)
-        $words = @([ordered]@{ Name = "まれ"; Hits = 3; ShareHits = $shareHits })
+        param ($name, $shareHits, $hitTotal, $shareHitTotal, $shareTotal, $extra, $pattern)
+        $words = @([ordered]@{ Name = "まれ"; Hits = 3; ShareHits = $shareHits; HitTotal = $hitTotal; ShareHitTotal = $shareHitTotal })
         $fe = [ordered]@{ HitTotal = 5; ShareHitTotal = $shareTotal }
         $problems = @(getShareProblems $words $fe $extra)
         if ($null -eq $pattern) { $problems.Count | Should -Be 0 } else { ($problems -join "／") | Should -BeLike $pattern }
@@ -83,7 +96,7 @@ Describe "share.ps1 の比べ" -Tag Unit {
         $fe = newShareFullExportResult ([ordered]@{ Name = "多い"; HitTotal = 5; SearchMs = 50; Formats = @([ordered]@{ Format = "csv"; Ms = @{ Median = 100 }; FirstMs = 110; Written = 5 }) }) ([ordered]@{ Name = "多い"; HitTotal = 5; SearchMs = 100; Formats = @([ordered]@{ Format = "csv"; Ms = @{ Median = 150 }; FirstMs = 220; Written = 5; Failures = 0 }) })
         $md = (getShareLines ([ordered]@{ Words = @(newShareSearchResult $local $share $false 0.5); FullExport = $fe; Problems = @() }) $false) -join "`n"
         $md | Should -Match "## 共有フォルダ"
-        $md | Should -Match ([regex]::Escape("| まれ | 3／3 | gram／gram | 100／300 ms（3.00 倍） | 10／15 ms（1.50 倍） |"))
+        $md | Should -Match ([regex]::Escape("| まれ | 3／3 | –／– | gram／gram | 100／300 ms（3.00 倍） | 10／15 ms（1.50 倍） |"))
         $md | Should -Match ([regex]::Escape("| csv | 5／5 | 0 | 100／150 ms（1.50 倍） | 110／220 ms（2.00 倍） |"))
         $md | Should -Not -Match "冷えた 1 回目（割合"
     }
@@ -141,7 +154,8 @@ Describe "perf.yml の入力 share" -Tag Unit {
 }
 
 Describe "measure_perf.ps1 -ShareIndex" -Tag Io {
-    # 同じ本文インデックスを、ローカルのパスのまま -ShareIndex にも渡して、共有の側を測る流れと結果の形を確かめる（この PC に共有は作らない）
+    # 同じ本文インデックスを、ローカルのパスのまま -ShareIndex にも渡して、共有の側を測る流れと結果の形を確かめる（この PC に共有は作らない）。
+    # 通しは 1 回だけ（全件の出力も含める）。答えがローカルと違う場面は、上の部品のテスト（getShareProblems）で確かめる
     BeforeAll {
         $ws = Join-Path $TestDrive "share"
         $index = Join-Path $ws "store\content\perfdata"
@@ -159,6 +173,7 @@ Describe "measure_perf.ps1 -ShareIndex" -Tag Io {
         @($result.Share.Words | ForEach-Object { $_.Name }) -join "," | Should -Be "無い,まれ"
         foreach ($w in @($result.Share.Words)) {
             $w.ShareHits | Should -Be $w.Hits
+            $w.ShareHitTotal | Should -Be $w.HitTotal
             $w.FirstShownMs.Share | Should -Not -BeNullOrEmpty
             $w.SecondShownMs.Share | Should -Not -BeNullOrEmpty
             $w.FirstTotalMs.Local | Should -Be (@($result.Search | Where-Object { $_.Name -eq $w.Name }))[0].FirstTotalMs
@@ -188,23 +203,6 @@ Describe "measure_perf.ps1 -ShareIndex" -Tag Io {
         $md.Contains($TestDrive) | Should -Be $false
         [System.IO.File]::ReadAllText("$out\result.json").Contains($TestDrive.Replace("\", "\\")) | Should -Be $false
         @(Import-Csv "$out\share-searches.csv").Count | Should -Be 4
-    }
-
-    It "共有の側の答えがローカルと違えば、結果を書いた後に失敗にする" {
-        # 共有の側に、中身の違う置き場を渡す
-        $ws2 = Join-Path $TestDrive "share-other"
-        $other = Join-Path $ws2 "store\content\perfdata"
-        writeTsv "$other\総務\名簿.xlsx\シート1.tsv" @("11`tみかんの田中`t総務", "12`tみかんの鈴木`t総務")
-        # 共有の側はインデックスを作らないので、先に作っておく（件数が期待と違うので、期待の列の無い語の表で）
-        $plain = Join-Path $TestDrive "share_words_plain.tsv"
-        writeTsv $plain @("名前`t語`t正規表現", "まれ`tみかん`tfalse")
-        & $script:measure -Index $other -Work $ws2 -Words $plain -Count 1 -MaxGramRatio 0 -SampleMs 50 6>$null | Out-Null
-        $ws3 = Join-Path $TestDrive "share-local"
-        $local = Join-Path $ws3 "store\content\perfdata"
-        writeTsv "$local\総務\名簿.xlsx\シート1.tsv" @("11`tみかんの田中`t総務")
-        { & $script:measure -Index $local -ShareIndex $other -Work $ws3 -Words $words -WordNames "まれ" -Count 1 -MaxGramRatio 0 -SampleMs 50 6>$null } | Should -Throw "*共有フォルダの結果がローカルと合いません*共有の検索 まれ: ヒット件数 2 が、ローカルの 1 と合わない*"
-        $r = [System.IO.File]::ReadAllText("$ws3\result\result.json") | ConvertFrom-Json
-        @($r.Share.Problems).Count | Should -Be 1
     }
 
     It "-Index が無ければ止める" {

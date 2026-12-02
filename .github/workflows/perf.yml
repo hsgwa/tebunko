@@ -380,6 +380,12 @@ jobs:
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_hit_objects.ps1 -Hits 10000 -Repeat ([int]$env:COUNT) -Out (Join-Path $env:RUNNER_TEMP "perf\result")
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: 共有フォルダを外す
+        if: ${{ always() && inputs.share == '1' && inputs.base_ref == '' }}
+        shell: powershell
+        run: |
+          if (Get-SmbShare -Name "tebunko-perf" -ErrorAction SilentlyContinue) { Remove-SmbShare -Name "tebunko-perf" -Force }
+
       - name: 結果を Summary に書き出す
         if: always()
         shell: powershell

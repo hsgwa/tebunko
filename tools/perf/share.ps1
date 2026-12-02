@@ -28,7 +28,8 @@ function newShareSearchResult {
     $s = @($shareRaw.Searches)
     function rowValue($rows, [int]$index, [string]$key) { if ($rows.Count -le $index) { return $null }; return $rows[$index].$key }
     return [ordered]@{
-        Name = [string]$localRaw.Name; Hits = $l[0].Hits; ShareHits = $s[0].Hits; Truncated = [bool]$l[0].Truncated
+        Name = [string]$localRaw.Name; Hits = $l[0].Hits; ShareHits = $s[0].Hits; Truncated = [bool]$l[0].Truncated; ShareTruncated = [bool]$s[0].Truncated
+        HitTotal = $l[0].HitTotal; ShareHitTotal = $s[0].HitTotal
         Route = [string]$l[0].Route; ShareRoute = [string]$s[0].Route
         FirstShownMs = newSharePair (rowValue $l 0 "ShownMs") (rowValue $s 0 "ShownMs")
         SecondShownMs = newSharePair (rowValue $l 1 "ShownMs") (rowValue $s 1 "ShownMs")
@@ -64,7 +65,7 @@ function newShareFullExportResult {
 
 function getShareProblems {
     # 共有の側の結果が、ローカルと同じ答えを出したかを確かめる（速さは合否にしない）。外れた理由の文の一覧（空なら合格）。
-    #   検索のヒット件数がローカルと違う・全件の出力の総数がローカルと違う・共有の側の全件の出力が全件を書けなかった（getFullExportProblems の理由）
+    #   検索のヒット件数がローカルと違う・検索の総数（HitTotal。上限で打ち切った語でもヒット件数は上限で合うので、総数で比べる。どちらかが数えていない（$null）・時間切れ（-1）の回は比べない）がローカルと違う・全件の出力の総数がローカルと違う・共有の側の全件の出力が全件を書けなかった（getFullExportProblems の理由）
     param (
         $words,
         $fullExport,
@@ -75,6 +76,9 @@ function getShareProblems {
     foreach ($w in @($words)) {
         if ($null -eq $w) { continue }
         if ([string]$w.Hits -ne [string]$w.ShareHits) { $problems.Add("共有の検索 $($w.Name): ヒット件数 $($w.ShareHits) が、ローカルの $($w.Hits) と合わない") }
+        if ($null -ne $w.HitTotal -and $null -ne $w.ShareHitTotal -and [double]$w.HitTotal -ge 0 -and [double]$w.ShareHitTotal -ge 0 -and [double]$w.HitTotal -ne [double]$w.ShareHitTotal) {
+            $problems.Add("共有の検索 $($w.Name): 総数 $($w.ShareHitTotal) が、ローカルの $($w.HitTotal) と合わない")
+        }
     }
     if ($null -ne $fullExport -and [string]$fullExport.HitTotal -ne [string]$fullExport.ShareHitTotal) {
         $problems.Add("共有の全件の出力: 総数 $($fullExport.ShareHitTotal) が、ローカルの $($fullExport.HitTotal) と合わない")
@@ -98,6 +102,13 @@ function formatSharePair($pair, [string]$unit = " ms") {
     return "$local／$share$unit（$ratio）"
 }
 
+function formatShareCount($value) {
+    # 総数の表示。数えていない（$null）は「–」、時間切れ（-1）は「時間切れ」
+    if ($null -eq $value) { return "–" }
+    if ([double]$value -lt 0) { return "時間切れ" }
+    return ("{0:N0}" -f [double]$value)
+}
+
 function getShareLines {
     # Summary の「共有フォルダ」の節の行
     param (
@@ -109,14 +120,15 @@ function getShareLines {
     $firstNote = $(if ($coldCache) { "。OS のファイルキャッシュを空にした冷えた 1 回目" } else { "" })
     $lines.Add("## 共有フォルダ")
     $lines.Add("")
-    $lines.Add("同じ本文インデックス（gram 索引の置き場を含むワークスペース）を、ネットワークの共有のパス（ホスト名の UNC）で指して、ローカルのパスと同じ引数で測った（共有の側はローカルの後に測った）。値は「ローカル／共有（共有 ÷ ローカル）」。検索は語ごとの新しいプロセスの 1 回目（画面を開いた直後に当たる$firstNote）と 2 回目。全件の出力の結果のファイルは、どちらもローカルに書いた。速さは合否にしない。答え（ヒット件数・全件の出力の総数と書いた件数）がローカルと違えば、結果を書いた後に計測を失敗にする。")
+    $lines.Add("同じ本文インデックス（gram 索引の置き場を含むワークスペース）を、ネットワークの共有のパス（ホスト名の UNC）で指して、ローカルのパスと同じ引数で測った（共有の側はローカルの後に測った）。値は「ローカル／共有（共有 ÷ ローカル）」。検索は語ごとの新しいプロセスの 1 回目（画面を開いた直後に当たる$firstNote）と 2 回目。全件の出力の結果のファイルは、どちらもローカルに書いた。速さは合否にしない。答え（ヒット件数・検索の総数・全件の出力の総数と書いた件数）がローカルと違えば、結果を書いた後に計測を失敗にする。")
     $lines.Add("")
-    $lines.Add("| 語 | ヒット件数（ローカル／共有） | 経路（ローカル／共有） | 表がそろうまで 1 回目 | 表がそろうまで 2 回目 | 数え終わるまで 1 回目 | 数え終わるまで 2 回目 |")
-    $lines.Add("|---|---|---|---|---|---|---|")
+    $lines.Add("| 語 | ヒット件数（ローカル／共有） | 総数（ローカル／共有） | 経路（ローカル／共有） | 表がそろうまで 1 回目 | 表がそろうまで 2 回目 | 数え終わるまで 1 回目 | 数え終わるまで 2 回目 |")
+    $lines.Add("|---|---|---|---|---|---|---|---|")
     foreach ($w in @($share.Words)) {
-        $lines.Add(("| {0} | {1}{3}／{2}{3} | {4}／{5} | {6} | {7} | {8} | {9} |" -f $w.Name, $w.Hits, $w.ShareHits, $(if ($w.Truncated) { "+" } else { "" }),
+        $lines.Add(("| {0} | {1}{3}／{2}{10} | {11}／{12} | {4}／{5} | {6} | {7} | {8} | {9} |" -f $w.Name, $w.Hits, $w.ShareHits, $(if ($w.Truncated) { "+" } else { "" }),
             $(if ($w.Route) { $w.Route } else { "–" }), $(if ($w.ShareRoute) { $w.ShareRoute } else { "–" }),
-            (formatSharePair $w.FirstShownMs), (formatSharePair $w.SecondShownMs), (formatSharePair $w.FirstTotalMs), (formatSharePair $w.SecondTotalMs)))
+            (formatSharePair $w.FirstShownMs), (formatSharePair $w.SecondShownMs), (formatSharePair $w.FirstTotalMs), (formatSharePair $w.SecondTotalMs),
+            $(if ($w.ShareTruncated) { "+" } else { "" }), (formatShareCount $w.HitTotal), (formatShareCount $w.ShareHitTotal)))
     }
     if ($coldCache) {
         $lines.Add("")
