@@ -13,6 +13,9 @@
 #   ProcessReadBytes・VolumeReadBytes … その検索の間にプロセスが読んだ量・置き場のボリュームが物理的に読んだ量（バイト）
 # 検索のキャッシュ（newTsvTextCache）は、画面と同じくプロセスで 1 つを持ち続ける。1 回目は「画面を開き直した直後の検索」に当たる。
 # -Limit は検索結果の件数の上限（既定 10000。0 は制限なし。設定 searchLimit と同じ）。
+# -PageHits は「表の最初の 1 画面分」の件数（既定 50。G1 の、索引で絞れない語・散らばる語の測る所）。検索 1 回ごとに、要求を送ってから、
+#   ヒットが司令のスレッドから画面への受け渡し（要求の Queue）に 1 件入るまで（FirstHitMs）と、-PageHits 件入るまで（PageMs）を記録する。
+#   そこまで届かなかった回は $null（ヒットが -PageHits 件より少ない語の PageMs など）。画面がヒットを取り込む間隔（100 ms）と描く時間は含まない。
 # 検索する語は -WordFile の JSON（Name・Word・Regex）で受け取る（日本語や正規表現を引数で渡すと崩れることがあるため）。
 # 検索 1 回ごとに、その検索の間に置き場のボリュームが物理的に読んだ量（VolumeReadBytes）・このプロセスが読んだ量（ProcessReadBytes）と、その割合（ColdRatio）を記録する（tools\perf\cold_cache.ps1）。
 # -ColdCache は、WMI の空読みとキャッシュを空にする型のコンパイルを済ませた後、司令のスレッドを作る直前に OS のファイルキャッシュを空にする（CI の実行機の上だけ。1 回目が「冷えた 1 回目」になる）。
@@ -23,6 +26,7 @@ param (
     [Parameter(Mandatory = $true)][string]$WordFile,
     [int]$Count = 20,
     [int]$Limit = 10000,
+    [int]$PageHits = 50,
     [Parameter(Mandatory = $true)][string]$Out,
     [int]$SampleMs = 200,
     [switch]$ColdCache
@@ -69,7 +73,17 @@ function invokeServiceSearch($service) {
     $request = $service.Request($newRequest)
     $listMs = $null
     $shownMs = $null
+    $firstHitMs = $null
+    $pageMs = $null
     while (!$request.Finished) {
+        # 最初の 1 件・最初の 1 画面分が受け渡しに入った時刻（画面はここから取り込む）。両方を記録した後は数えない。
+        # この道は、検索が待つ間隔（5 ms）より長くかかるときだけ通る。テストの小さなインデックスでは検索が先に終わり、下の「終わった時刻にする」道を通るので、
+        # テストでは確かめていない（確かめるには検索を遅らせる仕掛けが要る）。値の正しさは perf.yml の scale 1 の run で、TotalMs より小さく出ることで見る
+        if ($null -eq $pageMs) {
+            $queued = $request.Queue.Count
+            if ($null -eq $firstHitMs -and $queued -ge 1) { $firstHitMs = $watch.Elapsed.TotalMilliseconds }
+            if ($queued -ge $PageHits) { $pageMs = $watch.Elapsed.TotalMilliseconds }
+        }
         # 表がそろう時刻（上限を超えたと分かった時刻。超えなければ終わった時刻）
         if ($null -eq $shownMs -and $request.Truncated) { $shownMs = $watch.Elapsed.TotalMilliseconds }
         if ($null -eq $listMs -and $request.IndexTotal -ge 0) { $listMs = $watch.Elapsed.TotalMilliseconds }
@@ -86,8 +100,11 @@ function invokeServiceSearch($service) {
     $hit = $null
     $hitPacks = New-Object System.Collections.Generic.HashSet[string]
     while ($request.Queue.TryDequeue([ref]$hit)) { $hits++; [void]$hitPacks.Add("$($hit.Root)|$($hit.RelPath)") }
+    # 待つ間に見えなかった（終わる直前に入った）ときは、終わった時刻にする
+    if ($null -eq $firstHitMs -and $hits -ge 1) { $firstHitMs = $totalMs }
+    if ($null -eq $pageMs -and $hits -ge $PageHits) { $pageMs = $totalMs }
     $route = if ($request.ContainsKey("Narrowed") -and $request.Narrowed) { "narrow" } elseif ($request.GramUsed) { "gram" } else { "all" }
-    return @{ TotalMs = $totalMs; ShownMs = $shownMs; HitTotal = $hitTotal; LoadMs = $null; ListMs = $listMs; MatchMs = $totalMs - $listMs; PacksAfterNarrow = [int]$request.IndexTotal; Route = $route; HitPacks = $hitPacks.Count; Hits = $hits; Truncated = [bool]$request.Truncated }
+    return @{ TotalMs = $totalMs; ShownMs = $shownMs; FirstHitMs = $firstHitMs; PageMs = $pageMs; HitTotal = $hitTotal; LoadMs = $null; ListMs = $listMs; MatchMs = $totalMs - $listMs; PacksAfterNarrow = [int]$request.IndexTotal; Route = $route; HitPacks = $hitPacks.Count; Hits = $hits; Truncated = [bool]$request.Truncated }
 }
 
 # runspace: #102 より前の画面の流れ（検索のたびに新しい Runspace で lib.ps1 を読み込む）
@@ -103,7 +120,7 @@ $runspaceScript = {
     $files = $found[$filesName]
     $r = & $searchIndex $word $files $simple $Limit -cache $cache
     $hitPacks = @($r.Hits | ForEach-Object { "$($_.Root)|$($_.RelPath)" } | Select-Object -Unique).Count
-    @{ LoadMs = $load; ListMs = $list; MatchMs = $step.Elapsed.TotalMilliseconds; TotalMs = $total.Elapsed.TotalMilliseconds; ShownMs = $total.Elapsed.TotalMilliseconds; HitTotal = $null; PacksAfterNarrow = $files.Count; Route = "all"; HitPacks = $hitPacks; Hits = $r.Hits.Count; Truncated = [bool]$r.Truncated }
+    @{ LoadMs = $load; ListMs = $list; MatchMs = $step.Elapsed.TotalMilliseconds; TotalMs = $total.Elapsed.TotalMilliseconds; ShownMs = $total.Elapsed.TotalMilliseconds; FirstHitMs = $null; PageMs = $null; HitTotal = $null; PacksAfterNarrow = $files.Count; Route = "all"; HitPacks = $hitPacks; Hits = $r.Hits.Count; Truncated = [bool]$r.Truncated }
 }
 function invokeRunspaceSearch($cache) {
     $ps = [powershell]::Create()
@@ -140,7 +157,7 @@ try {
         $before = $(if ($i -eq 1 -and $firstBefore) { $firstBefore } else { getReadCounters $volume })
         $r = if ($mode -eq "service") { invokeServiceSearch $service } else { invokeRunspaceSearch $cache }
         $io = getColdRatio $before (getReadCounters $volume)
-        $row = [ordered]@{ N = $i; TotalMs = (roundMs $r.TotalMs); ShownMs = (roundMs $r.ShownMs); HitTotal = $r.HitTotal; LoadMs = (roundMs $r.LoadMs); ListMs = (roundMs $r.ListMs)
+        $row = [ordered]@{ N = $i; TotalMs = (roundMs $r.TotalMs); ShownMs = (roundMs $r.ShownMs); FirstHitMs = (roundMs $r.FirstHitMs); PageMs = (roundMs $r.PageMs); HitTotal = $r.HitTotal; LoadMs = (roundMs $r.LoadMs); ListMs = (roundMs $r.ListMs)
             MatchMs = (roundMs $r.MatchMs); Route = $r.Route; PacksBeforeNarrow = $allPacks; PacksAfterNarrow = $r.PacksAfterNarrow; HitPacks = $r.HitPacks; Hits = $r.Hits; Truncated = $r.Truncated
             VolumeReadBytes = $io.VolumeReadBytes; ProcessReadBytes = $io.ProcessReadBytes; ColdRatio = $io.ColdRatio }
         $snap = getProcessSnapshot
@@ -153,7 +170,7 @@ try {
     $samples = stopResourceMonitor $monitor
 }
 $result = [ordered]@{
-    Name = $Name; Word = $Word; Regex = $Regex; Mode = $mode; ColdCache = [bool]$ColdCache; ClearCacheSeconds = $clearSeconds; Volume = $volume; Searches = $searches.ToArray(); Samples = $samples
+    Name = $Name; Word = $Word; Regex = $Regex; Mode = $mode; PageHits = $PageHits; ColdCache = [bool]$ColdCache; ClearCacheSeconds = $clearSeconds; Volume = $volume; Searches = $searches.ToArray(); Samples = $samples
     PeakWorkingSetMB = [Math]::Round([System.Diagnostics.Process]::GetCurrentProcess().PeakWorkingSet64 / 1MB, 1)
 }
 [System.IO.File]::WriteAllText($Out, ($result | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
