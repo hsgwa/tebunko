@@ -237,6 +237,8 @@ Describe "テストの既定のワークスペース" -Tag Meta {
             "tools/perf/measure_typing.ps1"  = $childReason
             "tools/perf/measure_index.ps1"   = $childReason
             "tools/perf/measure_export.ps1"  = $childReason
+            "tools/perf/measure_full_export.ps1" = $childReason
+            "tools/poc/body-range/measure_body_range.ps1" = "PoC（マージしない）。本文インデックスを読むだけ（列挙・照合の関数を借りる）で、ワークスペース・設定には書かない。書くのは -Out の下だけ"
             "tools/perf/new_scattered_data.ps1" = "TSV のファイル名の関数（toIndexFileName）を借りるだけで、ワークスペース・設定には触らない。書くのは -Dest の下と -Words のファイルだけ"
         }
         (getUnlistedLibReaders $files $guarded $excluded) -join ", " | Should -Be ""

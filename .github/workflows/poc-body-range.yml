@@ -1,0 +1,161 @@
+# PoC: 本文インデックスの形を変えずに、1 回目（冷えた状態）に本文から読む量と時間を測る（製品には入れない。マージしない Draft PR のブランチから起動する）。
+#   1. perfdata のデータを作り、pack と gram 索引を作る（tools/perf/measure_index.ps1）
+#   2. 今の製品の検索を、語ごとに別のプロセスで search_runs 回、冷えた 1 回目から測る（tools/perf/measure_search.ps1 -ColdCache。最初の 1 件・1 画面分・列挙の時間）
+#   3. 読み方の比べ（tools/poc/body-range/measure_body_range.ps1）: 候補のファイルを頭から全部読む形と、候補の行だけを本文の途中から読む形を、形ごとにキャッシュを空にして交互に測る
+#   4. scattered が 1 なら、場所ごとに 1 件ずつ散らばる語のデータでも 3 を測る
+#   gh workflow run poc-body-range.yml --ref poc/body-range-read -f scale=1 -f rounds=5 -f defender=1
+# run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため）。
+name: poc-body-range
+
+on:
+  # workflow_dispatch は既定のブランチに無いと起動できないので、PoC のブランチへの push でも起動する（push のときは下の env の既定の値）
+  push:
+    branches: [poc/body-range-read]
+    paths: [".github/workflows/poc-body-range.yml", "tools/poc/body-range/**"]
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: データの量（1 でブック 5.4 万）
+        type: choice
+        options: ["0.1", "0.3", "1"]
+        default: "0.1"
+      rounds:
+        description: 読み方の比べの組の数（組 0 は捨てる）
+        default: "5"
+      search_runs:
+        description: 今の製品の検索を、語ごとに起動する回数（0 は測らない）
+        default: "5"
+      every:
+        description: 点（記録の表の代わり）を置く行の間隔
+        default: "64"
+      defender:
+        description: Defender を利用者の PC の既定に近づけてから測る
+        type: choice
+        options: ["0", "1"]
+        default: "1"
+      scattered:
+        description: 場所ごとに 1 件ずつ散らばる語のデータでも測る
+        type: choice
+        options: ["0", "1"]
+        default: "1"
+
+permissions:
+  contents: read
+
+env:
+  PERFDATA_SHA: 0a35ccc9c96ab43de23d30be9eecec13e28fe83e
+  SCALE: ${{ inputs.scale || '0.1' }}
+  ROUNDS: ${{ inputs.rounds || '5' }}
+  RUNS: ${{ inputs.search_runs || '5' }}
+  EVERY: ${{ inputs.every || '64' }}
+  DEFENDER: ${{ inputs.defender || '1' }}
+  SCATTERED: ${{ inputs.scattered || '1' }}
+
+jobs:
+  poc:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tool
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hsgwa/tebunko-perfdata
+          ref: ${{ env.PERFDATA_SHA }}
+          path: perfdata
+          persist-credentials: false
+
+      - name: Generate data
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          & .\perfdata\tools\new_index.ps1 -Dest (Join-Path $work "store\content\perfdata") -Scale ([double]::Parse($env:SCALE, [System.Globalization.CultureInfo]::InvariantCulture))
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:SCATTERED -eq "1") {
+            & .\tool\tools\perf\new_scattered_data.ps1 -Dest (Join-Path $work "scattered\store\content\scattered") -Words (Join-Path $work "scattered\words.tsv")
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      - name: Enable Defender
+        if: ${{ env.DEFENDER == '1' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $out = Join-Path $work "result"
+          & .\tool\tools\perf\enable_defender.ps1 -Work $work -Out $out
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "defender.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Build packs and gram index
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $raw = Join-Path $work "result\raw"
+          [void][System.IO.Directory]::CreateDirectory($raw)
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_index.ps1 -Tool tool -Index (Join-Path $work "store\content\perfdata") -Work $work -Out (Join-Path $raw "index.json")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($env:SCATTERED -eq "1") {
+            $sw = Join-Path $work "scattered"
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_index.ps1 -Tool tool -Index (Join-Path $sw "store\content\scattered") -Work $sw -Out (Join-Path $raw "index-scattered.json")
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          . .\tool\tools\perf\volume_io.ps1
+          $settle = waitVolumeQuiet (getVolumeName $work)
+          Write-Host ("settled: {0} ({1} s)" -f $settle.Settled, $settle.Seconds)
+
+      - name: Measure current product search (cold first)
+        if: ${{ env.RUNS != '0' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $raw = Join-Path $work "result\raw"
+          $utf8 = New-Object System.Text.UTF8Encoding($false)
+          $rows = @([System.IO.File]::ReadAllLines((Resolve-Path perfdata\words.tsv).ProviderPath, [System.Text.Encoding]::UTF8) | Select-Object -Skip 1 | Where-Object { $_ })
+          for ($k = 1; $k -le [int]$env:RUNS; $k++) {
+            for ($i = 0; $i -lt $rows.Count; $i++) {
+              $cols = $rows[$i].Split("`t")
+              $wordFile = Join-Path $raw "word-$i.json"
+              [System.IO.File]::WriteAllText($wordFile, ([pscustomobject]@{ Name = $cols[0]; Word = $cols[1]; Regex = ($cols[2] -eq "true") } | ConvertTo-Json), $utf8)
+              & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_search.ps1 -Tool tool -Index (Join-Path $work "store\content\perfdata") -WordFile $wordFile -Count 3 -ColdCache -Out (Join-Path $raw ("search-{0:D2}-{1}.json" -f $i, $k))
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+          & .\tool\tools\poc\body-range\summarize_search.ps1 -Raw $raw -Out (Join-Path $work "result") -Label "scale $env:SCALE"
+
+      - name: Measure body reading forms
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          & .\tool\tools\poc\body-range\measure_body_range.ps1 -Tool tool -Index (Join-Path $work "store\content\perfdata") -Words perfdata\words.tsv -Out (Join-Path $work "result\perfdata") -Rounds ([int]$env:ROUNDS) -Every ([int]$env:EVERY) -Label "perfdata scale $env:SCALE" -ColdCache
+          if ($env:SCATTERED -eq "1") {
+            $sw = Join-Path $work "scattered"
+            & .\tool\tools\poc\body-range\measure_body_range.ps1 -Tool tool -Index (Join-Path $sw "store\content\scattered") -Words (Join-Path $sw "words.tsv") -Out (Join-Path $work "result\scattered") -Rounds ([int]$env:ROUNDS) -Every ([int]$env:EVERY) -Label "scattered" -ColdCache
+          }
+
+      - name: Write summary
+        if: always()
+        shell: powershell
+        run: |
+          $result = Join-Path $env:RUNNER_TEMP "perf\result"
+          foreach ($name in @("product.md", "perfdata\body_range.md", "scattered\body_range.md")) {
+            $part = Join-Path $result $name
+            if (Test-Path -LiteralPath $part) {
+              [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "`n" + [System.IO.File]::ReadAllText($part, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
+            }
+          }
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: poc-body-range-${{ github.run_id }}
+          path: ${{ runner.temp }}/perf/result
+          retention-days: 90
+          if-no-files-found: ignore
