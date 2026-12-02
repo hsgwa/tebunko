@@ -21,7 +21,7 @@ concurrency:
 
 env:
   # データ生成スクリプトのリポジトリ（https://github.com/hsgwa/tebunko-perfdata）のコミット。perf.yml と同じ値にする
-  PERFDATA_SHA: 0908e5f401be9aed1e971112792b527502631148
+  PERFDATA_SHA: 0a35ccc9c96ab43de23d30be9eecec13e28fe83e
 
 jobs:
   gram:

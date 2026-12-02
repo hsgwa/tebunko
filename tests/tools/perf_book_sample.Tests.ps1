@@ -76,6 +76,13 @@ foreach ($book in [System.IO.Directory]::GetDirectories($Source, "*.xlsx", "AllD
         $sample.AllBooks | Should -Be 10
         $sample.AllFolders | Should -Be 4
         $sample.ExcludedBooks | Should -Be 1
+        # シートは 1 冊 1 枚（TSV 1 つ = 3 バイトの UTF-8 BOM なし "1<TAB>あ<CR><LF>"）
+        $tsvBytes = [System.Text.Encoding]::UTF8.GetByteCount("1`tあ`r`n")
+        $sample.Sheets | Should -Be 8
+        $sample.AllSheets | Should -Be 10
+        $sample.TsvBytes | Should -Be (8 * $tsvBytes)
+        $sample.AllTsvBytes | Should -Be (10 * $tsvBytes)
+        @($sample.Folders)[0].Sheets | Should -Be 3
         foreach ($format in @("xlsx", "docx")) {
             $files = @([System.IO.Directory]::GetFiles((Join-Path $dest $format), "*.$format", "AllDirectories") | ForEach-Object { $_.Substring((Join-Path $dest $format).Length + 1) } | Sort-Object)
             $files.Count | Should -Be 8
@@ -92,5 +99,65 @@ foreach ($book in [System.IO.Directory]::GetDirectories($Source, "*.xlsx", "AllD
         $dest = Join-Path $TestDrive ("bad-" + [guid]::NewGuid().ToString("N"))
         & $prepare $dest
         { & $script -Index $index -NewBooks $fakeNewBooks -Dest $dest -Books 1 -Formats $formats 6>$null } | Should -Throw $message
+    }
+
+    It "データのフォルダの直下にブックがあれば止める（フォルダをまるごと取れないため）" {
+        $flat = Join-Path $TestDrive "flat"
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $flat "資料1.xlsx"))
+        [System.IO.File]::WriteAllText((Join-Path $flat "資料1.xlsx\シート1.tsv"), "1`r`n")
+        { & $script -Index $flat -NewBooks $fakeNewBooks -Dest (Join-Path $TestDrive "flat-out") -Books 1 6>$null } | Should -Throw "*直下にブック*"
+    }
+}
+
+Describe "perf.yml の本物のブックの入力と段" -Tag Unit {
+    BeforeAll {
+        $script:workflows = Join-Path $PSScriptRoot "..\..\.github\workflows"
+        $script:yml = [System.IO.File]::ReadAllText((Join-Path $script:workflows "perf.yml"), [System.Text.Encoding]::UTF8) -replace "`r`n", "`n"
+        function script:inputBlock([string]$name) {
+            $m = [regex]::Match($script:yml, "(?ms)^      ${name}:\n(.*?)(?=^      [a-z_]+:\n|^permissions:)")
+            $m.Success | Should -BeTrue -Because "入力 $name がある"
+            return $m.Groups[1].Value
+        }
+        function script:stepNamed([string]$name) {
+            $jobs = $script:yml.Substring($script:yml.IndexOf("`njobs:"))
+            $found = @([regex]::Split($jobs, "(?m)^(?=      - name: )") | Where-Object { $_ -match "^      - name: $([regex]::Escape($name))\n" })
+            $found.Count | Should -Be 1 -Because "段 $name がある"
+            return $found[0]
+        }
+    }
+
+    It "入力 books は 0 が既定の選択肢" {
+        $books = inputBlock "books"
+        $books | Should -Match '(?m)^        type: choice$'
+        $books | Should -Match '(?m)^        default: "0"$'
+        $books | Should -Match '(?m)^        options: \["0", '
+    }
+
+    It "段「<step>」は books が 0 でなく、base_ref が空のときだけ動く" -TestCases @(
+        @{ step = "本物のブックの標本を作る" }
+        @{ step = "本物のブックの取り込みを測る" }
+    ) {
+        param ($step)
+        $if = [regex]::Match((stepNamed $step), "(?m)^        if: (.*)$")
+        $if.Success | Should -BeTrue
+        $if.Groups[1].Value | Should -Match "inputs\.books != '0'"
+        $if.Groups[1].Value | Should -Match "&& inputs\.base_ref == ''"
+    }
+
+    It "標本は scale 1 のデータから作り、.xlsx は 1 フォルダだけ作る" {
+        $make = stepNamed "本物のブックの標本を作る"
+        $make | Should -Match "new_index\.ps1 -Dest \`$all -Scale 1"
+        $make | Should -Match "-Books 1 -Formats xlsx"
+        $make | Should -Match "-Books \(\[int\]\`$env:BOOKS\) -Formats docx"
+    }
+
+    It "3 つのワークフローの PERFDATA_SHA は同じ値" {
+        $shas = foreach ($name in @("perf.yml", "perf-check.yml", "gram.yml")) {
+            $text = [System.IO.File]::ReadAllText((Join-Path $script:workflows $name), [System.Text.Encoding]::UTF8)
+            $m = [regex]::Match($text, "(?m)^  PERFDATA_SHA: ([0-9a-f]{40})\s*$")
+            $m.Success | Should -BeTrue -Because "$name に PERFDATA_SHA がある"
+            $m.Groups[1].Value
+        }
+        @($shas | Select-Object -Unique).Count | Should -Be 1
     }
 }
