@@ -1,0 +1,10 @@
+{
+  "scale": "0.1",
+  "rounds": 2,
+  "defender": 1,
+  "cold": 1,
+  "words": "0 件,まれ,正規表現（文字あり）,散らばる組,散らばる組（4 文字）,上限近くに散らばる,多い（行の 5%）",
+  "formsRecords": "A=doc;B0=0,0,0;B1a=0.1,0,0;B1b=0.5,0,0;B1c=2,0,0;B2=0.5,1,0;B3=0.5,1,1;BR=0,1,0;BD=0,0,1",
+  "formsPositions": "C0=0,0,0;C3=0,0,1",
+  "searchForms": "Aprod=product;A=A:A.pgu;B0=B:B0.pgu;B1a=B:B1a.pgu;B1b=B:B1b.pgu;B1c=B:B1c.pgu;B2=B:B2.pgu;B3=B:B3.pgu;C0=C:C0.pgu"
+}
