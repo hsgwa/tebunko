@@ -27,6 +27,7 @@ assertToolPathsNotRealWorkspace @{ Out = $Out }
 $workspaceGuard = startWorkspaceGuard -Prefix "tebunko-tool-ws"
 try {
 . ([WildcardPattern]::Escape("$PSScriptRoot\..\..\perf\perf_common.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\..\..\perf\defender.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\..\..\perf\volume_io.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\..\..\perf\cold_cache.ps1".Replace('`', '``')))
 if ($ColdCache -and !(isCiRunner)) { throw "-ColdCache は、GitHub のホストのランナーの上だけで使えます。" }
