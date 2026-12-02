@@ -4537,7 +4537,7 @@
 </tr>
 </tbody>
 </table>
-<p>gram 索引で絞った回（<code>GramUsed</code>）は、照合した pack が 0〜全部の間（<code>Packs</code>）で、全部の数（<code>AllPacks</code>）が pack の数と同じなら合格にする（絞らない回は今までどおり全部を照合する）。</p>
+<p>経路が gram の回（<code>searches.csv</code> の <code>Route</code> が <code>gram</code>。gram 索引で絞った回）は、照合した pack（絞った後。<code>PacksAfterNarrow</code>）が 0〜全部の間で、絞る前の数（<code>PacksBeforeNarrow</code>）が pack の数と同じなら合格にする（経路が <code>all</code> の回は今までどおり全部を照合する）。</p>
 <p>比べる処理は <code>tools/perf/perf_common.ps1</code> の <code>getSearchPerfProblems</code>・<code>getIngestPerfProblems</code>・<code>getPreviewPerfProblems</code> で、合わないものの一覧を返す（空なら合格）。失敗のメッセージには、対象の名前・値・上限の数字だけを書く。上限との境目・欠けた語・件数などは、各テストファイルの <code>Unit</code> で確かめる。</p>
 <ul>
 <li>「速く終わっても、何もしていない」誤りを通さないため、時間のほかに次も確かめる</li>
