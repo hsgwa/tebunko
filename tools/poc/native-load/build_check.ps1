@@ -43,3 +43,5 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Out "build.json"), ($result | ConvertTo-Json -Depth 5), $utf8)
 Write-Information ("CPU: {0} / build exit {1} / {2:N0} ms / {3:N0} bytes / ProductVersion = hash: {4} / warnaserror stops a warning: {5}" -f $result.Cpu, $build.ExitCode, $build.Ms, $build.Bytes, ($build.ProductVersion -eq $build.Hash), ($warning.ExitCode -ne 0)) -InformationAction Continue
 if (!$ok) { throw "ビルドの確かめが通りませんでした（build.json を見る）。" }
+# 最後に呼んだ csc.exe（警告で止まる確かめ）の終了コードを、この段の結果にしない
+exit 0

@@ -115,3 +115,5 @@ try {
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $Out "load-$Phase.json"), ($result | ConvertTo-Json -Depth 5), $utf8)
 }
+# 最後に呼んだ子の終了コードを、この段の結果にしない
+exit 0
