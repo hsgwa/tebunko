@@ -279,7 +279,7 @@ function searchContentIndexFiles {
                             if ($isTextBook) {
                                 $line = truncateHitLine $line ($index - $lineStart)
                             }
-                            $hits.Add([pscustomobject]@{
+                            $hits.Add([TebunkoPoc.Hit]@{
                                 Root = $contentIndexFile.Root; RelPath = $contentIndexFile.RelPath; RelDir = $contentIndexFile.RelDir; FileName = $place.Book
                                 Book = $place.Book; Location = $place.Location; LineNumber = $number; Line = $line
                             })
@@ -354,7 +354,7 @@ function searchContentIndexFiles {
                         if ($isTextBook) {
                             $line = truncateHitLine $line $lineMatch.Index
                         }
-                        $hits.Add([pscustomobject]@{
+                        $hits.Add([TebunkoPoc.Hit]@{
                             Root = $contentIndexFile.Root; RelPath = $contentIndexFile.RelPath; RelDir = $contentIndexFile.RelDir; FileName = $place.Book
                             Book = $place.Book; Location = $place.Location; LineNumber = $number; Line = $line
                         })
@@ -479,7 +479,7 @@ function expandHitRuns {
         $number = $(if ($null -eq $order) { $k } else { $order[$k] })
         $run = $runs[$runOf[$number]]
         $i = $offsetOf[$number]
-        $rows.Add([pscustomobject]@{
+        $rows.Add([TebunkoPoc.Hit]@{
             Root = $run.Root; RelPath = $run.RelPath; RelDir = $run.RelDir; FileName = $run.FileName
             Book = $run.Book; Location = $run.Location; LineNumber = $run.LineNumbers[$i]; Line = $run.Lines[$i]
         })
