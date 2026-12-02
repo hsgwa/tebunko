@@ -76,7 +76,7 @@ foreach ($book in [System.IO.Directory]::GetDirectories($Source, "*.xlsx", "AllD
         $sample.AllBooks | Should -Be 10
         $sample.AllFolders | Should -Be 4
         $sample.ExcludedBooks | Should -Be 1
-        # シートは 1 冊 1 枚（TSV 1 つ = 3 バイトの UTF-8 BOM なし "1<TAB>あ<CR><LF>"）
+        # シートは 1 冊 1 枚（TSV 1 つ = UTF-8 BOM なしの "1<TAB>あ<CR><LF>" で 7 バイト）
         $tsvBytes = [System.Text.Encoding]::UTF8.GetByteCount("1`tあ`r`n")
         $sample.Sheets | Should -Be 8
         $sample.AllSheets | Should -Be 10
@@ -151,6 +151,11 @@ Describe "perf.yml の本物のブックの入力と段" -Tag Unit {
         # 冊数ごと（, で並べた入力）に .docx の標本を作る
         $make | Should -Match "foreach \(\`$n in \`$env:BOOKS\.Split\(`",`"\)\)"
         $make | Should -Match "-Books \(\[int\]\`$n\) -Formats docx"
+    }
+
+    It "取り込みの metrics.csv の指標の名前を books_<形式>_ingest_ に変える" {
+        $measure = stepNamed "本物のブックの取り込みを測る"
+        $measure.Contains('.Replace('',"ingest_'', ",`"books_${format}_ingest_")') | Should -BeTrue
     }
 
     It "3 つのワークフローの PERFDATA_SHA は同じ値" {
