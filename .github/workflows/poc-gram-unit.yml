@@ -39,7 +39,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $cfg = Get-Content -Raw -Encoding UTF8 .	ool	ools\poc\gram-unit\ci.json | ConvertFrom-Json
+          $cfg = Get-Content -Raw -Encoding UTF8 .\tool\tools\poc\gram-unit\ci.json | ConvertFrom-Json
           $cpu = (@(Get-CimInstance Win32_Processor)[0].Name).Trim()
           Write-Host "CPU: $cpu"
           # requireCpu: stop early when the runner is not the CPU used for the decision (rerun until it matches)
