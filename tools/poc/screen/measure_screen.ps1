@@ -270,6 +270,9 @@ function getPocDerived {
     $d["画面のスレッドの pumpSearch 合計"] = & $get "pump:合計ms"
     $d["pumpSearch 1 回の最長"] = & $get "pump:最長ms"
     $d["pumpSearch の回数"] = & $get "pump:回数"
+    $d["うち表に移す（flushResults）"] = & $get "pump:表に移すms"
+    $d["うち終わりの整え（finishResults）"] = & $get "pump:終わりの整えms"
+    $d["pumpSearch の始まりの間隔の平均"] = & $get "pump:間隔平均ms"
     $d["件数"] = & $get "pump:件数"
     $d["表の行（見出し）"] = & $get "pump:表の行"
     return $d
