@@ -46,7 +46,7 @@ env:
   PERFDATA_SHA: 0a35ccc9c96ab43de23d30be9eecec13e28fe83e
   SCALE: ${{ inputs.scale || '1' }}
   ROUNDS: ${{ inputs.rounds || '5' }}
-  RUNS: ${{ inputs.search_runs || '5' }}
+  RUNS: ${{ inputs.search_runs || '0' }}
   EVERY: ${{ inputs.every || '64' }}
   DEFENDER: ${{ inputs.defender || '1' }}
   SCATTERED: ${{ inputs.scattered || '1' }}
