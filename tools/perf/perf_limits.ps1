@@ -1,6 +1,6 @@
 ﻿# 索引と本文インデックスの大きさ・メモリのピークを上限と比べる部品。tools\measure_perf.ps1 が結果（result.json の Limits）と Summary に使う。
 # 上限を超えたら、measure_perf.ps1 が結果を書いた後に失敗にする。上限が 0 以下の項目と、値が測れなかった項目は判定しない（理由を Notes に書く）。
-#   索引の大きさ … gram 索引の合計 ÷ 本文インデックスの合計（設計の P7「索引は本文インデックスより大きくしない」）。上限は -MaxGramRatio（既定 1.0）
+#   索引の大きさ … gram 索引の合計 ÷ 本文インデックスの合計（設計の前提『索引は本文インデックスより大きくしない』）。上限は -MaxGramRatio（既定 1.0）。判定はバイトで行い、丸めた比は表示だけに使う
 #   メモリのピーク … インデックス作成のプロセス（pack と gram 索引の作成）と、検索のプロセス（語ごと。そのうち最大）のワーキングセットのピーク
 
 function getPerfLimitResult {
@@ -27,7 +27,7 @@ function getPerfLimitResult {
         if ($indexResult.Gram -and !$indexResult.Gram.Skipped) { $gramMB = $indexResult.Gram.MB; $gramBytes = $indexResult.Gram.Bytes }
         $indexPeak = $indexResult.PeakWorkingSetMB
     }
-    # 比はバイトで求める（MB は 0.1 で丸めているので、小さな置き場では 0 になる）
+    # 比はバイトで求める（MB は 0.1 で丸めているので、小さな置き場では 0 になる）。丸めた比（GramRatio）は表示だけに使い、判定は丸めないバイトで行う
     if ($null -ne $gramBytes -and $null -ne $contentBytes -and [double]$contentBytes -gt 0) { $gramRatio = [Math]::Round([double]$gramBytes / [double]$contentBytes, 3) }
     $searchPeaks = @(@($search) | Where-Object { $null -ne $_ -and $null -ne $_.PeakWorkingSetMB } | ForEach-Object { [double]$_.PeakWorkingSetMB })
     $searchPeak = $(if ($searchPeaks.Count) { ($searchPeaks | Measure-Object -Maximum).Maximum } else { $null })
@@ -35,7 +35,7 @@ function getPerfLimitResult {
 
     if ($maxGramRatio -le 0) { $notes.Add("索引の大きさは判定しない（上限を指定していない）") }
     elseif ($null -eq $gramRatio) { $notes.Add("索引の大きさは判定しない（$(if ($null -eq $gramBytes) { 'gram 索引を作っていない' } else { '本文インデックスの大きさが測れない' })）") }
-    elseif ($gramRatio -gt $maxGramRatio) { $problems.Add(("索引の大きさ: gram 索引 {0:N1} MB が本文インデックス {1:N1} MB の {2:N3} 倍で、上限 {3} 倍を超える" -f [double]$gramMB, [double]$contentMB, $gramRatio, $maxGramRatio)) }
+    elseif ([double]$gramBytes -gt [double]$contentBytes * $maxGramRatio) { $problems.Add(("索引の大きさ: gram 索引 {0:N1} MB が本文インデックス {1:N1} MB の {2:N3} 倍で、上限 {3} 倍を超える" -f [double]$gramMB, [double]$contentMB, $gramRatio, $maxGramRatio)) }
 
     foreach ($item in @(
             @{ Name = "インデックス作成のメモリのピーク"; Value = $indexPeak; Max = $maxIndexPeakMB; Suffix = " " },
@@ -65,7 +65,7 @@ function getPerfLimitLines {
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("## 大きさとメモリの上限")
     $lines.Add("")
-    $lines.Add("上限を超えた項目があれば、結果を書いた後に失敗にする。索引の大きさは gram 索引の合計 ÷ 本文インデックスの合計（設計の P7）。メモリはプロセスのワーキングセットのピーク（検索は語ごとのプロセスのうち最大）。")
+    $lines.Add("上限を超えた項目があれば、結果を書いた後に失敗にする。索引の大きさは gram 索引の合計 ÷ 本文インデックスの合計（設計の前提『索引は本文インデックスより大きくしない』）。メモリはプロセスのワーキングセットのピーク（検索は語ごとのプロセスのうち最大）。")
     $lines.Add("")
     $lines.Add("| 項目 | 値 | 上限 | 判定 |")
     $lines.Add("|---|---|---|---|")

@@ -567,6 +567,9 @@ Describe "measure_perf.ps1" -Tag Io {
 
     It "置き場が <W>\store\content\<名前> の形でなければ、gram 索引は作らず、検索は gram なしの数字で出す" {
         $result.Index.Gram.Skipped | Should -Be "置き場の形"
+        # 索引の大きさの上限は既定で 1 倍。gram 索引を作らなかったので判定しない
+        $result.Limits.MaxGramRatio | Should -Be 1
+        @($result.Limits.Notes) | Should -Contain "索引の大きさは判定しない（gram 索引を作っていない）"
         foreach ($s in $result.Search) {
             $s.Route | Should -BeExactly "all"
             @($s.RouteCounts.PSObject.Properties.Name) -join "," | Should -BeExactly "all"
@@ -1249,12 +1252,15 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
     }
 
     It "上限を超えると、結果を書いた後に失敗にし、理由を Limits.Problems に書く" {
-        # 索引の大きさの上限は既定（1 倍）のまま。小さな置き場では gram 索引が本文より大きくなる
+        # どの上限も、必ず超える値を渡す
         $out2 = Join-Path $ws "result-limit"
-        { & $measure -Index $index -Work $ws -Words $words -Count 1 -SampleMs 50 -MaxIndexPeakMB 1 -MaxSearchPeakMB 1 -Out $out2 6>$null | Out-Null } | Should -Throw "*上限を超えました*"
+        { & $measure -Index $index -Work $ws -Words $words -Count 1 -SampleMs 50 -MaxGramRatio 0.0001 -MaxIndexPeakMB 1 -MaxSearchPeakMB 1 -Out $out2 6>$null | Out-Null } | Should -Throw "*上限を超えました*"
         $limited = [System.IO.File]::ReadAllText((Join-Path $out2 "result.json")) | ConvertFrom-Json
+        # 2 回目の起動は TSV が無いので pack を作らないが、本文インデックスの大きさは 1 回目と同じに測る
+        $limited.Index.Pack | Should -BeNullOrEmpty
+        $limited.Index.ContentBytes | Should -Be $result.Index.ContentBytes
         @($limited.Limits.Problems).Count | Should -Be 3
-        @($limited.Limits.Problems)[0] | Should -BeLike "索引の大きさ:*上限 1 倍を超える"
+        @($limited.Limits.Problems)[0] | Should -BeLike "索引の大きさ:*上限 0.0001 倍を超える"
         @($limited.Limits.Problems)[1] | Should -BeLike "インデックス作成のメモリのピーク:*"
         @($limited.Limits.Problems)[2] | Should -BeLike "検索のメモリのピーク:*"
         [System.IO.File]::ReadAllText((Join-Path $out2 "summary.md")) | Should -Match "\*\*超える\*\*"

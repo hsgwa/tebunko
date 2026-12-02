@@ -15,6 +15,7 @@ Describe "大きさとメモリのピークを上限と比べる（getPerfLimitR
     It "<name>" -TestCases @(
         @{ name = "どれも上限の中なら、失敗にしない"; index = { newIndex 1000MB 40MB 500 }; search = { @((newSearch "まれ" 200), (newSearch "大量" 400)) }; ratio = 1.0; indexMax = 1000; searchMax = 1000; expect = @() }
         @{ name = "索引が本文と同じ大きさなら、上限の中"; index = { newIndex 100MB 100MB }; search = { @() }; ratio = 1.0; indexMax = 0; searchMax = 0; expect = @() }
+        @{ name = "丸めると 1.000 倍でも、バイトで本文より大きければ失敗にする"; index = { newIndex 1000000 1000400 }; search = { @() }; ratio = 1.0; indexMax = 0; searchMax = 0; expect = @("索引の大きさ:*1.000 倍*上限 1 倍を超える") }
         @{ name = "索引が本文より大きければ、失敗にする"; index = { newIndex 100MB 101MB }; search = { @() }; ratio = 1.0; indexMax = 0; searchMax = 0; expect = @("索引の大きさ:*1.010 倍*上限 1 倍を超える") }
         @{ name = "インデックス作成のピークが上限を超えれば、失敗にする"; index = { newIndex 100MB 10MB 1500 }; search = { @() }; ratio = 1.0; indexMax = 1024; searchMax = 0; expect = @("インデックス作成のメモリのピーク: 1,500.0 MB が上限 1,024 MB を超える") }
         @{ name = "検索のピークは語ごとのうち最大を比べ、その語を書く"; index = { newIndex 100MB 10MB }; search = { @((newSearch "まれ" 300), (newSearch "大量" 1300)) }; ratio = 1.0; indexMax = 0; searchMax = 1024; expect = @("検索のメモリのピーク: 1,300.0 MB（語 大量）が上限 1,024 MB を超える") }

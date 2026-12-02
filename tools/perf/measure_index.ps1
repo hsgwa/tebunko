@@ -66,6 +66,8 @@ try {
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         $gram = updateGramIndexes -indexRoot $target.IndexDir -gramRoot $gramRoot
         $gramSeconds = $watch.Elapsed.TotalSeconds
+        # 分子は <W>\store\gram の全部。perf の置き場（perf.yml の store\content\perfdata、measure_compare の ref ごと・データごとの置き場）は
+        # <W>\store\content にこのインデックス 1 つだけを置くので、このインデックスの gram 索引の合計になる
         $gramBytes = 0L
         if ([System.IO.Directory]::Exists($gramRoot)) {
             foreach ($f in [System.IO.Directory]::GetFiles($gramRoot, "*", "AllDirectories")) { $gramBytes += ([System.IO.FileInfo]$f).Length }

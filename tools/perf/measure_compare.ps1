@@ -177,8 +177,9 @@ function invokeRounds($sides, $dataSets, $places) {
                 if ($data.Key -eq "perfdata" -and $script:wordNamesFile) { $extra += @("-WordNamesFile", $script:wordNamesFile) }
                 if ($ReusePack -and $side.Key -eq "target") { $extra += "-PackReused" }
                 if ($ColdCache) { $extra += "-ColdCache" }
-                # 大きさとメモリのピークの上限は、後（直した版）だけで合否にする。前の版は数字を出すだけにする
-                if ($side.Key -eq "base") { $extra += @("-MaxGramRatio", "0", "-MaxIndexPeakMB", "0", "-MaxSearchPeakMB", "0") }
+                # 大きさとメモリのピークの上限は、後（直した版）の捨ての起動（インデックス作成をした回）だけで合否にする。
+                # 前の版は数字を出すだけにする。組 1 からは同じ置き場を測り直すだけなので、同じ理由が組の数だけ並ばないよう判定しない
+                if ($side.Key -eq "base" -or $r -ne 0) { $extra += @("-MaxGramRatio", "0", "-MaxIndexPeakMB", "0", "-MaxSearchPeakMB", "0") }
                 $runArgs = @("-Tool", $side.Tool, "-Index", $place.Index, "-Work", $place.Work, "-Words", $data.Words, "-Count", $Count, "-Out", $runOut, "-Label", $label) +
                     (getInfoArgs @{ RunId = $RunId; Ref = $side.Ref; Sha = $side.Sha; Scale = $Scale }) + $extra
                 # pack を使い回すときは、後の最初（捨ての起動）の直前に、前が作った pack を写す（前と後で、起動の直前の処理をそろえる）

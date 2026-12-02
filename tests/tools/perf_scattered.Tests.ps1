@@ -261,10 +261,11 @@ if ($limitHere) { throw "大きさかメモリのピークが上限を超えま�
         [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "失敗した起動: 組 1 の target の perfdata: 検索 大量: 偽の外れ"
     }
 
-    It "measure_compare は大きさとメモリのピークの上限を後だけで判定し、捨ての起動の値を compare.md と compare.json に出す" {
+    It "measure_compare は大きさとメモリのピークの上限を後の捨ての起動だけで判定し、捨ての起動の値を compare.md と compare.json に出す" {
         foreach ($call in $script:plain.Calls) {
             $side = (sideOf $call).Split(" ")[0]
-            if ($side -eq "base") { $call.MaxGramRatio | Should -Be 0; $call.MaxIndexPeakMB | Should -Be 0; $call.MaxSearchPeakMB | Should -Be 0 }
+            $round = [int]$call.Out.TrimEnd("\").Split("\")[-3]
+            if ($side -eq "base" -or $round -ne 0) { $call.MaxGramRatio | Should -Be 0; $call.MaxIndexPeakMB | Should -Be 0; $call.MaxSearchPeakMB | Should -Be 0 }
             else { $call.MaxGramRatio | Should -Be 1 }
         }
         @($script:plain.Json.WarmupLimits).Count | Should -Be 2
@@ -274,7 +275,7 @@ if ($limitHere) { throw "大きさかメモリのピークが上限を超えま�
         $script:plain.Md | Should -Match "\| perfdata \| 後 \| 100\.0 MB \| 6\.0 MB \| 0\.060 \| 300 MB \| 200 MB \|"
     }
 
-    It "measure_compare は後が上限を超えたら、理由を「失敗した起動」に書いてから失敗にする（前が超えても失敗にしない）" {
+    It "measure_compare は後の捨ての起動が上限を超えたら、理由を「失敗した起動」に 1 つだけ書いてから失敗にする（前が超えても失敗にしない）" {
         $env:PERF_FAKE_LOG = Join-Path $TestDrive "limit.log"
         $env:PERF_FAKE_LIMIT_target = "1"
         $env:PERF_FAKE_LIMIT_base = "1"
@@ -285,8 +286,8 @@ if ($limitHere) { throw "大きさかメモリのピークが上限を超えま�
                 -Work (Join-Path $TestDrive "limit\work") -Out $out 6>$null | Out-Null } | Should -Throw "*失敗した起動*"
         } finally { Remove-Item Env:\PERF_FAKE_LIMIT_target, Env:\PERF_FAKE_LIMIT_base -ErrorAction SilentlyContinue }
         $json = readJson (Join-Path $out "compare.json")
-        @($json.ChildFailures).Count | Should -Be 3 -Because "後の捨ての起動と 2 組。前は上限を判定しない"
-        @($json.ChildFailures | Where-Object { $_ -like "*target*索引の大きさ: 偽の超え*" }).Count | Should -Be 3
+        @($json.ChildFailures).Count | Should -Be 1 -Because "後の捨ての起動だけを判定する。前と、組 1 からは判定しない"
+        @($json.ChildFailures)[0] | Should -BeLike "捨ての起動 の target の perfdata: 索引の大きさ: 偽の超え*"
     }
 
     It "measure_compare は上限で打ち切った語の総数が前と後で違えば、結果を書いた後に失敗にする" {
