@@ -34,8 +34,8 @@ $raw = Join-Path $Out "raw"
 [void][System.IO.Directory]::CreateDirectory($raw)
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 function readJson([string]$path) { [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8) | ConvertFrom-Json }
-function median([double[]]$values) {
-    $v = @($values | Where-Object { $null -ne $_ } | Sort-Object)
+function median($values) {
+    $v = @($values | Where-Object { $null -ne $_ } | ForEach-Object { [double]$_ } | Sort-Object)
     if ($v.Count -eq 0) { return $null }
     if ($v.Count % 2) { return $v[($v.Count - 1) / 2] }
     return ($v[$v.Count / 2 - 1] + $v[$v.Count / 2]) / 2
@@ -114,9 +114,9 @@ try { $run.MemoryGB = [Math]::Round((Get-CimInstance Win32_ComputerSystem).Total
 try { $run.DefenderRealtime = [string](Get-MpComputerStatus -ErrorAction Stop).RealTimeProtectionEnabled } catch { $run.DefenderRealtime = "不明" }
 if ($env:GITHUB_RUN_ID) { $run.RunId = $env:GITHUB_RUN_ID }
 
-$builds = @($Builds.Split(",") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | ForEach-Object { readJson $_ })
-$productIndex = if ($ProductIndex -and (Test-Path -LiteralPath $ProductIndex)) { readJson $ProductIndex } else { $null }
-[System.IO.File]::WriteAllText((Join-Path $Out "searches.json"), ([ordered]@{ Run = $run; Words = @($wordList | ForEach-Object { [ordered]@{ Name = $_.Name; Word = $_.Word; GramText = $_.GramText; Expected = $_.Expected } }); Builds = $builds; ProductIndex = $productIndex; Rows = $rows.ToArray() } | ConvertTo-Json -Depth 6), $utf8)
+$buildList = @($Builds.Split(",") | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | ForEach-Object { readJson $_ })
+$productInfo = if ($ProductIndex -and (Test-Path -LiteralPath $ProductIndex)) { readJson $ProductIndex } else { $null }
+[System.IO.File]::WriteAllText((Join-Path $Out "searches.json"), ([ordered]@{ Run = $run; Words = @($wordList | ForEach-Object { [ordered]@{ Name = $_.Name; Word = $_.Word; GramText = $_.GramText; Expected = $_.Expected } }); Builds = $buildList; ProductIndex = $productInfo; Rows = $rows.ToArray() } | ConvertTo-Json -Depth 6), $utf8)
 
 # 表
 $md = New-Object System.Collections.Generic.List[string]
@@ -127,16 +127,16 @@ add "## 索引の単位の試作（$Label）"
 add ""
 add "CPU: $($run.Cpu)・コア $($run.Cores)・メモリ $($run.MemoryGB) GB・Defender のリアルタイム保護: $($run.DefenderRealtime)・冷えた 1 回目: $([bool]$ColdCache)・組: $Rounds（形の順を組ごとに入れ替え）"
 add ""
-if ($productIndex -and $productIndex.Pack) {
-    add ("本文インデックス: {0:N0} ファイル・{1:N1} MB。今の製品の gram 索引: {2:N1} MB・作成 {3:N1} 秒" -f $productIndex.Pack.Packs, $productIndex.Pack.PackMB, $productIndex.Gram.MB, $productIndex.Gram.Seconds)
+if ($productInfo -and $productInfo.Pack) {
+    add ("本文インデックス: {0:N0} ファイル・{1:N1} MB。今の製品の gram 索引: {2:N1} MB・作成 {3:N1} 秒" -f $productInfo.Pack.Packs, $productInfo.Pack.PackMB, $productInfo.Gram.MB, $productInfo.Gram.Seconds)
     add ""
 }
-if ($builds.Count) {
+if ($buildList.Count) {
     add "### 索引の大きさと作成"
     add ""
     add "| 形 | 単位 | よく出る 2-gram を文書まで | 範囲 | Deflate | 大きさ (MB) | 本文との比 | 記録の一覧 (MB) | 記録の表 (MB) | 場所の表 (MB) | 辞書 (MB) | 文書の一覧 (MB) | 作成 (秒) | メモリのピーク (MB) |"
     add "|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
-    foreach ($b in $builds) {
+    foreach ($b in $buildList) {
         foreach ($f in @($b.Forms)) {
             $freq = if ($f.DocOnly) { "全部" } elseif ($f.FrequentPercent -gt 0) { "上位 $($f.FrequentPercent)%（$($f.DocOnlyGrams) 個）" } else { "–" }
             add ("| {0} | {1} | {2} | {3} | {4} | {5} | {6:P1} | {7} | {8} | {9} | {10} | {11} | {12:N1} | {13:N0} |" -f $f.Name, $b.Unit, $freq, $(if ($f.Ranges) { "○" } else { "–" }), $(if ($f.Deflate) { "○" } else { "–" }), (mb $f.TotalBytes), $f.BodyRatio, (mb $f.RecListBytes), (mb $f.RecordTableBytes), (mb $f.PlaceTableBytes), (mb $f.DictBytes), (mb $f.DocListBytes), $f.Seconds, $b.PeakWorkingSetMB)
