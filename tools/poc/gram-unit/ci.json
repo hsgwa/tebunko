@@ -1,5 +1,6 @@
 {
   "scale": "1",
+  "requireCpu": "7763",
   "rounds": 5,
   "defender": 1,
   "cold": 1,
