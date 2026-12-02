@@ -4,6 +4,7 @@
 #   3. 当たりの確かめ: 全部の語を止めずに、直しなしと全部の直しで 1 回ずつ（run_overhead.ps1 -Check）
 #   直しは環境変数 TEBUNKO_POC_FIX で入り切りする（scripts の pocMark・testPocFix。空なら今の製品と同じ動き）
 #   cpu が空でなければ、実行機の CPU の名前にその文字列が無いとき、データを作る前に止める（判定の型に当たるまで流し直す）
+#   流し直しが止まって進まないときは、このファイルに手を入れて push し直す
 #   gh workflow run poc-search-overhead.yml --ref poc/search-overhead -f scale=1 -f rounds=5
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため）。
 name: poc-search-overhead
