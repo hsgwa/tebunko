@@ -1,0 +1,137 @@
+# PoC: 検索の 1 回目の、索引と関係なく時間を使う所（列挙・司令の用意・区画を開く・照合の用意）の内訳と、PowerShell のままの直しの効きを測る（製品には入れない。マージしない Draft PR のブランチから起動する）。
+#   1. perfdata のデータを作り、pack と gram 索引を作る（tools/perf/measure_index.ps1）
+#   2. 語ごと・直しごとに別のプロセスで、冷えた 1 回目と温まった 2 回目を、直しの前後を交互に測る（tools/poc/search-overhead/run_overhead.ps1 -ColdCache）
+#   3. 当たりの確かめ: 全部の語を止めずに、直しなしと全部の直しで 1 回ずつ（run_overhead.ps1 -Check）
+#   直しは環境変数 TEBUNKO_POC_FIX で入り切りする（scripts の pocMark・testPocFix。空なら今の製品と同じ動き）
+#   cpu が空でなければ、実行機の CPU の名前にその文字列が無いとき、データを作る前に止める（判定の型に当たるまで流し直す）
+#   gh workflow run poc-search-overhead.yml --ref poc/search-overhead -f scale=1 -f rounds=5
+# run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため）。
+name: poc-search-overhead
+
+on:
+  push:
+    branches: [poc/search-overhead]
+    paths: [".github/workflows/poc-search-overhead.yml", "tools/poc/search-overhead/**", "scripts/**"]
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: データの量（1 でブック 5.4 万）
+        type: choice
+        options: ["0.1", "0.3", "1"]
+        default: "1"
+      rounds:
+        description: 組の数（組 0 は捨てる）
+        default: "5"
+      defender:
+        description: Defender を利用者の PC の既定に近づけてから測る
+        type: choice
+        options: ["0", "1"]
+        default: "1"
+      cpu:
+        description: この文字列が CPU の名前に無ければ止める（空は止めない）
+        default: "7763"
+
+permissions:
+  contents: read
+
+env:
+  PERFDATA_SHA: 0a35ccc9c96ab43de23d30be9eecec13e28fe83e
+  SCALE: ${{ inputs.scale || '1' }}
+  ROUNDS: ${{ inputs.rounds || '5' }}
+  DEFENDER: ${{ inputs.defender || '1' }}
+  CPU: ${{ inputs.cpu || '7763' }}
+
+jobs:
+  poc:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check CPU
+        shell: powershell
+        run: |
+          $name = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
+          Write-Host "CPU: $name ($([Environment]::ProcessorCount) cores)"
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "CPU: $name`n`n")
+          if ($env:CPU -and !$name.Contains($env:CPU)) { Write-Host "::error::CPU is not $env:CPU"; exit 1 }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tool
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hsgwa/tebunko-perfdata
+          ref: ${{ env.PERFDATA_SHA }}
+          path: perfdata
+          persist-credentials: false
+
+      - name: Generate data
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          & .\perfdata\tools\new_index.ps1 -Dest (Join-Path $work "store\content\perfdata") -Scale ([double]::Parse($env:SCALE, [System.Globalization.CultureInfo]::InvariantCulture))
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Enable Defender
+        if: ${{ env.DEFENDER == '1' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $out = Join-Path $work "result"
+          & .\tool\tools\perf\enable_defender.ps1 -Work $work -Out $out
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "defender.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Build packs and gram index
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $raw = Join-Path $work "result\raw"
+          [void][System.IO.Directory]::CreateDirectory($raw)
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_index.ps1 -Tool tool -Index (Join-Path $work "store\content\perfdata") -Work $work -Out (Join-Path $raw "index.json")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          . .\tool\tools\perf\volume_io.ps1
+          $settle = waitVolumeQuiet (getVolumeName $work)
+          Write-Host ("settled: {0} ({1} s)" -f $settle.Settled, $settle.Seconds)
+
+      - name: Measure overhead (cold first, alternating fixes)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          & .\tool\tools\poc\search-overhead\run_overhead.ps1 -Tool tool -Index (Join-Path $work "store\content\perfdata") -Words perfdata\words.tsv -Raw (Join-Path $work "result\raw") -Rounds ([int]$env:ROUNDS) -ColdCache
+          & .\tool\tools\poc\search-overhead\summarize_overhead.ps1 -Raw (Join-Path $work "result\raw") -Out (Join-Path $work "result") -Label "perfdata scale $env:SCALE"
+
+      - name: Check hits
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $check = Join-Path $work "result\check"
+          [void][System.IO.Directory]::CreateDirectory($check)
+          & .\tool\tools\poc\search-overhead\run_overhead.ps1 -Tool tool -Index (Join-Path $work "store\content\perfdata") -Words perfdata\words.tsv -Raw (Join-Path $work "result\raw") -Check
+          & .\tool\tools\poc\search-overhead\summarize_overhead.ps1 -Raw (Join-Path $work "result\raw") -Out $check -Label "check (warm, full)" -Prefix "check-"
+
+      - name: Write summary
+        if: always()
+        shell: powershell
+        run: |
+          $result = Join-Path $env:RUNNER_TEMP "perf\result"
+          foreach ($name in @("overhead.md", "check\overhead.md")) {
+            $part = Join-Path $result $name
+            if (Test-Path -LiteralPath $part) {
+              [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "`n" + [System.IO.File]::ReadAllText($part, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
+            }
+          }
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: poc-search-overhead-${{ github.run_id }}
+          path: ${{ runner.temp }}/perf/result
+          retention-days: 90
+          if-no-files-found: ignore

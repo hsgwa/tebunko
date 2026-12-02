@@ -149,3 +149,22 @@ function testTraceNetworkPath {
     }
     return $Path.StartsWith("\\") -and -not $Path.StartsWith("\\?\")
 }
+
+# --- PoC（検索の 1 回目の内訳と、索引と関係なく時間を使う所の直し）。製品には入れない ---
+# pocMark: 時刻（Stopwatch の Ticks。プロセスで共通）と名前を、プロセスで 1 つの入れ物（AppDomain の "tebunkoPocMarks"）に控える。入れ物が無ければ何もしない
+function pocMark {
+    param ([string]$name)
+    $queue = [System.AppDomain]::CurrentDomain.GetData("tebunkoPocMarks")
+    if ($null -ne $queue) { $queue.Enqueue([object[]]@([System.Diagnostics.Stopwatch]::GetTimestamp(), $name)) }
+}
+# testPocFix: 環境変数 TEBUNKO_POC_FIX（カンマ区切り。all は全部）に name の直しが入っているか。無ければ今の製品と同じ動き
+function testPocFix {
+    param ([string]$name)
+    $spec = [System.Environment]::GetEnvironmentVariable("TEBUNKO_POC_FIX")
+    if (!$spec) { return $false }
+    foreach ($item in $spec.Split(",")) {
+        $trimmed = $item.Trim()
+        if ($trimmed -eq "all" -or $trimmed -eq $name) { return $true }
+    }
+    return $false
+}

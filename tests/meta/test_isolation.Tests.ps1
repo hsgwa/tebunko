@@ -226,7 +226,7 @@ Describe "テストの既定のワークスペース" -Tag Meta {
     It "lib.ps1 を読む tools/ のスクリプトは、守りを持つ一覧か除外の一覧（理由つき）のどちらかに載っている" {
         $files = @(Get-ChildItem -LiteralPath "$script:repo\tools" -Recurse -Filter *.ps1 -File |
             ForEach-Object { @{ Name = $_.FullName.Substring($script:repo.Length + 1).Replace("\", "/"); Text = [System.IO.File]::ReadAllText($_.FullName) } })
-        $guarded = @("tools/measure_perf.ps1", "tools/perf/measure_ingest.ps1", "tools/perf/measure_search.ps1", "tools/convert_to_content_index.ps1")
+        $guarded = @("tools/measure_perf.ps1", "tools/perf/measure_ingest.ps1", "tools/perf/measure_search.ps1", "tools/convert_to_content_index.ps1", "tools/poc/search-overhead/measure_overhead.ps1")
         $childReason = "measure_perf.ps1 の子として動く（親が差し替えた環境変数を引き継ぐ）。単独で動かしたときの守りは、必要なら別に入れる"
         $excluded = [ordered]@{
             "tools/new_single_script.ps1"    = "単一 .ps1 版を組み立てる。lib.ps1 は文字列として読むだけで、実行しない"
