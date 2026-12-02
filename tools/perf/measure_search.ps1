@@ -76,10 +76,14 @@ function invokeServiceSearch($service) {
     $firstHitMs = $null
     $pageMs = $null
     while (!$request.Finished) {
-        # 最初の 1 件・最初の 1 画面分が受け渡しに入った時刻（画面はここから取り込む）
-        $queued = $request.Queue.Count
-        if ($null -eq $firstHitMs -and $queued -ge 1) { $firstHitMs = $watch.Elapsed.TotalMilliseconds }
-        if ($null -eq $pageMs -and $queued -ge $PageHits) { $pageMs = $watch.Elapsed.TotalMilliseconds }
+        # 最初の 1 件・最初の 1 画面分が受け渡しに入った時刻（画面はここから取り込む）。両方を記録した後は数えない。
+        # この道は、検索が待つ間隔（5 ms）より長くかかるときだけ通る。テストの小さなインデックスでは検索が先に終わり、下の「終わった時刻にする」道を通るので、
+        # テストでは確かめていない（確かめるには検索を遅らせる仕掛けが要る）。値の正しさは perf.yml の scale 1 の run で、TotalMs より小さく出ることで見る
+        if ($null -eq $pageMs) {
+            $queued = $request.Queue.Count
+            if ($null -eq $firstHitMs -and $queued -ge 1) { $firstHitMs = $watch.Elapsed.TotalMilliseconds }
+            if ($queued -ge $PageHits) { $pageMs = $watch.Elapsed.TotalMilliseconds }
+        }
         # 表がそろう時刻（上限を超えたと分かった時刻。超えなければ終わった時刻）
         if ($null -eq $shownMs -and $request.Truncated) { $shownMs = $watch.Elapsed.TotalMilliseconds }
         if ($null -eq $listMs -and $request.IndexTotal -ge 0) { $listMs = $watch.Elapsed.TotalMilliseconds }

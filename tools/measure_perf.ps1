@@ -300,7 +300,7 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
         TotalMs = getStats (valuesOf $statRows "TotalMs")
         ShownMs = getStats (valuesOf $statRows "ShownMs")
         FirstHitMs = getStats (valuesOf $statRows "FirstHitMs"); PageMs = getStats (valuesOf $statRows "PageMs")
-        FirstRunHitMs = $rows[0].FirstHitMs; FirstRunPageMs = $rows[0].PageMs; FirstRunTotalMs = $rows[0].TotalMs
+        FirstFirstHitMs = $rows[0].FirstHitMs; FirstPageMs = $rows[0].PageMs; FirstTotalMs = $rows[0].TotalMs
         HitTotal = $rows[0].HitTotal
         LoadMs = getStats (valuesOf $statRows "LoadMs")
         ListMs = getStats (valuesOf $statRows "ListMs")
@@ -463,7 +463,7 @@ foreach ($s in $search) {
     addMetric "search_expectation_warnings" $s.Name "value" @($s.ExpectationWarnings).Count "count"
     addMetric "search_narrow_ratio" $s.Name "value" $s.NarrowRatio "ratio"
     addMetric "search_first_shown_ms" $s.Name "value" $s.FirstShownMs "ms"
-    foreach ($part in @(@("search_first_hit_ms", $s.FirstHitMs, $s.FirstRunHitMs), @("search_page_ms", $s.PageMs, $s.FirstRunPageMs))) {
+    foreach ($part in @(@("search_first_hit_ms", $s.FirstHitMs, $s.FirstFirstHitMs), @("search_page_ms", $s.PageMs, $s.FirstPageMs))) {
         addMetric $part[0] $s.Name "first" $part[2] "ms"
         if ($null -eq $part[1]) { continue }
         foreach ($stat in @("Min", "Median", "Mean", "Max")) { addMetric $part[0] $s.Name $stat.ToLower() $part[1][$stat] "ms" }
@@ -774,9 +774,9 @@ add "|---|---|---|---|---|---|"
 function msOrDash($value) { if ($null -eq $value) { return "–" }; return ("{0:N0}" -f [double]$value) }
 foreach ($s in $search) {
     add ("| {0} | {1}{2} | {3}／{4} ms | {5}／{6} ms | {7}／{8} ms | {9}／{10} ms |" -f $s.Name, $s.Hits, $(if ($s.Truncated) { "+" } else { "" }),
-        (msOrDash $s.FirstRunHitMs), $(if ($s.FirstHitMs) { msOrDash $s.FirstHitMs.Median } else { "–" }),
-        (msOrDash $s.FirstRunPageMs), $(if ($s.PageMs) { msOrDash $s.PageMs.Median } else { "–" }),
-        (msOrDash $s.FirstShownMs), (ms $s.ShownMs "Median"), (msOrDash $s.FirstRunTotalMs), (ms $s.TotalMs "Median"))
+        (msOrDash $s.FirstFirstHitMs), $(if ($s.FirstHitMs) { msOrDash $s.FirstHitMs.Median } else { "–" }),
+        (msOrDash $s.FirstPageMs), $(if ($s.PageMs) { msOrDash $s.PageMs.Median } else { "–" }),
+        (msOrDash $s.FirstShownMs), (ms $s.ShownMs "Median"), (msOrDash $s.FirstTotalMs), (ms $s.TotalMs "Median"))
 }
 add
 add "### 経路ごとの数え方と、期待する値との比べ"
