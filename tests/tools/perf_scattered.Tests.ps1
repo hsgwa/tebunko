@@ -109,18 +109,26 @@ $ms = [double]$table."$side|$round"
 # 1 回目の検索の間のボリュームの読み（表に vol|<side>|<組> があればその値、無ければ 2 MB）
 $volume = $table."vol|$side|$round"
 if ($null -eq $volume) { $volume = 2MB }
+$failHere = [Environment]::GetEnvironmentVariable("PERF_FAKE_FAIL_$side")
 # PERF_FAKE_COLD_FAIL_WARMUP があれば、捨ての起動（組 0）で冷えていなかったとして、結果を書いた後に失敗にする
 $coldFail = ($round -eq 0 -and [Environment]::GetEnvironmentVariable("PERF_FAKE_COLD_FAIL_WARMUP"))
+# 上限で打ち切った語の総数は PERF_FAKE_HITTOTAL_<side>（無ければ 25000）
+$hitTotal = [Environment]::GetEnvironmentVariable("PERF_FAKE_HITTOTAL_$side")
+if (!$hitTotal) { $hitTotal = 25000 }
 $search = foreach ($line in @([System.IO.File]::ReadAllLines($Words, [System.Text.Encoding]::UTF8) | Select-Object -Skip 1)) {
     $f = $line.Split("`t")
-    [ordered]@{ Name = $f[0]; Hits = 6; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; FirstVolumeReadBytes = [double]$volume; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10; Ok = $(if ($coldFail) { $false } else { $true }); ColdRatio = $(if ($coldFail) { 0.1 } else { 1.0 }); MinRatio = 0.5 } }) }
+    [ordered]@{ Name = $f[0]; Hits = 6; Truncated = $true; HitTotal = [int]$hitTotal; TotalMs = [ordered]@{ Min = $ms; Median = $ms; Mean = $ms; Max = $ms; Count = $Count }; Gc0 = 3; Gc1 = 2; Gc2 = 1; FirstVolumeReadBytes = [double]$volume; Cold = $(if ($ColdCache) { [ordered]@{ TotalMs = $ms * 10; Ok = $(if ($coldFail) { $false } else { $true }); ColdRatio = $(if ($coldFail) { 0.1 } else { 1.0 }); MinRatio = 0.5 } }); ExpectationProblems = @($(if ($failHere) { "検索 $($f[0]): 偽の外れ" })) }
 }
 [void][System.IO.Directory]::CreateDirectory($Out)
-# Defender の状態は PERF_FAKE_DEFENDER_<side>（無ければ False）
+# CPU の型は、PERF_FAKE_CPU_<side>（無ければ同じ型）。Defender の状態は PERF_FAKE_DEFENDER_<side>（無ければ False）
+$cpu = [Environment]::GetEnvironmentVariable("PERF_FAKE_CPU_$side")
+if (!$cpu) { $cpu = "偽の CPU" }
 $realtime = [Environment]::GetEnvironmentVariable("PERF_FAKE_DEFENDER_$side")
 if (!$realtime) { $realtime = "False" }
-$run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null }
+$run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null; Cpu = $cpu }
 [System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search) } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+# PERF_FAKE_FAIL_<side> があれば、結果を書いた後に失敗にする（期待する値から外れたときの measure_perf.ps1 と同じ）
+if ($failHere) { throw "期待する値から外れた検索があります: 偽" }
 if ($coldFail) { throw "冷えていなかった計測があります: 偽" }
 '@
         [System.IO.File]::WriteAllText($script:fake, $fakeText, (New-Object System.Text.UTF8Encoding($true)))
@@ -185,7 +193,9 @@ if ($coldFail) { throw "冷えていなかった計測があります: 偽" }
         # ボリュームの読みが、同じ ref のほかの組の中央値の 3 倍を超えた組は「外れ」
         @($w[0].BaseVolumeOutliers) -join "," | Should -BeExactly "3"
         @($w[0].TargetVolumeOutliers).Count | Should -Be 0
-        $script:plain.Md | Should -Match "100・110・90（外れ）・100"
+        # 「（外れ）」の印は冷えた 1 回目の表だけに付ける（冷えた 1 回目を測らないときは出さない）
+        $script:plain.Md | Should -Match "100・110・90・100"
+        $script:plain.Md | Should -Not -Match "（外れ）"
         $script:plain.Md | Should -Match "大量"
         $script:plain.Md | Should -Match "前"
         # 起動ごとの結果にある Defender の状態を、重ねずに書く
@@ -207,6 +217,58 @@ if ($coldFail) { throw "冷えていなかった計測があります: 偽" }
         $json.DefenderMatch | Should -BeFalse
         @($json.DefenderBySide.base) -join "," | Should -BeExactly "無効"
         [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "Defender の状態が違います（前: 無効・後: 有効（除外は不明））"
+    }
+
+    It "measure_compare は CPU の型を ref ごとに結果に書き、前と後で同じなら失敗にしない" {
+        @($script:plain.Json.Cpu.base) -join "," | Should -BeExactly "偽の CPU"
+        @($script:plain.Json.Cpu.target) -join "," | Should -BeExactly "偽の CPU"
+        $script:plain.Json.CpuMatch | Should -BeTrue
+        $script:plain.Md | Should -Match "(?m)^- CPU: 偽の CPU$"
+    }
+
+    It "measure_compare は前と後で CPU の型が違えば、結果を書いた後に失敗にする" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "cpu.log"
+        $env:PERF_FAKE_CPU_base = "AMD EPYC 7763 64-Core Processor"
+        $env:PERF_FAKE_CPU_target = "AMD EPYC 9V74 80-Core Processor"
+        $out = Join-Path $TestDrive "cpu\result"
+        try {
+            { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
+                -Work (Join-Path $TestDrive "cpu\work") -Out $out 6>$null | Out-Null } | Should -Throw "*CPU の型が違います*"
+        } finally { Remove-Item Env:\PERF_FAKE_CPU_base, Env:\PERF_FAKE_CPU_target -ErrorAction SilentlyContinue }
+        $json = readJson (Join-Path $out "compare.json")
+        $json.CpuMatch | Should -BeFalse
+        [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "CPU の型が違います（前: AMD EPYC 7763 64-Core Processor・後: AMD EPYC 9V74 80-Core Processor）"
+    }
+
+    It "measure_compare は子が結果を書いた後に失敗にしても残りの組を測り、失敗を結果に書いてから失敗にする" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "childfail.log"
+        $env:PERF_FAKE_FAIL_target = "1"
+        $out = Join-Path $TestDrive "childfail\result"
+        try {
+            { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
+                -Work (Join-Path $TestDrive "childfail\work") -Out $out 6>$null | Out-Null } | Should -Throw "*失敗した起動*"
+        } finally { Remove-Item Env:\PERF_FAKE_FAIL_target -ErrorAction SilentlyContinue }
+        @([System.IO.File]::ReadAllLines($env:PERF_FAKE_LOG)).Count | Should -Be 6 -Because "失敗しても、捨ての起動と 2 組とも前と後を測る"
+        $json = readJson (Join-Path $out "compare.json")
+        @($json.ChildFailures).Count | Should -Be 3 -Because "捨ての起動の失敗も書く"
+        @($json.Words)[0].TargetMs | Should -Be 125
+        [System.IO.File]::ReadAllText((Join-Path $out "compare.md"), [System.Text.Encoding]::UTF8) | Should -Match "失敗した起動: 組 1 の target の perfdata: 検索 大量: 偽の外れ"
+    }
+
+    It "measure_compare は上限で打ち切った語の総数が前と後で違えば、結果を書いた後に失敗にする" {
+        $env:PERF_FAKE_LOG = Join-Path $TestDrive "hittotal.log"
+        $env:PERF_FAKE_HITTOTAL_target = "25001"
+        $out = Join-Path $TestDrive "hittotal\result"
+        try {
+            { & $script:compare -MeasureScript $script:fake -BaseTool $script:repo -TargetTool $script:repo -BaseRef "前" -TargetRef "後" `
+                -PerfdataIndex (Join-Path $script:src "perfdata") -PerfdataWords $script:perfWords -Rounds 2 -Count 2 `
+                -Work (Join-Path $TestDrive "hittotal\work") -Out $out 6>$null | Out-Null } | Should -Throw "*総数（HitTotal）が前と後・組で違う*"
+        } finally { Remove-Item Env:\PERF_FAKE_HITTOTAL_target -ErrorAction SilentlyContinue }
+        $json = readJson (Join-Path $out "compare.json")
+        @($json.Words)[0].HitTotalMatch | Should -BeFalse
+        $script:plain.Json.Words[0].HitTotalMatch | Should -BeTrue
     }
 
     It "measure_compare は -ColdCache を子の起動のすべてに渡し、冷えた 1 回目も前と後で比べる" {

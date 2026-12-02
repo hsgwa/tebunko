@@ -77,17 +77,17 @@ Describe "gram 索引の判定（getGramPerfProblems）" -Tag Unit {
         function newGramFixture($gram, [string]$used) {
             return @{
                 Result = [pscustomobject]@{ Index = [pscustomobject]@{ Gram = $(if ($gram) { [pscustomobject]$gram } else { $null }) } }
-                Rows = @([pscustomobject]@{ Word = "まれ"; GramUsed = $used }, [pscustomobject]@{ Word = "大量"; GramUsed = "False" })
+                Rows = @([pscustomobject]@{ Word = "まれ"; Route = $used }, [pscustomobject]@{ Word = "大量"; Route = "all" })
             }
         }
     }
 
     It "<name>" -TestCases @(
-        @{ name = "作れて、まれで使えていれば合格"; gram = @{ Skipped = $null; Failed = 0 }; used = "True"; expect = $null }
-        @{ name = "gram の結果が無ければ返す"; gram = $null; used = "True"; expect = "gram 索引の作成の結果がありません" }
-        @{ name = "作らなかったら理由つきで返す"; gram = @{ Skipped = "置き場の形" }; used = "True"; expect = "gram 索引を作っていません（置き場の形）" }
-        @{ name = "作成に失敗があれば返す"; gram = @{ Skipped = $null; Failed = 2 }; used = "True"; expect = "gram 索引の作成に失敗したインデックスがあります（2 件）" }
-        @{ name = "まれで使っていなければ返す"; gram = @{ Skipped = $null; Failed = 0 }; used = "False"; expect = "検索 まれ: gram 索引を使った回がありません" }
+        @{ name = "作れて、まれで使えていれば合格"; gram = @{ Skipped = $null; Failed = 0 }; used = "gram"; expect = $null }
+        @{ name = "gram の結果が無ければ返す"; gram = $null; used = "gram"; expect = "gram 索引の作成の結果がありません" }
+        @{ name = "作らなかったら理由つきで返す"; gram = @{ Skipped = "置き場の形" }; used = "gram"; expect = "gram 索引を作っていません（置き場の形）" }
+        @{ name = "作成に失敗があれば返す"; gram = @{ Skipped = $null; Failed = 2 }; used = "gram"; expect = "gram 索引の作成に失敗したインデックスがあります（2 件）" }
+        @{ name = "まれで使っていなければ返す"; gram = @{ Skipped = $null; Failed = 0 }; used = "all"; expect = "検索 まれ: gram 索引を使った回がありません" }
     ) {
         param ($gram, $used, $expect)
         $f = newGramFixture $gram $used
@@ -109,7 +109,7 @@ Describe "検索と pack の作成の判定（getSearchPerfProblems）" -Tag Uni
             }
             $rows = foreach ($name in $limits.Keys) {
                 foreach ($n in 1..3) {
-                    [pscustomobject]@{ Word = $name; N = $n; Hits = $hits[$name]; HitTotal = $(if ($hits[$name] -eq 10000) { 25000 } else { $hits[$name] }); Truncated = $(if ($hits[$name] -eq 10000) { "True" } else { "False" }); Packs = 521 }
+                    [pscustomobject]@{ Word = $name; N = $n; Hits = $hits[$name]; HitTotal = $(if ($hits[$name] -eq 10000) { 25000 } else { $hits[$name] }); Truncated = $(if ($hits[$name] -eq 10000) { "True" } else { "False" }); Route = "all"; PacksAfterNarrow = 521 }
                 }
             }
             $result = [pscustomobject]@{
@@ -146,12 +146,12 @@ Describe "検索と pack の作成の判定（getSearchPerfProblems）" -Tag Uni
         @{ name = "10000+ で HitTotal が -1（中止・時間切れ）なら返す"; change = { param($f) (getRows $f "正規表現")[2].HitTotal = -1 }; expect = "検索 正規表現: 総数（HitTotal）が 10000 より大きくない回が 1 回（最初は -1）" }
         @{ name = "10000+ で HitTotal が回ごとに違えば返す"; change = { param($f) (getRows $f "大量")[1].HitTotal = 25001 }; expect = "検索 大量: 総数（HitTotal）が回ごとに違う（25000・25001）" }
         @{ name = "10000+ で HitTotal の記録が無ければ返す"; change = { param($f) (getRows $f "大量")[0].HitTotal = "" }; expect = "検索 大量: 総数（HitTotal）が 10000 より大きくない回が 1 回（最初は -1）" }
-        @{ name = "pack の数が少ない回があれば返す"; change = { param($f) (getRows $f "0 件")[1].Packs = 300 }; expect = "検索 0 件: 照合した pack の数が 521 と違う回が 1 回（最初は 300）" }
-        @{ name = "照合した pack が 0 の回があれば返す"; change = { param($f) (getRows $f "まれ")[0].Packs = 0 }; expect = "検索 まれ: 照合した pack の数が 521 と違う回が 1 回（最初は 0）" }
-        @{ name = "gram 索引で絞った回は、照合した pack が全部より少なくても合格"; change = { param($f) $r = (getRows $f "まれ")[0]; Add-Member -InputObject $r -NotePropertyName GramUsed -NotePropertyValue "True" -Force; Add-Member -InputObject $r -NotePropertyName AllPacks -NotePropertyValue 521 -Force; $r.Packs = 3 }; expect = $null }
-        @{ name = "gram 索引で絞って全部が外れた回（0 件の語）も合格"; change = { param($f) $r = (getRows $f "0 件")[0]; Add-Member -InputObject $r -NotePropertyName GramUsed -NotePropertyValue "True" -Force; $r.Packs = 0 }; expect = $null }
-        @{ name = "gram 索引で絞った回の pack が全部より多ければ返す"; change = { param($f) $r = (getRows $f "まれ")[0]; Add-Member -InputObject $r -NotePropertyName GramUsed -NotePropertyValue "True" -Force; $r.Packs = 600 }; expect = "検索 まれ: gram 索引で絞った回の照合した pack が 0〜521 の外の回が 1 回（最初は 600）" }
-        @{ name = "gram 索引で絞った回の全部の数（AllPacks）が pack の数と違えば返す"; change = { param($f) $r = (getRows $f "まれ")[0]; Add-Member -InputObject $r -NotePropertyName GramUsed -NotePropertyValue "True" -Force; Add-Member -InputObject $r -NotePropertyName AllPacks -NotePropertyValue 400 -Force; $r.Packs = 3 }; expect = "検索 まれ: 全部の数（AllPacks）が 521 と違う回が 1 回（最初は 400）" }
+        @{ name = "pack の数が少ない回があれば返す"; change = { param($f) (getRows $f "0 件")[1].PacksAfterNarrow = 300 }; expect = "検索 0 件: 照合した pack の数が 521 と違う回が 1 回（最初は 300）" }
+        @{ name = "照合した pack が 0 の回があれば返す"; change = { param($f) (getRows $f "まれ")[0].PacksAfterNarrow = 0 }; expect = "検索 まれ: 照合した pack の数が 521 と違う回が 1 回（最初は 0）" }
+        @{ name = "gram 索引で絞った回は、照合した pack が全部より少なくても合格"; change = { param($f) $r = (getRows $f "まれ")[0]; $r.Route = "gram"; Add-Member -InputObject $r -NotePropertyName PacksBeforeNarrow -NotePropertyValue 521 -Force; $r.PacksAfterNarrow = 3 }; expect = $null }
+        @{ name = "gram 索引で絞って全部が外れた回（0 件の語）も合格"; change = { param($f) $r = (getRows $f "0 件")[0]; $r.Route = "gram"; $r.PacksAfterNarrow = 0 }; expect = $null }
+        @{ name = "gram 索引で絞った回の pack が全部より多ければ返す"; change = { param($f) $r = (getRows $f "まれ")[0]; $r.Route = "gram"; $r.PacksAfterNarrow = 600 }; expect = "検索 まれ: gram 索引で絞った回の照合した pack が 0〜521 の外の回が 1 回（最初は 600）" }
+        @{ name = "gram 索引で絞った回の絞る前の数（PacksBeforeNarrow）が pack の数と違えば返す"; change = { param($f) $r = (getRows $f "まれ")[0]; $r.Route = "gram"; Add-Member -InputObject $r -NotePropertyName PacksBeforeNarrow -NotePropertyValue 400 -Force; $r.PacksAfterNarrow = 3 }; expect = "検索 まれ: 絞る前の数（PacksBeforeNarrow）が 521 と違う回が 1 回（最初は 400）" }
         @{ name = "SearchMode が runspace なら返す"; change = { param($f) $f.Result.Run.SearchMode = "runspace" }; expect = "検索の流れが service ではありません（runspace）" }
         @{ name = "pack の作成が上限を超えたら返す"; change = { param($f) $f.Result.Index.Pack.Seconds = 90.5 }; expect = "pack の作成: 90.5 秒（上限 90 秒）" }
         @{ name = "期待する件数が無ければ返す"; change = { param($f) $script:noExpected = $true }; expect = "検索 まれ: 期待する件数がありません" }

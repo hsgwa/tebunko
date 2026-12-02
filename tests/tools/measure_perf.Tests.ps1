@@ -457,13 +457,14 @@ Describe "perf_common.ps1 の gram 索引の計測の部品" -Tag Unit {
         & $noType "C:\perf\ws\store\content\perfdata" | Should -BeNullOrEmpty
     }
 
-    It "<name>" -TestCases @(
-        @{ name = "gram で絞れた語は、絞った数／全部"; packs = 12; all = 1500; used = 20; expect = "12／1,500" }
-        @{ name = "gram を使わなかった語は、–／全部"; packs = 1500; all = 1500; used = 0; expect = "–／1,500" }
-        @{ name = "全部の数が無ければ、–／–"; packs = 5; all = $null; used = 0; expect = "–／–" }
+    It "経路の回数は <expect>" -TestCases @(
+        @{ routes = @("gram", "gram", "all"); expect = "gram 2・all 1" }
+        @{ routes = @("narrow", "all"); expect = "all 1・narrow 1" }
+        @{ routes = @(); expect = "–" }
     ) {
-        param ($packs, $all, $used, $expect)
-        formatPerfPacks $packs $all $used | Should -Be $expect
+        param ($routes, $expect)
+        $rows = @($routes | ForEach-Object { [pscustomobject]@{ Route = $_ } })
+        formatPerfRoutes (getRouteCounts $rows) | Should -BeExactly $expect
     }
 
     It "<name>" -TestCases @(
@@ -500,7 +501,7 @@ Describe "measure_perf.ps1" -Tag Io {
     }
 
     It "形式の版と実行の情報を書く" {
-        $result.Schema | Should -Be 7
+        $result.Schema | Should -Be 8
         $result.Run.RunId | Should -Be "1"
         $result.Run.Ref | Should -Be "main"
         $result.Run.Count | Should -Be 3
@@ -567,21 +568,29 @@ Describe "measure_perf.ps1" -Tag Io {
     It "置き場が <W>\store\content\<名前> の形でなければ、gram 索引は作らず、検索は gram なしの数字で出す" {
         $result.Index.Gram.Skipped | Should -Be "置き場の形"
         foreach ($s in $result.Search) {
-            $s.GramUsed | Should -Be 0
+            $s.Route | Should -BeExactly "all"
+            @($s.RouteCounts.PSObject.Properties.Name) -join "," | Should -BeExactly "all"
             $s.Runs | Should -Be 3
-            $s.AllPacks | Should -Be 2
+            $s.PacksBeforeNarrow | Should -Be 2
+            $s.PacksAfterNarrow | Should -Be 2
+            @($s.ExpectationProblems).Count | Should -Be 0
             $s.FirstShownMs | Should -Not -BeNullOrEmpty
         }
         $md = [System.IO.File]::ReadAllText("$out\summary.md")
         $md | Should -Match "gram 索引は作らなかった（置き場の形）"
-        $md | Should -Match "照合した pack（gram で絞った数／全部）"
+        $md | Should -Match "経路（回数）"
+        $md | Should -Match "### 経路ごとの数え方と、期待する値との比べ"
         $md | Should -Match "1 回目（ShownMs。N=1）"
         $md | Should -Match "数え終わるまで（TotalMs。中央値／最大）"
-        $md | Should -Match "\| 無い \|.*\| –／2 \| 0／3 \|"
+        $md | Should -Match "\| 無い \|.*\| all 3 \|"
+        # 経路・絞る前・絞った後・ヒットのあった pack・読んだ量・期待（無い語は絞らないので、照合したのは全部の 2）
+        $md | Should -Match "\| 無い \| all \| 2 \| 2 \| 0 \| .+ \| 0 \| 合う \|"
+        $md | Should -Match "\| まれ \| all \| 2 \| 2 \| 1 \| .+ \| 1 \| 合う \|"
         $first = @(Import-Csv "$out\searches.csv")[0]
-        $first.PSObject.Properties.Name -contains "GramUsed" | Should -Be $true
-        $first.PSObject.Properties.Name -contains "AllPacks" | Should -Be $true
-        @(Import-Csv "$out\metrics.csv" | Where-Object { $_.metric -eq "search_all_packs" -and $_.word -eq "まれ" }).Count | Should -Be 1
+        foreach ($name in @("Route", "PacksBeforeNarrow", "PacksAfterNarrow", "HitPacks", "ProcessReadBytes")) { $first.PSObject.Properties.Name -contains $name | Should -Be $true }
+        foreach ($name in @("GramUsed", "AllPacks", "Packs")) { $first.PSObject.Properties.Name -contains $name | Should -Be $false }
+        @(Import-Csv "$out\metrics.csv" | Where-Object { $_.metric -eq "search_packs_before_narrow" -and $_.word -eq "まれ" }).Count | Should -Be 1
+        @(Import-Csv "$out\metrics.csv" | Where-Object { $_.metric -eq "search_route_all" -and $_.word -eq "まれ" }).Count | Should -Be 1
     }
 
     It "summary.md に表とグラフを書き、パスを書かない" {
@@ -711,7 +720,7 @@ Describe "measure_perf.ps1" -Tag Io {
         $w = Join-Path $TestDrive "preview-full"
         & $measure -Index $index -Work $w -Words $words -Count 1 -Preview 3 -PreviewFullRead -SampleMs 50 6>$null | Out-Null
         $r = [System.IO.File]::ReadAllText("$w\result\result.json") | ConvertFrom-Json
-        $r.Schema | Should -Be 7
+        $r.Schema | Should -Be 8
         foreach ($p in $r.Preview.Words) {
             $p.FullRead | Should -Not -BeNullOrEmpty
             $p.FullRead.Name | Should -Be $p.Name
@@ -971,7 +980,7 @@ Describe "measure_perf.ps1 -Xlsx" -Tag Io {
     }
 
     It "Excel の流れ読みを測り、読んだ場所の数・行の数・失敗の数・時間を書く" {
-        $result.Schema | Should -Be 7
+        $result.Schema | Should -Be 8
         $result.Xlsx.Repeat | Should -Be 2
         $result.Xlsx.Rows | Should -Be 50
         $result.Xlsx.ManyRows | Should -Be 20
@@ -1101,7 +1110,7 @@ Describe "measure_perf.ps1 -Office" -Tag Io {
     }
 
     It "取り込みを測り、ファイル数・成功・失敗・スレッドの数・時間を書く" {
-        $result.Schema | Should -Be 7
+        $result.Schema | Should -Be 8
         $result.Ingest.Total | Should -Be 4
         $result.Ingest.Done | Should -Be 4
         $result.Ingest.Failed | Should -Be 0
@@ -1228,11 +1237,19 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
     It "検索が gram 索引で絞り、照合した pack が全部より少なくなる" {
         $byName = @{}
         foreach ($s in $result.Search) { $byName[$s.Name] = $s }
-        $byName["まれ"].GramUsed | Should -Be 2
-        $byName["まれ"].AllPacks | Should -Be 2
-        $byName["まれ"].Packs | Should -BeLessThan 2
+        $byName["まれ"].RouteCounts.gram | Should -Be 2
+        $byName["まれ"].PacksBeforeNarrow | Should -Be 2
+        $byName["まれ"].PacksAfterNarrow | Should -Be 1
+        $byName["まれ"].HitPacks | Should -Be 1
         $byName["まれ"].Hits | Should -Be 1
+        # 期待との比べ: 0 件の語は照合する pack が 0、まれな語は語のある pack の数と同じ
+        $byName["無い"].PacksAfterNarrow | Should -Be 0
+        @($byName["無い"].ExpectationProblems).Count | Should -Be 0
+        @($byName["まれ"].ExpectationProblems).Count | Should -Be 0
+        # どこまで絞れたかは数字で出し、語のある pack だけを照合したので警告は出ない
+        $byName["まれ"].NarrowRatio | Should -Be 1
+        @($byName["まれ"].ExpectationWarnings).Count | Should -Be 0
         $md = [System.IO.File]::ReadAllText("$out\summary.md")
-        $md | Should -Match "\| まれ \|.*\| 1／2 \| 2／2 \|"
+        $md | Should -Match "\| まれ \| gram \| 2 \| 1 \| 1 \| .+ \| 1 \| 合う \|"
     }
 }

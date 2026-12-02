@@ -213,17 +213,130 @@ $perfTakeSample = {
     $p.Dispose()
 }
 
-function formatPerfPacks {
-    # 検索の表の「照合した pack（gram で絞った数／全部）」の 1 つ分。gram 索引を使わなかった語（回数が 0）は、絞った数を「–」にして全部だけ出す
+function getRouteCounts {
+    # 検索 1 回ごとの記録（Route）から、経路ごとの回数（gram・all・narrow の順。無い経路は書かない）
+    param ([object[]]$rows)
+    $counts = [ordered]@{}
+    foreach ($route in @("gram", "all", "narrow")) {
+        $n = @($rows | Where-Object { [string]$_.Route -eq $route }).Count
+        if ($n -gt 0) { $counts[$route] = $n }
+    }
+    return $counts
+}
+
+function formatPerfRoutes {
+    # 検索の表の「経路（回数）」。例 gram 3・all 1
+    param ($routeCounts)
+    if ($null -eq $routeCounts -or $routeCounts.Count -eq 0) { return "–" }
+    return (@($routeCounts.Keys | ForEach-Object { "$_ $($routeCounts[$_])" }) -join "・")
+}
+
+function formatPerfCount {
+    # 数（無ければ –）
+    param ($value)
+    if ($null -eq $value -or "$value" -eq "") { return "–" }
+    return ("{0:N0}" -f [double]$value)
+}
+
+function getGoalCpuNote {
+    # 目標の判定の数字は、実行機の CPU の型のうち遅い側（AMD EPYC 7763）の run を正とする。ほかの型なら、その断り書き（7763 なら空）
+    param ([string]$cpu)
+    if ($cpu -match 'EPYC 7763') { return "" }
+    return "この run の CPU（$cpu）は、目標の判定の正とする AMD EPYC 7763 ではない。この run の数字は目標の判定には使わない（同じ run の中の前と後の比べには使える）。"
+}
+
+function getHitCountProblems {
+    # 件数が期待どおりかの判定。合わないものの一覧（文字列の配列）を返す。
+    #   name  : 語の名前
+    #   want  : 期待する件数（数、または "N+" = 上限で打ち切り）
+    #   mine  : その語の、検索 1 回ごとの記録（Hits・HitTotal・Truncated）
+    #   limit : 検索結果の件数の上限（0 は制限なし）
     param (
-        $packs,
-        $allPacks,
-        [int]$gramUsed
+        [string]$name,
+        [string]$want,
+        [object[]]$mine,
+        [int]$limit = 10000
     )
 
-    $all = if ($null -ne $allPacks) { "{0:N0}" -f [int]$allPacks } else { "–" }
-    if ($gramUsed -le 0 -or $null -eq $packs) { return "–／$all" }
-    return ("{0:N0}／{1}" -f [int]$packs, $all)
+    $problems = New-Object System.Collections.Generic.List[string]
+    $atLeast = $want.EndsWith("+")
+    $wantCount = [int]($want.TrimEnd("+"))
+    # 期待の件数が上限より多ければ、上限で打ち切る（N+ と同じ扱い）
+    if ($limit -gt 0 -and $wantCount -gt $limit) { $atLeast = $true }
+    $bad = @($mine | Where-Object {
+        $hits = [int]$_.Hits
+        $truncated = ("$($_.Truncated)" -eq "True")
+        if (!$atLeast) { $hits -ne $wantCount } elseif ($limit -gt 0) { !($hits -eq $limit -and $truncated) } else { $hits -lt $wantCount }
+    })
+    if ($bad.Count) {
+        $problems.Add("検索 ${name}: 件数が期待の $want と違う回が $($bad.Count) 回（最初は $($bad[0].Hits) 件）")
+    }
+    if ($atLeast -and $limit -gt 0) {
+        # 総数は上限より大きく、全回とも同じ（数え終えた総数）
+        $totals = @($mine | ForEach-Object { if ([string]::IsNullOrWhiteSpace([string]$_.HitTotal)) { -1 } else { [int]$_.HitTotal } })
+        $small = @($totals | Where-Object { $_ -le $limit })
+        if ($small.Count) {
+            $problems.Add("検索 ${name}: 総数（HitTotal）が $limit より大きくない回が $($small.Count) 回（最初は $($small[0])）")
+        }
+        if (@($totals | Select-Object -Unique).Count -gt 1) {
+            $problems.Add("検索 ${name}: 総数（HitTotal）が回ごとに違う（$((@($totals | Select-Object -Unique)) -join '・')）")
+        }
+    }
+    # 呼ぶ側は @() で受ける（空なら 0 件）
+    return $problems.ToArray()
+}
+
+function getSearchExpectationProblems {
+    # perf.yml の計測で、結果の正しさを期待する値と比べる。合わないもの（失敗にするもの）の一覧を返す。空なら合う。期待（want）が空なら比べない。
+    #   (1) 件数が語の表（words.tsv）の 4 列目の期待どおり（getHitCountProblems）
+    #   (2) 結果が欠けない: どの回も、照合した pack（絞った後）≥ ヒットのあった pack（絞った後の候補が、ヒットのあるファイルを全部含む）
+    # どこまで絞れたか（照合した pack とヒットのあった pack の比）は合否にしない（getSearchNarrowRatio・getSearchExpectationWarnings）
+    param (
+        [string]$name,
+        [string]$want,
+        [object[]]$rows,
+        [int]$limit = 10000
+    )
+
+    if ([string]::IsNullOrWhiteSpace($want)) { return @() }
+    $problems = New-Object System.Collections.Generic.List[string]
+    foreach ($p in (getHitCountProblems $name $want $rows $limit)) { $problems.Add($p) }
+    $missing = @($rows | Where-Object { "$($_.PacksAfterNarrow)" -ne "" -and "$($_.HitPacks)" -ne "" -and [int]$_.PacksAfterNarrow -lt [int]$_.HitPacks })
+    if ($missing.Count) {
+        $problems.Add("検索 ${name}: 照合した pack（絞った後）がヒットのあった pack より少ない回が $($missing.Count) 回（最初は照合 $($missing[0].PacksAfterNarrow)・ヒットのあった $($missing[0].HitPacks)。結果が欠けうる）")
+    }
+    # 呼ぶ側は @() で受ける（空なら 0 件）
+    return $problems.ToArray()
+}
+
+function getSearchExpectationWarnings {
+    # 合否にしない警告の一覧（どこまで絞れたか。正しさではない）。
+    #   ・経路が gram で上限で打ち切らなかった回で、ヒットのある語の照合した pack がヒットのあった pack より多い（索引で絞り切れていない）。
+    #     今の索引（ファイル単位）では、語の 2 文字の組が多くのファイルにある語（散らばる組など）は正しい動きでも当たる。まれな語で当たれば、索引の不具合の手がかり
+    #   ・期待が 0 件の語で、経路が gram（索引が使えた）の回に、照合した pack が 0 でない（語の 2 文字の組がどれかのファイルにそろっていれば、正しい動きでも当たる）
+    param (
+        [string]$name,
+        [object[]]$rows,
+        [string]$want = ""
+    )
+
+    $warnings = New-Object System.Collections.Generic.List[string]
+    $loose = @($rows | Where-Object { [string]$_.Route -eq "gram" -and "$($_.Truncated)" -ne "True" -and [int]$_.HitPacks -gt 0 -and [int]$_.PacksAfterNarrow -gt [int]$_.HitPacks })
+    if ($loose.Count) { $warnings.Add("検索 ${name}: 照合した pack（絞った後）がヒットのあった pack より多い回が $($loose.Count) 回（最初は照合 $($loose[0].PacksAfterNarrow)・ヒットのあった $($loose[0].HitPacks)）") }
+    if ($want -eq "0") {
+        $zero = @($rows | Where-Object { [string]$_.Route -eq "gram" -and [int]$_.PacksAfterNarrow -ne 0 })
+        if ($zero.Count) { $warnings.Add("検索 ${name}: 0 件の語なのに、索引で絞った後も照合した pack が 0 でない回が $($zero.Count) 回（最初は $($zero[0].PacksAfterNarrow)）") }
+    }
+    # 呼ぶ側は @() で受ける（空なら 0 件）
+    return $warnings.ToArray()
+}
+
+function getSearchNarrowRatio {
+    # どこまで絞れたか: 1 回目の 照合した pack（絞った後）÷ ヒットのあった pack。1 なら語のある pack だけを照合した。
+    # ヒットが無い・記録が無い・上限で打ち切った（ヒットのあった pack が打ち切るまでの数になる）回は $null
+    param ($row)
+    if ($null -eq $row -or "$($row.Truncated)" -eq "True" -or "$($row.HitPacks)" -eq "" -or [int]$row.HitPacks -le 0 -or "$($row.PacksAfterNarrow)" -eq "") { return $null }
+    return [Math]::Round([double]$row.PacksAfterNarrow / [double]$row.HitPacks, 2)
 }
 
 function getPerfGramLines {
@@ -476,7 +589,7 @@ function thinOut {
 function getSearchPerfProblems {
     # 検索と pack の作成の回帰テストの判定。合わないものの一覧（文字列の配列）を返す。空なら合格。
     #   result      : measure_perf.ps1 の result.json（ConvertFrom-Json したもの）
-    #   rows        : searches.csv の行（Word・Hits・HitTotal・Truncated・Packs・GramUsed・AllPacks）。1 回ごとの値
+    #   rows        : searches.csv の行（Word・Hits・HitTotal・Truncated・Route・PacksBeforeNarrow・PacksAfterNarrow）。1 回ごとの値
     #   limits      : 語の名前 → 検索の中央値の上限（ms）。比べる値は ShownMs（表がそろうまで）の中央値（無ければ TotalMs）
     #   expected    : 語の名前 → 期待する件数（数、または "10000+" = 1 万件で打ち切り）
     #   packLimitSeconds : pack の作成の秒の上限
@@ -526,38 +639,20 @@ function getSearchPerfProblems {
             $problems.Add("検索 ${name}: 期待する件数がありません")
             continue
         }
-        $bad = @($mine | Where-Object {
-            $hits = [int]$_.Hits
-            $truncated = ("$($_.Truncated)" -eq "True")
-            if ($want -eq "10000+") { !($hits -eq 10000 -and $truncated) } else { $hits -ne [int]$want }
-        })
-        if ($bad.Count) {
-            $problems.Add("検索 ${name}: 件数が期待の $want と違う回が $($bad.Count) 回（最初は $($bad[0].Hits) 件）")
-        }
-        if ($want -eq "10000+") {
-            # 総数は 1 万件より大きく、全回とも同じ（数え終えた総数）
-            $totals = @($mine | ForEach-Object { if ([string]::IsNullOrWhiteSpace([string]$_.HitTotal)) { -1 } else { [int]$_.HitTotal } })
-            $small = @($totals | Where-Object { $_ -le 10000 })
-            if ($small.Count) {
-                $problems.Add("検索 ${name}: 総数（HitTotal）が 10000 より大きくない回が $($small.Count) 回（最初は $($small[0])）")
-            }
-            if (@($totals | Select-Object -Unique).Count -gt 1) {
-                $problems.Add("検索 ${name}: 総数（HitTotal）が回ごとに違う（$((@($totals | Select-Object -Unique)) -join '・')）")
-            }
-        }
-        # gram 索引で絞った回（GramUsed）は、照合した pack が 0〜全部の間（0 件の語は全部が外れる）。全部の数（AllPacks）は pack の数と同じ。絞らない回は全部を照合する
-        $gramRows = @($mine | Where-Object { "$($_.GramUsed)" -eq "True" })
-        $badPacks = @($mine | Where-Object { "$($_.GramUsed)" -ne "True" -and ([int]$_.Packs -le 0 -or [int]$_.Packs -ne $packCount) })
+        foreach ($p in (getHitCountProblems $name $want $mine 10000)) { $problems.Add($p) }
+        # 経路が gram の回は、照合した pack（絞った後）が 0〜全部の間（0 件の語は全部が外れる）。絞る前の数（PacksBeforeNarrow）は pack の数と同じ。絞らない回は全部を照合する
+        $gramRows = @($mine | Where-Object { [string]$_.Route -eq "gram" })
+        $badPacks = @($mine | Where-Object { [string]$_.Route -ne "gram" -and ([int]$_.PacksAfterNarrow -le 0 -or [int]$_.PacksAfterNarrow -ne $packCount) })
         if ($badPacks.Count) {
-            $problems.Add("検索 ${name}: 照合した pack の数が $packCount と違う回が $($badPacks.Count) 回（最初は $($badPacks[0].Packs)）")
+            $problems.Add("検索 ${name}: 照合した pack の数が $packCount と違う回が $($badPacks.Count) 回（最初は $($badPacks[0].PacksAfterNarrow)）")
         }
-        $outside = @($gramRows | Where-Object { [int]$_.Packs -lt 0 -or [int]$_.Packs -gt $packCount })
+        $outside = @($gramRows | Where-Object { [int]$_.PacksAfterNarrow -lt 0 -or [int]$_.PacksAfterNarrow -gt $packCount })
         if ($outside.Count) {
-            $problems.Add("検索 ${name}: gram 索引で絞った回の照合した pack が 0〜$packCount の外の回が $($outside.Count) 回（最初は $($outside[0].Packs)）")
+            $problems.Add("検索 ${name}: gram 索引で絞った回の照合した pack が 0〜$packCount の外の回が $($outside.Count) 回（最初は $($outside[0].PacksAfterNarrow)）")
         }
-        $badAll = @($gramRows | Where-Object { $null -ne $_.AllPacks -and "$($_.AllPacks)" -ne "" -and [int]$_.AllPacks -ne $packCount })
+        $badAll = @($gramRows | Where-Object { $null -ne $_.PacksBeforeNarrow -and "$($_.PacksBeforeNarrow)" -ne "" -and [int]$_.PacksBeforeNarrow -ne $packCount })
         if ($badAll.Count) {
-            $problems.Add("検索 ${name}: 全部の数（AllPacks）が $packCount と違う回が $($badAll.Count) 回（最初は $($badAll[0].AllPacks)）")
+            $problems.Add("検索 ${name}: 絞る前の数（PacksBeforeNarrow）が $packCount と違う回が $($badAll.Count) 回（最初は $($badAll[0].PacksBeforeNarrow)）")
         }
     }
     return , $problems.ToArray()
@@ -567,7 +662,7 @@ function getGramPerfProblems {
     # 検索の回帰テストで、gram 索引が作られ、検索が使ったかの判定。合わないものの一覧を返す。空なら合格
     #   result : measure_perf.ps1 の result.json（Index.Gram を見る）
     #   rows   : searches.csv の行
-    #   word   : gram で絞れる語の名前（既定は「まれ」）。この語の GramUsed が 1 回以上あること
+    #   word   : gram で絞れる語の名前（既定は「まれ」）。この語の経路（Route）が gram の回が 1 回以上あること
     param (
         $result,
         [object[]]$rows,
@@ -583,7 +678,7 @@ function getGramPerfProblems {
     } elseif ([int]$gram.Failed -gt 0) {
         $problems.Add("gram 索引の作成に失敗したインデックスがあります（$($gram.Failed) 件）")
     }
-    $used = @($rows | Where-Object { $_.Word -eq $word -and "$($_.GramUsed)" -eq "True" })
+    $used = @($rows | Where-Object { $_.Word -eq $word -and [string]$_.Route -eq "gram" })
     if ($used.Count -eq 0) {
         $problems.Add("検索 ${word}: gram 索引を使った回がありません")
     }
