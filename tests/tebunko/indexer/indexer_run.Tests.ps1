@@ -5,6 +5,7 @@ BeforeAll {
     . "${scriptsDir}\tebunko\indexer\indexer_plan.ps1"
     . "${scriptsDir}\tebunko\indexer\index_migrate.ps1"  # findDroppedIndexes（IngestPlanner）
     . "${scriptsDir}\tebunko\indexer\pending_publish.ps1"  # PendingPublish
+    . "${scriptsDir}\tebunko\indexer\ingest_timing.ps1"  # IngestTiming
     . "${scriptsDir}\tebunko\indexer\indexer_run.ps1"
 }
 
@@ -180,5 +181,43 @@ Describe "recordIngestedTextExtensions" -Tag Unit {
         { recordIngestedTextExtensions $planner $catalog } | Should -Not -Throw
 
         Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It -ParameterFilter { $text -like "*前回取り込んだときの拡張子の設定・拡張子ごとの件数を保存できませんでした*" -and $color -eq "Yellow" }
+    }
+}
+
+Describe "取り込みの結果の時間の足し合わせ（ワーカーが同じクラスを読み込んでいるとき）" -Tag Io {
+    It "ワーカーのランスペースが同じクラスを読み込んで待っている間も、司令の足し合わせは待たない" {
+        # PowerShell 5.1 のクラスの静的メソッドは、同じクラスを後から読み込んだランスペースで動き、そこが空くまで待つ。
+        # 司令が結果ごとに呼ぶ足し合わせが、取り込みのワーカー（同じ部品を読み込み、列を待っている）に引きずられないこと
+        $timingFile = "${scriptsDir}\tebunko\indexer\ingest_timing.ps1"
+        $queue = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
+        $loaded = New-Object System.Threading.ManualResetEventSlim($false)
+        $runspace = [runspacefactory]::CreateRunspace()
+        $runspace.Open()
+        $ps = [powershell]::Create()
+        $ps.Runspace = $runspace
+        [void]$ps.AddScript('param($path, $queue, $loaded) . $path; $loaded.Set(); $item = $null; [void]$queue.TryTake([ref]$item, 30000)').AddArgument($timingFile).AddArgument($queue).AddArgument($loaded)
+        $handle = $ps.BeginInvoke()
+        try {
+            $loaded.Wait(30000) | Should -BeTrue
+            $script:ingestTiming = [IngestTiming]::new()
+            $result = @{ RelPath = "a\b.docx"; Ok = $true; Timing = @{ CopyMs = 1.0; ExtractMs = 2.0; PublishMs = 3.0 } }
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            for ($i = 0; $i -lt 5; $i++) {
+                addIngestResultTiming $result
+                addPostponedTiming "c\d.xlsx"
+            }
+            $watch.Stop()
+
+            $watch.ElapsedMilliseconds | Should -BeLessThan 1000
+            $kinds = $script:ingestTiming.ToHashtable().Kinds
+            $kinds[".docx"].Ok | Should -Be 5
+            $kinds[".xlsx"].Postponed | Should -Be 5
+        } finally {
+            $script:ingestTiming = $null
+            $queue.Add(1)
+            [void]$ps.EndInvoke($handle)
+            $ps.Dispose()
+            $runspace.Dispose()
+        }
     }
 }

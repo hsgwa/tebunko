@@ -4,6 +4,10 @@
 # 段階: Startup（起動）・Crawl（クロール）・Ingest（取り込み。中のまとめは IngestFlush に別に出す）・FinishFlush（仕上げのまとめ）・Gram（gram 索引）・
 #   Other（全体 - 上の合計）。StartupFlush（起動の中のまとめ）・IngestFlush（取り込みの中のまとめ）は内訳で、段の合計には足さない。
 #   Wait（画面の返事を待った時間）は全体に含めない。時刻は Stopwatch だけを使う
+#
+# 結果の分け方（getIngestOutcome）と種類（getIngestKind）は、クラスの静的メソッドにせず関数にする。取り込みのワーカーも
+# この部品を読み込むため、司令が [IngestTiming]::<静的メソッド> を呼ぶと、後から同じクラスを読み込んだワーカーのランスペースで動き、
+# そのワーカーが空くまで待つ（docs/design/structure/classes.md「クラスと関数の使い分け」）
 
 class IngestTiming {
     # 段階（名前 → ミリ秒）
@@ -58,21 +62,6 @@ class IngestTiming {
             $wait = [double]$this.Stages["Wait"]
         }
         $this.TotalMs = [Math]::Max(0.0, $ms - $wait)
-    }
-
-    static [string] GetOutcome($result) {
-        # 取り込みの結果（invokeIngestTask の戻り値）を、Ok・Reroute・Postponed（後回し。Postponed・Stopped）・Failed（TimedOut を含む残り）に分ける
-        if ($result.Ok) { return "Ok" }
-        if ($result.Reroute) { return "Reroute" }
-        if ($result.Postponed -or $result.Stopped) { return "Postponed" }
-        return "Failed"
-    }
-
-    static [string] GetKind([string]$relPath) {
-        # 種類 = 拡張子（小文字）。無ければ "(なし)"
-        $ext = [System.IO.Path]::GetExtension($relPath).ToLowerInvariant()
-        if ($ext -eq "") { return "(なし)" }
-        return $ext
     }
 
     hidden [hashtable] KindEntry([string]$kind) {
@@ -178,4 +167,27 @@ class IngestTiming {
         }
         return $lines.ToArray()
     }
+}
+
+function getIngestOutcome {
+    # 取り込みの結果（invokeIngestTask の戻り値）を、Ok・Reroute・Postponed（後回し。Postponed・Stopped）・Failed（TimedOut を含む残り）に分ける
+    param (
+        $result
+    )
+
+    if ($result.Ok) { return "Ok" }
+    if ($result.Reroute) { return "Reroute" }
+    if ($result.Postponed -or $result.Stopped) { return "Postponed" }
+    return "Failed"
+}
+
+function getIngestKind {
+    # 種類 = 拡張子（小文字）。無ければ "(なし)"
+    param (
+        [string]$relPath
+    )
+
+    $ext = [System.IO.Path]::GetExtension($relPath).ToLowerInvariant()
+    if ($ext -eq "") { return "(なし)" }
+    return $ext
 }
