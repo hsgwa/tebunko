@@ -106,8 +106,8 @@ jobs:
           $out = Join-Path $work "result"
           . .\tool\tools\perf\volume_io.ps1
           [void](waitVolumeQuiet (getVolumeName $work) 120)
-          $cold = @{}
-          if ([int]$cfg.cold -eq 1) { $cold.ColdCache = $true }
+          $cold = @()
+          if ([int]$cfg.cold -eq 1) { $cold = @("-ColdCache") }
           $sha = git -C tool rev-parse HEAD
           $wordsFile = Join-Path $work "word_names.txt"
           [System.IO.File]::WriteAllText($wordsFile, [string]$cfg.words, (New-Object System.Text.UTF8Encoding($false)))
