@@ -1060,7 +1060,7 @@ function newFullExportResult {
 
 function getFullExportProblems {
     # 全件の出力が全件を書けたかを確かめる。外れた理由の文の一覧（空なら合格）を返す。
-    #   書けなかった（Outcome が Done でない）・溢れを書かずに先頭だけになった（上限を超えた検索で Scope が Overflow でない）・
+    #   書けなかった（Outcome が Done でない）・書けたのにファイルが無い・溢れを書かずに先頭だけになった（上限を超えた検索で Scope が Overflow でない）・
     #   書いた件数（.xlsx の行の上限で落とした分を足す）が、検索の総数（上限を超えなければ表の件数）と合わない
     param (
         $raw
@@ -1078,6 +1078,10 @@ function getFullExportProblems {
             $at = "全件の出力 $($raw.Name) $($f.Format) $i 回目"
             if ($r.Outcome -ne "Done") {
                 $problems.Add("${at}: 書けなかった（$($r.Outcome)$(if ($r.Error) { "。$($r.Error)" })）")
+                continue
+            }
+            if ($r.FileExists -eq $false) {
+                $problems.Add("${at}: 書けたのに、出力先のファイルが無い")
                 continue
             }
             if ($raw.Truncated -and $r.Scope -ne "Overflow") {

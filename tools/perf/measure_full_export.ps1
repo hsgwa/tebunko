@@ -41,7 +41,9 @@ function waitPerfRequest($service, [hashtable]$request, [string]$what) {
 }
 
 function getFullExportShownHits($items) {
-    # 検索で受け取った表の分を、出力の要求に渡す形にする。1 件ずつの値ならそのまま、ファイルごとのまとまり（Lines を持つ）ならまとまりの一覧として渡す
+    # 検索で受け取った表の分を、出力の要求に渡す形にする。1 件ずつの値ならそのまま、ファイルごとのまとまり（Lines を持つ）ならまとまりの一覧として渡す。
+    # 画面（getExportHits）は、表の並べ替え・絞り込みに合わせてファイルごとのまとまり（Runs）と書く順（Order）を渡すが、ここでは並べ替えない表に当たる、見つかった順のまま渡す。
+    # 表の分は 1 万件で、溢れ（約 100 万件）の照合し直しと書き込みが時間のほとんどなので、渡し方の違いは時間にほぼ効かない
     $list = @($items)
     if ($list.Count -gt 0 -and $null -ne $list[0].PSObject.Properties["Lines"]) {
         return , @(@{ Runs = $list; Order = $null })
@@ -80,9 +82,10 @@ try {
             waitPerfRequest $service $request "出力"
             $ms = $watch.Elapsed.TotalMilliseconds
             Write-Information ("  {0} {1} 回目: {2:N0} ms（{3}・{4} 件）" -f $format, $i, $ms, $request.Outcome, $request.Written) -InformationAction Continue
+            $fileExists = [System.IO.File]::Exists($path)
             $runs.Add([ordered]@{ Ms = [Math]::Round($ms, 1); Outcome = [string]$request.Outcome; Scope = [string]$request.Scope; HeadOnlyReason = [string]$request.HeadOnlyReason
-                Written = [int]$request.Written; DroppedRows = [int]$request.DroppedRows; Error = [string]$request.Error })
-            if ([System.IO.File]::Exists($path)) {
+                Written = [int]$request.Written; DroppedRows = [int]$request.DroppedRows; Error = [string]$request.Error; FileExists = $fileExists })
+            if ($fileExists) {
                 $sizeMB = [Math]::Round(([System.IO.FileInfo]$path).Length / 1MB, 2)
                 # 100 万件の出力は大きい（数百 MB になりうる）ので、測るたびに消す
                 [System.IO.File]::Delete($path)

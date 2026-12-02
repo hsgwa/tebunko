@@ -397,9 +397,9 @@ if ($Index -and $Preview -gt 0) {
     }
 }
 
-# result.json（形式の版 8。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
+# result.json（形式の版 9。版 9 で FullExport を足した。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
-$result = [ordered]@{ Schema = 8; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; FullExport = $fullExportResult
+$result = [ordered]@{ Schema = 9; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; FullExport = $fullExportResult
     Preview = $(if ($Index -and $Preview -gt 0) { [ordered]@{ Count = $Preview; Render = [bool]$Render; Words = $previewWords.ToArray(); Skipped = $previewSkipped.ToArray() } } else { $null })
     Typing = $(if ($Index -and $Typing -gt 0) { [ordered]@{
         Mode = [string]$typingRaw[0].Mode; Count = $Typing; IntervalMs = $TypingIntervalMs; MinLength = $TypingMinLength
@@ -843,7 +843,7 @@ if ($fullExportResult) {
     add
     add "## 全件の出力"
     add
-    add ("検索結果の全件を、画面と同じ流れでファイルに出力した時間（G2）。語「{0}」を、検索の司令のスレッドで 1 回検索し（上限 {1:N0} 件。{2:N0} ms。総数を数えるので本文インデックスを全部読み、温まった状態になる）、その結果を元に出力の要求を同じスレッドへ渡した（表の {3:N0} 件と、表に入らなかった分を照合し直して書く）。時間は、要求を渡してからファイルができるまで。形式ごとに {4} 回出力した。" -f $fr.Name, $fr.Limit, $fr.SearchMs, $fr.Shown, $fr.Repeat)
+    add ("検索結果の全件を、画面と同じ流れでファイルに出力した時間（G2）。語「{0}」を、検索の司令のスレッドで 1 回検索し（上限 {1:N0} 件。{2:N0} ms。総数を数えるので本文インデックスを全部読み、温まった状態になる）、その結果を元に出力の要求を同じスレッドへ渡した（表の {3:N0} 件と、表に入らなかった分を照合し直して書く）。時間は、要求を渡してからファイルができるまで（前の検索と総数を数え終わるまでの時間、出力の後にファイルを開く時間は含まない）。形式ごとに {4} 回出力した。形式は .xlsx・CSV・TSV の順に同じプロセスで測ったので、順の影響（後の形式ほど温まる・GC の残り）は 1 回の run では切り分けられない。" -f $fr.Name, $fr.Limit, $fr.SearchMs, $fr.Shown, $fr.Repeat)
     add
     add "| 形式 | 総数（HitTotal） | 書いた件数 | 行の上限で落とした件数 | 書いたもの | 書けなかった回数 | ファイルの大きさ | 1 回目 | 最小 | 中央値 | 平均 | 最大 |"
     add "|---|---|---|---|---|---|---|---|---|---|---|---|"
@@ -852,7 +852,8 @@ if ($fullExportResult) {
             $(if ($f.HeadOnlyReason) { "$($f.Scope)（$($f.HeadOnlyReason)）" } else { $f.Scope }), $f.Failures, $f.SizeMB, $f.FirstMs, $f.Ms.Min, $f.Ms.Median, $f.Ms.Mean, $f.Ms.Max)
     }
     add
-    add "「書いたもの」は All（上限を超えなかった）・Overflow（表の分と、照合し直した溢れ）・HeadOnly（表の分だけ）。全件を書けなかった回（書けなかった・先頭だけになった・書いた件数が総数と合わない）があれば、結果を書いた後に計測を失敗にする。ワーキングセットのピークは $($fr.PeakWorkingSetMB) MB。"
+    add "「書いたもの」は All（上限を超えなかった）・Overflow（表の分と、照合し直した溢れ）・HeadOnly（表の分だけ）。全件を書けなかった回（書けなかった・書けたのにファイルが無い・先頭だけになった・書いた件数が総数と合わない・総数を数え終えなかった）があれば、結果を書いた後に計測を失敗にする。ワーキングセットのピークは $($fr.PeakWorkingSetMB) MB。"
+    if (!$fr.Truncated) { add; add "**語が上限（$($fr.Limit) 件）を超えなかったので、照合し直しを含まない（全件の出力の測りにならない）。**" }
     if (@($fr.Problems).Count) { add; add ("**" + (@($fr.Problems) -join "／") + "**") }
     add
     add "| 段階 | 時間 | CPU 時間 | CPU | ワーキングセット | マネージドヒープ | GC 回数（0/1/2 世代） |"
