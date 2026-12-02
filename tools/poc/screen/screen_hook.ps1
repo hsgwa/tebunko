@@ -6,6 +6,10 @@
 #   画面の分 … pumpSearch の回数・時間の合計・最長（名前に入れる。measure_screen.ps1 が読み分ける）
 
 $script:pocScreen = $null
+# 画面のスレッドの内訳（Dispatcher の優先度ごとの仕事の時間と、何もしていない時間）。probe.cs
+if (-not ("PocDispatcherProbe" -as [type])) {
+    Add-Type -TypeDefinition ([System.IO.File]::ReadAllText("$PSScriptRoot\poc_probe.cs")) -ReferencedAssemblies ([System.Windows.Threading.Dispatcher].Assembly.Location)
+}
 Set-Item -Path function:pocOriginalPumpSearch -Value ${function:pumpSearch}
 Set-Item -Path function:pocOriginalFlushResults -Value ${function:flushResults}
 Set-Item -Path function:pocOriginalFinishResults -Value ${function:finishResults}
@@ -28,6 +32,7 @@ function pumpSearch {
     $s = $script:search
     if ($null -ne $s -and ($null -eq $script:pocScreen -or -not [object]::ReferenceEquals($script:pocScreen.Search, $s))) {
         $script:pocScreen = @{ Search = $s; Count = 0; TotalMs = 0.0; MaxMs = 0.0; First = $false; FlushMs = 0.0; FinishMs = 0.0; FirstStart = 0L; LastStart = 0L }
+        [PocDispatcherProbe]::Start($ui.ResultGrid.Dispatcher)
     }
     if ($null -ne $s) {
         $now = [System.Diagnostics.Stopwatch]::GetTimestamp()
@@ -69,6 +74,8 @@ function pumpSearch {
         markTrace "poc" $text
         [void]$ui.ResultGrid.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, [Action]{
             markTrace "poc" "画面: 総数の描画"
+            [PocDispatcherProbe]::Stop()
+            markTrace "poc" ("画面の内訳 " + [PocDispatcherProbe]::Report() + " 形=" + $script:pocVariant)
             writeTrace "poc" $workspace.TraceDir
         })
     }
