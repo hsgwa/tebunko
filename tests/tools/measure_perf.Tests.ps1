@@ -1379,6 +1379,14 @@ Describe "measure_perf.ps1 -FullExport（全件を書けないとき・上限を
         [System.IO.File]::ReadAllText("$($w.Ws)\result\summary.md") | Should -Match "## 全件の出力"
     }
 
+    It "上限なし（-SearchLimit 0）で検索したときは、そう Summary に出す" {
+        $w = newFullExportWork "fe-nolimit"
+        & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 0 -FullExport 1 -SampleMs 50 6>$null | Out-Null
+        $summary = [System.IO.File]::ReadAllText((Join-Path (Join-Path $w.Ws "result") "summary.md"))
+        $summary | Should -Match "上限なしで検索したので、照合し直しを含まない"
+        $summary | Should -Not -Match "語が上限（"
+    }
+
     It "語が上限を超えなかったときは、失敗にせず、照合し直しを含まないと Summary に出す" {
         $w = newFullExportWork "fe-small"
         & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 100 -FullExport 1 -SampleMs 50 6>$null | Out-Null

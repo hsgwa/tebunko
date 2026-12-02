@@ -82,7 +82,7 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
   - 結果: 「検索」の節が「冷えた 1 回目」（語ごとの 1 回目の時間・ボリュームとプロセスが読んだ量・割合・3 回目以降の割合の中央値・冷えていたか）と「温まった 3 回目以降」（今までの表。時間の統計は 3 回目以降だけから作る。2 回目は、1 回目に読まなかった部分がまだ冷えていることがあるので、どちらにも入れない）に分かれる。`result.json` の `Search[].Cold`（形式の版 7。`Distinguishable`・`Ok` は見分けられない語で `null`）、`metrics.csv` の `search_cold_*`・`search_warm_ratio`。`count` は 3 以上にする
 - 結果は、ジョブの Summary（表と Mermaid のグラフ）と、artifact `perf-<実行の番号>`（保存期間は 90 日）に出力する。パスやファイル名は出力しない
   - `summary.md` … Summary と同じ内容（「Excel の流れ読み」「Office からの取り込み」「入力しながらの検索」の節を含む）
-  - `result.json` … すべての数字。形式の版（`Schema`。gram 索引の項目を足した版が 6、冷えた 1 回目（`Search[].Cold`）を足し、`cold` のときに時間の統計を 3 回目以降だけで作るようにした版が 7、`Search[]` の `Packs`・`AllPacks`・`GramUsed` を `PacksAfterNarrow`・`PacksBeforeNarrow`・`Route`・`RouteCounts` に改め、`HitPacks`・読んだバイト数・期待する値との比べ（`Expected`・`ExpectationProblems`・`ExpectationWarnings`・`NarrowRatio`）を足した版が 8、全件の出力（`FullExport`）と、最初の 1 件・最初の 1 画面分（`Run.PageHits`・`Search[]` の `FirstHitMs`・`PageMs`・`FirstFirstHitMs`・`FirstPageMs`・`FirstTotalMs`）を足した版が 9）と実行の情報（実行の番号・ref・コミット・scale・日時・ランナーの CPU）を含む
+  - `result.json` … すべての数字。形式の版（`Schema`。gram 索引の項目を足した版が 6、冷えた 1 回目（`Search[].Cold`）を足し、`cold` のときに時間の統計を 3 回目以降だけで作るようにした版が 7、`Search[]` の `Packs`・`AllPacks`・`GramUsed` を `PacksAfterNarrow`・`PacksBeforeNarrow`・`Route`・`RouteCounts` に改め、`HitPacks`・読んだバイト数・期待する値との比べ（`Expected`・`ExpectationProblems`・`ExpectationWarnings`・`NarrowRatio`）を足した版が 8、全件の出力（`FullExport`）を足した版が 9）と実行の情報（実行の番号・ref・コミット・scale・日時・ランナーの CPU）を含む
   - `metrics.csv` … 1 行 1 指標の縦長の形（`run_id, date, ref, sha, scale, metric, word, stat, value, unit`）。実行をまたいで数字を貯め、Grafana などで見るときに使う（貯める仕組みはまだ無い）
   - `searches.csv`（検索 1 回ごと）・`typing.csv`（入力しながらの検索、1 回の入力ごと）・`resource-xlsx.csv`・`resource-ingest.csv`・`resource-index.csv`・`resource-search.csv`・`resource-typing.csv`（リソースの記録）
 - ランナー（4 コア）は手元の PC と条件が違う。Defender の状態（リアルタイム保護の有無・利用者の PC の既定に近いか・作業フォルダが除外に入っているか。「有効（既定に近い・作業フォルダの除外なし）」が Defender ありの条件）は、結果の「環境」と `result.json` の `Run.DefenderRealtime`・`Run.DefenderLikeDefault`・`Run.DefenderWorkExcluded`（設定と除外の一覧を読むのは CI の実行機の上だけ。手元では `null`）に、前と後の比べでは `compare.json` の `Defender`・`DefenderBySide`・`DefenderMatch` と「前と後の比べ」の節に出力する。前と後で違えば失敗にする。比べるときは、同じワークフローで測った数字どうしで比べる。同じ条件でも、本文インデックスの作成の時間は 5 割ほどぶれることがある
@@ -233,7 +233,7 @@ G1 の語の種類:
 
 ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の perf.yml の計測に、性能の目標の測り方（一から作る時間・DLL の有無）が加わる。冷えた 1 回目と全件の出力は、上の perf.yml の節で測るようになった。
 
-- G2（全件の出力）は測った: scale 1・AMD EPYC 7763・Defender なし（参考）で、約 101 万件の出力は CSV・TSV が約 550 秒、.xlsx が約 2,700 秒で、10 秒に届いていない。
+- G2（全件の出力）は測った: scale 1・AMD EPYC 7763・Defender なし（参考。run 46772163284）で、約 101 万件の出力は CSV・TSV が約 550 秒、.xlsx が約 2,700 秒で、10 秒に届いていない。
 - 未確認: G1・G3 に届くかは、まだ測っていない。
 
 | 決めること | 選択肢と良し悪し |
