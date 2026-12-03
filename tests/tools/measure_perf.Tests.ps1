@@ -567,6 +567,9 @@ Describe "measure_perf.ps1" -Tag Io {
 
     It "置き場が <W>\store\content\<名前> の形でなければ、gram 索引は作らず、検索は gram なしの数字で出す" {
         $result.Index.Gram.Skipped | Should -Be "置き場の形"
+        # 索引の大きさの上限は既定で 1 倍。gram 索引を作らなかったので判定しない
+        $result.Limits.MaxGramRatio | Should -Be 1
+        @($result.Limits.Notes) | Should -Contain "索引の大きさは判定しない（gram 索引を作っていない）"
         foreach ($s in $result.Search) {
             $s.Route | Should -BeExactly "all"
             @($s.RouteCounts.PSObject.Properties.Name) -join "," | Should -BeExactly "all"
@@ -1220,7 +1223,8 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
         $words = Join-Path $TestDrive "words2.tsv"
         writeTsv $words @("名前`t語`t正規表現`t件数", "無い`t該当無し`tfalse`t0", "まれ`t見積書`tfalse`t1")
         $out = Join-Path $ws "result"
-        & $measure -Index $index -Work $ws -Words $words -Count 2 -SampleMs 50 -Label "テスト" -RunId "1" -Ref "main" -Sha "abc1234" -Scale "0.1" -DataSeconds 1 6>$null | Out-Null
+        # 小さな置き場では gram 索引が本文より大きくなるので、索引の大きさの上限は判定しない（上限を超えたときの失敗は下の It で確かめる）
+        & $measure -Index $index -Work $ws -Words $words -Count 2 -SampleMs 50 -Label "テスト" -RunId "1" -Ref "main" -Sha "abc1234" -Scale "0.1" -DataSeconds 1 -MaxGramRatio 0 6>$null | Out-Null
         $result = [System.IO.File]::ReadAllText("$out\result.json") | ConvertFrom-Json
     }
 
@@ -1232,6 +1236,34 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
         [System.IO.Directory]::Exists("$ws\store\gram") | Should -Be $true
         @($result.Index.Resources | ForEach-Object { $_.Phase }) -contains "gram 索引の作成" | Should -Be $true
         @(Import-Csv "$out\metrics.csv" | Where-Object { $_.metric -eq "gram_files" }).Count | Should -Be 1
+    }
+
+    It "本文インデックスと gram 索引の大きさ・メモリのピークを Limits と Summary に出す" {
+        $result.Index.ContentBytes | Should -BeGreaterThan 0
+        $result.Index.Gram.Bytes | Should -BeGreaterThan 0
+        $result.Limits.ContentBytes | Should -Be $result.Index.ContentBytes
+        $result.Limits.GramRatio | Should -Be ([Math]::Round($result.Index.Gram.Bytes / $result.Index.ContentBytes, 3))
+        $result.Limits.IndexPeakWorkingSetMB | Should -Be $result.Index.PeakWorkingSetMB
+        $result.Limits.SearchPeakWorkingSetMB | Should -Be (@($result.Search | ForEach-Object { $_.PeakWorkingSetMB }) | Measure-Object -Maximum).Maximum
+        @($result.Limits.Problems).Count | Should -Be 0
+        $metrics = @(Import-Csv "$out\metrics.csv")
+        foreach ($name in @("content_index_mb", "gram_content_ratio", "index_peak_working_set_mb", "search_peak_working_set_mb", "limit_problems")) { @($metrics | Where-Object { $_.metric -eq $name }).Count | Should -Be 1 }
+        [System.IO.File]::ReadAllText("$out\summary.md") | Should -Match "## 大きさとメモリの上限"
+    }
+
+    It "上限を超えると、結果を書いた後に失敗にし、理由を Limits.Problems に書く" {
+        # どの上限も、必ず超える値を渡す
+        $out2 = Join-Path $ws "result-limit"
+        { & $measure -Index $index -Work $ws -Words $words -Count 1 -SampleMs 50 -MaxGramRatio 0.0001 -MaxIndexPeakMB 1 -MaxSearchPeakMB 1 -Out $out2 6>$null | Out-Null } | Should -Throw "*上限を超えました*"
+        $limited = [System.IO.File]::ReadAllText((Join-Path $out2 "result.json")) | ConvertFrom-Json
+        # 2 回目の起動は TSV が無いので pack を作らないが、本文インデックスの大きさは 1 回目と同じに測る
+        $limited.Index.Pack | Should -BeNullOrEmpty
+        $limited.Index.ContentBytes | Should -Be $result.Index.ContentBytes
+        @($limited.Limits.Problems).Count | Should -Be 3
+        @($limited.Limits.Problems)[0] | Should -BeLike "索引の大きさ:*上限 0.0001 倍を超える"
+        @($limited.Limits.Problems)[1] | Should -BeLike "インデックス作成のメモリのピーク:*"
+        @($limited.Limits.Problems)[2] | Should -BeLike "検索のメモリのピーク:*"
+        [System.IO.File]::ReadAllText((Join-Path $out2 "summary.md")) | Should -Match "\*\*超える\*\*"
     }
 
     It "検索が gram 索引で絞り、照合した pack が全部より少なくなる" {
@@ -1368,6 +1400,7 @@ Describe "全件の出力の判定（getFullExportProblems）と集計（newFull
 
 Describe "measure_perf.ps1 -FullExport" -Tag Io {
     # 上限（-SearchLimit 2）を超える語で、表の分と照合し直した溢れを合わせて全件を書くことを、置き場が <W>\store\content\<名前> の形の小さなインデックスで確かめる
+    # 小さな置き場では gram 索引が本文より大きくなるので、索引の大きさの上限は判定しない（-MaxGramRatio 0。下の Describe も同じ）
     BeforeAll {
         $ws = Join-Path $TestDrive "full-export"
         $index = Join-Path $ws "store\content\perfdata"
@@ -1376,7 +1409,7 @@ Describe "measure_perf.ps1 -FullExport" -Tag Io {
         $words = Join-Path $TestDrive "full_export_words.tsv"
         writeTsv $words @("名前`t語`t正規表現`t件数", "無い`t該当無し`tfalse`t0", "多い（行の 5%）`t注文`tfalse`t2+")
         $out = Join-Path $ws "result"
-        & $measure -Index $index -Work $ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 2 -FullExport 2 -SampleMs 50 -RunId "7" -Sha "abc1234" 6>$null | Out-Null
+        & $measure -Index $index -Work $ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 2 -FullExport 2 -MaxGramRatio 0 -SampleMs 50 -RunId "7" -Sha "abc1234" 6>$null | Out-Null
         $result = [System.IO.File]::ReadAllText("$out\result.json") | ConvertFrom-Json
     }
 
@@ -1438,7 +1471,7 @@ Describe "measure_perf.ps1 -FullExport（全件を書けないとき・上限を
         $w = newFullExportWork "fe-fail"
         # 出力先の名前のフォルダを先に作っておくと、.xlsx の出力は置き換えられずに失敗する
         [void][System.IO.Directory]::CreateDirectory((Join-Path $w.Ws "full_export\result.xlsx"))
-        { & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 2 -FullExport 1 -SampleMs 50 6>$null } | Should -Throw "*全件を書けなかった出力があります*xlsx 1 回目: 書けなかった*"
+        { & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 2 -FullExport 1 -MaxGramRatio 0 -SampleMs 50 6>$null } | Should -Throw "*全件を書けなかった出力があります*xlsx 1 回目: 書けなかった*"
         $result = [System.IO.File]::ReadAllText("$($w.Ws)\result\result.json") | ConvertFrom-Json
         @($result.FullExport.Problems).Count | Should -BeGreaterThan 0
         ($result.FullExport.Formats | Where-Object { $_.Format -eq "xlsx" }).Failures | Should -Be 1
@@ -1448,7 +1481,7 @@ Describe "measure_perf.ps1 -FullExport（全件を書けないとき・上限を
 
     It "上限なし（-SearchLimit 0）で検索したときは、そう Summary に出す" {
         $w = newFullExportWork "fe-nolimit"
-        & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 0 -FullExport 1 -SampleMs 50 6>$null | Out-Null
+        & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 0 -FullExport 1 -MaxGramRatio 0 -SampleMs 50 6>$null | Out-Null
         $summary = [System.IO.File]::ReadAllText((Join-Path (Join-Path $w.Ws "result") "summary.md"))
         $summary | Should -Match "上限なしで検索したので、照合し直しを含まない"
         $summary | Should -Not -Match "語が上限（"
@@ -1456,7 +1489,7 @@ Describe "measure_perf.ps1 -FullExport（全件を書けないとき・上限を
 
     It "語が上限を超えなかったときは、失敗にせず、照合し直しを含まないと Summary に出す" {
         $w = newFullExportWork "fe-small"
-        & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 100 -FullExport 1 -SampleMs 50 6>$null | Out-Null
+        & $measure -Index $w.Index -Work $w.Ws -Words $words -WordNames "無い" -Count 1 -SearchLimit 100 -FullExport 1 -MaxGramRatio 0 -SampleMs 50 6>$null | Out-Null
         $result = [System.IO.File]::ReadAllText("$($w.Ws)\result\result.json") | ConvertFrom-Json
         $result.FullExport.Truncated | Should -BeFalse
         @($result.FullExport.Problems).Count | Should -Be 0

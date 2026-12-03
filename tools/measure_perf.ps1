@@ -40,6 +40,9 @@
 #                （2 回目は、1 回目に読まなかった部分がまだ冷えていることがあるので、どちらにも入れない）。-Count は 3 以上
 #   -ColdMinRatio … 冷えていたと見なす線。冷えた 1 回目の「ボリュームが物理的に読んだ量 ÷ プロセスが読んだ量」がこれを下回る（か測れない）語があれば、結果を書いた後に失敗にする。
 #                1 回目にプロセスが読んだ量が 1 MB 未満の語は「見分けられない」として、この判定に使わない（見分けられる語が 1 つも無ければ警告を出す）
+#   -MaxGramRatio … 索引の大きさの上限（gram 索引の合計 ÷ 本文インデックスの合計。既定 1.0。設計の前提「索引は本文インデックスより大きくしない」）。0 以下は判定しない
+#   -MaxIndexPeakMB・-MaxSearchPeakMB … インデックス作成のプロセス・検索のプロセス（語ごとのうち最大）のワーキングセットのピークの上限（MB）。0 以下は判定しない。
+#                上限を超えた項目があれば、結果（result.json の Limits・Summary の「大きさとメモリの上限」）を書いた後に失敗にする（tools\perf\perf_limits.ps1）
 #   -Label   … 結果の見出しに出す名前
 #   -RunId・-Ref・-Sha・-Scale・-DataSeconds … 実行の情報（result.json と metrics.csv に書く。-DataSeconds はデータの生成にかかった秒数）
 #   -PerfdataSha … データを作った tebunko-perfdata のコミット（result.json の Run.PerfdataSha に書く）
@@ -98,6 +101,9 @@ param (
     [int]$SampleMs = 200,
     [switch]$ColdCache,
     [double]$ColdMinRatio = 0.5,
+    [double]$MaxGramRatio = 1.0,
+    [double]$MaxIndexPeakMB = 0,
+    [double]$MaxSearchPeakMB = 0,
     [string]$Label = "",
     [string]$RunId = "",
     [string]$Ref = "",
@@ -120,6 +126,7 @@ try {
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\defender.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\volume_io.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\cold_cache.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\perf\perf_limits.ps1".Replace('`', '``')))
 if (!$Index -and !$Office -and $Xlsx -le 0 -and $Export -le 0) { throw "-Index・-Office・-Xlsx・-Export の少なくとも 1 つを指定してください。" }
 if ($Export -gt 0 -and $ExportHits -le 0) { throw "-ExportHits は 1 以上にしてください。" }
 if ($PageHits -lt 1) { throw "-PageHits は 1 以上にしてください。" }
@@ -268,7 +275,7 @@ if ($Index) {
     invokeChild "measure_index.ps1" @("-Tool", $Tool, "-Index", $Index, "-Work", $Work, "-Out", $indexJson, "-SampleMs", $SampleMs)
     $indexRaw = readJson $indexJson
     $indexSamples = @($indexRaw.Samples)
-    $indexResult = [ordered]@{ Pack = $indexRaw.Pack; Gram = $indexRaw.Gram; Resources = (getPhaseResources $indexSamples $cores); PeakWorkingSetMB = $indexRaw.PeakWorkingSetMB }
+    $indexResult = [ordered]@{ Pack = $indexRaw.Pack; Gram = $indexRaw.Gram; ContentMB = $indexRaw.ContentMB; ContentBytes = $indexRaw.ContentBytes; Resources = (getPhaseResources $indexSamples $cores); PeakWorkingSetMB = $indexRaw.PeakWorkingSetMB }
     # 冷えた 1 回目を測るときは、インデックス作成の書き出しの後始末や Defender の走査が検索の読みに混ざらないよう、置き場のボリュームの読みが落ち着くまで待つ
     if ($ColdCache) { $run.IndexSettle = waitVolumeQuiet (getVolumeName $Index) }
 }
@@ -402,9 +409,11 @@ if ($Index -and $Preview -gt 0) {
     }
 }
 
-# result.json（形式の版 9。版 9 で FullExport と、Run.PageHits・Search[] の FirstHitMs・PageMs・FirstFirstHitMs・FirstPageMs・FirstTotalMs（最初の 1 件・最初の 1 画面分）を足した。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
+# result.json（形式の版 9。版 9 で FullExport と、Run.PageHits・Search[] の FirstHitMs・PageMs・FirstFirstHitMs・FirstPageMs・FirstTotalMs（最初の 1 件・最初の 1 画面分）と、Limits（大きさとメモリの上限）・Index.ContentBytes・Index.ContentMB・Index.Gram.Bytes を足した。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
-$result = [ordered]@{ Schema = 9; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; FullExport = $fullExportResult
+# 大きさとメモリのピークを上限と比べる（-Index が無いときは測っていないので出さない）
+$limits = $(if ($Index) { getPerfLimitResult $indexResult $search.ToArray() $MaxGramRatio $MaxIndexPeakMB $MaxSearchPeakMB } else { $null })
+$result = [ordered]@{ Schema = 9; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; FullExport = $fullExportResult; Limits = $limits
     Preview = $(if ($Index -and $Preview -gt 0) { [ordered]@{ Count = $Preview; Render = [bool]$Render; Words = $previewWords.ToArray(); Skipped = $previewSkipped.ToArray() } } else { $null })
     Typing = $(if ($Index -and $Typing -gt 0) { [ordered]@{
         Mode = [string]$typingRaw[0].Mode; Count = $Typing; IntervalMs = $TypingIntervalMs; MinLength = $TypingMinLength
@@ -473,6 +482,13 @@ if ($indexResult -and $indexResult.Gram -and !$indexResult.Gram.Skipped) {
     addMetric "gram_files" "" "value" $indexResult.Gram.Files "count"
     addMetric "gram_mb" "" "value" $indexResult.Gram.MB "MB"
     addMetric "gram_failed" "" "max" $indexResult.Gram.Failed "count"
+}
+if ($limits) {
+    addMetric "content_index_mb" "" "value" $limits.ContentMB "MB"
+    addMetric "gram_content_ratio" "" "value" $limits.GramRatio "ratio"
+    addMetric "index_peak_working_set_mb" "" "max" $limits.IndexPeakWorkingSetMB "MB"
+    addMetric "search_peak_working_set_mb" "" "max" $limits.SearchPeakWorkingSetMB "MB"
+    addMetric "limit_problems" "" "value" @($limits.Problems).Count "count"
 }
 $packPhase = @($(if ($indexResult) { $indexResult.Resources }) | Where-Object { $_.Phase -eq "pack の作成" })
 if ($packPhase.Count) {
@@ -1016,6 +1032,10 @@ if ($renderWords.Count -gt 0) {
     }
 }
 }
+if ($limits) {
+    add
+    foreach ($l in (getPerfLimitLines $limits)) { add $l }
+}
 [System.IO.File]::WriteAllLines((Join-Path $Out "summary.md"), [string[]]$md, $utf8)
 Write-Host "結果を書きました: summary.md・result.json・metrics.csv（と searches.csv・resource-*.csv）"
 
@@ -1027,6 +1047,7 @@ if ($coldProblems.Count -gt 0) { $failures.Add("冷えていなかった計測�
 $expectationProblems = @($search | ForEach-Object { @($_.ExpectationProblems) })
 if ($expectationProblems.Count -gt 0) { $failures.Add("期待する値から外れた検索があります: $($expectationProblems -join '、')") }
 if ($fullExportProblems.Count -gt 0) { $failures.Add("全件を書けなかった出力があります: $($fullExportProblems -join '、')") }
+if ($limits -and @($limits.Problems).Count -gt 0) { $failures.Add("大きさかメモリのピークが上限を超えました: $(@($limits.Problems) -join '、')") }
 if ($failures.Count -gt 0) { throw ($failures -join " ") }
 } finally {
     $guardReport = finishWorkspaceGuard $workspaceGuard
