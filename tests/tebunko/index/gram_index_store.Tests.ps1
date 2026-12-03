@@ -608,3 +608,55 @@ Describe "名前の並びが「部署1」「部署10」のようなときも、�
         (updateGramIndexOf $tree.Index $tree.Gram "営業").Merged | Should -BeFalse
     }
 }
+
+Describe "絞りの条件（newSearchFilter）で絞った候補" -Tag Io {
+    BeforeAll {
+        # 速さの計測の語（0 件・まれ・散らばる組・1 文字など）の当たり方が分かれる 4 つのファイルを持つインデックス「営業」を 1 回だけ作る
+        # （どのテストも読むだけ）
+        $index = "$TestDrive\filter\index"
+        putContentIndex $index "営業" "a" "A.xlsx" "見積書 該当" | Out-Null
+        putContentIndex $index "営業" "b" "B.xlsx" "契約期間 要約書 注文" | Out-Null
+        putContentIndex $index "営業" "c" "C.xlsx" "請求明細 納品 ゑ Hello" | Out-Null
+        putContentIndex $index "営業" "d" "D.xlsx" "見積の請求書 12345" | Out-Null
+        $script:filterTree = @{ Index = $index; Gram = "$TestDrive\filter\gram" }
+        [void](updateGramIndexOf $script:filterTree.Index $script:filterTree.Gram "営業")
+    }
+
+    It "<name>「<word>」は今の絞りと同じ候補（<expected>）" -TestCases @(
+        @{ name = "0 件"; word = "該当無し"; simple = $true; expected = "" }
+        @{ name = "まれ"; word = "見積書"; simple = $true; expected = "a" }
+        @{ name = "大量（1 文字）"; word = "の"; simple = $true; expected = $null }
+        @{ name = "正規表現（文字なし）"; word = '^\d{5}\t'; simple = $false; expected = $null }
+        @{ name = "正規表現（文字あり）"; word = "見積.*書"; simple = $false; expected = "a;d" }
+        @{ name = "散らばる組（同じファイルの離れた所に両方の組がある）"; word = "契約書"; simple = $true; expected = "b" }
+        @{ name = "散らばる組（4 文字）"; word = "請求明細"; simple = $true; expected = "c" }
+        @{ name = "多い"; word = "注文"; simple = $true; expected = "b" }
+        @{ name = "上限近くに散らばる"; word = "納品"; simple = $true; expected = "c" }
+        @{ name = "1 文字"; word = "ゑ"; simple = $true; expected = $null }
+        @{ name = "数字"; word = "2345"; simple = $true; expected = "d" }
+        @{ name = "英字の大小"; word = "hELLO"; simple = $true; expected = "c" }
+    ) {
+        $got = candidateRels $word $script:filterTree $simple
+        if ($null -eq $expected) {
+            ($null -eq $got) | Should -BeTrue
+            (testGramFilterUsable (newSearchFilter $word $simple)) | Should -BeFalse
+        } else {
+            $want = @($expected -split ";" | Where-Object { $_ } | ForEach-Object { "営業\$_\content_index.xlsx.001.tsv" }) -join ";"
+            $got | Should -BeExactly $want
+        }
+    }
+
+    It "節が 2 つのときは、両方の節を満たすファイルだけ" {
+        $tree = $script:filterTree
+        $filter = newSearchFilter "見積" $true
+        $filter.Clauses = @($filter.Clauses[0], (newSearchFilter "請求" $true).Clauses[0])
+        $dir = "$($tree.Gram)\営業"
+        $toc = readGramToc $dir
+        $segment = openGramSegment "$dir\$($toc.Segments[0].Name)" $toc.Segments[0].Length
+        try {
+            (@(getGramFilterCandidates $segment $filter | Sort-Object | ForEach-Object { $segment.Names[$_] }) -join ";") | Should -Be "営業\d\content_index.xlsx.001.tsv"
+        } finally {
+            closeGramSegments @($segment)
+        }
+    }
+}

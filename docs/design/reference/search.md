@@ -77,10 +77,12 @@ flowchart LR
 
 | 関数 | 入力 | 出力 | 概要 | 使用元 |
 |---|---|---|---|---|
-| `getSearchGramValues` | word | 値の配列 | 検索語から、照合に使う 2-gram の値を作る（空白で区切った部分の隣り合う 2 文字。小文字にそろえ、多いときは 16 個に均等に間引く） | getGramContentIndexFiles |
+| `getSearchGramValues` | word | 値の配列 | 検索語から、照合に使う 2-gram の値を作る（空白で区切った部分の隣り合う 2 文字。小文字にそろえ、多いときは 16 個に均等に間引く） | newSearchFilter |
 | `getRegexRequiredText` | pattern | 文字列（空白区切り。取り出せなければ空） | 正規表現から、一致するなら必ず含まれる文字を取り出す（いちばん外側の連接だけ。式を 1 回だけ前から読む。`\|` を外側に持つ式・`(?` の後ろが `:` 以外・読めない式は空） | getGramSearchText |
-| `getGramSearchText` | word, simpleMatch | 文字列 | gram 索引で絞る 2-gram の元の文字列。文字どおり・不正な正規表現は語そのまま、正規表現は `getRegexRequiredText` | getGramContentIndexFiles |
-| `getGramContentIndexFiles` | word, simpleMatch, folders, indexRoot, gramRoot, onProgress, stopSignal（`Stop` を持つもの。列挙とインデックス名ごとに見て、立っていれば `$null`） | `@{Folders; ContentIndexFiles; Gram（@{Total; Candidates}）; All（絞る前のすべての本文インデックスのファイル）}` / `$null` | 検索語の 2-gram をすべて含むと分かったファイルだけに、照合する本文インデックスのファイルを絞る。2-gram が作れない（正規表現は必ず含まれる文字から作る）・索引の置き場が無い・1 つも外せなかったときは `$null`（呼ぶ側が `getContentIndexFiles` ですべてを集める） | 検索（`search_run.ps1`） |
+| `getGramSearchText` | word, simpleMatch | 文字列 | gram 索引で絞る 2-gram の元の文字列。文字どおり・不正な正規表現は語そのまま、正規表現は `getRegexRequiredText` | newSearchFilter |
+| `newSearchFilter` | word, simpleMatch | `@{Field（今は content）; Fold（今は lower-invariant-v1）; Clauses（節 @{Grams（uint32[]。値は N4・順は N6 の初めて出た順・間引いた後）; Need（整数）} の配列）}` | 検索語から、索引への問い合わせ「[絞りの条件](../index-data/gram-index.md#絞りの条件)」を作る。今は、語（正規表現なら必ず含まれる文字）の 2-gram を全部要る節 1 つ。2-gram が作れない語は節なし（全部の文書が候補。すべて照合する） | getGramContentIndexFiles |
+| `testGramFilterUsable` | filter | bool | 絞りの条件で今の gram 索引が絞れるか（欄が本文・そろえ方が `lower-invariant-v1`・節があり、どの節も「集まりを全部含む」）。`tebunko/index/gram_index.ps1` | getGramContentIndexFiles |
+| `getGramContentIndexFiles` | word, simpleMatch, folders, indexRoot, gramRoot, onProgress, stopSignal（`Stop` を持つもの。列挙とインデックス名ごとに見て、立っていれば `$null`） | `@{Folders; ContentIndexFiles; Gram（@{Total; Candidates}）; All（絞る前のすべての本文インデックスのファイル）}` / `$null` | 絞りの条件（`newSearchFilter`）のすべての節を満たすと分かったファイルだけに、照合する本文インデックスのファイルを絞る。今の索引で絞れない条件（2-gram が作れない語など。`testGramFilterUsable`）・索引の置き場が無い・1 つも外せなかったときは `$null`（呼ぶ側が `getContentIndexFiles` ですべてを集める） | 検索（`search_run.ps1`） |
 
 ## スレッドとプール（`shared/core/worker_pool.ps1`・`tebunko/search/search_service.ps1`・`tebunko/indexer/indexing_session.ps1`）
 
