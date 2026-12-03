@@ -985,6 +985,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="検査項目と結果">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#c-の部品dll" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C# の部品（DLL）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4450,6 +4467,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="検査項目と結果">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#c-の部品dll" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C# の部品（DLL）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4640,7 +4674,7 @@
 <tr>
 <td>5</td>
 <td>C# ソースの実行時コンパイル</td>
-<td>該当 0 件（範囲は <code>scripts/</code>。計測の道具の <code>tools/perf/cold_cache.ps1</code> は、OS のファイルキャッシュを空にするために <code>Add-Type -TypeDefinition</code> で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。<code>tools/</code> でこれを使うのはこのファイルだけ）</td>
+<td>該当 0 件（範囲は <code>scripts/</code>。C# の部品は、管理者が導入のときに 1 回だけ <code>scripts/native/build.ps1</code> で <code>csc.exe</code> を呼んでビルドする。起動・実行中にはコンパイルしない（<a href="#c-の部品dll">C# の部品（DLL）</a>）。計測の道具の <code>tools/perf/cold_cache.ps1</code> は、OS のファイルキャッシュを空にするために <code>Add-Type -TypeDefinition</code> で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。<code>tools/</code> でこれを使うのはこのファイルだけ）</td>
 <td><code>scan 'Add-Type'</code> で出る行がすべて <code>-AssemblyName</code> であること（下表の 3 行）</td>
 </tr>
 <tr>
@@ -4653,7 +4687,7 @@
 <td>7</td>
 <td>権限・サービス・自動起動の変更</td>
 <td>該当 0 件</td>
-<td><code>scan 'Set-Acl','icacls','schtasks','New-Service','Start-Service','\bsc\.exe','RunAs'</code></td>
+<td><code>scan 'Set-Acl','icacls','schtasks','New-Service','Start-Service','(?&lt;![\w.-])sc\.exe','RunAs'</code>（<code>csc.exe</code> には当てない）</td>
 </tr>
 <tr>
 <td>8</td>
@@ -4731,7 +4765,40 @@
 </tr>
 </tbody>
 </table>
-<p>実行時コンパイル（<code>csc.exe</code> の起動）を使わないのは設計方針である。検索処理・画面の型定義などは C# を使わず PowerShell と .NET の直接呼び出しで書いている（<a href="../../design/gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。実行時に一時フォルダへコンパイル結果を書き出す動作が無いため、EDR やアプリケーション制御（AppLocker・WDAC）との衝突も避けられる。<code>tests/meta/safety.Tests.ps1</code> の「実行時にコードをコンパイルしない」が、<code>Add-Type</code> は標準アセンブリの読み込み（<code>-AssemblyName</code>）だけであることを確かめる。</p>
+<p>実行時コンパイル（起動・実行中の <code>csc.exe</code> の起動）を使わないのは設計方針である。画面の型定義などは C# を使わず PowerShell と .NET の直接呼び出しで書いている（<a href="../../design/gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。実行時に一時フォルダへコンパイル結果を書き出す動作が無いため、EDR やアプリケーション制御（AppLocker・WDAC）との衝突も避けられる。<code>tests/meta/safety.Tests.ps1</code> の「実行時にコードをコンパイルしない」が、<code>Add-Type</code> は標準アセンブリの読み込み（<code>-AssemblyName</code>）だけであることを確かめる。</p>
+<h3 id="c-の部品dll">C# の部品（DLL）<a class="headerlink" href="#c-の部品dll" title="Permanent link">&para;</a></h3>
+<p>件数ぶん回る計算だけを C# の DLL（<code>tebunko.core.dll</code>）で速くする（<a href="../../design/structure/native/">C# の部品の設計</a>）。DLL は公式の配布物に含めない。配布物は C# のソース（<code>scripts/native/*.cs</code>）と、そのビルドの台本（<code>scripts/native/build.ps1</code>）を含み、導入する会社の管理者が Windows に入っている .NET Framework 4 の <code>csc.exe</code> で 1 回ビルドして <code>scripts\native\</code> に置く。DLL が無い・使えないときは PowerShell だけで同じ結果を出す。<code>tests/meta/safety.Tests.ps1</code> が次を確かめる。</p>
+<table>
+<thead>
+<tr>
+<th>検査</th>
+<th>確かめること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>コンパイラを呼ぶ所</td>
+<td><code>csc</code>・<code>vbc</code>・<code>jsc</code>・<code>msbuild</code>・<code>ilasm</code>・<code>CSharpCodeProvider</code>・<code>CodeDom</code> などが出てくるのは <code>scripts/native/build.ps1</code> だけ</td>
+</tr>
+<tr>
+<td>アセンブリを読み込む所</td>
+<td>ファイルから読み込むのは <code>scripts/tebunko/core/native.ps1</code> の <code>[System.Reflection.Assembly]::LoadFrom</code> の 1 か所だけ。バイト列・<code>AppDomain</code> の <code>Load</code>・<code>CreateInstanceFrom</code>・<code>Add-Type -Path</code> では読み込まない（読めないときに読み直さない）。<code>Import-Module</code> は使わない。C# の部品の型名（<code>Tebunko.Native</code>）を書くのも <code>native.ps1</code> だけ</td>
+</tr>
+<tr>
+<td>C# のソース</td>
+<td><code>using</code> は許したもの（<code>System</code>・<code>System.Collections.Generic</code>・<code>System.Globalization</code>・<code>System.IO</code>・<code>System.IO.Compression</code>・<code>System.Linq</code>・<code>System.Text</code>・<code>System.Text.RegularExpressions</code>）だけで、型は必ずそこを通して書く（完全修飾名 <code>System.</code>・<code>Microsoft.</code> と <code>global::</code> を使わない）。上の表の禁止の語と、<code>extern</code>・<code>unsafe</code>・プロセス・<code>Activator</code>・<code>AppDomain</code>・<code>dynamic</code>・並列（<code>Parallel</code>・<code>AsParallel</code>）・<code>FileSystemWatcher</code>・リフレクション（<code>GetMethod</code>・<code>Invoke</code>・<code>.Assembly</code> など）・識別子の <code>\u</code> エスケープ・<code>Marshal</code>・<code>Environment</code>・スレッド・静的な状態（フィールド・自動プロパティ・<code>static readonly</code> のコレクション）が無い。コメントと文字列の中身は除いて調べる</td>
+</tr>
+<tr>
+<td>配布物</td>
+<td>公式の zip に <code>.dll</code>・<code>.exe</code> が無い（<code>tools/check_release_package.ps1</code>）</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>読み込む前に、DLL の版の情報（<code>ProductVersion</code>）に書いた版の印（ソースの SHA-256）を読み、今のソースと同じときだけ読み込む。古い DLL と新しいスクリプトを組み合わせないための印で、DLL が改ざんされていないことの確かめではない。</li>
+<li>制限言語モードでは、DLL のメソッドを 1 つも呼ばずに PowerShell の道にする（言語モードを手で切り替えて確かめた。AppLocker・WDAC で強制された環境では未確認）。</li>
+<li>確認コマンド: <code>Get-ChildItem .\scripts -Recurse -Filter *.ps1 | Select-String -Pattern '^\s*[^#\s].*(&amp;\s*\$csc\b|\]::LoadFrom\()'</code>（コメントの行を除き、<code>csc.exe</code> を呼ぶ行と <code>LoadFrom</code> を呼ぶ行だけに当てる）。出るのは <code>scripts\native\build.ps1</code> の <code>$log = &amp; $csc @arguments 2&gt;&amp;1 | Out-String</code> と、<code>scripts\tebunko\core\native.ps1</code> の <code>[void][System.Reflection.Assembly]::LoadFrom($dllPath)</code> の 2 行だけ（試して確かめた）。</li>
+</ul>
 <p><strong>内部の型のリフレクション（14）</strong>：フォルダ選択（<code>shared/ui/folder_dialog.ps1</code> の <code>showFolderPicker</code>）だけが、WinForms が内部に持つ <code>IFileOpenDialog</code> の定義（<code>FileDialogNative+IFileDialog</code>）をリフレクション（<code>BindingFlags</code> の <code>NonPublic</code>）で呼ぶ。Windows 標準のエクスプローラー形式のダイアログを、実行時コンパイルなしで開くためである（<a href="../../design/gui/common/#フォルダ選択ダイアログ参照">フォルダ選択ダイアログ（［参照…］）</a>）。呼ぶのは .NET Framework に署名付きで入っている WinForms のダイアログの処理だけで、メモリの書き換えや AMSI などの検査の仕組みには触れない。開いている間に <code>csc.exe</code> などの子プロセスと一時フォルダへの DLL の書き出しが無いことを実機で確かめた。なお、Windows PowerShell 5.1 は <code>Add-Type</code>・<code>BindingFlags</code>・<code>NonPublic</code>・<code>GetMethod</code>・<code>IntPtr</code>・<code>InteropServices</code> などの語を含むスクリプトを、ログの設定に関わらずイベントログ（Microsoft-Windows-PowerShell/Operational の 4104、警告）に自動で記録する。本ツールはこの変更の前から <code>Add-Type</code> などで記録の対象である。<code>tests/meta/safety.Tests.ps1</code> が、<code>NonPublic</code> を使うのがこの 1 か所だけであることを確かめる。</p>
 <h2 id="文字列を式として実行1の例外">文字列を式として実行（1）の例外<a class="headerlink" href="#文字列を式として実行1の例外" title="Permanent link">&para;</a></h2>
 <p><code>scripts/</code> の中は上の確認コマンドのとおり 0 件である。配布する単一 .ps1（<code>tools/new_single_script.ps1</code> が作る 1 本）だけは、末尾の 1 行に <code>. ([scriptblock]::Create(${tebunkoSource})) @PSBoundParameters</code> がある。</p>

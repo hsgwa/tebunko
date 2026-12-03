@@ -1160,6 +1160,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#c-の部品dll" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C# の部品（DLL）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#単一-ps1-版試験版" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4573,6 +4584,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#c-の部品dll" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        C# の部品（DLL）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#単一-ps1-版試験版" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4646,6 +4668,7 @@
 <li><strong>範囲</strong>: <code>%~dp0scripts</code>（<code>tebunko.bat</code> があるフォルダの <code>scripts</code>）配下のみ。実行するスクリプトはすべてここにある。インデックス（<code>work</code>）には触らない。システム全体やユーザーのドキュメントには影響しない。画面（<code>gui.ps1</code>）も起動時に同じ <code>scripts</code> 配下に対して同じ解除を行う（ショートカットから直接起動したときのため）。</li>
 <li><strong>実行ポリシー</strong>: <code>Bypass</code> は使わず <code>RemoteSigned</code> で起動する。恒久的な設定変更（<code>Set-ExecutionPolicy</code>）も行わない。<code>-ExecutionPolicy</code> はこのプロセスだけに効く。理由は次の「<code>RemoteSigned</code> で起動する理由」を参照。</li>
 <li><strong><code>conhost.exe</code> を通す理由</strong>: 既定のターミナルが Windows Terminal の場合でも <code>-WindowStyle Hidden</code> で PowerShell の窓を隠すため（<a href="../../design/gui/common/#配布と実行ポリシーmark-of-the-web">画面の共通仕様</a>）。</li>
+<li><strong>C# の部品（DLL）</strong>: 管理者がビルドして置いた <code>scripts\native\tebunko.core.dll</code> も、この解除の範囲に入る。EDR からは「Mark-of-the-Web を外して、署名の無い DLL を読み込む」形に見える（下の <a href="#c-の部品dll">C# の部品（DLL）</a>）。</li>
 <li><strong>恒久的な解消策</strong>: 配布物のカタログ（<a href="../scans/#配布物の完全性カタログハッシュ一覧来歴の署名">配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）</a>）にコードサイニング証明書で署名すれば、この <code>Unblock-File</code> は不要になり、<code>AllSigned</code> でも動作する。</li>
 </ul>
 <h2 id="起動に失敗したときの知らせtebunkobat">起動に失敗したときの知らせ（<code>tebunko.bat</code>）<a class="headerlink" href="#起動に失敗したときの知らせtebunkobat" title="Permanent link">&para;</a></h2>
@@ -4850,6 +4873,15 @@
 <span class="p">@(</span><span class="nv">$r</span><span class="p">.</span><span class="n">CatalogItems</span><span class="p">.</span><span class="n">Keys</span> <span class="p">+</span> <span class="nv">$r</span><span class="p">.</span><span class="n">PathItems</span><span class="p">.</span><span class="n">Keys</span> <span class="p">|</span> <span class="nb">Sort-Object</span> <span class="n">-Unique</span> <span class="p">|</span> <span class="nb">Where-Object</span> <span class="p">{</span> <span class="nv">$_</span> <span class="o">-ne</span> <span class="s1">'tebunko.bat'</span> <span class="o">-and</span> <span class="nv">$r</span><span class="p">.</span><span class="n">CatalogItems</span><span class="p">[</span><span class="nv">$_</span><span class="p">]</span> <span class="o">-ne</span> <span class="nv">$r</span><span class="p">.</span><span class="n">PathItems</span><span class="p">[</span><span class="nv">$_</span><span class="p">]</span> <span class="p">})</span>
 </code></pre></div>
 - <strong>第三者の部品</strong>: インストーラーとアンインストーラーの本体は Inno Setup のものである（<a href="https://jrsoftware.org/files/is/license.txt">Inno Setup License</a>）。インストールとアンインストールのときだけ動き、tebunko の実行中には使わない。ツール本体が同梱する第三者の部品は、アイコンの形（Lucide。ISC ライセンス、一部 MIT）の 1 件だけで、実行されるコードではない（<a href="../supply-chain/">供給網（サプライチェーン）とライセンス</a>）。</p>
+<h2 id="c-の部品dll">C# の部品（DLL）<a class="headerlink" href="#c-の部品dll" title="Permanent link">&para;</a></h2>
+<p>件数ぶん回る計算を速くする DLL（<code>tebunko.core.dll</code>）は、公式の配布物に含めない。導入する会社の管理者が、配布物の C# のソース（<code>scripts/native/*.cs</code>）を <code>scripts/native/build.ps1</code> で Windows に入っている <code>csc.exe</code> から 1 回ビルドし、<code>scripts\native\</code> に置いて社内に配る。DLL が無ければ PowerShell だけで同じ結果を出す（遅くなるだけ）。</p>
+<ul>
+<li><strong>署名が無い</strong>: DLL は使う会社の中でソースからビルドするため、署名されていない。アプリケーション制御や EDR からは「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見える。</li>
+<li><strong>読み込む所は 1 か所</strong>: <code>scripts/tebunko/core/native.ps1</code> の <code>LoadFrom</code> だけ。読み込む前に、DLL の版の情報に書いた版の印（ソースの SHA-256）が今のソースと同じかを読み込まずに確かめる。違えば読み込まない（版を上げた後にビルドし直していない DLL）。版の印は改ざんの確かめではない。</li>
+<li><strong>読み込まれないとき</strong>: Mark-of-the-Web が付いたままの DLL や、IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いた DLL は、.NET が 0x80131515 で読み込みを断る。そのときも PowerShell の道で動く。書き込めない置き場では起動時の <code>Unblock-File</code> が効かない。制限言語モードでは DLL を使わない。</li>
+<li><strong>ロック</strong>: 一度読み込んだ DLL（読み込みを断られた DLL も）は、tebunko を閉じるまで上書き・削除できない。ビルドし直すときは tebunko をすべて閉じる（<code>build.ps1</code> は使用中なら止まる）。</li>
+<li><strong>カタログとハッシュの一覧</strong>: リリースに載せるカタログ（<code>tebunko.cat</code>）とハッシュの一覧は、公式の配布物の中身から作る。管理者が DLL を置くと、<code>Test-FileCatalog -Path .\scripts</code> はカタログに無い DLL があるため失敗する。扱い（管理者が作り直すか、DLL を確かめの対象の外にするか）は、管理者向けの手順を作るときに決める（検討中）。</li>
+</ul>
 <h2 id="単一-ps1-版試験版">単一 .ps1 版（試験版）<a class="headerlink" href="#単一-ps1-版試験版" title="Permanent link">&para;</a></h2>
 <p>zip・インストーラーに加えて、展開せずに 1 本の <code>.ps1</code>（<code>tebunko-&lt;タグ&gt;.ps1</code>）だけで動く試験版を並べて配る（<a href="../../design/structure/single-script/">単一 PowerShell のビルド</a>）。中身のスクリプトは同じ <code>scripts/</code> から機械的に結合したものである。</p>
 <ul>

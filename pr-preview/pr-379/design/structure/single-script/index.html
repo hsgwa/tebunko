@@ -2069,17 +2069,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4648,17 +4637,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4941,12 +4919,8 @@
 <li>出力は日本語のまま・BOM 付き UTF-8・CRLF である。BOM が落ちても動くよう、本体を文字列として持つ形に包む（<a href="#文字コードbom-が落ちても動く形">文字コード</a>）。そのかわり、本体の中では <code>$PSScriptRoot</code>・<code>$PSCommandPath</code> が使えず（書き換える）、エラーの表示にファイル名が出ず、<code>FullLanguage</code> でない環境では動かない。出力を読んで直すことはしない（元は <code>scripts/</code>）。</li>
 <li>同梱する第三者の部品（アイコンの形 Lucide）のライセンス文は、ファイルとしては持たず、本体の先頭のコメントとして入る（上の「同梱する第三者の部品のライセンス文」）。<code>theme.xaml</code> の注記にある <code>scripts/shared/licenses/</code> は、zip・インストーラーでの置き場所を指す。</li>
 <li><code>tebunko.cat</code>（カタログ）の対象にならない。</li>
-</ul>
-<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「実行時の違い」に DLL の扱いが加わる。</p>
-<ul>
-<li>単一 .ps1 版は、C# の部品の DLL を使わず、PowerShell の経路に切り替える（<a href="../native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）。結果は DLL ありと同じで、速さだけが違う。</li>
-<li><code>scripts/native/*.cs</code> は単一 .ps1 にまとめない（1 本にまとめるのは PowerShell のスクリプトだけ）。</li>
+<li>C# の部品の DLL を使わない（埋め込んだ版の文字列 <code>${bundledVersion}</code> で見分け、PowerShell の経路にする。<a href="../native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）。結果は DLL ありと同じ。今はどの部品もまだ C# に切り替えていないので、速さも同じ。</li>
+<li><code>scripts/native/*.cs</code> と <code>scripts/native/build.ps1</code> は単一 .ps1 にまとめない（1 本にまとめるのは、起動口からたどれる PowerShell のスクリプトだけ。<code>build.ps1</code> は起動口から読み込まない）。</li>
 </ul>
 
 

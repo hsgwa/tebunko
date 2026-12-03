@@ -4386,7 +4386,7 @@
 <td><code>test.yml</code></td>
 <td><code>test</code>（ほか <code>pr-comment</code>）</td>
 <td>PR、<code>nightly.yml</code>・<code>release.yml</code> からの呼び出し</td>
-<td>個人情報・文字コードの検査、<code>Signed-off-by</code> の検査（PR のみ）。PR では変えたファイルに対応するテストと、変えた <code>.ps1</code> の静的解析。呼び出しでは全部のテスト（<code>run.ps1 -Ci</code>）、Codecov への送信、全体の PSScriptAnalyzer</td>
+<td>個人情報・文字コードの検査、<code>Signed-off-by</code> の検査（PR のみ）。PR では変えたファイルに対応するテストと、変えた <code>.ps1</code> の静的解析。呼び出しでは全部のテスト（<code>run.ps1 -Ci</code>）、Codecov への送信、全体の PSScriptAnalyzer。テストはどちらも「DLL なし」と「DLL あり」（<code>scripts/native/build.ps1</code> で C# の部品をビルドして置く）の 2 通りで流す</td>
 <td>○</td>
 </tr>
 <tr>
@@ -4467,6 +4467,7 @@
 <ul>
 <li><strong>PR（<code>pull_request</code>）では、PR で変えたファイルに対応するテストだけを流す。</strong> <code>tools/run_commit_tests.ps1 -Base HEAD^1</code> が、PR をマージした形のコミットの 1 つ目の親（main）から HEAD までの変更で、コミット前のフックと同じ選び方（<a href="../pre-commit/">コミット前に動く検査</a>）でテストを選び、変えた <code>scripts/</code>・<code>tools/</code>・<code>tests/</code> の <code>.ps1</code> だけに静的解析をかける。どこに効くか分からない変更のときは、既定のテスト（<code>Unit</code>・<code>Io</code>・<code>Meta</code>）を全部流す。カバレッジは測らず、Codecov にも送らない。必須チェックなので、文書だけの PR でも動く（テストを選ばなければ数十秒で終わる）</li>
 <li><strong>呼び出し（<code>workflow_call</code>）では、全部を流す。</strong> <code>nightly.yml</code>（毎日 1 回、main）と <code>release.yml</code>（タグの push）から呼ぶ。全部のテスト（<code>run.ps1 -Ci</code>。カバレッジの下限を含む）、Codecov への送信、全体の静的解析を行う</li>
+<li><strong>C# の部品（DLL）について 2 通りで流す。</strong> 1 つのジョブ（必須チェック <code>test</code>）の中で、先に「DLL なし」（公式の配布物と同じ）、次に <code>scripts/native/build.ps1</code> で DLL をビルドして置いた「DLL あり」の順に流す（ジョブを分けると、必須チェックの名前が増えるため）。呼び出しでは全部のテストを 2 回流し（時間は約 2 倍。「DLL なし」の結果は <code>work/test/results-nodll.xml</code>）、カバレッジは「DLL あり」の run で測る（仮。下の「これからの形」）。PR の 2 回目は、DLL の読み込みのテスト（<code>tests/tebunko/core/native.Tests.ps1</code>）と <code>safety.Tests.ps1</code> だけにする。今は DLL を使う道具が無く、ほかのテストは DLL の有無で通る道が変わらないため。道具を C# に切り替えたら、その道具のテストを 2 回目に足す（<a href="../../structure/native/">C# の部品（DLL）</a>）</li>
 <li>main への push・作業ブランチへの push では動かさない。main は毎日の <code>nightly.yml</code> が確かめる。PR を出す前に CI で確かめたいときは、下書き（draft）の PR を出す</li>
 <li>
 <p>PR で選ばれなかったテストの失敗とカバレッジの下限割れは、次の日の <code>nightly.yml</code> で見つかる。見つかったら、テストか実装を直す PR を出す</p>
@@ -4479,7 +4480,7 @@
 <li>スクリプトの改行はランナーの <code>core.autocrlf</code> に左右されないよう、<code>.gitattributes</code> で <code>.ps1</code>・<code>.xaml</code>・<code>.bat</code> を CRLF に固定している</li>
 <li>ランナーに Office は入っていないため、タグ <code>Office</code> のテストは既定で外れる。COM を使うインデックス作成の確認は手元で行う（<a href="../#結合テスト手動">結合テスト（手動）</a>）。元のファイルが変わらないことの通しのテスト（<code>tests/tebunko/indexer/source_unchanged.Tests.ps1</code>）のうち Excel・旧形式の PowerPoint を含む分もタグ <code>Office</code> で、CI では流れない。Office の入った Windows の機械で、リリースを出す前に <code>.\tests\run.ps1 -Tag Office</code> を流して失敗 0 を確かめる（Word・PowerPoint の新形式・PDF・ジャンクションの分は <code>Io</code> で CI の <code>test</code> が流す）。CI の必須チェックにはしない（ランナーに Office が無く、常に失敗するため）</li>
 <li>呼び出しのときは、あわせて <code>tools/check_analyzer.ps1</code> で PSScriptAnalyzer の全規則と、5.1 に無い構文・コマンドを検査する（指摘は <code>tests/meta/PSScriptAnalyzer.baseline.tsv</code> の件数より増えても減っても失敗。Windows PowerShell 5.1 でだけ動く。コミット前のフックは、ステージした <code>.ps1</code> だけを <code>-Path</code> で同じように検査する。<a href="../pre-commit/">コミット前に動く検査</a>）。PSScriptAnalyzer の版は <code>test.yml</code> で固定する（Dependabot の対象外のため、上げるときは版を書き換えた PR で <code>-UpdateBaseline</code> してベースラインを直す）。安全性の検査（<code>tests/meta/safety.Tests.ps1</code>）はタグ <code>Meta</code> のため既定で実行される</li>
-<li>テストの前に <code>tools/check_commit.ps1</code> で、追跡している全ファイルと全コミットの作者を検査する（下の「公開してはいけない内容の検査」）。作者を全履歴で調べるため <code>fetch-depth: 0</code> で取得する</li>
+<li>テストの前に <code>tools/check_commit.ps1</code> で、追跡している全ファイルと全コミットの作者を検査する（下の「公開してはいけない内容の検査」）。作者を全履歴で調べるため <code>fetch-depth: 0</code> で取得する。PR では変えたファイルに対応するテストだけを流し、全体を調べる <code>tests/meta/encoding.Tests.ps1</code> は選ばれないことがあるため、文字コード（BOM・CRLF・<code>scripts/</code> が CP932 で表せること）はこの検査で止める</li>
 <li>PR では、PR のコミットに作者の <code>Signed-off-by</code> があり、作者と違うアドレスの行が無いかを <code>tools/check_signoff.ps1 -Range HEAD^1..HEAD^2</code> で確かめる。pull_request では PR をマージした形のコミットを取り出すため、1 つ目の親が main、2 つ目の親が PR の先頭になる。その間だけを調べるので、main から取り込んだコミットと、決まりを作る前の履歴（<code>Signed-off-by</code> が無い）は調べない。マージコミットと bot（作者が <code>...[bot]@users.noreply.github.com</code>）のコミットも調べない</li>
 <li>同じブランチに続けて push したときは、古い実行を取り消す（<code>concurrency</code>）</li>
 <li>呼び出しのときは、テスト結果（<code>work/test/</code>）を成否にかかわらず成果物として保存する</li>
@@ -4595,12 +4596,11 @@ work\mkdocs-venv\Scripts\mkdocs serve -f tools/mkdocs/mkdocs.yml
 </code></pre></div>
 <p><code>tools/setup_dev.ps1</code> は上の <code>pip install --require-hashes -r tools/mkdocs/requirements.txt</code> を <code>work/mkdocs-venv</code> の中で行う。</p>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の <code>test.yml</code> が 2 通り（DLL あり・なし）で流れ、カバレッジの数え方が変わる。</p>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。2 通りの CI は上の <code>test.yml</code> に移した。</p>
 <ul>
-<li><strong>CI は「DLL あり」と「DLL なし」の 2 通りで既定のテストを流す</strong>（<a href="../../structure/native/#2-つの実装が同じ結果を出すことの確かめ方">C# の部品（DLL）</a>）。2 つの実装がある部品は、同じ入力の表を両方に流し、出力が同じことを確かめる。C# の単体テストの枠組みは足さず（NuGet が要るため）、Pester から DLL を呼ぶ。CI の時間は約 2 倍になる。</li>
-<li>カバレッジ（下限 90.0・判断層 95%）は 2 つの run を合わせて数える。「DLL なし」だけで数えると、DLL があるときだけ通る PowerShell のコード（要求のオブジェクトを作る所・<code>native.ps1</code> の読み込みの分岐）が数えられず、下限を押し下げる。C# のコードはカバレッジに数えられない。</li>
+<li>2 つの実装がある部品は、同じ入力の表を両方に流し、出力が同じことを確かめる。C# の単体テストの枠組みは足さず（NuGet が要るため）、Pester から DLL を呼ぶ（<a href="../../structure/native/#2-つの実装が同じ結果を出すことの確かめ方">C# の部品（DLL）</a>）。</li>
+<li>カバレッジ（下限 90.0・判断層 95%）は、仮に「DLL あり」の run だけで測っている（<code>run.ps1 -Ci</code>）。「DLL なし」だけで数えると、DLL があるときだけ通る PowerShell のコード（要求のオブジェクトを作る所・<code>native.ps1</code> の読み込みの分岐）が数えられず、下限を押し下げる。DLL を使わないときの PowerShell の道は、同じ run の中で、切り替え（<code>setNativeCoreEnabled $false</code>）と DLL を使わない条件のテストで通す。C# のコードはカバレッジに数えられない。合わせ方は下の表で決める。</li>
 <li>C# にする部品は、perf で数字を出してから入れる。数字が出ない部品は C# にしない。</li>
-<li>リリースの部品表（SBOM）に、C# のソースが加わる。</li>
 </ul>
 <table>
 <thead>
@@ -4612,7 +4612,7 @@ work\mkdocs-venv\Scripts\mkdocs serve -f tools/mkdocs/mkdocs.yml
 <tbody>
 <tr>
 <td>カバレッジを 2 つの run（DLL あり・なし）で合わせる方法</td>
-<td>2 通りの CI を入れるときに決める</td>
+<td>仮の形: 「DLL あり」の run だけで測る（道具が増えない。PowerShell の道は同じ run の切り替えで通す）。ほかの案: 2 つの run の行ごとの実行回数を合わせて下限を見る（合わせる道具とジョブが増える）</td>
 </tr>
 </tbody>
 </table>

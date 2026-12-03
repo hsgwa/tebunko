@@ -4307,8 +4307,8 @@
 <tbody>
 <tr>
 <td>構成物</td>
-<td><strong>zip 版</strong>: Windows PowerShell スクリプト（<code>scripts/**/*.ps1</code>）、画面定義（<code>*.xaml</code>）、起動用 <code>tebunko.bat</code>、アイコン <code>tebunko.ico</code>、版とコミットの記録 <code>VERSION.txt</code> のみ。実行可能バイナリ（<code>.exe</code> / <code>.dll</code>）を同梱しない。<strong>インストーラー版</strong>: 同じスクリプトに、起動用の <code>tebunko.exe</code>（本リポジトリのソースからビルド）と、Inno Setup のインストーラー・アンインストーラーが加わる</td>
-<td>zip の中身は <code>tools/new_release_package.ps1</code>、インストーラーの中身は <code>installer/tebunko.iss</code> が決める（<code>installer.Tests.ps1</code>）</td>
+<td><strong>zip 版</strong>: Windows PowerShell スクリプト（<code>scripts/**/*.ps1</code>）、画面定義（<code>*.xaml</code>）、起動用 <code>tebunko.bat</code>、アイコン <code>tebunko.ico</code>、版とコミットの記録 <code>VERSION.txt</code>、C# の部品のソース（<code>scripts/native/*.cs</code>）とそのビルドの台本（<code>scripts/native/build.ps1</code>）のみ。実行可能バイナリ（<code>.exe</code> / <code>.dll</code>）を同梱しない。<strong>インストーラー版</strong>: 同じスクリプトに、起動用の <code>tebunko.exe</code>（本リポジトリのソースからビルド）と、Inno Setup のインストーラー・アンインストーラーが加わる</td>
+<td>zip の中身は <code>tools/new_release_package.ps1</code>、インストーラーの中身は <code>installer/tebunko.iss</code> が決める（<code>installer.Tests.ps1</code>）。zip に <code>.dll</code>・<code>.exe</code> があると公開しない（<code>tools/check_release_package.ps1</code>）</td>
 <td><a href="scans/#配布物の完全性カタログハッシュ一覧来歴の署名">配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）</a>・<a href="disclosure/#インストーラー版">インストーラー版</a></td>
 </tr>
 <tr>
@@ -4331,9 +4331,15 @@
 </tr>
 <tr>
 <td>実行時コンパイル・P/Invoke</td>
-<td><strong>行わない</strong>。C# の <code>Add-Type</code> コンパイル（<code>csc.exe</code> の起動）と Windows API の直接呼び出しを使っていない</td>
+<td><strong>行わない</strong>。起動・実行中に C# をコンパイルしない（<code>Add-Type -TypeDefinition</code> を使わない）。Windows API を直接呼ばない</td>
 <td><code>safety.Tests.ps1</code>・<code>structure.Tests.ps1</code></td>
 <td><a href="checks/#検査項目と結果">検査項目と結果</a></td>
+</tr>
+<tr>
+<td>C# の部品（DLL）</td>
+<td><strong>DLL ありを標準とする</strong>。件数ぶん回る計算だけを C# の DLL（<code>tebunko.core.dll</code>）で速くする。DLL は公式の配布物に含めず、導入する会社の管理者が、配布物の C# のソースを Windows に入っている <code>csc.exe</code> で 1 回ビルドして置く。DLL は署名されていない。読み込むのは 1 か所（<code>LoadFrom</code>）だけで、DLL の中の版の印が今のソースと同じときだけ使う（古い DLL と組み合わせないための印で、改ざんの確かめではない）。DLL が無い・使えない（版が違う・ブロックされている・制限言語モード）ときは PowerShell だけで同じ結果を出す。今の版ではまだどの計算も DLL に切り替えていない（置いても速くならない）</td>
+<td><code>safety.Tests.ps1</code>（コンパイラを呼ぶのは <code>build.ps1</code> だけ・読み込むのは <code>native.ps1</code> だけ・C# のソースの禁止の語）・<code>native.Tests.ps1</code></td>
+<td><a href="disclosure/#c-の部品dll">C# の部品（DLL）</a>・<a href="../design/structure/native/">C# の部品の設計</a></td>
 </tr>
 <tr>
 <td>管理者権限・常駐</td>

@@ -4456,11 +4456,11 @@
 <tbody>
 <tr>
 <td>禁止する処理</td>
-<td>動的なコード実行（<code>Invoke-Expression</code> 等）・難読化（Base64）・ネットワーク通信・P/Invoke・実行時コンパイル・レジストリ・権限やサービスの変更・<code>Set-ExecutionPolicy</code> と <code>Bypass</code>・資格情報・リモート実行が 0 件</td>
+<td>動的なコード実行（<code>Invoke-Expression</code> 等）・難読化（Base64）・ネットワーク通信・P/Invoke・実行時コンパイル・レジストリ・権限やサービスの変更・<code>Set-ExecutionPolicy</code> と <code>Bypass</code>・資格情報・リモート実行が 0 件。C# の部品のソース（<code>scripts/native/*.cs</code>）は、許した <code>using</code> だけを使い（完全修飾名と <code>global::</code> を使わない）、同じ禁止の語と、<code>extern</code>・<code>unsafe</code>・プロセス・リフレクション・並列・スレッド・静的な状態が無いこと（コメントと文字列の中身を除いて調べる）</td>
 </tr>
 <tr>
 <td>許す処理の限定</td>
-<td><code>Add-Type</code> は <code>-AssemblyName</code> だけ、<code>Start-Process</code> は <code>explorer.exe</code> だけ、<code>Stop-Process</code> は <code>shared/office/office_process.ps1</code> の 1 か所だけ</td>
+<td><code>Add-Type</code> は <code>-AssemblyName</code> だけ、<code>Start-Process</code> は <code>explorer.exe</code> だけ、<code>Stop-Process</code> は <code>shared/office/office_process.ps1</code> の 1 か所だけ。コンパイラ（<code>csc.exe</code>）を呼ぶのは <code>scripts/native/build.ps1</code> だけ（管理者が導入のときに使う）、アセンブリを読み込む（<code>LoadFrom</code>）のと、C# の部品の型名（<code>Tebunko.Native</code>）を書くのは <code>scripts/tebunko/core/native.ps1</code> だけ。<code>Import-Module</code> は使わない（<a href="../../structure/native/#ビルドと版の印">C# の部品（DLL）</a>）。<code>build.ps1</code> は起動口から読み込まないので、「すべての .ps1 が起動口からたどれる」検査と単一 .ps1 化の決まりの対象の外</td>
 </tr>
 <tr>
 <td>Office の開き方</td>
@@ -4550,12 +4550,8 @@
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「禁止する処理」の実行時コンパイルと「許す処理の限定」に、次の例外が加わる（<a href="../../structure/native/#ビルドと版の印">C# の部品（DLL）</a>）。</p>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。コンパイラ・アセンブリの読み込み・C# のソースの検査は、上の「禁止する処理」「許す処理の限定」に移した。部品を C# に切り替えるときに、次を足す（<a href="../../structure/native/#ビルドと版の印">C# の部品（DLL）</a>）。</p>
 <ul>
-<li>コンパイラ（<code>csc.exe</code>）を呼んでよいのは <code>scripts/native/build.ps1</code> と <code>tools/new_installer.ps1</code> だけ（管理者が導入のときに使う。起動のたびにはコンパイルしない）。</li>
-<li>アセンブリを読み込んでよい（<code>[Reflection.Assembly]::LoadFrom</code>）のは <code>scripts/tebunko/core/native.ps1</code> だけ。<code>Assembly.Load(byte[])</code> は使わない。</li>
-<li>C# のソース（<code>scripts/native/*.cs</code>）にも禁止の語の検査をかける。</li>
-<li><code>build.ps1</code> は、起動口から読み込まれない（管理者が直接動かす）ので、「すべての .ps1 が起動口からたどれる」検査の例外にする。</li>
 <li>作業スレッドに <code>getNativeCore</code> の結果を必ず渡していることを <code>tests/meta/</code> で確かめる。</li>
 </ul>
 
