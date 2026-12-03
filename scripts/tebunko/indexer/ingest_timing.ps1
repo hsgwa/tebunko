@@ -2,7 +2,7 @@
 # ファイルにも画面にも触らない集計。司令のスレッドで作り、段の区切りで Lap・AddStage を呼ぶ。
 # 取り込みの 1 件の時間（抽出・コピー・置き場への移し）はワーカーが測り、結果に載せて司令が AddFile で足す。
 # 段階: Startup（起動）・Crawl（クロール）・Ingest（取り込み。中のまとめは IngestFlush に別に出す）・FinishFlush（仕上げのまとめ）・Gram（gram 索引）・
-#   Other（全体 - 上の合計）。StartupFlush（起動の中のまとめ）・IngestFlush（取り込みの中のまとめ）は内訳で、段の合計には足さない。
+#   Other（全体 - 上の合計）。StartupFlush（起動の中のまとめ）・IngestFlush（取り込みの中のまとめ）・IngestWait（取り込みの中で、司令が結果を待った時間）は内訳で、段の合計には足さない。
 #   Wait（画面の返事を待った時間）は全体に含めない。時刻は Stopwatch だけを使う
 
 class IngestTiming {
@@ -127,6 +127,7 @@ class IngestTiming {
         }
         $stageTable["StartupFlush"] = [Math]::Round($this.Sum(@("StartupFlush")) / 1000, 3)
         $stageTable["IngestFlush"] = [Math]::Round($this.Sum(@("IngestFlush")) / 1000, 3)
+        $stageTable["IngestWait"] = [Math]::Round($this.Sum(@("IngestWait")) / 1000, 3)
         $stageTable["Other"] = [Math]::Round([Math]::Max(0.0, $total - $parts) / 1000, 3)
         $stageTable["Total"] = [Math]::Round($total / 1000, 3)
         $stageTable["Wait"] = [Math]::Round($this.Sum(@("Wait")) / 1000, 3)
@@ -158,9 +159,9 @@ class IngestTiming {
         $s = $table.Stages
         $startup = $this.Sec($s.Startup); $startupFlush = $this.Sec($s.StartupFlush)
         $crawl = $this.Sec($s.Crawl); $ingest = $this.Sec($s.Ingest)
-        $ingestFlush = $this.Sec($s.IngestFlush); $finishFlush = $this.Sec($s.FinishFlush)
+        $ingestFlush = $this.Sec($s.IngestFlush); $ingestWait = $this.Sec($s.IngestWait); $finishFlush = $this.Sec($s.FinishFlush)
         $gram = $this.Sec($s.Gram); $other = $this.Sec($s.Other); $total = $this.Sec($s.Total)
-        $line = "段階ごとの時間（秒）: 起動 $startup（うちまとめ $startupFlush） / クロール $crawl / 取り込み $ingest（うちまとめ $ingestFlush） / 仕上げのまとめ $finishFlush / gram 索引 $gram / その他 $other / 全体 $total"
+        $line = "段階ごとの時間（秒）: 起動 $startup（うちまとめ $startupFlush） / クロール $crawl / 取り込み $ingest（うちまとめ $ingestFlush・結果待ち $ingestWait） / 仕上げのまとめ $finishFlush / gram 索引 $gram / その他 $other / 全体 $total"
         if ([double]$s.Wait -gt 0) {
             $line += " / 画面の確認待ち $($this.Sec($s.Wait))（全体に含めない）"
         }

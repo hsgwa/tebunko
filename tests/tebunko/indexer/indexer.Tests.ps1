@@ -1497,7 +1497,7 @@ Describe "indexer.ps1（取り込みのスレッド）" -Tag Io {
         $timings.Kinds[".pptx"].Count | Should -Be 3
         $timings.Kinds[".docx"].AvgMs | Should -BeGreaterThan 0
         $log = [System.IO.File]::ReadAllText("$root\work\indexing_log.txt")
-        $log | Should -Match "段階ごとの時間（秒）: 起動 .* / クロール .* / 取り込み .*（うちまとめ .*） / 仕上げのまとめ .* / gram 索引 .* / その他 .* / 全体 "
+        $log | Should -Match "段階ごとの時間（秒）: 起動 .* / クロール .* / 取り込み .*（うちまとめ .*・結果待ち .*） / 仕上げのまとめ .* / gram 索引 .* / その他 .* / 全体 "
         $log | Should -Match "  \.docx 2 件: 抽出 "
         $log | Should -Match "  \.pptx 3 件: 抽出 .*（失敗 1・"
     }

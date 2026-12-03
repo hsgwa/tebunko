@@ -59,15 +59,17 @@ Describe "IngestTiming（段階の足し合わせ）" -Tag Unit {
         $s2.Total | Should -Be 2.0
     }
 
-    It "取り込み中・起動中のまとめは内訳で、段の合計に足さない" {
+    It "取り込み中・起動中のまとめと、取り込み中の結果待ちは内訳で、段の合計に足さない" {
         $t = [IngestTiming]::new()
         $t.AddStage("Ingest", 3000)
         $t.AddStage("IngestFlush", 1000)
         $t.AddStage("StartupFlush", 200)
+        $t.AddStage("IngestWait", 1500)
         $t.Finish(3500)
         $s = $t.ToHashtable().Stages
         $s.IngestFlush | Should -Be 1.0
         $s.StartupFlush | Should -Be 0.2
+        $s.IngestWait | Should -Be 1.5
         $s.Other | Should -Be 0.5
         $s.Total | Should -Be 3.5
     }
@@ -129,6 +131,7 @@ Describe "IngestTiming（ログの行）" -Tag Unit {
         $script:t.AddStage("Crawl", 500)
         $script:t.AddStage("Ingest", 212000)
         $script:t.AddStage("IngestFlush", 2900)
+        $script:t.AddStage("IngestWait", 150000)
         $script:t.AddStage("FinishFlush", 300)
         $script:t.AddStage("Gram", 1800)
         $script:t.Finish(219000)
@@ -140,7 +143,7 @@ Describe "IngestTiming（ログの行）" -Tag Unit {
     It "段階の 1 行と、抽出の長い順の種類ごとの行を出す" {
         $lines = $script:t.FormatLogLines()
         $lines.Count | Should -Be 3
-        $lines[0] | Should -Be "段階ごとの時間（秒）: 起動 1.4（うちまとめ 0.2） / クロール 0.5 / 取り込み 212.0（うちまとめ 2.9） / 仕上げのまとめ 0.3 / gram 索引 1.8 / その他 3.0 / 全体 219.0"
+        $lines[0] | Should -Be "段階ごとの時間（秒）: 起動 1.4（うちまとめ 0.2） / クロール 0.5 / 取り込み 212.0（うちまとめ 2.9・結果待ち 150.0） / 仕上げのまとめ 0.3 / gram 索引 1.8 / その他 3.0 / 全体 219.0"
         $lines[1] | Should -Be "  .xlsx 1 件: 抽出 150.0 / コピー 2.0 / 置き場への移し 0.9 / 1 件 152900 ms（失敗 0・回し直し 0・後回し 1）"
         $lines[2] | Should -Be "  .txt 1 件: 抽出 2.0 / コピー 1.0 / 置き場への移し 0.5 / 1 件 3500 ms（失敗 0・回し直し 0・後回し 0）"
     }
