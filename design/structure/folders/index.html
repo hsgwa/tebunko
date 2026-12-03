@@ -4433,6 +4433,26 @@
 <td>自動生成</td>
 <td>インデックス・状態ファイル・ログ（<a href="../io-files/">どの処理がどのファイルを読み書きするか</a>）。git 管理外。削除すると全件取り込み直しになる。置き場所は画面で変えられる（<a href="../data/">データの置き場所</a>）</td>
 </tr>
+<tr>
+<td><code>scripts/native/*.cs</code></td>
+<td>配布用</td>
+<td>C# の部品のソース（C# 5 の範囲。<a href="../native/">C# の部品（DLL）</a>）。配布物に入れる</td>
+</tr>
+<tr>
+<td><code>scripts/native/build.ps1</code></td>
+<td>配布用</td>
+<td>管理者が導入のときに動かし、Windows の <code>csc.exe</code> で <code>scripts/native/tebunko.core.dll</code> をビルドし、ソースのハッシュを版の印として書き込む。tebunko の動作中は「閉じてから実行する」と言って止まる</td>
+</tr>
+<tr>
+<td><code>scripts/native/tebunko.core.dll</code></td>
+<td>管理者が置く</td>
+<td>管理者がビルドして置く。公式の zip・インストーラー・単一 .ps1 版は含まない。git 管理外。無ければ PowerShell だけで動く</td>
+</tr>
+<tr>
+<td><code>scripts/tebunko/core/native.ps1</code></td>
+<td>配布用</td>
+<td>DLL を使うかを決めて読み込む 1 か所（<code>getNativeCore</code>）</td>
+</tr>
 </tbody>
 </table>
 <h2 id="ドキュメント配布物">ドキュメント・配布物<a class="headerlink" href="#ドキュメント配布物" title="Permanent link">&para;</a></h2>
@@ -4625,7 +4645,7 @@
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「利用者が使うもの」と「開発用（配布しない）」の表に次の行が加わる・変わる（<a href="../native/">C# の部品（DLL）</a>）。</p>
+<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「開発用（配布しない）」の表の行が変わる（<a href="../native/">C# の部品（DLL）</a>）。C# の部品のソース・<code>build.ps1</code>・<code>native.ps1</code> は上の「利用者が使うもの」に移した。</p>
 <table>
 <thead>
 <tr>
@@ -4635,26 +4655,6 @@
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><code>scripts/native/*.cs</code></td>
-<td>配布用</td>
-<td>C# の部品のソース（C# 5 の範囲）。配布物に入れる</td>
-</tr>
-<tr>
-<td><code>scripts/native/build.ps1</code></td>
-<td>配布用</td>
-<td>管理者が導入のときに動かし、<code>csc.exe</code> で <code>tebunko.core.dll</code> をビルドし、ソースのハッシュを版の印として書き込む。tebunko の動作中は「閉じてから実行する」と言って止まる</td>
-</tr>
-<tr>
-<td><code>tebunko.core.dll</code></td>
-<td>配布用</td>
-<td>管理者がビルドして、配布物の中の決まった場所に置く。公式の zip・インストーラー・単一 .ps1 版は含まない</td>
-</tr>
-<tr>
-<td><code>scripts/tebunko/core/native.ps1</code></td>
-<td>配布用</td>
-<td>DLL を使うかを決めて読み込む 1 か所（<code>getNativeCore</code>）</td>
-</tr>
 <tr>
 <td><code>tools/new_installer.ps1</code></td>
 <td>配布用</td>
