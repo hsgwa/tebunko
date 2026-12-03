@@ -134,7 +134,7 @@
 - DLL は Windows だけでビルドできること（Windows に入っている .NET Framework 4 の `csc.exe`。Visual Studio・.NET SDK・NuGet を使わない）。インストーラーを作るには、Inno Setup も要る。
 - 署名した DLL は配らない。使う会社の中でソースからビルドする。
 - 起動のたびにはコンパイルしない。
-- DLL が無い・使えないときは PowerShell の経路で動き、結果は同じ（速さは違ってよい）。DLL が無い環境は今の版より遅くしない（[性能の目標](../testing/perf.md#性能の目標)の G4）。
+- DLL が無い・使えないときは PowerShell の経路で動き、結果は同じ（速さは違ってよい）。DLL が無い環境の速さは G4（[性能の目標](performance.md#g4-dll-が無い環境)）で決める。
 - C# の中身を作り直しても、インターフェースを変えずに済むこと。
 
 ### 層と部品
