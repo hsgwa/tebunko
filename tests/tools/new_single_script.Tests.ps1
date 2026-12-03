@@ -2,7 +2,7 @@
 # 作った単一 .ps1 そのものはコミットしない（tests/meta/structure.Tests.ps1 の M5）。設計は docs/design/structure/single-script.md
 BeforeAll {
     . "$PSScriptRoot\..\helpers\load.ps1"
-    . "$PSScriptRoot\..\helpers\cp932.ps1"
+    . "$PSScriptRoot\..\..\tools\cp932.ps1"
 
     $tool = "${scriptsDir}\..\tools\new_single_script.ps1"
     . "${scriptsDir}\..\tools\script_rules.ps1"

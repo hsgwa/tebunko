@@ -25,6 +25,10 @@ flowchart LR
 | `tebunko.bat` | 起動用バッチ | 画面を開く（インデックス作成・検索）。利用者が起動するのはこれだけ。`conhost.exe` 経由で PowerShell（PATH からではなく `%SystemRoot%` からの絶対パス）を `-ExecutionPolicy RemoteSigned -WindowStyle Hidden` で 1 回起動し、その中で `scripts` の中のファイルから Mark-of-the-Web を外して（`Unblock-File`。[安全性の要約](../../safety/index.md) の [Mark-of-the-Web の解除](../../safety/disclosure.md#mark-of-the-web-の解除tebunkobat)）から `gui.ps1` を開く。既定のターミナルが Windows Terminal だと `-WindowStyle Hidden` が効かず、PowerShell の窓が残るため `conhost.exe` を通す。画面が開く前に失敗したときは、記録を残して Notepad で理由を示す（[起動に失敗したときの知らせ](../../safety/disclosure.md#起動に失敗したときの知らせtebunkobat)） |
 | `setting.config` | 設定 | 画面が保存する設定（JSON。無ければ既定値で動き、画面で設定を保存したときに作成する。git 管理外。[設定ファイル（setting.config）](settings-file.md)）。ツールのフォルダに書き込めないときは既定のワークスペースの直下に置く（[データの置き場所](data.md)）。起動に失敗したときの記録 `startup_error.txt` も、ツールのフォルダの直下にだけ書く（git 管理外） |
 | `work/` | 自動生成 | インデックス・状態ファイル・ログ（[どの処理がどのファイルを読み書きするか](io-files.md)）。git 管理外。削除すると全件取り込み直しになる。置き場所は画面で変えられる（[データの置き場所](data.md)） |
+| `scripts/native/*.cs` | 配布用 | C# の部品のソース（C# 5 の範囲。[C# の部品（DLL）](native.md)）。配布物に入れる |
+| `scripts/native/build.ps1` | 配布用 | 管理者が導入のときに動かし、Windows の `csc.exe` で `scripts/native/tebunko.core.dll` をビルドし、ソースのハッシュを版の印として書き込む。tebunko の動作中は「閉じてから実行する」と言って止まる |
+| `scripts/native/tebunko.core.dll` | 管理者が置く | 管理者がビルドして置く。公式の zip・インストーラー・単一 .ps1 版は含まない。git 管理外。無ければ PowerShell だけで動く |
+| `scripts/tebunko/core/native.ps1` | 配布用 | DLL を使うかを決めて読み込む 1 か所（`getNativeCore`） |
 
 ## ドキュメント・配布物
 
@@ -44,7 +48,7 @@ flowchart LR
 | パス | 種別 | 説明 |
 |---|---|---|
 | `tests/` | テスト | Pester テスト（`scripts/` と同じ構成。[テスト](../testing/index.md)） |
-| `tools/check_commit.ps1` | 開発用 | 公開してはいけない内容（利用者名を含むパス・メールアドレス・Office ファイルの作成者名など）・`.ps1` と `.xaml` の文字コード・長すぎるファイル名を検査する。pre-commit フックと CI が使う（[コミット前に動く検査](../testing/pre-commit.md)） |
+| `tools/check_commit.ps1` | 開発用 | 公開してはいけない内容（利用者名を含むパス・メールアドレス・Office ファイルの作成者名など）・`.ps1` と `.xaml` の文字コード・`scripts/` の CP932 で表せない文字・長すぎるファイル名を検査する。pre-commit フックと CI が使う（[コミット前に動く検査](../testing/pre-commit.md)） |
 | `tools/check_commit_message.ps1` | 開発用 | コミットメッセージの 1 行目・PR と Issue のタイトルが Conventional Commits の形かを確かめる。commit-msg フックと CI（`title.yml`）が使う |
 | `tools/check_signoff.ps1` | 開発用 | コミットに作者の `Signed-off-by` があるかを確かめる。commit-msg フックと CI（`test.yml`）が使う |
 | `tools/check_markdown_links.ps1` | 開発用 | git で管理している `.md` の相対リンクの先（ファイル・見出し）があるかを確かめる。`tests/meta/links.Tests.ps1` が使う（[テストの実行](../testing/run.md)） |
@@ -71,12 +75,8 @@ flowchart LR
 
 ## これからの形（検討中）
 
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「利用者が使うもの」と「開発用（配布しない）」の表に次の行が加わる・変わる（[C# の部品（DLL）](native.md)）。
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「開発用（配布しない）」の表の行が変わる（[C# の部品（DLL）](native.md)）。C# の部品のソース・`build.ps1`・`native.ps1` は上の「利用者が使うもの」に移した。
 
 | パス | 種別 | 説明 |
 |---|---|---|
-| `scripts/native/*.cs` | 配布用 | C# の部品のソース（C# 5 の範囲）。配布物に入れる |
-| `scripts/native/build.ps1` | 配布用 | 管理者が導入のときに動かし、`csc.exe` で `tebunko.core.dll` をビルドし、ソースのハッシュを版の印として書き込む。tebunko の動作中は「閉じてから実行する」と言って止まる |
-| `tebunko.core.dll` | 配布用 | 管理者がビルドして、配布物の中の決まった場所に置く。公式の zip・インストーラー・単一 .ps1 版は含まない |
-| `scripts/tebunko/core/native.ps1` | 配布用 | DLL を使うかを決めて読み込む 1 か所（`getNativeCore`） |
 | `tools/new_installer.ps1` | 配布用 | 管理者が、ビルドした DLL を含めたインストーラーを作れるように直す。今は配布物（zip）に入っておらず（`tools/new_release_package.ps1`）、git の SHA が取れないと止まり、DLL をステージに入れる処理も無い。直すか、「管理者はタグを clone する」と手順書に書くかは、管理者向けの手順を作るときに決める |

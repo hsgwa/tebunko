@@ -5,6 +5,7 @@
 #   .\tests\run.ps1 -All         Office・Slow・Gui も含めて全部（Office と、tebunko-perfdata（性能の回帰テスト）が必要。Gui は画面を開くので、操作しないで待つ）
 #   .\tests\run.ps1 -Ci          結果の XML とカバレッジ（Cobertura XML）を出し、カバレッジの下限も確かめる
 #   .\tests\run.ps1 -Path .\tests\shared\core   指定したフォルダ・ファイルのテストだけ
+#   .\tests\run.ps1 -ResultFile work\test\results-nodll.xml   結果の XML だけを出す（カバレッジは測らない。CI の「DLL なし」の run）
 #
 # いずれも失敗したテストの数を終了コードにする（pre-commit フック・CI が見る）。
 # 1 件も実行しなかったときも失敗にする（タグの打ち間違いや、タグの渡し方の誤りで何も確かめずに通るのを防ぐ）
@@ -14,6 +15,7 @@ param (
     [string[]]$Path,  # 実行するテストのフォルダ・ファイル（既定は tests 全体）
     [switch]$All,    # Office・Slow・Gui も実行する（Excel・Word・PowerPoint と、tebunko-perfdata が必要）
     [switch]$Ci,     # 結果の XML とカバレッジを出し、失敗数で終了する
+    [string]$ResultFile,  # 結果の XML（NUnit）をこのパスに出す（-Ci と別に。-Ci のときは work\test\results.xml）
     [switch]$Quiet
 )
 
@@ -51,6 +53,14 @@ $config.Run.PassThru = $true
 $config.Filter.ExcludeTag = $ExcludeTag
 if ($Tag) { $config.Filter.Tag = $Tag }
 $config.Output.Verbosity = if ($Quiet) { "None" } else { "Normal" }
+
+if ($ResultFile -and !$Ci) {
+    $ResultFile = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ResultFile)
+    [System.IO.Directory]::CreateDirectory((Split-Path $ResultFile -Parent)) | Out-Null
+    $config.TestResult.Enabled = $true
+    $config.TestResult.OutputFormat = "NUnitXml"
+    $config.TestResult.OutputPath = $ResultFile
+}
 
 if ($Ci) {
     [System.IO.Directory]::CreateDirectory($outDir) | Out-Null

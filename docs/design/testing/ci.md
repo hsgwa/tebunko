@@ -18,7 +18,7 @@ GitHub Actions のワークフローは次のとおり。使うアクション�
 
 | ワークフロー | ジョブ（チェック名） | 動く時 | 内容 | main の必須チェック |
 |---|---|---|---|---|
-| `test.yml` | `test`（ほか `pr-comment`） | PR、`nightly.yml`・`release.yml` からの呼び出し | 個人情報・文字コードの検査、`Signed-off-by` の検査（PR のみ）。PR では変えたファイルに対応するテストと、変えた `.ps1` の静的解析。呼び出しでは全部のテスト（`run.ps1 -Ci`）、Codecov への送信、全体の PSScriptAnalyzer | ○ |
+| `test.yml` | `test`（ほか `pr-comment`） | PR、`nightly.yml`・`release.yml` からの呼び出し | 個人情報・文字コードの検査、`Signed-off-by` の検査（PR のみ）。PR では変えたファイルに対応するテストと、変えた `.ps1` の静的解析。呼び出しでは全部のテスト（`run.ps1 -Ci`）、Codecov への送信、全体の PSScriptAnalyzer。テストはどちらも「DLL なし」と「DLL あり」（`scripts/native/build.ps1` で C# の部品をビルドして置く）の 2 通りで流す | ○ |
 | `title.yml` | `pr-title`・`issue-title`（ほか `pr-comment`） | PR・Issue の作成と編集（PR は push でも） | タイトルが Conventional Commits の形か | ○（`pr-title`） |
 | `docs.yml` | `docs`（ほかに `changes`・`publish`・`pr-comment`） | PR、main で設計書が変わったとき | 設計書のサイトを作り、GitHub Pages に公開する | ○ |
 | `codeql.yml` | `analyze`（ほか `pr-comment`） | PR、main への push、毎週 1 回 | ワークフローの静的解析 | ○ |
@@ -38,6 +38,7 @@ windows ランナーで実行する。流し方は 2 つある。
 
 - **PR（`pull_request`）では、PR で変えたファイルに対応するテストだけを流す。** `tools/run_commit_tests.ps1 -Base HEAD^1` が、PR をマージした形のコミットの 1 つ目の親（main）から HEAD までの変更で、コミット前のフックと同じ選び方（[コミット前に動く検査](pre-commit.md)）でテストを選び、変えた `scripts/`・`tools/`・`tests/` の `.ps1` だけに静的解析をかける。どこに効くか分からない変更のときは、既定のテスト（`Unit`・`Io`・`Meta`）を全部流す。カバレッジは測らず、Codecov にも送らない。必須チェックなので、文書だけの PR でも動く（テストを選ばなければ数十秒で終わる）
 - **呼び出し（`workflow_call`）では、全部を流す。** `nightly.yml`（毎日 1 回、main）と `release.yml`（タグの push）から呼ぶ。全部のテスト（`run.ps1 -Ci`。カバレッジの下限を含む）、Codecov への送信、全体の静的解析を行う
+- **C# の部品（DLL）について 2 通りで流す。** 1 つのジョブ（必須チェック `test`）の中で、先に「DLL なし」（公式の配布物と同じ）、次に `scripts/native/build.ps1` で DLL をビルドして置いた「DLL あり」の順に流す（ジョブを分けると、必須チェックの名前が増えるため）。呼び出しでは全部のテストを 2 回流し（時間は約 2 倍。「DLL なし」の結果は `work/test/results-nodll.xml`）、カバレッジは「DLL あり」の run で測る（仮。下の「これからの形」）。PR の 2 回目は、DLL の読み込みのテスト（`tests/tebunko/core/native.Tests.ps1`）と `safety.Tests.ps1` だけにする。今は DLL を使う道具が無く、ほかのテストは DLL の有無で通る道が変わらないため。道具を C# に切り替えたら、その道具のテストを 2 回目に足す（[C# の部品（DLL）](../structure/native.md)）
 - main への push・作業ブランチへの push では動かさない。main は毎日の `nightly.yml` が確かめる。PR を出す前に CI で確かめたいときは、下書き（draft）の PR を出す
 - PR で選ばれなかったテストの失敗とカバレッジの下限割れは、次の日の `nightly.yml` で見つかる。見つかったら、テストか実装を直す PR を出す
 
@@ -47,7 +48,7 @@ windows ランナーで実行する。流し方は 2 つある。
 - スクリプトの改行はランナーの `core.autocrlf` に左右されないよう、`.gitattributes` で `.ps1`・`.xaml`・`.bat` を CRLF に固定している
 - ランナーに Office は入っていないため、タグ `Office` のテストは既定で外れる。COM を使うインデックス作成の確認は手元で行う（[結合テスト（手動）](index.md#結合テスト手動)）。元のファイルが変わらないことの通しのテスト（`tests/tebunko/indexer/source_unchanged.Tests.ps1`）のうち Excel・旧形式の PowerPoint を含む分もタグ `Office` で、CI では流れない。Office の入った Windows の機械で、リリースを出す前に `.\tests\run.ps1 -Tag Office` を流して失敗 0 を確かめる（Word・PowerPoint の新形式・PDF・ジャンクションの分は `Io` で CI の `test` が流す）。CI の必須チェックにはしない（ランナーに Office が無く、常に失敗するため）
 - 呼び出しのときは、あわせて `tools/check_analyzer.ps1` で PSScriptAnalyzer の全規則と、5.1 に無い構文・コマンドを検査する（指摘は `tests/meta/PSScriptAnalyzer.baseline.tsv` の件数より増えても減っても失敗。Windows PowerShell 5.1 でだけ動く。コミット前のフックは、ステージした `.ps1` だけを `-Path` で同じように検査する。[コミット前に動く検査](pre-commit.md)）。PSScriptAnalyzer の版は `test.yml` で固定する（Dependabot の対象外のため、上げるときは版を書き換えた PR で `-UpdateBaseline` してベースラインを直す）。安全性の検査（`tests/meta/safety.Tests.ps1`）はタグ `Meta` のため既定で実行される
-- テストの前に `tools/check_commit.ps1` で、追跡している全ファイルと全コミットの作者を検査する（下の「公開してはいけない内容の検査」）。作者を全履歴で調べるため `fetch-depth: 0` で取得する
+- テストの前に `tools/check_commit.ps1` で、追跡している全ファイルと全コミットの作者を検査する（下の「公開してはいけない内容の検査」）。作者を全履歴で調べるため `fetch-depth: 0` で取得する。PR では変えたファイルに対応するテストだけを流し、全体を調べる `tests/meta/encoding.Tests.ps1` は選ばれないことがあるため、文字コード（BOM・CRLF・`scripts/` が CP932 で表せること）はこの検査で止める
 - PR では、PR のコミットに作者の `Signed-off-by` があり、作者と違うアドレスの行が無いかを `tools/check_signoff.ps1 -Range HEAD^1..HEAD^2` で確かめる。pull_request では PR をマージした形のコミットを取り出すため、1 つ目の親が main、2 つ目の親が PR の先頭になる。その間だけを調べるので、main から取り込んだコミットと、決まりを作る前の履歴（`Signed-off-by` が無い）は調べない。マージコミットと bot（作者が `...[bot]@users.noreply.github.com`）のコミットも調べない
 - 同じブランチに続けて push したときは、古い実行を取り消す（`concurrency`）
 - 呼び出しのときは、テスト結果（`work/test/`）を成否にかかわらず成果物として保存する
@@ -181,13 +182,12 @@ work\mkdocs-venv\Scripts\mkdocs serve -f tools/mkdocs/mkdocs.yml
 
 ## これからの形（検討中）
 
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の `test.yml` が 2 通り（DLL あり・なし）で流れ、カバレッジの数え方が変わる。
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。2 通りの CI は上の `test.yml` に移した。
 
-- **CI は「DLL あり」と「DLL なし」の 2 通りで既定のテストを流す**（[C# の部品（DLL）](../structure/native.md#2-つの実装が同じ結果を出すことの確かめ方)）。2 つの実装がある部品は、同じ入力の表を両方に流し、出力が同じことを確かめる。C# の単体テストの枠組みは足さず（NuGet が要るため）、Pester から DLL を呼ぶ。CI の時間は約 2 倍になる。
-- カバレッジ（下限 90.0・判断層 95%）は 2 つの run を合わせて数える。「DLL なし」だけで数えると、DLL があるときだけ通る PowerShell のコード（要求のオブジェクトを作る所・`native.ps1` の読み込みの分岐）が数えられず、下限を押し下げる。C# のコードはカバレッジに数えられない。
+- 2 つの実装がある部品は、同じ入力の表を両方に流し、出力が同じことを確かめる。C# の単体テストの枠組みは足さず（NuGet が要るため）、Pester から DLL を呼ぶ（[C# の部品（DLL）](../structure/native.md#2-つの実装が同じ結果を出すことの確かめ方)）。
+- カバレッジ（下限 90.0・判断層 95%）は、仮に「DLL あり」の run だけで測っている（`run.ps1 -Ci`）。「DLL なし」だけで数えると、DLL があるときだけ通る PowerShell のコード（要求のオブジェクトを作る所・`native.ps1` の読み込みの分岐）が数えられず、下限を押し下げる。DLL を使わないときの PowerShell の道は、同じ run の中で、切り替え（`setNativeCoreEnabled $false`）と DLL を使わない条件のテストで通す。C# のコードはカバレッジに数えられない。合わせ方は下の表で決める。
 - C# にする部品は、perf で数字を出してから入れる。数字が出ない部品は C# にしない。
-- リリースの部品表（SBOM）に、C# のソースが加わる。
 
 | 決めること | 選択肢と良し悪し |
 |---|---|
-| カバレッジを 2 つの run（DLL あり・なし）で合わせる方法 | 2 通りの CI を入れるときに決める |
+| カバレッジを 2 つの run（DLL あり・なし）で合わせる方法 | 仮の形: 「DLL あり」の run だけで測る（道具が増えない。PowerShell の道は同じ run の切り替えで通す）。ほかの案: 2 つの run の行ごとの実行回数を合わせて下限を見る（合わせる道具とジョブが増える） |

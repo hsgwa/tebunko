@@ -54,7 +54,7 @@ flowchart TD
 
 資産管理・EDR は「`powershell.exe` が `csc.exe` を起動して `%TEMP%` の一時 DLL を読み込む」動き（実行時コンパイル。MITRE ATT&CK T1027.004）を、良性でも拾うことがある。tebunko は起動のたび・実行のたびにはコンパイルしない（`tests/meta/safety.Tests.ps1` の「実行時にコードをコンパイルしない」が確かめる。[危険とされる処理の検査結果](../../safety/checks.md#検査項目と結果)）。
 
-方針として、件数ぶん回る計算（照合・出力・索引・抽出）だけは、管理者が**導入のときに 1 回** Windows の `csc.exe` でビルドした DLL（`tebunko.core.dll`）を、同じプロセスで読み込んで使う形にすると決めた（検討中。まだコードに無い。[C# の部品（DLL）](../structure/native.md)）。`%TEMP%` に一時 DLL を作らず、読み込むのは `native.ps1` の 1 か所だけで、DLL が無ければ PowerShell だけで同じ結果を出す。画面は、この先も C# を使わず、下の形のまま作る。これがコードに入ると、下の「結果」の行と安全性の文書の「`csc.exe` を使わない」は、リリースと合わせて書き直す。
+方針として、件数ぶん回る計算（照合・出力・索引・抽出）だけは、管理者が**導入のときに 1 回** Windows の `csc.exe` でビルドした DLL（`tebunko.core.dll`）を、同じプロセスで読み込んで使う（土台は入っている。どの計算もまだ C# に切り替えていない。[C# の部品（DLL）](../structure/native.md)）。`%TEMP%` に一時 DLL を作らず、読み込むのは `native.ps1` の 1 か所だけで、DLL が無ければ PowerShell だけで同じ結果を出す。画面は、この先も C# を使わず、下の形のまま作る。
 
 - **画面で使う型は PowerShell class**（`HitRow`・`FileGroup`・`Segment`・`PreviewColumn`／`PreviewCell`／`PreviewRow`／`PreviewTable`・`FolderItem`・`SearchTarget`・`SearchExclude`・`IndexNode`・`ConfirmFact`）。PS class はエンジンがメモリ内で用意し、`csc.exe`・一時 DLL を出さない。`INotifyPropertyChanged` は `NotifyBase` を継承して実装する。
 - **検索・本文インデックスの読み取りは .NET を直接呼ぶ**（`searchContentIndexFiles`／`readContentIndexPlaces`／`readContentIndexLines`。`StreamReader`＋`[regex]`）。
@@ -68,7 +68,7 @@ flowchart TD
   | 完了の通知 | 進み具合とステータスの表示 | `FlashWindowEx` |
   | タスクバー・タイトルバーのアイコン | `Window.Icon` | `SetCurrentProcessExplicitAppUserModelID` |
 
-- 結果、起動〜検索を通じて `Add-Type`（実行時コンパイル）は 0 回、`csc.exe` の起動・一時 DLL の生成も 0（実起動で確認）。読み込むのは Microsoft 署名済みの GAC アセンブリ（WPF・WinForms）だけ。
+- 結果、起動〜検索を通じて `Add-Type`（実行時コンパイル）は 0 回、`csc.exe` の起動・一時 DLL の生成も 0（実起動で確認）。画面が読み込むのは Microsoft 署名済みの GAC アセンブリ（WPF・WinForms）だけ。管理者が置いた `tebunko.core.dll` は、計算の部品を C# に切り替えたときに、`native.ps1` が読み込む（署名は無い）。
 - 代償と対処：PS class はメソッド呼び出しが C# より遅い（実測: 検索コアは C# の約 2.6 倍だが 50 万行で約 0.6 秒。結果行 `HitRow` の一括生成は 1 万件で約 10 秒と遅いため、**可視行だけ作る遅延描画**（`HitRow.Prepare`＋`LoadingRow`。軽量生成は 1 万件で約 0.56 秒）で回避する）。PS class はプロパティのセッターにロジックを書けないため、列幅・チェック・選択は `Set*` メソッドやイベントで変える。`subst` ドライブは実体のパスに解決しない。タスクバーのボタンは PowerShell と同じグループにまとめられる（アイコン自体は tebunko のものが出る。[表示・アクセシビリティ](common.md#表示アクセシビリティ)）。
 
 ## 今後の検討
