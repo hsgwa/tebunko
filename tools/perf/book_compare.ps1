@@ -1,6 +1,7 @@
 ﻿# 同じ取り込みの標本（tools\perf\new_book_sample.ps1 で作ったもの）を、いくつかの tebunko（前の版・DLL なし・DLL あり など）で
 # 同じジョブの中で交互に取り込み、1 件あたりの値を比べる（perf.yml の入力 native が compare のとき）。
 # 実行機ごとの差を消すため、同じ実行機の中で組ごとに順を入れ替えて（奇数の組は並びの順、偶数の組は逆順）測り、組の中央値で比べる。
+# 3 つ以上を並べると、真ん中のものはどの組でも同じ位置で測られる（逆順にしても動かない）。組が進むほど遅くなる実行機があり、原因は分かっていない
 #
 #   .\tools\perf\book_compare.ps1 -Sample <標本のフォルダ> -Variants main=<tebunko のフォルダ>,nodll=<…>,dll=<…> -Rounds 5 -Work <作業> -Out <結果のフォルダ>
 #   -Sample   … new_book_sample.ps1 の -Dest（中の docx\ を取り込み、sample.json を読む）
@@ -80,7 +81,7 @@ $base = $summary[0]
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine("## 取り込みの標本の比べ（同じ実行機で交互に）")
 [void]$sb.AppendLine()
-[void]$sb.AppendLine([string]::Format($inv, "標本 {0:N0} 冊を、{1} 組、組ごとに順を入れ替えて取り込んだ（奇数の組は並びの順、偶数の組は逆順）。値は組の中央値。比は最初の「{2}」に対して。", [int]$sampleJson.Books, $Rounds, $base.Variant))
+[void]$sb.AppendLine([string]::Format($inv, "標本 {0:N0} 冊を、{1} 組、組ごとに順を入れ替えて取り込んだ（奇数の組は並びの順、偶数の組は逆順）。値は組の中央値。比は最初の「{2}」に対して。並びの真ん中のものは、どの組でも同じ位置で測られる（組が進むほど遅くなる実行機があり、原因は分かっていない）。", [int]$sampleJson.Books, $Rounds, $base.Variant))
 [void]$sb.AppendLine("実行機の CPU: $cpu")
 $note = getGoalCpuNote $cpu
 if ($note) { [void]$sb.AppendLine(""); [void]$sb.AppendLine("**$note**") }

@@ -1048,6 +1048,25 @@ namespace Tebunko.Native
             }
         }
 
+        // ヘッダー・フッターの部品 1 つ（元の順・名前・フッターか）
+        private sealed class HeaderPart
+        {
+            public int Index;
+            public string Name;
+            public bool Footer;
+        }
+
+        // ヘッダー → フッター、名前（CurrentCulture の IgnoreCase。PowerShell の Sort-Object と同じ）、元の順
+        private static int CompareHeaderParts(HeaderPart a, HeaderPart b)
+        {
+            if (a.Footer != b.Footer)
+            {
+                return a.Footer ? 1 : -1;
+            }
+            int byName = string.Compare(a.Name, b.Name, CultureInfo.CurrentCulture, CompareOptions.IgnoreCase);
+            return byName != 0 ? byName : a.Index.CompareTo(b.Index);
+        }
+
         // フッターの部品か（PowerShell の FullName -notmatch "/header"）
         private static bool IsFooterPart(string name)
         {
@@ -1065,38 +1084,31 @@ namespace Tebunko.Native
                     parts.Add(entry.FullName);
                 }
             }
-            List<KeyValuePair<int, string>> ordered = new List<KeyValuePair<int, string>>();
+            // フッターかは部品ごとに 1 回だけ求める（並べ替えの比べのたびに正規表現を動かさない）
+            List<HeaderPart> ordered = new List<HeaderPart>(parts.Count);
             for (int i = 0; i < parts.Count; i++)
             {
-                ordered.Add(new KeyValuePair<int, string>(i, parts[i]));
+                HeaderPart part = new HeaderPart();
+                part.Index = i;
+                part.Name = parts[i];
+                part.Footer = IsFooterPart(parts[i]);
+                ordered.Add(part);
             }
-            // 名前の比べが 0 になる組（大文字と小文字だけ違う名前など）は、並びが PowerShell の Sort-Object で決まるので、PowerShell の読み手で読み直す
-            for (int i = 0; i < ordered.Count; i++)
+            ordered.Sort(CompareHeaderParts);
+            // 名前の比べが 0 になる組（大文字と小文字だけ違う名前など）は、並びが PowerShell の Sort-Object で決まるので、PowerShell の読み手で読み直す。
+            // 並べた後なので、そういう組は必ず隣どうしになる（部品の数に比例する手間で見つかる）
+            for (int i = 1; i < ordered.Count; i++)
             {
-                for (int j = i + 1; j < ordered.Count; j++)
+                if (ordered[i - 1].Footer == ordered[i].Footer &&
+                    string.Compare(ordered[i - 1].Name, ordered[i].Name, CultureInfo.CurrentCulture, CompareOptions.IgnoreCase) == 0)
                 {
-                    if (IsFooterPart(ordered[i].Value) == IsFooterPart(ordered[j].Value) &&
-                        string.Compare(ordered[i].Value, ordered[j].Value, CultureInfo.CurrentCulture, CompareOptions.IgnoreCase) == 0)
-                    {
-                        throw new OfficeFallbackException("header order");
-                    }
+                    throw new OfficeFallbackException("header order");
                 }
             }
-            ordered.Sort(delegate (KeyValuePair<int, string> a, KeyValuePair<int, string> b)
-            {
-                bool aFooter = IsFooterPart(a.Value);
-                bool bFooter = IsFooterPart(b.Value);
-                if (aFooter != bFooter)
-                {
-                    return aFooter ? 1 : -1;
-                }
-                int byName = string.Compare(a.Value, b.Value, CultureInfo.CurrentCulture, CompareOptions.IgnoreCase);
-                return byName != 0 ? byName : a.Key.CompareTo(b.Key);
-            });
             HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (KeyValuePair<int, string> part in ordered)
+            foreach (HeaderPart part in ordered)
             {
-                foreach (OfficeLine line in OfficeXml.ReadLines(package.ReadEntry(part.Value), OfficeXml.NsWord))
+                foreach (OfficeLine line in OfficeXml.ReadLines(package.ReadEntry(part.Name), OfficeXml.NsWord))
                 {
                     if (seen.Add(line.Text))
                     {

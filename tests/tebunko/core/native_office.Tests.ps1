@@ -332,6 +332,24 @@ Describe "C# の読み手と PowerShell の読み手が同じ結果を出す（D
         (invokeNativeRead $path).Reason | Should -BeLike "relation order*"
     }
 
+    It "ヘッダー・フッターの部品が多くても（8,000 個）、並べと名前の重なりの確かめで時間が伸びない" {
+        # 名前の重なりを総当たりで調べると部品の数の 2 乗で伸びる（8,000 個で 70 秒を超えた）。並べた後の隣どうしだけを見る
+        $path = Join-Path $TestDrive "ヘッダー多数.docx"
+        $entries = [ordered]@{ "word/document.xml" = "<w:document ${wNs}><w:body>$(wPara '本文')</w:body></w:document>" }
+        for ($i = 1; $i -le 4000; $i++) {
+            $entries["word/header$i.xml"] = "<w:hdr ${wNs}>$(wPara '社外秘')</w:hdr>"
+            $entries["word/footer$i.xml"] = "<w:ftr ${wNs}>$(wPara 'フッター')</w:ftr>"
+        }
+        newZip $path $entries
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        $result = invokeNativeRead $path
+        $watch.Stop()
+        $result.Done | Should -BeTrue -Because "理由: $($result.Reason)"
+        $watch.Elapsed.TotalSeconds | Should -BeLessThan 15
+        $at = [Array]::IndexOf($result.Places, "ヘッダー・フッター")
+        ($result.Lines[$at] -join "|") | Should -Be "社外秘|フッター"
+    }
+
     It "部品が上限を超えたら読まずに返し、PowerShell の読み手と同じ大きさの例外にする" {
         $path = Join-Path $TestDrive "大きい.docx"
         newZip $path @{ "word/document.xml" = "<w:document ${wNs}><w:body>$((1..200 | ForEach-Object { wPara "行$_" }) -join '')</w:body></w:document>" }
