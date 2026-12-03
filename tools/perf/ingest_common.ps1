@@ -26,6 +26,15 @@ function getIngestKindCounts {
     return $counts
 }
 
+function getCurrentThreadCpuSeconds {
+    # このスレッド（OS のスレッド）の CPU 時間（秒）。見つからなければ $null
+    $id = [AppDomain]::GetCurrentThreadId()
+    foreach ($thread in [System.Diagnostics.Process]::GetCurrentProcess().Threads) {
+        if ($thread.Id -eq $id) { return $thread.TotalProcessorTime.TotalSeconds }
+    }
+    return $null
+}
+
 function getIngestLanes {
     # データにある種類から、使う Office のレーンを決める（Excel・Word・PowerPoint は種類ごとに 1 つ。.docx・.pptx は Office を使わない）
     param (
@@ -198,6 +207,7 @@ $bookEstimateMetrics = [ordered]@{
     CpuMs         = "計測のプロセスの CPU"
     WorkerMs      = "ワーカー（抽出・コピー・置き場への移し）"
     FlushMs       = "まとめ（司令）"
+    CommanderCpuMs = "司令のスレッドの CPU"
     CrawlMs       = "クロール"
     FinishFlushMs = "仕上げのまとめ"
     GramMs        = "gram 索引"
@@ -222,6 +232,8 @@ function newBookSampleEstimate {
     #   CpuMs    … 計測のプロセスの CPU 時間（段階ごとの合計。ワーカー・司令・GC を含むコア秒）
     #   WorkerMs … ワーカーの抽出・コピー・置き場への移しの合計（StageTimings の Kinds。スレッドの数だけ並ぶ）
     #   FlushMs  … まとめ（StageTimings の StartupFlush・IngestFlush・FinishFlush。司令の 1 本の線に乗る）
+    #   CommanderCpuMs … 司令のスレッド（起動口を呼んだスレッド）の CPU 時間（measure_ingest.ps1 の CommanderCpuSeconds。無い版は $null）。
+    #                    G3 の司令の線（1 件約 55 ms）と比べる。起動・クロール・仕上げの分も入る
     #   CrawlMs・FinishFlushMs・GramMs … StageTimings の Crawl・FinishFlush・Gram
     # StageTimings の無い版では、StageTimings から出す値を $null にする。
     # 中身の 1 MB あたり（PerMBSeconds。÷ 標本の TSV のバイト数（MB））: WallSeconds・CpuSeconds。sample.json に TsvBytes が無ければ $null。
@@ -243,6 +255,8 @@ function newBookSampleEstimate {
     $cpu = 0.0
     foreach ($r in @($run.Resources)) { if ($null -ne $r.CpuSeconds) { $cpu += [double]$r.CpuSeconds } }
     $perFile.CpuMs = $cpu * 1000 / $files
+    $commander = $run.PSObject.Properties["CommanderCpuSeconds"]
+    if ($null -ne $commander -and $null -ne $commander.Value) { $perFile.CommanderCpuMs = [double]$commander.Value * 1000 / $files }
     if ($null -ne $run.Kinds -and $null -ne $run.Stages) {
         $worker = 0.0
         foreach ($k in @($run.Kinds.PSObject.Properties)) {

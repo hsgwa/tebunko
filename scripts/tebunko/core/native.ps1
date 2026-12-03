@@ -189,8 +189,40 @@ function resolveNativeCore {
     $core = [pscustomobject]@{
         Contract = $contract
         Matcher = [Tebunko.Native.Matcher]
+        ContentIndexBuilder = [Tebunko.Native.ContentIndexBuilder]
     }
     return newNativeCoreState "loaded" "" $core
+}
+
+function buildNativeContentIndex {
+    # C# の部品で、置き場のフォルダ 1 つ（直下の <元のファイル名>\<場所>.tsv）と前の本文インデックスのファイルから、
+    # 本文インデックスのファイルの中身を組み立てる（scripts\native\ContentIndexBuilder.cs。ファイルは書かない・消さない）。
+    #   core  : getNativeCore の結果
+    #   fields: 頼み（ContentIndexRequest）の項目の名前 → 値（Contract を除く。フォルダ・形式の定数など。
+    #           作るのは呼ぶ側の newContentIndexRequestFields（scripts\tebunko\index\content_index_store.ps1））
+    # @{ Parts（@{ Name; Empty; Changed; Text } の並び）; BookDirs; Books; Tsv } を返す。C# が組み立てなかったとき
+    # （塊に分ける大きな元のファイル・上限を超える前のファイル・版の違いなど）と、C# が例外を出したときは $null を返し、
+    # 呼ぶ側（convertFolderToContentIndex）が PowerShell の道でやり直す（例外の文言・取り込み直しは PowerShell の道が作る）
+    param (
+        $core,
+        [hashtable]$fields
+    )
+
+    $request = New-Object Tebunko.Native.ContentIndexRequest
+    $request.Contract = $core.Contract
+    foreach ($name in $fields.Keys) {
+        $request.$name = $fields[$name]
+    }
+    $builder = $core.ContentIndexBuilder
+    try {
+        $result = $builder::Build($request)
+    } catch {
+        return $null
+    }
+    if (!$result.Done) {
+        return $null
+    }
+    return @{ Parts = $result.Parts; BookDirs = $result.BookDirs; Books = $result.Books; Tsv = $result.Tsv }
 }
 
 function getNativeCore {

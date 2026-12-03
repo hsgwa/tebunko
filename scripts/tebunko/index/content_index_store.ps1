@@ -201,6 +201,16 @@ function convertFolderToContentIndex {
         [long]$maxBytes = ${contentIndexFileMaxBytes}
     )
 
+    # C# の部品（DLL）が使えるときは、中身の組み立てを C# で行い、書く・消すはここで行う（docs/design/structure/native.md の T2）。
+    # C# が組み立てなかったとき（塊に分ける・上限を超える前のファイル・版の違いなど）は、下の PowerShell の道でやり直す
+    $native = getNativeCore
+    if ($null -ne $native) {
+        $built = buildNativeContentIndex $native (newContentIndexRequestFields $folder $destFolder $removeBooks $maxBytes)
+        if ($null -ne $built) {
+            return saveBuiltContentIndex $built $folder $destFolder $removeTsv
+        }
+    }
+
     $books = getIndexFolderBooks $folder
     $new = readNewContentIndexBooks $books
     $keep = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -258,14 +268,92 @@ function writeContentIndexPart {
     if (!$part.Changed) {
         return [string]$oldTexts[$name]
     }
-    # ここで確かめるのは、destFolder そのものがリンクでないことだけ（親を根にするため）。置き場から destFolder までの途中のリンクは、
-    # 呼ぶ側（publishIndexFolders。インデックスの置き場を根に testRemovablePath で確かめて飛ばす）が確かめてある前提。偽なら何も書かずに例外にする
-    if (!(newDirectoryUnder $destFolder (Split-Path $destFolder -Parent))) {
-        throw "インデックスの置き場の外か、途中にリンクがあるため、インデックスのファイルを置けません: ${destFolder}"
-    }
+    assertContentIndexDestFolder $destFolder
     $text = convertToContentIndexText $part.Books $part.Version
     writeContentIndexFile (Join-Path $destFolder $name) $text
     return $text
+}
+
+function assertContentIndexDestFolder {
+    # 本文インデックスのファイルを書く前に、destFolder を作る（あれば何もしない）。
+    # ここで確かめるのは、destFolder そのものがリンクでないことだけ（親を根にするため）。置き場から destFolder までの途中のリンクは、
+    # 呼ぶ側（publishIndexFolders。インデックスの置き場を根に testRemovablePath で確かめて飛ばす）が確かめてある前提。偽なら何も書かずに例外にする
+    param (
+        [string]$destFolder
+    )
+
+    if (!(newDirectoryUnder $destFolder (Split-Path $destFolder -Parent))) {
+        throw "インデックスの置き場の外か、途中にリンクがあるため、インデックスのファイルを置けません: ${destFolder}"
+    }
+}
+
+function newContentIndexRequestFields {
+    # C# の部品の本文の組み立て（buildNativeContentIndex）に渡す頼みの項目（名前 → 値）。
+    # 形式の定数は判断層（content_index_format.ps1・index_name.ps1・office_file_kind_view.ps1 など）の値をそのまま渡す（C# は定数を持たない）。
+    #   maxBytes: この大きさ以上の本文インデックスのファイルにはもう足さない（convertFolderToContentIndex の maxBytes）
+    param (
+        [string]$folder,
+        [string]$destFolder,
+        [string[]]$removeBooks,
+        [long]$maxBytes
+    )
+
+    # 拡張子 → 種類（getContentIndexFileKind と同じ。Office の表・テキスト・PDF の順）
+    $kindExtensions = New-Object System.Collections.Generic.List[string]
+    $kindNames = New-Object System.Collections.Generic.List[string]
+    foreach ($extension in ${officeFileKinds}.Keys) { $kindExtensions.Add($extension); $kindNames.Add(${officeFileKinds}[$extension]) }
+    foreach ($extension in ${textExtensions}) { $kindExtensions.Add($extension); $kindNames.Add("テキスト") }
+    foreach ($extension in ${pdfExtensions}) { $kindExtensions.Add($extension); $kindNames.Add("PDF") }
+    $kindsOfPlace = New-Object System.Collections.Generic.List[string]
+    $fileNamesOfPlace = New-Object System.Collections.Generic.List[string]
+    foreach ($entry in ${placeKindFileNames}.GetEnumerator()) { $kindsOfPlace.Add($entry.Key); $fileNamesOfPlace.Add($entry.Value) }
+    return @{
+        Folder = (toLongPath $folder); DestFolder = (toLongPath $destFolder); RemoveBooks = [string[]]@($removeBooks)
+        PartMaxBytes = $maxBytes; SearchMaxBytes = [long]${contentIndexSearchMaxBytes}
+        Mark = [string]${contentIndexMark}; Version = [int]${contentIndexVersion}; SplitVersion = [int]${contentIndexSplitVersion}
+        FileNamePrefix = ${contentIndexFileNamePrefix}; FilePattern = ${contentIndexFilePattern}; FileNamePattern = ${contentIndexFileNamePattern}
+        BookDirPattern = ${indexBookDirPattern}; ObjectPlacePattern = ${objectPlacePattern}; ObjectPlaceNumberPattern = ${objectPlaceNumberPattern}
+        PlaceKinds = $kindsOfPlace.ToArray(); PlaceKindFileNames = $fileNamesOfPlace.ToArray()
+        PlaceKindShape = ${placeKindShape}; PlaceKindComment = ${placeKindComment}; PlaceKindHeaderFooter = ${placeKindHeaderFooter}; PlaceKindEmbed = ${placeKindEmbed}
+        KindExtensions = $kindExtensions.ToArray(); KindNames = $kindNames.ToArray()
+    }
+}
+
+function saveBuiltContentIndex {
+    # C# の部品が組み立てた本文インデックスのファイルの中身（buildNativeContentIndex の結果）を、convertFolderToContentIndex の
+    # PowerShell の道と同じ順で書く・消す（元のファイルが無くなったファイルは消す・変わったファイルだけ書き直す・TSV のフォルダを消す）。
+    # 戻り値は convertFolderToContentIndex と同じ形（C# の道では、取り込み直し・外した上限超えのファイルは無い。あるときは C# が組み立てない）
+    param (
+        $built,
+        [string]$folder,
+        [string]$destFolder,
+        [bool]$removeTsv
+    )
+
+    $texts = New-Object System.Collections.Generic.List[string]
+    $written = 0
+    $chars = 0L
+    foreach ($part in $built.Parts) {
+        $path = Join-Path $destFolder $part.Name
+        if ($part.Empty) {
+            if ([System.IO.File]::Exists((toLongPath $path))) { [System.IO.File]::Delete((toLongPath $path)) }
+            continue
+        }
+        if ($part.Changed) {
+            assertContentIndexDestFolder $destFolder
+            writeContentIndexFile $path $part.Text
+            $written++
+        }
+        $texts.Add($part.Text)
+        $chars += $part.Text.Length
+    }
+    if ($removeTsv) {
+        foreach ($bookDir in $built.BookDirs) {
+            # 消すのは、元のフォルダ（folder）の下で途中にリンクが無いものだけ（convertFolderToContentIndex と同じ）
+            [void](removeDirectoryUnder $bookDir $folder)
+        }
+    }
+    return @{ Books = $built.Books; Tsv = $built.Tsv; Chars = $chars; Files = $texts.Count; Written = $written; Texts = [string[]]$texts.ToArray(); Requeued = [string[]]@(); Dropped = [hashtable[]]@() }
 }
 
 function readNewContentIndexBooks {

@@ -48,12 +48,18 @@ Describe "publishIndexFolders: 1 つのフォルダが失敗しても残りを�
             default { "$mark 版=${contentIndexVersion}`n" }
         }
         writeContentIndexFile $broken $text
-        if ($kind -eq "開けない") {
-            Mock readContentIndexText { throw "開けません" } -ParameterFilter { $path -like "*\index\B\*" }
-        }
         $before = getFileHash $broken
+        # 開けないファイルは、ほかが共有なしで開いたままにして作る（C# の部品の道も PowerShell の道も、本物の読みで失敗する）
+        $lock = $null
+        if ($kind -eq "開けない") {
+            $lock = [System.IO.File]::Open($broken, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
+        }
 
-        $result = publishTree $pending $root
+        try {
+            $result = publishTree $pending $root
+        } finally {
+            if ($null -ne $lock) { $lock.Dispose() }
+        }
 
         $result.Count | Should -Be 2
         @($result.Skipped).Count | Should -Be 1
