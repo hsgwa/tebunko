@@ -217,7 +217,8 @@ Describe "取り込みの結果の時間の足し合わせ（ワーカーが同�
             $script:ingestTiming = $null
             try {
                 $queue.Add(1)
-                [void]$ps.EndInvoke($handle)
+                # 片づけの失敗で、テストの元の失敗を隠さない
+                try { [void]$ps.EndInvoke($handle) } catch { Write-Verbose "ワーカーの片づけで失敗しました: $($_.Exception.Message)" }
             } finally {
                 $ps.Dispose()
                 $runspace.Dispose()

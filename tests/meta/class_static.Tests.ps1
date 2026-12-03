@@ -14,7 +14,8 @@ BeforeAll {
         foreach ($file in @(Get-ChildItem "${scriptsDir}" -Recurse -Filter *.ps1)) {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
             $asts[$file.FullName] = $ast
-            if ($file.FullName -match "[\\/]ui[\\/]") { continue }
+            # 置き場所のパスに \ui\ があっても外さないよう、scripts からの相対パスで見る
+            if ((getRelativeScriptPath $file.FullName) -match "(^|[\\/])ui[\\/]") { continue }
             foreach ($type in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.TypeDefinitionAst] }, $true)) {
                 if ($type.IsClass) { $classes.Add([pscustomobject]@{ Path = $file.FullName; Type = $type }) }
             }
