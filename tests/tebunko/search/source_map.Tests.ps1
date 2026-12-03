@@ -33,10 +33,10 @@ Describe "getIndexNameMap / resolveSourcePath" -Tag Io {
         [void](New-Item -ItemType Directory -Path "$dir\見積" -Force)
         writeSourceFolderFile @([pscustomobject]@{ Path = "C:\作った時の場所\見積"; Name = "見積" }) $dir
         writeStatusFile @([pscustomobject]@{ Path = "C:\取り込み一覧の場所\見積"; Name = "見積" }) @() $status
-        writeTargetFolders @([pscustomobject]@{ Name = "見積"; Path = "\server\今の場所\見積"; Enabled = $true }) $settings
+        writeTargetFolders @([pscustomobject]@{ Name = "見積"; Path = "\\server\今の場所\見積"; Enabled = $true }) $settings
 
         $map = getSourceFolderMap $dir $status $settings
-        $map["見積"] | Should -Be "\server\今の場所\見積"
+        $map["見積"] | Should -Be "\\server\今の場所\見積"
 
         # 取り込まないインデックス（indexSources）も同じように優先する
         setIndexSourceFolder "営業" "E:\今の営業" $settings
