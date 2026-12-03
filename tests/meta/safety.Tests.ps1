@@ -367,13 +367,14 @@ BeforeAll {
     function findCSharpProblems {
         # C# のソース（全体）から、決まりに反する所を "名前: 当たった文字列" の一覧で返す。コメントと文字列の中身は先に空白にする。
         # 型は必ず許した using を通して書く（完全修飾名 System.・Microsoft.・global:: を禁じる）。名前空間の拒否リストは持たない。
-        # using を足すときは、計算だけに使うことをレビューで確かめて、ここに足す。static readonly の Regex と Volatile.Read（System.Threading）は、
-        # 照合を C# に切り替える PR で、名前を挙げてここに許す
+        # using を足すときは、計算だけに使うことをレビューで確かめて、ここに足す。
+        # System.Threading は、照合の件数の合図（int の配列。ほかの作業のスレッドが書く）を読み書きする Volatile だけのために許す。
+        # 同じ名前空間のスレッド・待ち合わせ・タイマーなどの型と lock は、下の Threading で名前を挙げて止める
         param (
             [string]$source
         )
 
-        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions")
+        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions", "System.Threading")
         $problems = New-Object System.Collections.Generic.List[string]
         $lines = @(getCSharpCodeLines $source)
         $body = New-Object System.Collections.Generic.List[string]
@@ -397,6 +398,7 @@ BeforeAll {
             Qualified = '\b(System|Microsoft)\.[A-Z]|\bglobal::'
             Unsafe = '\b(extern|unsafe|stackalloc)\b|\bfixed\s*\('
             Dynamic = '\b(Activator|AppDomain|dynamic|Parallel|ParallelEnumerable|AsParallel|Process|Marshal|Environment|ThreadPool|ThreadStatic|Thread|Task|FileSystemWatcher)\b'
+            Threading = '\b(Monitor|Mutex|Semaphore|SemaphoreSlim|Timer|ThreadLocal|AsyncLocal|CancellationTokenSource|CancellationToken|WaitHandle|EventWaitHandle|ManualResetEvent|ManualResetEventSlim|AutoResetEvent|SpinLock|SpinWait|ReaderWriterLock|ReaderWriterLockSlim|Barrier|CountdownEvent|ExecutionContext|SynchronizationContext|RegisteredWaitHandle|Overlapped)\b|\block\s*\('
             Reflection = '\.(GetMethod|GetConstructor|InvokeMember|Invoke|DynamicInvoke)\s*\(|\.Assembly\b'
             UnicodeEscape = '\\u[0-9A-Fa-f]{4}'
             StaticField = '\bstatic\s+(?!class\b|readonly\b|extern\b|const\b)(?:volatile\s+)?[\w<>\[\],.?]+(?:\s+[\w<>\[\],.?]+)*?\s+\w+\s*(=[^>=]|;)'
@@ -566,6 +568,10 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "static readonly のコレクション"; source = "static readonly List<string> Cache = new List<string>();" }
         @{ label = "ThreadStatic"; source = "[ThreadStatic] int x;" }
         @{ label = "文字列の後ろの、本物のコード"; source = "var s = `"a//b`"; var n = System.Net.Dns.GetHostName();" }
+        @{ label = "System.Threading の Monitor"; source = "using System.Threading;`r`nMonitor.Enter(o);" }
+        @{ label = "System.Threading のタイマー"; source = "using System.Threading;`r`nvar t = new Timer(f);" }
+        @{ label = "System.Threading の待ち合わせ"; source = "using System.Threading;`r`nvar e = new ManualResetEventSlim();" }
+        @{ label = "lock"; source = "lock (o) { x++; }" }
     ) {
         param ($label, $source)
         @(findCSharpProblems $source).Count | Should -BeGreaterThan 0
@@ -573,6 +579,7 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
 
     It "C# の検査は <label> を止めない" -TestCases @(
         @{ label = "許した using"; source = "using System.Collections.Generic;" }
+        @{ label = "照合の合図の Volatile"; source = "using System.Threading;`r`nint v = Volatile.Read(ref gate[0]);" }
         @{ label = "静的なメソッド"; source = "public static MatchResult Run(MatchRequest request) { return null; }" }
         @{ label = "静的なクラス"; source = "public static class Matcher { }" }
         @{ label = "定数"; source = "private const int Max = 3;" }

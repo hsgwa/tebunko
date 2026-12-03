@@ -14,9 +14,9 @@
 
 ## 今の形
 
-検索・インデックス作成・画面の処理は、まだ C# を使わない。検索・本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、インストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）と、下の C# の部品の土台（`scripts/native/`・`scripts/tebunko/core/native.ps1`）で使う。
+C# の部品を使うのは、検索の照合（下の [照合（T5）](#照合t5)。DLL があるときだけ）だけ。インデックス作成・出力・画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、インストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）と、下の C# の部品の土台（`scripts/native/`・`scripts/tebunko/core/native.ps1`）で使う。
 
-遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（[検索を速くする仕組み](../search/speed.md)・[取り込みの並列化](../indexing/parallel.md)）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）が入っている。
+遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（[検索を速くする仕組み](../search/speed.md)・[取り込みの並列化](../indexing/parallel.md)）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）と、最初の部品の照合（T5）が入っている。
 
 ### C# に置くもの
 
@@ -46,7 +46,7 @@
 
 ### ビルドと版の印
 
-今は口と版の確かめが働く最小の中身（口の版を返す `NativeInfo.Contract` と、照合の口 `Matcher.Run` の空の形）だけが入っている。どの部品もまだ C# に切り替えていない（製品の動きは変わらない）。
+部品のうち、照合（T5）だけを C# に切り替えた（[照合（T5）](#照合t5)）。口の版を返す `NativeInfo.Contract` は 2。
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
@@ -89,9 +89,9 @@
 - C# の型名を書くのは `native.ps1` だけ。ほかのファイルは `getNativeCore` が返す値で呼ぶ。
 - 読み込み: `[Reflection.Assembly]::LoadFrom`。`native.ps1` の 1 か所だけ。読めないときに `Assembly.Load(byte[])` で読み直さない（AMSI と EDR に咎められる形のため）。
 - `getNativeCore` は、最初に言語モード（`$ExecutionContext.SessionState.LanguageMode`）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは `LoadFrom` が失敗し、`try`/`catch` の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（試作で確かめた）。
-- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。理由をログに 1 行書くのは、道具を切り替えるときに入れる（まだ入っていない）。
-- 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。`tests/meta/` で確かめる（道具を切り替えるときに入れる）。
-- どの経路を通ったかを、ログと perf の結果に出す（道具を切り替えるときに入れる）。
+- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。理由をログに 1 行書くのは、管理者向けの手順と合わせて入れる（まだ入っていない）。
+- 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。照合のプールが `getNativeCore` を読み込まず、司令の結果を引数で受け取ることは、`tests/tebunko/search/native_match.Tests.ps1`（タグ `Meta`）が確かめる。
+- perf は、入力 `native` で計測対象のコードに DLL をビルドして置き、別のプロセスで読み込めることを確かめてから測る（読み込めなければ失敗にする。Summary に `native: loaded` を出す）。どの経路を通ったかをログに出すのは、管理者向けの手順と合わせて入れる（まだ入っていない）。
 - **PowerShell の経路に切り替える仕組み**（`setNativeCoreEnabled $false`）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで `getNativeCore` に「使わない」と言わせる。
 - **ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ**（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。ステータスバーとバージョン情報への表示は、管理者向けの手順と合わせて入れる（まだ入っていない）。
 
@@ -116,6 +116,33 @@
 - 制限言語モード（マシンの環境変数 `__PSLockdownPolicy=4` で再現。プロセスの環境変数では効かない）で、言語モードを先に見る形は `$null` を返し、例外もエラーも出なかった（PoC #368）。
 - 未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・AppLocker・WDAC で強制された制限言語モードで PowerShell の経路に切り替わるか。
 
+### 照合（T5）
+
+**決定:** 本文インデックスのファイル 1 つの中の照合（全文への照合・場所の一覧の読み・行ごとの照合・ヒットの作成・数えるだけの照合）を C# にする（`scripts/native/Matcher.cs`・`ContentPlaces.cs`）。DLL が無い・使えないときは、今までの PowerShell の照合（`searchContentIndexFiles` の中）が動き、結果は同じ。
+
+**意図:** 遅さの元の、ヒット 1 件ごとの PowerShell のループ（行番号の数え・行の切り出し・`pscustomobject` の作成）を除く。中止・上限・時間切れ・読んだ内容の使い回しを 2 つの言語に分けないよう、ファイルを読む所とファイルとファイルの間の扱いは PowerShell に残す。
+
+**具体的な形:**
+
+- 呼ぶ所: `searchContentIndexFiles`（照合のプールの作業 1 つ分。1 スレッドのときは検索の司令）が、ファイルを 1 つ読むごとに `Matcher.Run` を 1 回呼ぶ（`matchNativeContentIndexFile`）。DLL を使うかは検索の司令が `searchContentIndex` で `getNativeCore` を呼んで決め、照合のプールには結果を引数で渡す（作業のスレッドは決め直さない）。
+- PowerShell に残すもの: ファイルを読む（`readContentIndexSearchText`）・読んだ内容の使い回し（`newTsvTextCache`）・飛ばしたファイル（`Skipped`）・ファイル 1 件ごとの中止（要求の `Stop`）と、件数の合図（`gate`）の欄への書き込み・上限を超えた分の扱い（`searchContentIndex`）。
+- 頼み（`MatchRequest`）: 口の版・本文（ファイル 1 つ分の文字列）・ヒットに入れる名前（`Root`・`RelPath`・`RelDir`）・照合の条件（`MatchSpec`）・規則の定数（`ContentRules`）・上限（`Max`）と前のファイルまでのヒットの数・数えるだけに切り替えたか・前のファイルまでの件数・件数の合図（`Gate`。`int[]` をそのまま渡す）・合図を見る間隔。頼みは作業 1 つで 1 つ作り（`newNativeMatchRequest`）、ファイルごとに中身と件数を入れ直す。
+- 照合の条件（`MatchSpec`）: しかたの名前（`Method`。今は `regex` だけ）・行用と全文用の正規表現のパターン・オプション・時間切れ・照合の流し方（`lines`・`filter`・`scan`）・元のファイル名の条件（含む・除く）・除く場所。どれも判断層（`newSearchRegex`・`newFileFilter`・`newPlaceExclude`・`getRegexScanMode`）が作った正規表現から、パターンとオプションで渡す（C# の中で `Regex` を作る）。数えるだけの正規表現は、C# が全文用のものから `newContentIndexCountRegex` と同じ形で作る。序数の `IndexOf` のしかたは足さない（全件の出力の目標は CSV・TSV だけに当て、正規表現のままで届くため。[検索結果ファイル の「採らなかった案」](../search/output.md#採らなかった案)）。
+- 規則の定数（`ContentRules`）: メタ情報の行の印・読める版・場所を始めるキー・Office・テキスト・PDF の拡張子と種類・開いてよい名前に使えない文字・場所の種類の名前・テキストの長い行を切る長さ。どれも PowerShell の値を渡す（正本は PowerShell）。
+- 答え（`MatchResult`）: ヒット（`Hit[]`）・全文に一致したか・照合の後の件数と、数えるだけに切り替えたか・止める印を見て止めたか・上限で止めたか・1 行ずつの照合の時間切れ。PowerShell は、ヒットを今と同じ `List[psobject]` に入れ（`[psobject[]]` で包む。`List[object]` は `@()` に渡すと 5.1 で落ちる）、時間切れは今と同じ例外（`RegexMatchTimeoutException`）にして、今の catch で扱う。
+- C# に写した規則: `readContentIndexPlaces`（場所の名前の組み立て `convertContentIndexMetaToPlace`・値の戻し `decodeContentIndexValue`・開いてよい名前 `testSourceBookName`・種類 `getContentIndexFileKind`・セル番地の行 `testCellPrefixedPlace`・開始行）・`testCellPrefixedHit`・`truncateHitLine`・`testContentIndexCountable`・`countContentIndexLineHits`。文字列の比べは PowerShell の `-eq`・`-contains`（大文字と小文字を区別しない）と `[ordered]` のキーの比べに合わせる。
+- 中止: C# は、ファイルの途中では件数の合図の止める印（`Gate[0]`）だけを見る（合図を見る間隔ごと・数えるだけの 1 行ずつの照合では 1,024 行ごと）。要求の `Stop` は、PowerShell の道と同じくファイル 1 件ごとに見る。上限が無い検索（合図が無い）は、ファイルの途中では止まらない（ファイル 1 つは C# なら数十ミリ秒）。
+- 読んだ内容の使い回し: C# の道は、キャッシュに中身だけを入れ、場所の一覧を入れない（入れる前に、一致しなくても場所の一覧を読んで形を確かめる。崩れたファイルは今と同じく飛ばし、キャッシュに入れない）。PowerShell の道と前後の行の読み（`readContentIndexLines`。`getCachedContentIndexPlaces`）は、場所の一覧が無ければ、使うときに読んで入れる。
+- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 2（照合の口の項目を決めたため。土台の空の形は 1）。
+
+**ヒットの型:** C# の道のヒットは `Tebunko.Native.Hit`（`Root`・`RelPath`・`RelDir`・`FileName`・`Book`・`Location`・`LineNumber`・`Line`）。PowerShell の道は今の `pscustomobject` のまま。
+
+- 項目は、今の `pscustomobject` と同じ名前・同じ順で宣言する（プロパティの並びを比べるテストがある。画面・出力・コピーは項目の名前で読む）。
+- 受け渡しの型の決まり（公開フィールドだけのクラス）の例外として、プロパティ（`get`・`set`）にする。PowerShell の書式・`Select-Object`・`PSObject.Properties` から、`pscustomobject` と同じに見せるため。
+- `Should -BeOfType [pscustomobject]` は、PSObject に包まれるので通る。試作（PoC #364）で、画面のテスト（gui-smoke と gui-repeat）も通った。
+
+**確かめ方:** `tests/tebunko/search/native_match.Tests.ps1` が、同じ本文インデックスと条件で、PowerShell の道（`setNativeCoreEnabled $false`）と C# の道の結果（ヒットの 8 項目の値と並び・総数・打ち切り・時間切れ・中止・飛ばしたファイル）を比べる。語 25 個（文字どおり・正規表現の `lines`・`filter`・`scan`・大文字小文字・メタ情報の行に当たる語・不正な正規表現）× 上限（なし・1・3・1,000）× 並列の有無・対象ファイル・図形とコメントの切り替えと、場所の名前の端（数でないページ・開始行・非表示・ノート・埋め込み・符号化した名前・開いてよくない名前）・分けた塊（版 3）・壊れたファイル・キャッシュを 2 つの道でまたぐ場合・中止・時間切れ。CI の「DLL あり」は、PR でも検索のテスト（`tests/tebunko/search`）を流す（[CI](../testing/ci.md)）。
+
 ## 採らなかった案
 
 | 案 | 採らない理由 |
@@ -126,7 +153,7 @@
 
 ## これからの形（検討中）
 
-ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。C# に置くもの・ビルドと版の印・読み込みと経路の切り替えは、土台として上の「今の形」に移した。部品（T1〜T7）を C# にするのは、これから。
+ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。C# に置くもの・ビルドと版の印・読み込みと経路の切り替えは、土台として上の「今の形」に移した。部品のうち照合（T5）とヒットの型は上の [照合（T5）](#照合t5) に移した。ほかの部品を C# にするのは、これから。
 
 ### 前提
 
@@ -156,7 +183,7 @@
 | T2 本文の組み立て | 場所ごとの行・前の本文 → 本文インデックスのファイルの中身 | `convertFolderToContentIndex` | 今の実装 | 本文インデックスがバイト単位で同じ |
 | T3 索引の作成 | 本文インデックスの並び → 索引の区画 | `updateGramIndexOf` | PowerShell が「文書まで」の区画を作る | 文書の一覧が同じ |
 | T4 索引の問い合わせ | 絞りの条件 → 候補（ファイルと記録の範囲） | `getGramContentIndexFiles` | PowerShell が文書まで絞る | 最後は照合を通るので結果は同じ |
-| T5 照合 | 本文・候補・照合の条件 → ヒットの並び | `searchContentIndex` の作業 1 つ分 | 今の実装 | ヒットの並びが同じ |
+| T5 照合 | 本文・候補・照合の条件 → ヒットの並び | `searchContentIndexFiles` のファイル 1 つ分（入った。[照合（T5）](#照合t5)。候補は行まで絞る索引を入れるときに足す） | 今の実装 | ヒットの並びが同じ（`native_match.Tests.ps1`） |
 | T6 出力 | ヒットの並び → CSV・TSV・.xlsx の行 | `writeSearchExportHitList` | 今の実装 | 出力したファイルの中身が同じ（CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身） |
 | T7 結果の表の見出し分け | ヒットの並び → ファイルごとの見出し（見出しの型 `FileGroup`） | `pumpSearch` の繰り返しと、閉じた見出しの `flushResults`（画面層） | 今の PowerShell の見出しの型と分け方 | 見出しの中身と並びが同じ |
 
@@ -234,11 +261,12 @@ public static class Matcher {
 }
 public sealed class MatchRequest {
     public int Contract;            // インターフェースの版
-    public string[] Paths;          // 本文インデックスのファイル
-    public Candidate[] Candidates;  // null なら全部
+    public string Text;             // 本文インデックスのファイル 1 つ分の中身（読むのは PowerShell）
     public MatchSpec Spec;          // 照合の条件
-    public int Limit;
-    public int[] Stop;              // 中止の印（0 以外で止める）
+    public ContentRules Rules;      // 規則の定数（正本は PowerShell）
+    public int Max;                 // 上限（と、前のファイルまでのヒットの数・件数）
+    public int[] Gate;              // 件数の合図（[0] が止める印）
+    // 候補（Candidates）は、行まで絞る索引を入れるときに足す
 }
 ```
 
@@ -252,13 +280,13 @@ public sealed class MatchRequest {
 - 使ってよい型: `string`・`int`・`long`・`bool`・それらの配列・`byte[]`・`uint[]`・C# で定義したクラス（公開フィールドだけの単純なクラス）。
 - 使わない型: `hashtable`・`pscustomobject`・スクリプトブロック・PowerShell の `class`・`Regex` のオブジェクト（パターンとオプションで渡し、C# の中で作る。照合のしかたを替えやすくするため）。
 - 呼び出しの単位は「ファイル 1 つ分・作業 1 つ分」。1 行ごとに呼ばない。結果を PowerShell のループで作り直さない。
-- 中止は `int[1]` の印（今の照合の合図（`gate`）と同じ形）。今は要求の `Stop`（Synchronized の hashtable）と `gate` の 2 つで伝えているので、状態層が `Stop` を見て `gate` を立て、C# には `gate` だけを渡す。C# の側は、切りのよい所（ファイル 1 つごと・一定の行ごと）で `Volatile.Read` で読む（無いと、ループの中で読み直さないことがある）。
+- 中止は `int[]` の印（照合の合図（`gate`）の `[0]`）。C# には `gate` だけを渡し、C# の側は、切りのよい所（合図を見る間隔ごと・一定の行ごと）で `Volatile.Read` で読む（無いと、ループの中で読み直さないことがある）。要求の `Stop`（Synchronized の hashtable）は、状態層がファイル 1 件ごとに見る（照合（T5）で入れた形）。
 - 進み具合は C# から呼び返さず、PowerShell が呼び出し 1 回ごとに数える。エラーは例外。
 
 **課題:**
 
 - オブジェクトを作る分、PowerShell の側のコードが増える。
-- ヒットの型が、C# のクラスと今の `pscustomobject` の 2 種類になる。試作（PoC #364）で、直す所はヒットを作る 3 か所で、画面・出力・コピーのテストが通った。クラスの項目は今と同じ順で宣言する（[検索結果ファイル の「これからの形」](../search/output.md#これからの形検討中)）。
+- ヒットの型が、C# のクラスと今の `pscustomobject` の 2 種類になる（[照合（T5）](#照合t5) の「ヒットの型」）。
 
 ### 2 つの実装が同じ結果を出すことの確かめ方
 

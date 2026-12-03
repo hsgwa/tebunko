@@ -38,7 +38,7 @@ windows ランナーで実行する。流し方は 2 つある。
 
 - **PR（`pull_request`）では、PR で変えたファイルに対応するテストだけを流す。** `tools/run_commit_tests.ps1 -Base HEAD^1` が、PR をマージした形のコミットの 1 つ目の親（main）から HEAD までの変更で、コミット前のフックと同じ選び方（[コミット前に動く検査](pre-commit.md)）でテストを選び、変えた `scripts/`・`tools/`・`tests/` の `.ps1` だけに静的解析をかける。どこに効くか分からない変更のときは、既定のテスト（`Unit`・`Io`・`Meta`）を全部流す。カバレッジは測らず、Codecov にも送らない。必須チェックなので、文書だけの PR でも動く（テストを選ばなければ数十秒で終わる）
 - **呼び出し（`workflow_call`）では、全部を流す。** `nightly.yml`（毎日 1 回、main）と `release.yml`（タグの push）から呼ぶ。全部のテスト（`run.ps1 -Ci`。カバレッジの下限を含む）、Codecov への送信、全体の静的解析を行う
-- **C# の部品（DLL）について 2 通りで流す。** 1 つのジョブ（必須チェック `test`）の中で、先に「DLL なし」（公式の配布物と同じ）、次に `scripts/native/build.ps1` で DLL をビルドして置いた「DLL あり」の順に流す（ジョブを分けると、必須チェックの名前が増えるため）。呼び出しでは全部のテストを 2 回流し（時間は約 2 倍。「DLL なし」の結果は `work/test/results-nodll.xml`）、カバレッジは「DLL あり」の run で測る（仮。下の「これからの形」）。PR の 2 回目は、DLL の読み込みのテスト（`tests/tebunko/core/native.Tests.ps1`）と `safety.Tests.ps1` だけにする。今は DLL を使う道具が無く、ほかのテストは DLL の有無で通る道が変わらないため。道具を C# に切り替えたら、その道具のテストを 2 回目に足す（[C# の部品（DLL）](../structure/native.md)）
+- **C# の部品（DLL）について 2 通りで流す。** 1 つのジョブ（必須チェック `test`）の中で、先に「DLL なし」（公式の配布物と同じ）、次に `scripts/native/build.ps1` で DLL をビルドして置いた「DLL あり」の順に流す（ジョブを分けると、必須チェックの名前が増えるため）。呼び出しでは全部のテストを 2 回流し（時間は約 2 倍。「DLL なし」の結果は `work/test/results-nodll.xml`）、カバレッジは「DLL あり」の run で測る（仮。下の「これからの形」）。PR の 2 回目は、DLL の読み込みのテスト（`tests/tebunko/core/native.Tests.ps1`）・`safety.Tests.ps1` と、C# に切り替えた道具のテスト（照合: 検索のテスト `tests/tebunko/search`。2 つの道を比べる `native_match.Tests.ps1` を含む）だけにする。ほかのテストは DLL の有無で通る道が変わらないため。道具を C# に切り替えたら、その道具のテストを 2 回目に足す（[C# の部品（DLL）](../structure/native.md)）
 - main への push・作業ブランチへの push では動かさない。main は毎日の `nightly.yml` が確かめる。PR を出す前に CI で確かめたいときは、下書き（draft）の PR を出す
 - PR で選ばれなかったテストの失敗とカバレッジの下限割れは、次の日の `nightly.yml` で見つかる。見つかったら、テストか実装を直す PR を出す
 
