@@ -45,7 +45,9 @@ Describe "依存の向き" -Tag Meta {
     }
 
     It "ツール同士は互いを読み込まない" {
-        $tools = @(Get-ChildItem "${scriptsDir}" -Directory | Where-Object { $_.Name -ne "shared" })
+        # scripts\native は C# の部品のソースと、そのビルドの台本（build.ps1）の置き場で、ツールではない。
+        # build.ps1 は、版の印の求め方をそろえるため tebunko\core\native.ps1 を読み込む
+        $tools = @(Get-ChildItem "${scriptsDir}" -Directory | Where-Object { $_.Name -ne "shared" -and $_.Name -ne "native" })
         foreach ($tool in $tools) {
             $others = @($tools | Where-Object { $_.Name -ne $tool.Name } | ForEach-Object { $_.Name })
             if ($others.Count -eq 0) { continue }
@@ -66,7 +68,9 @@ Describe "読み込み漏れ" -Tag Meta {
         $entries = @("${scriptsDir}\tebunko\gui.ps1", "${scriptsDir}\tebunko\indexer.ps1")
         $seen = getReachableFiles $entries "${scriptsDir}\tebunko"
         $all = @(Get-ChildItem "${scriptsDir}" -Recurse -Filter "*.ps1" | ForEach-Object { $_.FullName })
-        $missing = @($all | Where-Object { !$seen.Contains($_) } | ForEach-Object { Split-Path $_ -Leaf })
+        # scripts\native\build.ps1 は、管理者が DLL をビルドするときに直接動かす台本で、起動口からは読み込まない
+        $standalone = @("${scriptsDir}\native\build.ps1")
+        $missing = @($all | Where-Object { !$seen.Contains($_) -and $standalone -notcontains $_ } | ForEach-Object { Split-Path $_ -Leaf })
         ($missing -join ", ") | Should -Be ""
     }
 }

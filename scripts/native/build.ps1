@@ -1,0 +1,113 @@
+﻿# C# の部品（scripts\native\*.cs）を、Windows に入っている .NET Framework の csc.exe で tebunko.core.dll にビルドする。
+# 社内の管理者が、導入のときに 1 回動かす（利用者は何もしない）。tebunko を閉じてから実行する（動作中は DLL がロックされる）。
+#
+#   powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\native\build.ps1
+#   powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\native\build.ps1 -OutDir <置き場>   （テスト・確かめ用）
+#
+# 作るもの: <OutDir>\tebunko.core.dll（既定の OutDir は、このスクリプトのフォルダ。tebunko はここだけを見る）。
+# 版の印: ソース全部の SHA-256（scripts\tebunko\core\native.ps1 の getNativeSourceHash）を AssemblyInformationalVersion に書く。
+#   AssemblyFileVersion は数字の形（<口の版>.0.0.0）で書く。tebunko は読み込む前に印を読み、今のソースと同じときだけ使う。
+#   印は「古い DLL と組み合わさらない」ための印で、改ざんの確かめではない。
+# 使う道具は csc.exe だけ（Visual Studio・.NET SDK・NuGet は使わない）。参照は .NET Framework の標準のアセンブリだけ。
+# 版の印を書くファイルは <OutDir>\obj\ に一時的に作り、終わったら消す（ソースのフォルダの *.cs に混ぜない）。
+param (
+    [string]$OutDir = $PSScriptRoot
+)
+
+$ErrorActionPreference = "Stop"
+
+. ([WildcardPattern]::Escape("$PSScriptRoot\..\tebunko\core\native.ps1".Replace('`', '``')))
+
+function assertNativeDllUnlocked {
+    # 前の DLL を tebunko が使っている（読み込んでいる）と上書きできないので、ビルドを始める前に確かめて止める。
+    # 排他で開けるかを見るだけで、中身は書かない
+    param (
+        [string]$path
+    )
+
+    if (!(Test-Path -LiteralPath $path)) {
+        return
+    }
+    try {
+        $stream = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        $stream.Dispose()
+    } catch {
+        throw "$([System.IO.Path]::GetFileName($path)) を使っている tebunko があります（読み込みを断られた DLL も、tebunko を閉じるまで使われたままになります）。tebunko をすべて閉じてから、もう一度実行してください: $path"
+    }
+}
+
+function getNativeMarkSource {
+    # 版の情報を書く C# のソース（ソースのフォルダの *.cs には置かない。置くとハッシュが変わるため）
+    param (
+        [string]$hash
+    )
+
+    $version = "$($script:nativeContract).0.0.0"
+    $lines = @(
+        "using System.Reflection;"
+        "[assembly: AssemblyTitle(`"tebunko.core`")]"
+        "[assembly: AssemblyProduct(`"tebunko`")]"
+        "[assembly: AssemblyVersion(`"$version`")]"
+        "[assembly: AssemblyFileVersion(`"$version`")]"
+        "[assembly: AssemblyInformationalVersion(`"$hash`")]"
+    )
+    return ($lines -join "`r`n") + "`r`n"
+}
+
+function invokeNativeBuild {
+    # sourceDir の *.cs を outDir\tebunko.core.dll にビルドし、DLL のパスを返す。失敗したら例外
+    param (
+        [string]$sourceDir,
+        [string]$outDir
+    )
+
+    $sources = getNativeSourceFiles $sourceDir
+    if ($sources.Count -eq 0) {
+        throw "C# のソース（*.cs）がありません: $sourceDir"
+    }
+    $hash = getNativeSourceHash $sourceDir
+
+    $csc = Join-Path ([System.Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) "csc.exe"
+    if (!(Test-Path -LiteralPath $csc -PathType Leaf)) {
+        throw "csc.exe が見つかりません（.NET Framework 4 の csc.exe を使います）: $csc"
+    }
+
+    $outDir = [System.IO.Path]::GetFullPath($outDir)
+    [void][System.IO.Directory]::CreateDirectory($outDir)
+    $out = Join-Path $outDir $script:nativeDllName
+    assertNativeDllUnlocked $out
+
+    # 版の印を書くファイルは <outDir>\obj\ に一時的に作り、終わったら消す
+    $objDir = Join-Path $outDir "obj"
+    [void][System.IO.Directory]::CreateDirectory($objDir)
+    $markFile = Join-Path $objDir "AssemblyMark.cs"
+    try {
+        [System.IO.File]::WriteAllText($markFile, (getNativeMarkSource $hash), (New-Object System.Text.UTF8Encoding($true)))
+        $arguments = @(
+            "-nologo", "-noconfig", "-target:library", "-optimize+", "-warnaserror+", "-codepage:65001", "-langversion:5",
+            "-r:System.dll", "-r:System.Core.dll",
+            "-out:$out"
+        ) + $sources + @($markFile)
+        $log = & $csc @arguments 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            throw "ビルドに失敗しました（csc.exe の終了コード $LASTEXITCODE）。`r`n$($log.Trim())"
+        }
+    } finally {
+        if (Test-Path -LiteralPath $markFile) {
+            Remove-Item -LiteralPath $markFile -Force
+        }
+        if ((Test-Path -LiteralPath $objDir) -and @(Get-ChildItem -LiteralPath $objDir -Force).Count -eq 0) {
+            Remove-Item -LiteralPath $objDir -Force
+        }
+    }
+
+    $mark = readNativeMark $out
+    if ($mark -ne $hash) {
+        throw "作った DLL の版の印が、ソースのハッシュと一致しません（印: $mark / ソース: $hash）: $out"
+    }
+    return $out
+}
+
+$built = invokeNativeBuild $PSScriptRoot $OutDir
+Write-Output "作りました: $built"
+Write-Output "版の印（ソースの SHA-256）: $(getNativeSourceHash $PSScriptRoot)"

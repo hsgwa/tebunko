@@ -40,8 +40,16 @@
         "value": ".NET Framework の標準アセンブリ（PresentationFramework・System.IO.Compression 等。OS 同梱）"
       },
       {
+        "name": "tebunko:prerequisite",
+        "value": "C# の部品（任意）を使うときだけ、.NET Framework 4 の csc.exe（OS 同梱）。導入する会社の管理者が scripts/native/build.ps1 でビルドする"
+      },
+      {
         "name": "tebunko:note",
         "value": "ツール本体に第三者ライブラリ・パッケージマネージャー（NuGet・npm・PyPI）由来のコードを含まない。同梱する第三者の部品は、アイコンの形 Lucide（ISC ライセンス。Feather 由来の一部は MIT）の 1 つで、実行されるコードではなく、ライセンス文を scripts/shared/licenses/ に添えている。したがって第三者のコードに由来する既知脆弱性（CVE）は発生しない。zip 版は実行可能バイナリ（.exe / .dll）も含まない。"
+      },
+      {
+        "name": "tebunko:note",
+        "value": "配布物は C# の部品のソース（scripts/native/*.cs）とビルドの台本（scripts/native/build.ps1）を含み、components にファイルとして載る。ソースは本リポジトリで書いたもので、第三者のコードを含まない。DLL（tebunko.core.dll）は公式の配布物に含まず、導入する会社の管理者が Windows に入っている csc.exe でビルドして置く。参照するのは .NET Framework の標準アセンブリ（System・System.Core）だけ。ビルドした DLL はこの部品表に載らない（DLL を含めて配る管理者が、自分の配布物の部品表に足す）。"
       },
       {
         "name": "tebunko:note",

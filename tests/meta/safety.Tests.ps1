@@ -392,6 +392,40 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         ($addType.Count -gt 0) | Should -Be $true
     }
 
+    It "C# のコンパイラ（csc.exe）を呼ぶのは、管理者が DLL をビルドする scripts\native\build.ps1 だけ（起動のたびにはコンパイルしない）" {
+        # 実行時コンパイル（Add-Type -TypeDefinition・CodeDom）は上の検査で止める。ここでは csc.exe を名前で呼ぶ所を 1 ファイルに限る
+        $compilers = @($code | Where-Object { $_.Text -match '(?i)\bcsc(\.exe)?\b|CSharpCodeProvider|CodeDom|CompileAssemblyFrom' })
+        (@($compilers | Where-Object { $_.Path -ne "$scriptsDir\native\build.ps1" } | ForEach-Object { "$($_.File):$($_.Line)" }) -join ", ") | Should -Be ""
+        $compilers.Count | Should -BeGreaterThan 0 -Because "検査が効いていること（build.ps1 の csc.exe を見つける）"
+    }
+
+    It "アセンブリをファイルから読み込むのは、tebunko\core\native.ps1 の LoadFrom の 1 か所だけ（バイト列からは読み込まない）" {
+        $loads = @($code | Where-Object { $_.Text -match '(?i)Assembly\]::(Load|LoadFrom|LoadFile|UnsafeLoadFrom|LoadWithPartialName|ReflectionOnlyLoad\w*)\b|\.Load(From|File)?\(\s*\[byte' })
+        (@($loads | ForEach-Object { "$($_.File)|$($_.Text.Trim())" }) -join ", ") | Should -Be 'native.ps1|[void][System.Reflection.Assembly]::LoadFrom($dllPath)'
+    }
+
+    It "C# のソース（scripts\native\*.cs）に、禁止の語と、Windows API・プロセス・コードの生成・unsafe が無い" {
+        # C# の部品は計算だけを受け持つ（docs/design/structure/native.md「C# に置くもの」）。// のコメントを除いて調べる
+        $sources = @(Get-ChildItem -LiteralPath "$scriptsDir\native" -Filter "*.cs" -File)
+        $sources.Count | Should -BeGreaterThan 0
+        $extra = '\bextern\b|\bunsafe\b|\bfixed\s*\(|System\.Diagnostics\.Process|\bProcess\.Start|Reflection\.Emit|Assembly\.Load|\bMarshal\.|Microsoft\.Win32|\bEnvironment\.|\bThread\b|ThreadPool|Task\.Run|\bstatic\s+(?!readonly\b|class\b)[\w<>\[\],\s]+\s+\w+\s*(=|;)'
+        $hits = New-Object System.Collections.Generic.List[string]
+        foreach ($file in $sources) {
+            $number = 0
+            foreach ($line in [System.IO.File]::ReadAllLines($file.FullName)) {
+                $number++
+                $text = $line
+                $slash = $text.IndexOf("//")
+                if ($slash -ge 0) { $text = $text.Substring(0, $slash) }
+                if (!$text.Trim()) { continue }
+                $banned = findBannedCode $text
+                if ($banned) { $hits.Add("$($file.Name):${number}: $banned") }
+                if ($text -match $extra) { $hits.Add("$($file.Name):${number}: $($Matches[0])") }
+            }
+        }
+        ($hits -join ", ") | Should -Be ""
+    }
+
     It "Windows Search を使わない（OleDb・CommandText・NotContentIndexed がどこにも無い）" {
         # 検索は自前の gram 索引で候補を絞る。Windows Search への問い合わせと、インデックスの対象から外す属性の書き込みはしない
         (@($code | Where-Object { $_.Text -match 'OleDb|CommandText|NotContentIndexed|CollatorDSO' } | ForEach-Object { "$($_.File):$($_.Line)" }) -join ", ") | Should -Be ""

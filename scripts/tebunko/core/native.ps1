@@ -1,0 +1,217 @@
+﻿# C# の部品（tebunko.core.dll）を使うかを決めて読み込む、ただ 1 つの場所（状態層）。
+#
+# DLL は、管理者が scripts\native\build.ps1 でビルドして scripts\native\ に置く（公式の zip・インストーラー・単一 .ps1 版には入っていない）。
+# 使うかはプロセスで 1 回だけ決め（getNativeCore）、使えないときは $null を返す。呼ぶ側は $null なら PowerShell の道で動く（結果は同じ）。
+# C# の型名を書くのはこのファイルだけ。アセンブリを読み込むのも、このファイルの 1 か所（LoadFrom）だけ
+# （tests\meta\safety.Tests.ps1 が確かめる）。読めないときに中身（バイト列）から読み直すことはしない。
+#
+# 使わない（PowerShell の道にする）条件と、そのときの理由（getNativeCoreStatus の Reason）:
+#   disabled       PowerShell の道に倒す切り替え（setNativeCoreEnabled $false。テストと調べ物のため。読み込んだ DLL は外せないため）
+#   language-mode  制限言語モード（FullLanguage でない）。DLL のメソッドを 1 つも呼ばずに決める（catch に頼らない）
+#   single-script  単一 .ps1 版（DLL を置く場所が無い）
+#   no-dll         DLL が置いていない（ふつうの利用者。画面には出さない）
+#   no-source      C# のソースが無い（版の印を比べられない）
+#   stale          DLL の版の印が、今のソースのハッシュと違う（版を上げた後にビルドし直していない）
+#   blocked        読み込みを断られた（0x80131515。Mark-of-the-Web・IP アドレスの UNC など。docs/design/structure/native.md）
+#   load-failed    そのほかの理由で読み込めなかった
+#   contract       DLL の口の版が、このスクリプトと違う
+#   loaded         使う
+# 版の印は「古い DLL と組み合わさらない」ための印で、DLL が改ざんされていないことの確かめではない。
+
+# 口の版（scripts\native\NativeInfo.cs の Contract と同じ値にする）
+$script:nativeContract = 1
+# DLL の名前（固定。scripts\native\build.ps1 もこの名前で作る）
+$script:nativeDllName = "tebunko.core.dll"
+
+# プロセスで 1 回だけ決めた結果と、PowerShell の道に倒す切り替え。2 回読み込まれても消さない
+if ($null -eq (Get-Variable -Name nativeCoreState -Scope Script -ErrorAction SilentlyContinue)) {
+    $script:nativeCoreState = $null
+    $script:nativeCoreDisabled = $false
+}
+
+function getNativeDir {
+    # C# のソースと DLL を置くフォルダ（scripts\native。根フォルダ ${rootDir} は shared\core\paths.ps1 が決める）
+    return Join-Path ${rootDir} "scripts\native"
+}
+
+function getNativeSourceFiles {
+    # 版の印の元にするソース（フォルダの直下の *.cs。名前の序数の順）。下のフォルダ（ビルドの作業用の obj\ など）は見ない
+    param (
+        [string]$dir
+    )
+
+    if (!(Test-Path -LiteralPath $dir -PathType Container)) {
+        return , @()
+    }
+    $names = [string[]]@(Get-ChildItem -LiteralPath $dir -Filter "*.cs" -File | Where-Object { $_.Extension -eq ".cs" } | ForEach-Object { $_.Name })
+    [System.Array]::Sort($names, [System.StringComparer]::Ordinal)
+    return , @($names | ForEach-Object { Join-Path $dir $_ })
+}
+
+function getNativeSourceHash {
+    # ソースの SHA-256（16 進の小文字 64 文字）。ソースが無ければ空文字。
+    # 名前の序数の順に「名前（UTF-8）・0x00・中身のバイト列・0x00」をつないでハッシュする（名前の付け替えでも変わる）。
+    # build.ps1 が DLL に書く版の印と、getNativeCore が比べる値は、どちらもこの関数で求める。
+    # FIPS 準拠の実装（SHA256CryptoServiceProvider）を使う（scripts\shared\core\fs.ps1 の getFolderKey と同じ理由）
+    param (
+        [string]$dir
+    )
+
+    $files = getNativeSourceFiles $dir
+    if ($files.Count -eq 0) {
+        return ""
+    }
+    $stream = New-Object System.IO.MemoryStream
+    $sha = New-Object System.Security.Cryptography.SHA256CryptoServiceProvider
+    try {
+        foreach ($file in $files) {
+            $name = [System.Text.Encoding]::UTF8.GetBytes([System.IO.Path]::GetFileName($file))
+            $stream.Write($name, 0, $name.Length)
+            $stream.WriteByte(0)
+            $body = [System.IO.File]::ReadAllBytes($file)
+            $stream.Write($body, 0, $body.Length)
+            $stream.WriteByte(0)
+        }
+        return [BitConverter]::ToString($sha.ComputeHash($stream.ToArray())).Replace("-", "").ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+        $stream.Dispose()
+    }
+}
+
+function readNativeMark {
+    # DLL の版の印（ファイルの版の情報の ProductVersion = AssemblyInformationalVersion）。DLL を読み込まずに読む。読めなければ空文字
+    param (
+        [string]$path
+    )
+
+    try {
+        $mark = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductVersion
+    } catch {
+        return ""
+    }
+    if ($null -eq $mark) {
+        return ""
+    }
+    return [string]$mark
+}
+
+function testNativeBlocked {
+    # 読み込みの失敗が「ブロックされている」（HRESULT 0x80131515）か。PowerShell が包んだ例外の内側まで見る
+    param (
+        [System.Exception]$exception
+    )
+
+    $current = $exception
+    while ($null -ne $current) {
+        if ($current.HResult -eq -2146233067) {
+            return $true
+        }
+        $current = $current.InnerException
+    }
+    return $false
+}
+
+function newNativeCoreState {
+    param (
+        [string]$reason,
+        [string]$detail = "",
+        $core = $null
+    )
+
+    return @{ Core = $core; Reason = $reason; Detail = $detail }
+}
+
+function resolveNativeCore {
+    # DLL を使うかを決め、@{ Core; Reason; Detail } を返す（Core は使わないとき $null）。結果を覚えない（覚えるのは getNativeCore）。
+    #   dllPath・sourceDir: DLL とソースの場所（既定は scripts\native）。テストは別の場所を渡す
+    #   languageMode: 今の言語モード（テストは別の値を渡す）
+    #   singleScript: 単一 .ps1 版か（既定は ${bundledVersion} の有無で決める。scripts\shared\core\version.ps1 と同じ見分け方）
+    param (
+        [string]$dllPath = "",
+        [string]$sourceDir = "",
+        [string]$languageMode = [string]$ExecutionContext.SessionState.LanguageMode,
+        $singleScript = $null,
+        [bool]$disabled = $script:nativeCoreDisabled
+    )
+
+    if ($disabled) {
+        return newNativeCoreState "disabled"
+    }
+    # 制限言語モードでは .NET のメソッドを呼ぶだけで例外になりうる（catch の中でも呼んだ側へ出る）ため、最初に見て何も呼ばない
+    if ($languageMode -ne "FullLanguage") {
+        return newNativeCoreState "language-mode" $languageMode
+    }
+    if ($null -eq $singleScript) {
+        $singleScript = $null -ne (Get-Variable -Name bundledVersion -ErrorAction SilentlyContinue)
+    }
+    if ($singleScript) {
+        return newNativeCoreState "single-script"
+    }
+    if (!$dllPath) {
+        $dllPath = Join-Path (getNativeDir) $script:nativeDllName
+    }
+    if (!$sourceDir) {
+        $sourceDir = Split-Path $dllPath -Parent
+    }
+    if (!(Test-Path -LiteralPath $dllPath -PathType Leaf)) {
+        return newNativeCoreState "no-dll"
+    }
+    $hash = getNativeSourceHash $sourceDir
+    if (!$hash) {
+        return newNativeCoreState "no-source"
+    }
+    $mark = readNativeMark $dllPath
+    if ($mark -ne $hash) {
+        return newNativeCoreState "stale" $mark
+    }
+    try {
+        [void][System.Reflection.Assembly]::LoadFrom($dllPath)
+        $contract = [int][Tebunko.Native.NativeInfo]::Contract
+    } catch {
+        $reason = if (testNativeBlocked $_.Exception) { "blocked" } else { "load-failed" }
+        return newNativeCoreState $reason $_.Exception.Message
+    }
+    if ($contract -ne $script:nativeContract) {
+        return newNativeCoreState "contract" "$contract"
+    }
+    $core = [pscustomobject]@{
+        Contract = $contract
+        Matcher = [Tebunko.Native.Matcher]
+    }
+    return newNativeCoreState "loaded" "" $core
+}
+
+function getNativeCore {
+    # C# の部品（Contract と、口ごとの型を持つオブジェクト）を返す。使えないときは $null（PowerShell の道で動く）。
+    # 使うかはプロセスで 1 回だけ決める（DLL は読み込んだら外せず、途中で置いても起動し直すまで使わない）。
+    # PowerShell の道に倒す切り替え（setNativeCoreEnabled $false）の間は、読み込んだ後でも $null を返す
+    if ($null -eq $script:nativeCoreState) {
+        $script:nativeCoreState = resolveNativeCore -disabled $false
+    }
+    if ($script:nativeCoreDisabled) {
+        return $null
+    }
+    return $script:nativeCoreState.Core
+}
+
+function getNativeCoreStatus {
+    # どの道を通るかと、その理由（ログ・perf の結果・バージョン情報に出す）。@{ Used; Reason; Detail; Placed }。
+    # Placed は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）
+    [void](getNativeCore)
+    $state = $script:nativeCoreState
+    if ($script:nativeCoreDisabled) {
+        return @{ Used = $false; Reason = "disabled"; Detail = ""; Placed = $state.Reason -ne "no-dll" }
+    }
+    $placed = @("no-dll", "language-mode", "single-script") -notcontains $state.Reason
+    return @{ Used = $null -ne $state.Core; Reason = $state.Reason; Detail = $state.Detail; Placed = $placed }
+}
+
+function setNativeCoreEnabled {
+    # PowerShell の道に倒す切り替え（$false で倒す。$true で戻す）。同じプロセスで DLL を外せないため、「DLL あり → なし」を試すのに使う
+    param (
+        [bool]$enabled
+    )
+
+    $script:nativeCoreDisabled = !$enabled
+}

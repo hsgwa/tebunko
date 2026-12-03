@@ -35,8 +35,8 @@ flowchart LR
 
 | 対象 | 主な確認内容 |
 |---|---|
-| 禁止する処理 | 動的なコード実行（`Invoke-Expression` 等）・難読化（Base64）・ネットワーク通信・P/Invoke・実行時コンパイル・レジストリ・権限やサービスの変更・`Set-ExecutionPolicy` と `Bypass`・資格情報・リモート実行が 0 件 |
-| 許す処理の限定 | `Add-Type` は `-AssemblyName` だけ、`Start-Process` は `explorer.exe` だけ、`Stop-Process` は `shared/office/office_process.ps1` の 1 か所だけ |
+| 禁止する処理 | 動的なコード実行（`Invoke-Expression` 等）・難読化（Base64）・ネットワーク通信・P/Invoke・実行時コンパイル・レジストリ・権限やサービスの変更・`Set-ExecutionPolicy` と `Bypass`・資格情報・リモート実行が 0 件。C# の部品のソース（`scripts/native/*.cs`）にも同じ禁止の語と、`extern`・`unsafe`・プロセス・コードの生成・`Marshal`・`Microsoft.Win32`・`Environment`・スレッド・静的なフィールドが無いこと |
+| 許す処理の限定 | `Add-Type` は `-AssemblyName` だけ、`Start-Process` は `explorer.exe` だけ、`Stop-Process` は `shared/office/office_process.ps1` の 1 か所だけ。コンパイラ（`csc.exe`）を呼ぶのは `scripts/native/build.ps1` だけ（管理者が導入のときに使う）、アセンブリを読み込む（`LoadFrom`）のは `scripts/tebunko/core/native.ps1` の 1 か所だけ（[C# の部品（DLL）](../structure/native.md#ビルドと版の印)）。`build.ps1` は起動口から読み込まないので、「すべての .ps1 が起動口からたどれる」検査と単一 .ps1 化の決まりの対象の外 |
 | Office の開き方 | マクロ無効（`AutomationSecurity = 3`）・`EnableEvents = $false`・外部リンクを更新しない・インデクサでは不可視・Excel / Word / PowerPoint いずれも読み取り専用で開く |
 | 原本の保護 | `SaveAs` の保存先は作業フォルダのパスだけ、原本を読むのは `copyFileShared`（`FileAccess::Read`）だけ。書く API は下の許可リスト（`source_write.Tests.ps1`）が守る |
 | 書き込み先 | `$workspace`（`Workspace` の `IndexDir`・`TmpRoot`・`PublishDir`）・`${settingsFile}` の定義が `work` 配下・`setting.config`（ツールのフォルダか既定のワークスペースの直下）だけ、起動に失敗したときの記録の置き場所がツールのフォルダの `startup_error.txt` だけ、スクリプトに `%LOCALAPPDATA%` を指す書き方が無い、ドライブ直下やシステムフォルダを直接指す書き込み先が無い、異常終了で残った作業フォルダを次回起動時に回収する（`removeStaleTmpDirs`） |
@@ -86,10 +86,6 @@ PSScriptAnalyzer は Windows PowerShell 5.1 に標準では入っていないた
 
 ## これからの形（検討中）
 
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「禁止する処理」の実行時コンパイルと「許す処理の限定」に、次の例外が加わる（[C# の部品（DLL）](../structure/native.md#ビルドと版の印)）。
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。コンパイラ・アセンブリの読み込み・C# のソースの検査は、上の「禁止する処理」「許す処理の限定」に移した。部品を C# に切り替えるときに、次を足す（[C# の部品（DLL）](../structure/native.md#ビルドと版の印)）。
 
-- コンパイラ（`csc.exe`）を呼んでよいのは `scripts/native/build.ps1` と `tools/new_installer.ps1` だけ（管理者が導入のときに使う。起動のたびにはコンパイルしない）。
-- アセンブリを読み込んでよい（`[Reflection.Assembly]::LoadFrom`）のは `scripts/tebunko/core/native.ps1` だけ。`Assembly.Load(byte[])` は使わない。
-- C# のソース（`scripts/native/*.cs`）にも禁止の語の検査をかける。
-- `build.ps1` は、起動口から読み込まれない（管理者が直接動かす）ので、「すべての .ps1 が起動口からたどれる」検査の例外にする。
 - 作業スレッドに `getNativeCore` の結果を必ず渡していることを `tests/meta/` で確かめる。

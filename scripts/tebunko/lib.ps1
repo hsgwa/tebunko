@@ -14,6 +14,8 @@
 . ([WildcardPattern]::Escape("$PSScriptRoot\core\status_file.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\core\text_ext_counts.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\core\source_name.ps1".Replace('`', '``')))
+# C# の部品（DLL）を使うかを決める所。読み込むのは getNativeCore を呼んだときだけ
+. ([WildcardPattern]::Escape("$PSScriptRoot\core\native.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\index\index_name.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\index\index_store.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\index\content_index_format.ps1".Replace('`', '``')))

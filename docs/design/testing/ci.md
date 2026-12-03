@@ -18,7 +18,7 @@ GitHub Actions のワークフローは次のとおり。使うアクション�
 
 | ワークフロー | ジョブ（チェック名） | 動く時 | 内容 | main の必須チェック |
 |---|---|---|---|---|
-| `test.yml` | `test`（ほか `pr-comment`） | PR、`nightly.yml`・`release.yml` からの呼び出し | 個人情報・文字コードの検査、`Signed-off-by` の検査（PR のみ）。PR では変えたファイルに対応するテストと、変えた `.ps1` の静的解析。呼び出しでは全部のテスト（`run.ps1 -Ci`）、Codecov への送信、全体の PSScriptAnalyzer | ○ |
+| `test.yml` | `test`（ほか `pr-comment`） | PR、`nightly.yml`・`release.yml` からの呼び出し | 個人情報・文字コードの検査、`Signed-off-by` の検査（PR のみ）。PR では変えたファイルに対応するテストと、変えた `.ps1` の静的解析。呼び出しでは全部のテスト（`run.ps1 -Ci`）、Codecov への送信、全体の PSScriptAnalyzer。テストはどちらも「DLL なし」と「DLL あり」（`scripts/native/build.ps1` で C# の部品をビルドして置く）の 2 通りで流す | ○ |
 | `title.yml` | `pr-title`・`issue-title`（ほか `pr-comment`） | PR・Issue の作成と編集（PR は push でも） | タイトルが Conventional Commits の形か | ○（`pr-title`） |
 | `docs.yml` | `docs`（ほかに `changes`・`publish`・`pr-comment`） | PR、main で設計書が変わったとき | 設計書のサイトを作り、GitHub Pages に公開する | ○ |
 | `codeql.yml` | `analyze`（ほか `pr-comment`） | PR、main への push、毎週 1 回 | ワークフローの静的解析 | ○ |
@@ -181,13 +181,13 @@ work\mkdocs-venv\Scripts\mkdocs serve -f tools/mkdocs/mkdocs.yml
 
 ## これからの形（検討中）
 
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の `test.yml` が 2 通り（DLL あり・なし）で流れ、カバレッジの数え方が変わる。
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。
 
-- **CI は「DLL あり」と「DLL なし」の 2 通りで既定のテストを流す**（[C# の部品（DLL）](../structure/native.md#2-つの実装が同じ結果を出すことの確かめ方)）。2 つの実装がある部品は、同じ入力の表を両方に流し、出力が同じことを確かめる。C# の単体テストの枠組みは足さず（NuGet が要るため）、Pester から DLL を呼ぶ。CI の時間は約 2 倍になる。
-- カバレッジ（下限 90.0・判断層 95%）は 2 つの run を合わせて数える。「DLL なし」だけで数えると、DLL があるときだけ通る PowerShell のコード（要求のオブジェクトを作る所・`native.ps1` の読み込みの分岐）が数えられず、下限を押し下げる。C# のコードはカバレッジに数えられない。
+- **`test.yml` は「DLL なし」と「DLL あり」の 2 通りで既定のテストを流す**（入っている）。必須チェックの `test` の 1 つのジョブの中で、先に「DLL なし」、次に `scripts/native/build.ps1` で DLL をビルドして置いた「DLL あり」の順に流す（ジョブを分けると、必須チェックの名前が増えるため）。CI の時間は約 2 倍になる。2 つの実装がある部品は、同じ入力の表を両方に流し、出力が同じことを確かめる。C# の単体テストの枠組みは足さず（NuGet が要るため）、Pester から DLL を呼ぶ（[C# の部品（DLL）](../structure/native.md#2-つの実装が同じ結果を出すことの確かめ方)）。
+- **カバレッジ（下限 90.0・判断層 95%）は、仮に「DLL あり」の run だけで測る**（`run.ps1 -Ci`）。「DLL なし」だけで数えると、DLL があるときだけ通る PowerShell のコード（要求のオブジェクトを作る所・`native.ps1` の読み込みの分岐）が数えられず、下限を押し下げる。DLL を使わないときの PowerShell の道は、同じ run の中で、切り替え（`setNativeCoreEnabled $false`）と DLL を使わない条件のテストで通す。C# のコードはカバレッジに数えられない。
 - C# にする部品は、perf で数字を出してから入れる。数字が出ない部品は C# にしない。
-- リリースの部品表（SBOM）に、C# のソースが加わる。
+- リリースの部品表（SBOM）には、C# のソースが配布物のファイルとして載る（入っている）。
 
 | 決めること | 選択肢と良し悪し |
 |---|---|
-| カバレッジを 2 つの run（DLL あり・なし）で合わせる方法 | 2 通りの CI を入れるときに決める |
+| カバレッジを 2 つの run（DLL あり・なし）で合わせる方法 | 仮の形: 「DLL あり」の run だけで測る（道具が増えない。PowerShell の道は同じ run の切り替えで通す）。ほかの案: 2 つの run の行ごとの実行回数を合わせて下限を見る（合わせる道具とジョブが増える） |
