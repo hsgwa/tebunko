@@ -364,7 +364,7 @@ jobs:
           if (!(Test-Path -LiteralPath ".\target\scripts\native\build.ps1")) { throw "The ref has no scripts\native\build.ps1: input native=compare cannot be used." }
           Copy-Item -LiteralPath ".\target" -Destination ".\target-dll" -Recurse
           & ".\target-dll\scripts\native\build.ps1"
-          $variants = @("base=" + (Resolve-Path ".\base").Path, "nodll=" + (Resolve-Path ".\target").Path, "dll=" + (Resolve-Path ".\target-dll").Path)
+          $variants = @(("base=" + (Resolve-Path ".\base").Path), ("nodll=" + (Resolve-Path ".\target").Path), ("dll=" + (Resolve-Path ".\target-dll").Path))
           foreach ($n in $env:BOOKS.Split(",")) {
             $out = Join-Path $work "result\books-$n-compare"
             & .\tool\tools\perf\book_compare.ps1 -Sample (Join-Path $work "books\sample-$n") -Variants $variants -Rounds ([int]$env:ROUNDS) -Work (Join-Path $work "books\compare-$n") -Out $out
