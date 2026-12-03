@@ -4678,7 +4678,7 @@
 <li><code>HitPacks</code> … ヒットのあった pack の数（ヒットの <code>Root</code>・<code>RelPath</code> の重なりを除いた数。上限で打ち切った回は打ち切るまでの数）</li>
 <li><code>ProcessReadBytes</code>・<code>VolumeReadBytes</code> … その検索の間にプロセスが読んだバイト数（キャッシュから返した分も入る）・置き場のボリュームが物理的に読んだバイト数。<code>Search[].FirstProcessReadBytes</code> が 1 回目、<code>Search[].ProcessReadBytes</code> が統計</li>
 <li>入力しながらの検索（<code>typing.csv</code>）の <code>Packs</code>・<code>GramUsed</code> は、今の名前のまま（検索の計測だけを改めた）</li>
-<li>最初の 1 件・最初の 1 画面分（G1）… 検索 1 回ごとに、要求を送ってから、ヒットが司令のスレッドから画面への受け渡し（要求の <code>Queue</code>）に 1 件入るまで（<code>FirstHitMs</code>）と、1 画面分の件数入るまで（<code>PageMs</code>）を記録する（<code>searches.csv</code> の列。待つ間に見えずに終わったときは、終わった時刻にする。そこまで届かなかった回は空）。表がそろうまで（<code>ShownMs</code>）と並べて、G1 の語の種類ごとの測る所（下の「性能の目標」）をそろえる: 索引で絞れない語（perfdata の <code>大量</code>・<code>正規表現</code>）と当たりが上限近くに散らばる語（<code>上限近くに散らばる</code>）は 1 画面分、索引で絞れず当たりが少ない語のうち最初の当たりが本文の頭から 1 割の中にある語（<code>1 文字（頭に近い）</code>）は最初の 1 件。1 割より後ろにだけある語（<code>1 文字（後ろだけ）</code>）は目標の外で、今の版より遅くしないことの比べに使う。1 画面分の件数は <code>measure_perf.ps1 -PageHits</code>（既定 50。1 画面分は 12 行と決めた。既定を直すのは下の「これからの形」）。この時刻は受け渡しの <code>Queue</code> に入った時点なので、画面に出るまでより、画面がヒットを取り込む間隔（最大約 100 ms）と、表の行を作って描く時間のぶん短く出る。語ごとに、1 回目（語ごとの新しいプロセスの 1 回目。<code>cold</code> が <code>1</code> なら冷えた 1 回目）と中央値（<code>cold</code> が <code>1</code> なら温まった 3 回目以降）を <code>result.json</code> の <code>Search[].FirstFirstHitMs</code>・<code>FirstPageMs</code>・<code>FirstTotalMs</code>・<code>FirstHitMs</code>・<code>PageMs</code>（統計）、<code>Run.PageHits</code>、<code>metrics.csv</code> の <code>search_first_hit_ms</code>・<code>search_page_ms</code>（<code>first</code> と統計）、Summary の「最初の 1 件・最初の 1 画面分（G1）」の表に出す。司令のスレッドが無い版（#102 より前）は、ヒットが検索の終わりにまとめて返るので出さない</li>
+<li>最初の 1 件・最初の 1 画面分（G1）… 検索 1 回ごとに、要求を送ってから、ヒットが司令のスレッドから画面への受け渡し（要求の <code>Queue</code>）に 1 件入るまで（<code>FirstHitMs</code>）と、1 画面分の件数入るまで（<code>PageMs</code>）を記録する（<code>searches.csv</code> の列。待つ間に見えずに終わったときは、終わった時刻にする。そこまで届かなかった回は空）。表がそろうまで（<code>ShownMs</code>）と並べて、G1 の語の種類ごとの測る所（下の「性能の目標」）をそろえる: 索引で絞れない語（perfdata の <code>大量</code>・<code>正規表現</code>）と当たりが上限近くに散らばる語（<code>上限近くに散らばる</code>）は 1 画面分、<code>1 文字（頭に近い）</code>・<code>1 文字（後ろだけ）</code> は目標の外で、最初の 1 件（<code>FirstHitMs</code>）は今の版より遅くしないことの比べに使う。1 画面分の件数は <code>measure_perf.ps1 -PageHits</code>（既定 50。1 画面分は 12 行と決めた。既定を直すのは下の「これからの形」）。この時刻は受け渡しの <code>Queue</code> に入った時点なので、画面に出るまでより、画面がヒットを取り込む間隔（最大約 100 ms）と、表の行を作って描く時間のぶん短く出る。語ごとに、1 回目（語ごとの新しいプロセスの 1 回目。<code>cold</code> が <code>1</code> なら冷えた 1 回目）と中央値（<code>cold</code> が <code>1</code> なら温まった 3 回目以降）を <code>result.json</code> の <code>Search[].FirstFirstHitMs</code>・<code>FirstPageMs</code>・<code>FirstTotalMs</code>・<code>FirstHitMs</code>・<code>PageMs</code>（統計）、<code>Run.PageHits</code>、<code>metrics.csv</code> の <code>search_first_hit_ms</code>・<code>search_page_ms</code>（<code>first</code> と統計）、Summary の「最初の 1 件・最初の 1 画面分（G1）」の表に出す。司令のスレッドが無い版（#102 より前）は、ヒットが検索の終わりにまとめて返るので出さない</li>
 <li>期待する値との比べ … 語の表（<code>words.tsv</code>）の 4 列目（件数。数か、上限で打ち切る <code>10000+</code>）を期待とし、語ごとに比べる。失敗にするのは結果の「正しさ」だけで、「どこまで絞れたか」は合否にせず数字で出す</li>
 <li>失敗にするもの（<code>Search[].ExpectationProblems</code>。<code>metrics.csv</code> の <code>search_expectation_problems</code>）: (1) 件数が期待どおり（<code>10000+</code> は上限ちょうどで打ち切り、総数が上限より大きく回ごとに同じ。期待の件数が上限より多いときも、上限で打ち切ること）。(2) 結果が欠けない: どの回も、照合した pack（<code>PacksAfterNarrow</code>）≥ ヒットのあった pack（<code>HitPacks</code>）（絞った後の候補が、ヒットのあるファイルを全部含む）。外れた語があれば、結果を書いた後に計測を失敗にする（前と後の比べでは、外れた起動があっても残りの組を測り続け、<code>compare.json</code> の <code>ChildFailures</code> と「前と後の比べ」の節に書いてから失敗にする。冷えていなかった起動も同じ）。件数の判定は <code>perf-check.yml</code> の回帰テスト（<code>getSearchPerfProblems</code>）と同じ部品（<code>getHitCountProblems</code>）を使う</li>
 <li>数字で出すもの（合否にしない）: 絞れた比 = 1 回目の 照合した pack ÷ ヒットのあった pack（<code>Search[].NarrowRatio</code>・<code>metrics.csv</code> の <code>search_narrow_ratio</code>。1 なら語のある pack だけを照合した。上限で打ち切った回はヒットのあった pack が打ち切るまでの数になるので出さない）。索引の効き目の測りとして、前と後の比べに使う</li>
@@ -5112,10 +5112,10 @@
 <p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の perf.yml の計測に、性能の目標の測り方（一から作る時間・DLL の有無）が加わる。冷えた 1 回目と全件の出力は、上の perf.yml の節で測るようになった。</p>
 <ul>
 <li>1 画面分の件数（<code>measure_perf.ps1 -PageHits</code>）の既定を、50 から 12 にする。</li>
-<li>メモリのピークの上限（<code>-MaxIndexPeakMB</code>・<code>-MaxSearchPeakMB</code>）は、インデックス作成と検索で別の値にする。今の製品の scale 1 の実測（インデックス作成 515.9 MB・検索 968.8 MB。run 46772613225）に余裕を足して決める（2026-12-03）。値は、索引の形を入れる PR で、新しい形の実測と合わせて決める。</li>
+<li>メモリのピークの上限（<code>-MaxIndexPeakMB</code>・<code>-MaxSearchPeakMB</code>）は、インデックス作成と検索で別の値にする。今の製品の scale 1 の実測（インデックス作成 515.9 MB・検索 968.8 MB。run 46772613225。参考。Xeon 8573C・Defender なし・温まった状態。インデックス作成は取り込みを除く後半の処理）に余裕を足して決める（2026-12-03）。値は、索引の形を入れる PR で、新しい形の実測と合わせて決める。</li>
 <li>取り込みの標本から全体への見積もりの揺れは、10% を目安にする。合否にはしない（2026-12-03）。</li>
 </ul>
-<p>試作（PoC）で測った、目標に届くかの数字（判定はどれも AMD EPYC 7763・Defender あり・scale 1）:</p>
+<p>試作（PoC）で測った、目標に届くかの数字（判定はどれも AMD EPYC 7763・Defender あり。G1・G2 は scale 1、G3 の #362 は .xlsx 2,023 冊の標本からの見込み、画面の分の #374 は合成の結果の形）:</p>
 <table>
 <thead>
 <tr>
@@ -5128,7 +5128,7 @@
 <tr>
 <td>G1</td>
 <td>行まで絞る索引・候補の行だけを途中から読む・照合を C#・空の検索で温める</td>
-<td>絞れる語の冷えた 1 回目は 0.26〜0.44 秒（散らばる組 443 ms。上限近くに散らばる語は最初の 1 画面分まで 250 ms。PoC #367。run 46879423715）。本文の分は全部の語の最初の 1 画面分までが 0.3 秒以下（PoC #363。run 46854753670）。空の検索で温めると、列挙が終わるまで 0.09〜0.16 秒（PoC #371。run 46947066440）。画面の表の移し方を直すと、1 万ファイルの表がそろうまでの画面の分が 0.26 秒（PoC #374。run 47005743211）</td>
+<td>絞れる語の冷えた 1 回目は 0.26〜0.44 秒（散らばる組 443 ms。上限近くに散らばる語は最初の 1 画面分（50 件）まで 250 ms。PoC #367。run 46879423715）。本文の分は全部の語の最初の 1 画面分までが 0.3 秒以下（PoC #363。run 46854753670）。空の検索で温めると、列挙が終わるまで 0.09〜0.16 秒（PoC #371。run 46947066440）。画面の表の移し方を直すと、1 万ファイルの表がそろうまでの画面の分が 0.26 秒（PoC #374。run 47005743211）</td>
 </tr>
 <tr>
 <td>G2</td>
@@ -5138,7 +5138,7 @@
 <tr>
 <td>G3</td>
 <td>C# の読み手・司令の手数の削減・本文のまとめを C#</td>
-<td>0.67 時間（取り込みのスレッド 2・3。PoC #362。run 46923972102（attempt 3））</td>
+<td>5.4 万件で 0.67 時間の見込み（.xlsx 2,023 冊の標本の 1 件の時間から。5 組の中央値）。取り込みのスレッド 2・3。0.67 時間は .xlsx だけの数字で、.docx・.pptx の C# の読み手は、まだ測っていない。PoC #362。run 46923972102（attempt 3）</td>
 </tr>
 </tbody>
 </table>
