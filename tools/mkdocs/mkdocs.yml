@@ -153,6 +153,7 @@ nav:
           - クラスと関数の使い分け: design/structure/classes.md
           - 単一 PowerShell のビルド: design/structure/single-script.md
           - C# の部品（DLL）: design/structure/native.md
+          - 性能の目標: design/structure/performance.md
       - インデックス作成:
           - design/indexing/index.md
           - インデックス作成のメインフロー: design/indexing/flow.md
