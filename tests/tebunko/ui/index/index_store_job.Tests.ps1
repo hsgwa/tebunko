@@ -552,7 +552,7 @@ Describe "deleteIndexes（複数削除）" -Tag Unit {
     }
 
     It "まとめての削除が失敗して帯が出ても、次に 1 件ずつ削除して成功すれば帯が消える" {
-        $script:workspace = newTestWorkspace @{} "\fileserver\共有\ws\work"
+        $script:workspace = newTestWorkspace @{} "\\fileserver\共有\ws\work"
         $script:banners.Clear()
         deleteIndexes @("営業", "技術")
         & $script:jobs[0].OnDone @() "届きません"
