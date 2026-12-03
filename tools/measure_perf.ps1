@@ -15,6 +15,9 @@
 #   -FullExport … 全件の出力（表に入らなかった分の照合し直しを含む。温まった状態）を測る、形式（Excel ブック・CSV・TSV）ごとの出力の回数（既定 0 は測らない）。-Index と一緒に指定する。
 #                測る語は -FullExportWord。tools\perf\measure_full_export.ps1 を起動する
 #   -FullExportWord … -FullExport で測る語の、語の表（-Words）の名前（既定「多い（行の 5%）」。perfdata の「約 100 万件当たる語」）。-WordNames の絞り込みに入っていなくてよい
+#   -ShareIndex … -Index と同じ本文インデックスを、ネットワークの共有のパス（\\<ホスト名>\<共有>\store\content\<名前>。perf.yml の入力 share）で指したもの。-Index と一緒に指定する。
+#                インデックス作成はローカルだけで行い、検索（語ごと）と全件の出力を、同じ引数で共有の側でも測って、ローカルとの比を result.json の Share に出す（tools\perf\share.ps1）。
+#                答え（ヒット件数・全件の出力の総数）がローカルと違えば、結果を書いた後に失敗にする。速さは合否にしない
 #   -Threads  … 取り込みの、Office を使わずに読むファイル（.docx・.pptx）の読み取りのスレッドの数（既定 2）
 #   -Repeat   … 取り込みを測る回数（既定 3）。1 回ごとに新しいプロセス・空のワークスペースで流す（Office の起動を含む、初めての取り込みの時間）
 #   -Index    … 場所ごとの TSV（取り込みの一時置き場の形。tebunko-perfdata の new_index.ps1 で作る）。
@@ -55,6 +58,7 @@
 #   2. インデックス作成 … tools\perf\measure_index.ps1（インデクサと同じ publishIndexFolders。Office からの取り込みは含まない）
 #   3. 検索            … 語ごとに tools\perf\measure_search.ps1 を起動し、同じプロセスで -Count 回続けて検索する
 #   3b. 全件の出力     … -FullExport が 0 でないときだけ。tools\perf\measure_full_export.ps1 を起動する（検索の後なので、本文インデックスは温まっている）
+#   3c. 共有フォルダ   … -ShareIndex のときだけ。3 と 3b を、-ShareIndex を検索先にしてもう一度行う（-ColdCache も同じに効く）
 #   4. 入力しながらの検索 … -Typing が 0 でないときだけ。語ごとに tools\perf\measure_typing.ps1 を起動する
 #   5. プレビュー      … -Preview が 0 でないときだけ。語ごとに tools\perf\measure_preview.ps1 を起動する
 # OS のファイルキャッシュは、-ColdCache のときだけ空にする（空にしなければ、pack は作成の直後なので OS のキャッシュに載っている）。
@@ -64,6 +68,7 @@
 #   result.json         … すべての数字（形式の版 Schema と実行の情報つき）
 #   metrics.csv         … 1 行 1 指標の縦長の形（run_id, date, ref, sha, scale, metric, word, stat, value, unit）。後で Grafana などに入れるため
 #   searches.csv        … 検索 1 回ごとの時間・ヒット件数・メモリ
+#   share-searches.csv  … 共有の側の検索 1 回ごとの、searches.csv と同じ列（-ShareIndex のときだけ）
 #   typing.csv          … 入力しながらの検索の、1 回の入力ごとの時間・ヒット件数・メモリ（-Typing のときだけ）
 #   resource-xlsx.csv   … Excel の流れ読みのリソースの記録（-Xlsx のときだけ）
 #   resource-export.csv … 書き出しのリソースの記録（-Export のときだけ）
@@ -80,6 +85,7 @@ param (
     [int]$ExportHits = 10000,
     [int]$FullExport = 0,
     [string]$FullExportWord = "多い（行の 5%）",
+    [string]$ShareIndex,
     [Parameter(Mandatory = $true)][string]$Work,
     [string]$Tool = (Split-Path $PSScriptRoot -Parent),
     [string]$Words,
@@ -127,10 +133,12 @@ try {
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\volume_io.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\cold_cache.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf\perf_limits.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\perf\share.ps1".Replace('`', '``')))
 if (!$Index -and !$Office -and $Xlsx -le 0 -and $Export -le 0) { throw "-Index・-Office・-Xlsx・-Export の少なくとも 1 つを指定してください。" }
 if ($Export -gt 0 -and $ExportHits -le 0) { throw "-ExportHits は 1 以上にしてください。" }
 if ($PageHits -lt 1) { throw "-PageHits は 1 以上にしてください。" }
 if ($FullExport -gt 0 -and !$Index) { throw "-FullExport は -Index と一緒に指定してください。" }
+if ($ShareIndex -and !$Index) { throw "-ShareIndex は -Index と一緒に指定してください。" }
 if ($Typing -eq 1) { throw "-Typing は 0 か 2 以上にしてください。" }
 if ($ColdCache -and $Count -lt 3) { throw "-ColdCache は、-Count を 3 以上にしてください（1 回目が冷えた 1 回目、3 回目以降が温まった値）。" }
 if ($Preview -lt 0) { throw "-Preview は 0 以上にしてください。" }
@@ -141,6 +149,7 @@ $Tool = (Resolve-Path -LiteralPath $Tool).ProviderPath
 [void](resolveTebunkoLib $Tool)
 if ($Index) { $Index = (Resolve-Path -LiteralPath $Index).ProviderPath.TrimEnd("\") }
 if ($Office) { $Office = (Resolve-Path -LiteralPath $Office).ProviderPath.TrimEnd("\") }
+if ($ShareIndex) { $ShareIndex = (Resolve-Path -LiteralPath $ShareIndex).ProviderPath.TrimEnd("\") }
 [void][System.IO.Directory]::CreateDirectory($Work)
 $Work = (Resolve-Path -LiteralPath $Work).ProviderPath.TrimEnd("\")
 if (!$Out) { $Out = Join-Path $Work "result" }
@@ -195,7 +204,7 @@ $run = [ordered]@{
     PowerShell = $PSVersionTable.PSVersion.ToString(); OS = [Environment]::OSVersion.VersionString; Cores = $cores
     Count = $Count; PageHits = $(if ($Index) { $PageHits } else { $null }); Threads = $(if ($Office) { $Threads } else { $null }); Repeat = $(if ($Office) { $Repeat } else { $null }); DataSeconds = $(if ($DataSeconds -ge 0) { [Math]::Round($DataSeconds, 1) } else { $null })
     WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); PackReused = [bool]$PackReused
-    ColdCache = [bool]$ColdCache; ColdMinRatio = $(if ($ColdCache) { $ColdMinRatio } else { $null })
+    ColdCache = [bool]$ColdCache; ColdMinRatio = $(if ($ColdCache) { $ColdMinRatio } else { $null }); Share = [bool]$ShareIndex
 }
 $run.Office = getOfficeVersions
 try { $run.Cpu = (@(Get-CimInstance Win32_Processor)[0].Name).Trim() } catch { $run.Cpu = "不明" }
@@ -354,6 +363,35 @@ if ($fullExportSpec) {
     $fullExportResult.Problems = $fullExportProblems
 }
 
+# 3c. 共有フォルダ（語ごと・全件の出力とも別のプロセス）。-ShareIndex が無いときは測らない
+$shareResult = $null
+$shareSearchRaw = New-Object System.Collections.Generic.List[object]
+if ($ShareIndex) {
+    $shareWords = New-Object System.Collections.Generic.List[object]
+    for ($w = 0; $w -lt $wordList.Count; $w++) {
+        Write-Information "共有フォルダの検索を測ります（$($wordList[$w].Name)）。" -InformationAction Continue
+        $shareJson = Join-Path $raw "share-search-$w.json"
+        $shareArgs = @("-Tool", $Tool, "-Index", $ShareIndex, "-WordFile", (Join-Path $raw "word-$w.json"), "-Count", $Count, "-Limit", $SearchLimit, "-PageHits", $PageHits, "-Out", $shareJson, "-SampleMs", $SampleMs)
+        if ($ColdCache) { $shareArgs += "-ColdCache" }
+        invokeChild "measure_search.ps1" $shareArgs
+        $r = readJson $shareJson
+        $shareSearchRaw.Add($r)
+        $shareWords.Add((newShareSearchResult $searchRaw[$w] $r ([bool]$ColdCache) $ColdMinRatio))
+    }
+    $shareFullExport = $null
+    $shareFullExportProblems = @()
+    if ($fullExportSpec) {
+        Write-Information "共有フォルダの全件の出力を測ります（$($fullExportSpec.Name)）。" -InformationAction Continue
+        $shareFullJson = Join-Path $raw "share-full-export.json"
+        invokeChild "measure_full_export.ps1" @("-Tool", $Tool, "-Index", $ShareIndex, "-WordFile", $fullWordFile, "-Work", $Work, "-Out", $shareFullJson, "-Repeat", $FullExport, "-Limit", $SearchLimit, "-SampleMs", $SampleMs)
+        $shareFullRaw = readJson $shareFullJson
+        $shareFullExport = newShareFullExportResult $fullExportResult (newFullExportResult $shareFullRaw)
+        $shareFullExportProblems = @(getFullExportProblems $shareFullRaw)
+    }
+    $shareResult = [ordered]@{ Words = $shareWords.ToArray(); FullExport = $shareFullExport }
+    $shareResult.Problems = @(getShareProblems $shareResult.Words $shareFullExport $shareFullExportProblems)
+}
+
 # 4. 入力しながらの検索（語ごとに別のプロセス）。-Index が無い・-Typing が 0 のときは測らない
 $typingWords = New-Object System.Collections.Generic.List[object]
 $typingRaw = New-Object System.Collections.Generic.List[object]
@@ -409,11 +447,11 @@ if ($Index -and $Preview -gt 0) {
     }
 }
 
-# result.json（形式の版 9。版 9 で FullExport と、Run.PageHits・Search[] の FirstHitMs・PageMs・FirstFirstHitMs・FirstPageMs・FirstTotalMs（最初の 1 件・最初の 1 画面分）と、Limits（大きさとメモリの上限）・Index.ContentBytes・Index.ContentMB・Index.Gram.Bytes を足した。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
+# result.json（形式の版 9。版 9 で FullExport・Share（共有フォルダ）・Run.Share と、Run.PageHits・Search[] の FirstHitMs・PageMs・FirstFirstHitMs・FirstPageMs・FirstTotalMs（最初の 1 件・最初の 1 画面分）と、Limits（大きさとメモリの上限）・Index.ContentBytes・Index.ContentMB・Index.Gram.Bytes を足した。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
 # 大きさとメモリのピークを上限と比べる（-Index が無いときは測っていないので出さない）
 $limits = $(if ($Index) { getPerfLimitResult $indexResult $search.ToArray() $MaxGramRatio $MaxIndexPeakMB $MaxSearchPeakMB } else { $null })
-$result = [ordered]@{ Schema = 9; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; FullExport = $fullExportResult; Limits = $limits
+$result = [ordered]@{ Schema = 9; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; FullExport = $fullExportResult; Limits = $limits; Share = $shareResult
     Preview = $(if ($Index -and $Preview -gt 0) { [ordered]@{ Count = $Preview; Render = [bool]$Render; Words = $previewWords.ToArray(); Skipped = $previewSkipped.ToArray() } } else { $null })
     Typing = $(if ($Index -and $Typing -gt 0) { [ordered]@{
         Mode = [string]$typingRaw[0].Mode; Count = $Typing; IntervalMs = $TypingIntervalMs; MinLength = $TypingMinLength
@@ -461,6 +499,28 @@ if ($fullExportResult) {
     addMetric "full_export_hit_total" $fullExportResult.Name "value" $fullExportResult.HitTotal "count"
     addMetric "full_export_problems" $fullExportResult.Name "value" @($fullExportResult.Problems).Count "count"
     addMetric "full_export_peak_working_set_mb" $fullExportResult.Name "max" $fullExportResult.PeakWorkingSetMB "MB"
+}
+if ($shareResult) {
+    # 共有の側の値と、共有 ÷ ローカルの比（ローカルの値は search_*・full_export_* にある）
+    foreach ($sw in $shareResult.Words) {
+        foreach ($part in @(@("shown", $sw.FirstShownMs, $sw.SecondShownMs), @("total", $sw.FirstTotalMs, $sw.SecondTotalMs))) {
+            addMetric "share_search_$($part[0])_ms" $sw.Name "first" $part[1].Share "ms"
+            addMetric "share_search_$($part[0])_ms" $sw.Name "second" $part[2].Share "ms"
+            addMetric "share_search_$($part[0])_ratio" $sw.Name "first" $part[1].Ratio "ratio"
+            addMetric "share_search_$($part[0])_ratio" $sw.Name "second" $part[2].Ratio "ratio"
+        }
+        addMetric "share_search_hits" $sw.Name "value" $sw.ShareHits "count"
+        if ($sw.ShareCold) { addMetric "share_search_cold_ratio" $sw.Name "value" $sw.ShareCold.ColdRatio "ratio" }
+    }
+    if ($shareResult.FullExport) {
+        foreach ($f in $shareResult.FullExport.Formats) {
+            addMetric "share_full_export_$($f.Format)_ms" $shareResult.FullExport.Name "median" $f.Ms.Share "ms"
+            addMetric "share_full_export_$($f.Format)_ms" $shareResult.FullExport.Name "first" $f.FirstMs.Share "ms"
+            addMetric "share_full_export_$($f.Format)_ratio" $shareResult.FullExport.Name "median" $f.Ms.Ratio "ratio"
+            addMetric "share_full_export_$($f.Format)_ratio" $shareResult.FullExport.Name "first" $f.FirstMs.Ratio "ratio"
+        }
+    }
+    addMetric "share_problems" "" "value" @($shareResult.Problems).Count "count"
 }
 if ($ingestResult) {
     addMetric "ingest_files" "" "value" $ingestResult.Total "count"
@@ -599,6 +659,10 @@ $searchRows = foreach ($r in $searchRaw) { foreach ($row in @($r.Searches)) { $o
 [System.IO.File]::WriteAllLines((Join-Path $Out "resource-index.csv"), [string[]]@($indexSamples | ConvertTo-Csv -NoTypeInformation), $utf8Bom)
 $searchSamples = foreach ($r in $searchRaw) { foreach ($sm in @($r.Samples)) { $o = [ordered]@{ Word = $r.Name }; foreach ($p in $sm.PSObject.Properties) { $o[$p.Name] = $p.Value }; [pscustomobject]$o } }
 [System.IO.File]::WriteAllLines((Join-Path $Out "resource-search.csv"), [string[]]@($searchSamples | ConvertTo-Csv -NoTypeInformation), $utf8Bom)
+}
+if ($shareSearchRaw.Count) {
+    $shareRows = foreach ($r in $shareSearchRaw) { foreach ($row in @($r.Searches)) { $o = [ordered]@{ Word = $r.Name }; foreach ($p in $row.PSObject.Properties) { $o[$p.Name] = $p.Value }; [pscustomobject]$o } }
+    [System.IO.File]::WriteAllLines((Join-Path $Out "share-searches.csv"), [string[]]@($shareRows | ConvertTo-Csv -NoTypeInformation), $utf8Bom)
 }
 if ($Index -and $Typing -gt 0) {
     function arrMax($values) { if (!$values -or @($values).Count -eq 0) { return $null }; return (@($values) | Measure-Object -Maximum).Maximum }
@@ -903,6 +967,11 @@ if ($fullExportResult) {
     }
 }
 
+if ($shareResult) {
+    add
+    foreach ($l in (getShareLines $shareResult ([bool]$ColdCache))) { add $l }
+}
+
 if ($Index -and $Typing -gt 0) {
 function msOf($stats, [string]$key) { if ($null -eq $stats) { return "–" }; return ("{0:N0}" -f $stats[$key]) }
 add
@@ -1042,11 +1111,13 @@ Write-Host "結果を書きました: summary.md・result.json・metrics.csv（�
 # 冷えた 1 回目を測ったのに冷えていなかった語・期待する値から外れた語があれば、結果を書いた後に失敗にする
 $failures = New-Object System.Collections.Generic.List[string]
 $coldProblems = @(getColdProblems $search.ToArray())
+if ($shareResult) { $coldProblems += @(getShareColdProblems $shareResult.Words) }
 if ($coldProblems.Count -gt 0) { $failures.Add("冷えていなかった計測があります（ボリュームが読んだ量 ÷ プロセスが読んだ量が線を下回る）: $($coldProblems -join '、')") }
 # 理由の文は「検索 <語>: …」で始まるので、語の名前は重ねない
 $expectationProblems = @($search | ForEach-Object { @($_.ExpectationProblems) })
 if ($expectationProblems.Count -gt 0) { $failures.Add("期待する値から外れた検索があります: $($expectationProblems -join '、')") }
 if ($fullExportProblems.Count -gt 0) { $failures.Add("全件を書けなかった出力があります: $($fullExportProblems -join '、')") }
+if ($shareResult -and @($shareResult.Problems).Count -gt 0) { $failures.Add("共有フォルダの結果がローカルと合いません: $(@($shareResult.Problems) -join '、')") }
 if ($limits -and @($limits.Problems).Count -gt 0) { $failures.Add("大きさかメモリのピークが上限を超えました: $(@($limits.Problems) -join '、')") }
 if ($failures.Count -gt 0) { throw ($failures -join " ") }
 } finally {

@@ -32,6 +32,10 @@
 # 冷えた 1 回目（入力 cold が 1 のとき）は、検索の語ごとのプロセスで 1 回目の直前に OS のファイルキャッシュを空にし（tools/perf/cold_cache.ps1。実行機の上だけ）、
 # 「ボリュームが物理的に読んだ量 / プロセスが読んだ量」が線を下回る語があれば失敗にする。結果は「冷えた 1 回目」と「温まった 3 回目以降」に分かれる。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f defender=1 -f cold=1
+# 共有フォルダ（入力 share が 1 のとき）は、作業フォルダを SMB の共有にし（tools/perf/new_share.ps1。実行機の上だけ）、ホスト名の UNC（\\<ホスト名>\<共有>）で同じ本文インデックスを指して、
+# 検索（語ごとの 1 回目と 2 回目）と全件の出力を、ローカルの後にもう一度測り、ローカルとの比を出す（measure_perf.ps1 -ShareIndex）。defender・cold と組み合わせられる。base_ref があるときは測らない。
+# 共有は同じ実行機の中にあるので、ネットワークの遅れと帯域は入らない（SMB を通る分だけ）。
+#   gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f full_export=1 -f defender=1 -f cold=1 -f share=1
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。
 name: perf
@@ -120,6 +124,11 @@ on:
         default: "0"
       cold:
         description: 冷えた 1 回目を測る（1 で、検索の語ごとに司令のスレッドを作る直前に OS のファイルキャッシュを空にし、結果を「冷えた 1 回目」と「温まった 3 回目以降」に分ける。冷えていなかった語があれば失敗にする。count は 3 以上）
+        type: choice
+        options: ["0", "1"]
+        default: "0"
+      share:
+        description: 共有フォルダでも測る（1 で、作業フォルダを SMB の共有にし、ホスト名の UNC で同じ本文インデックスを指して、検索と全件の出力をローカルの後にもう一度測り、ローカルとの比を出す。実行機の上だけ。同じ実行機の中の共有なので、ネットワークの遅れは入らない。base_ref があるときは測らない）
         type: choice
         options: ["0", "1"]
         default: "0"
@@ -235,6 +244,16 @@ jobs:
           & .\tool\tools\perf\enable_defender.ps1 -Work $work -Out $out
           [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "defender.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
+      - name: 共有フォルダを用意する（実行機の上だけ）
+        if: ${{ inputs.share == '1' && inputs.base_ref == '' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $out = Join-Path $work "result"
+          & .\tool\tools\perf\new_share.ps1 -Path $work -Out $out -RootFile (Join-Path $env:RUNNER_TEMP "perf_share_root.txt")
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "share.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
       - name: 計測する
         if: ${{ inputs.base_ref == '' }}
         shell: powershell
@@ -252,6 +271,7 @@ jobs:
           WORDS: ${{ inputs.words }}
           REUSE_PACK: ${{ inputs.reuse_pack }}
           COLD: ${{ inputs.cold }}
+          SHARE: ${{ inputs.share }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
@@ -272,7 +292,10 @@ jobs:
           if ($env:TYPING -ne "0") { $typing.Typing = [int]$env:TYPING; $typing.TypingMinLength = [int]$env:TYPING_MIN_LENGTH }
           $cold = @{}
           if ($env:COLD -eq "1") { $cold.ColdCache = $true }
-          & .\tool\tools\measure_perf.ps1 @office @xlsx @export @typing @wordNames @cold -Index (Join-Path $work "store\content\perfdata") -Work $work -Tool target -Words perfdata\words.tsv -Count ([int]$env:COUNT) -Label "$env:REF ($short) scale $env:SCALE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale $env:SCALE -DataSeconds $data -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
+          # the same content index, reached through the SMB share by host name (made by new_share.ps1)
+          $share = @{}
+          if ($env:SHARE -eq "1") { $share.ShareIndex = Join-Path ([System.IO.File]::ReadAllText((Join-Path $env:RUNNER_TEMP "perf_share_root.txt")).Trim()) "store\content\perfdata" }
+          & .\tool\tools\measure_perf.ps1 @office @xlsx @export @typing @wordNames @cold @share -Index (Join-Path $work "store\content\perfdata") -Work $work -Tool target -Words perfdata\words.tsv -Count ([int]$env:COUNT) -Label "$env:REF ($short) scale $env:SCALE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale $env:SCALE -DataSeconds $data -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
 
       - name: 本物のブックの取り込みを測る
         if: ${{ inputs.books != '0' && inputs.base_ref == '' }}
@@ -325,11 +348,12 @@ jobs:
           WORDS: ${{ inputs.words }}
           REUSE_PACK: ${{ inputs.reuse_pack }}
           COLD: ${{ inputs.cold }}
+          SHARE: ${{ inputs.share }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
           if ($env:BASE_REF -ne "") {
-            foreach ($name in @("INGEST", "XLSX", "EXPORT", "FULL_EXPORT", "TYPING")) {
+            foreach ($name in @("INGEST", "XLSX", "EXPORT", "FULL_EXPORT", "TYPING", "SHARE")) {
               if ((Get-Item "env:$name").Value -ne "0") { Write-Warning "base_ref is set: input $($name.ToLower()) is ignored (the comparison measures search only)." }
             }
           }
@@ -355,6 +379,12 @@ jobs:
           $ErrorActionPreference = "Stop"
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_hit_objects.ps1 -Hits 10000 -Repeat ([int]$env:COUNT) -Out (Join-Path $env:RUNNER_TEMP "perf\result")
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: 共有フォルダを外す
+        if: ${{ always() && inputs.share == '1' && inputs.base_ref == '' }}
+        shell: powershell
+        run: |
+          if (Get-SmbShare -Name "tebunko-perf" -ErrorAction SilentlyContinue) { Remove-SmbShare -Name "tebunko-perf" -Force }
 
       - name: 結果を Summary に書き出す
         if: always()

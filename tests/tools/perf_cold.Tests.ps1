@@ -17,6 +17,19 @@ Describe "cold_cache.ps1 の計算" -Tag Unit {
         getVolumeName $path | Should -BeExactly $expect
     }
 
+    It "この PC のホスト名の UNC は <name>" -TestCases @(
+        @{ name = "共有の元のフォルダのボリューム"; server = "self"; local = "D:\a\_temp\perf"; expect = "D:" }
+        @{ name = "共有が無ければ空"; server = "self"; local = $null; expect = "" }
+        @{ name = "別のホストなら共有を調べずに空"; server = "other-host"; local = "D:\a"; expect = "" }
+    ) {
+        param ($name, $server, $local, $expect)
+        $host2 = $(if ($server -eq "self") { $env:COMPUTERNAME } else { $server })
+        $asked = @{}
+        $lookup = { param ($n) $asked.Name = $n; return $local }.GetNewClosure()
+        getVolumeName "\\$host2\tebunko-perf\store\content\perfdata" $lookup | Should -BeExactly $expect
+        $asked.Name | Should -Be $(if ($server -eq "self") { "tebunko-perf" } else { $null })
+    }
+
     It "前後の累計から <name>" -TestCases @(
         @{ name = "読んだ量（MB）と割合を出す"; before = @{ Volume = 0; Process = 0 }; after = @{ Volume = 9MB; Process = 10MB }; volume = 9; process = 10; ratio = 0.9 }
         @{ name = "キャッシュから返した読みはボリュームに出ないので、温まっていれば割合は 0 に近い"; before = @{ Volume = 5MB; Process = 1MB }; after = @{ Volume = 5MB; Process = 11MB }; volume = 0; process = 10; ratio = 0 }
