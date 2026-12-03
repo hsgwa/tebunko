@@ -120,7 +120,7 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 
 **決定:** 新形式（ZIP）の Word・PowerPoint の文書（`.docx`・`.docm`・`.pptx`・`.pptm`）は、DLL があれば C# の読み手（`scripts/native/OfficeReader.cs` の `OfficeReader.Read`）で読む。図形（テキストボックス・SmartArt・グラフ）・コメント・ヘッダー/フッター・脚注・ノート・スライドマスターも含めて、PowerShell の読み手（`readDocxUnits`・`readPptxUnits`。[Word](../indexing/word.md)・[PowerPoint](../indexing/powerpoint.md)）と同じユニット（場所の名前 → 行の並び）を返し、その先（TSV を書く `writeUnits`）は同じ。
 
-**意図:** 抽出は取り込みのワーカーの 1 件の時間の大半で、PowerShell の読み手では 1 件 0.8〜1.3 秒かかっていた（[取り込みの並列化](../indexing/parallel.md#今の数字と実測)）。読み方の規則は変えないので、本文インデックスの中身は変わらず、取り込み直しも要らない。
+**意図:** 抽出は取り込みのワーカーの 1 件の時間の大半で、PowerShell の読み手では 1 件 0.8〜1.3 秒かかっていた。C# にすると、ワーカーの 1 件あたりの時間は約 1.1 秒から約 0.11 秒になった（perf.yml の .docx の標本。AMD EPYC 7763・Defender あり。[取り込みの並列化 の「今の数字と実測」](../indexing/parallel.md#今の数字と実測)）。読み方の規則は変えないので、本文インデックスの中身は変わらず、取り込み直しも要らない。
 
 **具体的な形:**
 
