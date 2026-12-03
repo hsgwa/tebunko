@@ -12,7 +12,7 @@ Describe "ボタンの固定の幅" -Tag Meta {
         $bad = New-Object System.Collections.Generic.List[string]
         foreach ($f in Get-ChildItem -LiteralPath $script:xamlDir -Recurse -Filter "*.xaml") {
             $text = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8
-            foreach ($m in [regex]::Matches($text, '<(Button|ToggleButton)[^>]*>')) {
+            foreach ($m in [regex]::Matches($text, '<(Button|ToggleButton)\b[^>]*>')) {
                 $tag = $m.Value
                 if ($tag -notmatch '\sWidth="(\d+)"') { continue }
                 $width = [int]$Matches[1]

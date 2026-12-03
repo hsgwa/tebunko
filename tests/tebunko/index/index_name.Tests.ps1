@@ -297,7 +297,7 @@ Describe "newIndexName / assignIndexNames" -Tag Unit {
 
     It "設定に名前があればそれを使い、フォルダの場所が変わっても同じ名前のままにする" {
         $targets = @(
-            [pscustomobject]@{ Name = "見積"; Path = "\server\新しい場所\見積書"; Enabled = $true },
+            [pscustomobject]@{ Name = "見積"; Path = "\\server\新しい場所\見積書"; Enabled = $true },
             [pscustomobject]@{ Name = ""; Path = "F:\売上"; Enabled = $true }
         )
         # 前回は別の場所だったが、名前が同じなので同じインデックスとして扱う
@@ -305,7 +305,7 @@ Describe "newIndexName / assignIndexNames" -Tag Unit {
         $folders = @(assignIndexNames $targets $previous)
         $folders.Count | Should -Be 2
         $folders[0].Name | Should -Be "見積"
-        $folders[0].Path | Should -Be "\server\新しい場所\見積書"
+        $folders[0].Path | Should -Be "\\server\新しい場所\見積書"
         $folders[1].Name | Should -Be "売上"
     }
 
