@@ -202,6 +202,123 @@ Describe "getGramSearchText" -Tag Unit {
     }
 }
 
+Describe "newSearchFilter（検索語から絞りの条件を作る）" -Tag Unit {
+    BeforeAll {
+        function formatFilterClauses($filter) {
+            # 節を「組,組,…/必要な数」で並べる（組は 2 文字の文字列に戻す）。節が無ければ空
+            return (@($filter.Clauses | ForEach-Object {
+                $pairs = @($_.Grams | ForEach-Object { [string][char]([long]$_ -band 0xFFFF) + [string][char]([long]$_ -shr 16) }) -join ","
+                "$pairs/$($_.Need)"
+            }) -join " ; ")
+        }
+    }
+
+    BeforeDiscovery {
+        $cjk = -join (0..40 | ForEach-Object { [char](0x4E00 + $_) })
+        $cjkThinned = (@(0..15 | ForEach-Object { [int][Math]::Round($_ * 39 / 15) } | ForEach-Object { $cjk.Substring($_, 2) }) -join ",") + "/16"
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "0 件の語も、語の 2-gram を全部要る節 1 つ"; word = "該当無し"; simple = $true; expected = "該当,当無,無し/3" }
+        @{ name = "まれな語"; word = "見積書"; simple = $true; expected = "見積,積書/2" }
+        @{ name = "散らばる組の語"; word = "契約書"; simple = $true; expected = "契約,約書/2" }
+        @{ name = "2 文字の語は 1 組"; word = "注文"; simple = $true; expected = "注文/1" }
+        @{ name = "1 文字の語は節なし（絞れない）"; word = "ゑ"; simple = $true; expected = "" }
+        @{ name = "空の語は節なし"; word = ""; simple = $true; expected = "" }
+        @{ name = "数字"; word = "2024"; simple = $true; expected = "20,02,24/3" }
+        @{ name = "英字の大小は小文字にそろえる"; word = "ABc"; simple = $true; expected = "ab,bc/2" }
+        @{ name = "全角の英字は全角の小文字にし、全角と半角はそろえない"; word = "ＡＢｱア"; simple = $true; expected = "ａｂ,ｂｱ,ｱア/3" }
+        @{ name = "空白で区切った部分の組を、1 つの節に全部入れる"; word = "契約書 東京"; simple = $true; expected = "契約,約書,東京/3" }
+        @{ name = "文字どおりのときは記号も文字"; word = "見積.*書"; simple = $true; expected = "見積,積.,.*,*書/4" }
+        @{ name = "取り出せる正規表現は、必ず含まれる文字から作る"; word = "見積.*書"; simple = $false; expected = "見積/1" }
+        @{ name = "取り出せる正規表現（逃がした記号を含む）"; word = 'v1\.2'; simple = $false; expected = "v1,1.,.2/3" }
+        @{ name = "取り出せない正規表現（文字が無い）は節なし"; word = '^\d{5}\t'; simple = $false; expected = "" }
+        @{ name = "取り出せない正規表現（外側の または）は節なし"; word = "見積|請求"; simple = $false; expected = "" }
+        @{ name = "不正な正規表現は、照合と同じく文字どおりに作る"; word = 'ab**'; simple = $false; expected = "ab,b*,**/3" }
+        @{ name = "多い語は 16 個に間引き、必要な数も 16"; word = $cjk; simple = $true; expected = $cjkThinned }
+    ) {
+        $filter = newSearchFilter $word $simple
+        $filter.Field | Should -BeExactly "content"
+        $filter.Fold | Should -BeExactly "lower-invariant-v1"
+        formatFilterClauses $filter | Should -BeExactly $expected
+    }
+
+    It "節の 2-gram は、今の絞り（getSearchGramValues と getGramSearchText）と同じ値・同じ順: <word>" -TestCases @(
+        @{ word = "該当無し"; simple = $true }
+        @{ word = "見積書"; simple = $true }
+        @{ word = "の"; simple = $true }
+        @{ word = '^\d{5}\t'; simple = $false }
+        @{ word = "見積.*書"; simple = $false }
+        @{ word = "契約書"; simple = $true }
+        @{ word = "請求明細"; simple = $true }
+        @{ word = "注文"; simple = $true }
+        @{ word = "納品"; simple = $true }
+        @{ word = "ゑ"; simple = $true }
+        @{ word = "ゐ"; simple = $true }
+    ) {
+        $expected = [uint32[]](getSearchGramValues (getGramSearchText $word $simple))
+        $grams = @($(newSearchFilter $word $simple).Clauses | ForEach-Object { $_.Grams })
+        ($grams -join ",") | Should -BeExactly ($expected -join ",")
+    }
+
+    It "条件は広め: 照合が当たる本文は、すべての節を満たす（<name>）" -TestCases @(
+        @{ name = "文字どおり"; text = "保守サービスの見積書"; word = "見積書"; simple = $true; caseSensitive = $false }
+        @{ name = "英字の大小を区別しない"; text = "Hello World"; word = "LO WO"; simple = $true; caseSensitive = $false }
+        @{ name = "英字の大小を区別する"; text = "ABC"; word = "ABC"; simple = $true; caseSensitive = $true }
+        @{ name = "正規表現"; text = "見積の請求書"; word = "見積.*書"; simple = $false; caseSensitive = $false }
+        @{ name = "正規表現（量指定）"; text = "abbbc"; word = "ab+c"; simple = $false; caseSensitive = $false }
+        @{ name = "不正な正規表現（文字どおりに探す）"; text = "xab**y"; word = "ab**"; simple = $false; caseSensitive = $false }
+        @{ name = "数字"; text = "令和 2024 年"; word = "2024"; simple = $true; caseSensitive = $false }
+    ) {
+        (newSearchRegex $word $simple $caseSensitive).TextRegex.IsMatch($text) | Should -BeTrue
+        $set = New-Object 'System.Collections.Generic.HashSet[uint32]'
+        addTextGrams $set $text
+        $filter = newSearchFilter $word $simple
+        foreach ($clause in $filter.Clauses) {
+            @($clause.Grams | Where-Object { $set.Contains($_) }).Count | Should -BeGreaterOrEqual $clause.Need
+        }
+    }
+}
+
+Describe "testGramFilterUsable" -Tag Unit {
+    It "検索語から作った条件: <name>" -TestCases @(
+        @{ name = "2-gram があれば使える"; word = "ab"; simple = $true; expected = $true }
+        @{ name = "2-gram が作れない語は使えない"; word = "a"; simple = $true; expected = $false }
+        @{ name = "正規表現から取り出した文字に 2-gram があれば使える"; word = "見積.*書"; simple = $false; expected = $true }
+        @{ name = "取り出せない正規表現は使えない"; word = '^\d{5}\t'; simple = $false; expected = $false }
+    ) {
+        testGramFilterUsable (newSearchFilter $word $simple) | Should -Be $expected
+    }
+
+    It "今の索引で引けない条件は使えない: <name>" -TestCases @(
+        @{ name = "条件が無い"; change = "null" }
+        @{ name = "欄がファイル名"; change = "field" }
+        @{ name = "文字のそろえ方の名前が違う"; change = "fold" }
+        @{ name = "そろえ方の名前の大小が違う"; change = "foldCase" }
+        @{ name = "いくつ以上を数える節（必要な数が集まりより少ない）"; change = "need" }
+        @{ name = "2-gram の無い節"; change = "empty" }
+        @{ name = "節の並びが空"; change = "noClause" }
+    ) {
+        $filter = newSearchFilter "見積書" $true
+        switch ($change) {
+            "null" { $filter = $null }
+            "field" { $filter.Field = "name" }
+            "fold" { $filter.Fold = "lower-invariant-v2" }
+            "foldCase" { $filter.Fold = "Lower-Invariant-V1" }
+            "need" { $filter.Clauses[0].Need = 1 }
+            "empty" { $filter.Clauses = @(@{ Grams = [uint32[]]@(); Need = 0 }) }
+            "noClause" { $filter.Clauses = @() }
+        }
+        testGramFilterUsable $filter | Should -BeFalse
+    }
+
+    It "節が 2 つでも、どれも全部を含む節なら使える" {
+        $filter = newSearchFilter "見積書" $true
+        $filter.Clauses = @($filter.Clauses[0], (newSearchFilter "東京" $true).Clauses[0])
+        testGramFilterUsable $filter | Should -BeTrue
+    }
+}
+
 Describe "文字のそろえ方（lower-invariant-v1。docs/design/index-data/gram-index.md）" -Tag Unit {
     # 表の行は、設計書の決まり（N1〜N7）を 1 つずつ確かめる。組は「2 文字の文字列」で書き、値（先 + 65536 × 後）に直して比べる
     BeforeAll {

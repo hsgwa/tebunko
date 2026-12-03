@@ -20,17 +20,6 @@ BeforeAll {
     }
 }
 
-Describe "testGramIndexUsable" -Tag Unit {
-    It "<name>" -TestCases @(
-        @{ name = "2-gram があれば使える"; word = "ab"; expected = $true }
-        @{ name = "2-gram が作れない語は使えない"; word = "a"; expected = $false }
-        @{ name = "正規表現から取り出した文字に 2-gram があれば使える"; word = "見積 書"; expected = $true }
-        @{ name = "取り出せない正規表現は使えない"; word = ""; expected = $false }
-    ) {
-        testGramIndexUsable (getSearchGramValues $word) | Should -Be $expected
-    }
-}
-
 Describe "区画の先頭と置き場所" -Tag Unit {
     It "先頭を作って読み戻せる" {
         $bytes = convertToGramSegmentHeader 3 20 5 9

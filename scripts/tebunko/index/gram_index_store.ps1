@@ -302,6 +302,21 @@ function getGramCandidates {
     return , (intersectGramRows $rows.ToArray())
 }
 
+function getGramFilterCandidates {
+    # 区画の中で、絞りの条件（filter。testGramFilterUsable が $true のもの）のすべての節を満たすファイルの番号の集まりを HashSet[int] で返す
+    param (
+        $segment,
+        $filter
+    )
+
+    $set = $null
+    foreach ($clause in $filter.Clauses) {
+        $found = getGramCandidates $segment $clause.Grams
+        if ($null -eq $set) { $set = $found } else { $set.IntersectWith($found) }
+    }
+    return , $set
+}
+
 function readGramToc {
     # 目録を読む（convertFromGramToc の形）。無い・読めない・形が違うときは $null
     param (

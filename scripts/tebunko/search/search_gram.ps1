@@ -1,9 +1,17 @@
 ﻿# 検索用の索引（gram 索引）に使う 2-gram の決まり（判断層。ファイルにも画面にも触らない）。
 # 本文の隣り合う 2 文字を値（uint32）にして索引に入れる。ワードを含む本文には、ワードのすべての 2-gram が必ず入っているので、
 # 検索語の 2-gram を含まないファイルは、照合しなくてよい。
+# 検索語から索引への問い合わせ（絞りの条件。newSearchFilter）を作るのもここ。索引の側は検索の文法を知らない。
 
 # 1 回の検索に使う 2-gram の数の上限（多いときは均等に間引く。間引いても候補が増えるだけで漏れない）
 ${searchGramMax} = 16
+
+# 文字のそろえ方の名前（docs/design/index-data/gram-index.md）。書く側（addTextGrams）と読む側（getSearchGramValues）がこの決まりでそろえる。
+# 決まりを変えるときは名前を変える（絞りの条件に載せ、索引の側が自分の作り方と同じかを確かめる）
+${gramFoldName} = "lower-invariant-v1"
+
+# 絞りの条件の欄（検索の対象の種類）。今は本文だけ
+${searchFilterFieldContent} = "content"
 
 function getSearchGramValues {
     # 検索語から、候補の絞り込みに使う 2-gram の値（uint32。addTextGrams と同じ値）を返す（重複なし・最大 searchGramMax 個）。
@@ -275,4 +283,42 @@ function getGramSearchText {
         return $word
     }
     return (getRegexRequiredText $word)
+}
+
+function newSearchFilter {
+    # 検索語から、索引への問い合わせ「絞りの条件」を作る（検索の文法を知るのはここだけ。索引は語を見ない）。
+    # @{ Field（欄）; Fold（文字のそろえ方の名前）; Clauses（節の並び） } を返す。全部の節を満たす文書が候補。
+    # 節は @{ Grams（2-gram の値。uint32[]）; Need（そのうち、いくつ以上を含めば節を満たすか） }。
+    # 条件は必ず広めに作る（語に当たる文書は、必ずすべての節を満たす）。今は、語（正規表現なら必ず含まれる文字）の 2-gram を
+    # 全部含む節 1 つ（Need = 2-gram の数）。2-gram を作れない語は節なし（索引で絞れない。全部を照合する）
+    param (
+        [string]$word,
+        [bool]$simpleMatch
+    )
+
+    $clauses = New-Object System.Collections.Generic.List[hashtable]
+    $grams = getSearchGramValues (getGramSearchText $word $simpleMatch)
+    if ($grams.Count -gt 0) {
+        $clauses.Add(@{ Grams = $grams; Need = $grams.Count })
+    }
+    return @{ Field = ${searchFilterFieldContent}; Fold = ${gramFoldName}; Clauses = $clauses.ToArray() }
+}
+
+function testGramFilterUsable {
+    # 絞りの条件（newSearchFilter）で、今の gram 索引（index/gram_index.ps1）が絞れるか。
+    # 今の索引は本文の欄だけを持ち、lower-invariant-v1 でそろえ、「集まりを全部含む」文書だけを引ける（いくつ以上を数える読み方は無い）。
+    # これに合わない条件・節の無い条件は $false（絞らず、全部を照合する）
+    param (
+        $filter
+    )
+
+    if ($null -eq $filter -or $filter.Field -ne ${searchFilterFieldContent} -or $filter.Fold -cne ${gramFoldName} -or @($filter.Clauses).Count -eq 0) {
+        return $false
+    }
+    foreach ($clause in $filter.Clauses) {
+        if ($clause.Grams.Count -eq 0 -or $clause.Need -ne $clause.Grams.Count) {
+            return $false
+        }
+    }
+    return $true
 }

@@ -1,6 +1,6 @@
 ﻿# 2-gram の索引（gram 索引）の決まり（判断層。ファイルにも画面にも触らない）。
 # 検索のたびに本文インデックスのファイルを全部読まないよう、本文インデックスのファイルごとの 2-gram を自前の索引に持ち、
-# 検索語のすべての 2-gram を含むファイルだけを照合する（search/search_gram.ps1 の getSearchGramValues）。
+# 検索語のすべての 2-gram を含むファイルだけを照合する（検索語から作る絞りの条件は search/search_gram.ps1 の newSearchFilter）。
 # 検索語を含むファイルには、検索語のすべての 2-gram が必ず入っているため、絞っても結果は変わらない。
 # 索引が使えないとき・ファイルが変わったとき・索引に無いファイルは、必ず照合する側に倒す（漏れさせない）。
 # ファイルの読み書きは gram_index_store.ps1（状態層）、検索への組み込みは gram_search.ps1 が行う。
@@ -23,15 +23,6 @@ ${gramSegmentFilePattern} = "g*.seg"
 # 区画の数の上限（超えたらまとめ直す）と、1 つの区画に入れる 2-gram の組の数の上限（作るときのメモリを抑える）
 ${gramSegmentLimit} = 8
 ${gramBatchPostings} = 12000000
-
-function testGramIndexUsable {
-    # gram 索引で絞れるか。検索語（正規表現なら必ず含まれる文字）から 2-gram を作れるとき（grams は getSearchGramValues の結果）だけ $true
-    param (
-        [uint32[]]$grams
-    )
-
-    return ($grams.Count -gt 0)
-}
 
 function getGramSegmentLayout {
     # 区画のファイルの中身の置き場所（先頭からのバイト数）と全体の長さを返す。
