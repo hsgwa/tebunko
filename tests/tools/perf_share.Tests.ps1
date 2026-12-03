@@ -43,6 +43,16 @@ Describe "share.ps1 の比べ" -Tag Unit {
         $r.ShareCold | Should -BeNullOrEmpty
     }
 
+    It "比べる総数は、1 回目から順に数え終えた最初の回（<name>）" -TestCases @(
+        @{ name = "1 回目が数え終えていれば 1 回目"; totals = @(30, 31); expect = 30 }
+        @{ name = "1 回目が時間切れなら、2 回目以降に数え終えた回"; totals = @(-1, -1, 30); expect = 30 }
+        @{ name = "どの回も時間切れなら -1"; totals = @(-1, -1); expect = -1 }
+        @{ name = "数えない版なら null"; totals = @($null, $null); expect = $null }
+    ) {
+        param ($name, $totals, $expect)
+        getShareHitTotal @($totals | ForEach-Object { [pscustomobject]@{ HitTotal = $_ } }) | Should -Be $expect
+    }
+
     It "上限で打ち切った語は、両方の側に + を付け、総数（HitTotal）を並べる" {
         $local = newSearchRaw "大量" @(@{ ShownMs = 100; TotalMs = 120; Hits = 2; HitTotal = 30; Truncated = $true; Route = "all" })
         $share = newSearchRaw "大量" @(@{ ShownMs = 200; TotalMs = 240; Hits = 2; HitTotal = -1; Truncated = $true; Route = "all" })
@@ -147,6 +157,16 @@ Describe "perf.yml の入力 share" -Tag Unit {
         }
     }
 
+    It "ジョブの終わりに、失敗した run でも共有を外す（計測の後）" {
+        $index = [array]::IndexOf($script:names, "共有フォルダを外す")
+        $index | Should -BeGreaterThan -1
+        $step = $script:steps[$index]
+        $step | Should -Match "(?m)^        if: \$\{\{ always\(\) && inputs\.share == '1' && inputs\.base_ref == '' \}\}$"
+        $step | Should -Match "Remove-SmbShare -Name `"tebunko-perf`" -Force"
+        [regex]::Match($step, "(?ms)^        run: \|\n(.*)$").Groups[1].Value | Should -Not -Match "[^\x00-\x7F]" -Because "run は ASCII だけ"
+        $index | Should -BeGreaterThan ([array]::IndexOf($script:names, "計測する"))
+    }
+
     It "前と後の比べでは測らず、0 以外なら警告を出す" {
         $compare = $script:steps[[array]::IndexOf($script:names, "前と後を比べて測る")]
         $compare | Should -Match '"SHARE"\)\)'
@@ -155,7 +175,7 @@ Describe "perf.yml の入力 share" -Tag Unit {
 
 Describe "measure_perf.ps1 -ShareIndex" -Tag Io {
     # 同じ本文インデックスを、ローカルのパスのまま -ShareIndex にも渡して、共有の側を測る流れと結果の形を確かめる（この PC に共有は作らない）。
-    # 通しは 1 回だけ（全件の出力も含める）。答えがローカルと違う場面は、上の部品のテスト（getShareProblems）で確かめる
+    # 通しは、全件の出力を含めた 1 回と、答えが違うときに失敗することを見る軽い 1 回（語 1 つ・1 回）。答えの比べの細かい場面は、上の部品のテスト（getShareProblems）で確かめる
     BeforeAll {
         $ws = Join-Path $TestDrive "share"
         $index = Join-Path $ws "store\content\perfdata"
@@ -203,6 +223,18 @@ Describe "measure_perf.ps1 -ShareIndex" -Tag Io {
         $md.Contains($TestDrive) | Should -Be $false
         [System.IO.File]::ReadAllText("$out\result.json").Contains($TestDrive.Replace("\", "\\")) | Should -Be $false
         @(Import-Csv "$out\share-searches.csv").Count | Should -Be 4
+    }
+
+    It "共有の側の答えがローカルと違えば、result.json を書いた後に失敗にする" {
+        # 共有の側に、中身の違う置き場（インデックスを作っていない TSV だけの置き場）を渡す。語 1 つ・1 回・全件の出力なし
+        $other = Join-Path $TestDrive "share-other\store\content\perfdata"
+        writeTsv "$other\総務\名簿.xlsx\シート1.tsv" @("11`tみかんの田中`t総務")
+        $ws3 = Join-Path $TestDrive "share-local"
+        $local = Join-Path $ws3 "store\content\perfdata"
+        writeTsv "$local\総務\名簿.xlsx\シート1.tsv" @("11`tみかんの田中`t総務")
+        { & $script:measure -Index $local -ShareIndex $other -Work $ws3 -Words $words -WordNames "まれ" -Count 1 -MaxGramRatio 0 -SampleMs 50 6>$null } | Should -Throw "*共有フォルダの結果がローカルと合いません*共有の検索 まれ:*"
+        $r = [System.IO.File]::ReadAllText("$ws3\result\result.json") | ConvertFrom-Json
+        @($r.Share.Problems).Count | Should -BeGreaterThan 0
     }
 
     It "-Index が無ければ止める" {

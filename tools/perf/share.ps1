@@ -14,6 +14,18 @@ function newSharePair($local, $share) {
     return [ordered]@{ Local = $local; Share = $share; Ratio = (getShareRatio $local $share) }
 }
 
+function getShareHitTotal($rows) {
+    # 比べに使う検索の総数（HitTotal）。1 回目から順に、数え終えた（0 以上の）最初の回の値。どの回も時間切れなら -1、数えない版（どの回も $null）なら $null
+    $timedOut = $false
+    foreach ($r in @($rows)) {
+        if ($null -eq $r -or $null -eq $r.HitTotal) { continue }
+        if ([double]$r.HitTotal -ge 0) { return $r.HitTotal }
+        $timedOut = $true
+    }
+    if ($timedOut) { return -1 }
+    return $null
+}
+
 function newShareSearchResult {
     # 1 つの語の、ローカルと共有の検索の生の結果（measure_search.ps1 の JSON）から、1 回目と 2 回目の比べを作る。
     # coldCache なら、共有の側の冷えた 1 回目（ShareCold）も、ローカルと同じ線で作る（2 回目は、1 回目に読まなかった部分がまだ冷えていることがあるが、そのまま出す）
@@ -29,7 +41,7 @@ function newShareSearchResult {
     function rowValue($rows, [int]$index, [string]$key) { if ($rows.Count -le $index) { return $null }; return $rows[$index].$key }
     return [ordered]@{
         Name = [string]$localRaw.Name; Hits = $l[0].Hits; ShareHits = $s[0].Hits; Truncated = [bool]$l[0].Truncated; ShareTruncated = [bool]$s[0].Truncated
-        HitTotal = $l[0].HitTotal; ShareHitTotal = $s[0].HitTotal
+        HitTotal = (getShareHitTotal $l); ShareHitTotal = (getShareHitTotal $s)
         Route = [string]$l[0].Route; ShareRoute = [string]$s[0].Route
         FirstShownMs = newSharePair (rowValue $l 0 "ShownMs") (rowValue $s 0 "ShownMs")
         SecondShownMs = newSharePair (rowValue $l 1 "ShownMs") (rowValue $s 1 "ShownMs")
