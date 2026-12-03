@@ -70,6 +70,14 @@ ${ingestWorkerScript} = {
     }
 }
 
+function writeIngestStartLog {
+    # 取り込みの始めの区切りの空行と、どの経路で読むか（C# の部品を使うか）・使わないときの理由の 1 行をログに書く
+    # （docs/design/structure/native.md「読み込みと経路の切り替え」）
+    writeIndexerLog ""
+    $nativeStatus = getNativeCoreStatus
+    writeIndexerLog $(if ($nativeStatus.Used) { "Word・PowerPoint の文書は、C# の部品（DLL）で読みます。" } else { "C# の部品（DLL）は使いません（理由: $($nativeStatus.Reason)）。" })
+}
+
 # 司令が並びの先を見る件数（空いているワーカー向けのファイルを先に渡すため）。大きくすると、本文インデックスのファイルの書き出しが遅れるフォルダが増える
 ${ingestLookAhead} = 200
 
@@ -1262,15 +1270,12 @@ function invokeIndexerBody {
     }
     $readers = getIngestWorkerCount $channel.Workers $total ([int](readSettings).ingestThreads)
     $workerCount = if ($readers -gt 0) { $readers + $appNames.Count } else { 0 }
-    writeIndexerLog ""
+    writeIngestStartLog
     if ($workerCount -gt 0) {
         writeIndexerLog "$total 件のファイルを取り込みます。（Office を使わずに読むファイルは $readers 個のスレッド、Excel・Word・PowerPoint のファイルはそれぞれ 1 つのスレッド（Office も 1 つ）で並べて取り込みます。1ファイルの取り込みに ${fileTimeoutMinutes} 分以上かかった場合は、そのファイルを失敗として次のファイルへ進みます）"
     } else {
         writeIndexerLog "$total 件のファイルを取り込みます。（1ファイルの取り込みに ${fileTimeoutMinutes} 分以上かかった場合は、そのファイルを失敗として次のファイルへ進みます）"
     }
-    # どの経路で読むか（C# の部品を使うか）と、使わないときの理由（docs/design/structure/native.md「読み込みと経路の切り替え」）
-    $nativeStatus = getNativeCoreStatus
-    writeIndexerLog $(if ($nativeStatus.Used) { "Word・PowerPoint の文書は、C# の部品（DLL）で読みます。" } else { "C# の部品（DLL）は使いません（理由: $($nativeStatus.Reason)）。" })
 
     # 取り込んだ件数・利用者のPowerPointのために取り込めなかった件数（失敗の件数に含む。一覧は「未取り込み」のまま次回に回す。終わりの案内で、再取り込みの選択が要る失敗と分ける）・
     # 最後に取り込みのワーカーに渡したファイル（画面に「取り込み中のファイル」として出す）は、結果の受け方（completeIngestJob）と共有する $run に置く。
@@ -1296,8 +1301,7 @@ function invokeIndexerBody {
                 WorkDir = $workspace.Dir; TmpDir = ${tmpDir}; TmpDirReason = ${tmpDirReason}; PublishDir = $workspace.PublishDir
                 FileTimeoutMinutes = $fileTimeoutMinutes; RestartInterval = $restartInterval; OfficePids = $channel.OfficePids
                 UserOfficePids = $channel.UserOfficePids
-                OfficeRecordDir = $officeRecordDir; Channel = $channel
-                Native = (exportNativeCoreState)
+                OfficeRecordDir = $officeRecordDir; Channel = $channel; Native = (exportNativeCoreState)
             })
         } else {
             $script:officePidSink = $channel.OfficePids
