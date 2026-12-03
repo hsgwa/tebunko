@@ -1,6 +1,6 @@
 ﻿# 2-gram の索引（gram 索引）の決まり（判断層。ファイルにも画面にも触らない）。
 # 検索のたびに本文インデックスのファイルを全部読まないよう、本文インデックスのファイルごとの 2-gram を自前の索引に持ち、
-# 検索語のすべての 2-gram を含むファイルだけを照合する（検索語から作る絞りの条件は search/search_gram.ps1 の newSearchFilter）。
+# 検索語のすべての 2-gram を含むファイルだけを照合する（検索語から作る絞りの条件は search/search_gram.ps1 の newSearchFilter。今の索引で引けるかは testGramFilterUsable）。
 # 検索語を含むファイルには、検索語のすべての 2-gram が必ず入っているため、絞っても結果は変わらない。
 # 索引が使えないとき・ファイルが変わったとき・索引に無いファイルは、必ず照合する側に倒す（漏れさせない）。
 # ファイルの読み書きは gram_index_store.ps1（状態層）、検索への組み込みは gram_search.ps1 が行う。
@@ -23,6 +23,35 @@ ${gramSegmentFilePattern} = "g*.seg"
 # 区画の数の上限（超えたらまとめ直す）と、1 つの区画に入れる 2-gram の組の数の上限（作るときのメモリを抑える）
 ${gramSegmentLimit} = 8
 ${gramBatchPostings} = 12000000
+
+# 文字のそろえ方の名前（docs/design/index-data/gram-index.md）。書く側（search/search_gram.ps1 の addTextGrams）と
+# 読む側（同じく getSearchGramValues）がこの決まりでそろえる。決まりを変えるときは名前を変える
+# （絞りの条件に載せ、索引の側が自分の作り方と同じかを確かめる。testGramFilterUsable）
+${gramFoldName} = "lower-invariant-v1"
+
+# 絞りの条件の欄（検索の対象の種類）。今は本文だけ
+${searchFilterFieldContent} = "content"
+
+function testGramFilterUsable {
+    # 絞りの条件（search/search_gram.ps1 の newSearchFilter）で、今の gram 索引が絞れるか。
+    # 今の索引は本文の欄だけを持ち、lower-invariant-v1 でそろえ、「集まりを全部含む」文書だけを引ける（いくつ以上を数える読み方は無い）。
+    # これに合わない条件・節の無い条件は $false（絞らず、全部を照合する）。
+    # 今はどの区画も読み方が同じなので条件だけで決まる。行まで絞る区画が入ると、引けるかが区画ごとに変わるので、区画も引数に取る形になる
+    param (
+        $filter
+    )
+
+    if ($null -eq $filter -or $filter.Field -cne ${searchFilterFieldContent} -or $filter.Fold -cne ${gramFoldName} -or
+        $null -eq $filter.Clauses -or @($filter.Clauses).Count -eq 0) {
+        return $false
+    }
+    foreach ($clause in $filter.Clauses) {
+        if ($clause.Grams.Count -eq 0 -or $clause.Need -ne $clause.Grams.Count) {
+            return $false
+        }
+    }
+    return $true
+}
 
 function getGramSegmentLayout {
     # 区画のファイルの中身の置き場所（先頭からのバイト数）と全体の長さを返す。

@@ -303,7 +303,8 @@ function getGramCandidates {
 }
 
 function getGramFilterCandidates {
-    # 区画の中で、絞りの条件（filter。testGramFilterUsable が $true のもの）のすべての節を満たすファイルの番号の集まりを HashSet[int] で返す
+    # 区画の中で、絞りの条件（filter。testGramFilterUsable が $true のもの）のすべての節を満たすファイルの番号の集まりを HashSet[int] で返す。
+    # 節が無ければ $null（すべてが候補の意味にはしない）。呼ぶ側は testGramFilterUsable で、節の無い条件を先に外す
     param (
         $segment,
         $filter

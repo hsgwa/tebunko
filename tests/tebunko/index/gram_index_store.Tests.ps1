@@ -611,18 +611,15 @@ Describe "名前の並びが「部署1」「部署10」のようなときも、�
 
 Describe "絞りの条件（newSearchFilter）で絞った候補" -Tag Io {
     BeforeAll {
-        function script:newFilterTree {
-            # 速さの計測の語（0 件・まれ・散らばる組・1 文字など）の当たり方が分かれる 4 つのファイルを持つインデックス「営業」を作る
-            param ([string]$base)
-            $index = "$base\index"
-            putContentIndex $index "営業" "a" "A.xlsx" "見積書 該当" | Out-Null
-            putContentIndex $index "営業" "b" "B.xlsx" "契約期間 要約書 注文" | Out-Null
-            putContentIndex $index "営業" "c" "C.xlsx" "請求明細 納品 ゑ Hello" | Out-Null
-            putContentIndex $index "営業" "d" "D.xlsx" "見積の請求書 12345" | Out-Null
-            $tree = @{ Index = $index; Gram = "$base\gram" }
-            [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
-            return $tree
-        }
+        # 速さの計測の語（0 件・まれ・散らばる組・1 文字など）の当たり方が分かれる 4 つのファイルを持つインデックス「営業」を 1 回だけ作る
+        # （どのテストも読むだけ）
+        $index = "$TestDrive\filter\index"
+        putContentIndex $index "営業" "a" "A.xlsx" "見積書 該当" | Out-Null
+        putContentIndex $index "営業" "b" "B.xlsx" "契約期間 要約書 注文" | Out-Null
+        putContentIndex $index "営業" "c" "C.xlsx" "請求明細 納品 ゑ Hello" | Out-Null
+        putContentIndex $index "営業" "d" "D.xlsx" "見積の請求書 12345" | Out-Null
+        $script:filterTree = @{ Index = $index; Gram = "$TestDrive\filter\gram" }
+        [void](updateGramIndexOf $script:filterTree.Index $script:filterTree.Gram "営業")
     }
 
     It "<name>「<word>」は今の絞りと同じ候補（<expected>）" -TestCases @(
@@ -639,10 +636,9 @@ Describe "絞りの条件（newSearchFilter）で絞った候補" -Tag Io {
         @{ name = "数字"; word = "2345"; simple = $true; expected = "d" }
         @{ name = "英字の大小"; word = "hELLO"; simple = $true; expected = "c" }
     ) {
-        $tree = newFilterTree "$TestDrive\f$([guid]::NewGuid().ToString('N'))"
-        $got = candidateRels $word $tree $simple
+        $got = candidateRels $word $script:filterTree $simple
         if ($null -eq $expected) {
-            $got | Should -BeNullOrEmpty
+            ($null -eq $got) | Should -BeTrue
             (testGramFilterUsable (newSearchFilter $word $simple)) | Should -BeFalse
         } else {
             $want = @($expected -split ";" | Where-Object { $_ } | ForEach-Object { "営業\$_\content_index.xlsx.001.tsv" }) -join ";"
@@ -651,7 +647,7 @@ Describe "絞りの条件（newSearchFilter）で絞った候補" -Tag Io {
     }
 
     It "節が 2 つのときは、両方の節を満たすファイルだけ" {
-        $tree = newFilterTree "$TestDrive\f2"
+        $tree = $script:filterTree
         $filter = newSearchFilter "見積" $true
         $filter.Clauses = @($filter.Clauses[0], (newSearchFilter "請求" $true).Clauses[0])
         $dir = "$($tree.Gram)\営業"
