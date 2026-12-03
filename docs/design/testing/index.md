@@ -40,7 +40,7 @@ flowchart LR
 | 画面のスモークテスト | 画面の起動・タブ・検索・インデックスの作成・ワークスペースの変更・閉じるの流れが壊れること（XAML の読み込み・イベントの配線・ダイアログの開閉・後片付けの例外） | `gui.yml`（`gui-smoke`。`tests/gui/`・タグ `Gui`）。毎日の `nightly.yml` から呼ぶ。手元は `.\tests\run.ps1 -Tag Gui`。[画面のスモークテスト](gui-smoke.md) | –（毎日の `nightly.yml`） |
 | 静的解析 | PSScriptAnalyzer の全規則（ベースラインより増えない）・5.1 に無い書き方と、安全性にかかわる 14 ルールの指摘 | `test.yml`（版は 1.25.0 に固定）と `tests/meta/safety.Tests.ps1` | CI の `test` |
 | 検索とインデックス作成の速さ | 検索・本文インデックスの作成・取り込み（.docx・.pptx）が、ランナーで測った数字から決めた上限より遅くなること | `perf-check.yml`（`search`・`ingest`）。PR にラベル `perf-check` を付けたときと main への push で流す。[`perf-check.yml`](ci.md) | ―（流した PR で落ちていればマージしない） |
-| 個人情報・文字コード | 利用者名入りのパス・メールアドレス・Office ファイルの作成者名、BOM・CRLF でないスクリプト | `tools/check_commit.ps1`。[公開してはいけない内容の検査](pre-commit.md) | フックと CI の `test` |
+| 個人情報・文字コード | 利用者名入りのパス・メールアドレス・Office ファイルの作成者名、BOM・CRLF でないスクリプト、`scripts/` の CP932 で表せない文字 | `tools/check_commit.ps1`。[公開してはいけない内容の検査](pre-commit.md) | フックと CI の `test` |
 | DCO（`Signed-off-by`） | 作者の署名の無いコミット | `tools/check_signoff.ps1` | フックと CI の `test` |
 | リリースのタグ | 形が `v<メジャー>.<マイナー>.<パッチ>` でないタグ、指すコミットが main の履歴に無いタグ | `tools/check_release_tag.ps1` | `release.yml` の `guard`（公開前） |
 | コミット・PR のタイトル | Conventional Commits の形でないもの | `tools/check_commit_message.ps1` | フックと CI の `pr-title` |

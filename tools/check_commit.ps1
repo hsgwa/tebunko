@@ -14,6 +14,7 @@
 #     確かめたものだけを blob の SHA-1 で通す。ZIP の中に入ったものは、確かめようが無いため止める
 #   - 手元で実行したときは、Windows のユーザー名そのもの
 #   - .ps1・.xaml が BOM 付き UTF-8・CRLF であること
+#   - scripts/ の .ps1・.xaml・.txt が CP932（Shift_JIS）で表せる文字だけであること（findCp932Problems。判定は tools/cp932.ps1）
 #   - テキストのファイルに、タブ・CR・LF 以外の制御文字と LF の無い CR が無いこと（エスケープの化け。findControlCharProblems）
 #   - ファイル名・フォルダ名が UTF-8 で 255 バイト以下であること（Linux で取り出せないと OpenSSF Scorecard などが動かない）
 #   - コミットの作者・コミッターのメールアドレスが GitHub の noreply であること
@@ -29,6 +30,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression
 
 $rootDir = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot "cp932.ps1")
 
 # 例示用として書いてよい名前（C:\Users\<名前> と Office の作成者名）
 $allowedNames = @("", "test", "a", "public", "default")
@@ -582,6 +584,26 @@ function findEncodingProblems([string]$path, [byte[]]$bytes) {
     return $problems
 }
 
+# scripts/ の .ps1・.xaml・.txt は CP932（Shift_JIS）で表せる文字だけ。単一 .ps1 を Shift_JIS で保存し直しても、
+# 字が落ちたり別の字に化けたりしないため（docs/design/gui/common.md）。best-fit を使わないので「〜」（U+301C）も止まる。
+# 同じ判定を tests/meta/encoding.Tests.ps1 も使うが、そちらは変えたファイルに応じて選ぶテストに入らないことがあるため、
+# 変えたファイルを必ず調べるここでも止める
+function findCp932Problems([string]$path, [byte[]]$bytes) {
+    if ($path -notmatch '(?i)^scripts/.+\.(ps1|xaml|txt)$') { return @() }
+    $offset = if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { 3 } else { 0 }
+    $lines = $utf8.GetString($bytes, $offset, $bytes.Length - $offset) -split "`r?`n"
+    # findNonCp932Chars は配列を 1 つの値として返す（@() で包むと、配列を 1 つ持つ配列になる）
+    [string[]]$found = findNonCp932Chars $lines
+    if ($found.Count -eq 0) { return @() }
+    # 一覧の 1 つは "<行番号>: <文字> (U+XXXX)"
+    $first = if ($found[0] -match '^(\d+): (.+) \((U\+[0-9A-F]+)\)$') { "$($Matches[1]) 行目の $($Matches[2])（$($Matches[3])）" } else { $found[0] }
+    # U+FFFD は、UTF-8 として読めないバイトを読んだときに入る字（ファイルが UTF-8 でない）
+    if ($found[0] -match '\(U\+FFFD\)$') {
+        $first = "$($found[0].Split(':')[0]) 行目に UTF-8 として読めないバイトがある（U+FFFD）。BOM 付き UTF-8 で保存し直す"
+    }
+    return @("CP932（Shift_JIS）で表せない文字が $($found.Count) 個ある（最初は $first。CP932 にある字に書き換える。例: U+301C の波ダッシュは U+FF5E の全角チルダ）")
+}
+
 # テキストのファイル（下のバイナリの拡張子と ZIP 以外の全部）は、タブ・CR・LF 以外の制御文字（0x00-0x1F・0x7F）と、
 # 後ろに LF の無い CR を含まない。文字列のエスケープを解釈する書き方でファイルを書くと、パスの \a \b \f \v \0 \e \r が
 # 制御文字に化けて入るため止める。UTF-16 のファイルも（NUL を含むため）ここで止まる。
@@ -634,6 +656,7 @@ foreach ($target in $targets) {
     }
     $items += @(findEncryptionProblems $target.Sha $bytes)
     $items += @(findEncodingProblems $target.Path $bytes)
+    $items += @(findCp932Problems $target.Path $bytes)
     $items += @(findControlCharProblems $target.Path $bytes)
     $items += @(findNameProblems $target.Path)
     foreach ($item in ($items | Select-Object -Unique)) {

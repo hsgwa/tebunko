@@ -62,7 +62,7 @@ Pester 5 はテストを「探す段階」と「流す段階」に分けて動�
 | テスト | 確かめること |
 |---|---|
 | `structure` | `$rootDir` などのパス定義、全 `.ps1` の構文、`ui/` のスクリプトで `$PSScriptRoot` を使わない、`gui.ps1` が指すインデクサのファイルがある、XAML が XML として読める・`gui.ps1` が使う `x:Name` がある、型を読み込む順で継承が解決できる |
-| `encoding` | 全 `.ps1`・`.xaml` が BOM 付き UTF-8 で、改行が CRLF。`.github/codecov.yml` が ASCII の文字だけ |
+| `encoding` | 全 `.ps1`・`.xaml` が BOM 付き UTF-8 で、改行が CRLF。`scripts/` の `.ps1`・`.xaml`・`.txt` が CP932 で表せる（PR とコミット前は `tools/check_commit.ps1` が止める）。`.github/codecov.yml` が ASCII の文字だけ |
 | `layers` | `shared/` にツールの名前が出てこない、ツール同士が互いを読み込まない、起動口からたどれない `.ps1` が無い、判断層（`text.ps1`・`index_name.ps1`・`source_name.ps1`・`search_query.ps1`・`indexer_decide.ps1`・`*_view.ps1`）に画面への依存が無い |
 | `links` | git で管理している全 `.md` の相対リンク（画像・参照リンクの定義・HTML の `href`/`src` を含む）の先のファイルがあり（大文字・小文字も区別する）、`.md` のアンカーの見出しがある（`tools/check_markdown_links.ps1`。外部の URL は調べない） |
 | `function_size` | `scripts/` の関数・メソッドが 80 行・入れ子 4 段以内か、許可の一覧（理由つき）にあること。許可の一覧の上限を超えて長くしていないこと（[設計の決まりの検査](unit-checks.md#設計の決まりの検査)） |
