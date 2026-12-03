@@ -6,6 +6,10 @@
 # 索引は本文インデックスだけから作るので、元のフォルダに届かないインデックス（取り込んだもの・検索だけのもの）でも作れる。
 # 書いている間も、検索は前の目録のまま読める（区画も目録も、一時ファイルに書き終えてから置き換える）。
 
+# 画面の裏の仕事が 2-gram を数えるスレッドの数。画面と同じプロセスで動くので、インデックス作成の回の終わり（最大 4）より減らし、
+# 自分のスレッドだけで数える（プールを作らない）。画面・検索と CPU を取り合って、画面が止まらないため
+${gramBuildWorkers} = 1
+
 function enterGramLock {
     # gram 索引の鍵を取る: @{ Mutex; Stream; Acquired }。取れなければ Acquired は $false（どちらも持たない）。
     # 取り方はインデックス作成の鍵（enterIndexerLock）と同じ: ミューテックス（同じセッションの重なり）を先に取り、
@@ -91,7 +95,7 @@ function invokeGramBuild {
         [string]$dir,
         $signal,
         [bool]$missingOnly = $false,
-        [int]$workers = 0
+        [int]$workers = ${gramBuildWorkers}
     )
 
     $result = @{ Built = $false; Locked = $false; Stopped = $false; Added = 0; Files = 0; Failed = @() }
