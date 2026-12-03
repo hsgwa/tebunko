@@ -1,7 +1,7 @@
 ﻿# ファイルの文字コードと改行のテスト。
 BeforeAll {
     . "$PSScriptRoot\..\helpers\load.ps1"
-    . "$PSScriptRoot\..\helpers\cp932.ps1"
+    . "$PSScriptRoot\..\..\tools\cp932.ps1"
 
     # run: の値を、YAML のインデントに基づいて取り出す（ブロックスカラー | 対応）。
     # 次のステップの手前にある YAML のコメント（run より浅いインデント）は含めない。
@@ -77,8 +77,9 @@ BeforeAll {
 Describe "文字コードと改行" -Tag Meta {
     BeforeAll {
         # PowerShell 5.1 は BOM なしのファイルをシステム既定のコードページ（CP932）で読むため、
-        # BOM を外すと日本語リテラルが化ける。改行は CRLF に揃える
-        $files = @(Get-ChildItem "$here\..\scripts", "$here" -Recurse -Include *.ps1, *.xaml |
+        # BOM を外すと日本語リテラルが化ける。改行は CRLF に揃える。
+        # C# の部品のソース（scripts\native\*.cs）も同じにする（csc.exe に -codepage:65001 を渡し、日本語のコメント・文言を書くため）
+        $files = @(@(Get-ChildItem "$here\..\scripts", "$here" -Recurse -Include *.ps1, *.xaml) + @(Get-ChildItem "$here\..\scripts\native" -Filter *.cs -File) |
             Where-Object { $_.FullName -notlike "*\testdata\*" })
     }
 
@@ -127,8 +128,8 @@ Describe "文字コードと改行" -Tag Meta {
 
     # scripts\ には CP932（Shift_JIS）で表せる文字だけを書く。単一 .ps1 を Shift_JIS で保存し直しても、
     # 記号の文字が落ちたり別の字に化けたりしないため（画面の印は Lucide のアイコン、theme.xaml の Icon.* で描く）。
-    # best-fit（近い字への置き換え）を使わないので、`〜`（U+301C）のように化ける字も止まる（tests\helpers\cp932.ps1）。
-    # 対象は scripts\ の .ps1・.xaml・.txt。tools\ の先頭・つなぎの行は tests\tools\new_single_script.Tests.ps1 が見る
+    # best-fit（近い字への置き換え）を使わないので、`〜`（U+301C）のように化ける字も止まる（tools\cp932.ps1）。
+    # 対象は scripts\ の .ps1・.xaml・.txt。コミット前と PR の CI では tools\check_commit.ps1 が同じ判定で止める（ここは全体の確かめ）。tools\ の先頭・つなぎの行は tests\tools\new_single_script.Tests.ps1 が見る
     It "scripts/ の .ps1・.xaml・.txt は CP932 で表せる文字だけ" {
         $targets = @(Get-ChildItem "$here\..\scripts" -Recurse -Include *.ps1, *.xaml, *.txt)
         $targets.Count -gt 20 | Should -Be $true

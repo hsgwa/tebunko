@@ -9,6 +9,12 @@
 #   呼び出し（workflow_call）… 全部のテスト（tests\run.ps1 -Ci。カバレッジの下限を含む）・Codecov への送信・全体の静的解析。
 #                        nightly.yml（毎日 1 回、main）と release.yml（タグの push）から呼ぶ。
 # main への push では動かさない（毎日の nightly.yml が main を確かめる）。
+# C# の部品（DLL）について 2 通りで流す（docs/design/testing/ci.md「test.yml」）。先に「DLL なし」（C# の部品を置かない。公式の配布物と同じ）、
+# 次に scripts\native\build.ps1 で DLL をビルドして置いた「DLL あり」。
+#   呼び出し（nightly・release）: 全部のテストを 2 回。カバレッジ（-Ci）は「DLL あり」の run で測る
+#   （PowerShell の道は、同じ run の中で切り替え setNativeCoreEnabled と、DLL を使わない条件のテストで通す）。
+#   PR: 1 回目は変更に対応するテスト。2 回目（DLL あり）は、DLL の読み込みのテストと safety だけ。今は DLL を使う道具が無く、
+#   ほかのテストは DLL の有無で通る道が変わらないため（道具を C# に切り替えたら、その道具のテストを 2 回目に足す）。
 name: test
 
 on:
@@ -70,12 +76,27 @@ jobs:
 
       # PR で変えたファイルに対応するテストと、変えた .ps1 の静的解析。pull_request では PR をマージした形のコミットを取り出すため、
       # 1 つ目の親（HEAD^1）が main で、HEAD^1 から HEAD までが PR の変更になる
-      - name: 変更に対応するテストと静的解析（PR）
+      - name: 変更に対応するテストと静的解析（PR・DLL なし）
         if: github.event_name == 'pull_request'
         shell: powershell
         run: .\tools\run_commit_tests.ps1 -Base HEAD^1
 
-      - name: テスト（Unit・Io・Meta）
+      - name: テスト（Unit・Io・Meta・DLL なし）
+        if: github.event_name != 'pull_request'
+        shell: powershell
+        run: .\tests\run.ps1 -ResultFile work\test\results-nodll.xml
+
+      # 管理者と同じ手順で、Windows に入っている csc.exe だけで C# の部品をビルドし、scripts\native\ に置く（以後の手順は「DLL あり」）
+      - name: C# の部品（DLL）をビルドする
+        shell: powershell
+        run: .\scripts\native\build.ps1
+
+      - name: DLL の読み込みと safety のテスト（PR・DLL あり）
+        if: github.event_name == 'pull_request'
+        shell: powershell
+        run: .\tests\run.ps1 -Path .\tests\tebunko\core\native.Tests.ps1,.\tests\meta\safety.Tests.ps1
+
+      - name: テスト（Unit・Io・Meta・DLL あり。カバレッジの下限を含む）
         if: github.event_name != 'pull_request'
         shell: powershell
         run: .\tests\run.ps1 -Ci

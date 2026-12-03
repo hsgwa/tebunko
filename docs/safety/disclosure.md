@@ -49,6 +49,7 @@ start "" conhost.exe "%PS1%" -NoProfile -STA -ExecutionPolicy RemoteSigned -Wind
 - **範囲**: `%~dp0scripts`（`tebunko.bat` があるフォルダの `scripts`）配下のみ。実行するスクリプトはすべてここにある。インデックス（`work`）には触らない。システム全体やユーザーのドキュメントには影響しない。画面（`gui.ps1`）も起動時に同じ `scripts` 配下に対して同じ解除を行う（ショートカットから直接起動したときのため）。
 - **実行ポリシー**: `Bypass` は使わず `RemoteSigned` で起動する。恒久的な設定変更（`Set-ExecutionPolicy`）も行わない。`-ExecutionPolicy` はこのプロセスだけに効く。理由は次の「`RemoteSigned` で起動する理由」を参照。
 - **`conhost.exe` を通す理由**: 既定のターミナルが Windows Terminal の場合でも `-WindowStyle Hidden` で PowerShell の窓を隠すため（[画面の共通仕様](../design/gui/common.md#配布と実行ポリシーmark-of-the-web)）。
+- **C# の部品（DLL）**: 管理者がビルドして置いた `scripts\native\tebunko.core.dll` も、この解除の範囲に入る。EDR からは「Mark-of-the-Web を外して、署名の無い DLL を読み込む」形に見える（下の [C# の部品（DLL）](#c-の部品dll)）。
 - **恒久的な解消策**: 配布物のカタログ（[配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）](scans.md#配布物の完全性カタログハッシュ一覧来歴の署名)）にコードサイニング証明書で署名すれば、この `Unblock-File` は不要になり、`AllSigned` でも動作する。
 
 ## 起動に失敗したときの知らせ（`tebunko.bat`）
@@ -184,6 +185,16 @@ $r = Test-FileCatalog -Path .\scripts -CatalogFilePath <ダウンロードした
 @($r.CatalogItems.Keys + $r.PathItems.Keys | Sort-Object -Unique | Where-Object { $_ -ne 'tebunko.bat' -and $r.CatalogItems[$_] -ne $r.PathItems[$_] })
 ```
 - **第三者の部品**: インストーラーとアンインストーラーの本体は Inno Setup のものである（[Inno Setup License](https://jrsoftware.org/files/is/license.txt)）。インストールとアンインストールのときだけ動き、tebunko の実行中には使わない。ツール本体が同梱する第三者の部品は、アイコンの形（Lucide。ISC ライセンス、一部 MIT）の 1 件だけで、実行されるコードではない（[供給網（サプライチェーン）とライセンス](supply-chain.md)）。
+
+## C# の部品（DLL）
+
+件数ぶん回る計算を速くする DLL（`tebunko.core.dll`）は、公式の配布物に含めない。導入する会社の管理者が、配布物の C# のソース（`scripts/native/*.cs`）を `scripts/native/build.ps1` で Windows に入っている `csc.exe` から 1 回ビルドし、`scripts\native\` に置いて社内に配る。DLL が無ければ PowerShell だけで同じ結果を出す（遅くなるだけ）。
+
+- **署名が無い**: DLL は使う会社の中でソースからビルドするため、署名されていない。アプリケーション制御や EDR からは「`powershell.exe` が署名の無い DLL を読み込む」形に見える。
+- **読み込む所は 1 か所**: `scripts/tebunko/core/native.ps1` の `LoadFrom` だけ。読み込む前に、DLL の版の情報に書いた版の印（ソースの SHA-256）が今のソースと同じかを読み込まずに確かめる。違えば読み込まない（版を上げた後にビルドし直していない DLL）。版の印は改ざんの確かめではない。
+- **読み込まれないとき**: Mark-of-the-Web が付いたままの DLL や、IP アドレスで指した共有フォルダ（`\\192.0.2.1\共有` など）に置いた DLL は、.NET が 0x80131515 で読み込みを断る。そのときも PowerShell の道で動く。書き込めない置き場では起動時の `Unblock-File` が効かない。制限言語モードでは DLL を使わない。
+- **ロック**: 一度読み込んだ DLL（読み込みを断られた DLL も）は、tebunko を閉じるまで上書き・削除できない。ビルドし直すときは tebunko をすべて閉じる（`build.ps1` は使用中なら止まる）。
+- **カタログとハッシュの一覧**: リリースに載せるカタログ（`tebunko.cat`）とハッシュの一覧は、公式の配布物の中身から作る。管理者が DLL を置くと、`Test-FileCatalog -Path .\scripts` はカタログに無い DLL があるため失敗する。扱い（管理者が作り直すか、DLL を確かめの対象の外にするか）は、管理者向けの手順を作るときに決める（検討中）。
 
 ## 単一 .ps1 版（試験版）
 

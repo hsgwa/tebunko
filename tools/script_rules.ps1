@@ -59,7 +59,8 @@ $script:bannedCodePatterns = [ordered]@{
     Network              = 'Invoke-WebRequest|Invoke-RestMethod|WebClient|HttpClient|Net\.Sockets|Start-BitsTransfer|DownloadFile|DownloadString|System\.Net\.'
     PInvoke              = 'DllImport|GetDelegateForFunctionPointer'
     Registry             = 'HKLM|HKCU|HKEY_|HKCR|\bHKU\b|HKCC|Set-ItemProperty|New-ItemProperty|(Remove|Clear|Rename|Copy|Move)-ItemProperty|Registry::|Microsoft\.Win32\.Registry|Registry\]::|\bRegistry(Key|Hive|View|ValueKind|Rights)\b|OpenSubKey|OpenBaseKey|OpenRemoteBaseKey|CreateSubKey|DeleteSubKey|PSProvider\s+\W?Registry|\bReg(Read|Write|Delete)\b|StdRegProv|\breg(\.exe)?\s+(query|add|delete|copy|save|load|unload|restore|import|export|compare|flags)\b'
-    PrivilegeService     = 'Set-Acl|icacls|schtasks|New-Service|Start-Service|sc\.exe|-Verb\s+RunAs'
+    # sc.exe は、名前の一部に含む csc.exe（DLL のビルド）に当てないよう、前が語の文字でないときだけ当てる
+    PrivilegeService     = 'Set-Acl|icacls|schtasks|New-Service|Start-Service|(?<![\w.-])sc\.exe|-Verb\s+RunAs'
     ExecutionPolicySet   = 'Set-ExecutionPolicy'
     ExecutionPolicyBypass = 'ExecutionPolicy\s+Bypass'
     Credential           = 'Get-Credential|ConvertTo-SecureString|PSCredential'

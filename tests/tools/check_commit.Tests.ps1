@@ -1,6 +1,6 @@
 ﻿# 公開してよい内容かを確かめるスクリプト（tools\check_commit.ps1）のテスト。
 # 一時の git リポジトリに check_commit.ps1 を写し、ステージした Office ファイルを調べさせる。
-# check_commit.ps1 が頼るのは、自分の 1 つ上のフォルダ（調べるリポジトリ）と git だけ
+# check_commit.ps1 が頼るのは、自分の 1 つ上のフォルダ（調べるリポジトリ）と git と、同じフォルダの cp932.ps1 だけ
 BeforeAll {
     . "$PSScriptRoot\..\helpers\git_repo.ps1"
     Add-Type -AssemblyName System.IO.Compression
@@ -25,13 +25,20 @@ BeforeAll {
         return , $stream.ToArray()
     }
 
+    # 一時のリポジトリの tools\ に、check_commit.ps1 と、それが読み込む cp932.ps1 を写す
+    function copyCheckTools([string]$repo) {
+        foreach ($name in @("check_commit.ps1", "cp932.ps1")) {
+            Copy-Item -LiteralPath "$PSScriptRoot\..\..\tools\$name" -Destination (Join-Path $repo "tools\$name")
+        }
+    }
+
     # 一時のリポジトリに、埋め込みブックを持つ docx を 1 つだけステージして check_commit.ps1 -Staged を流す。終了コードと出力を返す
     function checkEmbedded([byte[]]$inner) {
         $repo = Join-Path $TestDrive "repo"
         if (Test-Path -LiteralPath $repo) { Remove-Item -LiteralPath $repo -Recurse -Force }
         initTestRepo $repo $TestDrive
         New-Item -ItemType Directory (Join-Path $repo "tools") | Out-Null
-        Copy-Item -LiteralPath "$PSScriptRoot\..\..\tools\check_commit.ps1" -Destination (Join-Path $repo "tools\check_commit.ps1")
+        copyCheckTools $repo
         git -C $repo config user.email "1+test@users.noreply.github.com"
         git -C $repo config user.name "test"
         $docx = newZipBytes @(
@@ -50,7 +57,7 @@ BeforeAll {
         if (Test-Path -LiteralPath $repo) { Remove-Item -LiteralPath $repo -Recurse -Force }
         initTestRepo $repo $TestDrive
         New-Item -ItemType Directory (Join-Path $repo "tools") | Out-Null
-        Copy-Item -LiteralPath "$PSScriptRoot\..\..\tools\check_commit.ps1" -Destination (Join-Path $repo "tools\check_commit.ps1")
+        copyCheckTools $repo
         git -C $repo config user.email "1+test@users.noreply.github.com"
         git -C $repo config user.name "test"
         [System.IO.File]::WriteAllBytes((Join-Path $repo "ブック.xlsx"), (newZipBytes $entries))
@@ -119,6 +126,7 @@ BeforeAll {
             $sha = (git -C $repo hash-object (Join-Path $repo $name)).Trim()
             $script = $script.Replace('$verifiedEncryptedBlobs = @{', "`$verifiedEncryptedBlobs = @{`r`n    ""$sha"" = ""$name""")
         }
+        copyCheckTools $repo
         [System.IO.File]::WriteAllText((Join-Path $repo "tools\check_commit.ps1"), $script, (New-Object System.Text.UTF8Encoding($true)))
         git -C $repo add $name
         if ($Full) {
@@ -380,5 +388,53 @@ Describe "check_commit.ps1 の findControlCharProblems（タブ・CR・LF 以外
         $result = checkFile "a.ps1" $bytes
         $result.Code | Should -Be 1
         $result.Out | Should -Match ([regex]::Escape("a.ps1: 制御文字（タブ・CR・LF 以外か、LF の無い CR）が 2 個ある（最初は 2 行目の 0x07"))
+    }
+}
+
+Describe "check_commit.ps1 の findCp932Problems（scripts/ の CP932 で表せない文字）" -Tag Io {
+    BeforeAll {
+        # BOM 付き UTF-8・CRLF の 2 行。2 行目に字を入れる（CP932 に無い字は、ソースに書くと自分の検査に掛かるので文字コードで渡す）
+        function newScriptBytes([int]$code) {
+            $text = "# 1 行目`r`n# 期間は 1" + [char]::ConvertFromUtf32($code) + "3 月`r`n"
+            return [byte[]](@([byte]0xEF, [byte]0xBB, [byte]0xBF) + $utf8.GetBytes($text))
+        }
+    }
+
+    It "<Name>" -TestCases @(
+        @{ Name = "scripts/ の .ps1 の波ダッシュ（U+301C）を止める"; Path = "scripts/tebunko/a.ps1"; Code = 0x301C; Expected = 1 }
+        @{ Name = "scripts/ の .xaml のチェックの記号（U+2713）を止める"; Path = "scripts/tebunko/ui/a.xaml"; Code = 0x2713; Expected = 1 }
+        @{ Name = "scripts/ の .txt の CP932 に無い漢字（U+20BB7。サロゲートペア）を止める"; Path = "scripts/a.txt"; Code = 0x20BB7; Expected = 1 }
+        @{ Name = "全角チルダ（U+FF5E）は通す"; Path = "scripts/tebunko/a.ps1"; Code = 0xFF5E; Expected = 0 }
+        @{ Name = "scripts/ の外の .ps1 は調べない"; Path = "tools/a.ps1"; Code = 0x301C; Expected = 0 }
+        @{ Name = "scripts/ の .md は調べない"; Path = "scripts/a.md"; Code = 0x301C; Expected = 0 }
+    ) {
+        $result = checkFile $Path (newScriptBytes $Code)
+        $result.Code | Should -Be $Expected
+        if ($Expected -eq 1) {
+            # サロゲートペアの字も 1 個と数え、U+XXXXX の 1 つの符号位置で知らせる
+            $result.Out | Should -Match ([regex]::Escape("${Path}: CP932（Shift_JIS）で表せない文字が 1 個ある（最初は 2 行目の $([char]::ConvertFromUtf32($Code))（U+$('{0:X4}' -f $Code)）"))
+        } else {
+            $result.Out | Should -Not -Match "CP932"
+        }
+    }
+
+    It "個数と最初の字の行・文字コードを知らせる" {
+        $text = "# 1 行目`r`n# 1" + [char]0x301C + "3 と 4" + [char]0x301C + "5`r`n"
+        $result = checkFile "scripts/a.ps1" ([byte[]](@([byte]0xEF, [byte]0xBB, [byte]0xBF) + $utf8.GetBytes($text)))
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match ([regex]::Escape("scripts/a.ps1: CP932（Shift_JIS）で表せない文字が 2 個ある（最初は 2 行目の $([char]0x301C)（U+301C）"))
+    }
+
+    It "UTF-8 として読めないバイト（U+FFFD になる）は、そう知らせる" {
+        $bytes = [byte[]](@([byte]0xEF, [byte]0xBB, [byte]0xBF) + $utf8.GetBytes("# 1 行目`r`n# ") + @([byte]0x82, [byte]0xA0) + $utf8.GetBytes("`r`n"))
+        $result = checkFile "scripts/a.ps1" $bytes
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match ([regex]::Escape("scripts/a.ps1: CP932（Shift_JIS）で表せない文字が 2 個ある（最初は 2 行目に UTF-8 として読めないバイトがある（U+FFFD）"))
+    }
+
+    It "CI の全ファイルの検査（-Staged なし）でも止める" {
+        $result = checkFile "scripts/a.ps1" (newScriptBytes 0x301C) -Full
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match ([regex]::Escape("scripts/a.ps1: CP932（Shift_JIS）で表せない文字が 1 個ある"))
     }
 }

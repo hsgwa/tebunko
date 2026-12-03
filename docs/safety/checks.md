@@ -18,9 +18,9 @@ function scan { param([string[]]$Pattern)
 | 2 | 難読化されたコマンド（Base64・`-EncodedCommand`） | 該当 0 件 | `scan 'FromBase64String','EncodedCommand'` |
 | 3 | ネットワーク通信 | 該当 0 件 | `scan 'Invoke-WebRequest','Invoke-RestMethod','WebClient','HttpClient','Net\.Sockets','Start-BitsTransfer','DownloadFile','DownloadString','System\.Net\.'` |
 | 4 | Windows API の直接呼び出し（P/Invoke） | 該当 0 件 | `scan 'DllImport','GetDelegateForFunctionPointer'` |
-| 5 | C# ソースの実行時コンパイル | 該当 0 件（範囲は `scripts/`。計測の道具の `tools/perf/cold_cache.ps1` は、OS のファイルキャッシュを空にするために `Add-Type -TypeDefinition` で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。`tools/` でこれを使うのはこのファイルだけ） | `scan 'Add-Type'` で出る行がすべて `-AssemblyName` であること（下表の 3 行） |
+| 5 | C# ソースの実行時コンパイル | 該当 0 件（範囲は `scripts/`。C# の部品は、管理者が導入のときに 1 回だけ `scripts/native/build.ps1` で `csc.exe` を呼んでビルドする。起動・実行中にはコンパイルしない（[C# の部品（DLL）](#c-の部品dll)）。計測の道具の `tools/perf/cold_cache.ps1` は、OS のファイルキャッシュを空にするために `Add-Type -TypeDefinition` で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。`tools/` でこれを使うのはこのファイルだけ） | `scan 'Add-Type'` で出る行がすべて `-AssemblyName` であること（下表の 3 行） |
 | 6 | レジストリの読み書き | 該当 0 件 | 表の下の「レジストリの確認コマンド」 |
-| 7 | 権限・サービス・自動起動の変更 | 該当 0 件 | `scan 'Set-Acl','icacls','schtasks','New-Service','Start-Service','\bsc\.exe','RunAs'` |
+| 7 | 権限・サービス・自動起動の変更 | 該当 0 件 | `scan 'Set-Acl','icacls','schtasks','New-Service','Start-Service','(?<![\w.-])sc\.exe','RunAs'`（`csc.exe` には当てない） |
 | 8 | 実行ポリシーの恒久変更・`Bypass` | 該当 0 件 | `scan 'Set-ExecutionPolicy','ExecutionPolicy\s+Bypass'` と `Select-String -Path .\tebunko.bat -Pattern 'Bypass','Set-ExecutionPolicy'` |
 | 9 | 資格情報の入力要求・保存 | 該当 0 件 | `scan 'Get-Credential','ConvertTo-SecureString','PSCredential'` |
 | 10 | リモート実行 | 該当 0 件 | `scan 'Invoke-Command','New-PSSession','Enter-PSSession','WinRM'` |
@@ -45,7 +45,22 @@ scan 'HKLM','HKCU','HKEY_','HKCR','\bHKU\b','HKCC','Set-ItemProperty','New-ItemP
 | `tebunko/gui.ps1:8` | `PresentationFramework` / `PresentationCore` / `WindowsBase` / `System.Windows.Forms` | 画面（WPF）の表示、フォルダ選択（WinForms） |
 | `shared/office/office_reader.ps1:15-16` | `System.IO.Compression` / `System.IO.Compression.FileSystem` | `.xlsx` / `.docx` / `.pptx`（ZIP）の読み取り |
 
-実行時コンパイル（`csc.exe` の起動）を使わないのは設計方針である。検索処理・画面の型定義などは C# を使わず PowerShell と .NET の直接呼び出しで書いている（[画面の実装](../design/gui/implementation.md#実行時コンパイルcscexeを使わない)）。実行時に一時フォルダへコンパイル結果を書き出す動作が無いため、EDR やアプリケーション制御（AppLocker・WDAC）との衝突も避けられる。`tests/meta/safety.Tests.ps1` の「実行時にコードをコンパイルしない」が、`Add-Type` は標準アセンブリの読み込み（`-AssemblyName`）だけであることを確かめる。
+実行時コンパイル（起動・実行中の `csc.exe` の起動）を使わないのは設計方針である。画面の型定義などは C# を使わず PowerShell と .NET の直接呼び出しで書いている（[画面の実装](../design/gui/implementation.md#実行時コンパイルcscexeを使わない)）。実行時に一時フォルダへコンパイル結果を書き出す動作が無いため、EDR やアプリケーション制御（AppLocker・WDAC）との衝突も避けられる。`tests/meta/safety.Tests.ps1` の「実行時にコードをコンパイルしない」が、`Add-Type` は標準アセンブリの読み込み（`-AssemblyName`）だけであることを確かめる。
+
+### C# の部品（DLL）
+
+件数ぶん回る計算だけを C# の DLL（`tebunko.core.dll`）で速くする（[C# の部品の設計](../design/structure/native.md)）。DLL は公式の配布物に含めない。配布物は C# のソース（`scripts/native/*.cs`）と、そのビルドの台本（`scripts/native/build.ps1`）を含み、導入する会社の管理者が Windows に入っている .NET Framework 4 の `csc.exe` で 1 回ビルドして `scripts\native\` に置く。DLL が無い・使えないときは PowerShell だけで同じ結果を出す。`tests/meta/safety.Tests.ps1` が次を確かめる。
+
+| 検査 | 確かめること |
+|---|---|
+| コンパイラを呼ぶ所 | `csc`・`vbc`・`jsc`・`msbuild`・`ilasm`・`CSharpCodeProvider`・`CodeDom` などが出てくるのは `scripts/native/build.ps1` だけ |
+| アセンブリを読み込む所 | ファイルから読み込むのは `scripts/tebunko/core/native.ps1` の `[System.Reflection.Assembly]::LoadFrom` の 1 か所だけ。バイト列・`AppDomain` の `Load`・`CreateInstanceFrom`・`Add-Type -Path` では読み込まない（読めないときに読み直さない）。`Import-Module` は使わない。C# の部品の型名（`Tebunko.Native`）を書くのも `native.ps1` だけ |
+| C# のソース | `using` は許したもの（`System`・`System.Collections.Generic`・`System.Globalization`・`System.IO`・`System.IO.Compression`・`System.Linq`・`System.Text`・`System.Text.RegularExpressions`）だけで、型は必ずそこを通して書く（完全修飾名 `System.`・`Microsoft.` と `global::` を使わない）。上の表の禁止の語と、`extern`・`unsafe`・プロセス・`Activator`・`AppDomain`・`dynamic`・並列（`Parallel`・`AsParallel`）・`FileSystemWatcher`・リフレクション（`GetMethod`・`Invoke`・`.Assembly` など）・識別子の `\u` エスケープ・`Marshal`・`Environment`・スレッド・静的な状態（フィールド・自動プロパティ・`static readonly` のコレクション）が無い。コメントと文字列の中身は除いて調べる |
+| 配布物 | 公式の zip に `.dll`・`.exe` が無い（`tools/check_release_package.ps1`） |
+
+- 読み込む前に、DLL の版の情報（`ProductVersion`）に書いた版の印（ソースの SHA-256）を読み、今のソースと同じときだけ読み込む。古い DLL と新しいスクリプトを組み合わせないための印で、DLL が改ざんされていないことの確かめではない。
+- 制限言語モードでは、DLL のメソッドを 1 つも呼ばずに PowerShell の道にする（言語モードを手で切り替えて確かめた。AppLocker・WDAC で強制された環境では未確認）。
+- 確認コマンド: `Get-ChildItem .\scripts -Recurse -Filter *.ps1 | Select-String -Pattern '^\s*[^#\s].*(&\s*\$csc\b|\]::LoadFrom\()'`（コメントの行を除き、`csc.exe` を呼ぶ行と `LoadFrom` を呼ぶ行だけに当てる）。出るのは `scripts\native\build.ps1` の `$log = & $csc @arguments 2>&1 | Out-String` と、`scripts\tebunko\core\native.ps1` の `[void][System.Reflection.Assembly]::LoadFrom($dllPath)` の 2 行だけ（試して確かめた）。
 
 **内部の型のリフレクション（14）**：フォルダ選択（`shared/ui/folder_dialog.ps1` の `showFolderPicker`）だけが、WinForms が内部に持つ `IFileOpenDialog` の定義（`FileDialogNative+IFileDialog`）をリフレクション（`BindingFlags` の `NonPublic`）で呼ぶ。Windows 標準のエクスプローラー形式のダイアログを、実行時コンパイルなしで開くためである（[フォルダ選択ダイアログ（［参照…］）](../design/gui/common.md#フォルダ選択ダイアログ参照)）。呼ぶのは .NET Framework に署名付きで入っている WinForms のダイアログの処理だけで、メモリの書き換えや AMSI などの検査の仕組みには触れない。開いている間に `csc.exe` などの子プロセスと一時フォルダへの DLL の書き出しが無いことを実機で確かめた。なお、Windows PowerShell 5.1 は `Add-Type`・`BindingFlags`・`NonPublic`・`GetMethod`・`IntPtr`・`InteropServices` などの語を含むスクリプトを、ログの設定に関わらずイベントログ（Microsoft-Windows-PowerShell/Operational の 4104、警告）に自動で記録する。本ツールはこの変更の前から `Add-Type` などで記録の対象である。`tests/meta/safety.Tests.ps1` が、`NonPublic` を使うのがこの 1 か所だけであることを確かめる。
 
