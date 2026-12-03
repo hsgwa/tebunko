@@ -4652,7 +4652,7 @@
 
 
 <h1 id="c-の部品dll">C# の部品（DLL）<a class="headerlink" href="#c-の部品dll" title="Permanent link">&para;</a></h1>
-<p>扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T6）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は <a href="../../search/speed/">検索を速くする仕組み</a>、索引は <a href="../../index-data/gram-index/">gram 索引</a>、出力は <a href="../../search/output/">検索結果ファイル</a>、抽出は <a href="../../indexing/parallel/">取り込みの並列化</a>・<a href="../../indexing/excel/">Excel</a>）、スレッドの構成（<a href="../threads/">プロセスとスレッド</a>）、単一 .ps1 版の扱い（<a href="../single-script/#これからの形検討中">単一 PowerShell のビルド</a>）。先に読むページ: <a href="../source/">ソースの分け方</a>、<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>。</p>
+<p>扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T6）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は <a href="../../search/speed/">検索を速くする仕組み</a>、索引は <a href="../../index-data/gram-index/">gram 索引</a>、出力は <a href="../../search/output/">検索結果ファイル</a>、抽出は <a href="../../indexing/parallel/">取り込みの並列化</a>・<a href="../../indexing/excel/">Excel</a>）、スレッドの構成（<a href="../threads/">プロセスとスレッド</a>）、単一 .ps1 版の扱い（<a href="../single-script/#制約">単一 PowerShell のビルド</a>）。先に読むページ: <a href="../source/">ソースの分け方</a>、<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>。</p>
 <table>
 <thead>
 <tr>
@@ -4719,7 +4719,7 @@
 <h3 id="ビルドと版の印">ビルドと版の印<a class="headerlink" href="#ビルドと版の印" title="Permanent link">&para;</a></h3>
 <p>今は口と版の確かめが働く最小の中身（口の版を返す <code>NativeInfo.Contract</code> と、照合の口 <code>Matcher.Run</code> の空の形）だけが入っている。どの部品もまだ C# に切り替えていない（製品の動きは変わらない）。</p>
 <p><strong>決定:</strong> ソースは配布物に入れ、導入のときに <code>build.ps1</code> でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
-<p><strong>意図:</strong> 上の前提（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
+<p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
 <p><strong>具体的な形:</strong></p>
 <ul>
 <li>ソース: <code>scripts/native/*.cs</code>（配布物に入る）。C# 5 の範囲で書く。</li>
@@ -4747,14 +4747,14 @@
 <li>決まりの確かめ: <code>tests/meta/safety.Tests.ps1</code> が、コンパイラ（<code>csc.exe</code>）を呼ぶのは <code>scripts/</code> の中では <code>build.ps1</code> だけ（<code>tools/new_installer.ps1</code> は配布物の外）、アセンブリを読み込むのは <code>native.ps1</code> の <code>LoadFrom</code> の 1 か所だけ、C# のソースに禁止の語が無いことを確かめる。<code>build.ps1</code> は、起動口からたどれる検査と単一 .ps1 化の決まりの対象の外（管理者が直接動かす台本のため）。公式の zip に <code>.dll</code>・<code>.exe</code> があると、<code>tools/check_release_package.ps1</code> が止める。</li>
 </ul>
 <h3 id="読み込みと経路の切り替え">読み込みと経路の切り替え<a class="headerlink" href="#読み込みと経路の切り替え" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> 「C# か PowerShell か」の分岐は状態層の関数の中に置く。DLL を使うかは、プロセスで 1 回だけ決める（<code>scripts/tebunko/core/native.ps1</code> の <code>getNativeCore</code>）。判断層は DLL を知らない。</p>
+<p><strong>決定:</strong> 「C# か PowerShell か」の分岐は状態層の関数の中に置く。DLL を使うかは、ランスペース（スレッド）ごとに 1 回だけ決める（<code>scripts/tebunko/core/native.ps1</code> の <code>getNativeCore</code>。結果は <code>$script:</code> に持つ。作業スレッドは決め直さず、司令が決めた結果を受け取る）。判断層は DLL を知らない。</p>
 <p><strong>意図:</strong> 呼び出し側・perf の計測の口・層の決まり（<code>tests/meta/layers.Tests.ps1</code>）を変えない。分岐が散らばると、どの環境でどの経路を通るかを追えなくなる。</p>
 <p><strong>具体的な形:</strong></p>
 <ul>
 <li>C# の型名を書くのは <code>native.ps1</code> だけ。ほかのファイルは <code>getNativeCore</code> が返す値で呼ぶ。</li>
 <li>読み込み: <code>[Reflection.Assembly]::LoadFrom</code>。<code>native.ps1</code> の 1 か所だけ。読めないときに <code>Assembly.Load(byte[])</code> で読み直さない（AMSI と EDR に咎められる形のため）。</li>
 <li><code>getNativeCore</code> は、最初に言語モード（<code>$ExecutionContext.SessionState.LanguageMode</code>）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは <code>LoadFrom</code> が失敗し、<code>try</code>/<code>catch</code> の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（試作で確かめた）。</li>
-<li>「DLL なし」の経路に切り替える条件と、そのときの理由（<code>getNativeCoreStatus</code> の <code>Reason</code>）: PowerShell の経路に倒す切り替え（<code>disabled</code>）・制限言語モード（<code>language-mode</code>）・単一 .ps1 版（<code>single-script</code>）・DLL が無い（<code>no-dll</code>）・ソースが無い（<code>no-source</code>）・版の印が違う（<code>stale</code>）・ブロックされている（<code>blocked</code>。0x80131515）・そのほかの読み込みの失敗（<code>load-failed</code>）・口の版が違う（<code>contract</code>）。使えるときは <code>loaded</code>。<code>Placed</code> は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。理由をログに 1 行書くのは、道具を切り替えるときに入れる（まだ入っていない）。</li>
+<li>「DLL なし」の経路に切り替える条件と、そのときの理由（<code>getNativeCoreStatus</code> の <code>Reason</code>）: PowerShell の経路に倒す切り替え（<code>disabled</code>）・制限言語モード（<code>language-mode</code>）・単一 .ps1 版（<code>single-script</code>）・DLL が無い（<code>no-dll</code>）・ソースが無い（<code>no-source</code>）・ソースを読めない（<code>source-unreadable</code>。ロック・権限）・版の印が違う（<code>stale</code>）・ブロックされている（<code>blocked</code>。0x80131515）・そのほかの読み込みの失敗（<code>load-failed</code>）・口の版が違う（<code>contract</code>）。使えるときは <code>loaded</code>。<code>Placed</code> は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。理由をログに 1 行書くのは、道具を切り替えるときに入れる（まだ入っていない）。</li>
 <li>作業スレッドには <code>getNativeCore</code> の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。<code>tests/meta/</code> で確かめる（道具を切り替えるときに入れる）。</li>
 <li>どの経路を通ったかを、ログと perf の結果に出す（道具を切り替えるときに入れる）。</li>
 <li><strong>PowerShell の経路に切り替える仕組み</strong>（<code>setNativeCoreEnabled $false</code>）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで <code>getNativeCore</code> に「使わない」と言わせる。</li>

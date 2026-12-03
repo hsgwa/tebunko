@@ -4307,7 +4307,7 @@
 </tr>
 <tr>
 <td>C# の部品（DLL）</td>
-<td><strong>DLL ありを標準とする</strong>。件数ぶん回る計算だけを C# の DLL（<code>tebunko.core.dll</code>）で速くする。DLL は公式の配布物に含めず、導入する会社の管理者が、配布物の C# のソースを Windows に入っている <code>csc.exe</code> で 1 回ビルドして置く。DLL は署名されていない。読み込むのは 1 か所（<code>LoadFrom</code>）だけで、DLL の中の版の印が今のソースと同じときだけ使う（古い DLL と組み合わせないための印で、改ざんの確かめではない）。DLL が無い・使えない（版が違う・ブロックされている・制限言語モード）ときは PowerShell だけで同じ結果を出す</td>
+<td><strong>DLL ありを標準とする</strong>。件数ぶん回る計算だけを C# の DLL（<code>tebunko.core.dll</code>）で速くする。DLL は公式の配布物に含めず、導入する会社の管理者が、配布物の C# のソースを Windows に入っている <code>csc.exe</code> で 1 回ビルドして置く。DLL は署名されていない。読み込むのは 1 か所（<code>LoadFrom</code>）だけで、DLL の中の版の印が今のソースと同じときだけ使う（古い DLL と組み合わせないための印で、改ざんの確かめではない）。DLL が無い・使えない（版が違う・ブロックされている・制限言語モード）ときは PowerShell だけで同じ結果を出す。今の版ではまだどの計算も DLL に切り替えていない（置いても速くならない）</td>
 <td><code>safety.Tests.ps1</code>（コンパイラを呼ぶのは <code>build.ps1</code> だけ・読み込むのは <code>native.ps1</code> だけ・C# のソースの禁止の語）・<code>native.Tests.ps1</code></td>
 <td><a href="disclosure/#c-の部品dll">C# の部品（DLL）</a>・<a href="../design/structure/native/">C# の部品の設計</a></td>
 </tr>
