@@ -14,6 +14,7 @@
 #   - tests/ の *.Tests.ps1 はそのテスト自身
 #   - tools/<名前>.ps1 は tests/tools/<名前>.Tests.ps1（無ければ流さない）。check_markdown_links.ps1 は links も
 #     cp932.ps1（CP932 で表せるかの判定）は、それを使う check_commit・encoding・new_single_script
+#     single_script_guard.ps1・single_script_license.ps1 は new_single_script も
 #   - tools/isolation/*.ps1（既定のワークスペースを守る共通の関数）は tests/tools/run_isolated.Tests.ps1
 #   - tests/testdata/scrub_personal.ps1 は tests/testdata/scrub_personal.Tests.ps1
 #   - .md と docs/ の中は links（リンク先のファイル・見出し）
@@ -105,6 +106,8 @@ function selectCommitTests([string[]]$files, [string]$root) {
                 & $add "tests/meta/encoding.Tests.ps1"
                 & $add "tests/tools/new_single_script.Tests.ps1"
             }
+            # 単一 .ps1 の包みの守り・ライセンスの頭は、組み立てた単一 .ps1 を確かめる new_single_script のテストも
+            if ($Matches[1] -in @("single_script_guard", "single_script_license")) { & $add "tests/tools/new_single_script.Tests.ps1" }
             continue
         }
     }

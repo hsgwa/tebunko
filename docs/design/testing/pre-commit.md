@@ -34,7 +34,7 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | `scripts/<パス>.ps1` | `tests/<パス>.Tests.ps1` と `meta/structure`・`meta/layers`・`meta/error_messages`・`meta/function_size`（`scripts/tebunko/indexer.ps1` は `tests/tebunko/indexer/indexer.Tests.ps1`） |
 | `scripts/` の `.xaml` | `meta/structure`・`meta/table_border`（表に外枠を付けない）・`meta/settings_file_text`（設定ファイルの場所の欄の見た目） |
 | `tests/` の `*.Tests.ps1` | そのテスト |
-| `tools/<名前>.ps1` | `tests/tools/<名前>.Tests.ps1`（無ければ流さない）。`check_markdown_links.ps1` は `meta/links` も。`cp932.ps1`（CP932 で表せるかの判定）は、それを使う `tools/check_commit`・`meta/encoding`・`tools/new_single_script` |
+| `tools/<名前>.ps1` | `tests/tools/<名前>.Tests.ps1`（無ければ流さない）。`check_markdown_links.ps1` は `meta/links` も。`cp932.ps1`（CP932 で表せるかの判定）は、それを使う `tools/check_commit`・`meta/encoding`・`tools/new_single_script`。`single_script_guard.ps1`・`single_script_license.ps1` は `tools/new_single_script` も |
 | `tests/testdata/scrub_personal.ps1` | `tests/testdata/scrub_personal.Tests.ps1` |
 | `docs/design/indexing/` の `errors*.md`・`log-warnings*.md`、`docs/design/gui/` の `messages*.md` | `meta/error_messages`（利用者に出す文言が一覧にあるか）と `meta/links` |
 | `.md`・`docs/` の中 | `meta/links` |

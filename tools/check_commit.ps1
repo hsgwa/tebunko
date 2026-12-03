@@ -596,6 +596,10 @@ function findCp932Problems([string]$path, [byte[]]$bytes) {
     if ($found.Count -eq 0) { return @() }
     # 一覧の 1 つは "<行番号>: <文字> (U+XXXX)"
     $first = if ($found[0] -match '^(\d+): (.+) \((U\+[0-9A-F]+)\)$') { "$($Matches[1]) 行目の $($Matches[2])（$($Matches[3])）" } else { $found[0] }
+    # U+FFFD は、UTF-8 として読めないバイトを読んだときに入る字（ファイルが UTF-8 でない）
+    if ($found[0] -match '\(U\+FFFD\)$') {
+        $first = "$($found[0].Split(':')[0]) 行目に UTF-8 として読めないバイトがある（U+FFFD）。BOM 付き UTF-8 で保存し直す"
+    }
     return @("CP932（Shift_JIS）で表せない文字が $($found.Count) 個ある（最初は $first。CP932 にある字に書き換える。例: U+301C の波ダッシュは U+FF5E の全角チルダ）")
 }
 

@@ -411,8 +411,8 @@ Describe "check_commit.ps1 の findCp932Problems（scripts/ の CP932 で表せ�
         $result = checkFile $Path (newScriptBytes $Code)
         $result.Code | Should -Be $Expected
         if ($Expected -eq 1) {
-            $result.Out | Should -Match ([regex]::Escape("${Path}: CP932（Shift_JIS）で表せない文字が"))
-            $result.Out | Should -Match "最初は 2 行目の"
+            # サロゲートペアの字も 1 個と数え、U+XXXXX の 1 つの符号位置で知らせる
+            $result.Out | Should -Match ([regex]::Escape("${Path}: CP932（Shift_JIS）で表せない文字が 1 個ある（最初は 2 行目の $([char]::ConvertFromUtf32($Code))（U+$('{0:X4}' -f $Code)）"))
         } else {
             $result.Out | Should -Not -Match "CP932"
         }
@@ -423,6 +423,13 @@ Describe "check_commit.ps1 の findCp932Problems（scripts/ の CP932 で表せ�
         $result = checkFile "scripts/a.ps1" ([byte[]](@([byte]0xEF, [byte]0xBB, [byte]0xBF) + $utf8.GetBytes($text)))
         $result.Code | Should -Be 1
         $result.Out | Should -Match ([regex]::Escape("scripts/a.ps1: CP932（Shift_JIS）で表せない文字が 2 個ある（最初は 2 行目の $([char]0x301C)（U+301C）"))
+    }
+
+    It "UTF-8 として読めないバイト（U+FFFD になる）は、そう知らせる" {
+        $bytes = [byte[]](@([byte]0xEF, [byte]0xBB, [byte]0xBF) + $utf8.GetBytes("# 1 行目`r`n# ") + @([byte]0x82, [byte]0xA0) + $utf8.GetBytes("`r`n"))
+        $result = checkFile "scripts/a.ps1" $bytes
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match ([regex]::Escape("scripts/a.ps1: CP932（Shift_JIS）で表せない文字が 2 個ある（最初は 2 行目に UTF-8 として読めないバイトがある（U+FFFD）"))
     }
 
     It "CI の全ファイルの検査（-Staged なし）でも止める" {
