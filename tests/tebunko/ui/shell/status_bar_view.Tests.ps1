@@ -34,3 +34,59 @@ Describe "getStatusBarView" -Tag Unit {
         $view.Text | Should -Be $text
     }
 }
+
+Describe "getNativeStatusView" -Tag Unit {
+    It "DLL が置いてあるのに使えないときだけ出す（<case>）" -TestCases @(
+        @{ case = "使っている"; used = $true; reason = "loaded"; placed = $true; show = $false }
+        @{ case = "DLL を置いていない"; used = $false; reason = "no-dll"; placed = $false; show = $false }
+        @{ case = "制限言語モード"; used = $false; reason = "language-mode"; placed = $false; show = $false }
+        @{ case = "単一 .ps1 版"; used = $false; reason = "single-script"; placed = $false; show = $false }
+        @{ case = "PowerShell の道に倒す切り替え"; used = $false; reason = "disabled"; placed = $true; show = $false }
+        @{ case = "知らない理由"; used = $false; reason = "unknown"; placed = $true; show = $false }
+        @{ case = "版の印が違う"; used = $false; reason = "stale"; placed = $true; show = $true }
+        @{ case = "ブロックされている"; used = $false; reason = "blocked"; placed = $true; show = $true }
+    ) {
+        param ($case, $used, $reason, $placed, $show)
+        $view = getNativeStatusView @{ Used = $used; Reason = $reason; Detail = ""; Placed = $placed }
+        $view.Show | Should -Be $show
+        if (!$show) {
+            $view.Text | Should -Be ""
+            @($view.LogLines).Count | Should -Be 0
+        }
+    }
+
+    It "状態が無いときは出さない" {
+        (getNativeStatusView $null).Show | Should -Be $false
+    }
+
+    It "理由ごとの短い文（<reason>）" -TestCases @(
+        @{ reason = "stale"; short = "ビルドし直しが要ります"; cause = "*版が変わった後に*build.ps1*"; detailShown = $false }
+        @{ reason = "contract"; short = "ビルドし直しが要ります"; cause = "*版が、この tebunko と合いません*"; detailShown = $false }
+        @{ reason = "blocked"; short = "読み込みを止められています"; cause = "*0x80131515*Mark-of-the-Web*IP アドレス*"; detailShown = $true }
+        @{ reason = "load-failed"; short = "読み込めません"; cause = "*読み込めませんでした*"; detailShown = $true }
+        @{ reason = "no-source"; short = "ソースがありません"; cause = "*scripts\native\*.cs*ありません*"; detailShown = $false }
+        @{ reason = "source-unreadable"; short = "ソースを読めません"; cause = "*読めません（権限・ロック）*"; detailShown = $true }
+    ) {
+        param ($reason, $short, $cause, $detailShown)
+        $view = getNativeStatusView @{ Used = $false; Reason = $reason; Detail = "例外の文"; Placed = $true }
+        $view.Text | Should -Be "速くする部品（DLL）を使えません: $short"
+        $lines = @($view.ToolTip -split "`n")
+        $lines[0] | Should -BeLike $cause
+        $lines[1] | Should -Be "今は PowerShell だけで動いています（検索の結果は同じで、遅くなります）。"
+        $lines[2] | Should -Be "管理者に知らせてください。"
+        # 例外の文は読み込み・ソースの読み取りの失敗のときだけツールチップに出し、記録にはいつも書く
+        if ($detailShown) {
+            $lines[3] | Should -Be "詳しく: 例外の文"
+        } else {
+            $lines.Count | Should -Be 3
+        }
+        $view.LogLines[0] | Should -Be "理由: $reason"
+        $view.LogLines[1] | Should -Be "詳しく: 例外の文"
+        $view.LogLines[2] | Should -Be $lines[0]
+    }
+
+    It "詳しく（例外の文）が無ければ、ツールチップに詳しくの行を出さない" {
+        $view = getNativeStatusView @{ Used = $false; Reason = "load-failed"; Detail = ""; Placed = $true }
+        @($view.ToolTip -split "`n").Count | Should -Be 3
+    }
+}

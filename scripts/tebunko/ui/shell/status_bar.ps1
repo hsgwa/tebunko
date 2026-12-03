@@ -1,7 +1,8 @@
 ﻿# ステータスバーの 1 行（画面層）。gui_main.ps1 が読み込む。
 # 更新中だけ、左に「更新中: <インデックス名>　205 / 455 件（失敗 1 件）・残り約 3 分」を出し、いつもの文（StatusText）は隠す。
 # 件数は更新全体の進み（getIndexingProgress）、残り時間は［インデックス管理］の進み表示と同じ値（$script:indexingView）を読む。
-# 何をいつ出すかは判断層（getStatusBarView・getIndexingStatusLine）。文が長くて切れたときは、切れているときだけツールチップで全文を見せる。
+# 右の端には、速くする部品（DLL）が置いてあるのに使えないときだけ、その知らせを出す（startNativeStatusCheck）。
+# 何をいつ出すかは判断層（getStatusBarView・getIndexingStatusLine・getNativeStatusView）。文が長くて切れたときは、切れているときだけツールチップで全文を見せる。
 
 addTrimmedToolTip $ui.StatusText
 addTrimmedToolTip $ui.IndexingStatusText
@@ -26,6 +27,36 @@ function updateIndexingStatusLine {
     $ui.IndexingStatusText.Text = $statusView.Text
     $ui.IndexingStatusText.Visibility = "Visible"
     $ui.StatusText.Visibility = "Hidden"
+}
+
+function startNativeStatusCheck {
+    # 速くする部品（DLL）を使えるかを、起動時の読み込みの終わりに裏の仕事で決める（ソースのハッシュ・DLL の読み込みを画面のスレッドでしない。
+    # ツールのフォルダが共有にあるときは、ネットワークを調べる列で行う）。置いてあるのに使えないときだけ、ステータスバーの右に出して記録に残す
+    startJob {
+        getNativeCoreStatus
+    } @() {
+        param ($output, $errorText)
+        if (!$errorText -and $null -ne $output -and @($output).Count -gt 0) {
+            showNativeStatus $output[0]
+        }
+    } (getWorkspaceJobQueue @(${rootDir}))
+}
+
+function showNativeStatus {
+    # getNativeCoreStatus の結果を、ステータスバーの右の 1 語と画面エラーの記録（gui_error_log.txt）に出す。出すかと文言は getNativeStatusView
+    param (
+        $status
+    )
+
+    $view = getNativeStatusView $status
+    if (!$view.Show) {
+        $ui.NativeStatusText.Visibility = "Collapsed"
+        return
+    }
+    $ui.NativeStatusText.Text = $view.Text
+    $ui.NativeStatusText.ToolTip = $view.ToolTip
+    $ui.NativeStatusText.Visibility = "Visible"
+    writeErrorLog "速くする部品（DLL）を使えません（起動時）" $null $view.LogLines
 }
 
 $script:statusLineTimer = newTimer 1000 { safe { updateIndexingStatusLine } }

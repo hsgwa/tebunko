@@ -65,13 +65,13 @@ function invokeNativeBuild {
 
     $sources = getNativeSourceFiles $sourceDir
     if ($sources.Count -eq 0) {
-        throw "C# のソース（*.cs）がありません: $sourceDir"
+        throw "C# のソース（*.cs）がありません。公式の zip を展開し直してから実行してください: $sourceDir"
     }
     $hash = getNativeSourceHash $sourceDir
 
     $csc = Join-Path ([System.Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) "csc.exe"
     if (!(Test-Path -LiteralPath $csc -PathType Leaf)) {
-        throw "csc.exe が見つかりません（.NET Framework 4 の csc.exe を使います）: $csc"
+        throw "csc.exe が見つかりません（.NET Framework 4 の csc.exe を使います）。この PC ではビルドできないので、別の Windows の PC でビルドしてください（DLL が無くても tebunko は動きます）: $csc"
     }
 
     # 相対パスは、PowerShell の今のフォルダから解く（.NET の今のフォルダは PowerShell と違うことがあるため）
@@ -97,7 +97,9 @@ function invokeNativeBuild {
         $log = & $csc @arguments 2>&1 | Out-String
         $ErrorActionPreference = "Stop"
         if ($LASTEXITCODE -ne 0) {
-            throw "ビルドに失敗しました（csc.exe の終了コード $LASTEXITCODE）。`r`n$($log.Trim())"
+            # ソースは公式の配布物のままならビルドが通る（CI で確かめている）。通らないのは、書き換え・欠け・別の版の混ざりが多い
+            throw ("ビルドに失敗しました（csc.exe の終了コード $LASTEXITCODE）。scripts\native\ の *.cs を書き換えていないか確かめ、" +
+                "公式の zip を新しいフォルダに展開し直してから実行してください。それでも失敗するときは、この出力を添えて報告してください。`r`n$($log.Trim())")
         }
     } finally {
         if (Test-Path -LiteralPath $markFile) {
@@ -118,3 +120,6 @@ function invokeNativeBuild {
 $built = invokeNativeBuild $PSScriptRoot $OutDir
 Write-Output "作りました: $built"
 Write-Output "版の印（ソースの SHA-256）: $(getNativeSourceHash $PSScriptRoot)"
+# 社内で配った DLL が、ここで作ったものと同じかを後で確かめられるよう、DLL そのもののハッシュも出す（控えておく）
+Write-Output "DLL の SHA-256: $((Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash)"
+Write-Output "tebunko を起動し直すと使われます。ステータスバーに「速くする部品（DLL）を使えません」と出たら、管理者向けの手順を見てください: https://hsgwa.github.io/tebunko/guide/native/"

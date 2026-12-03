@@ -15,12 +15,16 @@
       <ColumnDefinition Width="Auto" />
       <ColumnDefinition Width="*" />
       <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="Auto" />
     </Grid.ColumnDefinitions>
     <!-- インデックス管理の画面のときだけ出す、登録のフォルダ数（左）とファイルの合計（右）（ui/shell/nav.ps1 が出し入れ、ui/index/index_list.ps1 が文言を入れる） -->
     <TextBlock x:Name="IndexFooterFolders" Grid.Column="0" Style="{StaticResource Micro}" Foreground="{StaticResource Ink.Muted}" Margin="12,0,0,0"
                VerticalAlignment="Center" Visibility="Collapsed" Text="登録済み: 0 フォルダ" />
     <TextBlock x:Name="IndexFooterFiles" Grid.Column="2" Style="{StaticResource Micro}" Foreground="{StaticResource Ink.Muted}" Margin="12,0,12,0"
                VerticalAlignment="Center" Visibility="Collapsed" Text="合計: 0 ファイル" />
+    <!-- 速くする部品（DLL）が置いてあるのに使えないときだけ出す（ui/shell/status_bar.ps1 の showNativeStatus）。理由と直し方はツールチップ -->
+    <TextBlock x:Name="NativeStatusText" Grid.Column="3" Style="{StaticResource Micro}" Foreground="{StaticResource Badge.Warn.Text}" Margin="0,0,12,0"
+               VerticalAlignment="Center" Visibility="Collapsed" />
     <Grid Grid.Column="1">
       <TextBlock x:Name="StatusText" Style="{StaticResource Micro}" Foreground="{StaticResource Ink.Body}" Margin="12,0,12,0" VerticalAlignment="Center"
                  TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
