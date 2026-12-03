@@ -19,7 +19,9 @@ function getGramContentIndexFiles {
         [string]$gramRoot = $workspace.GramDir,
         [scriptblock]$onProgress = $null,
         $stopSignal = $null,
-        $segmentCache = $null
+        $segmentCache = $null,
+        # @{ Index = $null } を渡すと、列挙した結果（getContentIndexFiles の形）を Index に入れる（絞れずに $null を返したとき、呼び出し側が列挙をやり直さない）
+        $enumerated = $null
     )
 
     $grams = getSearchGramValues (getGramSearchText $word $simpleMatch)
@@ -30,6 +32,7 @@ function getGramContentIndexFiles {
         useGramSegmentCacheRoot $segmentCache $gramRoot
     }
     $index = getContentIndexFiles $folders $onProgress $stopSignal
+    if ($null -ne $enumerated) { $enumerated.Index = @{ Folders = $index.Folders; ContentIndexFiles = $index.ContentIndexFiles } }
     $all = $index.ContentIndexFiles
     $indexRootPath = $indexRoot.TrimEnd("\")
 

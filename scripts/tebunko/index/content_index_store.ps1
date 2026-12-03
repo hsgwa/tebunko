@@ -439,8 +439,64 @@ function findContentIndexFiles {
         })
     }
     # フォルダの順、フォルダの中は本文インデックスのファイルの名前の順（現在のカルチャ・大文字と小文字を区別しない）
-    $items = [hashtable[]]@($list | Sort-Object @{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
+    $items = sortContentIndexEntries $list $false
     return , $items
+}
+
+function getCultureRanks {
+    # 文字列の集まり values を、今のカルチャ・大文字と小文字を区別しない順（Sort-Object と同じ比べ方）に並べたときの順位の表（文字列 → 順位）を返す。
+    # 比べて同じになる文字列は同じ順位にする
+    param (
+        [System.Collections.Generic.HashSet[string]]$values
+    )
+
+    $array = New-Object 'string[]' $values.Count
+    $values.CopyTo($array)
+    $comparer = [System.StringComparer]::CurrentCultureIgnoreCase
+    [System.Array]::Sort($array, $comparer)
+    $ranks = New-Object 'System.Collections.Generic.Dictionary[string,long]' ([System.StringComparer]::Ordinal)
+    $rank = 0L
+    for ($i = 0; $i -lt $array.Length; $i++) {
+        if ($i -gt 0 -and $comparer.Compare($array[$i - 1], $array[$i]) -ne 0) { $rank = $i }
+        $ranks[$array[$i]] = $rank
+    }
+    return , $ranks
+}
+
+function sortContentIndexEntries {
+    # 本文インデックスのファイルの並び（findContentIndexFiles の要素）を、byRoot なら Root・RelDir・ファイル名の順、そうでなければ RelDir・ファイル名の順に並べた配列を返す
+    # （今のカルチャ・大文字と小文字を区別しない。Sort-Object にスクリプトブロックを渡した並びと同じ）。
+    # 1 件ごとにスクリプトブロックを呼ぶ Sort-Object は件数に比例して遅いので、それぞれの順位を .NET で求め、順位をつないだ数で並べる
+    param (
+        $items,
+        [bool]$byRoot = $true
+    )
+
+    $count = $items.Count
+    $array = New-Object 'hashtable[]' $count
+    $roots = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $dirs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $names = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $fileNames = New-Object 'string[]' $count
+    for ($i = 0; $i -lt $count; $i++) {
+        $item = $items[$i]
+        $array[$i] = $item
+        [void]$roots.Add([string]$item.Root)
+        [void]$dirs.Add([string]$item.RelDir)
+        $fileNames[$i] = [string][System.IO.Path]::GetFileName([string]$item.RelPath)
+        [void]$names.Add($fileNames[$i])
+    }
+    $rootRanks = getCultureRanks $roots
+    $dirRanks = getCultureRanks $dirs
+    $nameRanks = getCultureRanks $names
+    # 順位はそれぞれ件数より小さい（2^20 未満を想定）ので、2^20 ずつずらしてつなぐ
+    $keys = New-Object 'long[]' $count
+    for ($i = 0; $i -lt $count; $i++) {
+        $rootRank = if ($byRoot) { $rootRanks[[string]$array[$i].Root] } else { 0L }
+        $keys[$i] = ($rootRank * 1048576L + $dirRanks[[string]$array[$i].RelDir]) * 1048576L + $nameRanks[$fileNames[$i]]
+    }
+    [System.Array]::Sort($keys, $array)
+    return , $array
 }
 
 

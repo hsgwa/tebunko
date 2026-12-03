@@ -681,6 +681,19 @@ Describe "invokeSearchRequest（gram 索引）" -Tag Io {
         (takeHits $request).Count | Should -Be 1
     }
 
+    It "gram 索引で絞れなかったときは、その中で列挙した結果を使い回し、列挙をやり直さない" {
+        $listed = @{ Folders = @(@{ Path = $contentIndexRoot; Root = $contentIndexRoot; Exists = $true; Count = @($contentIndexFiles).Count }); ContentIndexFiles = [hashtable[]]@($contentIndexFiles) }
+        Mock getGramContentIndexFiles { $enumerated.Index = $listed; $null }
+        Mock getContentIndexFiles { throw "列挙をやり直した" }
+        $request = newSearchRequest "単価" $true @($contentIndexRoot) 0
+        invokeSearchRequest $request
+        $request.Error | Should -BeNullOrEmpty
+        $request.GramUsed | Should -Be $false
+        $request.Total | Should -Be @($contentIndexFiles).Count
+        (takeHits $request).Count | Should -Be 1
+        Should -Invoke -CommandName getContentIndexFiles -Times 0 -Exactly -Scope It
+    }
+
     It "gram 索引で 0 件まで絞ったとき、GramUsed が立ち、集めた数は 0（画面は「インデックスが未作成」にしない）" {
         Mock getGramContentIndexFiles { @{ Folders = @(); ContentIndexFiles = @() } }
         $request = newSearchRequest "単価" $true @($contentIndexRoot) 0 @{}

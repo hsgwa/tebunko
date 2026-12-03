@@ -182,8 +182,7 @@ function invokeSearchRequestBody {
     # 例外は投げずに Error に入れる。始める前に取り消されていたら（次の要求が来た等）、何もせずに Cancelled にする。
     #   pool : 照合のプール（newContentIndexWorkerPool）。$null なら searchContentIndex が必要なときだけ作る
     #   cache: 読んだ本文インデックスのファイルの内容の入れ物（newTsvTextCache）
-    #   narrowState: 前の検索の結果の入れ物（@{ Record = $null }。search_narrow.ps1。$null なら使い回さない）
-    #   segmentCache: 開いた gram 索引の区画の入れ物（newGramSegmentCache。$null なら検索のたびに開き直す）
+    #   narrowState: 前の検索の結果の入れ物（@{ Record = $null }。search_narrow.ps1。$null なら使い回さない）・segmentCache: gram 索引の区画の入れ物（newGramSegmentCache。$null 可）
     param (
         [hashtable]$request,
         $pool = $null,
@@ -205,9 +204,10 @@ function invokeSearchRequestBody {
         if ($null -ne $narrowState -and (tryNarrowSearch $request $narrowState)) {
             return
         }
-        # gram 索引で、検索語のすべての 2-gram を含むファイルだけに絞る（索引を使えなければ $null）
+        # gram 索引で、検索語のすべての 2-gram を含むファイルだけに絞る（使えなければ $null。そのとき中で列挙した結果 enumerated を使い回す）
+        $enumerated = @{ Index = $null }
         $index = getGramContentIndexFiles $word $request.SimpleMatch $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir `
-            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request -segmentCache $segmentCache
+            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request -segmentCache $segmentCache -enumerated $enumerated
         $request.GramUsed = ($null -ne $index)
         markTrace "search" "司令: gram 索引で絞り終え"
         # gram 索引の絞り込みの途中で止められたとき、$null を受けて全部の列挙に進まない
@@ -215,6 +215,7 @@ function invokeSearchRequestBody {
             $request.Cancelled = $true
             return
         }
+        if ($null -eq $index) { $index = $enumerated.Index }
         if ($null -eq $index) {
             # 途中の件数を画面に伝える（止まって見えないように）
             $index = getContentIndexFiles $folders { param ($count) $request.Scanned = $count } -stopSignal $request
@@ -279,9 +280,10 @@ function invokeSearchPrewarm {
 
     try {
         $folders = @(@{ Root = $own.IndexDir; RelPath = ""; Recurse = $true })
-        $index = getGramContentIndexFiles ${searchPrewarmWord} $true $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir -stopSignal $stopSignal -segmentCache $segmentCache
+        $enumerated = @{ Index = $null }
+        $index = getGramContentIndexFiles ${searchPrewarmWord} $true $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir -stopSignal $stopSignal -segmentCache $segmentCache -enumerated $enumerated
         if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
-        if ($null -eq $index) {
+        if ($null -eq $index -and $null -eq $enumerated.Index) {
             # gram 索引を使えない（置き場が無い等）ときも、列挙だけは通しておく
             [void](getContentIndexFiles $folders -stopSignal $stopSignal)
             if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
