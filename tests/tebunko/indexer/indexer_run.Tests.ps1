@@ -186,7 +186,8 @@ Describe "recordIngestedTextExtensions" -Tag Unit {
 
 Describe "取り込みの結果の時間の足し合わせ（ワーカーが同じクラスを読み込んでいるとき）" -Tag Io {
     It "ワーカーのランスペースが同じクラスを読み込んで待っている間も、司令の足し合わせは待たない" {
-        # PowerShell 5.1 のクラスの静的メソッドは、同じクラスを後から読み込んだランスペースで動き、そこが空くまで待つ。
+        # PowerShell 5.1 のクラスの静的メソッドは、同じクラスを最後に読み込んだランスペースのセッション状態で動き、
+        # そのランスペースが .NET の呼び出し（列の待ちなど）の中にいる間は、1 回約 250〜285 ms 待つ。
         # 司令が結果ごとに呼ぶ足し合わせが、取り込みのワーカー（同じ部品を読み込み、列を待っている）に引きずられないこと
         $timingFile = "${scriptsDir}\tebunko\indexer\ingest_timing.ps1"
         $queue = New-Object 'System.Collections.Concurrent.BlockingCollection[object]'
@@ -214,10 +215,15 @@ Describe "取り込みの結果の時間の足し合わせ（ワーカーが同�
             $kinds[".xlsx"].Postponed | Should -Be 5
         } finally {
             $script:ingestTiming = $null
-            $queue.Add(1)
-            [void]$ps.EndInvoke($handle)
-            $ps.Dispose()
-            $runspace.Dispose()
+            try {
+                $queue.Add(1)
+                [void]$ps.EndInvoke($handle)
+            } finally {
+                $ps.Dispose()
+                $runspace.Dispose()
+                $queue.Dispose()
+                $loaded.Dispose()
+            }
         }
     }
 }

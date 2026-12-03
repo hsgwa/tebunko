@@ -6,8 +6,8 @@
 #   Wait（画面の返事を待った時間）は全体に含めない。時刻は Stopwatch だけを使う
 #
 # 結果の分け方（getIngestOutcome）と種類（getIngestKind）は、クラスの静的メソッドにせず関数にする。取り込みのワーカーも
-# この部品を読み込むため、司令が [IngestTiming]::<静的メソッド> を呼ぶと、後から同じクラスを読み込んだワーカーのランスペースで動き、
-# そのワーカーが空くまで待つ（docs/design/structure/classes.md「クラスと関数の使い分け」）
+# この部品を読み込むため、司令が [IngestTiming]::<静的メソッド> を呼ぶと、最後に読み込んだワーカーのセッション状態で動き、
+# ワーカーが列の待ちや長い .NET・COM の呼び出しの間にいると、1 回約 250〜285 ms 待つ（docs/design/structure/classes.md「クラスと関数の使い分け」）
 
 class IngestTiming {
     # 段階（名前 → ミリ秒）
