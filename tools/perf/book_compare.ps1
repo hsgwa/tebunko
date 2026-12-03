@@ -42,8 +42,9 @@ $data = Join-Path $Sample "docx"
 
 $measured = New-Object System.Collections.Generic.List[object]
 for ($round = 1; $round -le $Rounds; $round++) {
-    $order = @($pairs)
-    if ($round % 2 -eq 0) { [array]::Reverse($order) }
+    $order = New-Object System.Collections.Generic.List[object]
+    foreach ($pair in $pairs) { $order.Add($pair) }
+    if ($round % 2 -eq 0) { $order.Reverse() }
     foreach ($variant in $order) {
         $json = Join-Path $Out "ingest-$($variant.Name)-$round.json"
         & (Join-Path $PSScriptRoot "measure_ingest.ps1") -Tool $variant.Tool -Data $data -Work (Join-Path $Work "$($variant.Name)-$round") -Out $json
