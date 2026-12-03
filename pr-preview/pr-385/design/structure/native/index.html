@@ -4744,7 +4744,7 @@
 </tbody>
 </table>
 <h2 id="今の形">今の形<a class="headerlink" href="#今の形" title="Permanent link">&para;</a></h2>
-<p>検索・インデックス作成・画面の処理は、まだ C# を使わない。検索・本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、インストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）と、下の C# の部品の土台（<code>scripts/native/</code>・<code>scripts/tebunko/core/native.ps1</code>）と、インデックス作成の本文の組み立て（下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）で使う。</p>
+<p>検索・画面の処理は、まだ C# を使わない。インデックス作成は、DLL があれば本文の組み立て（T2）だけ C# を使う（下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）。検索・本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、インストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）と、下の C# の部品の土台（<code>scripts/native/</code>・<code>scripts/tebunko/core/native.ps1</code>）と、インデックス作成の本文の組み立て（下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）で使う。</p>
 <p>遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（<a href="../../search/speed/">検索を速くする仕組み</a>・<a href="../../indexing/parallel/">取り込みの並列化</a>）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）が入っている。</p>
 <h3 id="c-に置くもの">C# に置くもの<a class="headerlink" href="#c-に置くもの" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> C# に置くのは、入力と出力が素の値で閉じる計算だけ。DLL は PowerShell のプロセスの中に読み込み、静的メソッドとして呼ぶ。</p>
@@ -4808,8 +4808,8 @@
 <li>読み込み: <code>[Reflection.Assembly]::LoadFrom</code>。<code>native.ps1</code> の 1 か所だけ。読めないときに <code>Assembly.Load(byte[])</code> で読み直さない（AMSI と EDR に咎められる形のため）。</li>
 <li><code>getNativeCore</code> は、最初に言語モード（<code>$ExecutionContext.SessionState.LanguageMode</code>）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは <code>LoadFrom</code> が失敗し、<code>try</code>/<code>catch</code> の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（試作で確かめた）。</li>
 <li>「DLL なし」の経路に切り替える条件と、そのときの理由（<code>getNativeCoreStatus</code> の <code>Reason</code>）: PowerShell の経路に倒す切り替え（<code>disabled</code>）・制限言語モード（<code>language-mode</code>）・単一 .ps1 版（<code>single-script</code>）・DLL が無い（<code>no-dll</code>）・ソースが無い（<code>no-source</code>）・ソースを読めない（<code>source-unreadable</code>。ロック・権限）・版の印が違う（<code>stale</code>）・ブロックされている（<code>blocked</code>。0x80131515）・そのほかの読み込みの失敗（<code>load-failed</code>）・口の版が違う（<code>contract</code>）。使えるときは <code>loaded</code>。<code>Placed</code> は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。理由をログに 1 行書くのは、道具を切り替えるときに入れる（まだ入っていない）。</li>
-<li>作業スレッドには <code>getNativeCore</code> の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。<code>tests/meta/</code> で確かめる（道具を切り替えるときに入れる）。</li>
-<li>どの経路を通ったかを、ログと perf の結果に出す。perf の取り込みの結果（<code>measure_ingest.ps1</code> の JSON の <code>Native</code>。<code>getNativeCoreStatus</code> の理由）には出る。ログはまだ入っていない。</li>
+<li>作業スレッドには <code>getNativeCore</code> の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。<code>tests/meta/</code> で確かめる（作業スレッドで呼ぶ道具を切り替えるときに入れる。本文の組み立て（T2）はインデクサの司令のスレッドが自分で <code>getNativeCore</code> を呼ぶので、渡すものは無い）。</li>
+<li>どの経路を通ったかを、ログと perf の結果に出す。perf の取り込みの結果（<code>measure_ingest.ps1</code> の JSON の <code>Native</code>）には、DLL が使える状態か（<code>getNativeCoreStatus</code> の理由）が出る。本文の組み立て（T2）は、C# が組み立てずに PowerShell の道でやり直したフォルダを、理由つきでインデックス作成のログに 1 行ずつ出す（<code>publishIndexFolders</code>。組み立てた数・やり直した数は戻り値の <code>NativeBuilt</code>・<code>NativeFallback</code>）。経路の理由をログに 1 行書く所は、まだ入っていない。</li>
 <li><strong>PowerShell の経路に切り替える仕組み</strong>（<code>setNativeCoreEnabled $false</code>）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで <code>getNativeCore</code> に「使わない」と言わせる。</li>
 <li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。ステータスバーとバージョン情報への表示は、管理者向けの手順と合わせて入れる（まだ入っていない）。</li>
 </ul>
@@ -4896,7 +4896,7 @@
 </tr>
 <tr>
 <td>形式の定数</td>
-<td>区切りの印・版・ファイル名のパターン・元のファイルのフォルダのパターン・場所の種類・拡張子と種類は、判断層（<code>content_index_format.ps1</code>・<code>index_name.ps1</code> など）の値を頼みで渡す。場所の名前の組み立ての規則（固定名・ページ・スライドの形）は 2 つの実装にある</td>
+<td>区切りの印・版・ファイル名のパターン・元のファイルのフォルダのパターン・場所の種類・拡張子と種類は、判断層（<code>content_index_format.ps1</code>・<code>index_name.ps1</code> など）の値を頼みで渡す。2 つの実装（C# と PowerShell）にあるのは計算の規則: メタ情報のキー（ファイル名・種類・シート・ページ・スライド・部分・対象・非表示・埋め込み）と「本文」「ノート」「はい」の値、決まった場所の固定名（<code>page_</code>・<code>slide_</code> など）とページ・スライドの番号の形、値と場所の名前の符号化（<code>%XX</code>）、本文の改行と区切りの文字のそろえ方、並べ方</td>
 </tr>
 <tr>
 <td>DLL が無いとき</td>
@@ -4904,7 +4904,7 @@
 </tr>
 <tr>
 <td>C# が組み立てないとき</td>
-<td>新しく入れる元のファイルが 1 つで検索の上限を超える（塊に分ける・入れずに取り込み直しにする）・前の本文インデックスのファイルが検索の上限を超える・版が違う・形が崩れている・同じ番号のファイルが 2 つある・場所の番号が整数にできない・並べ替えの鍵が違う文字列なのに同じ順になる（並べ方の安定さで順が決まる）・C# が例外を出した。どれも PowerShell の道でやり直す（例外の文言・取り込み直し・外した上限超えのファイルは、PowerShell の道が作る）</td>
+<td>新しく入れる元のファイルが 1 つで検索の上限を超える・TSV の合計が上限の半分を超える（塊に分けるかもしれない・入れずに取り込み直しにする）・前の本文インデックスのファイルが検索の上限を超える・版が違う・形が崩れている・同じ番号のファイルが 2 つある・場所の番号が整数にできない・ファイルの番号が整数の上限に届いている・並べ替えの鍵が違う文字列なのに同じ順になる（並べ方の安定さで順が決まる）・C# が例外を出した。どれも PowerShell の道でやり直す（例外の文言・取り込み直し・外した上限超えのファイルは、PowerShell の道が作る）</td>
 </tr>
 <tr>
 <td>並べ方</td>
@@ -4912,7 +4912,7 @@
 </tr>
 <tr>
 <td>同じ結果の確かめ</td>
-<td><code>tests/tebunko/index/content_index_native.Tests.ps1</code>（DLL のある run だけ）。同じ置き場を 2 つ写して両方の道でまとめ、本文インデックスと TSV のフォルダをバイト単位で、戻り値を項目ごとに比べる。種類ごと・場所の名前ごとの表、前の本文インデックスとまぜる・外す・版 3 の入れ替え、組み立てないときの表、地域の設定（en-US・tr-TR）、足す・入れ替える・外すを乱数で 8 回続ける表（種 3 つ）。既定のテストも「DLL あり」の run で C# の道を通る</td>
+<td><code>tests/tebunko/index/content_index_native.Tests.ps1</code>（DLL のある run だけ）。同じ置き場を 2 つ写して両方の道でまとめ、本文インデックスと TSV のフォルダをバイト単位で、戻り値を項目ごとに比べる。種類ごと・場所の名前ごとの表（全角と半角・かなだけが違う名前、無視される文字で終わる中身を含む）、前の本文インデックスとまぜる・外す・版 3 の入れ替え、組み立てないときの表（版の違い・上限超え・番号の桁あふれ・同じ番号が 2 つ・形の崩れ・番号の上限・順が決まらない名前（ß と ss、NFC と NFD）・読めない TSV）、地域の設定（en-US・tr-TR・de-DE・sv-SE）、足す・入れ替える・外すを乱数で 8 回続ける表（種 3 つ）。PR の CI は「DLL あり」の 2 回目で、この表とまとめのテスト（<code>content_index_store.Tests.ps1</code>）を流す。呼び出しの CI（毎日・リリース）は、既定のテスト全部が「DLL あり」で C# の道を通る</td>
 </tr>
 </tbody>
 </table>
