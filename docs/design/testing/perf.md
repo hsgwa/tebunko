@@ -48,7 +48,7 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
   - 本文インデックスの形を変える比べは `reuse_pack=0` で流す
   - 経路が変わらない語（大量・正規表現）は、`words` で外す。直す変更の経路に当たる語（`0 件`・`まれ` など）だけを測る。前後で pack の形が同じなら `reuse_pack` も付ける（例 `-f scale=0.1 -f count=3 -f rounds=4 -f words="0 件,まれ" -f reuse_pack=1`）
   - 別の run どうしは比べない。ランナーの CPU の型が run ごとに違いうる（EPYC 9V74 と 7763 で約 2 倍違った）ため。比べるのは、同じ run の中の前と後だけ
-  - CPU の型 … 結果の「環境」と `result.json` の `Run.Cpu` に出る。前と後の比べでは、起動ごとの `Run.Cpu` を ref ごとに集めて `compare.json` の `Cpu`（`base`・`target`）と「前と後の比べ」の節に出し、前と後で違えば（同じジョブの中なら同じはず）、結果を書いた後に失敗にする（`CpuMatch` が偽）。CPU の型が AMD EPYC 7763 でない run は、Summary の「環境」の下と「前と後の比べ」の節に「目標の判定には使わない」と出る（前と後の比べには使える）。上限で打ち切った語の総数（`HitTotal`）が前と後・組をまたいで違うときも（同じデータを数えるので、同じはず）、結果を書いた後に失敗にする（`compare.json` の `Words[].HitTotalMatch`）。別のジョブで測った数字どうしをやむを得ず並べるときも、`Run.Cpu` が違えば比べない。目標の判定の数字は、遅い側の AMD EPYC 7763 の run のものを正とする
+  - CPU の型 … 結果の「環境」と `result.json` の `Run.Cpu` に出る。前と後の比べでは、起動ごとの `Run.Cpu` を ref ごとに集めて `compare.json` の `Cpu`（`base`・`target`）と「前と後の比べ」の節に出し、前と後で違えば（同じジョブの中なら同じはず）、結果を書いた後に失敗にする（`CpuMatch` が偽）。CPU の型が AMD EPYC 7763 でない run は、Summary の「環境」の下と「前と後の比べ」の節に「目標の判定には使わない」と出る（前と後の比べには使える）。上限で打ち切った語の総数（`HitTotal`）が前と後・組をまたいで違うときも（同じデータを数えるので、同じはず）、結果を書いた後に失敗にする（`compare.json` の `Words[].HitTotalMatch`）。別のジョブで測った数字どうしをやむを得ず並べるときも、`Run.Cpu` が違えば比べない。目標の判定に使う CPU の型は [性能の目標 の「測る条件」](../structure/performance.md#測る条件)
 - 散らばる語（`scattered` が `1` のとき）は、`tools/perf/new_scattered_data.ps1` で、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所 × 1 行。ヒット 9,500 件で、検索の上限 1 万件より少なくする）を、ほかの計測のデータと混ざらない別の置き場に作る。TSV は Word のページ（`ページ001` など）の形で、1 つの TSV の 3 行のうち真ん中の 1 行だけに語を含める。語の表も同じスクリプトが書く。`base_ref` が空なら、散らばる語は `ref` だけを 1 回測る（Summary の「散らばる語の検索」の節）
   - 同じ実行の中で、`tools/perf/measure_hit_objects.ps1` が、検索のヒットと同じ 8 項目（Root・RelPath・RelDir・FileName・Book・Location・LineNumber・Line）の PSCustomObject を 1 万件、`List[psobject]` に作る時間を、新しいプロセスで `count` 回測る（tebunko の版によらないので、ref ごとには測らない）。結果は Summary の「PSCustomObject 1 万件を作る時間」の節と、artifact の `hit_objects.md`・`hit_objects.json`
 - 計測スクリプト（`tools/measure_perf.ps1` と `tools/perf/`）はワークフローの ref から、計測対象のコードは入力の ref からチェックアウトする。計測スクリプトが呼ぶ関数（`publishIndexFolders`・`getContentIndexFiles`・`searchContentIndex`。名前を改める前の版の `getIndexPackFiles`・`searchPackIndex` でもよい）が無い ref（本文インデックスの形式より前の版）では、エラーメッセージを出して止まる
@@ -234,14 +234,14 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
 | 共通 | `scale` 1・`defender` 1。G2 のほかは `cold` 1 | 実行機の CPU の型（Summary の「環境」・`result.json` の `Run.Cpu`）が AMD EPYC 7763 の run の数字。ほかの型の run は「目標の判定には使わない」と出る（上の「CPU の型」） |
 | G1 | `count`・`words`（測る語を絞るとき） | 語ごとの冷えた 1 回目。索引で絞れる語は表がそろうまで（1 回目の `ShownMs`）、1 画面分で判定する語は最初の 1 画面分（`FirstPageMs`。`measure_perf.ps1 -PageHits` の件数まで）、目標の外の語は最初の 1 件（`FirstFirstHitMs`。今の版より遅くしないことの比べ）。上の「最初の 1 件・最初の 1 画面分（G1）」 |
 | G2 | `full_export` | 全件の出力の、形式（CSV・TSV）ごとの中央値（温まった状態）。上の「全件の出力（G2）」 |
-| G3 | `books`（標本の冊数。`,` で並べると冊数ごと） | 標本から全体への見積もり（`books.md`・`books.json`）。上の「標本から全体への見積もり」 |
-| G4 | `base_ref` に 0a647f62 を渡し、`rounds` 4 以上 | 前と後の比べの比（`compare.json`）。同じ run の中で 0a647f62 を測り直した値と比べる。上の「前と後の比べ」 |
+| G3 | `books`（標本の冊数。`,` で並べると冊数ごと） | 今の `books` は、今の製品の .docx の参考の見積もり（Defender なし・冷えていない・1 回。上の「標本から全体への見積もり」）で、判定の数字ではない。G3 の判定の形（C# の読み手・.xlsx・Defender あり・5 組）は、まだ perf.yml に無い（下の「これからの形」）。試作の数字は、試作（PoC #362）の形で測った |
+| G4 | `base_ref` に 0a647f62 を渡し、`rounds` 4 以上 | 前と後の比べの比（`compare.json`）。同じ run の中で 0a647f62 を測り直した値と比べる（上の「前と後の比べ」）。今比べられるのは検索だけ。出力・作成の比べと DLL の有無の切り替えは、下の「これからの形」 |
 
 判定の手順:
 
 1. 上の入力で perf.yml を流す。
 2. 実行機の CPU の型が AMD EPYC 7763 か確かめる。違えば参考にし、判定の数字にしない（流し直す）。
-3. 5 組の中央値を、[性能の目標](../structure/performance.md) の目標と比べる。2 つの形の比べでは、差が同点の線（[性能の目標 の「測る条件」](../structure/performance.md#測る条件)）の中なら同点と読む。scale 1 の比べは、同じ ref どうしの比べも scale 1 で流して、揺れの幅を確かめる（上の「同じ ref どうしの比べの幅」）。
+3. 5 組の中央値を、[性能の目標](../structure/performance.md) の目標と比べる。G3 は、判定の形が perf.yml に入るまで、この手順の対象外にする。2 つの形の比べでは、差が同点の線（[性能の目標 の「測る条件」](../structure/performance.md#測る条件)）の中なら同点と読む。scale 1 の比べは、同じ ref どうしの比べも scale 1 で流して、揺れの幅を確かめる（上の「同じ ref どうしの比べの幅」）。
 4. 結果は、PR の本文に run の番号・CPU の型・条件と一緒に書く。
 
 ## これからの形（検討中）
@@ -250,6 +250,6 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
 
 - 1 画面分の件数（`measure_perf.ps1 -PageHits`）の既定を、50 から 12 にする。
 - メモリのピークの上限（`-MaxIndexPeakMB`・`-MaxSearchPeakMB`）は、インデックス作成と検索で別の値にする。今の製品の scale 1 の実測（インデックス作成 515.9 MB・検索 968.8 MB。run 46772613225。参考。Xeon 8573C・Defender なし・温まった状態。インデックス作成は取り込みを除く後半の処理）に余裕を足して決める（2026-12-03）。値は、索引の形を入れる PR で、新しい形の実測と合わせて決める。
-- 取り込みの標本から全体への見積もりの揺れは、10% を目安にする。合否にはしない（2026-12-03）。
+- 取り込みの標本から全体への見積もりの揺れの扱いは、G3（[性能の目標](../structure/performance.md#g3-インデックスを一から作る)）に従う。
 
 試作（PoC）で測った、今の実測と目標の差は [性能の目標 の「今の実測と目標の差」](../structure/performance.md#今の実測と目標の差) にある。
