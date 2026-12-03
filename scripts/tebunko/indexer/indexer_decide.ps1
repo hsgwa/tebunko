@@ -137,40 +137,57 @@ function selectIngestWorker {
         [int]$capacity
     )
 
-    $free = {
-        param ($list)
-        $best = -1
-        foreach ($i in $list) {
-            if ([int]$workers[$i].Busy -lt $capacity -and ($best -lt 0 -or [int]$workers[$i].Busy -lt [int]$workers[$best].Busy)) {
-                $best = $i
-            }
+    # 司令は空きを待つ間、1 件ごとにこれを何度も呼ぶので、パイプラインやスクリプトブロックを使わずに 1 回の走査で決める。
+    # いちばん空いているもの（渡してある数が capacity 未満で最も少ないもの。同じなら番号の小さいもの）を、
+    # 持ち主でない生きたワーカー（bareFree）と、生きたワーカー全体（aliveFree）の 2 つで同時に探す
+    $alive = $false
+    $hasBare = $false
+    $bareFree = -1
+    $aliveFree = -1
+    $owner = -1
+    for ($i = 0; $i -lt $workers.Count; $i++) {
+        $worker = $workers[$i]
+        $owns = @($worker.Owns)
+        if ($app -and $owner -lt 0 -and $owns -contains $app) {
+            $owner = $i
         }
-        return $best
+        if ($worker.Abandoned) {
+            continue
+        }
+        $alive = $true
+        $busy = [int]$worker.Busy
+        $isBare = $owns.Count -eq 0
+        if ($isBare) {
+            $hasBare = $true
+        }
+        if ($busy -ge $capacity) {
+            continue
+        }
+        if ($isBare -and ($bareFree -lt 0 -or $busy -lt [int]$workers[$bareFree].Busy)) {
+            $bareFree = $i
+        }
+        if ($aliveFree -lt 0 -or $busy -lt [int]$workers[$aliveFree].Busy) {
+            $aliveFree = $i
+        }
     }
-    $alive = @(for ($i = 0; $i -lt $workers.Count; $i++) { if (!$workers[$i].Abandoned) { $i } })
-    if ($alive.Count -eq 0) {
+    if (!$alive) {
         return @{ Kind = "Abandoned"; Index = -1 }
     }
-    $bare = @($alive | Where-Object { @($workers[$_].Owns).Count -eq 0 })
+    if ($owner -ge 0) {
+        # そのアプリの持ち主（番号のいちばん小さいもの）にだけ渡す
+        if ($workers[$owner].Abandoned) {
+            return @{ Kind = "Abandoned"; Index = $owner }
+        }
+        if ([int]$workers[$owner].Busy -lt $capacity) {
+            return @{ Kind = "Worker"; Index = $owner }
+        }
+        return @{ Kind = "Wait"; Index = -1 }
+    }
     if ($app) {
-        for ($i = 0; $i -lt $workers.Count; $i++) {
-            if (@($workers[$i].Owns) -contains $app) {
-                if ($workers[$i].Abandoned) {
-                    return @{ Kind = "Abandoned"; Index = $i }
-                }
-                if ([int]$workers[$i].Busy -lt $capacity) {
-                    return @{ Kind = "Worker"; Index = $i }
-                }
-                return @{ Kind = "Wait"; Index = -1 }
-            }
-        }
-        $pool = if ($bare.Count -gt 0) { $bare } else { $alive }
-        $index = & $free $pool
+        # 持ち主がいない: 持ち主でないワーカーがあればその中から、無ければ生きたワーカー全体から
+        $index = if ($hasBare) { $bareFree } else { $aliveFree }
     } else {
-        $index = & $free $bare
-        if ($index -lt 0) {
-            $index = & $free $alive
-        }
+        $index = if ($bareFree -ge 0) { $bareFree } else { $aliveFree }
     }
     if ($index -lt 0) {
         return @{ Kind = "Wait"; Index = -1 }

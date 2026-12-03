@@ -1340,8 +1340,11 @@ function invokeIndexerBody {
                 continue
             }
 
-            # 取り込みの結果を 1 つ受け取って記録する
+            # 取り込みの結果を 1 つ受け取って記録する。受け取るまで待った時間（Receive の中の手数を含む）は「結果待ち」に足す
+            # （取り込みの段からこれを引いたものが、司令が 1 件ごとに使った時間。司令は 1 本なので、これが作成の時間の下限になる）
+            $receiveWatch = [System.Diagnostics.Stopwatch]::StartNew()
             $received = $dispatcher.Receive([bool]$channel.Stop)
+            addStageTiming "IngestWait" $receiveWatch
             addReceivedTiming $dispatcher.LastResult $received
             if ($null -eq $received) {
                 # 諦めたワーカーがある・回し直した。ループの先頭で続ける

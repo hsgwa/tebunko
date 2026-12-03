@@ -135,6 +135,30 @@ Describe "IngestDispatcher（振り分け）" -Tag Io {
         }
     }
 
+    It "ワーカーが全部満杯なら、1 回の DispatchNext で渡し先を求めるのはアプリの種類の数だけ（並びの先の件数ぶん求め直さない）" {
+        $names = New-Object System.Collections.Generic.List[string]
+        $apps = New-Object System.Collections.Generic.List[string]
+        for ($i = 0; $i -lt 4; $i++) { $names.Add("full$i.docx"); $apps.Add("") }
+        for ($i = 0; $i -lt 40; $i++) {
+            $names.Add("rest$i.docx"); $apps.Add("")
+            $names.Add("rest$i.xlsx"); $apps.Add("Excel")
+        }
+        $dispatcher = newTestDispatcher $names.ToArray() $apps.ToArray()
+        $dispatcher.Start(2, @{})
+        try {
+            # 2 つのワーカーに 2 件ずつ渡して満杯にする
+            (takeAllSteps $dispatcher).Count | Should -Be 4
+            $script:selectCalls = 0
+            Mock selectIngestWorker { $script:selectCalls++; return @{ Kind = "Wait"; Index = -1 } }
+            $dispatcher.BeginPass()
+            $dispatcher.DispatchNext() | Should -BeNullOrEmpty
+            # 並びの先の 80 件は、Office が要らないものと Excel の 2 種類
+            $script:selectCalls | Should -Be 2
+        } finally {
+            $dispatcher.Stop()
+        }
+    }
+
     It "ワーカーに渡すファイルの Task は、Office が要るか（Office）を持つ。スレッドを使わないときは持たない" {
         $dispatcher = newTestDispatcher @("a.xlsx", "b.docx") @("Excel", "")
         $dispatcher.Start(2, @{})

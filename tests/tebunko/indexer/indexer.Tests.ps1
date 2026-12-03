@@ -1488,6 +1488,9 @@ Describe "indexer.ps1（取り込みのスレッド）" -Tag Io {
         $timings.Stages.Total | Should -BeGreaterThan 0
         $timings.Stages.Ingest | Should -BeGreaterThan 0
         $timings.Stages.Gram | Should -BeGreaterThan 0
+        # 結果待ちは取り込みの段の内訳。スレッドを使うときは、司令がワーカーの結果を待つので 0 より大きい
+        $timings.Stages.IngestWait | Should -BeLessOrEqual $timings.Stages.Ingest
+        if ($workers -gt 0) { $timings.Stages.IngestWait | Should -BeGreaterThan 0 }
         ($timings.Stages.Startup + $timings.Stages.Crawl + $timings.Stages.Ingest + $timings.Stages.FinishFlush + $timings.Stages.Gram + $timings.Stages.Other) | Should -BeGreaterThan ($timings.Stages.Total - 0.01)
         ($timings.Stages.Startup + $timings.Stages.Crawl + $timings.Stages.Ingest + $timings.Stages.FinishFlush + $timings.Stages.Gram + $timings.Stages.Other) | Should -BeLessThan ($timings.Stages.Total + 0.01)
         $timings.Kinds[".docx"].Ok | Should -Be 2
@@ -1497,7 +1500,7 @@ Describe "indexer.ps1（取り込みのスレッド）" -Tag Io {
         $timings.Kinds[".pptx"].Count | Should -Be 3
         $timings.Kinds[".docx"].AvgMs | Should -BeGreaterThan 0
         $log = [System.IO.File]::ReadAllText("$root\work\indexing_log.txt")
-        $log | Should -Match "段階ごとの時間（秒）: 起動 .* / クロール .* / 取り込み .*（うちまとめ .*） / 仕上げのまとめ .* / gram 索引 .* / その他 .* / 全体 "
+        $log | Should -Match "段階ごとの時間（秒）: 起動 .* / クロール .* / 取り込み .*（うちまとめ .*・結果待ち .*） / 仕上げのまとめ .* / gram 索引 .* / その他 .* / 全体 "
         $log | Should -Match "  \.docx 2 件: 抽出 "
         $log | Should -Match "  \.pptx 3 件: 抽出 .*（失敗 1・"
     }

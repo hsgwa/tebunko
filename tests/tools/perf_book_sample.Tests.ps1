@@ -180,7 +180,7 @@ Describe "newBookSampleEstimate・getBookSampleSpread・formatBookEstimateMarkdo
                 Resources = @(@{ Phase = "準備"; CpuSeconds = 1.0 }, @{ Phase = "取り込み"; CpuSeconds = $files * 0.5 })
             }
             if ($timings) {
-                $json.Stages = @{ Startup = 1.0; Crawl = $files * 0.002; IngestFlush = $files * 0.1; FinishFlush = 2.0; Gram = $files * 0.004; StartupFlush = 0 }
+                $json.Stages = @{ Startup = 1.0; Crawl = $files * 0.002; Ingest = $files * 1.2; IngestWait = $files * 1.0; IngestFlush = $files * 0.1; FinishFlush = 2.0; Gram = $files * 0.004; StartupFlush = 0 }
                 $json.Kinds = @{ ".docx" = @{ ExtractSeconds = $files * 0.8; CopySeconds = $files * 0.05; PublishSeconds = $files * 0.05 } }
             }
             # 本物と同じく JSON を通した形（PSCustomObject）にする
@@ -202,6 +202,8 @@ Describe "newBookSampleEstimate・getBookSampleSpread・formatBookEstimateMarkdo
         $e.PerFileMs.CpuMs | Should -Be 505
         [Math]::Round($e.PerFileMs.WorkerMs, 6) | Should -Be 900
         $e.PerFileMs.FlushMs | Should -Be 110
+        [Math]::Round($e.PerFileMs.PublishMs, 6) | Should -Be 50
+        [Math]::Round($e.PerFileMs.CommanderMs, 6) | Should -Be 200
         [Math]::Round($e.PerFileMs.CrawlMs, 6) | Should -Be 2
         $e.PerFileMs.FinishFlushMs | Should -Be 10
         [Math]::Round($e.PerFileMs.GramMs, 6) | Should -Be 4
@@ -218,9 +220,17 @@ Describe "newBookSampleEstimate・getBookSampleSpread・formatBookEstimateMarkdo
         [Math]::Round($e.PerMBSeconds.CpuSeconds, 6) | Should -Be 1.01
     }
 
+    It "結果待ち（IngestWait）の無い版では、司令の値だけを空にする" {
+        $run = newRun 200 300 250
+        $run.Stages.PSObject.Properties.Remove("IngestWait")
+        $e = newBookSampleEstimate (newSample 200) $run 54000
+        $e.PerFileMs.CommanderMs | Should -BeNullOrEmpty
+        $e.PerFileMs.FlushMs | Should -Be 110
+    }
+
     It "StageTimings の無い版では、StageTimings から出す値を空にする" {
         $e = newBookSampleEstimate (newSample 200) (newRun 200 300 250 $false) 54000
-        foreach ($name in @("WorkerMs", "FlushMs", "CrawlMs", "FinishFlushMs", "GramMs")) { $e.PerFileMs[$name] | Should -BeNullOrEmpty -Because $name }
+        foreach ($name in @("WorkerMs", "FlushMs", "PublishMs", "CommanderMs", "CrawlMs", "FinishFlushMs", "GramMs")) { $e.PerFileMs[$name] | Should -BeNullOrEmpty -Because $name }
         $e.PerFileMs.WallMs | Should -Be 1500
     }
 

@@ -202,6 +202,73 @@ Describe "getGramSearchText" -Tag Unit {
     }
 }
 
+Describe "newSearchFilter（検索語から絞りの条件を作る）" -Tag Unit {
+    BeforeAll {
+        function formatFilterClauses($filter) {
+            # 節を「組,組,…/必要な数」で並べる（組は 2 文字の文字列に戻す）。節が無ければ空
+            return (@($filter.Clauses | ForEach-Object {
+                $pairs = @($_.Grams | ForEach-Object { [string][char]([long]$_ -band 0xFFFF) + [string][char]([long]$_ -shr 16) }) -join ","
+                "$pairs/$($_.Need)"
+            }) -join " ; ")
+        }
+    }
+
+    BeforeDiscovery {
+        $cjk = -join (0..40 | ForEach-Object { [char](0x4E00 + $_) })
+        $cjkThinned = (@(0..15 | ForEach-Object { [int][Math]::Round($_ * 39 / 15) } | ForEach-Object { $cjk.Substring($_, 2) }) -join ",") + "/16"
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "0 件の語も、語の 2-gram を全部要る節 1 つ"; word = "該当無し"; simple = $true; expected = "該当,当無,無し/3" }
+        @{ name = "まれな語"; word = "見積書"; simple = $true; expected = "見積,積書/2" }
+        @{ name = "散らばる組の語"; word = "契約書"; simple = $true; expected = "契約,約書/2" }
+        @{ name = "2 文字の語は 1 組"; word = "注文"; simple = $true; expected = "注文/1" }
+        @{ name = "散らばる組の語（4 文字）"; word = "請求明細"; simple = $true; expected = "請求,求明,明細/3" }
+        @{ name = "上限近くに散らばる語"; word = "納品"; simple = $true; expected = "納品/1" }
+        @{ name = "1 文字の語は節なし（絞れない）"; word = "ゑ"; simple = $true; expected = "" }
+        @{ name = "1 文字の語（後ろだけ）も節なし"; word = "ゐ"; simple = $true; expected = "" }
+        @{ name = "大量に当たる 1 文字の語も節なし"; word = "の"; simple = $true; expected = "" }
+        @{ name = "空の語は節なし"; word = ""; simple = $true; expected = "" }
+        @{ name = "数字"; word = "2024"; simple = $true; expected = "20,02,24/3" }
+        @{ name = "英字の大小は小文字にそろえる"; word = "ABc"; simple = $true; expected = "ab,bc/2" }
+        @{ name = "全角の英字は全角の小文字にし、全角と半角はそろえない"; word = "ＡＢｱア"; simple = $true; expected = "ａｂ,ｂｱ,ｱア/3" }
+        @{ name = "空白で区切った部分の組を、1 つの節に全部入れる"; word = "契約書 東京"; simple = $true; expected = "契約,約書,東京/3" }
+        @{ name = "文字どおりのときは記号も文字"; word = "見積.*書"; simple = $true; expected = "見積,積.,.*,*書/4" }
+        @{ name = "取り出せる正規表現は、必ず含まれる文字から作る"; word = "見積.*書"; simple = $false; expected = "見積/1" }
+        @{ name = "取り出せる正規表現（逃がした記号を含む）"; word = 'v1\.2'; simple = $false; expected = "v1,1.,.2/3" }
+        @{ name = "取り出せない正規表現（文字が無い）は節なし"; word = '^\d{5}\t'; simple = $false; expected = "" }
+        @{ name = "取り出せない正規表現（外側の または）は節なし"; word = "見積|請求"; simple = $false; expected = "" }
+        @{ name = "不正な正規表現は、照合と同じく文字どおりに作る"; word = 'ab**'; simple = $false; expected = "ab,b*,**/3" }
+        @{ name = "多い語は 16 個に間引き、必要な数も 16"; word = $cjk; simple = $true; expected = $cjkThinned }
+    ) {
+        $filter = newSearchFilter $word $simple
+        $filter.Field | Should -BeExactly "content"
+        $filter.Fold | Should -BeExactly "lower-invariant-v1"
+        formatFilterClauses $filter | Should -BeExactly $expected
+    }
+
+    It "条件は広め: 照合が当たる本文は、すべての節を満たす（<name>）" -TestCases @(
+        @{ name = "文字どおり"; text = "保守サービスの見積書"; word = "見積書"; simple = $true; caseSensitive = $false }
+        @{ name = "英字の大小を区別しない"; text = "Hello World"; word = "LO WO"; simple = $true; caseSensitive = $false }
+        @{ name = "英字の大小を区別する"; text = "ABC"; word = "ABC"; simple = $true; caseSensitive = $true }
+        @{ name = "正規表現"; text = "見積の請求書"; word = "見積.*書"; simple = $false; caseSensitive = $false }
+        @{ name = "正規表現（量指定）"; text = "abbbc"; word = "ab+c"; simple = $false; caseSensitive = $false }
+        @{ name = "不正な正規表現（文字どおりに探す）"; text = "xab**y"; word = "ab**"; simple = $false; caseSensitive = $false }
+        @{ name = "数字"; text = "令和 2024 年"; word = "2024"; simple = $true; caseSensitive = $false }
+        @{ name = "全角の英字の大小を区別しない"; text = "ＴＥＳＴ用ｱア"; word = "ｔｅｓｔ用ｱア"; simple = $true; caseSensitive = $false }
+        @{ name = "空白で区切る語（照合は空白も含めて探す）"; text = "保守 サービス`t見積"; word = "保守 サービス"; simple = $true; caseSensitive = $false }
+        @{ name = "間引く長い語"; text = "前置き" + $cjk + "後ろ"; word = $cjk; simple = $true; caseSensitive = $false }
+    ) {
+        (newSearchRegex $word $simple $caseSensitive).TextRegex.IsMatch($text) | Should -BeTrue
+        $set = New-Object 'System.Collections.Generic.HashSet[uint32]'
+        addTextGrams $set $text
+        $filter = newSearchFilter $word $simple
+        foreach ($clause in $filter.Clauses) {
+            @($clause.Grams | Where-Object { $set.Contains($_) }).Count | Should -BeGreaterOrEqual $clause.Need
+        }
+    }
+}
+
 Describe "文字のそろえ方（lower-invariant-v1。docs/design/index-data/gram-index.md）" -Tag Unit {
     # 表の行は、設計書の決まり（N1〜N7）を 1 つずつ確かめる。組は「2 文字の文字列」で書き、値（先 + 65536 × 後）に直して比べる
     BeforeAll {
