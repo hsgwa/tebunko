@@ -199,7 +199,7 @@ $bookEstimateMetrics = [ordered]@{
     WorkerMs      = "ワーカー（抽出・コピー・置き場への移し）"
     FlushMs       = "まとめ（司令）"
     PublishMs     = "置き場への移し（ワーカー）"
-    CommanderMs   = "司令（取り込みの段 − 結果待ち）"
+    CommanderMs   = "司令（取り込みの段 - 結果待ち）"
     CrawlMs       = "クロール"
     FinishFlushMs = "仕上げのまとめ"
     GramMs        = "gram 索引"
@@ -225,7 +225,7 @@ function newBookSampleEstimate {
     #   WorkerMs … ワーカーの抽出・コピー・置き場への移しの合計（StageTimings の Kinds。スレッドの数だけ並ぶ）
     #   FlushMs  … まとめ（StageTimings の StartupFlush・IngestFlush・FinishFlush。司令の 1 本の線に乗る）
     #   PublishMs … ワーカーの置き場への移し（StageTimings の Kinds の PublishSeconds。WorkerMs の内訳）
-    #   CommanderMs … 取り込みの段のうち、司令が結果を待たずに動いた時間（StageTimings の Ingest − IngestWait。司令は 1 本なので、1 件あたりの直列の線と比べる）。IngestWait の無い版では $null
+    #   CommanderMs … 取り込みの段のうち、司令が結果を待たずに動いた時間（StageTimings の Ingest - IngestWait。司令は 1 本なので、1 件あたりの直列の線と比べる）。IngestWait の無い版では $null
     #   CrawlMs・FinishFlushMs・GramMs … StageTimings の Crawl・FinishFlush・Gram
     # StageTimings の無い版では、StageTimings から出す値を $null にする。
     # 中身の 1 MB あたり（PerMBSeconds。÷ 標本の TSV のバイト数（MB））: WallSeconds・CpuSeconds。sample.json に TsvBytes が無ければ $null。

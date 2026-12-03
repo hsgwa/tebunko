@@ -1488,6 +1488,9 @@ Describe "indexer.ps1（取り込みのスレッド）" -Tag Io {
         $timings.Stages.Total | Should -BeGreaterThan 0
         $timings.Stages.Ingest | Should -BeGreaterThan 0
         $timings.Stages.Gram | Should -BeGreaterThan 0
+        # 結果待ちは取り込みの段の内訳。スレッドを使うときは、司令がワーカーの結果を待つので 0 より大きい
+        $timings.Stages.IngestWait | Should -BeLessOrEqual $timings.Stages.Ingest
+        if ($workers -gt 0) { $timings.Stages.IngestWait | Should -BeGreaterThan 0 }
         ($timings.Stages.Startup + $timings.Stages.Crawl + $timings.Stages.Ingest + $timings.Stages.FinishFlush + $timings.Stages.Gram + $timings.Stages.Other) | Should -BeGreaterThan ($timings.Stages.Total - 0.01)
         ($timings.Stages.Startup + $timings.Stages.Crawl + $timings.Stages.Ingest + $timings.Stages.FinishFlush + $timings.Stages.Gram + $timings.Stages.Other) | Should -BeLessThan ($timings.Stages.Total + 0.01)
         $timings.Kinds[".docx"].Ok | Should -Be 2

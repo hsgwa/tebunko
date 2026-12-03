@@ -143,7 +143,7 @@ class IngestDispatcher {
         #   Dispatched … 取り込みに渡す（司令が記録してから Submit する）
         # Postponed 以外は @{ Kind; Number; Row; RelPath; BookFolder; Worker; Task }（Kind によっては一部だけ）。
         # クロール対象フォルダごと見えなくなったときは FolderLost に入れて回を終える。
-        # 渡し先が決まるまで（この呼び出しの中で）ワーカーの状態は変わらないので、渡し先の答えはアプリごとに 1 回だけ求める（pickWorker）
+        # 渡し先が決まるまで Busy・Owns は変わらないので、答えはアプリごとに 1 回だけ求める（pickWorker。Abandoned は次の回で見直す）
         $picks = @{}
         while (!$this.Stopped -and !$this.FolderLost -and $this.Cursor -lt $this.Limit) {
             $i = $this.Cursor
