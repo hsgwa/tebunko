@@ -4718,7 +4718,7 @@
 <td>アプリ</td>
 <td>MTA</td>
 <td>BelowNormal</td>
-<td>インデックス作成の回の外で、gram 索引を本文インデックスに合わせる（<code>requestGramBuild</code>・<code>invokeGramBuild</code>。<a href="../../index-data/gram-index/#作り方">gram 索引 の「作り方」</a>）。画面を開いたとき・ワークスペースを切り替えたとき・zip で取り込んだ直後・インデックス作成が回の終わりの段まで進まずに終わったとき（取りやめ・中止・エラー）・検索で目録が無いインデックスを照合したときに頼む。ワークスペースがネットワークの場所なら作らない（下の注）。初めて頼んだときに作る。仕事の中で 2-gram の索引のプール（最大 4）を使う</td>
+<td>インデックス作成の回の外で、gram 索引を本文インデックスに合わせる（<code>requestGramBuild</code>・<code>invokeGramBuild</code>。<a href="../../index-data/gram-index/#作り方">gram 索引 の「作り方」</a>）。画面を開いたとき・ワークスペースを切り替えたとき・zip で取り込んだ直後・インデックス作成が回の終わりの段まで進まずに終わったとき（取りやめ・中止・エラー）・検索で目録が無いインデックスを照合したときに頼む。ワークスペースがネットワークの場所なら作らない（下の注）。初めて頼んだときに作る。2-gram は自分のスレッドだけで数える（<code>gramBuildWorkers</code> = 1。2-gram の索引のプールは作らない。画面と同じプロセスなので、画面・検索と CPU を取り合わないため）</td>
 </tr>
 <tr>
 <td>インデクサの司令</td>
@@ -4747,10 +4747,10 @@
 <tr>
 <td>2-gram の索引のプール</td>
 <td>最大 4</td>
-<td>インデックス作成 1 回（裏の仕事では、仕事 1 回）</td>
+<td>インデックス作成 1 回</td>
 <td>MTA</td>
 <td>BelowNormal</td>
-<td>本文インデックスのファイルごとの 2-gram の値を作る（<code>WorkerPool</code>）。インデクサの司令（回の終わり）か、gram 索引を作る裏の仕事が使う</td>
+<td>本文インデックスのファイルごとの 2-gram の値を作る（<code>WorkerPool</code>）。インデクサの司令が回の終わりに使う（gram 索引を作る裏の仕事は使わない）</td>
 </tr>
 </tbody>
 </table>
