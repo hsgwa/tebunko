@@ -47,6 +47,14 @@ jobs:
           .\tools\poc\screen\measure_screen.ps1 -Shapes "100x100" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time-100x100
           Get-Content work\poc-screen\time-100x100\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 
+      - name: 結果の保存（100x100）
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: poc-screen-100x100
+          path: work/poc-screen/time-100x100/
+          if-no-files-found: ignore
+
       - name: 画面の分の時間（1000x10・形ごとに 5 回）
         if: always()
         shell: powershell
@@ -54,12 +62,28 @@ jobs:
           .\tools\poc\screen\measure_screen.ps1 -Shapes "1000x10" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time-1000x10
           Get-Content work\poc-screen\time-1000x10\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 
+      - name: 結果の保存（1000x10）
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: poc-screen-1000x10
+          path: work/poc-screen/time-1000x10/
+          if-no-files-found: ignore
+
       - name: 画面の分の時間（10000x1・形ごとに 5 回）
         if: always()
         shell: powershell
         run: |
           .\tools\poc\screen\measure_screen.ps1 -Shapes "10000x1" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time-10000x1
           Get-Content work\poc-screen\time-10000x1\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: 結果の保存（10000x1）
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: poc-screen-10000x1
+          path: work/poc-screen/time-10000x1/
+          if-no-files-found: ignore
 
       - name: 結果の保存
         if: always()
