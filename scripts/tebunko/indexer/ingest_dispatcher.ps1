@@ -142,7 +142,9 @@ class IngestDispatcher {
         #   Vanished   … 取り込む直前に元のファイルが無くなっていた（司令が一覧・インデックスから除く）
         #   Dispatched … 取り込みに渡す（司令が記録してから Submit する）
         # Postponed 以外は @{ Kind; Number; Row; RelPath; BookFolder; Worker; Task }（Kind によっては一部だけ）。
-        # クロール対象フォルダごと見えなくなったときは FolderLost に入れて回を終える
+        # クロール対象フォルダごと見えなくなったときは FolderLost に入れて回を終える。
+        # 渡し先が決まるまで（この呼び出しの中で）ワーカーの状態は変わらないので、渡し先の答えはアプリごとに 1 回だけ求める（pickWorker）
+        $picks = @{}
         while (!$this.Stopped -and !$this.FolderLost -and $this.Cursor -lt $this.Limit) {
             $i = $this.Cursor
             $this.Cursor = $i + 1
@@ -154,7 +156,7 @@ class IngestDispatcher {
             $bookFolder = $this.BookFolders[$i]
             $worker = -1
             if ($this.Pool) {
-                $pick = selectIngestWorker $this.workerViews() $app 2
+                $pick = $this.pickWorker($app, $picks)
                 if ($pick.Kind -eq "Abandoned") {
                     # 諦めたワーカーのアプリのファイルは、渡さずに「未取り込み」のまま残す
                     $this.Dispatched[$i] = $true
@@ -354,6 +356,17 @@ class IngestDispatcher {
             return [System.IO.File]::Exists((toLongPath $path))
         }
         return [bool](Test-Path -LiteralPath $path -PathType Container)
+    }
+
+    hidden [hashtable] pickWorker([string]$app, [hashtable]$picks) {
+        # 渡し先（selectIngestWorker の答え）を、DispatchNext の 1 回の中ではアプリごとに 1 回だけ求める。
+        # ワーカーに空きが無いとき、並びの先の件数ぶん同じ答えを求め直して、司令が取り込みのワーカーを待たせないため
+        $pick = $picks[$app]
+        if ($null -eq $pick) {
+            $pick = selectIngestWorker $this.workerViews() $app 2
+            $picks[$app] = $pick
+        }
+        return $pick
     }
 
     hidden [object[]] workerViews() {
