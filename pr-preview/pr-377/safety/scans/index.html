@@ -4722,7 +4722,7 @@
 </tr>
 <tr>
 <td>AppLocker・WDAC との相性</td>
-<td>実行時コンパイル（<code>csc.exe</code>）を行わないため、一時 DLL の生成でブロックされることがない（<a href="../checks/#検査項目と結果">検査項目と結果</a>）</td>
+<td>実行時コンパイル（起動・実行中の <code>csc.exe</code>）を行わないため、一時 DLL の生成でブロックされることがない（<a href="../checks/#検査項目と結果">検査項目と結果</a>）。管理者がビルドした署名の無い DLL（<a href="../disclosure/#c-の部品dll">C# の部品（DLL）</a>）は、方針によっては読み込めない。制限言語モードでは DLL を使わず、PowerShell の道で同じ結果を出す</td>
 <td>–</td>
 </tr>
 </tbody>
@@ -4805,9 +4805,9 @@
 <div class="highlight"><pre><span></span><code><span class="p">.\</span><span class="n">tests</span><span class="p">\</span><span class="n">run</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Tag</span> <span class="n">Meta</span>     <span class="c"># 安全性・構成の検査だけ</span>
 <span class="p">.\</span><span class="n">tests</span><span class="p">\</span><span class="n">run</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Ci</span>           <span class="c"># 既定のテストとカバレッジ（CI と同じ）</span>
 </code></pre></div>
-<p><code>tests/meta/safety.Tests.ps1</code>（36 件）は次を検査する。将来の変更でいずれかの前提が崩れれば失敗し、CI の必須チェック <code>test</code> が通らないため main にマージできない。</p>
+<p><code>tests/meta/safety.Tests.ps1</code> は次を検査する。将来の変更でいずれかの前提が崩れれば失敗し、CI の必須チェック <code>test</code> が通らないため main にマージできない。</p>
 <ul>
-<li><a href="../checks/">危険とされる処理の検査結果</a>の禁止する処理が 0 件であること、許す処理（<code>Add-Type</code>・<code>Start-Process</code>・<code>Stop-Process</code>）が限定されていること</li>
+<li><a href="../checks/">危険とされる処理の検査結果</a>の禁止する処理が 0 件であること、許す処理（<code>Add-Type</code>・<code>Start-Process</code>・<code>Stop-Process</code>）が限定されていること、<code>csc.exe</code> を呼ぶのが <code>scripts/native/build.ps1</code> だけで、DLL を読み込むのが <code>native.ps1</code> の 1 か所だけであること</li>
 <li>Office をマクロ無効・イベント無効・外部リンク更新なし・不可視・読み取り専用で開くこと</li>
 <li>原本のパスを書き込み・削除の API に渡さないこと、<code>SaveAs</code> の保存先が作業フォルダだけであること、原本を読むのは <code>copyFileShared</code> の読み取りだけであること</li>
 <li>書き込み先が <code>work</code> 配下に限られること（前の版が残した作業フォルダの片付けだけ <code>%TEMP%</code> 配下に触れる）、異常終了で残った作業フォルダを次回起動時に回収すること（<a href="../disclosure/#原本の一時コピーとその回収">原本の一時コピーと、その回収</a>）</li>
