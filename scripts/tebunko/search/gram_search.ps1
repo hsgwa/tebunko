@@ -5,7 +5,7 @@
 
 function getGramContentIndexFiles {
     # 照合する本文インデックスのファイルを、getContentIndexFiles と同じ形（@{ Folders; ContentIndexFiles }）に Gram（@{ Total; Candidates }）と All（gram 索引で絞る前の、列挙したすべての本文インデックスのファイル。前の結果の使い回しが、インデックスが変わっていないことを確かめるのに使う）を足して返す。
-    # 絞り込みを使えないとき（検索語（正規表現なら必ず含まれる文字）から 2-gram を作れない・gram 索引の置き場が無い）と、1 つも外せなかったときは $null
+    # 絞り込みを使えないとき（検索語から作った絞りの条件（newSearchFilter）で今の索引が絞れない。2-gram を作れない語など・gram 索引の置き場が無い）と、1 つも外せなかったときは $null
     # （呼び出し側が getContentIndexFiles ですべての本文インデックスのファイルを集める）。
     #   simpleMatch: 文字どおりに探すか（正規表現のときは、式から必ず含まれる文字を取り出して絞る）
     #   folders    : getContentIndexFiles と同じ（文字列、または @{ Root; RelPath; Recurse }）
@@ -24,8 +24,8 @@ function getGramContentIndexFiles {
         $enumerated = $null
     )
 
-    $grams = getSearchGramValues (getGramSearchText $word $simpleMatch)
-    if (!(testGramIndexUsable $grams) -or ![System.IO.Directory]::Exists((toLongPath $gramRoot))) {
+    $filter = newSearchFilter $word $simpleMatch
+    if (!(testGramFilterUsable $filter) -or ![System.IO.Directory]::Exists((toLongPath $gramRoot))) {
         return $null
     }
     if ($null -ne $segmentCache) {
@@ -64,7 +64,7 @@ function getGramContentIndexFiles {
                 continue
             }
             foreach ($segment in $segments) {
-                $segment.Candidates = getGramCandidates $segment $grams
+                $segment.Candidates = getGramFilterCandidates $segment $filter
             }
             $selected = selectGramFiles $groups[$name].ToArray() $segments.ToArray()
             $keptPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)

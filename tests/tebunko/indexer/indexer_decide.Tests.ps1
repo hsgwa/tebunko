@@ -162,6 +162,14 @@ Describe "selectIngestWorker" -Tag Unit {
            workers = @((newWorker 0 @("PowerPoint") $true), (newWorker 1 @("Excel"))); app = "Excel"; kind = "Worker"; index = 1 }
         @{ name = "ワーカーが全部諦めたなら、後回し"
            workers = @((newWorker 0 @("PowerPoint") $true)); app = ""; kind = "Abandoned"; index = -1 }
+        @{ name = "ワーカーが全部諦めたなら、持ち主のいるアプリのファイルも番号なしで後回し"
+           workers = @((newWorker 0 @("PowerPoint") $true), (newWorker 0 @() $true)); app = "PowerPoint"; kind = "Abandoned"; index = -1 }
+        @{ name = "空き具合が同じなら、番号の小さいワーカーへ"
+           workers = @((newWorker 1 @("Excel")), (newWorker 1), (newWorker 1)); app = ""; kind = "Worker"; index = 1 }
+        @{ name = "Office を持たないワーカーが満杯なら、空き具合が同じ持ち主のうち番号の小さいものへ（Office が要らないファイル）"
+           workers = @((newWorker 2), (newWorker 1 @("Excel")), (newWorker 1 @("Word"))); app = ""; kind = "Worker"; index = 1 }
+        @{ name = "Office を持たないワーカーが全部諦めていれば、持ち主のいないアプリは空いている持ち主が 2 つ目として持つ"
+           workers = @((newWorker 0 @() $true), (newWorker 1 @("Excel"))); app = "Word"; kind = "Worker"; index = 1 }
         @{ name = "回し直し（容量を大きくして呼ぶ）は、持ち主が満杯でも渡す"
            workers = @((newWorker 5 @("Word")), (newWorker 0)); app = "Word"; kind = "Worker"; index = 0; capacity = 1000 }
     ) {
