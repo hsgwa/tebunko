@@ -92,7 +92,20 @@ Describe "new_installer.ps1 -PackageDir（速くする部品入り）" -Tag Io {
         { & $newInstaller -PackageDir $package -OutDir (Join-Path $TestDrive "out-source") -StageOnly *> $null } | Should -Throw $message
     }
 
-    It "改行（CR）だけが違うファイルは、同じ中身とみなす" {
+    It "<case>なら止める" -TestCases @(
+        @{ case = "改行の決まりの無いテキストに、行の途中の単独の CR を入れた"; path = "shared\licenses\LICENSE-Lucide.txt"; change = { param ($text) $text.Replace("ISC", "IS`rC") } }
+        @{ case = "改行の決まりのあるファイル（.ps1）の CRLF を LF にした"; path = "tebunko\lib.ps1"; change = { param ($text) $text.Replace("`r`n", "`n") } }
+    ) {
+        param ($case, $path, $change)
+        $package = newPackageDir "cr-$([Guid]::NewGuid().ToString('N'))"
+        buildPackageDll $package
+        $target = "$package\scripts\$path"
+        $latin1 = [System.Text.Encoding]::GetEncoding(28591)
+        [System.IO.File]::WriteAllBytes($target, $latin1.GetBytes((& $change $latin1.GetString([System.IO.File]::ReadAllBytes($target)))))
+        { & $newInstaller -PackageDir $package -OutDir (Join-Path $TestDrive "out-cr") -StageOnly *> $null } | Should -Throw "*中身が違う: scripts\$path*"
+    }
+
+    It "改行の決まりの無いテキストの CRLF と LF の違いは、同じ中身とみなす" {
         $package = newPackageDir "newline"
         buildPackageDll $package
         $path = "$package\scripts\shared\licenses\LICENSE-Lucide.txt"
@@ -117,8 +130,14 @@ Describe "new_installer.ps1 -PackageDir（速くする部品入り）" -Tag Io {
 
 Describe "new_installer.ps1 -Version（公式）" -Tag Io {
     It "-OutDir にソースのフォルダそのものを指定すると、何も消さずに止める" {
-        { & $newInstaller -Version "v9.9.9" -OutDir $rootDir -StageOnly *> $null } | Should -Throw "*ソースのフォルダ*そのものは指定できません*"
-        Test-Path -LiteralPath "$rootDir\installer\tebunko.iss" | Should -Be $true
+        # 止める処理が壊れても手元の installer\ を消さないよう、ソースの写しで試す
+        $copy = Join-Path $TestDrive "source-copy"
+        [void][System.IO.Directory]::CreateDirectory($copy)
+        foreach ($name in @("tools", "installer", "scripts")) {
+            Copy-Item -LiteralPath "$rootDir\$name" -Destination "$copy\$name" -Recurse
+        }
+        { & "$copy\tools\new_installer.ps1" -Version "v9.9.9" -OutDir $copy -StageOnly *> $null } | Should -Throw "*ソースのフォルダ*そのものは指定できません*"
+        Test-Path -LiteralPath "$copy\installer\tebunko.iss" | Should -Be $true
     }
 
     It "-Version も -PackageDir も無ければ止める" {

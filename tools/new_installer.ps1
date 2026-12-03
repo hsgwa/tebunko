@@ -10,7 +10,7 @@
 #   管理者（-PackageDir）: git は要らない。公式の zip を展開して scripts\native\build.ps1 で DLL をビルドしたフォルダを渡すと、
 #     その scripts\（DLL を含む）・LICENSE・VERSION.txt をそのまま入れる。DLL が無い・今のソースと版の印が合わないときは止める。
 #     このスクリプトと installer\ は、同じタグの「Source code (zip)」を展開したものを使う（docs\guide\native.md「インストーラー版を作る」）。
-#     配布物の scripts\ が、このソースの scripts\ と同じ中身か（改行の違いは見ない）、DLL のほかに余分なファイルが無いかも確かめて止める
+#     配布物の scripts\ が、このソースの scripts\ と同じ中身か（改行の決まりの無いテキストだけ CRLF と LF の違いは見ない）、DLL のほかに余分なファイルが無いかも確かめて止める
 #     （別の版のソース・書き換えた配布物・置き忘れのファイルから作らないため）。
 #
 # 手順:
@@ -93,11 +93,27 @@ function getRelativeFiles {
     return @(Get-ChildItem -LiteralPath $full -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($full.Length + 1) })
 }
 
+function testNewlineFree {
+    # 改行の決まり（.gitattributes の eol）が無いテキストか。ソースの zip（決まりの無いファイルはリポジトリのまま）と、配布物の zip
+    # （CI の checkout の改行）で CRLF と LF が違いうるのは、これだけ。決まりのあるもの（.ps1・.xaml・.bat・.cs・起動の失敗の文言の .txt）と
+    # 文字でないもの（.ico など）は、バイト単位で比べる
+    param (
+        [string]$relative
+    )
+
+    if ($relative -like "tebunko\startup\*.txt") {
+        return $false
+    }
+    return [System.IO.Path]::GetExtension($relative).ToLowerInvariant() -in @(".txt", ".md", ".json")
+}
+
 function testSameContent {
-    # 2 つのファイルの中身が同じか。改行（CR）の違いは見ない（ソースの zip と配布物の zip で、改行の決まりが無いファイルの改行が違いうるため）
+    # 2 つのファイルの中身が同じか。改行の決まりの無いテキストだけ、CRLF と LF の違いを見ない（CRLF を LF にそろえて比べる。
+    # 行の途中の単独の CR は残すので、そこが違えば違うとみなす）。ほかはバイト単位で比べる
     param (
         [string]$left,
-        [string]$right
+        [string]$right,
+        [bool]$newlineFree
     )
 
     $a = [System.IO.File]::ReadAllBytes($left)
@@ -105,9 +121,12 @@ function testSameContent {
     if ([System.Linq.Enumerable]::SequenceEqual([byte[]]$a, [byte[]]$b)) {
         return $true
     }
-    # 1 バイトを 1 文字にする符号（ISO-8859-1）で文字列にして CR を除いて比べる（バイト列のまま 1 つずつ見るより速い）
+    if (!$newlineFree) {
+        return $false
+    }
+    # 1 バイトを 1 文字にする符号（ISO-8859-1）で文字列にして比べる（バイト列のまま 1 つずつ見るより速い）
     $latin1 = [System.Text.Encoding]::GetEncoding(28591)
-    return $latin1.GetString($a).Replace("`r", "") -ceq $latin1.GetString($b).Replace("`r", "")
+    return $latin1.GetString($a).Replace("`r`n", "`n") -ceq $latin1.GetString($b).Replace("`r`n", "`n")
 }
 
 function assertPackageMatchesSource {
@@ -126,7 +145,7 @@ function assertPackageMatchesSource {
         $packaged = Join-Path $packageScripts $relative
         if (!(Test-Path -LiteralPath $packaged -PathType Leaf)) {
             $problems.Add("無い: scripts\$relative")
-        } elseif (!(testSameContent (Join-Path $sourceScripts $relative) $packaged)) {
+        } elseif (!(testSameContent (Join-Path $sourceScripts $relative) $packaged (testNewlineFree $relative))) {
             $problems.Add("中身が違う: scripts\$relative")
         }
     }
