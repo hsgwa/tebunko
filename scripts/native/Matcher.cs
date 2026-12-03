@@ -126,6 +126,8 @@ namespace Tebunko.Native
         public bool LimitReached;
         // 1 行ずつの照合が時間切れになったか（それまでに作ったヒットと件数は返す）
         public bool TimedOut;
+        // 読んだ場所の一覧（一致したか CheckFormat のとき。読まなかったときは null）。呼ぶ側がキャッシュに入れて使い回す
+        public ContentPlace[] Places;
     }
 
     public static class Matcher
@@ -221,6 +223,7 @@ namespace Tebunko.Native
                 places = ContentPlaces.Read(text, names);
             }
             result.Matched = matched;
+            result.Places = places == null ? null : places.ToArray();
             if (matched)
             {
                 bool timedOut = false;

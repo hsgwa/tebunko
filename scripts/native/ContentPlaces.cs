@@ -3,7 +3,8 @@
 // PowerShell の判断層の関数を写したもの。定数は ContentRules で受け取る（正本は PowerShell）。
 // 写した関数: readContentIndexPlaces・addContentIndexPlace・convertContentIndexMetaToPlace・decodeContentIndexValue（content_index_format.ps1）、
 // getContentIndexFileKind・testCellPrefixedPlace（同）、getOfficeFileKind（office_file_kind_view.ps1）、testSourceBookName（index_name.ps1）。
-// PowerShell の -eq・-contains（文字列は大文字小文字を区別しない比べ）と、[ordered] のキーの比べに合わせて比べる。
+// 文字列の比べは PowerShell に合わせる: -eq・-contains は InvariantCulture の大文字小文字を区別しない比べ、
+// [ordered]・hashtable のキーは CurrentCulture の大文字小文字を区別しない比べ（どちらも、ソフトハイフンなどの無視される文字を無視する）。
 // 2 つの実装で結果が同じことは、tests\tebunko\search\native_match.Tests.ps1 の表のテストで守る。
 using System;
 using System.Collections.Generic;
@@ -13,8 +14,9 @@ using System.Text.RegularExpressions;
 
 namespace Tebunko.Native
 {
-    // 場所 1 つ（readContentIndexPlaces の要素と同じ項目）
-    internal sealed class ContentPlace
+    // 場所 1 つ（readContentIndexPlaces の要素と同じ項目・同じ名前。照合の答えで返し、PowerShell がキャッシュに入れて、
+    // PowerShell の道の照合と前後の行の読み（readContentIndexLines）が同じ項目の名前で読む）
+    public sealed class ContentPlace
     {
         public string Book;
         public string Location;
@@ -28,10 +30,12 @@ namespace Tebunko.Native
     internal sealed class ContentNames
     {
         readonly ContentRules rules;
-        readonly Dictionary<string, string> officeKinds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        readonly HashSet<string> textExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        readonly HashSet<string> pdfExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        readonly HashSet<string> sourceExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // 拡張子の表の比べは、PowerShell の [ordered] のキー（officeFileKinds の Contains）と -contains（textExtensions など）に合わせ、
+        // 文化を考えた大文字小文字を区別しない比べにする（序数の比べにすると、ソフトハイフンのような無視される文字を含む名前で結果が変わる）
+        readonly Dictionary<string, string> officeKinds = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
+        readonly HashSet<string> textExtensions = new HashSet<string>(StringComparer.InvariantCultureIgnoreCase);
+        readonly HashSet<string> pdfExtensions = new HashSet<string>(StringComparer.InvariantCultureIgnoreCase);
+        readonly HashSet<string> sourceExtensions = new HashSet<string>(StringComparer.InvariantCultureIgnoreCase);
         readonly Regex extensionRegex = new Regex(@"(\.[^.\\/]*)$", RegexOptions.IgnoreCase);
         readonly Regex badNameRegex;
         readonly Regex decodeRegex = new Regex("%(?:[01][0-9A-F]|25)");

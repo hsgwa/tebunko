@@ -48,7 +48,7 @@ BeforeAll {
     }
 
     function script:toText([string]$text) {
-        return $text.Replace("{RS}", [string][char]0x1E).Replace("{LF}", "`n").Replace("{TAB}", "`t")
+        return $text.Replace("{RS}", [string][char]0x1E).Replace("{LF}", "`n").Replace("{TAB}", "`t").Replace("{SHY}", [string][char]0xAD)
     }
 }
 
@@ -67,7 +67,12 @@ Describe "照合の 2 つの道（C# の部品・PowerShell）が同じ結果を
         newTsv "$tsvRoot\総務\資料.pptx\スライド001.tsv" @("見積 1 枚目")
         newTsv "$tsvRoot\総務\資料.pptx\$(toIndexFileName "スライド002（非表示）")" @("見積 非表示")
         newTsv "$tsvRoot\総務\資料.pptx\$(toIndexFileName "スライド001_ノート")" @("ノートの見積")
-        newTsv "$tsvRoot\総務\メモ.txt\本文.tsv" @("見積 末尾", $longLine, ("う" * 1200), "abc ABC")
+        # サロゲートペア・結合文字を含む長い行（切る位置が文字の途中に当たる）
+        $surrogate = [char]::ConvertFromUtf32(0x20BB7)
+        $combining = "か" + [char]0x3099
+        $surrogateLine = ($surrogate * 700) + "見積" + ($combining * 700)
+        $combiningLine = "x" + ($combining * 150) + "見積" + ($surrogate * 600)
+        newTsv "$tsvRoot\総務\メモ.txt\本文.tsv" @("見積 末尾", $longLine, ("う" * 1200), "abc ABC", $surrogateLine, $combiningLine)
         newTsv "$tsvRoot\総務\仕様.pdf\ページ001.tsv" @("PDF の見積", "確定")
         [void](newContentIndexFiles $tsvRoot (Join-Path $TestDrive "route_index\tsv"))
 
@@ -86,7 +91,10 @@ Describe "照合の 2 つの道（C# の部品・PowerShell）が同じ結果を
                 "{RS} ファイル名=p.pptx{LF}{RS} スライド=3{LF}{RS} 非表示=はい{LF}{RS} 対象=本文{LF}見積 三{LF}" +
                 "{RS} スライド=3{LF}{RS} 対象=ノート{LF}見積 ノート{LF}" +
                 "{RS} スライド=x{LF}{RS} 対象=図形{LF}見積 x{LF}" +
-                "{RS} 部分=見積の部分{LF}{RS} 不明=見積{LF}見積 最後"))
+                "{RS} 部分=見積の部分{LF}{RS} 不明=見積{LF}見積 最後{LF}" +
+                "{RS} ファイル名=ソフト{SHY}ハイフン.t{SHY}xt{LF}{RS} 部分=本文{LF}{RS} 対象=本文{LF}見積 ソフトハイフン{LF}" +
+                "{RS} ファイル名=表.x{SHY}lsx{LF}{RS} シート=S{LF}{RS} 対象=図形{LF}A1{TAB}見積{LF}見積{TAB}x{LF}" +
+                "{RS} ファイル名=表2.XL{SHY}SX{SHY}{LF}{RS} シート=S{LF}{RS} 対象=コメント{LF}B2{TAB}見積{LF}"))
         $splitBook = @{ Name = "ログ.csv"; Places = @(@{ Place = "本文"; Text = ((@(1..60 | ForEach-Object { "行$_ の見積 " + ("あ" * 10) })) -join "`r`n") + "`r`n" }) }
         $chunks = splitContentIndexBookBlock $splitBook 2000 1000
         for ($i = 0; $i -lt $chunks.Count; $i++) {
@@ -109,6 +117,7 @@ Describe "照合の 2 つの道（C# の部品・PowerShell）が同じ結果を
         $script:routeFiles.Count | Should -BeGreaterThan 6
         $result = assertSameRoutes @{ word = "見積"; contentIndexFiles = $script:routeFiles; simpleMatch = $true; workerCount = 1 } "前提"
         $result | Should -Match "Skipped=.*壊れ"
+        $result | Should -Match "見積 ソフトハイフン"
         $result | Should -Match "Root,RelPath,RelDir,FileName,Book,Location,LineNumber,Line\|"
     }
 
@@ -199,6 +208,97 @@ Describe "照合の 2 つの道（C# の部品・PowerShell）が同じ結果を
             if ($parallel) { $arguments.pool = $script:routePool; $arguments.taskBytes = 1 } else { $arguments.workerCount = 1 }
             $result = assertSameRoutes $arguments "並列 $parallel"
             $result | Should -BeLike "例外: *正規表現の照合に時間がかかりすぎる*"
+        }
+    }
+
+    It "ソフトハイフン（比べで無視される文字）を含む拡張子も、PowerShell の比べと同じに扱う" {
+        $result = assertSameRoutes @{ word = "見積"; contentIndexFiles = $script:routeFiles; simpleMatch = $true; workerCount = 1 } "ソフトハイフン"
+        $result | Should -Match "見積 ソフトハイフン"
+        # 拡張子にソフトハイフンがある Excel の図形は、セル番地の行として扱う（セル番地だけの一致は入らない）
+        $result | Should -Match ("表\.x" + [char]0xAD + "lsx\|S\[図形\]\|1\|Int32\|A1`t見積")
+        $result | Should -Not -Match ("表\.x" + [char]0xAD + "lsx\|S\[図形\]\|2\|Int32\|")
+    }
+
+    It "上限ちょうど・1 つ少ない・1 つ多い（並列=<parallel>）でも同じ" -ForEach @(@{ parallel = $false }, @{ parallel = $true }) {
+        $all = (searchContentIndex "見積" $script:routeFiles $true -workerCount 1).Hits.Count
+        $all | Should -BeGreaterThan 10
+        foreach ($limit in ($all - 1), $all, ($all + 1)) {
+            $arguments = @{ word = "見積"; contentIndexFiles = $script:routeFiles; simpleMatch = $true; limit = $limit; checkEvery = 1 }
+            if ($parallel) { $arguments.pool = $script:routePool; $arguments.taskBytes = 1 } else { $arguments.workerCount = 1 }
+            $result = assertSameRoutes $arguments "上限 $limit"
+            $result | Should -Match "Truncated=$($limit -lt $all) HitTotal=$all "
+        }
+    }
+
+    It "上限を超えた後の照合が時間切れなら、2 つの道とも総数だけを数えられないことにする（並列=<parallel>）" -ForEach @(@{ parallel = $false }, @{ parallel = $true }) {
+        $regexTimeout = [timespan]::FromMilliseconds(1)
+        $tsv = Join-Path $TestDrive "count_timeout_$parallel"
+        newTsv "$tsv\s0\book0.xlsx\S.tsv" @("a", "a", "a")
+        for ($i = 1; $i -lt 4; $i++) { newTsv "$tsv\s$i\book$i.xlsx\S.tsv" @(("a" * 40) + "!") }
+        $files = newContentIndexFiles $tsv (Join-Path $TestDrive "count_timeout_index_$parallel")
+        $arguments = @{ word = "(a+)+$"; contentIndexFiles = $files; simpleMatch = $false; limit = 1; checkEvery = 1 }
+        if ($parallel) { $arguments.pool = $script:routePool; $arguments.taskBytes = 1 } else { $arguments.workerCount = 1 }
+        $result = assertSameRoutes $arguments "並列 $parallel"
+        $result | Should -Match "Truncated=True HitTotal=-1 CountTimeout=True"
+    }
+
+    It "全文への照合だけが時間切れのファイルは、1 行ずつ照合し直して同じヒットを返す" {
+        # 1 行ずつなら短く終わり（1 行は数ミリ秒）、全文（行の数ぶん。数秒）では時間切れになる長さの行を並べる
+        $regexTimeout = [timespan]::FromMilliseconds(500)
+        $tsv = Join-Path $TestDrive "text_timeout"
+        newTsv "$tsv\s0\book0.xlsx\S.tsv" @(1..2000 | ForEach-Object { if ($_ % 500 -eq 0) { "aaaa" } else { ("a" * 15) + "!" } })
+        $files = newContentIndexFiles $tsv (Join-Path $TestDrive "text_timeout_index")
+        $result = assertSameRoutes @{ word = "^(a+)+$"; contentIndexFiles = $files; simpleMatch = $false; workerCount = 1 } "全文の時間切れ"
+        $result | Should -Match "HitTotal=4 "
+    }
+
+    It "C# の部品は、件数の合図の止める印を、合図を見る間隔ごとと、数えるだけの 1 行ずつの照合の 1,024 行ごとに見る" {
+        $core = getNativeCore
+        $text = toText ("{RS} 版=2{LF}{RS} ファイル名=a.txt{LF}{RS} 部分=本文{LF}{RS} 対象=本文{LF}" + ("x{LF}" * 3000))
+        $gate = [int[]]::new(4)
+        $gate[0] = 1
+        $gate[1] = 100000
+        # 行を作る照合: 1 件作った後、合図を見る間隔（1）で止める印を見て止まる
+        $request = newNativeMatchRequest $core ([regex]"x") ([regex]"(?m)x") "lines" $null $null $null -1 $gate 0 1
+        $request.Text = $text
+        $found = $core.Matcher::Run($request)
+        $found.Stopped | Should -Be $true
+        $found.Hits.Count | Should -Be 1
+        # 数えるだけの 1 行ずつの照合: 1,024 行目で止める印を見て止まる（それまでの 1,023 行を数える）
+        $request = newNativeMatchRequest $core ([regex]"x") $null "scan" $null $null $null -1 $gate 0 100000
+        $request.Text = $text
+        $request.Counting = $true
+        $found = $core.Matcher::Run($request)
+        $found.Stopped | Should -Be $true
+        $found.Hits.Count | Should -Be 0
+        $found.Total | Should -Be 1023
+        # 止める印が無ければ最後まで数える
+        $gate[0] = 0
+        $found = $core.Matcher::Run($request)
+        $found.Stopped | Should -Be $false
+        $found.Total | Should -Be 3000
+    }
+
+    It "C# の部品の誤り（形の崩れでない例外）は、ファイルを飛ばして隠さず、検索の失敗にする" {
+        $core = getNativeCore
+        $request = newNativeMatchRequest $core ([regex]"x") ([regex]"(?m)x") "lines" $null $null $null -1 $null 0 64
+        $request.Spec.Method = "unknown"
+        $file = $script:routeFiles[0]
+        { matchNativeContentIndexFile $core $request $file "x" 0 $false 0 0 $null $false } | Should -Throw "*知らない照合のしかた*"
+        try { matchNativeContentIndexFile $core $request $file "x" 0 $false 0 0 $null $false } catch { testNativeMatchFailure $_.Exception | Should -Be $true }
+        # 形の崩れは印を付けない（呼ぶ側がこのファイルを飛ばす）
+        $request.Spec.Method = "regex"
+        try { matchNativeContentIndexFile $core $request $file "x" 0 $false 0 0 $null $false } catch { testNativeMatchFailure $_.Exception | Should -Be $false }
+    }
+
+    It "C# の部品が読んだ場所の一覧をキャッシュに入れ、前後の行の読みが使い回す" {
+        $cache = newTsvTextCache
+        setNativeCoreEnabled $true
+        [void](searchContentIndex "見積" $script:routeFiles $true -workerCount 1 -cache $cache)
+        $cache.Texts.Count | Should -BeGreaterThan 0
+        foreach ($entry in $cache.Texts.Values) {
+            $entry[3] | Should -Not -BeNullOrEmpty
+            $entry[3][0].GetType().FullName | Should -Be "Tebunko.Native.ContentPlace"
         }
     }
 

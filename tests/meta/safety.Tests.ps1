@@ -364,12 +364,21 @@ BeforeAll {
         return ($out.ToString() -split "`r?`n")
     }
 
+    # System.Threading の公開型のうち、Volatile のほかの名前（ジェネリックの `1 などは外す）と lock を当てる正規表現（findCSharpProblems の Threading）。
+    # C# の部品が参照するアセンブリ（mscorlib・System.dll・System.Core.dll。scripts\native\build.ps1）から集める
+    $threadingNames = @(@([object].Assembly, [System.Uri].Assembly, [System.Linq.Enumerable].Assembly) |
+        ForEach-Object { $_.GetExportedTypes() } | Where-Object { $_.Namespace -eq "System.Threading" -and !$_.IsNested } |
+        ForEach-Object { $_.Name -replace '`\d+$', '' } | Where-Object { $_ -ne "Volatile" } | Sort-Object -Unique)
+    $script:threadingTypeCount = $threadingNames.Count
+    $script:threadingTypePattern = '\b(' + (($threadingNames | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\b|\block\s*\('
+
     function findCSharpProblems {
         # C# のソース（全体）から、決まりに反する所を "名前: 当たった文字列" の一覧で返す。コメントと文字列の中身は先に空白にする。
         # 型は必ず許した using を通して書く（完全修飾名 System.・Microsoft.・global:: を禁じる）。名前空間の拒否リストは持たない。
         # using を足すときは、計算だけに使うことをレビューで確かめて、ここに足す。
         # System.Threading は、照合の件数の合図（int の配列。ほかの作業のスレッドが書く）を読み書きする Volatile だけのために許す。
-        # 同じ名前空間のスレッド・待ち合わせ・タイマーなどの型と lock は、下の Threading で名前を挙げて止める
+        # 同じ名前空間の Volatile のほかの公開型（スレッド・待ち合わせ・タイマーなど。.NET Framework の mscorlib・System・System.Core から
+        # リフレクションで集める。threadingTypePattern）と lock は、下の Threading で止める
         param (
             [string]$source
         )
@@ -398,7 +407,7 @@ BeforeAll {
             Qualified = '\b(System|Microsoft)\.[A-Z]|\bglobal::'
             Unsafe = '\b(extern|unsafe|stackalloc)\b|\bfixed\s*\('
             Dynamic = '\b(Activator|AppDomain|dynamic|Parallel|ParallelEnumerable|AsParallel|Process|Marshal|Environment|ThreadPool|ThreadStatic|Thread|Task|FileSystemWatcher)\b'
-            Threading = '\b(Monitor|Mutex|Semaphore|SemaphoreSlim|Timer|ThreadLocal|AsyncLocal|CancellationTokenSource|CancellationToken|WaitHandle|EventWaitHandle|ManualResetEvent|ManualResetEventSlim|AutoResetEvent|SpinLock|SpinWait|ReaderWriterLock|ReaderWriterLockSlim|Barrier|CountdownEvent|ExecutionContext|SynchronizationContext|RegisteredWaitHandle|Overlapped)\b|\block\s*\('
+            Threading = $script:threadingTypePattern
             Reflection = '\.(GetMethod|GetConstructor|InvokeMember|Invoke|DynamicInvoke)\s*\(|\.Assembly\b'
             UnicodeEscape = '\\u[0-9A-Fa-f]{4}'
             StaticField = '\bstatic\s+(?!class\b|readonly\b|extern\b|const\b)(?:volatile\s+)?[\w<>\[\],.?]+(?:\s+[\w<>\[\],.?]+)*?\s+\w+\s*(=[^>=]|;)'
@@ -572,9 +581,17 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "System.Threading のタイマー"; source = "using System.Threading;`r`nvar t = new Timer(f);" }
         @{ label = "System.Threading の待ち合わせ"; source = "using System.Threading;`r`nvar e = new ManualResetEventSlim();" }
         @{ label = "lock"; source = "lock (o) { x++; }" }
+        @{ label = "System.Threading の Interlocked"; source = "using System.Threading;`r`nInterlocked.Increment(ref x);" }
+        @{ label = "System.Threading の ThreadLocal"; source = "using System.Threading;`r`nvar t = new ThreadLocal<int>();" }
     ) {
         param ($label, $source)
         @(findCSharpProblems $source).Count | Should -BeGreaterThan 0
+    }
+
+    It "System.Threading の公開型を集めて止め、Volatile だけを外す" {
+        $script:threadingTypeCount | Should -BeGreaterThan 20
+        $script:threadingTypePattern | Should -Match '\|Monitor\|'
+        $script:threadingTypePattern | Should -Not -Match '\bVolatile\b'
     }
 
     It "C# の検査は <label> を止めない" -TestCases @(
