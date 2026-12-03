@@ -266,10 +266,10 @@ function invokeSearchPrewarm {
     # 1 回目の検索の時間の多くは、関数を初めて動かす分と、ディレクトリと gram 索引の区画を初めて開く分のため、それを先に済ませる:
     # 本文インデックスのファイルの列挙・gram 索引の目録と区画を開く（segmentCache に読んだ中身を残す）・照合の用意（正規表現と絞り込みの条件を作る）。
     # 何も書かない（溢れの置き場も消さない・処理の記録も書かない・設定も読み書きしない）。本文インデックスのファイルは読まない（照合には空の一覧を渡す）。
-    #   own         : 探すワークスペース（Workspace。インデックスの置き場の全体を探す）
+    #   own         : 探すワークスペース（Workspace）。検索対象は、インデックスの置き場の直下のインデックス名ごと（画面の本物の検索と同じ形・同じ切れ目）
     #   pool        : 照合のプール（$null 可。空の一覧なので作業は渡さない）
     #   segmentCache: newGramSegmentCache（本当の検索と同じものを渡す）
-    #   stopSignal  : Stop を持つもの。立ったら、列挙・区画を開く切れ目で止める（本当の検索の要求が来たとき・閉じるとき）
+    #   stopSignal  : Stop を持つもの。立ったら、インデックス名 1 つの列挙・区画を開く切れ目で止める（本当の検索の要求が来たとき・閉じるとき）
     # 失敗しても例外を投げない（本当の検索はそのまま行う）。最後まで通したら $true、止められた・失敗したら $false
     param (
         $own,
@@ -279,7 +279,7 @@ function invokeSearchPrewarm {
     )
 
     try {
-        $folders = @(@{ Root = $own.IndexDir; RelPath = ""; Recurse = $true })
+        $folders = @(getSearchPrewarmTargets $own)
         $enumerated = @{ Index = $null }
         $index = getGramContentIndexFiles ${searchPrewarmWord} $true $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir -stopSignal $stopSignal -segmentCache $segmentCache -enumerated $enumerated
         if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
@@ -292,6 +292,24 @@ function invokeSearchPrewarm {
         return !($null -ne $stopSignal -and $stopSignal.Stop)
     } catch {
         return $false
+    }
+}
+
+function getSearchPrewarmTargets {
+    # 空の検索の検索対象: インデックスの置き場（own.IndexDir）の直下のインデックス名ごとの @{ Root; RelPath = <名前>; Recurse = $true }（名前の順）。
+    # 置き場が無ければ空。呼び出し側は @() で受ける
+    param (
+        $own
+    )
+
+    $longDir = toLongPath $own.IndexDir
+    if (![System.IO.Directory]::Exists($longDir)) {
+        return
+    }
+    $names = [string[]]@([System.IO.Directory]::GetDirectories($longDir) | ForEach-Object { [System.IO.Path]::GetFileName($_) })
+    [System.Array]::Sort($names, [System.StringComparer]::CurrentCultureIgnoreCase)
+    foreach ($name in $names) {
+        @{ Root = $own.IndexDir; RelPath = $name; Recurse = $true }
     }
 }
 

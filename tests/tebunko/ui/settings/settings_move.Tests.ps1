@@ -40,6 +40,7 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
         $script:workspace = [pscustomobject]@{ Dir = "C:\前" }
         $script:window = $null
         $script:workspaceMoving = $false
+        $script:searchService = [pscustomobject]@{ Cancelled = 0 } | Add-Member -MemberType ScriptMethod -Name Cancel -Value { $this.Cancelled++ } -PassThru
     }
     AfterAll {
         Remove-Variable -Name moveProbe -Scope Global -ErrorAction SilentlyContinue
@@ -56,10 +57,11 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
         $script:ui.ContentHost.IsEnabled | Should -BeTrue
     }
 
-    It "startWorkspaceMove は、裏の仕事を始める前にナビと中身を使えなくする" {
+    It "startWorkspaceMove は、裏の仕事を始める前にナビと中身を使えなくし、検索の司令の検索・用意の空の検索を止める" {
         startWorkspaceMove "move" "C:\前" "C:\後"
         @($global:moveProbe.EnabledAtStart) | Should -Be @($false, $false)
         $script:workspaceMoving | Should -BeTrue
+        $script:searchService.Cancelled | Should -Be 1
     }
 
     It "startWorkspaceMove は、始められなかったら、印を下ろしてナビと中身を元に戻し、例外を返す" {

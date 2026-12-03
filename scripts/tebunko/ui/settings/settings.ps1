@@ -319,6 +319,8 @@ function startWorkspaceMove {
     markTrace "workspace" "移動の始め ($mode)"
     $script:workspaceMoving = $true
     $script:closeAfterWorkspaceMove = $false
+    # 検索の司令の検索・書き出し・用意の空の検索を止める（本文インデックス・gram 索引のファイルを読んでいると、移せないため）
+    if ($script:searchService) { $script:searchService.Cancel() }
     try {
         updateMainContentOperable
         updateIndexingButton

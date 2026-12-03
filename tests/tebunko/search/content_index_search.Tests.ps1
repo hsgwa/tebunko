@@ -822,9 +822,10 @@ Describe "searchContentIndex（並列検索・読んだ内容の使い回し）"
 }
 
 Describe "sortContentIndexEntries（列挙の並べ替え）" -Tag Unit {
-    It "Sort-Object にスクリプトブロックを渡した並び（今のカルチャ・大文字と小文字を区別しない）と同じに並べる（byRoot <byRoot>）" -TestCases @(
-        @{ byRoot = $true }
-        @{ byRoot = $false }
+    It "Sort-Object にスクリプトブロックを渡した並び（今のカルチャ・大文字と小文字を区別しない）と同じに並べる（byRoot <byRoot>・順位の桁 <rankLimit>。桁を超えたら Sort-Object に落とす）" -TestCases @(
+        @{ byRoot = $true; rankLimit = 1048576 }
+        @{ byRoot = $false; rankLimit = 1048576 }
+        @{ byRoot = $true; rankLimit = 4 }
     ) {
         $items = New-Object System.Collections.Generic.List[hashtable]
         foreach ($root in @("C:\idx\B", "C:\idx\a", "C:\idx\営業")) {
@@ -843,7 +844,7 @@ Describe "sortContentIndexEntries（列挙の並べ替え）" -Tag Unit {
             @($shuffled | Where-Object { $_.Root -eq "C:\idx\a" } | Sort-Object @{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
         }
         $source = if ($byRoot) { $shuffled } else { [hashtable[]]@($shuffled | Where-Object { $_.Root -eq "C:\idx\a" }) }
-        $got = sortContentIndexEntries $source $byRoot
+        $got = sortContentIndexEntries $source $byRoot $rankLimit
         @($got | ForEach-Object { "$($_.Root)|$($_.RelPath)" }) | Should -Be @($expected | ForEach-Object { "$($_.Root)|$($_.RelPath)" })
     }
 

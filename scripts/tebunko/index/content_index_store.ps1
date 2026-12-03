@@ -450,8 +450,7 @@ function getCultureRanks {
         [System.Collections.Generic.HashSet[string]]$values
     )
 
-    $array = New-Object 'string[]' $values.Count
-    $values.CopyTo($array)
+    $array = [string[]]@($values)
     $comparer = [System.StringComparer]::CurrentCultureIgnoreCase
     [System.Array]::Sort($array, $comparer)
     $ranks = New-Object 'System.Collections.Generic.Dictionary[string,long]' ([System.StringComparer]::Ordinal)
@@ -469,7 +468,9 @@ function sortContentIndexEntries {
     # 1 件ごとにスクリプトブロックを呼ぶ Sort-Object は件数に比例して遅いので、それぞれの順位を .NET で求め、順位をつないだ数で並べる
     param (
         $items,
-        [bool]$byRoot = $true
+        [bool]$byRoot = $true,
+        # 順位をつなぐ桁（2^20）。順位の数がこれ以上になったら Sort-Object に落とす（テストでは小さくする）
+        [long]$rankLimit = 1048576
     )
 
     $count = $items.Count
@@ -486,14 +487,19 @@ function sortContentIndexEntries {
         $fileNames[$i] = [string][System.IO.Path]::GetFileName([string]$item.RelPath)
         [void]$names.Add($fileNames[$i])
     }
+    if ($roots.Count -ge $rankLimit -or $dirs.Count -ge $rankLimit -or $names.Count -ge $rankLimit) {
+        # 順位が rankLimit を超えると、つないだ数が重なる。そのときは今までどおり Sort-Object で並べる
+        $keys = @(if ($byRoot) { @{ Expression = { $_.Root } } }) + @(@{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
+        return , [hashtable[]]@($array | Sort-Object $keys)
+    }
     $rootRanks = getCultureRanks $roots
     $dirRanks = getCultureRanks $dirs
     $nameRanks = getCultureRanks $names
-    # 順位はそれぞれ件数より小さい（2^20 未満を想定）ので、2^20 ずつずらしてつなぐ
+    # 順位はそれぞれ rankLimit より小さいので、rankLimit ずつずらしてつなぐ
     $keys = New-Object 'long[]' $count
     for ($i = 0; $i -lt $count; $i++) {
         $rootRank = if ($byRoot) { $rootRanks[[string]$array[$i].Root] } else { 0L }
-        $keys[$i] = ($rootRank * 1048576L + $dirRanks[[string]$array[$i].RelDir]) * 1048576L + $nameRanks[$fileNames[$i]]
+        $keys[$i] = ($rootRank * $rankLimit + $dirRanks[[string]$array[$i].RelDir]) * $rankLimit + $nameRanks[$fileNames[$i]]
     }
     [System.Array]::Sort($keys, $array)
     return , $array

@@ -131,7 +131,11 @@ function waitServiceReady($service, $watch) {
         if ($watch.Elapsed.TotalSeconds -gt 300) { throw "検索の司令のスレッドの用意が 300 秒で済みませんでした。" }
         [System.Threading.Thread]::Sleep(5)
     }
-    return $watch.Elapsed.TotalMilliseconds
+    $elapsed = $watch.Elapsed.TotalMilliseconds
+    # 用意の空の検索がある版で、最後まで通らなかった（失敗・止められた）なら、温めずに測ることになるので失敗にする（ネットワークの場所で行わなかったときは除く）
+    $prewarm = $(if ($hasIsReady) { $service.Prewarm })
+    if ($null -ne $prewarm -and !$prewarm.Completed -and !$prewarm.Skipped) { throw "検索の司令の用意の空の検索が、最後まで通りませんでした。" }
+    return $elapsed
 }
 
 # runspace: #102 より前の画面の流れ（検索のたびに新しい Runspace で lib.ps1 を読み込む）

@@ -34,7 +34,9 @@ function getGramContentIndexFiles {
     $index = getContentIndexFiles $folders $onProgress $stopSignal
     if ($null -ne $enumerated) { $enumerated.Index = @{ Folders = $index.Folders; ContentIndexFiles = $index.ContentIndexFiles } }
     $all = $index.ContentIndexFiles
-    $indexRootPath = $indexRoot.TrimEnd("\")
+    # 列挙の Root（resolveContentIndexRoot）と同じ形にして比べる
+    $indexRootPath = resolveContentIndexRoot $indexRoot
+    if ($null -eq $indexRootPath) { $indexRootPath = $indexRoot.TrimEnd("\") }
 
     # インデックス名ごとに分ける（別の場所のインデックスは絞らない）
     $groups = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[object]]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -116,8 +118,8 @@ function openGramIndexSegments {
         return $false
     }
     for ($i = $toc.Segments.Count - 1; $i -ge 0; $i--) {
-        $path = "$dir\$($toc.Segments[$i].Name)"
-        $segment = if ($null -ne $segmentCache) { openCachedGramSegment $segmentCache $path $toc.Segments[$i].Length } else { openGramSegment $path $toc.Segments[$i].Length }
+        $name = $toc.Segments[$i].Name
+        $segment = if ($null -ne $segmentCache) { openCachedGramSegment $segmentCache $dir $name $toc.Segments[$i].Length } else { openGramSegment "$dir\$name" $toc.Segments[$i].Length }
         if ($null -eq $segment) {
             return $false
         }
@@ -129,11 +131,11 @@ function openGramIndexSegments {
 function newGramSegmentCache {
     # 開いた区画の入れ物を作る（検索の司令が 1 つ持ち、getGramContentIndexFiles に渡す）。
     #   Root   : 入れ物の中身の gram 索引の置き場（ワークスペースを切り替えて置き場が変わったら、中身を捨てる）
-    #   Entries: 区画のパス → @{ Segment（openGramSegment の結果）; Length（目録の長さ）; Ticks（ファイルの更新日時。UTC の Ticks）; Size（ファイルの大きさ） }
+    #   Entries: インデックス名のフォルダ → （区画の名前 → @{ Segment（openGramSegment の結果）; Length（目録の長さ）; Ticks（ファイルの更新日時。UTC の Ticks）; Size（ファイルの大きさ） }）
     # ファイルのハンドルは持ち続けない。持つのは、区画の読んだ中身（見出し・名前の表・更新日時と大きさの表）だけ
     return @{
         Root    = ""
-        Entries = New-Object 'System.Collections.Generic.Dictionary[string,hashtable]' ([System.StringComparer]::OrdinalIgnoreCase)
+        Entries = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
     }
 }
 
@@ -151,37 +153,60 @@ function useGramSegmentCacheRoot {
     }
 }
 
+function getGramSegmentCacheOf {
+    # 入れ物の、インデックス名のフォルダ dir の分（区画の名前 → 中身）。無ければ作る
+    param (
+        $cache,
+        [string]$dir
+    )
+
+    $key = $dir.TrimEnd("\")
+    $entries = $null
+    if (!$cache.Entries.TryGetValue($key, [ref]$entries)) {
+        $entries = New-Object 'System.Collections.Generic.Dictionary[string,hashtable]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $cache.Entries[$key] = $entries
+    }
+    return , $entries
+}
+
 function removeStaleGramSegments {
-    # 入れ物から、インデックス名のフォルダ dir の区画のうち、目録 toc（readGramToc。$null は目録が無い・読めない）に無いものを外す
+    # 入れ物から、インデックス名のフォルダ dir の区画のうち、目録 toc（readGramToc。$null は目録が無い・読めない）に無いものを外す。
+    # 見るのは dir の分だけ（ほかのインデックスの分はなめない）
     param (
         $cache,
         [string]$dir,
         $toc
     )
 
-    $prefix = "$($dir.TrimEnd('\'))\"
+    $entries = $null
+    if (!$cache.Entries.TryGetValue($dir.TrimEnd("\"), [ref]$entries)) {
+        return
+    }
     $keep = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     if ($null -ne $toc) {
-        foreach ($segment in $toc.Segments) { [void]$keep.Add("$prefix$($segment.Name)") }
+        foreach ($segment in $toc.Segments) { [void]$keep.Add([string]$segment.Name) }
     }
-    foreach ($key in @($cache.Entries.Keys)) {
-        if ($key.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and !$keep.Contains($key)) {
-            [void]$cache.Entries.Remove($key)
+    foreach ($name in @($entries.Keys)) {
+        if (!$keep.Contains($name)) {
+            [void]$entries.Remove($name)
         }
     }
 }
 
 function openCachedGramSegment {
-    # 区画を開く（openGramSegment と同じ形を返す。無い・読めない・壊れているときは $null）。
+    # インデックス名のフォルダ dir の区画 name を開く（openGramSegment と同じ形を返す。無い・読めない・壊れているときは $null）。
     # 入れ物に、目録の長さ・ファイルの更新日時・大きさが同じ区画があれば、見出し・名前の表・更新日時と大きさの表を読み直さず、ファイルだけを開き直して使う
     # （区画は書き終えてから名前を付けるので、同じ名前・同じ更新日時・同じ大きさなら中身も同じ）。
     # 無ければ openGramSegment で開いて入れる。開いたファイルは、呼び出し側が closeGramSegments で閉じる
     param (
         $cache,
-        [string]$path,
+        [string]$dir,
+        [string]$name,
         [long]$tocLength
     )
 
+    $path = "$($dir.TrimEnd('\'))\$name"
+    $entries = getGramSegmentCacheOf $cache $dir
     try {
         $info = [System.IO.FileInfo]::new((toLongPath $path))
         $exists = $info.Exists
@@ -189,7 +214,7 @@ function openCachedGramSegment {
         $exists = $false
     }
     $entry = $null
-    if ($cache.Entries.TryGetValue($path, [ref]$entry)) {
+    if ($entries.TryGetValue($name, [ref]$entry)) {
         if ($exists -and $entry.Length -eq $tocLength -and $entry.Ticks -eq $info.LastWriteTimeUtc.Ticks -and $entry.Size -eq $info.Length) {
             $stream = $null
             try {
@@ -204,14 +229,29 @@ function openCachedGramSegment {
             }
             if ($stream) { $stream.Dispose() }
         }
-        [void]$cache.Entries.Remove($path)
+        [void]$entries.Remove($name)
     }
     if (!$exists) {
         return $null
     }
     $segment = openGramSegment $path $tocLength
     if ($null -ne $segment) {
-        $cache.Entries[$path] = @{ Segment = $segment; Length = $tocLength; Ticks = $info.LastWriteTimeUtc.Ticks; Size = $info.Length }
+        $entries[$name] = @{ Segment = $segment; Length = $tocLength; Ticks = $info.LastWriteTimeUtc.Ticks; Size = $info.Length }
     }
     return $segment
+}
+
+function getGramSegmentCacheItems {
+    # 入れ物の中身を平らにした一覧（@{ Path（区画のパス）; Segment }。名前の順）。確かめ・記録に使う。呼び出し側は @() で受ける
+    param (
+        $cache
+    )
+
+    $items = New-Object System.Collections.Generic.List[hashtable]
+    foreach ($dir in @($cache.Entries.Keys | Sort-Object)) {
+        foreach ($name in @($cache.Entries[$dir].Keys | Sort-Object)) {
+            $items.Add(@{ Path = "$dir\$name"; Segment = $cache.Entries[$dir][$name].Segment })
+        }
+    }
+    return $items.ToArray()
 }

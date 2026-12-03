@@ -746,8 +746,18 @@ Describe "invokeSearchPrewarm（用意の空の検索）" -Tag Io {
         $segmentCache = newGramSegmentCache
         Mock searchContentIndex { @{ Hits = @(); Total = 0; Truncated = $false; Cancelled = $false; Skipped = @() } }
         invokeSearchPrewarm $ws $null $segmentCache @{ Stop = $false } | Should -Be $true
-        $segmentCache.Entries.Count | Should -Be 1
+        @(getGramSegmentCacheItems $segmentCache).Count | Should -Be 1
         Should -Invoke -CommandName searchContentIndex -Times 1 -Exactly -Scope It -ParameterFilter { @($contentIndexFiles).Count -eq 0 }
+    }
+
+    It "検索対象は、インデックスの置き場の直下のインデックス名ごと（画面の本物の検索と同じ形。名前の順）。置き場が無ければ空" {
+        $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_targets")
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $ws.IndexDir "総務"))
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $ws.IndexDir "Abc"))
+        $targets = @(getSearchPrewarmTargets $ws)
+        @($targets | ForEach-Object { $_.RelPath }) | Should -Be @([string[]]@("Abc", "営業", "総務") | Sort-Object)
+        @($targets | Where-Object { $_.Root -ne $ws.IndexDir -or !$_.Recurse }).Count | Should -Be 0
+        @(getSearchPrewarmTargets ([Workspace]::new((Join-Path $TestDrive "prewarm_none")))).Count | Should -Be 0
     }
 
     It "ワークスペース（本文インデックス・gram 索引・溢れの置き場）と設定ファイルを書き換えない" {
@@ -773,11 +783,26 @@ Describe "invokeSearchPrewarm（用意の空の検索）" -Tag Io {
         Should -Invoke -CommandName searchContentIndex -Times 1 -Exactly -Scope It -ParameterFilter { @($contentIndexFiles).Count -eq 0 }
     }
 
-    It "止める合図が立っていれば、照合の用意に進まずに `$false を返す" {
+    It "列挙の途中で止める合図が立つと、区画を開かず、照合の用意に進まずに `$false を返し、同じ入れ物での本物の検索は同じ結果になる" {
         $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_stop")
-        Mock searchContentIndex { @{ Hits = @(); Total = 0; Truncated = $false; Cancelled = $false; Skipped = @() } }
-        invokeSearchPrewarm $ws $null (newGramSegmentCache) @{ Stop = $true } | Should -Be $false
-        Should -Invoke -CommandName searchContentIndex -Times 0 -Exactly -Scope It
+        $script:prewarmSignal = @{ Stop = $false }
+        # 空の検索の列挙（インデックス名 1 つ）の後に、要求が来たつもりで合図を立てる。本物の検索の列挙は本物の関数のまま
+        Mock getContentIndexFiles { $script:prewarmSignal.Stop = $true; @{ Folders = @(); ContentIndexFiles = [hashtable[]]@() } } -ParameterFilter { [object]::ReferenceEquals($stopSignal, $script:prewarmSignal) }
+        Mock searchContentIndex { @{ Hits = @(); Total = 0; Truncated = $false; Cancelled = $false; Skipped = @() } } -ParameterFilter { [object]::ReferenceEquals($stopSignal, $script:prewarmSignal) }
+        $segmentCache = newGramSegmentCache
+        invokeSearchPrewarm $ws $null $segmentCache $script:prewarmSignal | Should -Be $false
+        Should -Invoke -CommandName getContentIndexFiles -Times 1 -Exactly -Scope It -ParameterFilter { [object]::ReferenceEquals($stopSignal, $script:prewarmSignal) }
+        Should -Invoke -CommandName searchContentIndex -Times 0 -Exactly -Scope It -ParameterFilter { [object]::ReferenceEquals($stopSignal, $script:prewarmSignal) }
+        @(getGramSegmentCacheItems $segmentCache).Count | Should -Be 0
+        $folders = @(@{ Root = $ws.IndexDir; RelPath = "営業"; Recurse = $true })
+        $plain = newSearchRequest "単価" $true $folders 0 @{} $ws.Dir
+        invokeSearchRequest $plain
+        $warmed = newSearchRequest "単価" $true $folders 0 @{} $ws.Dir
+        invokeSearchRequest $warmed $null $null $null $segmentCache
+        $warmed.Error | Should -BeNullOrEmpty
+        $warmed.GramUsed | Should -Be $true
+        @(takeHits $warmed | ForEach-Object { "$($_.RelPath)|$($_.LineNumber)|$($_.Line)" }) |
+            Should -Be @(takeHits $plain | ForEach-Object { "$($_.RelPath)|$($_.LineNumber)|$($_.Line)" })
     }
 
     It "失敗しても例外を投げずに `$false を返す" {
@@ -793,7 +818,7 @@ Describe "invokeSearchPrewarm（用意の空の検索）" -Tag Io {
         invokeSearchRequest $plain
         $segmentCache = newGramSegmentCache
         invokeSearchPrewarm $ws $null $segmentCache @{ Stop = $false } | Should -Be $true
-        $segment = @($segmentCache.Entries.Values)[0].Segment
+        $segment = @(getGramSegmentCacheItems $segmentCache)[0].Segment
         $warmed = newSearchRequest "単価" $true $folders 0 @{} $ws.Dir
         invokeSearchRequest $warmed $null $null $null $segmentCache
         $warmed.Error | Should -BeNullOrEmpty
@@ -802,7 +827,7 @@ Describe "invokeSearchPrewarm（用意の空の検索）" -Tag Io {
         $warmed.IndexTotal | Should -Be $plain.IndexTotal
         @(takeHits $warmed | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.LineNumber)|$($_.Line)" }) |
             Should -Be @(takeHits $plain | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.LineNumber)|$($_.Line)" })
-        [object]::ReferenceEquals($segment, @($segmentCache.Entries.Values)[0].Segment) | Should -BeTrue
+        [object]::ReferenceEquals($segment, @(getGramSegmentCacheItems $segmentCache)[0].Segment) | Should -BeTrue
     }
 }
 
@@ -847,7 +872,7 @@ Describe "SearchService（用意の空の検索）" -Tag Io {
         }
     }
 
-    It "用意の途中で来た要求は、空の検索を止めて先に答える（結果は同じ）" {
+    It "用意が済む前に来た要求は、空の検索の合図を立てて先に答える（結果は同じ）" {
         $service = newSearchService (newTsvTextCache) 2
         try {
             $request = $service.Request((newSearchRequest "単価" $true @($contentIndexRoot) 0))
@@ -861,10 +886,21 @@ Describe "SearchService（用意の空の検索）" -Tag Io {
         }
     }
 
-    It "開いてすぐ閉じても、空の検索を止めてスレッドと照合のプールを片づける" {
+    It "開いてすぐ閉じても、空の検索の合図を立ててスレッドを止める" {
         $service = newSearchService (newTsvTextCache) 2
         $service.Close()
         $service.IsRunning() | Should -Be $false
         $service.Prewarm.Stop | Should -Be $true
+    }
+
+    It "ネットワークの場所のワークスペースでは、空の検索をしない（用意は済む）" {
+        $service = newSearchService (newTsvTextCache) 1 -prewarmDir "\\tebunko-test-host\share\ws"
+        try {
+            waitReady $service | Should -Be $true
+            $service.Prewarm.Skipped | Should -Be "network"
+            $service.Prewarm.Completed | Should -Be $false
+        } finally {
+            $service.Close()
+        }
     }
 }

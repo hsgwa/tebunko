@@ -19,23 +19,29 @@ ${searchServiceScript} = {
     $pool = if ($workers -gt 1) { newContentIndexWorkerPool $workers } else { $null }
     # 開いた gram 索引の区画の読んだ中身（ファイルのハンドルは持たない）。用意の空の検索と、本当の検索で使い回す
     $segmentCache = newGramSegmentCache
-    # 用意の空の検索。要求が来たとき・閉じるとき（SearchService.Cancel が Stop を立てる）は、切れ目で止めて要求を先にする
-    if ($null -ne $prewarm) {
-        if (!$prewarm.Stop) {
-            # 探すのは、用意を頼んだワークスペース（無ければ読み込んだときのワークスペース）
-            $prewarmOwn = if ($prewarm.Dir) { [Workspace]::new($prewarm.Dir) } else { $workspace }
-            $prewarm.Completed = invokeSearchPrewarm $prewarmOwn $pool $segmentCache $prewarm
-        }
-        $prewarm.Ready = $true
-    }
-    # 処理の記録（shared/core/trace.ps1）を、画面と同じ指定・同じ起点で入れる。用意が済んだ時刻は画面のスレッドが読む（GetReadyTicks）
+    # 処理の記録（shared/core/trace.ps1）を、画面と同じ指定・同じ起点で入れる。用意が済んだ時刻（空の検索の後）は画面のスレッドが読む（GetReadyTicks）
     if ($null -ne $traceInfo) {
         initTrace $traceInfo.Spec $traceInfo.OriginTicks
-        $traceInfo.ReadyTicks = [DateTime]::UtcNow.Ticks
     }
     # 溢れを書いた（かもしれない）tmp の根。ワークスペースを切り替えると、要求の WorkDir が変わるため、起動時の $workspace とは限らない
     $overflowRoots = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     try {
+        # 用意の空の検索。要求が来たとき・閉じるとき（SearchService.Cancel が Stop を立てる）は、切れ目で止めて要求を先にする。
+        # try の中で行い、閉じるときに止められても（PowerShell.Stop）、下の finally で照合のプールを閉じる。
+        # ネットワークの場所のワークスペースでは行わない（届かない共有で、用意が長く待たされないため。getWorkspaceJobQueue と同じ判定）
+        if ($null -ne $prewarm) {
+            # 探すのは、用意を頼んだワークスペース（無ければ読み込んだときのワークスペース）
+            $prewarmOwn = if ($prewarm.Dir) { [Workspace]::new($prewarm.Dir) } else { $workspace }
+            if (testAnyNetworkPath @($prewarmOwn.Dir)) {
+                $prewarm.Skipped = "network"
+            } elseif (!$prewarm.Stop) {
+                $prewarm.Completed = invokeSearchPrewarm $prewarmOwn $pool $segmentCache $prewarm
+            }
+            $prewarm.Ready = $true
+        }
+        if ($null -ne $traceInfo) {
+            $traceInfo.ReadyTicks = [DateTime]::UtcNow.Ticks
+        }
         foreach ($request in $requests.GetConsumingEnumerable()) {
             if ($request.Kind -eq "Export") {
                 # 結果の書き出し。溢れ（検索の続きの置き場所）には触らず、キャッシュも縮めない
@@ -112,7 +118,7 @@ class SearchService {
 
     hidden [void] Start() {
         $this.Requests = New-Object 'System.Collections.Concurrent.BlockingCollection[hashtable]'
-        $this.Prewarm = [hashtable]::Synchronized(@{ Stop = $false; Ready = $false; Completed = $false; Dir = $this.PrewarmDir })
+        $this.Prewarm = [hashtable]::Synchronized(@{ Stop = $false; Ready = $false; Completed = $false; Skipped = ""; Dir = $this.PrewarmDir })
         $rs = [runspacefactory]::CreateRunspace($this.LibLoad.State)
         $rs.Open()
         $ps = [powershell]::Create()
