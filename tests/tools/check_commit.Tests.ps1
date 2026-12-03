@@ -112,6 +112,7 @@ BeforeAll {
         New-Item -ItemType Directory (Join-Path $repo "tools") | Out-Null
         git -C $repo config user.email "1+test@users.noreply.github.com"
         git -C $repo config user.name "test"
+        New-Item -ItemType Directory -Force (Split-Path (Join-Path $repo $name)) | Out-Null
         [System.IO.File]::WriteAllBytes((Join-Path $repo $name), $bytes)
         $script = [System.IO.File]::ReadAllText("$PSScriptRoot\..\..\tools\check_commit.ps1")
         if ($Verified) {
@@ -209,7 +210,7 @@ Describe "check_commit.ps1 の findInZip（ZIP の中の ZIP）" -Tag Io {
     }
 
     It "文書の中の場所（#bookmark）と相対パスを指す関係は通す" {
-        $result = checkBook @(@{ Name = "word/_rels/document.xml.rels"; Text = '<Relationships><Relationship Id="rId1" Target="#見出し1" TargetMode="External"/><Relationship Id="rId2" Target="資料/a.xlsx" TargetMode="External"/><Relationship Id="rId3" Target="..\資料.docx" TargetMode="External"/></Relationships>' })
+        $result = checkBook @(@{ Name = "word/_rels/document.xml.rels"; Text = '<Relationships><Relationship Id="rId1" Target="#見出し1" TargetMode="External"/><Relationship Id="rId2" Target="資料/a.xlsx" TargetMode="External"/><Relationship Id="rId3" Target="..\資料\b.docx" TargetMode="External"/></Relationships>' })
         $result.Out | Should -Match "問題なし"
         $result.Code | Should -Be 0
     }
@@ -332,5 +333,52 @@ Describe "check_commit.ps1 の findInZip（ZIP の中の ZIP）" -Tag Io {
     It "開けない中の ZIP（壊れたデータ）は、バイト列として調べて止まらない" {
         $broken = [byte[]]@(0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8)
         (checkEmbedded $broken).Code | Should -Be 0
+    }
+}
+
+Describe "check_commit.ps1 の findControlCharProblems（タブ・CR・LF 以外の制御文字と、LF の無い CR）" -Tag Io {
+    BeforeAll {
+        # 前後を文字で挟んだ 1 行のバイト列（code が制御文字。UTF-8 の日本語も入れる）
+        function newLineBytes([int]$code) {
+            $head = $utf8.GetBytes("# パスは C:")
+            $tail = $utf8.GetBytes("a.bat の例`r`n")
+            return [byte[]]($head + @([byte]0x5C, [byte]$code) + $tail)
+        }
+    }
+
+    It "<Name>" -TestCases @(
+        @{ Name = ".md の BEL（\a の化け）を止める"; Path = "a.md"; Code = 0x07; Expected = 1 }
+        @{ Name = ".md の BS（\b の化け）を止める"; Path = "docs/a.md"; Code = 0x08; Expected = 1 }
+        @{ Name = ".yml の ESC を止める"; Path = "a.yml"; Code = 0x1B; Expected = 1 }
+        @{ Name = ".json の DEL を止める"; Path = "a.json"; Code = 0x7F; Expected = 1 }
+        @{ Name = "tests/testdata/ の .md も止める"; Path = "tests/testdata/README.md"; Code = 0x08; Expected = 1 }
+        @{ Name = "tests/testdata/ の .ps1 も止める"; Path = "tests/testdata/a.ps1"; Code = 0x07; Expected = 1 }
+        @{ Name = "LF の無い CR（\r の化け）を止める"; Path = "a.md"; Code = 0x0D; Expected = 1 }
+        @{ Name = "拡張子の無い tools/hooks/ のフックも止める"; Path = "tools/hooks/pre-commit"; Code = 0x08; Expected = 1 }
+        @{ Name = ".gitattributes も止める"; Path = ".gitattributes"; Code = 0x07; Expected = 1 }
+        @{ Name = ".gitignore も止める"; Path = ".gitignore"; Code = 0x07; Expected = 1 }
+        @{ Name = "拡張子の無いファイル（LICENSE など）も止める"; Path = "LICENSE"; Code = 0x0C; Expected = 1 }
+        @{ Name = ".md のタブは通す"; Path = "a.md"; Code = 0x09; Expected = 0 }
+        @{ Name = "tests/testdata/ のテストの材料（.txt の 0x1E）は通す"; Path = "tests/testdata/snapshot/a.txt"; Code = 0x1E; Expected = 0 }
+        @{ Name = "バイナリの拡張子のファイルは調べない"; Path = "a.png"; Code = 0x00; Expected = 0 }
+    ) {
+        $result = checkFile $Path (newLineBytes $Code)
+        $result.Code | Should -Be $Expected
+        if ($Expected -eq 1) {
+            $result.Out | Should -Match ([regex]::Escape("${Path}: 制御文字（タブ・CR・LF 以外か、LF の無い CR）が 1 個ある（最初は 1 行目の 0x{0:X2}" -f $Code))
+        }
+    }
+
+    It "UTF-16 のテキストのファイルも、NUL を含むので止める" {
+        $result = checkFile "a.txt" ([System.Text.Encoding]::Unicode.GetBytes("abc`r`n"))
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match ([regex]::Escape("a.txt: 制御文字（タブ・CR・LF 以外か、LF の無い CR）が 6 個ある（最初は 1 行目の 0x00"))
+    }
+
+    It ".ps1（BOM 付き UTF-8・CRLF）の 2 行目の制御文字を、行と個数で知らせる" {
+        $bytes = [byte[]](@([byte]0xEF, [byte]0xBB, [byte]0xBF) + $utf8.GetBytes("# 1 行目`r`n") + (newLineBytes 0x07) + (newLineBytes 0x08))
+        $result = checkFile "a.ps1" $bytes
+        $result.Code | Should -Be 1
+        $result.Out | Should -Match ([regex]::Escape("a.ps1: 制御文字（タブ・CR・LF 以外か、LF の無い CR）が 2 個ある（最初は 2 行目の 0x07"))
     }
 }

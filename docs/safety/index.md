@@ -14,7 +14,7 @@
 | 動的コード実行・難読化 | **行わない**。`Invoke-Expression`、文字列からのスクリプト生成、Base64 のコマンドを使っていない | `safety.Tests.ps1`・PSScriptAnalyzer | [検査項目と結果](checks.md#検査項目と結果) |
 | 実行時コンパイル・P/Invoke | **行わない**。C# の `Add-Type` コンパイル（`csc.exe` の起動）と Windows API の直接呼び出しを使っていない | `safety.Tests.ps1`・`structure.Tests.ps1` | [検査項目と結果](checks.md#検査項目と結果) |
 | 管理者権限・常駐 | **不要・しない**。昇格要求・サービス登録・タスクスケジューラ登録・自動起動の登録を行わない。画面を閉じれば終了する。インストーラー版も既定は管理者権限なしで入れる | `safety.Tests.ps1`・`installer.Tests.ps1` | [検査項目と結果](checks.md#検査項目と結果) |
-| レジストリ | **読み書きしない**。インストーラー版では、インストーラーがアンインストールの情報（`HKCU` または `HKLM` の `...NINSTALL`）だけを書き、アンインストールで消す | `SAFETY.TESTS.PS1`・`INSTALLER.TESTS.PS1` | [検査項目と結果](checks.md#検査項目と結果)・[インストーラー版](disclosure.md#インストーラー版) |
+| レジストリ | **読み書きしない**。インストーラー版では、インストーラーがアンインストールの情報（`HKCU` または `HKLM` の `...\Uninstall`）だけを書き、アンインストールで消す | `safety.Tests.ps1`・`installer.Tests.ps1` | [検査項目と結果](checks.md#検査項目と結果)・[インストーラー版](disclosure.md#インストーラー版) |
 | Windows Search | **使わない**。問い合わせも、索引の対象から外す属性の書き込みもしない。検索は自前の索引（`store\gram\`。[gram 索引](../design/index-data/gram-index.md)）で候補を絞る。索引を作るスレッドの優先度を下げる（BelowNormal。プロセス全体の優先度は変えない） | `safety.Tests.ps1`「Windows Search を使わない（OleDb・CommandText・NotContentIndexed がどこにも無い）」 | [検査項目と結果](checks.md#検査項目と結果) |
 | 実行ポリシー | `Bypass` を使わず `RemoteSigned` で起動する。恒久的な変更（`Set-ExecutionPolicy`）をしない | `safety.Tests.ps1` | [Mark-of-the-Web の解除](disclosure.md#mark-of-the-web-の解除tebunkobat) |
 | 取り込み対象のファイル | **読み取りのみ**。原本を開かず、作業フォルダへコピーしたものを読む | `safety.Tests.ps1`・`source_write.Tests.ps1`・`source_unchanged.Tests.ps1` | [取り込み対象のファイルは書き換えない](file-access.md#取り込み対象のファイルは書き換えない) |

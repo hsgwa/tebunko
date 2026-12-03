@@ -45,8 +45,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_testdata
 
 ## サンプルとの違い
 
-`tools
-ew_sample.ps1` は、手での確認・スクリーンショット用のサンプルを作る別の道具。テストデータ（`make_testdata.ps1`）は壊れたファイルや危険な名前まで含めて決まった中身を持つが、サンプルは架空の会社 `(株)山田商事` の部署・年度のフォルダに、Excel・Word・PowerPoint を既定 40 件並べるだけ。
+`tools\new_sample.ps1` は、手での確認・スクリーンショット用のサンプルを作る別の道具。テストデータ（`make_testdata.ps1`）は壊れたファイルや危険な名前まで含めて決まった中身を持つが、サンプルは架空の会社 `(株)山田商事` の部署・年度のフォルダに、Excel・Word・PowerPoint を既定 40 件並べるだけ。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools
