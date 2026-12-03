@@ -20,6 +20,7 @@ BeforeAll {
     function saveTargets { $script:calls.Add("saveTargets") }
     function refreshIndexViews { $script:calls.Add("refreshIndexViews") }
     function loadTargets { $script:calls.Add("loadTargets") }
+    function requestGramBuild { param($reason) $script:calls.Add("requestGramBuild:$reason") }
     function updateFolderItemStatus { param($item) $script:calls.Add("updateFolderItemStatus") }
 
     # 裏の仕事が作る IndexCatalog は偽物にする（本物の動きは tests\tebunko\index\index_catalog.Tests.ps1）。

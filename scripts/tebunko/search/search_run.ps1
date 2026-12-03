@@ -223,7 +223,7 @@ function invokeSearchRequestBody {
             return
         }
         $allFiles = @(if ($index.All) { $index.All } else { $index.ContentIndexFiles })
-        $request.GramStale = testGramTocMissing $allFiles $own.IndexDir $own.GramDir
+        $request.GramStale = (!$request.GramUsed -and (testGramTocMissing $allFiles $own.IndexDir $own.GramDir))
         $collected = if ($null -ne $narrowState -and $request.Limit -gt 0) { New-Object System.Collections.Generic.List[object] } else { $null }
         $request.Folders = $index.Folders
         $request.Total = $index.ContentIndexFiles.Count
