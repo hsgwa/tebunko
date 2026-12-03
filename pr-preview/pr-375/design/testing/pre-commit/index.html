@@ -4544,8 +4544,8 @@
 <td>—</td>
 </tr>
 <tr>
-<td>テキストのファイル（<code>.ps1</code>・<code>.md</code>・<code>.cs</code>・<code>.yml</code>・<code>.xaml</code>・<code>.json</code>・<code>.txt</code> など）</td>
-<td>タブ・CR・LF 以外の制御文字（0x00-0x1F・0x7F）。エスケープを解釈する書き方でファイルを書くと、パスの <code>\a</code> <code>\b</code> <code>\t</code> <code>\r</code> などが制御文字に化けて入るため</td>
+<td>テキストのファイル（画像・PDF・Office ファイルなどのバイナリの拡張子と ZIP 以外の全部。拡張子の無い <code>LICENSE</code>・<code>tools/hooks/</code> のフックも）</td>
+<td>タブ・CR・LF 以外の制御文字（0x00-0x1F・0x7F）と、後ろに LF の無い CR。エスケープを解釈する書き方でファイルを書くと、パスの <code>\a</code> <code>\b</code> <code>\f</code> <code>\v</code> <code>\0</code> <code>\e</code> <code>\r</code> が制御文字に化けて入るため。UTF-16 のファイルも（NUL を含むため）ここで止まる。<code>\t</code> <code>\n</code> がタブ・LF になった化け、<code>\U</code> による大文字化、囲み（<code>`</code>）の消失は見つけられない</td>
 <td><code>tests/testdata/</code> の中の <code>.ps1</code>・<code>.md</code> 以外（取り込み結果の見本の区切りなど、わざと入れたテストの材料）</td>
 </tr>
 <tr>
