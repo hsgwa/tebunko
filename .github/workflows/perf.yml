@@ -36,6 +36,9 @@
 # 検索（語ごとの 1 回目と 2 回目）と全件の出力を、ローカルの後にもう一度測り、ローカルとの比を出す（measure_perf.ps1 -ShareIndex）。defender・cold と組み合わせられる。base_ref があるときは測らない。
 # 共有は同じ実行機の中にあるので、ネットワークの遅れと帯域は入らない（SMB を通る分だけ）。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f full_export=1 -f defender=1 -f cold=1 -f share=1
+# C# の部品（DLL）ありで測る（入力 native が 1）ときは、測る ref の scripts\native\build.ps1 で DLL をビルドして置いてから測る。
+# DLL あり・なしを比べるときは、native だけを変えて 2 回起動する（取り込みの結果の Native に、どの経路で読んだかの理由が出る）:
+#   gh workflow run perf.yml -f ref=<ref> -f scale=0.01 -f count=1 -f books=500 -f defender=1 -f native=1
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。
 name: perf
@@ -127,6 +130,11 @@ on:
         type: choice
         options: ["0", "1"]
         default: "0"
+      native:
+        description: C# の部品（DLL）を測る ref の scripts\native\build.ps1 でビルドして置いてから測る（1 で「DLL あり」。既定 0 は置かない＝公式の配布物と同じ「DLL なし」。build.ps1 が無い ref では失敗にする）
+        type: choice
+        options: ["0", "1"]
+        default: "0"
       share:
         description: 共有フォルダでも測る（1 で、作業フォルダを SMB の共有にし、ホスト名の UNC で同じ本文インデックスを指して、検索と全件の出力をローカルの後にもう一度測り、ローカルとの比を出す。実行機の上だけ。同じ実行機の中の共有なので、ネットワークの遅れは入らない。base_ref があるときは測らない）
         type: choice
@@ -138,7 +146,7 @@ permissions:
 
 # 同じ ref（と同じ前の ref・perfdata のコミット・測る語・pack の使い回し）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
 concurrency:
-  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.perfdata_ref }}-${{ inputs.words }}-${{ inputs.reuse_pack }}
+  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.perfdata_ref }}-${{ inputs.words }}-${{ inputs.reuse_pack }}-${{ inputs.native }}
   cancel-in-progress: false
 
 env:
@@ -162,6 +170,17 @@ jobs:
           ref: ${{ inputs.ref }}
           path: target
           persist-credentials: false
+
+      # 管理者と同じ手順（Windows に入っている csc.exe だけ）で、測る ref の C# の部品をビルドし、その ref の scripts\native\ に置く
+      - name: C# の部品（DLL）をビルドする（入力 native が 1 のとき）
+        if: ${{ inputs.native == '1' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $build = ".\target\scripts\native\build.ps1"
+          if (!(Test-Path -LiteralPath $build)) { throw "The ref has no scripts\native\build.ps1: input native=1 cannot be used." }
+          & $build
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native DLL: built by scripts\native\build.ps1 and placed (input native=1)`n`n", (New-Object System.Text.UTF8Encoding($false)))
 
       - name: 前の ref の計測対象のコードをチェックアウトする
         if: ${{ inputs.base_ref != '' }}

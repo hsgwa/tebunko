@@ -373,7 +373,8 @@ BeforeAll {
             [string]$source
         )
 
-        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions")
+        # System.Xml は、Word・PowerPoint の文書の読み手（OfficeReader.cs）が XML を読むため（XmlReader・XmlDocument。DTD は禁じ、外の資源は読まない）
+        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions", "System.Xml")
         $problems = New-Object System.Collections.Generic.List[string]
         $lines = @(getCSharpCodeLines $source)
         $body = New-Object System.Collections.Generic.List[string]
@@ -521,6 +522,20 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
     It "C# の部品の型名（Tebunko.Native）を書くのは tebunko\core\native.ps1 だけ" {
         (@($code | Where-Object { $_.Text -match 'Tebunko\.Native' -and $_.File -ne "native.ps1" } | ForEach-Object { "$($_.File):$($_.Line)" }) -join ", ") | Should -Be ""
         @($code | Where-Object { $_.Text -match 'Tebunko\.Native' -and $_.File -eq "native.ps1" }).Count | Should -BeGreaterThan 0 -Because "検査が効いていること"
+    }
+
+    It "取り込みの作業スレッドは、C# の部品を使うかを司令から受け取る（設定に Native を入れ、スレッドの始めに受け取る）" {
+        # 作業スレッドのプールには、名前を挙げた関数と変数しか入らない。受け取らないと、スレッドごとに決め直してしまう（docs/design/structure/native.md）
+        $source = [System.IO.File]::ReadAllText("$scriptsDir\tebunko\indexer\indexer_run.ps1")
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$null, [ref]$null)
+        $worker = $ast.Find({ param ($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '${ingestWorkerScript}' }, $true)
+        $worker | Should -Not -BeNullOrEmpty
+        $worker.Right.Extent.Text | Should -Match 'importNativeCoreState \$settings\.Native'
+        $starts = @($ast.FindAll({ param ($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and $n.Member.Extent.Text -eq "Start" -and $n.Expression.Extent.Text -eq '$dispatcher' }, $true))
+        $starts.Count | Should -BeGreaterThan 0
+        foreach ($start in $starts) {
+            $start.Extent.Text | Should -Match 'Native = \(exportNativeCoreState\)'
+        }
     }
 
     It "C# のソース（scripts\native\*.cs）は、許した using だけを使い、完全修飾名・禁止の語・プロセス・リフレクション・スレッド・静的な状態が無い" {

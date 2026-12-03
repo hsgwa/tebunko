@@ -43,6 +43,8 @@ ${ingestWorkerScript} = {
     $script:onOfficeHandOver = ${officeHandOverNotice}
     # ファイルごとに、Office が要るか（task.Office）で決め直す。始めは Office を使わない
     $script:officeUnavailable = $true
+    # C# の部品（DLL）を使うかは、司令が決めた結果を受け取る（このスレッドで決め直さない。docs/design/structure/native.md）
+    importNativeCoreState $settings.Native
     [System.Threading.Thread]::CurrentThread.Priority = [System.Threading.ThreadPriority]::BelowNormal
 
     # ワーカーの状態（制限時間を過ぎても利用者が使っている PowerPoint を止めずに諦めたか）。司令と共有する
@@ -1266,6 +1268,9 @@ function invokeIndexerBody {
     } else {
         writeIndexerLog "$total 件のファイルを取り込みます。（1ファイルの取り込みに ${fileTimeoutMinutes} 分以上かかった場合は、そのファイルを失敗として次のファイルへ進みます）"
     }
+    # どの経路で読むか（C# の部品を使うか）と、使わないときの理由（docs/design/structure/native.md「読み込みと経路の切り替え」）
+    $nativeStatus = getNativeCoreStatus
+    writeIndexerLog $(if ($nativeStatus.Used) { "Word・PowerPoint の文書は、C# の部品（DLL）で読みます。" } else { "C# の部品（DLL）は使いません（理由: $($nativeStatus.Reason)）。" })
 
     # 取り込んだ件数・利用者のPowerPointのために取り込めなかった件数（失敗の件数に含む。一覧は「未取り込み」のまま次回に回す。終わりの案内で、再取り込みの選択が要る失敗と分ける）・
     # 最後に取り込みのワーカーに渡したファイル（画面に「取り込み中のファイル」として出す）は、結果の受け方（completeIngestJob）と共有する $run に置く。
@@ -1292,6 +1297,7 @@ function invokeIndexerBody {
                 FileTimeoutMinutes = $fileTimeoutMinutes; RestartInterval = $restartInterval; OfficePids = $channel.OfficePids
                 UserOfficePids = $channel.UserOfficePids
                 OfficeRecordDir = $officeRecordDir; Channel = $channel
+                Native = (exportNativeCoreState)
             })
         } else {
             $script:officePidSink = $channel.OfficePids

@@ -189,6 +189,7 @@ function resolveNativeCore {
     $core = [pscustomobject]@{
         Contract = $contract
         Matcher = [Tebunko.Native.Matcher]
+        OfficeReader = [Tebunko.Native.OfficeReader]
     }
     return newNativeCoreState "loaded" "" $core
 }
@@ -205,6 +206,56 @@ function getNativeCore {
         return $null
     }
     return $script:nativeCoreState.Core
+}
+
+function exportNativeCoreState {
+    # 司令が決めた結果を、作業スレッドへ渡す形にする（作業スレッドは importNativeCoreState で受け取り、決め直さない）。まだ決めていなければ、ここで決める
+    [void](getNativeCore)
+    return @{ State = $script:nativeCoreState; Disabled = $script:nativeCoreDisabled }
+}
+
+function importNativeCoreState {
+    # 司令が決めた結果（exportNativeCoreState）を、このランスペースの結果にする。$null なら何もしない（このランスペースで決める）
+    param (
+        [hashtable]$exported
+    )
+
+    if ($null -eq $exported -or $null -eq $exported.State) {
+        return
+    }
+    $script:nativeCoreState = $exported.State
+    $script:nativeCoreDisabled = [bool]$exported.Disabled
+}
+
+function readNativeOfficeUnits {
+    # C# の部品で Word・PowerPoint の文書を読み、readDocxUnits・readPptxUnits（scripts\shared\office\office_reader.ps1）と同じユニット
+    # （場所の名前 → 行の並びの順序付き辞書）を返す。C# が読まなかったとき（埋め込みがある・壊れている・大きさの上限を超えたなど。
+    # scripts\native\OfficeReader.cs）は $null を返し、呼ぶ側が PowerShell の読み手で読み直す（例外とログは PowerShell の読み手が作る）。
+    #   core: getNativeCore の結果。kind: "docx" か "pptx"。partMaxBytes・totalMaxBytes: 読む量の上限（office_reader.ps1 の値を渡す）
+    param (
+        $core,
+        [string]$path,
+        [string]$kind,
+        [long]$partMaxBytes,
+        [long]$totalMaxBytes
+    )
+
+    $request = New-Object Tebunko.Native.OfficeReadRequest
+    $request.Contract = $core.Contract
+    $request.Path = $path
+    $request.Kind = $kind
+    $request.PartMaxBytes = $partMaxBytes
+    $request.TotalMaxBytes = $totalMaxBytes
+    $reader = $core.OfficeReader
+    $result = $reader::Read($request)
+    if (!$result.Done) {
+        return $null
+    }
+    $units = New-Object System.Collections.Specialized.OrderedDictionary
+    for ($i = 0; $i -lt $result.Places.Length; $i++) {
+        $units[$result.Places[$i]] = $result.Lines[$i]
+    }
+    return $units
 }
 
 function getNativeCoreStatus {

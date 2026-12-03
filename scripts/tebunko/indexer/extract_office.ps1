@@ -527,11 +527,7 @@ function extractDocument {
         # shared/ はツールを知らないため、読めなかった部品の名前・サイズの上限の詳細をここでログに書く
         $embedFailures = New-Object System.Collections.Generic.List[string]
         $embedSizeFailures = New-Object System.Collections.Generic.List[object]
-        if ($isWord) {
-            $units = readDocxUnits $readPath $embedFailures $embedSizeFailures
-        } else {
-            $units = readPptxUnits $readPath $embedFailures $embedSizeFailures
-        }
+        $units = readDocumentUnits $isWord $readPath $embedFailures $embedSizeFailures
         foreach ($sizeFailure in $embedSizeFailures) {
             writeZipSizeLimitLog $sizeFailure
         }
@@ -541,6 +537,30 @@ function extractDocument {
         $units
     } $workFiles $timing
     return (writeUnits $units $tmpDir)
+}
+
+function readDocumentUnits {
+    # Word・PowerPoint の新形式（ZIP）の文書を読み、場所ごとの行（ユニット）を返す。
+    # C# の部品（getNativeCore）が使えれば C# の読み手で読み、使えない・C# が読まなかった（埋め込みがある・壊れている・大きさの上限を超えたなど）ときは、
+    # 今の PowerShell の読み手（readDocxUnits・readPptxUnits）で読む。どちらで読んでも結果は同じ（tests\tebunko\core\native_office.Tests.ps1）
+    param (
+        [bool]$isWord,
+        [string]$readPath,
+        [System.Collections.Generic.List[string]]$failures,
+        [System.Collections.Generic.List[object]]$sizeFailures
+    )
+
+    $core = getNativeCore
+    if ($null -ne $core) {
+        $units = readNativeOfficeUnits $core (toLongPath $readPath) $(if ($isWord) { "docx" } else { "pptx" }) $script:zipPartMaxBytes $script:zipTotalMaxBytes
+        if ($null -ne $units) {
+            return $units
+        }
+    }
+    if ($isWord) {
+        return (readDocxUnits $readPath $failures $sizeFailures)
+    }
+    return (readPptxUnits $readPath $failures $sizeFailures)
 }
 
 function ingestFile {

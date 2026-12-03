@@ -88,7 +88,8 @@ function invokeNativeBuild {
         [System.IO.File]::WriteAllText($markFile, (getNativeMarkSource $hash), (New-Object System.Text.UTF8Encoding($true)))
         $arguments = @(
             "-nologo", "-noconfig", "-target:library", "-optimize+", "-warnaserror+", "-codepage:65001", "-langversion:5",
-            "-r:System.dll", "-r:System.Core.dll",
+            # System.Xml.dll・System.IO.Compression.dll は、Word・PowerPoint の文書の読み手（OfficeReader.cs。ZIP と XML）のため
+            "-r:System.dll", "-r:System.Core.dll", "-r:System.Xml.dll", "-r:System.IO.Compression.dll",
             "-out:$out"
         ) + $sources + @($markFile)
         # csc.exe が標準エラーに書いても、Stop のままだとその 1 行で止まり、終了コードと全体のログを出せない。
