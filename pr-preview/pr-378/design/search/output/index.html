@@ -1567,6 +1567,8 @@
       
         
       
+        
+      
     
     
     
@@ -1882,6 +1884,34 @@
     
   
     C# の部品（DLL）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    性能の目標
   
 
     
@@ -4697,7 +4727,7 @@ sub dir\old.xls,[シート]Sheet1,セル,3,古い形式 りんご
 </thead>
 <tbody>
 <tr>
-<td>全件の出力の目標（100 万件を 10 秒）を .xlsx にも当てる</td>
+<td>全件の出力の目標（G2。<a href="../../structure/performance/#g2-全件の出力">性能の目標</a>）を .xlsx にも当てる</td>
 <td>照合と出力を C# にし、照合を作業のスレッドに並べても .xlsx は 11.6 秒で、正規表現のままでは届かない。届くのは序数の <code>IndexOf</code> と作業のスレッドでの行の組み立ての両方を使う形（7.9 秒）だけで、正規表現の語・英字を含む語には使えない。.xlsx の下限は、司令のスレッドが UTF-8 にして ZIP に書く約 7.4 秒で、余裕も無い（PoC #365。run 46827815528）。.xlsx は 12 秒前後で受け入れる（メンテナの決定。2026-12-03）</td>
 </tr>
 </tbody>
@@ -4705,7 +4735,7 @@ sub dir\old.xls,[シート]Sheet1,セル,3,古い形式 りんご
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
 <p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、出力の行を書く所（<code>writeSearchExportHitList</code>）と表に入らなかった分の照合し直しが C# の部品（T6 出力・T5 照合。<a href="../../structure/native/">C# の部品（DLL）</a>）になり、DLL が無いときだけ今の PowerShell の実装が動く。出力したファイルの中身は DLL の有無で同じ（CSV・TSV はバイト単位、.xlsx は ZIP を開いた後の中身）。ファイルの形（上の「出力フォーマット」）は変えない。</p>
 <h3 id="全件の出力の目標から出る求め">全件の出力の目標から出る求め<a class="headerlink" href="#全件の出力の目標から出る求め" title="Permanent link">&para;</a></h3>
-<p>目標（G2。100 万件を 10 秒以内）の測り方は <a href="../../testing/perf/#性能の目標">性能の目標</a> にある。目標を当てるのは CSV・TSV だけ（2026-12-03。.xlsx を外した理由は上の <a href="#採らなかった案">採らなかった案</a>）。</p>
+<p>目標は G2（<a href="../../structure/performance/#g2-全件の出力">性能の目標</a>。当てる形式と測る語もそこにある）。.xlsx を目標から外した理由は上の <a href="#採らなかった案">採らなかった案</a>。</p>
 <ul>
 <li><strong>照合と出力の両方を C# にしないと届かない。</strong> 100 万件を 10 秒は、1 件あたり 10 マイクロ秒。PowerShell のループが 1 件に 1 回でも残ると届かない。出力だけを先に C# にすると、照合から来るヒットが <code>pscustomobject</code> のままで、1 件ごとの変換のループが残るので、照合と出力は一緒に入れる。</li>
 <li><strong>照合し直しは、作業ごとに照合（T5）を照合のプール（<code>WorkerPool</code>）から呼び、ヒットの並びで受け取る。</strong> 1 スレッドで照合すると CSV でも 15.6 秒かかり、届かない。</li>

@@ -1567,6 +1567,8 @@
       
         
       
+        
+      
     
     
     
@@ -1882,6 +1884,34 @@
     
   
     C# の部品（DLL）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    性能の目標
   
 
     
@@ -4783,7 +4813,7 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 <li><strong>切り替えでは、Excel の経路も同じ形に直す。</strong> C# だけを画面の表示にすると、2 つの経路の字が違ってしまう。Excel の経路は、テキスト保存の指定を <code>SaveAs(…, 42, …, Local:=True)</code> にして直す（2026-12-01 に試したところ）。</li>
 <li>字: 試験ブック（12 冊・14,544 セル）で、Range.Text とも C# の「画面の表示」の型とも、説明のつかない差は 0 件だった。今の指定（42 だけ）では 1,169 件（日付・通貨・会計が英語の規則で書かれる）。</li>
 <li>残る差は、見分けられる形だけ: 列幅が足りないときの <code>####</code>・<code>*</code> の埋め・保存値と違う数式の計算し直し（テキスト保存は計算し直した字、Range.Text は保存値のまま）・条件付き書式・Range.Text の 8,221 字での切り捨て・C# がまだ読めない形。</li>
-<li>時間: 1 冊あたり約 1.08 倍（シートの多いブックで約 1.17 倍）。DLL が無い環境で許す幅（+10%。<a href="../../testing/perf/#性能の目標">性能の目標</a>の G4）に対し、余裕が小さい。</li>
+<li>時間: 1 冊あたり約 1.08 倍（シートの多いブックで約 1.17 倍）。DLL が無い環境で許す幅（G4。<a href="../../structure/performance/#g4-dll-が無い環境">性能の目標</a>）に対し、余裕が小さい。</li>
 <li>注意: <code>Local:=True</code> は Excel の言語と地域の設定に従うので、日本語以外の設定の PC では字が変わることがある。</li>
 <li>CSV UTF-8（62）は、長いセル（32,000 字）が空になるので使わない。</li>
 <li>この字は、試験ブックと Excel の答え（<code>tests/testdata/xlsx_answers/</code>。<code>tests/tebunko/indexer/xlsx_answers.Tests.ps1</code>）で確かめる。</li>

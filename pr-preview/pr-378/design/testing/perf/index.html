@@ -1567,6 +1567,8 @@
       
         
       
+        
+      
     
     
     
@@ -1882,6 +1884,34 @@
     
   
     C# の部品（DLL）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    性能の目標
   
 
     
@@ -3899,30 +3929,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#性能の目標" class="md-nav__link">
+  <a href="#性能の目標の測り方" class="md-nav__link">
     <span class="md-ellipsis">
       
-        性能の目標
+        性能の目標の測り方
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="性能の目標">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#採らなかった案" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        採らなかった案
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -4549,30 +4562,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#性能の目標" class="md-nav__link">
+  <a href="#性能の目標の測り方" class="md-nav__link">
     <span class="md-ellipsis">
       
-        性能の目標
+        性能の目標の測り方
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="性能の目標">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#採らなかった案" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        採らなかった案
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -4608,7 +4604,7 @@
 
 
 <h1 id="性能とリソースの計測のしかた">性能とリソースの計測のしかた<a class="headerlink" href="#性能とリソースの計測のしかた" title="Permanent link">&para;</a></h1>
-<p>扱うこと: perf.yml による手動計測（取り込み・インデックス作成・検索・入力しながらの検索の速さとリソース）、手元の Windows での取り込み・入力しながらの検索の計測、取り込みの計測が頼る「計測の口」、性能の目標（G1〜G4）とその測る条件。扱わないこと: 速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）。先に読むページ: <a href="../ci/">CI</a>。</p>
+<p>扱うこと: perf.yml による手動計測（取り込み・インデックス作成・検索・入力しながらの検索の速さとリソース）、手元の Windows での取り込み・入力しながらの検索の計測、取り込みの計測が頼る「計測の口」、性能の目標（G1〜G4）を perf.yml でどう測るか。扱わないこと: 速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）、性能の目標そのものと測る条件（<a href="../../structure/performance/">性能の目標</a>）。先に読むページ: <a href="../ci/">CI</a>。</p>
 <h2 id="perfyml性能とリソースの計測">perf.yml（性能とリソースの計測）<a class="headerlink" href="#perfyml性能とリソースの計測" title="Permanent link">&para;</a></h2>
 <pre class="mermaid"><code>flowchart LR
     W["gh workflow run perf.yml&lt;br&gt;ref・scale・count・ingest・books・typing・full_export&lt;br&gt;base_ref・rounds・words・reuse_pack・scattered・defender・cold・share"] --&gt; DATA["tebunko-perfdata の new_index.ps1&lt;br&gt;でデータを生成"]
@@ -4651,7 +4647,7 @@
 <li>本文インデックスの形を変える比べは <code>reuse_pack=0</code> で流す</li>
 <li>経路が変わらない語（大量・正規表現）は、<code>words</code> で外す。直す変更の経路に当たる語（<code>0 件</code>・<code>まれ</code> など）だけを測る。前後で pack の形が同じなら <code>reuse_pack</code> も付ける（例 <code>-f scale=0.1 -f count=3 -f rounds=4 -f words="0 件,まれ" -f reuse_pack=1</code>）</li>
 <li>別の run どうしは比べない。ランナーの CPU の型が run ごとに違いうる（EPYC 9V74 と 7763 で約 2 倍違った）ため。比べるのは、同じ run の中の前と後だけ</li>
-<li>CPU の型 … 結果の「環境」と <code>result.json</code> の <code>Run.Cpu</code> に出る。前と後の比べでは、起動ごとの <code>Run.Cpu</code> を ref ごとに集めて <code>compare.json</code> の <code>Cpu</code>（<code>base</code>・<code>target</code>）と「前と後の比べ」の節に出し、前と後で違えば（同じジョブの中なら同じはず）、結果を書いた後に失敗にする（<code>CpuMatch</code> が偽）。CPU の型が AMD EPYC 7763 でない run は、Summary の「環境」の下と「前と後の比べ」の節に「目標の判定には使わない」と出る（前と後の比べには使える）。上限で打ち切った語の総数（<code>HitTotal</code>）が前と後・組をまたいで違うときも（同じデータを数えるので、同じはず）、結果を書いた後に失敗にする（<code>compare.json</code> の <code>Words[].HitTotalMatch</code>）。別のジョブで測った数字どうしをやむを得ず並べるときも、<code>Run.Cpu</code> が違えば比べない。目標の判定の数字は、遅い側の AMD EPYC 7763 の run のものを正とする</li>
+<li>CPU の型 … 結果の「環境」と <code>result.json</code> の <code>Run.Cpu</code> に出る。前と後の比べでは、起動ごとの <code>Run.Cpu</code> を ref ごとに集めて <code>compare.json</code> の <code>Cpu</code>（<code>base</code>・<code>target</code>）と「前と後の比べ」の節に出し、前と後で違えば（同じジョブの中なら同じはず）、結果を書いた後に失敗にする（<code>CpuMatch</code> が偽）。CPU の型が AMD EPYC 7763 でない run は、Summary の「環境」の下と「前と後の比べ」の節に「目標の判定には使わない」と出る（前と後の比べには使える）。上限で打ち切った語の総数（<code>HitTotal</code>）が前と後・組をまたいで違うときも（同じデータを数えるので、同じはず）、結果を書いた後に失敗にする（<code>compare.json</code> の <code>Words[].HitTotalMatch</code>）。別のジョブで測った数字どうしをやむを得ず並べるときも、<code>Run.Cpu</code> が違えば比べない。目標の判定に使う CPU の型は <a href="../../structure/performance/#測る条件">性能の目標 の「測る条件」</a></li>
 <li>散らばる語（<code>scattered</code> が <code>1</code> のとき）は、<code>tools/perf/new_scattered_data.ps1</code> で、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所 × 1 行。ヒット 9,500 件で、検索の上限 1 万件より少なくする）を、ほかの計測のデータと混ざらない別の置き場に作る。TSV は Word のページ（<code>ページ001</code> など）の形で、1 つの TSV の 3 行のうち真ん中の 1 行だけに語を含める。語の表も同じスクリプトが書く。<code>base_ref</code> が空なら、散らばる語は <code>ref</code> だけを 1 回測る（Summary の「散らばる語の検索」の節）</li>
 <li>同じ実行の中で、<code>tools/perf/measure_hit_objects.ps1</code> が、検索のヒットと同じ 8 項目（Root・RelPath・RelDir・FileName・Book・Location・LineNumber・Line）の PSCustomObject を 1 万件、<code>List[psobject]</code> に作る時間を、新しいプロセスで <code>count</code> 回測る（tebunko の版によらないので、ref ごとには測らない）。結果は Summary の「PSCustomObject 1 万件を作る時間」の節と、artifact の <code>hit_objects.md</code>・<code>hit_objects.json</code></li>
 <li>計測スクリプト（<code>tools/measure_perf.ps1</code> と <code>tools/perf/</code>）はワークフローの ref から、計測対象のコードは入力の ref からチェックアウトする。計測スクリプトが呼ぶ関数（<code>publishIndexFolders</code>・<code>getContentIndexFiles</code>・<code>searchContentIndex</code>。名前を改める前の版の <code>getIndexPackFiles</code>・<code>searchPackIndex</code> でもよい）が無い ref（本文インデックスの形式より前の版）では、エラーメッセージを出して止まる</li>
@@ -4661,9 +4657,9 @@
 <li>Office からの取り込み … <code>ingest</code> が <code>0</code> でないときだけ。<code>tools/perf/new_ingest_data.ps1</code> でテストデータ（<code>tests/testdata/office</code>）の複製を作り（.docx・.pptx を <code>ingest</code> 個ずつ。50 ファイルごとにフォルダを分ける）、<code>measure_perf.ps1 -Office</code> で測る。ランナーには Office が無いので、Office を使わずに読むファイル（.docx・.pptx。読み取りのスレッド）だけを測り、Excel・Word・PowerPoint を使う取り込み（.xlsx・.doc・.ppt）は手元の Windows で測る（下の「取り込みの計測」）</li>
 <li>本物のブックの取り込み … <code>books</code> が <code>0</code> でなく、<code>base_ref</code> が空のときだけ。perfdata の <code>new_index.ps1</code> で <code>scale</code> によらず scale 1（ブック 53,603 冊と大きいブック 1 冊）の TSV を検索のデータとは別の置き場に作り、<code>tools/perf/new_book_sample.ps1</code> が標本を選んで、perfdata の <code>new_books.ps1</code> で本物の .xlsx と同じ中身の .docx（<code>-Format docx</code>。シートごとに 1 つの表、シートの間に改ページ）にする。標本は、ブックのフォルダの親（perfdata では 部署 × 年度。1 フォルダに約 100 冊）をまるごと取る（まとめの重さは 1 フォルダの冊数で変わるので、フォルダをまたいで薄く取ると、司令の分を軽く見積もるため）。名前の順に並べたフォルダの中から等間隔に、冊数の合計が <code>books</code> 以上になる最小の数を選ぶ（<code>ingest_common.ps1</code> の <code>selectBookSampleFolders</code>。同じ入力からは同じフォルダ）。大きいブックのフォルダは入れない（5.4 万冊の中の 1 冊なので）。.xlsx は、作れることと今の製品では読めないことを確かめるためだけなので、標本とは別に 1 フォルダ（約 100 冊）だけ作る（<code>-Books 1 -Formats xlsx</code>）。.docx → .xlsx の順に、<code>measure_perf.ps1 -Office -Repeat 1</code> で 1 回ずつ取り込む。結果は Summary の後ろに、「取り込みの標本から全体への見積もり」の節（artifact の <code>books.md</code>。下の「標本から全体への見積もり」）、標本ごとの「Office からの取り込み」の節（見出しの名前に <code>books-&lt;冊数&gt;-docx</code>）、.xlsx の節（<code>books-xlsx</code>）の順に並ぶ。artifact は <code>books-&lt;冊数&gt;-docx</code>・<code>books-xlsx</code>（<code>result.json</code> など）・<code>books-&lt;冊数&gt;-docx-sample.json</code>・<code>books-xlsx-sample.json</code>（選んだフォルダと、その冊数・シートの数・TSV のバイト数、全体の同じ値、作るのにかかった秒）・<code>books.md</code>・<code>books.json</code>。<code>books</code> の冊数が 1 つ（例 <code>2000</code>）でも同じ形になる（見積もりの節は 1 行で、揺れは出ない）。<code>metrics.csv</code> の指標の名前は、テストデータの複製の取り込み（入力 <code>ingest</code>）とも、冊数の違う標本どうしとも混ざらないよう、<code>ingest_</code> を <code>books_&lt;冊数&gt;_docx_ingest_</code>・<code>books_xlsx_ingest_</code> に改める（<code>scale</code> の列は、標本を取った元のデータの <code>1</code>）。.xlsx は Excel で読むので、Office の無いランナーでは全部が失敗になる（作れることと、今の製品では読めないことを確かめる。時間は目標の判定に使わない。今の製品の .xlsx の基準は Office のある PC で測る）<ul>
 <li>冊数を <code>,</code> で並べると（<code>500,1000,2000</code>）、冊数ごとに別の標本を作り（フォルダの選び方は同じ。標本どうしでフォルダが重なることがある）、.docx を 1 回ずつ取り込む。.xlsx の 1 フォルダは冊数によらず 1 回だけ取り込む。Summary の標本ごとの節は冊数の順に並ぶ</li>
-<li>標本から全体への見積もり … <code>tools/perf/book_estimate.ps1</code> が、標本ごとの .docx の取り込みの JSON（<code>measure_ingest.ps1</code> の 1 回分）から、1 件あたりの値（どれも ÷ 取り込んだファイルの数）を出し、全体の時間を 54,000 件に伸ばす（1 件あたりの全体の時間 × 54,000）。1 件あたりの値は、全体（起動口を呼んでから戻るまで）・取り込みの段階・計測のプロセスの CPU（段階ごとの CPU 時間の合計。ワーカー・司令・GC を含むコア秒）・ワーカー（<code>StageTimings</code> の種類ごとの抽出・コピー・置き場への移しの合計）・まとめ（<code>StageTimings</code> の起動・取り込み・仕上げの中のまとめの合計。司令の 1 本の線に乗る）。直線に伸ばしてよいかを見るため、<code>StageTimings</code> のクロール・仕上げのまとめ・gram 索引の 1 件あたりの値と、ワーキングセットのピーク（MB）も並べる（件数とともに 1 件あたりの値やピークが増えるなら、直線の見積もりは甘い）。標本ごとに 1 冊あたりの中身の量が違うので、標本の TSV の大きさ（<code>sample.json</code> の <code>TsvBytes</code>）で割った 1 MB あたりの全体・CPU の秒も並べる（1 件あたりの値の揺れのうち、中身の違いの分を見分ける）。1 件あたり 10 ms 未満の値は小数 2 桁で出す。標本の冊数が sample.json と取り込んだ数で合わないとき・失敗した .docx があるときは止める。標本が 2 つ以上あれば、値ごとに標本の冊数による揺れ（(最大 − 最小) ÷ 中央値）を並べる。クロール・仕上げのまとめ・gram 索引は件数によらない固定の分が乗り、標本が小さいほど 1 件あたりが大きく出るので、揺れは出さない。結果は Summary の「取り込みの標本から全体への見積もり」の節と、artifact の <code>books.md</code>・<code>books.json</code>。合否・線は置かない（数字を並べるだけ）。標本は 1 回ずつしか測らないので、揺れには run の中の揺れも入る</li>
+<li>標本から全体への見積もり … <code>tools/perf/book_estimate.ps1</code> が、標本ごとの .docx の取り込みの JSON（<code>measure_ingest.ps1</code> の 1 回分）から、1 件あたりの値（どれも ÷ 取り込んだファイルの数）を出し、全体の時間を 54,000 件に伸ばす（1 件あたりの全体の時間 × 54,000）。1 件あたりの値は、全体（起動口を呼んでから戻るまで）・取り込みの段階・計測のプロセスの CPU（段階ごとの CPU 時間の合計。ワーカー・司令・GC を含むコア秒）・ワーカー（<code>StageTimings</code> の種類ごとの抽出・コピー・置き場への移しの合計）・まとめ（<code>StageTimings</code> の起動・取り込み・仕上げの中のまとめの合計。司令の 1 本の線に乗る）・置き場への移し（ワーカーの分。ワーカーの内訳）・司令（<code>StageTimings</code> の取り込みから結果待ち <code>IngestWait</code> を引いた時間。司令は 1 本なので、1 件あたりの直列の線と比べる。<code>IngestWait</code> の無い版では空）。直線に伸ばしてよいかを見るため、<code>StageTimings</code> のクロール・仕上げのまとめ・gram 索引の 1 件あたりの値と、ワーキングセットのピーク（MB）も並べる（件数とともに 1 件あたりの値やピークが増えるなら、直線の見積もりは甘い）。標本ごとに 1 冊あたりの中身の量が違うので、標本の TSV の大きさ（<code>sample.json</code> の <code>TsvBytes</code>）で割った 1 MB あたりの全体・CPU の秒も並べる（1 件あたりの値の揺れのうち、中身の違いの分を見分ける）。1 件あたり 10 ms 未満の値は小数 2 桁で出す。標本の冊数が sample.json と取り込んだ数で合わないとき・失敗した .docx があるときは止める。標本が 2 つ以上あれば、値ごとに標本の冊数による揺れ（(最大 − 最小) ÷ 中央値）を並べる。クロール・仕上げのまとめ・gram 索引は件数によらない固定の分が乗り、標本が小さいほど 1 件あたりが大きく出るので、揺れは出さない。結果は Summary の「取り込みの標本から全体への見積もり」の節と、artifact の <code>books.md</code>・<code>books.json</code>。合否・線は置かない（数字を並べるだけ）。標本は 1 回ずつしか測らないので、揺れには run の中の揺れも入る</li>
 <li>標本で測るのは、54,000 件をそのまま取り込むとジョブの上限（360 分）に入らないため。今の製品の .docx は、読み取りのスレッド 2 で、EPYC 7763 では 1 件約 0.6 秒（54,000 件で約 9 時間）、EPYC 9V45 では約 0.23 秒（約 3.5 時間）だった（Defender なし・1 回ずつ）。伸ばした値は、1 件あたりの値が件数によらない（まとめ・取り込み一覧の追記などが件数とともに重くならない）と見なした見積もり</li>
-<li>伸ばした値は G3（5.4 万冊を 1 時間）の判定の数字ではない（Defender なし・冷えていない・.xlsx でなく .docx）</li>
+<li>伸ばした値は G3（<a href="../../structure/performance/#g3-インデックスを一から作る">性能の目標</a>）の判定の数字ではない（Defender なし・冷えていない・.xlsx でなく .docx）</li>
 </ul>
 </li>
 <li>Excel の流れ読み … <code>xlsx</code> が <code>0</code> でないときだけ。<code>tools/perf/measure_xlsx.ps1</code> を起動し、ブックをその場で ZIP から組み立てて（<code>tools/perf/xlsx_data.ps1</code>。Office は使わず、テストデータにも置かない）、<code>readXlsxObjectUnits</code>（図形・コメント・ヘッダー／フッターを読む。シートの流れ読みを含む）の時間を測る。シート 1 枚の普通のブックを <code>xlsx</code> 回読んだ時間（最小・中央値・平均・最大）と、同じシートの部品を指す <code>&lt;sheet&gt;</code> を 200 個並べたブックを 1 回読んだ時間を出す。直す前と後の ref を、それぞれ同じ形で測って比べる（<code>metrics.csv</code> の <code>xlsx_normal_ms</code>・<code>xlsx_many_ms</code>）</li>
@@ -4678,7 +4674,7 @@
 <li><code>HitPacks</code> … ヒットのあった pack の数（ヒットの <code>Root</code>・<code>RelPath</code> の重なりを除いた数。上限で打ち切った回は打ち切るまでの数）</li>
 <li><code>ProcessReadBytes</code>・<code>VolumeReadBytes</code> … その検索の間にプロセスが読んだバイト数（キャッシュから返した分も入る）・置き場のボリュームが物理的に読んだバイト数。<code>Search[].FirstProcessReadBytes</code> が 1 回目、<code>Search[].ProcessReadBytes</code> が統計</li>
 <li>入力しながらの検索（<code>typing.csv</code>）の <code>Packs</code>・<code>GramUsed</code> は、今の名前のまま（検索の計測だけを改めた）</li>
-<li>最初の 1 件・最初の 1 画面分（G1）… 検索 1 回ごとに、要求を送ってから、ヒットが司令のスレッドから画面への受け渡し（要求の <code>Queue</code>）に 1 件入るまで（<code>FirstHitMs</code>）と、1 画面分の件数入るまで（<code>PageMs</code>）を記録する（<code>searches.csv</code> の列。待つ間に見えずに終わったときは、終わった時刻にする。そこまで届かなかった回は空）。表がそろうまで（<code>ShownMs</code>）と並べて、G1 の語の種類ごとの測る所（下の「性能の目標」）をそろえる: 索引で絞れない語（perfdata の <code>大量</code>・<code>正規表現</code>）と当たりが上限近くに散らばる語（<code>上限近くに散らばる</code>）は 1 画面分、<code>1 文字（頭に近い）</code>・<code>1 文字（後ろだけ）</code> は目標の外で、最初の 1 件（<code>FirstHitMs</code>）は今の版より遅くしないことの比べに使う。1 画面分の件数は <code>measure_perf.ps1 -PageHits</code>（既定 50。1 画面分は 12 行と決めた。既定を直すのは下の「これからの形」）。この時刻は受け渡しの <code>Queue</code> に入った時点なので、画面に出るまでより、画面がヒットを取り込む間隔（最大約 100 ms）と、表の行を作って描く時間のぶん短く出る。語ごとに、1 回目（語ごとの新しいプロセスの 1 回目。<code>cold</code> が <code>1</code> なら冷えた 1 回目）と中央値（<code>cold</code> が <code>1</code> なら温まった 3 回目以降）を <code>result.json</code> の <code>Search[].FirstFirstHitMs</code>・<code>FirstPageMs</code>・<code>FirstTotalMs</code>・<code>FirstHitMs</code>・<code>PageMs</code>（統計）、<code>Run.PageHits</code>、<code>metrics.csv</code> の <code>search_first_hit_ms</code>・<code>search_page_ms</code>（<code>first</code> と統計）、Summary の「最初の 1 件・最初の 1 画面分（G1）」の表に出す。司令のスレッドが無い版（#102 より前）は、ヒットが検索の終わりにまとめて返るので出さない</li>
+<li>最初の 1 件・最初の 1 画面分（G1）… 検索 1 回ごとに、要求を送ってから、ヒットが司令のスレッドから画面への受け渡し（要求の <code>Queue</code>）に 1 件入るまで（<code>FirstHitMs</code>）と、1 画面分の件数入るまで（<code>PageMs</code>）を記録する（<code>searches.csv</code> の列。待つ間に見えずに終わったときは、終わった時刻にする。そこまで届かなかった回は空）。表がそろうまで（<code>ShownMs</code>）と並べて、G1 の語の種類ごとの測る所（<a href="../../structure/performance/#g1-検索の-1-回目">性能の目標</a>）をそろえる: 索引で絞れない語（perfdata の <code>大量</code>・<code>正規表現</code>）と当たりが上限近くに散らばる語（<code>上限近くに散らばる</code>）は 1 画面分、<code>1 文字（頭に近い）</code>・<code>1 文字（後ろだけ）</code> は目標の外で、最初の 1 件（<code>FirstHitMs</code>）は今の版より遅くしないことの比べに使う。1 画面分の件数は <code>measure_perf.ps1 -PageHits</code>（既定 50。1 画面分は 12 行と決めた。既定を直すのは下の「これからの形」）。この時刻は受け渡しの <code>Queue</code> に入った時点なので、画面に出るまでより、画面がヒットを取り込む間隔（最大約 100 ms）と、表の行を作って描く時間のぶん短く出る。語ごとに、1 回目（語ごとの新しいプロセスの 1 回目。<code>cold</code> が <code>1</code> なら冷えた 1 回目）と中央値（<code>cold</code> が <code>1</code> なら温まった 3 回目以降）を <code>result.json</code> の <code>Search[].FirstFirstHitMs</code>・<code>FirstPageMs</code>・<code>FirstTotalMs</code>・<code>FirstHitMs</code>・<code>PageMs</code>（統計）、<code>Run.PageHits</code>、<code>metrics.csv</code> の <code>search_first_hit_ms</code>・<code>search_page_ms</code>（<code>first</code> と統計）、Summary の「最初の 1 件・最初の 1 画面分（G1）」の表に出す。司令のスレッドが無い版（#102 より前）は、ヒットが検索の終わりにまとめて返るので出さない</li>
 <li>期待する値との比べ … 語の表（<code>words.tsv</code>）の 4 列目（件数。数か、上限で打ち切る <code>10000+</code>）を期待とし、語ごとに比べる。失敗にするのは結果の「正しさ」だけで、「どこまで絞れたか」は合否にせず数字で出す</li>
 <li>失敗にするもの（<code>Search[].ExpectationProblems</code>。<code>metrics.csv</code> の <code>search_expectation_problems</code>）: (1) 件数が期待どおり（<code>10000+</code> は上限ちょうどで打ち切り、総数が上限より大きく回ごとに同じ。期待の件数が上限より多いときも、上限で打ち切ること）。(2) 結果が欠けない: どの回も、照合した pack（<code>PacksAfterNarrow</code>）≥ ヒットのあった pack（<code>HitPacks</code>）（絞った後の候補が、ヒットのあるファイルを全部含む）。外れた語があれば、結果を書いた後に計測を失敗にする（前と後の比べでは、外れた起動があっても残りの組を測り続け、<code>compare.json</code> の <code>ChildFailures</code> と「前と後の比べ」の節に書いてから失敗にする。冷えていなかった起動も同じ）。件数の判定は <code>perf-check.yml</code> の回帰テスト（<code>getSearchPerfProblems</code>）と同じ部品（<code>getHitCountProblems</code>）を使う</li>
 <li>数字で出すもの（合否にしない）: 絞れた比 = 1 回目の 照合した pack ÷ ヒットのあった pack（<code>Search[].NarrowRatio</code>・<code>metrics.csv</code> の <code>search_narrow_ratio</code>。1 なら語のある pack だけを照合した。上限で打ち切った回はヒットのあった pack が打ち切るまでの数になるので出さない）。索引の効き目の測りとして、前と後の比べに使う</li>
@@ -4696,7 +4692,7 @@
 <li>インデックス作成の後: <code>cold</code> が <code>1</code> なら、<code>measure_perf.ps1</code> はインデックス作成（pack と gram 索引）の後、置き場のボリュームの読みが落ち着くまで待ってから検索を測る（<code>Run.IndexSettle</code>。Summary の「冷えた 1 回目」の節に待った秒が出る）。書き出しの後始末や Defender の走査の読みが、1 語目の割合に混ざらないようにするため</li>
 <li>効かない範囲: 空にするのは OS のファイルキャッシュだけで、Defender の検査済みの控え（同じファイルを二度は検査しない）・ほかのプロセスの作業セット・作業フォルダと別のボリューム（<code>C:</code> の .NET や PowerShell）は冷えない。指標も作業フォルダのボリュームの読みだけを見る</li>
 <li>線: 見分けられる語で、冷えた 1 回目の割合が線（<code>measure_perf.ps1 -ColdMinRatio</code>。既定 0.5）を下回る（か測れない）語があれば、結果を書いた後に計測を失敗にする。線の決め方は下の「冷えた 1 回目の線」</li>
-<li>結果: 「検索」の節が「冷えた 1 回目」（語ごとの 1 回目の時間・ボリュームとプロセスが読んだ量・割合・3 回目以降の割合の中央値・冷えていたか）と「温まった 3 回目以降」（今までの表。時間の統計は 3 回目以降だけから作る。2 回目は、1 回目に読まなかった部分がまだ冷えていることがあるので、どちらにも入れない）に分かれる。<code>result.json</code> の <code>Search[].Cold</code>（形式の版 7。列挙が終わるまで <code>ListMs</code>・用意が済むまで <code>ReadyMs</code> も入る。<code>Distinguishable</code>・<code>Ok</code> は見分けられない語で <code>null</code>）、<code>metrics.csv</code> の <code>search_cold_*</code>・<code>search_warm_ratio</code>。<code>count</code> は 3 以上にする</li>
+<li>結果: 「検索」の節が「冷えた 1 回目」（語ごとの 1 回目の時間・ボリュームとプロセスが読んだ量・割合・3 回目以降の割合の中央値・冷えていたか）と「温まった 3 回目以降」（今までの表。時間の統計は 3 回目以降だけから作る。2 回目は、1 回目に読まなかった部分がまだ冷えていることがあるので、どちらにも入れない）に分かれる。<code>result.json</code> の <code>Search[].Cold</code>（形式の版 7。版 10 で、列挙が終わるまで <code>ListMs</code>・用意が済むまで <code>ReadyMs</code> を足した。<code>Distinguishable</code>・<code>Ok</code> は見分けられない語で <code>null</code>）、<code>metrics.csv</code> の <code>search_cold_*</code>・<code>search_warm_ratio</code>。<code>count</code> は 3 以上にする</li>
 <li>大きさとメモリの上限（<code>tools/perf/perf_limits.ps1</code>）… <code>-Index</code> を測った run で、次を Summary の「大きさとメモリの上限」の節・<code>result.json</code> の <code>Limits</code>・<code>metrics.csv</code>（<code>content_index_mb</code>・<code>gram_content_ratio</code>・<code>index_peak_working_set_mb</code>・<code>search_peak_working_set_mb</code>・<code>limit_problems</code>）に出し、上限を超えた項目があれば、結果を書いた後に失敗にする（理由は <code>Limits.Problems</code>）。上限が 0 以下の項目と、測れなかった項目（gram 索引を作らなかった版など）は判定せず、理由を <code>Limits.Notes</code> に書く</li>
 <li>索引の大きさ … gram 索引の合計 ÷ 本文インデックスの合計（バイトで求める）。上限は <code>measure_perf.ps1 -MaxGramRatio</code>（既定 1.0。<a href="../../index-data/gram-index/#前提">gram 索引の「前提」</a>の「索引は本文インデックスより大きくしない」。本文インデックスの形は変えないので、分母は今の本文インデックスの大きさ）。判定は丸めないバイトで行い、丸めた比（<code>Limits.GramRatio</code>）は表示だけに使う。本文インデックスの合計は、pack を作らなかった・使い回したときも測る（<code>Index.ContentBytes</code>）。分子は <code>&lt;作業フォルダ&gt;\store\gram</code> の全部（perf の置き場は <code>store\content</code> にインデックスを 1 つだけ置く）<ul>
 <li>比は scale で大きく変わる（gram 索引に、データの量によらない固定の分があるため。今の索引で scale 1 が 0.040、0.1 が 0.281、0.04 が 0.403）。決まり（1 倍）を満たすかの判定は、scale 1 の run で見る</li>
@@ -4715,7 +4711,7 @@
 <li>効かない範囲: 共有は同じ実行機の中にあるので、ネットワークの遅れと帯域は入らない（SMB とリダイレクターを通る分だけが入る）。本物のファイルサーバーより速く出る側の数字で、共有での目標の判定には使わない。共有の側はローカルの後に測るので、順の影響（<code>cold</code> でなければ OS のキャッシュが温まっている）は 1 回の run では切り分けない</li>
 <li>結果は、ジョブの Summary（表と Mermaid のグラフ）と、artifact <code>perf-&lt;実行の番号&gt;</code>（保存期間は 90 日）に出力する。パスやファイル名は出力しない</li>
 <li><code>summary.md</code> … Summary と同じ内容（「Excel の流れ読み」「Office からの取り込み」「入力しながらの検索」の節を含む）</li>
-<li><code>result.json</code> … すべての数字。形式の版（<code>Schema</code>。gram 索引の項目を足した版が 6、冷えた 1 回目（<code>Search[].Cold</code>）を足し、<code>cold</code> のときに時間の統計を 3 回目以降だけで作るようにした版が 7、<code>Search[]</code> の <code>Packs</code>・<code>AllPacks</code>・<code>GramUsed</code> を <code>PacksAfterNarrow</code>・<code>PacksBeforeNarrow</code>・<code>Route</code>・<code>RouteCounts</code> に改め、<code>HitPacks</code>・読んだバイト数・期待する値との比べ（<code>Expected</code>・<code>ExpectationProblems</code>・<code>ExpectationWarnings</code>・<code>NarrowRatio</code>）を足した版が 8、全件の出力（<code>FullExport</code>）・共有フォルダ（<code>Share</code>・<code>Run.Share</code>。<code>share</code> が <code>0</code> の run と、これを足す前の版 9 の結果には無い（<code>null</code>）。無いのは測っていないこと）と、最初の 1 件・最初の 1 画面分（<code>Run.PageHits</code>・<code>Search[]</code> の <code>FirstHitMs</code>・<code>PageMs</code>・<code>FirstFirstHitMs</code>・<code>FirstPageMs</code>・<code>FirstTotalMs</code>）を足した版が 9。版 9 には、大きさとメモリの上限（<code>Limits</code>）・本文インデックスの合計（<code>Index.ContentBytes</code>・<code>Index.ContentMB</code>）・gram 索引の合計のバイト（<code>Index.Gram.Bytes</code>）も足した）と実行の情報（実行の番号・ref・コミット・scale・日時・ランナーの CPU）を含む</li>
+<li><code>result.json</code> … すべての数字。形式の版（<code>Schema</code>。gram 索引の項目を足した版が 6、冷えた 1 回目（<code>Search[].Cold</code>）を足し、<code>cold</code> のときに時間の統計を 3 回目以降だけで作るようにした版が 7、<code>Search[]</code> の <code>Packs</code>・<code>AllPacks</code>・<code>GramUsed</code> を <code>PacksAfterNarrow</code>・<code>PacksBeforeNarrow</code>・<code>Route</code>・<code>RouteCounts</code> に改め、<code>HitPacks</code>・読んだバイト数・期待する値との比べ（<code>Expected</code>・<code>ExpectationProblems</code>・<code>ExpectationWarnings</code>・<code>NarrowRatio</code>）を足した版が 8、全件の出力（<code>FullExport</code>）・共有フォルダ（<code>Share</code>・<code>Run.Share</code>。<code>share</code> が <code>0</code> の run と、これを足す前の版 9 の結果には無い（<code>null</code>）。無いのは測っていないこと）と、最初の 1 件・最初の 1 画面分（<code>Run.PageHits</code>・<code>Search[]</code> の <code>FirstHitMs</code>・<code>PageMs</code>・<code>FirstFirstHitMs</code>・<code>FirstPageMs</code>・<code>FirstTotalMs</code>）を足した版が 9。版 9 には、大きさとメモリの上限（<code>Limits</code>）・本文インデックスの合計（<code>Index.ContentBytes</code>・<code>Index.ContentMB</code>）・gram 索引の合計のバイト（<code>Index.Gram.Bytes</code>）も足した。1 回目の要求を司令の用意が済むまで待ってから送るようにし、<code>Search[].Cold</code> に <code>ListMs</code>・<code>ReadyMs</code>、<code>searches.csv</code>・<code>Search[]</code> の 1 回目の行に <code>ReadyMs</code> を足した版が 10）と実行の情報（実行の番号・ref・コミット・scale・日時・ランナーの CPU）を含む</li>
 <li><code>metrics.csv</code> … 1 行 1 指標の縦長の形（<code>run_id, date, ref, sha, scale, metric, word, stat, value, unit</code>）。実行をまたいで数字を貯め、Grafana などで見るときに使う（貯める仕組みはまだ無い）。共有フォルダの条件の値は <code>share_</code> で始まる（上の「共有フォルダの条件」）</li>
 <li><code>searches.csv</code>（検索 1 回ごと）・<code>typing.csv</code>（入力しながらの検索、1 回の入力ごと）・<code>resource-xlsx.csv</code>・<code>resource-ingest.csv</code>・<code>resource-index.csv</code>・<code>resource-search.csv</code>・<code>resource-typing.csv</code>（リソースの記録）</li>
 <li><code>share-searches.csv</code>（共有の側の検索 1 回ごと。<code>searches.csv</code> と同じ列）・<code>share.json</code>・<code>share.md</code>（共有の条件。SMB の版）… <code>share</code> が <code>1</code> のときだけ</li>
@@ -4798,7 +4794,7 @@
 <li>データ（<code>new_ingest_data.ps1</code>）… .docx・.pptx（<code>-Docx</code>・<code>-Pptx</code>。既定 200）、.doc・.ppt（<code>-Doc</code>・<code>-Ppt</code>。既定 0）はテストデータの複製、.xlsx（<code>-Xlsx</code>。既定 0）は tebunko-perfdata の <code>new_books.ps1</code> で作ったブック（<code>-Books</code>）の先頭の数冊。50 ファイルごとにフォルダを分ける（フォルダごとの本文インデックスの書き出しも一緒に測るため）。同じ引数からは同じ構成・同じ中身になる。Excel は .xlsx、Word は .doc、PowerPoint は .ppt を読むので、使う Office はデータにある種類で決まる</li>
 <li>測り方（<code>tools/perf/measure_ingest.ps1</code>）… <code>-Repeat</code> 回（既定 3）、1 回ごとに新しいプロセス・空のワークスペースで流す（Office の起動を含む、初めての取り込みの時間）。測る tebunko の <code>scripts</code> を作業フォルダに写して <code>setting.config</code> を書くので、利用者の設定・既定のワークスペース・リポジトリの <code>setting.config</code> には触らない。取り込みは起動口 <code>indexer.ps1 -Channel</code> で動かし、記録のスレッドが受け渡しの口の <code>Progress.Phase</code> を読んで、段階（クロール・確認・取り込み・仕上げ）ごとの時間とリソースを出す。1 ファイルあたりの ms は、取り込みの段階の秒 ÷ ファイル数</li>
 <li>成功・失敗は、ワークスペースの <code>store\ingest_status.tsv</code> を計測の側で読んで数える（同じ相対パスは最後の行の状態）。成功 + 失敗がファイル数と合わなければ、終了コードが 0 でなければ、取り込みの段階が読めなかったとき・知らない段階の名前が来たときは、計測を失敗にする。失敗したファイルがあれば <code>summary.md</code> に書く</li>
-<li>段階ごと・種類ごとの時間は、取り込みの終わりに受け渡しの口の <code>StageTimings</code> に入り、<code>measure_ingest.ps1</code> の JSON の <code>Stages</code>（秒。起動・クロール・取り込み・仕上げのまとめ・gram 索引・その他・全体と、内訳のうちまとめ）と <code>Kinds</code>（種類ごとの件数・抽出・コピー・置き場への移しの秒・1 件の平均 ms）になる。同じ内容がインデックス作成ログにも出る（<a href="../../indexing/log-warnings/">警告・お知らせ</a>）。<code>Progress.Phase</code> から出す段階の秒とは別の測り方で、全体との差が小さいかを見る確かめに使える。<code>StageTimings</code> が無い版では <code>null</code></li>
+<li>段階ごと・種類ごとの時間は、取り込みの終わりに受け渡しの口の <code>StageTimings</code> に入り、<code>measure_ingest.ps1</code> の JSON の <code>Stages</code>（秒。起動・クロール・取り込み・仕上げのまとめ・gram 索引・その他・全体と、内訳のうちまとめ・結果待ち（<code>IngestWait</code>。司令が取り込みのワーカーの結果を待った時間））と <code>Kinds</code>（種類ごとの件数・抽出・コピー・置き場への移しの秒・1 件の平均 ms）になる。同じ内容がインデックス作成ログにも出る（<a href="../../indexing/log-warnings/">警告・お知らせ</a>）。<code>Progress.Phase</code> から出す段階の秒とは別の測り方で、全体との差が小さいかを見る確かめに使える。<code>StageTimings</code> が無い版では <code>null</code></li>
 <li>リソースの表が測るのは、計測の PowerShell のプロセスだけ。EXCEL・WINWORD・POWERPNT のプロセスは含まない（「PC の CPU」には含む）</li>
 <li>Office を使う取り込み（.xlsx・.doc・.ppt）の時間に固定の上限を付けた合否のテストは無い。Office の時間は機械・Defender・Office の版で大きく揺れるので、比べるのは同じ機械・同じ日・同じ引数で続けて測った数字どうしにする（Office の版は結果の実行の情報に出す）。比べ方は下の「Office を使う形式の比べ方」。Office を使わずに読む .docx・.pptx は、<code>perf-check.yml</code> が固定の上限と比べる</li>
 </ul>
@@ -5009,153 +5005,59 @@
 <li>検索の中の内訳（読み込みと照合）は、<code>measure_search.ps1</code> の <code>LoadMs</code>・<code>ListMs</code>・<code>MatchMs</code> で補う。</li>
 <li>速さの計測は、手元でなく CI（<code>perf.yml</code>）で行うのが基本。この計測は、直す所を決めるための一度きりの切り分けで、<code>perf.yml</code> には入れていない。</li>
 </ul>
-<h2 id="性能の目標">性能の目標<a class="headerlink" href="#性能の目標" title="Permanent link">&para;</a></h2>
-<p>メンテナが 2026-11-30〜12-03 に決めた目標。速さの設計（各ページの「これからの形（検討中）」）は、この目標から決めている。性能は CI で、同じ run の中の前後の比べで測る。</p>
-<p>測る条件: tebunko-perfdata の scale 1（5.4 万ブック）。GitHub の実行機（4 vCPU）。結果に CPU の型を出す。Defender のリアルタイム保護はオン。C# の部品の DLL のある環境（<a href="../../structure/native/">C# の部品（DLL）</a>）。冷えた状態（OS のファイルキャッシュを空にした後）。判定の数字は、実行機の CPU の型のうち遅い側（AMD EPYC 7763）を正とする。速い型の run は参考。</p>
+<h2 id="性能の目標の測り方">性能の目標の測り方<a class="headerlink" href="#性能の目標の測り方" title="Permanent link">&para;</a></h2>
+<p>性能の目標（G1〜G4）と、その測る条件・判定のしかたは <a href="../../structure/performance/">性能の目標</a> にある（そこを正とする）。ここには、その条件を perf.yml でどう作り、どの数字で判定するかだけを書く。性能は CI で、同じ run の中の数字で測る。</p>
 <table>
 <thead>
 <tr>
-<th>#</th>
-<th>操作</th>
 <th>目標</th>
-<th>測る所</th>
+<th>perf.yml の入力</th>
+<th>判定に使う数字</th>
 </tr>
 </thead>
 <tbody>
 <tr>
+<td>共通</td>
+<td><code>scale</code> 1・<code>defender</code> 1。G2 のほかは <code>cold</code> 1</td>
+<td>実行機の CPU の型（Summary の「環境」・<code>result.json</code> の <code>Run.Cpu</code>）が AMD EPYC 7763 の run の数字。ほかの型の run は「目標の判定には使わない」と出る（上の「CPU の型」）</td>
+</tr>
+<tr>
 <td>G1</td>
-<td>検索（開いた直後の 1 回目）</td>
-<td>3 秒以内</td>
-<td>下の「G1 の語の種類」。「開いた直後」には、検索の司令のスレッドの用意（<code>lib.ps1</code> の読み込み・照合のプール・空の検索で温める所）を含めない（2026-12-03）。用意は画面を開いたときに始め、語を打つ間に済む前提（<a href="../../search/speed/#これからの形検討中">検索を速くする仕組み の「これからの形」</a>）</td>
+<td><code>count</code>・<code>words</code>（測る語を絞るとき）</td>
+<td>語ごとの冷えた 1 回目。索引で絞れる語は表がそろうまで（1 回目の <code>ShownMs</code>）、1 画面分で判定する語は最初の 1 画面分（<code>FirstPageMs</code>。<code>measure_perf.ps1 -PageHits</code> の件数まで）、目標の外の語は最初の 1 件（<code>FirstFirstHitMs</code>。今の版より遅くしないことの比べ）。上の「最初の 1 件・最初の 1 画面分（G1）」</td>
 </tr>
 <tr>
 <td>G2</td>
-<td>検索結果の全件のファイル出力</td>
-<td>100 万件を 10 秒以内（CSV・TSV）</td>
-<td>出力を始めてから、ファイルができるまで（表に入らなかった分の照合し直しを含む）。当たる語なら何でも（索引で絞れるかは問わない）、温まった状態で判定する（出力は検索の後なので。2026-12-01）。測る語は、perfdata の「約 100 万件当たる語」。.xlsx は目標の外で、12 秒前後で受け入れる（2026-12-03。<a href="../../search/output/#採らなかった案">検索結果ファイル</a>）</td>
+<td><code>full_export</code></td>
+<td>全件の出力の、形式（CSV・TSV）ごとの中央値（温まった状態）。上の「全件の出力（G2）」</td>
 </tr>
 <tr>
 <td>G3</td>
-<td>インデックスを一から作る</td>
-<td>1 時間以内（数分〜数十分でもよい）</td>
-<td>作成を始めてから、検索できるようになるまで（2-gram の索引の作成を含む）。CI の判定は perfdata（Excel に回る割合 0%）で行う。Excel に回る分は、影の運転（<a href="../../indexing/excel/#これからの形検討中">Excel の「これからの形」</a>）で回る割合を見て別に見積もる</td>
+<td><code>books</code>（標本の冊数。<code>,</code> で並べると冊数ごと）</td>
+<td>今の <code>books</code> は、今の製品の .docx の参考の見積もり（Defender なし・冷えていない・1 回。上の「標本から全体への見積もり」）で、判定の数字ではない。G3 の判定の形（C# の読み手・.xlsx・Defender あり・5 組）は、まだ perf.yml に無い（下の「これからの形」）。試作の数字は、試作（PoC #362）の形で測った</td>
 </tr>
 <tr>
 <td>G4</td>
-<td>DLL が無い環境</td>
-<td>今の版より遅くしない</td>
-<td>検索・出力・作成のそれぞれで、#334 を入れた時点の main（0a647f62）と比べる（固定）。許す幅は CI の揺れとして「5 組の中央値で +10% まで」。作成は、.docx・.pptx を CI で、.xlsx を Office のある PC で比べる</td>
+<td><code>base_ref</code> に 0a647f62 を渡し、<code>rounds</code> 4 以上</td>
+<td>前と後の比べの比（<code>compare.json</code>）。同じ run の中で 0a647f62 を測り直した値と比べる（上の「前と後の比べ」）。今比べられるのは検索だけ。出力・作成の比べと DLL の有無の切り替えは、下の「これからの形」</td>
 </tr>
 </tbody>
 </table>
-<p>G1 の語の種類:</p>
-<table>
-<thead>
-<tr>
-<th>語</th>
-<th>測る所</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>索引で絞れる語</td>
-<td>要求を送ってから、表がそろうまで（上限の件数まで並ぶ、または検索が終わる）。表の上限は既定の 1 万件（1 万行の作成と画面の表示を含む）</td>
-</tr>
-<tr>
-<td>索引で絞れる語のうち、当たりが上限に近く、本文に一様に散らばる語</td>
-<td>表の最初の 1 画面分が出るまで</td>
-</tr>
-<tr>
-<td>索引で絞れない語（1 文字の語・よく出る 2-gram だけの語・文字を取り出せない正規表現）</td>
-<td>表の最初の 1 画面分が出るまで</td>
-</tr>
-<tr>
-<td>上の 2 つのうち、当たりが少なく 1 画面分がそろわない語</td>
-<td>目標の外。今の版より遅くしない（下）</td>
-</tr>
-<tr>
-<td>当たりが 1 件も無い語・最初の当たりが本文の頭から 1 割より後ろにしか無い語</td>
-<td>目標の外。進み具合を出しながら全部を読み、今の版より遅くしない</td>
-</tr>
-</tbody>
-</table>
-<ul>
-<li>1 画面分は 12 行（2026-12-03）。既定の窓で、検索の直後（ファイルの見出しが閉じている）に見える行の数（11 行と、下の 1 行の一部）。［すべて開く］の後はヒットの行で 12〜13 行（PoC #369）。</li>
-<li>当たりが少なく 1 画面分がそろわない語のうち、本文の頭から 1 割の中に最初の当たりがある語の最初の 1 件は、目標の外にした（2026-12-02）。冷えたディスクの読み（21〜37 MB/s）では、頭から 1 割（scale 1 で約 110 MB）を 3 秒で読めないため（<a href="../../search/speed/#これからの形検討中">検索を速くする仕組み の「これからの形」</a>）。今の版より遅くしないことだけを確かめ、あとで速くなればよい。</li>
-<li>「本文の頭から 1 割」は、検索の順（作業の順）で数えた、本文インデックスの合計の大きさの 1 割（scale 1 で約 110 MB）（2026-12-01）。</li>
-<li>目標から出る設計への求めは、G1 が <a href="../../search/speed/#これからの形検討中">検索を速くする仕組み</a>、G2 が <a href="../../search/output/#これからの形検討中">検索結果ファイル</a>、G3 が <a href="../../indexing/parallel/#これからの形検討中">取り込みの並列化</a>、G4 が <a href="../../structure/native/">C# の部品（DLL）</a> にある。</li>
-</ul>
-<h3 id="採らなかった案">採らなかった案<a class="headerlink" href="#採らなかった案" title="Permanent link">&para;</a></h3>
-<table>
-<thead>
-<tr>
-<th>案</th>
-<th>採らない理由</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>G1 の「開いた直後」に、検索の司令の用意を含める</td>
-<td>用意は、空の検索で温めると約 1.8〜1.9 秒になり（<code>lib.ps1</code> の読み込みだけで約 0.8 秒）、3 秒の多くを使う。画面を開いてから語を打つ間に済むので、利用者は待たない（PoC #371。run 46947066440）</td>
-</tr>
-<tr>
-<td>本文の頭から 1 割の中に最初の当たりがある語の最初の 1 件を、3 秒の目標に入れる</td>
-<td>本文の分だけで 1 スレッド 3.5 秒・4 本で先読みして 2.7 秒かかり、届かない（PoC #363。run 46854753670）</td>
-</tr>
-<tr>
-<td>G2 を .xlsx にも当てる</td>
-<td><a href="../../search/output/#採らなかった案">検索結果ファイル の「採らなかった案」</a></td>
-</tr>
-</tbody>
-</table>
+<p>判定の手順:</p>
+<ol>
+<li>上の入力で perf.yml を流す。</li>
+<li>実行機の CPU の型が AMD EPYC 7763 か確かめる。違えば参考にし、判定の数字にしない（流し直す）。</li>
+<li>5 組の中央値を、<a href="../../structure/performance/">性能の目標</a> の目標と比べる。G3 は、判定の形が perf.yml に入るまで、この手順の対象外にする。2 つの形の比べでは、差が同点の線（<a href="../../structure/performance/#測る条件">性能の目標 の「測る条件」</a>）の中なら同点と読む。scale 1 の比べは、同じ ref どうしの比べも scale 1 で流して、揺れの幅を確かめる（上の「同じ ref どうしの比べの幅」）。</li>
+<li>結果は、PR の本文に run の番号・CPU の型・条件と一緒に書く。</li>
+</ol>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
 <p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の perf.yml の計測に、性能の目標の測り方（一から作る時間・DLL の有無）が加わる。冷えた 1 回目と全件の出力は、上の perf.yml の節で測るようになった。</p>
 <ul>
 <li>1 画面分の件数（<code>measure_perf.ps1 -PageHits</code>）の既定を、50 から 12 にする。</li>
 <li>メモリのピークの上限（<code>-MaxIndexPeakMB</code>・<code>-MaxSearchPeakMB</code>）は、インデックス作成と検索で別の値にする。今の製品の scale 1 の実測（インデックス作成 515.9 MB・検索 968.8 MB。run 46772613225。参考。Xeon 8573C・Defender なし・温まった状態。インデックス作成は取り込みを除く後半の処理）に余裕を足して決める（2026-12-03）。値は、索引の形を入れる PR で、新しい形の実測と合わせて決める。</li>
-<li>取り込みの標本から全体への見積もりの揺れは、10% を目安にする。合否にはしない（2026-12-03）。</li>
+<li>取り込みの標本から全体への見積もりの揺れの扱いは、G3（<a href="../../structure/performance/#g3-インデックスを一から作る">性能の目標</a>）に従う。</li>
 </ul>
-<p>試作（PoC）で測った、目標に届くかの数字（判定はどれも AMD EPYC 7763・Defender あり。G1・G2 は scale 1、G3 の #362 は .xlsx 2,023 冊の標本からの見込み、画面の分の #374 は合成の結果の形）:</p>
-<table>
-<thead>
-<tr>
-<th>目標</th>
-<th>形</th>
-<th>数字</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>G1</td>
-<td>行まで絞る索引・候補の行だけを途中から読む・照合を C#・空の検索で温める</td>
-<td>絞れる語の冷えた 1 回目は 0.26〜0.44 秒（散らばる組 443 ms。上限近くに散らばる語は最初の 1 画面分（50 件）まで 250 ms。PoC #367。run 46879423715）。本文の分は全部の語の最初の 1 画面分までが 0.3 秒以下（PoC #363。run 46854753670）。空の検索で温めると、列挙が終わるまで 0.09〜0.16 秒（PoC #371。run 46947066440）。画面の表の移し方を直すと、1 万ファイルの表がそろうまでの画面の分が 0.26 秒（PoC #374。run 47005743211）</td>
-</tr>
-<tr>
-<td>G2</td>
-<td>照合と出力を C#・照合をプールに並べる</td>
-<td>CSV 8.77 秒・TSV 8.79 秒（PoC #365。run 46827815528）</td>
-</tr>
-<tr>
-<td>G3</td>
-<td>C# の読み手・司令の手数の削減・本文のまとめを C#</td>
-<td>5.4 万件で 0.67 時間の見込み（.xlsx 2,023 冊の標本の 1 件の時間から。5 組の中央値）。取り込みのスレッド 2・3。0.67 時間は .xlsx だけの数字で、.docx・.pptx の C# の読み手は、まだ測っていない。PoC #362。run 46923972102（attempt 3）</td>
-</tr>
-</tbody>
-</table>
-<table>
-<thead>
-<tr>
-<th>決めること</th>
-<th>選択肢と良し悪し</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>G1 の 3 秒の判定に、計測（受け渡しに入った時点）と画面に出るまでの差（取り込む間隔の最大約 100 ms と、表の行を作って描く時間）をどう入れるか</td>
-<td>差を足して判定する: 利用者の感じ方に近いが、描く時間は CI では測れず見積もりになる。差を 3 秒から引いた線で判定する: 厳しめで測りやすい。差を無視する: 測りやすいが甘い。材料: 画面の表の移し方を直した形で、受け渡しから最初の行の描画までは 97〜188 ms、1 万件の表がそろうまでの画面の分は 0.25〜0.29 秒（PoC #374。run 47005743211）</td>
-</tr>
-</tbody>
-</table>
+<p>試作（PoC）で測った、今の実測と目標の差は <a href="../../structure/performance/#今の実測と目標の差">性能の目標 の「今の実測と目標の差」</a> にある。</p>
 
 
 

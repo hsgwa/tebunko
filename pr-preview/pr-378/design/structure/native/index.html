@@ -16,7 +16,7 @@
         <link rel="prev" href="../single-script/">
       
       
-        <link rel="next" href="../../indexing/">
+        <link rel="next" href="../performance/">
       
       
         
@@ -1569,6 +1569,8 @@
       
         
       
+        
+      
     
     
     
@@ -2111,6 +2113,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    性能の目標
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -4853,7 +4883,7 @@
 <li>DLL は Windows だけでビルドできること（Windows に入っている .NET Framework 4 の <code>csc.exe</code>。Visual Studio・.NET SDK・NuGet を使わない）。インストーラーを作るには、Inno Setup も要る。</li>
 <li>署名した DLL は配らない。使う会社の中でソースからビルドする。</li>
 <li>起動のたびにはコンパイルしない。</li>
-<li>DLL が無い・使えないときは PowerShell の経路で動き、結果は同じ（速さは違ってよい）。DLL が無い環境は今の版より遅くしない（<a href="../../testing/perf/#性能の目標">性能の目標</a>の G4）。</li>
+<li>DLL が無い・使えないときは PowerShell の経路で動き、結果は同じ（速さは違ってよい）。DLL が無い環境の速さは G4（<a href="../performance/#g4-dll-が無い環境">性能の目標</a>）で決める。</li>
 <li>C# の中身を作り直しても、インターフェースを変えずに済むこと。</li>
 </ul>
 <h3 id="層と部品">層と部品<a class="headerlink" href="#層と部品" title="Permanent link">&para;</a></h3>
@@ -5056,8 +5086,8 @@
 </tr>
 <tr>
 <td>絞りの条件</td>
-<td>欄・2-gram の集まりと「いくつ当たれば候補か」の並び</td>
-<td>語の当たり方を、索引の言葉だけで表す（同上）</td>
+<td>欄・文字のそろえ方の名前・2-gram の集まりと「いくつ当たれば候補か」の並び</td>
+<td>語の当たり方を、索引の言葉だけで表す（<a href="../../index-data/gram-index/#絞りの条件">gram 索引 の「絞りの条件」</a>。PowerShell の側は入っている）</td>
 </tr>
 <tr>
 <td>候補</td>
@@ -5234,13 +5264,13 @@
         
         
           
-          <a href="../../indexing/" class="md-footer__link md-footer__link--next" aria-label="次: インデックス作成">
+          <a href="../performance/" class="md-footer__link md-footer__link--next" aria-label="次: 性能の目標">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 次
               </span>
               <div class="md-ellipsis">
-                インデックス作成
+                性能の目標
               </div>
             </div>
             <div class="md-footer__button md-icon">
