@@ -4647,7 +4647,7 @@
 <li>本文インデックスの形を変える比べは <code>reuse_pack=0</code> で流す</li>
 <li>経路が変わらない語（大量・正規表現）は、<code>words</code> で外す。直す変更の経路に当たる語（<code>0 件</code>・<code>まれ</code> など）だけを測る。前後で pack の形が同じなら <code>reuse_pack</code> も付ける（例 <code>-f scale=0.1 -f count=3 -f rounds=4 -f words="0 件,まれ" -f reuse_pack=1</code>）</li>
 <li>別の run どうしは比べない。ランナーの CPU の型が run ごとに違いうる（EPYC 9V74 と 7763 で約 2 倍違った）ため。比べるのは、同じ run の中の前と後だけ</li>
-<li>CPU の型 … 結果の「環境」と <code>result.json</code> の <code>Run.Cpu</code> に出る。前と後の比べでは、起動ごとの <code>Run.Cpu</code> を ref ごとに集めて <code>compare.json</code> の <code>Cpu</code>（<code>base</code>・<code>target</code>）と「前と後の比べ」の節に出し、前と後で違えば（同じジョブの中なら同じはず）、結果を書いた後に失敗にする（<code>CpuMatch</code> が偽）。CPU の型が AMD EPYC 7763 でない run は、Summary の「環境」の下と「前と後の比べ」の節に「目標の判定には使わない」と出る（前と後の比べには使える）。上限で打ち切った語の総数（<code>HitTotal</code>）が前と後・組をまたいで違うときも（同じデータを数えるので、同じはず）、結果を書いた後に失敗にする（<code>compare.json</code> の <code>Words[].HitTotalMatch</code>）。別のジョブで測った数字どうしをやむを得ず並べるときも、<code>Run.Cpu</code> が違えば比べない。目標の判定の数字は、遅い側の AMD EPYC 7763 の run のものを正とする</li>
+<li>CPU の型 … 結果の「環境」と <code>result.json</code> の <code>Run.Cpu</code> に出る。前と後の比べでは、起動ごとの <code>Run.Cpu</code> を ref ごとに集めて <code>compare.json</code> の <code>Cpu</code>（<code>base</code>・<code>target</code>）と「前と後の比べ」の節に出し、前と後で違えば（同じジョブの中なら同じはず）、結果を書いた後に失敗にする（<code>CpuMatch</code> が偽）。CPU の型が AMD EPYC 7763 でない run は、Summary の「環境」の下と「前と後の比べ」の節に「目標の判定には使わない」と出る（前と後の比べには使える）。上限で打ち切った語の総数（<code>HitTotal</code>）が前と後・組をまたいで違うときも（同じデータを数えるので、同じはず）、結果を書いた後に失敗にする（<code>compare.json</code> の <code>Words[].HitTotalMatch</code>）。別のジョブで測った数字どうしをやむを得ず並べるときも、<code>Run.Cpu</code> が違えば比べない。目標の判定に使う CPU の型は <a href="../../structure/performance/#測る条件">性能の目標 の「測る条件」</a></li>
 <li>散らばる語（<code>scattered</code> が <code>1</code> のとき）は、<code>tools/perf/new_scattered_data.ps1</code> で、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所 × 1 行。ヒット 9,500 件で、検索の上限 1 万件より少なくする）を、ほかの計測のデータと混ざらない別の置き場に作る。TSV は Word のページ（<code>ページ001</code> など）の形で、1 つの TSV の 3 行のうち真ん中の 1 行だけに語を含める。語の表も同じスクリプトが書く。<code>base_ref</code> が空なら、散らばる語は <code>ref</code> だけを 1 回測る（Summary の「散らばる語の検索」の節）</li>
 <li>同じ実行の中で、<code>tools/perf/measure_hit_objects.ps1</code> が、検索のヒットと同じ 8 項目（Root・RelPath・RelDir・FileName・Book・Location・LineNumber・Line）の PSCustomObject を 1 万件、<code>List[psobject]</code> に作る時間を、新しいプロセスで <code>count</code> 回測る（tebunko の版によらないので、ref ごとには測らない）。結果は Summary の「PSCustomObject 1 万件を作る時間」の節と、artifact の <code>hit_objects.md</code>・<code>hit_objects.json</code></li>
 <li>計測スクリプト（<code>tools/measure_perf.ps1</code> と <code>tools/perf/</code>）はワークフローの ref から、計測対象のコードは入力の ref からチェックアウトする。計測スクリプトが呼ぶ関数（<code>publishIndexFolders</code>・<code>getContentIndexFiles</code>・<code>searchContentIndex</code>。名前を改める前の版の <code>getIndexPackFiles</code>・<code>searchPackIndex</code> でもよい）が無い ref（本文インデックスの形式より前の版）では、エラーメッセージを出して止まる</li>
@@ -5034,12 +5034,12 @@
 <tr>
 <td>G3</td>
 <td><code>books</code>（標本の冊数。<code>,</code> で並べると冊数ごと）</td>
-<td>標本から全体への見積もり（<code>books.md</code>・<code>books.json</code>）。上の「標本から全体への見積もり」</td>
+<td>今の <code>books</code> は、今の製品の .docx の参考の見積もり（Defender なし・冷えていない・1 回。上の「標本から全体への見積もり」）で、判定の数字ではない。G3 の判定の形（C# の読み手・.xlsx・Defender あり・5 組）は、まだ perf.yml に無い（下の「これからの形」）。試作の数字は、試作（PoC #362）の形で測った</td>
 </tr>
 <tr>
 <td>G4</td>
 <td><code>base_ref</code> に 0a647f62 を渡し、<code>rounds</code> 4 以上</td>
-<td>前と後の比べの比（<code>compare.json</code>）。同じ run の中で 0a647f62 を測り直した値と比べる。上の「前と後の比べ」</td>
+<td>前と後の比べの比（<code>compare.json</code>）。同じ run の中で 0a647f62 を測り直した値と比べる（上の「前と後の比べ」）。今比べられるのは検索だけ。出力・作成の比べと DLL の有無の切り替えは、下の「これからの形」</td>
 </tr>
 </tbody>
 </table>
@@ -5047,7 +5047,7 @@
 <ol>
 <li>上の入力で perf.yml を流す。</li>
 <li>実行機の CPU の型が AMD EPYC 7763 か確かめる。違えば参考にし、判定の数字にしない（流し直す）。</li>
-<li>5 組の中央値を、<a href="../../structure/performance/">性能の目標</a> の目標と比べる。2 つの形の比べでは、差が同点の線（<a href="../../structure/performance/#測る条件">性能の目標 の「測る条件」</a>）の中なら同点と読む。scale 1 の比べは、同じ ref どうしの比べも scale 1 で流して、揺れの幅を確かめる（上の「同じ ref どうしの比べの幅」）。</li>
+<li>5 組の中央値を、<a href="../../structure/performance/">性能の目標</a> の目標と比べる。G3 は、判定の形が perf.yml に入るまで、この手順の対象外にする。2 つの形の比べでは、差が同点の線（<a href="../../structure/performance/#測る条件">性能の目標 の「測る条件」</a>）の中なら同点と読む。scale 1 の比べは、同じ ref どうしの比べも scale 1 で流して、揺れの幅を確かめる（上の「同じ ref どうしの比べの幅」）。</li>
 <li>結果は、PR の本文に run の番号・CPU の型・条件と一緒に書く。</li>
 </ol>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
@@ -5055,7 +5055,7 @@
 <ul>
 <li>1 画面分の件数（<code>measure_perf.ps1 -PageHits</code>）の既定を、50 から 12 にする。</li>
 <li>メモリのピークの上限（<code>-MaxIndexPeakMB</code>・<code>-MaxSearchPeakMB</code>）は、インデックス作成と検索で別の値にする。今の製品の scale 1 の実測（インデックス作成 515.9 MB・検索 968.8 MB。run 46772613225。参考。Xeon 8573C・Defender なし・温まった状態。インデックス作成は取り込みを除く後半の処理）に余裕を足して決める（2026-12-03）。値は、索引の形を入れる PR で、新しい形の実測と合わせて決める。</li>
-<li>取り込みの標本から全体への見積もりの揺れは、10% を目安にする。合否にはしない（2026-12-03）。</li>
+<li>取り込みの標本から全体への見積もりの揺れの扱いは、G3（<a href="../../structure/performance/#g3-インデックスを一から作る">性能の目標</a>）に従う。</li>
 </ul>
 <p>試作（PoC）で測った、今の実測と目標の差は <a href="../../structure/performance/#今の実測と目標の差">性能の目標 の「今の実測と目標の差」</a> にある。</p>
 
