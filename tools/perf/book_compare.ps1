@@ -19,6 +19,7 @@ param (
 
 $ErrorActionPreference = "Stop"
 . ([WildcardPattern]::Escape("$PSScriptRoot\ingest_common.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\perf_common.ps1".Replace('`', '``')))
 
 function readJson([string]$path) { [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8) | ConvertFrom-Json }
 
@@ -60,6 +61,8 @@ for ($round = 1; $round -le $Rounds; $round++) {
 }
 
 $inv = [System.Globalization.CultureInfo]::InvariantCulture
+# 実行機の CPU の型（目標の判定は AMD EPYC 7763 の run を正とする）
+try { $cpu = (@(Get-CimInstance Win32_Processor)[0].Name).Trim() } catch { $cpu = "不明" }
 $summary = New-Object System.Collections.Generic.List[object]
 foreach ($variant in $pairs) {
     $rows = @($measured | Where-Object { $_.Variant -eq $variant.Name })
@@ -78,6 +81,9 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine("## 取り込みの標本の比べ（同じ実行機で交互に）")
 [void]$sb.AppendLine()
 [void]$sb.AppendLine([string]::Format($inv, "標本 {0:N0} 冊を、{1} 組、組ごとに順を入れ替えて取り込んだ（奇数の組は並びの順、偶数の組は逆順）。値は組の中央値。比は最初の「{2}」に対して。", [int]$sampleJson.Books, $Rounds, $base.Variant))
+[void]$sb.AppendLine("実行機の CPU: $cpu")
+$note = getGoalCpuNote $cpu
+if ($note) { [void]$sb.AppendLine(""); [void]$sb.AppendLine("**$note**") }
 [void]$sb.AppendLine()
 [void]$sb.AppendLine("| 比べるもの | ワーカー（ms／件） | 比 | 組ごとのワーカー（ms／件） | 取り込みの段階（ms／件） | 司令（ms／件） | $([string]::Format($inv, '{0:N0}', $Population)) 件に伸ばした時間 | 経路 |")
 [void]$sb.AppendLine("|---|---|---|---|---|---|---|---|")
@@ -89,5 +95,5 @@ foreach ($s in $summary) {
 }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Out "book_compare.md"), $sb.ToString(), $utf8)
-[System.IO.File]::WriteAllText((Join-Path $Out "book_compare.json"), ([ordered]@{ Rounds = $Rounds; Summary = $summary.ToArray(); Runs = $measured.ToArray() } | ConvertTo-Json -Depth 6), $utf8)
+[System.IO.File]::WriteAllText((Join-Path $Out "book_compare.json"), ([ordered]@{ Cpu = $cpu; Rounds = $Rounds; Summary = $summary.ToArray(); Runs = $measured.ToArray() } | ConvertTo-Json -Depth 6), $utf8)
 Write-Output $sb.ToString()
