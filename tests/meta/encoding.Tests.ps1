@@ -77,8 +77,9 @@ BeforeAll {
 Describe "文字コードと改行" -Tag Meta {
     BeforeAll {
         # PowerShell 5.1 は BOM なしのファイルをシステム既定のコードページ（CP932）で読むため、
-        # BOM を外すと日本語リテラルが化ける。改行は CRLF に揃える
-        $files = @(Get-ChildItem "$here\..\scripts", "$here" -Recurse -Include *.ps1, *.xaml |
+        # BOM を外すと日本語リテラルが化ける。改行は CRLF に揃える。
+        # C# の部品のソース（scripts\native\*.cs）も同じにする（csc.exe に -codepage:65001 を渡し、日本語のコメント・文言を書くため）
+        $files = @(@(Get-ChildItem "$here\..\scripts", "$here" -Recurse -Include *.ps1, *.xaml) + @(Get-ChildItem "$here\..\scripts\native" -Filter *.cs -File) |
             Where-Object { $_.FullName -notlike "*\testdata\*" })
     }
 

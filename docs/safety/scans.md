@@ -141,7 +141,7 @@ Get-MpComputerStatus | Select-Object AMProductVersion, AntivirusSignatureVersion
 |---|---|---|
 | 制限言語モード（Constrained Language Mode）で使えない書き方 | **指摘 0 件**（`TypeNotFound` を除く） | `Invoke-ScriptAnalyzer -Path .\scripts -Recurse -IncludeRule PSUseConstrainedLanguageMode` |
 | Windows PowerShell 5.1 の構文互換 | **指摘 0 件**（`TypeNotFound` を除く） | `Invoke-ScriptAnalyzer -Path .\scripts -Recurse -IncludeRule PSUseCompatibleSyntax -Settings @{ Rules = @{ PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('5.1') } } }` |
-| AppLocker・WDAC との相性 | 実行時コンパイル（`csc.exe`）を行わないため、一時 DLL の生成でブロックされることがない（[検査項目と結果](checks.md#検査項目と結果)） | – |
+| AppLocker・WDAC との相性 | 実行時コンパイル（起動・実行中の `csc.exe`）を行わないため、一時 DLL の生成でブロックされることがない（[検査項目と結果](checks.md#検査項目と結果)）。管理者がビルドした署名の無い DLL（[C# の部品（DLL）](disclosure.md#c-の部品dll)）は、方針によっては読み込めない。制限言語モードでは DLL を使わず、PowerShell の道で同じ結果を出す | – |
 
 ただし実際に制限言語モードを強制した環境では、COM オブジェクトの生成が制限されるため、**実動確認は別に必要**である（本ツールは Excel の COM を使う）。
 
@@ -191,9 +191,9 @@ Get-FileHash .\tebunko-v0.1.0.zip -Algorithm SHA256    # この値を VirusTotal
 .\tests\run.ps1 -Ci           # 既定のテストとカバレッジ（CI と同じ）
 ```
 
-`tests/meta/safety.Tests.ps1`（36 件）は次を検査する。将来の変更でいずれかの前提が崩れれば失敗し、CI の必須チェック `test` が通らないため main にマージできない。
+`tests/meta/safety.Tests.ps1` は次を検査する。将来の変更でいずれかの前提が崩れれば失敗し、CI の必須チェック `test` が通らないため main にマージできない。
 
-- [危険とされる処理の検査結果](checks.md)の禁止する処理が 0 件であること、許す処理（`Add-Type`・`Start-Process`・`Stop-Process`）が限定されていること
+- [危険とされる処理の検査結果](checks.md)の禁止する処理が 0 件であること、許す処理（`Add-Type`・`Start-Process`・`Stop-Process`）が限定されていること、`csc.exe` を呼ぶのが `scripts/native/build.ps1` だけで、DLL を読み込むのが `native.ps1` の 1 か所だけであること
 - Office をマクロ無効・イベント無効・外部リンク更新なし・不可視・読み取り専用で開くこと
 - 原本のパスを書き込み・削除の API に渡さないこと、`SaveAs` の保存先が作業フォルダだけであること、原本を読むのは `copyFileShared` の読み取りだけであること
 - 書き込み先が `work` 配下に限られること（前の版が残した作業フォルダの片付けだけ `%TEMP%` 配下に触れる）、異常終了で残った作業フォルダを次回起動時に回収すること（[原本の一時コピーと、その回収](disclosure.md#原本の一時コピーとその回収)）

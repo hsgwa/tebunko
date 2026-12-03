@@ -12,6 +12,10 @@ startup_error_moving.txt
 # 自動生成（インデックス・途中状態・検索結果）
 work/
 
+# 管理者が scripts/native/build.ps1 でビルドする DLL と、ビルドの作業用のフォルダ（公式の配布物には入れない）
+scripts/native/*.dll
+scripts/native/obj/
+
 # 手元の動作確認用データ（大きいファイルを含むため、リポジトリには入れない）
 sample*/
 
