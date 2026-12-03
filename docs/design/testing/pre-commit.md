@@ -34,7 +34,7 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | `scripts/<パス>.ps1` | `tests/<パス>.Tests.ps1` と `meta/structure`・`meta/layers`・`meta/error_messages`・`meta/function_size`（`scripts/tebunko/indexer.ps1` は `tests/tebunko/indexer/indexer.Tests.ps1`） |
 | `scripts/` の `.xaml` | `meta/structure`・`meta/table_border`（表に外枠を付けない）・`meta/settings_file_text`（設定ファイルの場所の欄の見た目） |
 | `tests/` の `*.Tests.ps1` | そのテスト |
-| `tools/<名前>.ps1` | `tests/tools/<名前>.Tests.ps1`（無ければ流さない）。`check_markdown_links.ps1` は `meta/links` も |
+| `tools/<名前>.ps1` | `tests/tools/<名前>.Tests.ps1`（無ければ流さない）。`check_markdown_links.ps1` は `meta/links` も。`cp932.ps1`（CP932 で表せるかの判定）は、それを使う `tools/check_commit`・`meta/encoding`・`tools/new_single_script` |
 | `tests/testdata/scrub_personal.ps1` | `tests/testdata/scrub_personal.Tests.ps1` |
 | `docs/design/indexing/` の `errors*.md`・`log-warnings*.md`、`docs/design/gui/` の `messages*.md` | `meta/error_messages`（利用者に出す文言が一覧にあるか）と `meta/links` |
 | `.md`・`docs/` の中 | `meta/links` |
@@ -42,7 +42,7 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | 対応するテストが無い・消した `scripts/` の `.ps1`、`tests/` のほかのファイル（`run.ps1`・`helpers/`・`testdata/` など） | 速いテスト（`Unit`・`Meta`）を全部 |
 | それ以外（`.github/`・画像・設定など） | 流さない |
 
-文字コードは `check_commit.ps1 -Staged` が確かめるため、`meta/encoding` はフックでは流さない。
+文字コード（BOM・CRLF・`scripts/` が CP932 で表せること）は `check_commit.ps1 -Staged` が確かめるため、`meta/encoding` はフックでは流さない。`meta/encoding` はリポジトリ全体を調べるテストで、上の表のとおり変えたファイルからは選ばれないことがある（`scripts/` の `.ps1` を変えても選ばない）。選ぶ方に頼ると、`scripts/` に CP932 で表せない字が入っても PR の CI もフックも止めない穴ができたため、止めるのは変えたファイルを必ず調べる `check_commit.ps1` にまとめている。
 
 ### 静的解析
 
@@ -70,6 +70,7 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | 暗号化されたファイル | パスワード付き（新形式の `EncryptedPackage`、旧形式の `.doc` の `fEncrypted`・`.xls` の `FILEPASS`・`.ppt` の `Current User`・`EncryptedSummary`、ODF の `encryption-data`、PDF の `/Encrypt`）と、壊れて読めない複合ドキュメント。中を調べられないため。ZIP の中に入ったもの（埋め込み）も止める。ZIP の入れ子が 3 段より深いものも、中を調べられないため止める | 中身を確かめて `tools/check_commit.ps1` の `verifiedEncryptedBlobs` に blob の SHA-1 を足したもの（埋め込みは通さない） |
 | 手元で実行したとき | Windows のユーザー名そのもの（CI では調べない） | — |
 | `.ps1`・`.xaml` | BOM 付き UTF-8 でない、改行が CRLF でない | — |
+| `scripts/` の `.ps1`・`.xaml`・`.txt` | CP932（Shift_JIS）で表せない文字（「〜」U+301C・記号の文字・CP932 に無い漢字など）。単一 .ps1 を Shift_JIS で保存し直しても、字が落ちたり別の字に化けたりしないため（[画面の共通の決まり](../gui/common.md)）。近い字への置き換え（best-fit）を使わずに判定するので、別の字に化けるだけの「〜」も止まる。判定は `tools/cp932.ps1`（`meta/encoding`・`tools/new_single_script` のテストと同じ） | — |
 | テキストのファイル（画像・PDF・Office ファイルなどのバイナリの拡張子と ZIP 以外の全部。拡張子の無い `LICENSE`・`tools/hooks/` のフックも） | タブ・CR・LF 以外の制御文字（0x00-0x1F・0x7F）と、後ろに LF の無い CR。エスケープを解釈する書き方でファイルを書くと、パスの `\a` `\b` `\f` `\v` `\0` `\e` `\r` が制御文字に化けて入るため。UTF-16 のファイルも（NUL を含むため）ここで止まる。`\t` `\n` がタブ・LF になった化け、`\U` による大文字化、囲み（`` ` ``）の消失は見つけられない | `tests/testdata/` の中の `.ps1`・`.md` 以外（取り込み結果の見本の区切りなど、わざと入れたテストの材料） |
 | ファイル名・フォルダ名 | UTF-8 で 255 バイトを超えるもの（上の Scorecard の制約） | — |
 | コミットの作者・コミッター | GitHub の noreply 以外のメールアドレス | `noreply@github.com`（GitHub 上でマージしたときのコミッター） |

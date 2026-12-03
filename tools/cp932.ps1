@@ -1,4 +1,6 @@
-﻿# Shift_JIS（CP932）で表せない文字を見つける（scripts\ と、作った単一 .ps1 の検査が共有する）。
+﻿# Shift_JIS（CP932）で表せない文字を見つける。コミット前と CI の検査（tools\check_commit.ps1）と、
+# テスト（tests\meta\encoding.Tests.ps1 の scripts\ の検査・tests\tools\new_single_script.Tests.ps1 の単一 .ps1 の検査）が
+# 同じ判定を使うよう、ここにだけ置く。
 # best-fit（近い字への置き換え）を使わないので、`〜`（U+301C）のように別の字に化ける字も見つかる。
 function findNonCp932Chars {
     # 行ごとに、CP932 で表せない文字を "<行番号>: <文字> (U+XXXX)" の一覧で返す。無ければ空
