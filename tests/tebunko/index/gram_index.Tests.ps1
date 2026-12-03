@@ -254,3 +254,15 @@ Describe "sortGramItemsByName・testGramNamesSorted" -Tag Unit {
         testGramNamesSorted ([string[]]$names) | Should -Be $expected
     }
 }
+
+Describe "getGramIndexNameOfFile" -Tag Unit {
+    It "<label>" -TestCases @(
+        @{ label = "インデックスのフォルダの直下なら、最初の区切りまで"; root = "C:\ws\store\content"; rel = "営業\a\content_index.xlsx.001.tsv"; indexRoot = "C:\ws\store\content"; expected = "営業" }
+        @{ label = "末尾の区切り・大文字と小文字の違いは同じ場所"; root = "c:\WS\store\content"; rel = "営業\content_index.xlsx.001.tsv"; indexRoot = "C:\ws\store\content\"; expected = "営業" }
+        @{ label = "別の場所のインデックスは空"; root = "D:\other"; rel = "営業\a\content_index.xlsx.001.tsv"; indexRoot = "C:\ws\store\content"; expected = "" }
+        @{ label = "区切りの無い相対パスは空"; root = "C:\ws\store\content"; rel = "content_index.xlsx.001.tsv"; indexRoot = "C:\ws\store\content"; expected = "" }
+        @{ label = "先頭が区切りの相対パスは空"; root = "C:\ws\store\content"; rel = "\a.tsv"; indexRoot = "C:\ws\store\content"; expected = "" }
+    ) {
+        getGramIndexNameOfFile @{ Root = $root; RelPath = $rel } $indexRoot | Should -Be $expected
+    }
+}

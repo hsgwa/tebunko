@@ -415,6 +415,8 @@ function continueStartIndexing {
     $script:indexingCanceledAtConfirm = $false
     # 空なら今までどおり（状態層は enabled かつ onlyNames に入るものだけを取り込む）
     $channel = newIndexerChannel -confirmTargets $true -onlyNames $script:indexingOnlyNames
+    # gram 索引は回の終わりにインデクサが作る。裏の仕事が動いていれば止める（回の終わりの段は、その鍵が空くのを待つ）
+    stopGramBuild
     $script:indexingSession = newIndexingSession $channel
     $script:indexTraceProgress = $false
     markTrace "index" "インデクサのプロセスを起動"
@@ -709,6 +711,7 @@ function finishIndexing {
     refreshLeftoverIndexes   # 外れたインデックスの削除や、新しい取り込みで、残っているインデックスが変わった
     markTrace "index" "一覧・ツリーの読み直しの終わり"
     writeTrace "index" $workspace.TraceDir
+    if ($exitCode -ne 0) { requestGramBuild "indexing" }   # 回の終わりの gram 索引の段まで進まなかった（取りやめ・中止・エラー）。始める前に止めた裏の仕事の分を作り直す
     restartIndexingIfRequested $exitCode
 }
 

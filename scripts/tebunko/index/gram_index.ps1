@@ -226,6 +226,24 @@ function getGramIndexNames {
     return , @($names | Where-Object { $_ -and !(testStoredIndexName $_) })
 }
 
+function getGramIndexNameOfFile {
+    # 本文インデックスのファイル（item。@{ Root; RelPath }）が、ワークスペースのインデックスのフォルダ（indexRoot）の直下のインデックスのものなら、
+    # そのインデックス名（RelPath の最初の区切りまで）を返す。別の場所のインデックス・名前の無いものは ""（gram 索引を持たない）
+    param (
+        $item,
+        [string]$indexRoot
+    )
+
+    if (!([string]$item.Root).Equals($indexRoot.TrimEnd("\"), [System.StringComparison]::OrdinalIgnoreCase)) {
+        return ""
+    }
+    $separator = ([string]$item.RelPath).IndexOf("\")
+    if ($separator -lt 1) {
+        return ""
+    }
+    return ([string]$item.RelPath).Substring(0, $separator)
+}
+
 function intersectGramRows {
     # 検索語の 2-gram ごとの「それを含むファイルの番号」の並び（rows。載っていない 2-gram は $null か空）の共通部分を HashSet で返す
     # （検索語のすべての 2-gram を含むファイル）。1 つでも載っていない 2-gram があれば空

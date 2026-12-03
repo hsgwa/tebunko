@@ -260,10 +260,12 @@ Describe "finishIndexing（インポートの後の確認）" -Tag Unit {
         function restartIndexingIfRequested { param ($exitCode) }
         function closeIndexingBanner { $script:bannerClosed++ }
         function getIndexingProgress { $null }
+        function requestGramBuild { param ($reason) $script:gramRequests.Add($reason) }
     }
 
     BeforeEach {
         $script:statuses.Clear()
+        $script:gramRequests = New-Object System.Collections.Generic.List[string]
         $script:bannerClosed = 0
         $script:taskbar = [pscustomobject]@{ ProgressState = "" }
         $script:indexingTimer = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name Stop -Value { } -PassThru
@@ -291,12 +293,12 @@ Describe "finishIndexing（インポートの後の確認）" -Tag Unit {
     }
 
     It "<label>" -TestCases @(
-        @{ label = "確認で取りやめたら、帯を閉じて取りやめの文をステータスバーに出し、文言を消す"; exit = 2; canceled = $true; closed = 1; statuses = @("取りやめの文") }
-        @{ label = "更新を中止したときは、帯もステータスも触らず、文言を消す"; exit = 2; canceled = $false; closed = 0; statuses = @() }
-        @{ label = "完了したときも、文言を消す"; exit = 0; canceled = $false; closed = 0; statuses = @() }
-        @{ label = "続けられなかったときも、文言を消す（取りやめの文は出さず、エラーのメッセージだけ）"; exit = 1; canceled = $false; closed = 0; statuses = @("message:インデックスを更新できませんでした。`n`n詳しくはログを確認してください。") }
+        @{ label = "確認で取りやめたら、帯を閉じて取りやめの文をステータスバーに出し、文言を消す。gram 索引は裏で作り直す"; exit = 2; canceled = $true; closed = 1; statuses = @("取りやめの文"); gram = @("indexing") }
+        @{ label = "更新を中止したときは、帯もステータスも触らず、文言を消す。gram 索引は裏で作り直す"; exit = 2; canceled = $false; closed = 0; statuses = @(); gram = @("indexing") }
+        @{ label = "完了したときも、文言を消す。gram 索引は回の終わりに作ったので頼まない"; exit = 0; canceled = $false; closed = 0; statuses = @(); gram = @() }
+        @{ label = "続けられなかったときも、文言を消す（取りやめの文は出さず、エラーのメッセージだけ）。gram 索引は裏で作り直す"; exit = 1; canceled = $false; closed = 0; statuses = @("message:インデックスを更新できませんでした。`n`n詳しくはログを確認してください。"); gram = @("indexing") }
     ) {
-        param ($label, $exit, $canceled, $closed, $statuses)
+        param ($label, $exit, $canceled, $closed, $statuses, $gram)
         $script:indexingCanceledAtConfirm = $canceled
         $code = $exit
         $script:indexingSession = [pscustomobject]@{ Channel = @{ OnlySkipped = @(); Plan = @{} } } |
@@ -310,6 +312,7 @@ Describe "finishIndexing（インポートの後の確認）" -Tag Unit {
         $script:indexingConfirmText | Should -BeNullOrEmpty
         $script:bannerClosed | Should -Be $closed
         @($script:statuses) | Should -Be @($statuses)
+        @($script:gramRequests) | Should -Be @($gram)
     }
 
     It "回の終わりで、行に置いた割合の控えを消す" {
@@ -380,6 +383,7 @@ Describe "更新を始める道（continueStartIndexing から確認まで）の
         function newIndexerChannel { param ($confirmTargets, $onlyNames) @{ Plan = @{} } }
         function newIndexingSession { param ($channel) @{ Channel = $channel } }
         function showIndexingPanel { }
+        function stopGramBuild { }
     }
 
     BeforeEach {

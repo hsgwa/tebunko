@@ -290,8 +290,9 @@ function applyWorkspace {
         $folder = $sub
     }
 
-    # 本文インデックスのファイルを読んでいる検索があると移せないため、先に止める
+    # 本文インデックスのファイルを読んでいる検索・gram 索引を書いている裏の仕事があると移せないため、先に止める
     clearSearchView
+    stopGramBuild
     $previous = $workspace.Dir
     # 共有されたワークスペースなどを使う（use）・消して最初から（reset）・中身を移す（move）。保存まで WorkspaceMover が行う
     $mode = if ($answer -eq "use" -or $answer -eq "reset") { $answer } else { "move" }
@@ -337,6 +338,10 @@ function startWorkspaceMove {
                 assertWorkspaceReachable $previous
             }
             assertWorkspaceReachable $folder
+            if ($mode -ne "use") {
+                # 止める印を立てた gram 索引の裏の仕事が、書きかけの区画を終えるまで待つ（鍵を取れたら放す。30 秒で諦めて移す。移せなければ戻る）
+                closeAppLock (waitGramLock $previous $null 30000)
+            }
             $mover = [WorkspaceMover]::new($settingsPath)
             $mover.ChangeWorkspace($mode, $previous, $folder)
         } @($mode, $previous, $folder, ${settingsFile}) {
