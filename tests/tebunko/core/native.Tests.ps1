@@ -105,6 +105,14 @@ Describe "resolveNativeCore（DLL を読み込む前に決まる理由）" -Tag 
         $state.Core | Should -BeNullOrEmpty
     }
 
+    It "ソースの一覧を取れない（権限など）と source-unreadable で、黙って no-source にしない" {
+        $dir = newSourceDir @{ "A.cs" = "class A {}"; "tebunko.core.dll" = "not a dll" }
+        Mock Get-ChildItem { throw (New-Object System.UnauthorizedAccessException "denied") } -ParameterFilter { $Filter -eq "*.cs" }
+        $state = resolveNativeCore -dllPath (Join-Path $dir "tebunko.core.dll") -sourceDir $dir -languageMode "FullLanguage" -singleScript $false -disabled $false
+        $state.Reason | Should -Be "source-unreadable"
+        $state.Detail | Should -Match "denied"
+    }
+
     It "ソースが無いと no-source" {
         $dir = newSourceDir @{ "tebunko.core.dll" = "not a dll" }
         (resolveNativeCore -dllPath (Join-Path $dir "tebunko.core.dll") -sourceDir $dir -singleScript $false -disabled $false).Reason | Should -Be "no-source"

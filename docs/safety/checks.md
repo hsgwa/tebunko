@@ -53,9 +53,9 @@ scan 'HKLM','HKCU','HKEY_','HKCR','\bHKU\b','HKCC','Set-ItemProperty','New-ItemP
 
 | 検査 | 確かめること |
 |---|---|
-| コンパイラを呼ぶ所 | `csc.exe`（と `CSharpCodeProvider`・`CodeDom`）が出てくるのは `scripts/native/build.ps1` だけ |
-| アセンブリを読み込む所 | ファイルから読み込むのは `scripts/tebunko/core/native.ps1` の `[System.Reflection.Assembly]::LoadFrom` の 1 か所だけ。バイト列からは読み込まない（読めないときに読み直さない） |
-| C# のソース | 上の表の禁止の語（ネットワーク・P/Invoke・レジストリ・弱いハッシュなど）と、`extern`・`unsafe`・`System.Diagnostics.Process`・`Reflection.Emit`・`Assembly.Load`・`Marshal`・`Microsoft.Win32`・`Environment`・スレッド・静的なフィールドが無い |
+| コンパイラを呼ぶ所 | `csc`・`vbc`・`jsc`・`msbuild`・`ilasm`・`CSharpCodeProvider`・`CodeDom` などが出てくるのは `scripts/native/build.ps1` だけ |
+| アセンブリを読み込む所 | ファイルから読み込むのは `scripts/tebunko/core/native.ps1` の `[System.Reflection.Assembly]::LoadFrom` の 1 か所だけ。バイト列・`AppDomain` の `Load`・`CreateInstanceFrom`・`Add-Type -Path` では読み込まない（読めないときに読み直さない）。`Import-Module` は使わない。C# の部品の型名（`Tebunko.Native`）を書くのも `native.ps1` だけ |
+| C# のソース | `using` は許したもの（`System`・`System.Collections.Generic`・`System.Globalization`・`System.IO`・`System.IO.Compression`・`System.Linq`・`System.Text`・`System.Text.RegularExpressions`）だけで、型は必ずそこを通して書く（完全修飾名 `System.`・`Microsoft.` と `global::` を使わない）。上の表の禁止の語と、`extern`・`unsafe`・プロセス・`Activator`・`AppDomain`・`dynamic`・並列（`Parallel`・`AsParallel`）・`FileSystemWatcher`・リフレクション（`GetMethod`・`Invoke`・`.Assembly` など）・識別子の `\u` エスケープ・`Marshal`・`Environment`・スレッド・静的な状態（フィールド・自動プロパティ・`static readonly` のコレクション）が無い。コメントと文字列の中身は除いて調べる |
 | 配布物 | 公式の zip に `.dll`・`.exe` が無い（`tools/check_release_package.ps1`） |
 
 - 読み込む前に、DLL の版の情報（`ProductVersion`）に書いた版の印（ソースの SHA-256）を読み、今のソースと同じときだけ読み込む。古い DLL と新しいスクリプトを組み合わせないための印で、DLL が改ざんされていないことの確かめではない。

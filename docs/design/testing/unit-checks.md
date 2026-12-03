@@ -35,8 +35,8 @@ flowchart LR
 
 | 対象 | 主な確認内容 |
 |---|---|
-| 禁止する処理 | 動的なコード実行（`Invoke-Expression` 等）・難読化（Base64）・ネットワーク通信・P/Invoke・実行時コンパイル・レジストリ・権限やサービスの変更・`Set-ExecutionPolicy` と `Bypass`・資格情報・リモート実行が 0 件。C# の部品のソース（`scripts/native/*.cs`）にも同じ禁止の語と、`extern`・`unsafe`・プロセス・コードの生成・`Marshal`・`Microsoft.Win32`・`Environment`・スレッド・静的なフィールドが無いこと |
-| 許す処理の限定 | `Add-Type` は `-AssemblyName` だけ、`Start-Process` は `explorer.exe` だけ、`Stop-Process` は `shared/office/office_process.ps1` の 1 か所だけ。コンパイラ（`csc.exe`）を呼ぶのは `scripts/native/build.ps1` だけ（管理者が導入のときに使う）、アセンブリを読み込む（`LoadFrom`）のは `scripts/tebunko/core/native.ps1` の 1 か所だけ（[C# の部品（DLL）](../structure/native.md#ビルドと版の印)）。`build.ps1` は起動口から読み込まないので、「すべての .ps1 が起動口からたどれる」検査と単一 .ps1 化の決まりの対象の外 |
+| 禁止する処理 | 動的なコード実行（`Invoke-Expression` 等）・難読化（Base64）・ネットワーク通信・P/Invoke・実行時コンパイル・レジストリ・権限やサービスの変更・`Set-ExecutionPolicy` と `Bypass`・資格情報・リモート実行が 0 件。C# の部品のソース（`scripts/native/*.cs`）は、許した `using` だけを使い（完全修飾名と `global::` を使わない）、同じ禁止の語と、`extern`・`unsafe`・プロセス・リフレクション・並列・スレッド・静的な状態が無いこと（コメントと文字列の中身を除いて調べる） |
+| 許す処理の限定 | `Add-Type` は `-AssemblyName` だけ、`Start-Process` は `explorer.exe` だけ、`Stop-Process` は `shared/office/office_process.ps1` の 1 か所だけ。コンパイラ（`csc.exe`）を呼ぶのは `scripts/native/build.ps1` だけ（管理者が導入のときに使う）、アセンブリを読み込む（`LoadFrom`）のと、C# の部品の型名（`Tebunko.Native`）を書くのは `scripts/tebunko/core/native.ps1` だけ。`Import-Module` は使わない（[C# の部品（DLL）](../structure/native.md#ビルドと版の印)）。`build.ps1` は起動口から読み込まないので、「すべての .ps1 が起動口からたどれる」検査と単一 .ps1 化の決まりの対象の外 |
 | Office の開き方 | マクロ無効（`AutomationSecurity = 3`）・`EnableEvents = $false`・外部リンクを更新しない・インデクサでは不可視・Excel / Word / PowerPoint いずれも読み取り専用で開く |
 | 原本の保護 | `SaveAs` の保存先は作業フォルダのパスだけ、原本を読むのは `copyFileShared`（`FileAccess::Read`）だけ。書く API は下の許可リスト（`source_write.Tests.ps1`）が守る |
 | 書き込み先 | `$workspace`（`Workspace` の `IndexDir`・`TmpRoot`・`PublishDir`）・`${settingsFile}` の定義が `work` 配下・`setting.config`（ツールのフォルダか既定のワークスペースの直下）だけ、起動に失敗したときの記録の置き場所がツールのフォルダの `startup_error.txt` だけ、スクリプトに `%LOCALAPPDATA%` を指す書き方が無い、ドライブ直下やシステムフォルダを直接指す書き込み先が無い、異常終了で残った作業フォルダを次回起動時に回収する（`removeStaleTmpDirs`） |

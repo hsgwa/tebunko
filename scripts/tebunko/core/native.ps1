@@ -47,7 +47,8 @@ function getNativeSourceFiles {
     if (!(Test-Path -LiteralPath $dir -PathType Container)) {
         return , @()
     }
-    $names = [string[]]@(Get-ChildItem -LiteralPath $dir -Filter "*.cs" -File | Where-Object { $_.Extension -eq ".cs" } | ForEach-Object { $_.Name })
+    # 一覧を取れないとき（権限など）は、黙って空にせず例外にする（resolveNativeCore が source-unreadable にする）
+    $names = [string[]]@(Get-ChildItem -LiteralPath $dir -Filter "*.cs" -File -ErrorAction Stop | Where-Object { $_.Extension -eq ".cs" } | ForEach-Object { $_.Name })
     [System.Array]::Sort($names, [System.StringComparer]::Ordinal)
     return , @($names | ForEach-Object { Join-Path $dir $_ })
 }

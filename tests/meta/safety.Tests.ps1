@@ -318,8 +318,9 @@ BeforeAll {
     }
 
     function getCSharpCodeLines {
-        # C# のソースを行ごとに、コメント（// と /* */）を空白にした形で返す（行の数は元と同じ）。
-        # 文字列（"…"・@"…"）と文字（'…'）の中の // や /* はコメントとして扱わない。PowerShell 用の stripLineComment は使わない
+        # C# のソースを行ごとに、コメント（// と /* */）と、文字列・文字の中身を空白にした形で返す（行の数は元と同じ）。
+        # 文字列（"…"・@"…"）と文字（'…'）の中の // や /* はコメントとして扱わない（引用符は残し、中身だけを空白にする。
+        # "Process は使えません" のような文言で止めないため）。PowerShell 用の stripLineComment は使わない
         param (
             [string]$source
         )
@@ -346,19 +347,16 @@ BeforeAll {
                     [void]$out.Append($(if ($c -eq "`n") { $c } else { ' ' }))
                 }
                 "string" {
-                    if ($c -eq '\') { [void]$out.Append($c).Append($next); $i += 2; continue }
-                    if ($c -eq '"') { $mode = "code" }
-                    [void]$out.Append($c)
+                    if ($c -eq '\') { [void]$out.Append("  "); $i += 2; continue }
+                    if ($c -eq '"') { $mode = "code"; [void]$out.Append($c) } else { [void]$out.Append($(if ($c -eq "`n") { $c } else { ' ' })) }
                 }
                 "verbatim" {
-                    if ($c -eq '"' -and $next -eq '"') { [void]$out.Append('""'); $i += 2; continue }
-                    if ($c -eq '"') { $mode = "code" }
-                    [void]$out.Append($c)
+                    if ($c -eq '"' -and $next -eq '"') { [void]$out.Append("  "); $i += 2; continue }
+                    if ($c -eq '"') { $mode = "code"; [void]$out.Append($c) } else { [void]$out.Append($(if ($c -eq "`n") { $c } else { ' ' })) }
                 }
                 "char" {
-                    if ($c -eq '\') { [void]$out.Append($c).Append($next); $i += 2; continue }
-                    if ($c -eq "'") { $mode = "code" }
-                    [void]$out.Append($c)
+                    if ($c -eq '\') { [void]$out.Append("  "); $i += 2; continue }
+                    if ($c -eq "'") { $mode = "code"; [void]$out.Append($c) } else { [void]$out.Append(' ') }
                 }
             }
             $i++
@@ -367,37 +365,54 @@ BeforeAll {
     }
 
     function findCSharpProblems {
-        # コメントを落とした C# の 1 行から、決まりに反する所を "名前: 当たった文字列" の一覧で返す。
-        # using は許したものだけ（足すときは、計算だけに使うことをレビューで確かめて、ここに足す）
+        # C# のソース（全体）から、決まりに反する所を "名前: 当たった文字列" の一覧で返す。コメントと文字列の中身は先に空白にする。
+        # 型は必ず許した using を通して書く（完全修飾名 System.・Microsoft.・global:: を禁じる）。名前空間の拒否リストは持たない。
+        # using を足すときは、計算だけに使うことをレビューで確かめて、ここに足す。static readonly の Regex と Volatile.Read（System.Threading）は、
+        # 照合を C# に切り替える PR で、名前を挙げてここに許す
         param (
-            [string]$line
+            [string]$source
         )
 
         $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions")
         $problems = New-Object System.Collections.Generic.List[string]
-        $code = $line.Trim()
-        if (!$code) { return }
-        if ($code -match '^using\s+(?:static\s+)?([\w.]+)\s*;') {
-            if ($allowedUsing -notcontains $Matches[1]) { $problems.Add("using: $($Matches[1])") }
+        $lines = @(getCSharpCodeLines $source)
+        $body = New-Object System.Collections.Generic.List[string]
+        foreach ($line in $lines) {
+            $code = $line.Trim()
+            if ($code -match '^using\s+(?:static\s+)?([\w.]+)\s*;') {
+                if ($allowedUsing -notcontains $Matches[1]) { $problems.Add("using: $($Matches[1])") }
+                continue
+            }
+            $body.Add($code)
         }
+        # 行をまたぐ書き方（型と名前が 2 行に分かれた static のフィールドなど）も見つけるよう、1 行につないで調べる
+        $text = ($body -join " ")
         foreach ($name in $script:bannedCodePatterns.Keys) {
-            foreach ($match in [regex]::Matches($code, $script:bannedCodePatterns[$name], [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+            foreach ($match in [regex]::Matches($text, $script:bannedCodePatterns[$name], [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
                 $problems.Add("${name}: $($match.Value)")
             }
         }
+        # 大文字と小文字を区別する（変数の task・process などで止めない）
         $banned = [ordered]@{
-            Namespace = '\bSystem\.(Net|Diagnostics|Reflection|Threading|Runtime\.InteropServices)\b|\bMicrosoft\.Win32\b'
+            Qualified = '\b(System|Microsoft)\.[A-Z]|\bglobal::'
             Unsafe = '\b(extern|unsafe|stackalloc)\b|\bfixed\s*\('
-            Dynamic = '\b(Activator|AppDomain|dynamic|Parallel|Process|Marshal|Environment|ThreadPool|ThreadStatic|Thread|Task)\b'
-            StaticField = '\bstatic\s+(?!class\b|readonly\b|extern\b)(?:volatile\s+)?[\w<>\[\],.?\s]+?\s+\w+\s*(=[^>]|;)'
-            StaticAutoProperty = '\bstatic\b[^(]*\{\s*(get|set)\s*;'
+            Dynamic = '\b(Activator|AppDomain|dynamic|Parallel|ParallelEnumerable|AsParallel|Process|Marshal|Environment|ThreadPool|ThreadStatic|Thread|Task|FileSystemWatcher)\b'
+            Reflection = '\.(GetMethod|GetConstructor|InvokeMember|Invoke|DynamicInvoke)\s*\(|\.Assembly\b'
+            UnicodeEscape = '\\u[0-9A-Fa-f]{4}'
+            StaticField = '\bstatic\s+(?!class\b|readonly\b|extern\b|const\b)(?:volatile\s+)?[\w<>\[\],.?]+(?:\s+[\w<>\[\],.?]+)*?\s+\w+\s*(=[^>=]|;)'
+            StaticAutoProperty = '\bstatic\b[^(;{]*\{[^}]*\b(get|set)\s*;'
             StaticReadonly = '\bstatic\s+readonly\s+(?!(string|int|long|bool|char|double|byte|short)\s)\S'
         }
         foreach ($name in $banned.Keys) {
-            if ($code -match $banned[$name]) { $problems.Add("${name}: $($Matches[0])") }
+            foreach ($match in [regex]::Matches($text, $banned[$name])) {
+                $problems.Add("${name}: $($match.Value)")
+            }
         }
         return $problems.ToArray()
     }
+
+    # アセンブリを読み込む書き方（本物の検査と、検査が見つけることを確かめる表で同じものを使う）
+    $script:assemblyLoadPattern = '(?i)Assembly\]::(Load|LoadFrom|LoadFile|UnsafeLoadFrom|LoadWithPartialName|ReflectionOnlyLoad\w*)\b|\.Load(From|File)?\(\s*\[byte|AppDomain\b[^#]*\.(Load|CreateInstance\w*|ExecuteAssembly\w*)\(|\.CreateInstanceFrom\w*\(|Activator\]::CreateInstanceFrom|Add-Type\b[^#]*-(Path|LiteralPath)\b'
 
     $scriptFiles = @(Get-ChildItem -LiteralPath $scriptsDir -Recurse -Filter *.ps1 | ForEach-Object { $_.FullName })
     $code = getCodeLines $scriptFiles
@@ -484,13 +499,15 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
     }
 
     It "アセンブリをファイルから読み込むのは、tebunko\core\native.ps1 の LoadFrom の 1 か所だけ（バイト列からは読み込まない）" {
-        $pattern = '(?i)Assembly\]::(Load|LoadFrom|LoadFile|UnsafeLoadFrom|LoadWithPartialName|ReflectionOnlyLoad\w*)\b|\.Load(From|File)?\(\s*\[byte|AppDomain\b[^#]*\.(Load|CreateInstance\w*|ExecuteAssembly\w*)\(|\.CreateInstanceFrom\w*\(|Activator\]::CreateInstanceFrom|Import-Module\b[^#]*\.dll\b|Add-Type\b[^#]*-(Path|LiteralPath)\b'
-        $loads = @($code | Where-Object { $_.Text -match $pattern })
+        $loads = @($code | Where-Object { $_.Text -match $script:assemblyLoadPattern })
         (@($loads | ForEach-Object { "$($_.File)|$($_.Text.Trim())" }) -join ", ") | Should -Be 'native.ps1|[void][System.Reflection.Assembly]::LoadFrom($dllPath)'
     }
 
+    It "Import-Module を使わない（DLL のモジュールを読み込まない）" {
+        (@($code | Where-Object { $_.Text -match '(?i)\bImport-Module\b|\bipmo\b' } | ForEach-Object { "$($_.File):$($_.Line)" }) -join ", ") | Should -Be ""
+    }
+
     It "読み込みの検査は <label> を見つける" -TestCases @(
-        @{ label = "Import-Module で DLL"; line = 'Import-Module .\x.dll' }
         @{ label = "AppDomain の Load"; line = '[AppDomain]::CurrentDomain.Load($bytes)' }
         @{ label = "CreateInstanceFrom"; line = '[AppDomain]::CurrentDomain.CreateInstanceFrom($p, "T")' }
         @{ label = "Add-Type -Path"; line = 'Add-Type -Path .\x.dll' }
@@ -498,8 +515,7 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "Assembly の Load(byte[])"; line = '[System.Reflection.Assembly]::Load([byte[]]$b)' }
     ) {
         param ($label, $line)
-        $pattern = '(?i)Assembly\]::(Load|LoadFrom|LoadFile|UnsafeLoadFrom|LoadWithPartialName|ReflectionOnlyLoad\w*)\b|\.Load(From|File)?\(\s*\[byte|AppDomain\b[^#]*\.(Load|CreateInstance\w*|ExecuteAssembly\w*)\(|\.CreateInstanceFrom\w*\(|Activator\]::CreateInstanceFrom|Import-Module\b[^#]*\.dll\b|Add-Type\b[^#]*-(Path|LiteralPath)\b'
-        $line | Should -Match $pattern
+        $line | Should -Match $script:assemblyLoadPattern
     }
 
     It "C# の部品の型名（Tebunko.Native）を書くのは tebunko\core\native.ps1 だけ" {
@@ -507,57 +523,69 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @($code | Where-Object { $_.Text -match 'Tebunko\.Native' -and $_.File -eq "native.ps1" }).Count | Should -BeGreaterThan 0 -Because "検査が効いていること"
     }
 
-    It "C# のソース（scripts\native\*.cs）は、許した using だけを使い、禁止の語・Windows API・プロセス・リフレクション・スレッド・静的な状態が無い" {
-        # C# の部品は計算だけを受け持つ（docs/design/structure/native.md「C# に置くもの」）。コメントは C# の書き方で落とす（文字列の中の // は残す）
+    It "C# のソース（scripts\native\*.cs）は、許した using だけを使い、完全修飾名・禁止の語・プロセス・リフレクション・スレッド・静的な状態が無い" {
+        # C# の部品は計算だけを受け持つ（docs/design/structure/native.md「C# に置くもの」）。コメントと文字列の中身は C# の書き方で落とす
         $sources = @(Get-ChildItem -LiteralPath "$scriptsDir\native" -Filter "*.cs" -File)
         $sources.Count | Should -BeGreaterThan 0
         $hits = New-Object System.Collections.Generic.List[string]
         foreach ($file in $sources) {
-            $number = 0
-            foreach ($text in @(getCSharpCodeLines ([System.IO.File]::ReadAllText($file.FullName)))) {
-                $number++
-                foreach ($problem in @(findCSharpProblems $text)) { $hits.Add("$($file.Name):${number}: $problem") }
-            }
+            foreach ($problem in @(findCSharpProblems ([System.IO.File]::ReadAllText($file.FullName)))) { $hits.Add("$($file.Name): $problem") }
         }
         ($hits -join ", ") | Should -Be ""
     }
 
     It "C# の検査は <label> を見つける" -TestCases @(
         @{ label = "許していない using"; source = "using System.Net;" }
+        @{ label = "許していない using（Timers）"; source = "using System.Timers;" }
         @{ label = "完全修飾のプロセス"; source = "var p = System.Diagnostics.Process.Start(x);" }
         @{ label = "完全修飾のリフレクション"; source = "var t = System.Reflection.Assembly.GetExecutingAssembly();" }
         @{ label = "完全修飾のスレッド"; source = "new System.Threading.Thread(f);" }
-        @{ label = "InteropServices"; source = "System.Runtime.InteropServices.Marshal.Copy(a, b, 0, 1);" }
+        @{ label = "完全修飾の InteropServices"; source = "System.Runtime.InteropServices.Marshal.Copy(a, b, 0, 1);" }
+        @{ label = "完全修飾のコンパイラ"; source = "var c = new Microsoft.CSharp.CSharpCodeProvider();" }
+        @{ label = "完全修飾の CodeDom"; source = "var u = new System.CodeDom.CodeCompileUnit();" }
+        @{ label = "完全修飾のタイマー"; source = "var t = new System.Timers.Timer(1);" }
+        @{ label = "完全修飾のパイプ"; source = "var p = new System.IO.Pipes.NamedPipeClientStream(n);" }
+        @{ label = "完全修飾の BackgroundWorker"; source = "var w = new System.ComponentModel.BackgroundWorker();" }
+        @{ label = "global::"; source = "var t = global::System.Environment.MachineName;" }
         @{ label = "Activator"; source = "var o = Activator.CreateInstance(t);" }
         @{ label = "AppDomain"; source = "var d = AppDomain.CurrentDomain;" }
         @{ label = "dynamic"; source = "dynamic x = y;" }
         @{ label = "Parallel"; source = "Parallel.For(0, 9, f);" }
+        @{ label = "AsParallel"; source = "var q = items.AsParallel();" }
+        @{ label = "FileSystemWatcher"; source = "var w = new FileSystemWatcher(d);" }
+        @{ label = "GetMethod と Assembly"; source = "var m = typeof(string).Assembly.GetType(n).GetMethod(`"x`");" }
+        @{ label = "Invoke"; source = "m.Invoke(null, null);" }
+        @{ label = "識別子の \u エスケープ"; source = "var x = Process.GetCurrentProcess();" }
         @{ label = "unsafe"; source = "unsafe void F() { }" }
         @{ label = "DllImport"; source = "[DllImport(`"k`")] static extern int F();" }
         @{ label = "静的なフィールド"; source = "private static int count;" }
         @{ label = "静的なフィールド（初期値あり）"; source = "public static int Count = 0;" }
+        @{ label = "静的なフィールド（型と名前が 2 行）"; source = "private static int`r`n    count;" }
         @{ label = "静的な自動プロパティ"; source = "public static int Count { get; set; }" }
+        @{ label = "静的な自動プロパティ（set が先）"; source = "static int Count { private set; get; }" }
         @{ label = "static readonly のコレクション"; source = "static readonly List<string> Cache = new List<string>();" }
         @{ label = "ThreadStatic"; source = "[ThreadStatic] int x;" }
-        @{ label = "文字列の後ろのコメントでなく、本物のコード"; source = "var s = `"a//b`"; var n = System.Net.Dns.GetHostName();" }
+        @{ label = "文字列の後ろの、本物のコード"; source = "var s = `"a//b`"; var n = System.Net.Dns.GetHostName();" }
     ) {
         param ($label, $source)
-        @(foreach ($line in @(getCSharpCodeLines $source)) { findCSharpProblems $line }).Count | Should -BeGreaterThan 0
+        @(findCSharpProblems $source).Count | Should -BeGreaterThan 0
     }
 
     It "C# の検査は <label> を止めない" -TestCases @(
         @{ label = "許した using"; source = "using System.Collections.Generic;" }
-        @{ label = "静的なメソッド"; source = "public static MatchResult Run(MatchRequest request)" }
-        @{ label = "静的なクラス"; source = "public static class Matcher" }
+        @{ label = "静的なメソッド"; source = "public static MatchResult Run(MatchRequest request) { return null; }" }
+        @{ label = "静的なクラス"; source = "public static class Matcher { }" }
         @{ label = "定数"; source = "private const int Max = 3;" }
         @{ label = "static readonly の文字列"; source = "private static readonly string Mark = `"x`";" }
-        @{ label = "get だけの静的なプロパティ（値を返す）"; source = "public static int Contract { get { return 1; } }" }
+        @{ label = "get だけの静的なプロパティ（値を返す）"; source = "public static int Contract`r`n{`r`n    get { return 1; }`r`n}" }
         @{ label = "コメントの中の語"; source = "// System.Net を使わない" }
         @{ label = "ブロックコメントの中の語"; source = "/* Process.Start */ int x = 1;" }
         @{ label = "文字列の中の //"; source = "var s = `"http://x`";" }
+        @{ label = "文字列の中の語"; source = "throw new NotSupportedException(`"Process は使えません`");" }
+        @{ label = "小文字の変数名"; source = "var task = 1; var process = 2; var thread = 3; var environment = 4;" }
     ) {
         param ($label, $source)
-        @(foreach ($line in @(getCSharpCodeLines $source)) { findCSharpProblems $line }) -join ", " | Should -Be ""
+        @(findCSharpProblems $source) -join ", " | Should -Be ""
     }
 
     It "Windows Search を使わない（OleDb・CommandText・NotContentIndexed がどこにも無い）" {
