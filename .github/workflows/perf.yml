@@ -38,7 +38,7 @@
 #   gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f full_export=1 -f defender=1 -f cold=1 -f share=1
 # C# の部品（DLL）ありで測る（入力 native が 1）ときは、測る ref の scripts\native\build.ps1 で DLL をビルドして置いてから測る。
 # DLL あり・なしを比べるときは、native だけを変えて 2 回起動する（取り込みの結果の Native に、どの経路で読んだかの理由が出る）:
-#   gh workflow run perf.yml -f ref=<ref> -f scale=0.01 -f count=1 -f books=500 -f defender=1 -f native=1
+#   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=500 -f defender=1 -f native=1
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。
 name: perf
