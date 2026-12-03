@@ -191,7 +191,7 @@ Describe "前の結果の使い回しの部品" -Tag Unit {
     Context "記録" {
         BeforeEach {
             $script:req = newSearchRequest "見積" $true @("C:\idx") 100
-            $script:files = @(@{ Path = "C:\idx.tsv"; Ticks = 5; Size = 10 }, @{ Path = "C:\idx.tsv"; Ticks = 6; Size = 11 })
+            $script:files = @(@{ Path = "C:\idx\a.tsv"; Ticks = 5; Size = 10 }, @{ Path = "C:\idx\b.tsv"; Ticks = 6; Size = 11 })
             $script:hits = @(
                 [pscustomobject]@{ Book = "a.xlsx"; Location = "S"; LineNumber = 1; Line = "見積書" }
                 [pscustomobject]@{ Book = "a.xlsx"; Location = "S[図形]"; LineNumber = 2; Line = "見積`t納期" }
@@ -214,7 +214,7 @@ Describe "前の結果の使い回しの部品" -Tag Unit {
             $record = newSearchRecord $script:req @("C:\idx") $script:files $script:hits
             testSearchRecordFiles $record $script:files | Should -Be $true
             testSearchRecordFiles $record @($script:files[0]) | Should -Be $false
-            testSearchRecordFiles $record @($script:files[0], @{ Path = "C:\idx.tsv"; Ticks = 7; Size = 11 }) | Should -Be $false
+            testSearchRecordFiles $record @($script:files[0], @{ Path = "C:\idx\b.tsv"; Ticks = 7; Size = 11 }) | Should -Be $false
         }
 
         It "selectNarrowHits: 図形・コメントの行は、セル番地だけに一致する語では選ばない" {

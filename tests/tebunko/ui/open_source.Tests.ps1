@@ -1528,8 +1528,7 @@ Describe "exportResults" -Tag Io {
 
     It "検索する前は出力先を決めず、出力もしない" {
         $script:lastSearch = $null
-        Mock newExportTarget { @{ Path = "$TestDrive
-one.xlsx"; Format = $format } }
+        Mock newExportTarget { @{ Path = "$TestDrive\none.xlsx"; Format = $format } }
 
         exportResults "xlsx"
         exportResultsAs "csv"

@@ -390,7 +390,7 @@ function addIngestResultTiming {
     if ($null -eq $time) {
         $time = @{ CopyMs = 0.0; ExtractMs = 0.0; PublishMs = 0.0 }
     }
-    $script:ingestTiming.AddFile([IngestTiming]::GetKind([string]$result.RelPath), [IngestTiming]::GetOutcome($result), [double]$time.CopyMs, [double]$time.ExtractMs, [double]$time.PublishMs)
+    $script:ingestTiming.AddFile((getIngestKind ([string]$result.RelPath)), (getIngestOutcome $result), [double]$time.CopyMs, [double]$time.ExtractMs, [double]$time.PublishMs)
 }
 
 function addPostponedTiming {
@@ -400,7 +400,7 @@ function addPostponedTiming {
     )
 
     if ($null -ne $script:ingestTiming) {
-        $script:ingestTiming.AddPostponed([IngestTiming]::GetKind($relPath))
+        $script:ingestTiming.AddPostponed((getIngestKind $relPath))
     }
 }
 
