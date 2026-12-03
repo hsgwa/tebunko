@@ -4889,7 +4889,7 @@
 <ul>
 <li>2 つの読み手に同じ規則がある。PowerShell の読み手を直したら、C# も同じ PR で直す（表のテストが落ちて気づく。<code>tools/run_commit_tests.ps1</code> は、どちらを変えても表を流す）。</li>
 <li>1 件の時間の上限（中止の印）は、まだ無い（PowerShell の読み手と同じ）。</li>
-<li>XML の深さの上限が無い。<code>XmlDocument</code> で読む部品（リレーションシップ・コメント・グラフ・プレゼンテーション情報）は、要素の入れ子が深いと <code>OuterXml</code>・<code>InnerText</code> がスタックオーバーフローでプロセスごと落ち、<code>InnerText</code> は入れ子の深さに対して 2 乗で時間が伸びる（レビューで確かめた。PowerShell の読み手も同じ）。読む量の上限（部品 100 MB）の中でも起きうるので、深さの上限と <code>InnerText</code> の置き換えは、両方の読み手を直す別の課題にする。</li>
+<li>XML の深さの上限が無い。<code>XmlDocument</code> で読む部品（リレーションシップ・コメント・グラフ・プレゼンテーション情報）は、要素の入れ子が深いと <code>InnerText</code> がスタックオーバーフローでプロセスごと落ち、<code>OuterXml</code> は入れ子の深さに対して 2 乗で時間が伸びる（レビューで確かめた。PowerShell の読み手も同じ）。読む量の上限（部品 100 MB）の中でも起きうるので、深さの上限と <code>InnerText</code>・<code>OuterXml</code> の置き換えは、両方の読み手を直す別の課題にする。</li>
 </ul>
 <h2 id="採らなかった案">採らなかった案<a class="headerlink" href="#採らなかった案" title="Permanent link">&para;</a></h2>
 <table>
