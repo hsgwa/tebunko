@@ -10,6 +10,9 @@
 # 自分のスレッドだけで数える（プールを作らない）。画面・検索と CPU を取り合って、画面が止まらないため
 ${gramBuildWorkers} = 1
 
+# 検索の司令が、読めた gram 索引の目録のフォルダを覚えておく入れ物（testGramTocMissing。スレッドごとに lib.ps1 を読み込むので、司令のスレッドだけが使う）
+${gramTocKnown} = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+
 function enterGramLock {
     # gram 索引の鍵を取る: @{ Mutex; Stream; Acquired }。取れなければ Acquired は $false（どちらも持たない）。
     # 取り方はインデックス作成の鍵（enterIndexerLock）と同じ: ミューテックス（同じセッションの重なり）を先に取り、
@@ -126,11 +129,14 @@ function invokeGramBuild {
 function testGramTocMissing {
     # 照合する本文インデックスのファイル（files。getContentIndexFiles の ContentIndexFiles の形 @{ Root; RelPath }）のうち、
     # ワークスペースのインデックス（indexRoot の直下）で、gram 索引の目録が無い・読めない（前の版の形を含む）ものが 1 つでもあるか。
-    # 検索の司令が列挙の後に呼び、$true なら画面が裏で索引を作る。目録はインデックスごとに 1 回だけ読む（小さい）
+    # 検索の司令が列挙の後に呼び、$true なら画面が裏で索引を作る。
+    # 読めた目録のフォルダは known に覚え、次の検索からは読まない（インデックスが多いと、検索のたびに目録を全部開くことになるため。
+    # 覚えた後に目録が無くなったインデックス（消した・名前を変えた）は、別の名前になるか一覧から消えるので、覚えたままでも見落とさない）
     param (
         [object[]]$files,
         [string]$indexRoot,
-        [string]$gramRoot
+        [string]$gramRoot,
+        $known = ${gramTocKnown}
     )
 
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -139,9 +145,14 @@ function testGramTocMissing {
         if ($name -eq "" -or !$seen.Add($name)) {
             continue
         }
-        if ($null -eq (readGramToc "$($gramRoot.TrimEnd('\'))\$name")) {
+        $dir = "$($gramRoot.TrimEnd('\'))\$name"
+        if ($known.Contains($dir)) {
+            continue
+        }
+        if ($null -eq (readGramToc $dir)) {
             return $true
         }
+        [void]$known.Add($dir)
     }
     return $false
 }

@@ -238,6 +238,18 @@ Describe "testGramTocMissing（検索で、索引が無い・古いと分かる�
         $first.HitTotal | Should -BeGreaterThan 0
     }
 
+    It "読めた目録は覚え、次からは読まない（覚えた入れ物ごと）" {
+        $ws = newBuildWorkspace "toc_known"
+        [void](invokeGramBuild $ws.Dir ([hashtable]::Synchronized(@{ Stop = $false })))
+        $files = (getContentIndexFiles @($ws.IndexDir)).ContentIndexFiles
+        $known = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        testGramTocMissing $files $ws.IndexDir $ws.GramDir $known | Should -BeFalse
+        $known.Count | Should -Be 1
+        Remove-Item -LiteralPath "$($ws.GramDir)\営業\toc.tsv"
+        testGramTocMissing $files $ws.IndexDir $ws.GramDir $known | Should -BeFalse -Because "覚えた目録は読み直さない"
+        testGramTocMissing $files $ws.IndexDir $ws.GramDir (New-Object 'System.Collections.Generic.HashSet[string]') | Should -BeTrue
+    }
+
     It "照合するファイルが無ければ `$false" {
         testGramTocMissing @() "$TestDrive\none\store\content" "$TestDrive\none\store\gram" | Should -BeFalse
     }
