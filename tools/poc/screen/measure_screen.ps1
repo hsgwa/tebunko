@@ -229,6 +229,11 @@ function invokePocScreenRun {
             Start-Sleep -Milliseconds 50
         }
         Start-Sleep -Milliseconds 500
+        try {
+            $process.Refresh()
+            $result.PeakMB = [Math]::Round($process.PeakWorkingSet64 / 1MB)
+            $result.FreeMB = [Math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)
+        } catch { $null = $_ }
         $search = @(readTraceRows $Tool.TraceDir "search" $process.Id)
         foreach ($row in @($rows) + @($search)) {
             if ($row.Name -like "画面の分 *" -or $row.Name -like "画面の内訳 *") {
@@ -352,7 +357,7 @@ foreach ($shape in $Shapes) {
             for ($k = 0; $k -lt $Forms.Count; $k++) {
                 $form = $Forms[($k + $i - 1) % $Forms.Count]
                 $r = invokePocScreenRun $tools[$form] "${shape}_${form}_$i" -Variant $form -CountRows:$Rows
-                [Console]::Out.WriteLine(("  {0}: {1}" -f $r.Label, $(if ($r.Failed) { "失敗" } else { "送り→総数の描画 {0:N0} ms" -f ($r["画面: 総数の描画"] - $r["画面: 送り"]) })))
+                [Console]::Out.WriteLine(("  {0}: {1}（画面のプロセスの最大 {2} MB・空きメモリ {3} MB）" -f $r.Label, $(if ($r.Failed) { "失敗" } else { "送り→総数の描画 {0:N0} ms" -f ($r["画面: 総数の描画"] - $r["画面: 送り"]) }), $r.PeakMB, $r.FreeMB))
                 $runs[$form].Add($r)
             }
         }

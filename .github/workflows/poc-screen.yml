@@ -40,11 +40,26 @@ jobs:
         shell: powershell
         run: .\tools\poc\screen\measure_screen.ps1 -Shapes "200x5" -Count 1 -Rows -Forms base,fast -OutDir work\poc-screen\rows
 
-      - name: 画面の分の時間（形ごとに 5 回）
+      - name: 画面の分の時間（100x100・形ごとに 5 回）
+        if: always()
         shell: powershell
         run: |
-          .\tools\poc\screen\measure_screen.ps1 -Shapes "10000x1","1000x10","100x100" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time
-          Get-Content work\poc-screen\rows\screen.md, work\poc-screen\time\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          .\tools\poc\screen\measure_screen.ps1 -Shapes "100x100" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time-100x100
+          Get-Content work\poc-screen\time-100x100\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: 画面の分の時間（1000x10・形ごとに 5 回）
+        if: always()
+        shell: powershell
+        run: |
+          .\tools\poc\screen\measure_screen.ps1 -Shapes "1000x10" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time-1000x10
+          Get-Content work\poc-screen\time-1000x10\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: 画面の分の時間（10000x1・形ごとに 5 回）
+        if: always()
+        shell: powershell
+        run: |
+          .\tools\poc\screen\measure_screen.ps1 -Shapes "10000x1" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time-10000x1
+          Get-Content work\poc-screen\time-10000x1\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
 
       - name: 結果の保存
         if: always()
