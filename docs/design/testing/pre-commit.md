@@ -70,6 +70,7 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | 暗号化されたファイル | パスワード付き（新形式の `EncryptedPackage`、旧形式の `.doc` の `fEncrypted`・`.xls` の `FILEPASS`・`.ppt` の `Current User`・`EncryptedSummary`、ODF の `encryption-data`、PDF の `/Encrypt`）と、壊れて読めない複合ドキュメント。中を調べられないため。ZIP の中に入ったもの（埋め込み）も止める。ZIP の入れ子が 3 段より深いものも、中を調べられないため止める | 中身を確かめて `tools/check_commit.ps1` の `verifiedEncryptedBlobs` に blob の SHA-1 を足したもの（埋め込みは通さない） |
 | 手元で実行したとき | Windows のユーザー名そのもの（CI では調べない） | — |
 | `.ps1`・`.xaml` | BOM 付き UTF-8 でない、改行が CRLF でない | — |
+| テキストのファイル（`.ps1`・`.md`・`.cs`・`.yml`・`.xaml`・`.json`・`.txt` など） | タブ・CR・LF 以外の制御文字（0x00-0x1F・0x7F）。エスケープを解釈する書き方でファイルを書くと、パスの `\a` `\b` `\t` `\r` などが制御文字に化けて入るため | `tests/testdata/` の中の `.ps1`・`.md` 以外（取り込み結果の見本の区切りなど、わざと入れたテストの材料） |
 | ファイル名・フォルダ名 | UTF-8 で 255 バイトを超えるもの（上の Scorecard の制約） | — |
 | コミットの作者・コミッター | GitHub の noreply 以外のメールアドレス | `noreply@github.com`（GitHub 上でマージしたときのコミッター） |
 

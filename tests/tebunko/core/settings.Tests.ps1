@@ -961,12 +961,12 @@ Describe "getDefaultWorkDir / testDefaultWorkspace / getWorkspaceBlockMessage" -
 Describe "writeSettings の書き込み（一時ファイルから置き換え）" -Tag Io {
     It "一時ファイルを残さず、BOM なし UTF-8 で書き、読み戻せる" {
         $path = "$TestDrive\原子的\setting.config"
-        writeSettings ([ordered]@{ workspaceFolder = "C:"; useRegex = $true }) $path
+        writeSettings ([ordered]@{ workspaceFolder = "C:\a"; useRegex = $true }) $path
         Test-Path -LiteralPath "${path}.tmp" | Should -Be $false
         $bytes = [System.IO.File]::ReadAllBytes($path)
         ($bytes[0] -eq 239 -and $bytes[1] -eq 187) | Should -Be $false
         $settings = readSettings $path
-        $settings.workspaceFolder | Should -Be "C:"
+        $settings.workspaceFolder | Should -Be "C:\a"
         $settings.useRegex | Should -Be $true
     }
 }

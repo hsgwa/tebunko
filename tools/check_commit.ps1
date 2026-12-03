@@ -14,6 +14,7 @@
 #     確かめたものだけを blob の SHA-1 で通す。ZIP の中に入ったものは、確かめようが無いため止める
 #   - 手元で実行したときは、Windows のユーザー名そのもの
 #   - .ps1・.xaml が BOM 付き UTF-8・CRLF であること
+#   - テキストのファイルに、タブ・CR・LF 以外の制御文字が無いこと（エスケープの化け。findControlCharProblems）
 #   - ファイル名・フォルダ名が UTF-8 で 255 バイト以下であること（Linux で取り出せないと OpenSSF Scorecard などが動かない）
 #   - コミットの作者・コミッターのメールアドレスが GitHub の noreply であること
 #
@@ -580,6 +581,24 @@ function findEncodingProblems([string]$path, [byte[]]$bytes) {
     return $problems
 }
 
+# テキストのファイル（拡張子・名前で決める）は、タブ・CR・LF 以外の制御文字（0x00-0x1F・0x7F）を含まない。
+# 文字列のエスケープを解釈する書き方でファイルを書くと、パスの \a \b \t \r などが制御文字に化けて入るため止める。
+# tests/testdata/ のテストの材料（取り込み結果の見本の区切り 0x1E・ISO-2022-JP・NUL を含む異常系など）はわざと入れているので、
+# その中では .ps1・.md だけを調べる
+$textFilePattern = '(?i)(\.(ps1|psm1|psd1|md|cs|yml|yaml|xaml|json|txt|tsv|csv|bat|cmd|iss|sh|py|html|css|js|svg|xml|config|in)|(^|/)\.git(attributes|ignore)|^tools/hooks/[^/.]+)$'
+function findControlCharProblems([string]$path, [byte[]]$bytes) {
+    if ($path -notmatch $textFilePattern) { return @() }
+    if ($path -match '^tests/testdata/' -and $path -notmatch '(?i)\.(ps1|md)$') { return @() }
+    # UTF-8 の複数バイトの文字は 0x80 以上のバイトだけでできているため、1 バイトずつの文字として探してよい
+    $text = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes)
+    $found = [regex]::Matches($text, '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]')
+    if ($found.Count -eq 0) { return @() }
+    $first = $found[0]
+    $line = ([regex]::Matches($text.Substring(0, $first.Index), "`n")).Count + 1
+    $code = "0x{0:X2}" -f [int][char]$first.Value
+    return @("制御文字（タブ・CR・LF 以外）が $($found.Count) 個ある（最初は $line 行目の $code。エスケープを解釈する書き方でパスなどを書くと化ける）")
+}
+
 # Linux のファイル名の上限は 1 つの名前につき 255 バイト。日本語は UTF-8 で 1 字 3 バイトのため、85 字を超えると取り出せない
 # （Windows の上限は 255 字のため、Windows だけで作ると気付かない）
 function findNameProblems([string]$path) {
@@ -612,6 +631,7 @@ foreach ($target in $targets) {
     }
     $items += @(findEncryptionProblems $target.Sha $bytes)
     $items += @(findEncodingProblems $target.Path $bytes)
+    $items += @(findControlCharProblems $target.Path $bytes)
     $items += @(findNameProblems $target.Path)
     foreach ($item in ($items | Select-Object -Unique)) {
         $problems.Add("$($target.Path): $item")
