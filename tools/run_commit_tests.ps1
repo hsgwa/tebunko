@@ -17,6 +17,8 @@
 #   - tests/gui/（本物の画面を開くテスト。タグ Gui）は選ばない。毎日の CI（nightly.yml から呼ぶ gui.yml）と手元の -Tag Gui で流す
 #   - tests/ の *.Tests.ps1 はそのテスト自身
 #   - tools/<名前>.ps1 は tests/tools/<名前>.Tests.ps1（無ければ流さない）。check_markdown_links.ps1 は links も
+#     cp932.ps1（CP932 で表せるかの判定）は、それを使う check_commit・encoding・new_single_script
+#     single_script_guard.ps1・single_script_license.ps1 は new_single_script も
 #   - tools/isolation/*.ps1（既定のワークスペースを守る共通の関数）は tests/tools/run_isolated.Tests.ps1
 #   - tests/testdata/scrub_personal.ps1 は tests/testdata/scrub_personal.Tests.ps1
 #   - .md と docs/ の中は links（リンク先のファイル・見出し）
@@ -24,7 +26,8 @@
 #     対応するテストが無い・消した scripts/ の .ps1、tests/ の上のどれにも当たらないもの（run.ps1・helpers・testdata など）
 #   - それ以外（.github/・画像・設定など）はテストを流さない
 # -Base のとき（CI の PR）は、全部を流すと決めたら、速いテストだけでなく既定のタグ（Unit・Io・Meta）を全部流す。
-# 選んだテストファイルは既定のタグ（Unit・Io・Meta）で流す。文字コードは tools/check_commit.ps1 -Staged が確かめる。
+# 選んだテストファイルは既定のタグ（Unit・Io・Meta）で流す。文字コード（BOM・CRLF・scripts/ が CP932 で表せること）は、
+# ここで選ぶテスト（tests/meta/encoding）ではなく、変えたファイルを必ず調べる tools/check_commit.ps1 が確かめる。
 # あわせて、ステージした scripts・tools・tests の .ps1 だけに PSScriptAnalyzer をかけ（tools/check_analyzer.ps1 -Path）、
 # ベースラインより指摘が増えたら失敗にする。PSScriptAnalyzer が無い手元・Windows PowerShell 以外で動いたときは、注意を出して飛ばす。
 # 全テストと全体の静的解析は CI（test）が確かめる。
@@ -117,6 +120,13 @@ function selectCommitTests([string[]]$files, [string]$root) {
             $test = "tests/tools/$($Matches[1]).Tests.ps1"
             if (Test-Path -LiteralPath (Join-Path $root $test)) { & $add $test }
             if ($Matches[1] -ieq "check_markdown_links") { & $add "tests/meta/links.Tests.ps1" }
+            if ($Matches[1] -ieq "cp932") {
+                & $add "tests/tools/check_commit.Tests.ps1"
+                & $add "tests/meta/encoding.Tests.ps1"
+                & $add "tests/tools/new_single_script.Tests.ps1"
+            }
+            # 単一 .ps1 の包みの守り・ライセンスの頭は、組み立てた単一 .ps1 を確かめる new_single_script のテストも
+            if ($Matches[1] -in @("single_script_guard", "single_script_license")) { & $add "tests/tools/new_single_script.Tests.ps1" }
             continue
         }
     }

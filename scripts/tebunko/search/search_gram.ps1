@@ -1,6 +1,8 @@
 ﻿# 検索用の索引（gram 索引）に使う 2-gram の決まり（判断層。ファイルにも画面にも触らない）。
 # 本文の隣り合う 2 文字を値（uint32）にして索引に入れる。ワードを含む本文には、ワードのすべての 2-gram が必ず入っているので、
 # 検索語の 2-gram を含まないファイルは、照合しなくてよい。
+# 検索語から索引への問い合わせ（絞りの条件。newSearchFilter）を作るのもここ。索引の側は検索の文法を知らない
+# （条件の欄・文字のそろえ方の名前と、今の索引で引けるかの判定は index/gram_index.ps1）。
 
 # 1 回の検索に使う 2-gram の数の上限（多いときは均等に間引く。間引いても候補が増えるだけで漏れない）
 ${searchGramMax} = 16
@@ -275,4 +277,23 @@ function getGramSearchText {
         return $word
     }
     return (getRegexRequiredText $word)
+}
+
+function newSearchFilter {
+    # 検索語から、索引への問い合わせ「絞りの条件」を作る（検索の文法を知るのはここだけ。索引は語を見ない）。
+    # @{ Field（欄）; Fold（文字のそろえ方の名前）; Clauses（節の並び） } を返す。全部の節を満たす文書が候補。
+    # 節は @{ Grams（2-gram の値。uint32[]）; Need（そのうち、いくつ以上を含めば節を満たすか） }。
+    # 条件は必ず広めに作る（語に当たる文書は、必ずすべての節を満たす）。今は、語（正規表現なら必ず含まれる文字）の 2-gram を
+    # 全部含む節 1 つ（Need = 2-gram の数）。2-gram を作れない語は節なし（索引で絞れない。全部を照合する）
+    param (
+        [string]$word,
+        [bool]$simpleMatch
+    )
+
+    $clauses = New-Object System.Collections.Generic.List[hashtable]
+    $grams = getSearchGramValues (getGramSearchText $word $simpleMatch)
+    if ($grams.Count -gt 0) {
+        $clauses.Add(@{ Grams = $grams; Need = $grams.Count })
+    }
+    return @{ Field = ${searchFilterFieldContent}; Fold = ${gramFoldName}; Clauses = $clauses.ToArray() }
 }

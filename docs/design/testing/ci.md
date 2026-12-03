@@ -48,7 +48,7 @@ windows ランナーで実行する。流し方は 2 つある。
 - スクリプトの改行はランナーの `core.autocrlf` に左右されないよう、`.gitattributes` で `.ps1`・`.xaml`・`.bat` を CRLF に固定している
 - ランナーに Office は入っていないため、タグ `Office` のテストは既定で外れる。COM を使うインデックス作成の確認は手元で行う（[結合テスト（手動）](index.md#結合テスト手動)）。元のファイルが変わらないことの通しのテスト（`tests/tebunko/indexer/source_unchanged.Tests.ps1`）のうち Excel・旧形式の PowerPoint を含む分もタグ `Office` で、CI では流れない。Office の入った Windows の機械で、リリースを出す前に `.\tests\run.ps1 -Tag Office` を流して失敗 0 を確かめる（Word・PowerPoint の新形式・PDF・ジャンクションの分は `Io` で CI の `test` が流す）。CI の必須チェックにはしない（ランナーに Office が無く、常に失敗するため）
 - 呼び出しのときは、あわせて `tools/check_analyzer.ps1` で PSScriptAnalyzer の全規則と、5.1 に無い構文・コマンドを検査する（指摘は `tests/meta/PSScriptAnalyzer.baseline.tsv` の件数より増えても減っても失敗。Windows PowerShell 5.1 でだけ動く。コミット前のフックは、ステージした `.ps1` だけを `-Path` で同じように検査する。[コミット前に動く検査](pre-commit.md)）。PSScriptAnalyzer の版は `test.yml` で固定する（Dependabot の対象外のため、上げるときは版を書き換えた PR で `-UpdateBaseline` してベースラインを直す）。安全性の検査（`tests/meta/safety.Tests.ps1`）はタグ `Meta` のため既定で実行される
-- テストの前に `tools/check_commit.ps1` で、追跡している全ファイルと全コミットの作者を検査する（下の「公開してはいけない内容の検査」）。作者を全履歴で調べるため `fetch-depth: 0` で取得する
+- テストの前に `tools/check_commit.ps1` で、追跡している全ファイルと全コミットの作者を検査する（下の「公開してはいけない内容の検査」）。作者を全履歴で調べるため `fetch-depth: 0` で取得する。PR では変えたファイルに対応するテストだけを流し、全体を調べる `tests/meta/encoding.Tests.ps1` は選ばれないことがあるため、文字コード（BOM・CRLF・`scripts/` が CP932 で表せること）はこの検査で止める
 - PR では、PR のコミットに作者の `Signed-off-by` があり、作者と違うアドレスの行が無いかを `tools/check_signoff.ps1 -Range HEAD^1..HEAD^2` で確かめる。pull_request では PR をマージした形のコミットを取り出すため、1 つ目の親が main、2 つ目の親が PR の先頭になる。その間だけを調べるので、main から取り込んだコミットと、決まりを作る前の履歴（`Signed-off-by` が無い）は調べない。マージコミットと bot（作者が `...[bot]@users.noreply.github.com`）のコミットも調べない
 - 同じブランチに続けて push したときは、古い実行を取り消す（`concurrency`）
 - 呼び出しのときは、テスト結果（`work/test/`）を成否にかかわらず成果物として保存する
