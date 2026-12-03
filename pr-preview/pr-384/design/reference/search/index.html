@@ -4946,7 +4946,7 @@
 <td>word</td>
 <td>値の配列</td>
 <td>検索語から、照合に使う 2-gram の値を作る（空白で区切った部分の隣り合う 2 文字。小文字にそろえ、多いときは 16 個に均等に間引く）</td>
-<td>getGramContentIndexFiles</td>
+<td>newSearchFilter</td>
 </tr>
 <tr>
 <td><code>getRegexRequiredText</code></td>
@@ -4960,13 +4960,27 @@
 <td>word, simpleMatch</td>
 <td>文字列</td>
 <td>gram 索引で絞る 2-gram の元の文字列。文字どおり・不正な正規表現は語そのまま、正規表現は <code>getRegexRequiredText</code></td>
+<td>newSearchFilter</td>
+</tr>
+<tr>
+<td><code>newSearchFilter</code></td>
+<td>word, simpleMatch</td>
+<td><code>@{Field（今は content）; Fold（今は lower-invariant-v1）; Clauses（節 @{Grams（uint32[]。値は N4・順は N6 の初めて出た順・間引いた後）; Need（整数）} の配列）}</code></td>
+<td>検索語から、索引への問い合わせ「<a href="../../index-data/gram-index/#絞りの条件">絞りの条件</a>」を作る。今は、語（正規表現なら必ず含まれる文字）の 2-gram を全部要る節 1 つ。2-gram が作れない語は節なし（全部の文書が候補。すべて照合する）</td>
+<td>getGramContentIndexFiles</td>
+</tr>
+<tr>
+<td><code>testGramFilterUsable</code></td>
+<td>filter</td>
+<td>bool</td>
+<td>絞りの条件で今の gram 索引が絞れるか（欄が本文・そろえ方が <code>lower-invariant-v1</code>・節があり、どの節も「集まりを全部含む」）。<code>tebunko/index/gram_index.ps1</code></td>
 <td>getGramContentIndexFiles</td>
 </tr>
 <tr>
 <td><code>getGramContentIndexFiles</code></td>
 <td>word, simpleMatch, folders, indexRoot, gramRoot, onProgress, stopSignal（<code>Stop</code> を持つもの。列挙とインデックス名ごとに見て、立っていれば <code>$null</code>）</td>
 <td><code>@{Folders; ContentIndexFiles; Gram（@{Total; Candidates}）; All（絞る前のすべての本文インデックスのファイル）}</code> / <code>$null</code></td>
-<td>検索語の 2-gram をすべて含むと分かったファイルだけに、照合する本文インデックスのファイルを絞る。2-gram が作れない（正規表現は必ず含まれる文字から作る）・索引の置き場が無い・1 つも外せなかったときは <code>$null</code>（呼ぶ側が <code>getContentIndexFiles</code> ですべてを集める）</td>
+<td>絞りの条件（<code>newSearchFilter</code>）のすべての節を満たすと分かったファイルだけに、照合する本文インデックスのファイルを絞る。今の索引で絞れない条件（2-gram が作れない語など。<code>testGramFilterUsable</code>）・索引の置き場が無い・1 つも外せなかったときは <code>$null</code>（呼ぶ側が <code>getContentIndexFiles</code> ですべてを集める）</td>
 <td>検索（<code>search_run.ps1</code>）</td>
 </tr>
 </tbody>
