@@ -4935,15 +4935,15 @@
 <tr>
 <td><code>newSearchFilter</code></td>
 <td>word, simpleMatch</td>
-<td><code>@{Field; Fold; Clauses（@{Grams; Need} の並び）}</code></td>
-<td>検索語から、索引への問い合わせ「<a href="../../index-data/gram-index/#絞りの条件">絞りの条件</a>」を作る。今は、語（正規表現なら必ず含まれる文字）の 2-gram を全部要る節 1 つ。2-gram が作れない語は節なし</td>
+<td><code>@{Field（今は content）; Fold（今は lower-invariant-v1）; Clauses（節 @{Grams（uint32[]。値は N4・順は N6 の初めて出た順・間引いた後）; Need（整数）} の配列）}</code></td>
+<td>検索語から、索引への問い合わせ「<a href="../../index-data/gram-index/#絞りの条件">絞りの条件</a>」を作る。今は、語（正規表現なら必ず含まれる文字）の 2-gram を全部要る節 1 つ。2-gram が作れない語は節なし（全部の文書が候補。すべて照合する）</td>
 <td>getGramContentIndexFiles</td>
 </tr>
 <tr>
 <td><code>testGramFilterUsable</code></td>
 <td>filter</td>
 <td>bool</td>
-<td>絞りの条件で今の gram 索引が絞れるか（欄が本文・そろえ方が <code>lower-invariant-v1</code>・節があり、どの節も「集まりを全部含む」）</td>
+<td>絞りの条件で今の gram 索引が絞れるか（欄が本文・そろえ方が <code>lower-invariant-v1</code>・節があり、どの節も「集まりを全部含む」）。<code>tebunko/index/gram_index.ps1</code></td>
 <td>getGramContentIndexFiles</td>
 </tr>
 <tr>
