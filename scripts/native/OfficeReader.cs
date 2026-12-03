@@ -2,7 +2,9 @@
 //
 // scripts\shared\office\office_reader.ps1 の readDocxUnits・readPptxUnits と同じユニット（場所の名前 → 行の並び。場所は出てきた順）を返す。
 // 規則の正本は PowerShell の読み手で、ここはその写し。2 つの読み手が同じ結果を出すことは、tests\tebunko\core\native_office.Tests.ps1 の表で守る。
-// PowerShell の比べ（-eq・-in・-match・-like）は大文字と小文字を区別しないので、ここでも区別しない（ハッシュの集まりは区別する。PowerShell の HashSet と同じ）。
+// 文字列の比べは PowerShell と同じにする: -eq・-in は InvariantCulture の IgnoreCase（OfficeXml.Eq）、@{}（hashtable）のキーは
+// CurrentCultureIgnoreCase、-match は Regex の IgnoreCase、HashSet は序数（大文字と小文字を区別する）。-like（リレーションシップの種類の末尾）は
+// ASCII のときだけ C# で比べ、ASCII でなければ PowerShell の読み手で読み直す。
 //
 // 読まずに返す（Done = false。呼ぶ側が PowerShell の読み手で読み直す）とき:
 //   埋め込み（PowerShell の office_embedded.ps1 が読む）・大きさの上限を超えた（例外と、ログに書く中身は PowerShell の読み手が作る）・
@@ -212,26 +214,32 @@ namespace Tebunko.Native
             {
                 throw new OfficeFallbackException("size: total");
             }
-            byte[] data = new byte[length];
-            int filled = 0;
-            using (Stream stream = entry.Open())
+            // 申告の大きさぶんを先に確保しない（申告を偽った部品で大きな配列を作らない）。32 KB ずつ読み、読んだ分だけ積む。
+            // 読む量は申告の大きさ + 1 バイトまでに絞り、その 1 バイトが読めたら中身がヘッダーの値より長い（偽りのヘッダー）
+            byte[] buffer = new byte[32768];
+            long budget = length + 1;
+            long totalRead = 0;
+            using (MemoryStream data = new MemoryStream())
             {
-                while (filled < length)
+                using (Stream stream = entry.Open())
                 {
-                    int read = stream.Read(data, filled, (int)(length - filled));
-                    if (read <= 0)
+                    while (totalRead < budget)
                     {
-                        break;
+                        int read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, budget - totalRead));
+                        if (read <= 0)
+                        {
+                            break;
+                        }
+                        totalRead += read;
+                        if (totalRead > length)
+                        {
+                            throw new OfficeFallbackException("size: part");
+                        }
+                        data.Write(buffer, 0, read);
                     }
-                    filled += read;
                 }
-                if (filled == length && stream.ReadByte() >= 0)
-                {
-                    // 中身がヘッダーの値より長い（偽りのヘッダー）
-                    throw new OfficeFallbackException("size: part");
-                }
+                return Decode(data.GetBuffer(), (int)data.Length);
             }
-            return Decode(data, filled);
         }
 
         // readZipEntry と同じ規則で文字列にする（BOM 付き UTF-8・UTF-16 LE/BE を見分け、無ければ UTF-8）
@@ -265,7 +273,7 @@ namespace Tebunko.Native
                 return result;
             }
             XmlDocument doc = OfficeXml.Load(xml);
-            Dictionary<string, int> index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, int> index = new Dictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
             foreach (XmlNode node in doc.GetElementsByTagName("Relationship", OfficeXml.NsPkgRel))
             {
                 XmlElement rel = (XmlElement)node;
@@ -294,7 +302,7 @@ namespace Tebunko.Native
 
         public Dictionary<string, OfficeRelation> ReadRelations(string partName)
         {
-            Dictionary<string, OfficeRelation> map = new Dictionary<string, OfficeRelation>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, OfficeRelation> map = new Dictionary<string, OfficeRelation>(StringComparer.CurrentCultureIgnoreCase);
             foreach (KeyValuePair<string, OfficeRelation> pair in ReadRelationList(partName))
             {
                 map[pair.Key] = pair.Value;
@@ -353,10 +361,36 @@ namespace Tebunko.Native
             get { return TimeSpan.FromSeconds(5); }
         }
 
-        // PowerShell の -eq（文字列は大文字と小文字を区別しない）
+        // PowerShell の -eq・-in と同じ比べ（LanguagePrimitives.Equals。文字列は InvariantCulture で大文字と小文字を区別しない）。
+        // 序数で同じなら真。両方 ASCII なら序数で大文字と小文字を区別しない比べ（InvariantCulture と同じ結果で速い）。
+        // それ以外は InvariantCulture の IgnoreCase（ソフトハイフンなど、比べで無視される文字も PowerShell と同じに扱う）
         public static bool Eq(string a, string b)
         {
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            if (string.Equals(a, b, StringComparison.Ordinal))
+            {
+                return true;
+            }
+            if (a == null || b == null)
+            {
+                return false;
+            }
+            if (IsAscii(a) && IsAscii(b))
+            {
+                return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            }
+            return string.Compare(a, b, CultureInfo.InvariantCulture, CompareOptions.IgnoreCase) == 0;
+        }
+
+        public static bool IsAscii(string value)
+        {
+            foreach (char c in value)
+            {
+                if (c > 0x7F)
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         // PowerPoint で読み飛ばすプレースホルダー（office_reader.ps1 の skipPlaceholderTypes）
@@ -454,6 +488,7 @@ namespace Tebunko.Native
 
             XmlReaderSettings settings = new XmlReaderSettings();
             settings.DtdProcessing = DtdProcessing.Prohibit;
+            settings.XmlResolver = null;
             using (XmlReader reader = XmlReader.Create(new StringReader(xml), settings))
             {
                 bool hasNode = reader.Read();
@@ -810,15 +845,17 @@ namespace Tebunko.Native
                     continue;
                 }
                 XmlElement element = child as XmlElement;
-                if (element != null)
+                if (element == null)
                 {
-                    foreach (XmlNode v in element.GetElementsByTagName("v", NsChart))
+                    // 名前が tx で要素でないもの（処理命令など）。PowerShell の読み手の動き（GetElementsByTagName を呼べない）に任せる
+                    throw new OfficeFallbackException("chart tx");
+                }
+                foreach (XmlNode v in element.GetElementsByTagName("v", NsChart))
+                {
+                    string text = v.InnerText.Trim();
+                    if (text != "" && seen.Add(text))
                     {
-                        string text = v.InnerText.Trim();
-                        if (text != "" && seen.Add(text))
-                        {
-                            texts.Add(text);
-                        }
+                        texts.Add(text);
                     }
                 }
                 break;
@@ -896,7 +933,7 @@ namespace Tebunko.Native
 
             Dictionary<string, OfficeRelation> rels = package.ReadRelations("word/document.xml");
             List<KeyValuePair<string, string>> comments = ReadComments(package.ReadEntry("word/comments.xml"));
-            Dictionary<string, string> commentById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, string> commentById = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
             foreach (KeyValuePair<string, string> comment in comments)
             {
                 commentById[comment.Key] = comment.Value;
@@ -977,7 +1014,7 @@ namespace Tebunko.Native
         private static void AddUnusedComments(OfficeUnits units, List<KeyValuePair<string, string>> comments, Dictionary<string, string> commentById, HashSet<string> used)
         {
             List<string> keys = new List<string>();
-            HashSet<string> seenKey = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> seenKey = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
             foreach (KeyValuePair<string, string> comment in comments)
             {
                 if (seenKey.Add(comment.Key))
@@ -1011,6 +1048,12 @@ namespace Tebunko.Native
             }
         }
 
+        // フッターの部品か（PowerShell の FullName -notmatch "/header"）
+        private static bool IsFooterPart(string name)
+        {
+            return !Regex.IsMatch(name, "/header", RegexOptions.IgnoreCase, OfficeXml.RegexTimeout);
+        }
+
         // ヘッダー・フッター（ヘッダー → フッター、名前の順。同じ行は 1 回）
         private static void AddHeaderFooter(OfficePackage package, OfficeUnits units)
         {
@@ -1027,10 +1070,22 @@ namespace Tebunko.Native
             {
                 ordered.Add(new KeyValuePair<int, string>(i, parts[i]));
             }
+            // 名前の比べが 0 になる組（大文字と小文字だけ違う名前など）は、並びが PowerShell の Sort-Object で決まるので、PowerShell の読み手で読み直す
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                for (int j = i + 1; j < ordered.Count; j++)
+                {
+                    if (IsFooterPart(ordered[i].Value) == IsFooterPart(ordered[j].Value) &&
+                        string.Compare(ordered[i].Value, ordered[j].Value, CultureInfo.CurrentCulture, CompareOptions.IgnoreCase) == 0)
+                    {
+                        throw new OfficeFallbackException("header order");
+                    }
+                }
+            }
             ordered.Sort(delegate (KeyValuePair<int, string> a, KeyValuePair<int, string> b)
             {
-                bool aFooter = !Regex.IsMatch(a.Value, "/header", RegexOptions.IgnoreCase, OfficeXml.RegexTimeout);
-                bool bFooter = !Regex.IsMatch(b.Value, "/header", RegexOptions.IgnoreCase, OfficeXml.RegexTimeout);
+                bool aFooter = IsFooterPart(a.Value);
+                bool bFooter = IsFooterPart(b.Value);
                 if (aFooter != bFooter)
                 {
                     return aFooter ? 1 : -1;
@@ -1098,7 +1153,7 @@ namespace Tebunko.Native
                     }
                 }
                 List<KeyValuePair<string, OfficeRelation>> slideRelList = package.ReadRelationList(rel.Target);
-                Dictionary<string, OfficeRelation> slideRels = new Dictionary<string, OfficeRelation>(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, OfficeRelation> slideRels = new Dictionary<string, OfficeRelation>(StringComparer.CurrentCultureIgnoreCase);
                 foreach (KeyValuePair<string, OfficeRelation> pair in slideRelList)
                 {
                     slideRels[pair.Key] = pair.Value;
@@ -1159,6 +1214,11 @@ namespace Tebunko.Native
             OfficeRelation found = null;
             foreach (KeyValuePair<string, OfficeRelation> pair in rels)
             {
+                if (!OfficeXml.IsAscii(pair.Value.Type))
+                {
+                    // -like の比べ方（WildcardPattern）を ASCII の外まで写さない
+                    throw new OfficeFallbackException("relation type");
+                }
                 if (pair.Value.Type.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
                 {
                     if (found != null)

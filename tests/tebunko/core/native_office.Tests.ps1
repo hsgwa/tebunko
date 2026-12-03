@@ -190,6 +190,28 @@ Describe "C# の読み手と PowerShell の読み手が同じ結果を出す（D
         $done | Should -BeGreaterOrEqual 25
     }
 
+    It "DLL があれば、readDocumentUnits は PowerShell の読み手を呼ばずに C# の読み手で読み、同じユニットを返す（<name>）" -TestCases @(
+        @{ name = "Word"; file = "基本.docx"; isWord = $true }
+        @{ name = "PowerPoint"; file = "基本.pptx"; isWord = $false }
+    ) {
+        param ($name, $file, $isWord)
+        $path = @(Get-ChildItem -LiteralPath (Join-Path $testDataDir "office") -Recurse -File -Filter $file)[0].FullName
+        $expected = $(if ($isWord) { readDocxUnits $path } else { readPptxUnits $path })
+        Mock readDocxUnits { throw "PowerShell の読み手を呼んではいけない" }
+        Mock readPptxUnits { throw "PowerShell の読み手を呼んではいけない" }
+        $timing = @{}
+        $units = readDocumentUnits $isWord $path $null $null $timing
+        (formatUnits $units) | Should -BeExactly (formatUnits $expected)
+        $timing.Native | Should -Be "C#"
+    }
+
+    It "読み直したときは、理由の種類を timing に入れる" {
+        $path = @(Get-ChildItem -LiteralPath $testDataDir -Recurse -File -Filter "見積書.docx" | Where-Object { $_.FullName -like "*embedded-objects*" })[0].FullName
+        $timing = @{}
+        [void](readDocumentUnits $true $path (New-Object System.Collections.Generic.List[string]) (New-Object System.Collections.Generic.List[object]) $timing)
+        $timing.Native | Should -Be "embed"
+    }
+
     It "埋め込みのある文書は、PowerShell の読み手で読み直す（読み手を通しで使っても結果は同じ）" {
         $path = @(Get-ChildItem -LiteralPath $testDataDir -Recurse -File -Filter "見積書.docx" | Where-Object { $_.FullName -like "*embedded-objects*" })[0].FullName
         (invokeNativeRead $path).Reason | Should -Be "embed"
@@ -205,6 +227,8 @@ Describe "C# の読み手と PowerShell の読み手が同じ結果を出す（D
         @{ label = "テキストボックス（代替表示は読まない・中の表）"; body = '<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><w:txbxContent><w:p><w:r><w:t>箱</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>箱の表</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:txbxContent></w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent><w:p><w:r><w:t>箱</w:t></w:r></w:p></w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent><w:t>本文側</w:t></w:r></w:p>' }
         @{ label = "表の中のテキストボックス"; body = '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>セル</w:t></w:r><w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>セルの箱</w:t></w:r></w:p></w:txbxContent></w:drawing></w:r></w:p></w:tc></w:tr></w:tbl>' }
         @{ label = "書式・移動元・大文字の要素名"; body = '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>太字</w:t></w:r><w:moveFrom><w:r><w:t>移動元</w:t></w:r></w:moveFrom><w:moveTo><w:r><w:t>移動先</w:t></w:r></w:moveTo></w:p><w:P><w:R><w:T>大文字</w:T></w:R></w:P>' }
+        # ソフトハイフン（U+00AD）は InvariantCulture の比べで無視される（PowerShell の -eq では "pa&#173;ge" と "page" が同じ）
+        @{ label = "ソフトハイフン入りの改ページの種類"; body = '<w:p><w:r><w:t>前</w:t></w:r><w:r><w:br w:type="pa&#173;ge"/></w:r></w:p><w:p><w:r><w:t>後</w:t></w:r><w:r><w:br w:type="&#173;column"/><w:t>列</w:t></w:r></w:p>' }
         @{ label = "空白だけの文字と CDATA"; body = "<w:p><w:r><w:t xml:space=`"preserve`">   </w:t></w:r></w:p><w:p><w:r><w:t><![CDATA[a<b]]></w:t></w:r></w:p><w:p><w:r><w:t>改`r`n行</w:t></w:r></w:p>" }
     ) {
         param ($label, $body)
@@ -269,13 +293,25 @@ Describe "C# の読み手と PowerShell の読み手が同じ結果を出す（D
         @{ label = "壊れた XML"; entries = @{ "word/document.xml" = "<w:document NS><w:body><w:p>" } }
         @{ label = "本文が無い"; entries = @{ "word/other.xml" = "<x/>" } }
         @{ label = "埋め込み（Word）"; entries = @{ "word/document.xml" = '<w:document NS><w:body><w:p><w:r><w:object><o:OLEObject Type="Embed" r:id="rId9"/></w:object></w:r></w:p></w:body></w:document>' } }
+        @{ label = "大文字と小文字だけ違うヘッダーの部品（並びが Sort-Object で決まる）"; entries = @{ "word/document.xml" = '<w:document NS><w:body><w:p><w:r><w:t>本文</w:t></w:r></w:p></w:body></w:document>'; "word/header1.xml" = '<w:hdr NS><w:p><w:r><w:t>小文字</w:t></w:r></w:p></w:hdr>' }; extra = @("word/HEADER1.xml", '<w:hdr NS><w:p><w:r><w:t>大文字</w:t></w:r></w:p></w:hdr>') }
         @{ label = "参照の無いコメントの番号が同じ"; entries = @{ "word/document.xml" = '<w:document NS><w:body><w:p><w:r><w:t>本文</w:t></w:r></w:p></w:body></w:document>'; "word/comments.xml" = '<w:comments NS><w:comment w:id="a"><w:p><w:r><w:t>x</w:t></w:r></w:p></w:comment><w:comment w:id="b"><w:p><w:r><w:t>y</w:t></w:r></w:p></w:comment></w:comments>' } }
     ) {
-        param ($label, $entries)
+        param ($label, $entries, $extra)
         $path = Join-Path $TestDrive "読み直し.docx"
         $filled = @{}
         foreach ($name in $entries.Keys) { $filled[$name] = $entries[$name].Replace(" NS>", " ${wNs}>") }
         newZip $path $filled
+        if ($extra) {
+            # hashtable では大文字と小文字だけ違う名前を並べられないので、ZIP に後から足す
+            $zip = [System.IO.Compression.ZipFile]::Open($path, [System.IO.Compression.ZipArchiveMode]::Update)
+            try {
+                $writer = New-Object System.IO.StreamWriter($zip.CreateEntry($extra[0]).Open(), (New-Object System.Text.UTF8Encoding($false)))
+                $writer.Write($extra[1].Replace(" NS>", " ${wNs}>"))
+                $writer.Dispose()
+            } finally {
+                $zip.Dispose()
+            }
+        }
         (invokeNativeRead $path).Done | Should -BeFalse
         $expected = readWithPowerShell $path
         $actual = try { @{ Units = (readDocumentUnits $true $path (New-Object System.Collections.Generic.List[string]) (New-Object System.Collections.Generic.List[object])) } } catch { @{ Error = $_.Exception.Message } }

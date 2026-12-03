@@ -159,7 +159,8 @@ function invokeTimedIngest {
     } finally {
         $watch.Stop()
         $copyMs = [double]$timing.CopyMs
-        $result.Timing = @{ CopyMs = $copyMs; ExtractMs = [Math]::Max(0.0, $watch.Elapsed.TotalMilliseconds - $copyMs); PublishMs = 0.0 }
+        # Native は Word・PowerPoint の文書を C# の部品で読んだか（"C#"）・読み直しの理由の種類（readDocumentUnits。使わないときは無い）
+        $result.Timing = @{ CopyMs = $copyMs; ExtractMs = [Math]::Max(0.0, $watch.Elapsed.TotalMilliseconds - $copyMs); PublishMs = 0.0; Native = $timing['Native'] }
     }
 }
 
@@ -401,6 +402,9 @@ function addIngestResultTiming {
         $time = @{ CopyMs = 0.0; ExtractMs = 0.0; PublishMs = 0.0 }
     }
     $script:ingestTiming.AddFile((getIngestKind ([string]$result.RelPath)), (getIngestOutcome $result), [double]$time.CopyMs, [double]$time.ExtractMs, [double]$time.PublishMs)
+    if ($time.Native) {
+        $script:ingestTiming.AddNative([string]$time.Native)
+    }
 }
 
 function addPostponedTiming {

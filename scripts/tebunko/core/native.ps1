@@ -229,8 +229,9 @@ function importNativeCoreState {
 
 function readNativeOfficeUnits {
     # C# の部品で Word・PowerPoint の文書を読み、readDocxUnits・readPptxUnits（scripts\shared\office\office_reader.ps1）と同じユニット
-    # （場所の名前 → 行の並びの順序付き辞書）を返す。C# が読まなかったとき（埋め込みがある・壊れている・大きさの上限を超えたなど。
-    # scripts\native\OfficeReader.cs）は $null を返し、呼ぶ側が PowerShell の読み手で読み直す（例外とログは PowerShell の読み手が作る）。
+    # （場所の名前 → 行の並びの順序付き辞書）を @{ Units; Reason } の Units で返す。C# が読まなかったとき（埋め込みがある・壊れている・
+    # 大きさの上限を超えたなど。scripts\native\OfficeReader.cs）は Units が $null で、Reason に理由の種類が入る。
+    # 呼ぶ側は PowerShell の読み手で読み直す（例外とログは PowerShell の読み手が作る）。
     #   core: getNativeCore の結果。kind: "docx" か "pptx"。partMaxBytes・totalMaxBytes: 読む量の上限（office_reader.ps1 の値を渡す）
     param (
         $core,
@@ -249,13 +250,14 @@ function readNativeOfficeUnits {
     $reader = $core.OfficeReader
     $result = $reader::Read($request)
     if (!$result.Done) {
-        return $null
+        # 読み直しの理由の種類（C# の理由の ":" より前。例 embed・size・XmlException）
+        return @{ Units = $null; Reason = ([string]$result.Reason -split ":")[0].Trim() }
     }
     $units = New-Object System.Collections.Specialized.OrderedDictionary
     for ($i = 0; $i -lt $result.Places.Length; $i++) {
         $units[$result.Places[$i]] = $result.Lines[$i]
     }
-    return $units
+    return @{ Units = $units; Reason = "" }
 }
 
 function getNativeCoreStatus {

@@ -527,7 +527,7 @@ function extractDocument {
         # shared/ はツールを知らないため、読めなかった部品の名前・サイズの上限の詳細をここでログに書く
         $embedFailures = New-Object System.Collections.Generic.List[string]
         $embedSizeFailures = New-Object System.Collections.Generic.List[object]
-        $units = readDocumentUnits $isWord $readPath $embedFailures $embedSizeFailures
+        $units = readDocumentUnits $isWord $readPath $embedFailures $embedSizeFailures $timing
         foreach ($sizeFailure in $embedSizeFailures) {
             writeZipSizeLimitLog $sizeFailure
         }
@@ -542,19 +542,25 @@ function extractDocument {
 function readDocumentUnits {
     # Word・PowerPoint の新形式（ZIP）の文書を読み、場所ごとの行（ユニット）を返す。
     # C# の部品（getNativeCore）が使えれば C# の読み手で読み、使えない・C# が読まなかった（埋め込みがある・壊れている・大きさの上限を超えたなど）ときは、
-    # 今の PowerShell の読み手（readDocxUnits・readPptxUnits）で読む。どちらで読んでも結果は同じ（tests\tebunko\core\native_office.Tests.ps1）
+    # 今の PowerShell の読み手（readDocxUnits・readPptxUnits）で読む。どちらで読んでも結果は同じ（tests\tebunko\core\native_office.Tests.ps1）。
+    # timing（hashtable。既定 $null）を渡すと、C# の部品を使えたときに、C# で読んだか（"C#"）・読み直しの理由の種類を timing['Native'] に入れる
+    # （司令が IngestTiming で数え、取り込みの終わりのログに書く）
     param (
         [bool]$isWord,
         [string]$readPath,
         [System.Collections.Generic.List[string]]$failures,
-        [System.Collections.Generic.List[object]]$sizeFailures
+        [System.Collections.Generic.List[object]]$sizeFailures,
+        [hashtable]$timing = $null
     )
 
     $core = getNativeCore
     if ($null -ne $core) {
-        $units = readNativeOfficeUnits $core (toLongPath $readPath) $(if ($isWord) { "docx" } else { "pptx" }) $script:zipPartMaxBytes $script:zipTotalMaxBytes
-        if ($null -ne $units) {
-            return $units
+        $native = readNativeOfficeUnits $core (toLongPath $readPath) $(if ($isWord) { "docx" } else { "pptx" }) $script:zipPartMaxBytes $script:zipTotalMaxBytes
+        if ($null -ne $timing) {
+            $timing['Native'] = $(if ($null -ne $native.Units) { "C#" } else { $native.Reason })
+        }
+        if ($null -ne $native.Units) {
+            return $native.Units
         }
     }
     if ($isWord) {

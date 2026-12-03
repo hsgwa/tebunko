@@ -767,6 +767,11 @@ if ($ingestResult) {
     add "| xlsx | docx | pptx | doc | ppt | 合計 | 成功 | 失敗 | 読み取りのスレッド | 使った Office のレーン | 回数 |"
     add "|---|---|---|---|---|---|---|---|---|---|---|"
     add ("| {0:N0} | {1:N0} | {2:N0} | {3:N0} | {4:N0} | {5:N0} | {6:N0} | {7:N0} | {8} | {9} | {10} |" -f $ig.Files.xlsx, $ig.Files.docx, $ig.Files.pptx, $ig.Files.doc, $ig.Files.ppt, $ig.Total, $ig.Done, $ig.Failed, $ig.Threads, $ig.Lanes, $ig.Repeat)
+    if ($ig.Native) {
+        # どの経路で読んだか（C# の部品の情報の無い版の結果では出さない）
+        add
+        add (formatNativeReads $ig.Native $ig.NativeReads)
+    }
     if ($ig.Failed -gt 0) {
         add
         add "**取り込みに失敗したファイルがある（最大 $($ig.Failed) 件）。時間は失敗を含む。**"
