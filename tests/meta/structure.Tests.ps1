@@ -627,7 +627,8 @@ Describe "単一 .ps1 化の決まり（AST。docs/design/structure/single-scrip
             return $true
         }
 
-        $allScriptFiles = @(Get-ChildItem -LiteralPath $singleScriptsDir -Recurse -Filter "*.ps1")
+        # scripts\native\build.ps1（管理者が DLL をビルドする台本）は、単一 .ps1 版に入らないので対象の外
+        $allScriptFiles = @(Get-ChildItem -LiteralPath $singleScriptsDir -Recurse -Filter "*.ps1" | Where-Object { $_.FullName -ne (Join-Path $singleScriptsDir "native\build.ps1") })
         $parsedAsts = @{}
         foreach ($f in $allScriptFiles) {
             $parsedAsts[$f.FullName] = [System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$null)

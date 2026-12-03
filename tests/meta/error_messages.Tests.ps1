@@ -47,6 +47,7 @@ BeforeAll {
         @{ Text = "ファイル形式|破損|壊れ|corrupt|file format"; Reason = "describeIngestError が、例外のメッセージを分類するために使う語（利用者に出す文言ではない）" }
         @{ Text = "IngestDispatcher の options に {} がありません。"; Reason = "開発者向けの内部エラー（部品の渡し忘れを知らせる）" }
         @{ Text = "待つ間のダイアログの場面が不明です: {}"; Reason = "開発者向けの内部エラー（場面の名前の書き間違いを知らせる）" }
+        @{ Pattern = '^(C# のソース（\*\.cs）がありません|csc\.exe が見つかりません|\{\} を使っている tebunko があります|\{\} に書き込めません|ビルドに失敗しました|作った DLL の版の印が)'; Reason = "管理者が DLL をビルドするとき（scripts\native\build.ps1）の文言。利用者の画面・ログには出ない（build.ps1 を動かした窓に出る）" }
     )
 
     # 追えない呼び出しの一覧: Key（<ファイル名>:<関数名>:<引数の表記>）・Reason。

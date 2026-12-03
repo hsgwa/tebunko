@@ -8,7 +8,8 @@
 #
 # 確かめること:
 #   1. zip のエントリーが、git ls-files scripts と固定のファイル（tebunko.bat・README.md・LICENSE・VERSION.txt）に過不足なく一致する
-#      （アイコンの形のライセンスの文面 scripts/shared/licenses/ の LICENSE-*.txt が入っていることも確かめる）
+#      （アイコンの形のライセンスの文面 scripts/shared/licenses/ の LICENSE-*.txt が入っていることも確かめる）。
+#      実行できるバイナリ（.dll・.exe）が入っていない（C# の部品はソースだけを配り、DLL は導入する会社の管理者がビルドする）
 #   2. 読み込み口（scripts\tebunko\gui.ps1・indexer.ps1）から dot-source でたどれる先がすべて存在する
 #   3. .ps1 が構文エラーなく解析でき、.xaml が XML として読める
 #   4. Test-FileCatalog -Path .\scripts, .\tebunko.bat が Valid になる
@@ -72,6 +73,7 @@ try {
     }
     foreach ($name in $actual) {
         if ($expected -cnotcontains $name) { $failures.Add("zip に余分なファイル: $name") }
+        if ($name -match '(?i)\.(dll|exe)$') { $failures.Add("zip に実行できるバイナリが入っています（DLL は管理者がビルドします）: $name") }
     }
     # アイコンの形のライセンスの文面（ISC・MIT とも、再配布するときにライセンスの文面を添える）は、git の追跡から外れていても必ず入っている
     # 入っているべき文面は、リポジトリの scripts/shared/licenses/ の LICENSE-*.txt から作る（足せば、そのまま検査に入る）

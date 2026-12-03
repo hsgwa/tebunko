@@ -565,10 +565,11 @@ function findInZip([byte[]]$bytes, [int]$depth = 1) {
     return $found
 }
 
-# .ps1・.xaml は BOM 付き UTF-8・CRLF（PowerShell 5.1 は BOM が無いと CP932 で読むため）。
+# .ps1・.xaml と、C# の部品のソース（scripts/native/*.cs）は BOM 付き UTF-8・CRLF（PowerShell 5.1 は BOM が無いと CP932 で読むため。
+# C# のソースは日本語のコメント・文言を含み、csc.exe と版の印のハッシュがバイト列で読むため）。
 # git は改行を LF にして記録する（core.autocrlf）ため、BOM は記録された内容で、改行は作業ツリーのファイルで調べる
 function findEncodingProblems([string]$path, [byte[]]$bytes) {
-    if ($path -notmatch '(?i)\.(ps1|xaml)$') { return @() }
+    if ($path -notmatch '(?i)\.(ps1|xaml)$' -and $path -notmatch '(?i)^scripts/native/[^/]+\.cs$') { return @() }
     $problems = @()
     if (!($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)) {
         $problems += "BOM 付き UTF-8 ではない"
