@@ -4523,7 +4523,7 @@
 </tr>
 <tr>
 <td>列挙</td>
-<td>本文インデックスのファイルの列挙（<code>getContentIndexFiles</code> → <code>findContentIndexFiles</code>）は、.NET（<code>DirectoryInfo.GetFiles</code>）で <code>content_index.*.tsv</code> を 1 回で集め、更新日時・サイズも列挙のときに得る</td>
+<td>本文インデックスのファイルの列挙（<code>getContentIndexFiles</code> → <code>findContentIndexFiles</code>）は、.NET（<code>DirectoryInfo.GetFiles</code>）で <code>content_index.*.tsv</code> を 1 回で集め、更新日時・サイズも列挙のときに得る。並べ替えは、1 件ごとにスクリプトブロックを呼ぶ <code>Sort-Object</code> を使わず、フォルダ名・ファイル名などの順位を .NET（<code>CurrentCultureIgnoreCase</code>）で求めて、順位をつないだ数で並べる（<code>sortContentIndexEntries</code>。並びは <code>Sort-Object</code> と同じ）。検索対象が 1 つなら、並べ直さない。検索対象のフォルダの確かめは、絶対パスなら <code>Test-Path</code>・<code>Resolve-Path</code>（プロバイダーを通る）を使わず .NET で行う（<code>resolveContentIndexRoot</code>）。gram 索引で絞れなかったときは、その中で列挙した結果を使い回し、列挙を 2 回しない</td>
 </tr>
 <tr>
 <td>読む大きさの上限</td>
@@ -4583,7 +4583,7 @@
 <li>検索の速さが落ちていないことは、回帰テスト（<code>tests/tools/perf_search.Tests.ps1</code>）が語ごとの中央値を上限と比べて確かめる。選択行のプレビューの読み込みと残るメモリは <code>tests/tools/perf_preview.Tests.ps1</code> が確かめる。PR にラベル <code>perf-check</code> を付けたときと main への push で <code>perf-check.yml</code> が流す（<a href="../../testing/perf-check/">速さの回帰テストと上限の決め方</a>）。</li>
 </ul>
 <h2 id="用意の空の検索">用意の空の検索<a class="headerlink" href="#用意の空の検索" title="Permanent link">&para;</a></h2>
-<p>検索の 1 回目の時間の多くは、関数を初めて動かす分と、ディレクトリと gram 索引の区画を初めて開く分である（<code>Test-Path</code>・<code>Resolve-Path</code>・<code>Sort-Object</code> を .NET に置き換えても、照合のプールを先に温めても、区画を開いたままにしても、1 回目は速くならなかった）。そこで司令のスレッドは、lib.ps1 の読み込みと照合のプールの用意の後に、空の検索を 1 回通す（<code>invokeSearchPrewarm</code>。画面を開いてから利用者が語を打つ間に済ませる。開いた直後の用意の時間は、1 回目の検索の目標に含めない）。</p>
+<p>検索の 1 回目の時間の多くは、関数を初めて動かす分と、ディレクトリと gram 索引の区画を初めて開く分である（<code>Test-Path</code>・<code>Resolve-Path</code>・<code>Sort-Object</code> を .NET に置き換えても、照合のプールを先に温めても、区画を開いたままにしても、それだけでは 1 回目は速くならなかった。#371）。上の「列挙」の置き換えと使い回しは、空の検索の後にも検索ごとに残る列挙の手数を減らすために、空の検索と組み合わせて入れている。そこで司令のスレッドは、lib.ps1 の読み込みと照合のプールの用意の後に、空の検索を 1 回通す（<code>invokeSearchPrewarm</code>。画面を開いてから利用者が語を打つ間に済ませる。開いた直後の用意の時間は、1 回目の検索の目標に含めない）。</p>
 <ul>
 <li>通すもの: 今のワークスペースのインデックスの置き場の全体の列挙（<code>getGramContentIndexFiles</code>。gram 索引を使えなければ <code>getContentIndexFiles</code>）、gram 索引の目録と区画を開く（読んだ中身は上の区画の入れ物に残る）、照合の用意（<code>searchContentIndex</code> に空の一覧を渡す。正規表現と絞り込みの条件を作る）。語は私用領域の 3 文字（<code>searchPrewarmWord</code>）で、どの区画にも無いので候補は 0 件になる。</li>
 <li>本文インデックスのファイルは読まない。何も書かない（溢れの置き場を消さない・処理の記録を書かない・設定を読み書きしない）。失敗しても例外を投げず、本当の検索はそのまま行う。</li>

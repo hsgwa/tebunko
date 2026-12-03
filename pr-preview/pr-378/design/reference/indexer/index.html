@@ -5182,12 +5182,6 @@
 <td>結果を受け取らずに後回しにした分の件数だけを足す（時間は足さない）</td>
 </tr>
 <tr>
-<td><code>GetOutcome</code> / <code>GetKind</code>（static）</td>
-<td>result / relPath</td>
-<td>string</td>
-<td>結果を Ok・Reroute・Postponed・Failed に分ける / 拡張子（小文字）</td>
-</tr>
-<tr>
 <td><code>ToHashtable</code></td>
 <td>–</td>
 <td><code>@{ Stages; Kinds }</code></td>
@@ -5201,7 +5195,7 @@
 </tr>
 </tbody>
 </table>
-<p>司令の側の関数は <code>indexer_run.ps1</code> にある。<code>addStageTiming</code>（Stopwatch の経過を段に足す）・<code>addIngestResultTiming</code>（取り込みの結果の <code>Timing</code>〔<code>invokeTimedIngest</code>・<code>publishTsvTimed</code> が測ったコピー・抽出・置き場への移し〕を種類に足す）・<code>addPostponedTiming</code>・<code>addReceivedTiming</code>（受け取った結果の時間を足す）・<code>postponeAbandonedEntries</code>・<code>postponeUndispatched</code>・<code>dropVanishedFile</code>（取り込みの司令の分け出し）・<code>writeStageTimingLog</code>（回の終わりに受け渡しの口の <code>StageTimings</code> に入れ、ログに書く）。<code>flushPendingPublish</code> は段階（既定は仕上げのまとめ。起動の中・取り込みの中は別の段）を受け取り、中身は <code>publishFlushable</code>。測る側の <code>getIngestStageTimings</code>（<code>tools/perf/ingest_common.ps1</code>）は口の <code>StageTimings</code> を読む（無い版は <code>$null</code>）。</p>
+<p>結果を Ok・Reroute・Postponed・Failed に分ける <code>getIngestOutcome</code> と、種類（拡張子。小文字）を返す <code>getIngestKind</code> は、同じファイルの関数にする（クラスの静的メソッドにしない。<a href="../../structure/classes/#クラスと関数の使い分け">クラスと関数の使い分け</a>）。司令の側の関数は <code>indexer_run.ps1</code> にある。<code>addStageTiming</code>（Stopwatch の経過を段に足す）・<code>addIngestResultTiming</code>（取り込みの結果の <code>Timing</code>〔<code>invokeTimedIngest</code>・<code>publishTsvTimed</code> が測ったコピー・抽出・置き場への移し〕を種類に足す）・<code>addPostponedTiming</code>・<code>addReceivedTiming</code>（受け取った結果の時間を足す）・<code>postponeAbandonedEntries</code>・<code>postponeUndispatched</code>・<code>dropVanishedFile</code>（取り込みの司令の分け出し）・<code>writeStageTimingLog</code>（回の終わりに受け渡しの口の <code>StageTimings</code> に入れ、ログに書く）。<code>flushPendingPublish</code> は段階（既定は仕上げのまとめ。起動の中・取り込みの中は別の段）を受け取り、中身は <code>publishFlushable</code>。測る側の <code>getIngestStageTimings</code>（<code>tools/perf/ingest_common.ps1</code>）は口の <code>StageTimings</code> を読む（無い版は <code>$null</code>）。</p>
 <h3 id="ingestplannertebunkoindexerindexer_planps1司令のスレッドで作る">IngestPlanner（<code>tebunko/indexer/indexer_plan.ps1</code>。司令のスレッドで作る）<a class="headerlink" href="#ingestplannertebunkoindexerindexer_planps1司令のスレッドで作る" title="Permanent link">&para;</a></h3>
 <p>クロール対象フォルダへの名前の割り当てと、クロールの結果から取り込む順番を決める。取り込み直すかの判断は <code>indexer_decide.ps1</code> の関数を <code>createTargetList</code> 経由で呼ぶ。計画の種類・状態の値はコンストラクタの <code>kinds</code>（<code>Unchecked</code>・<code>Missing</code>・<code>Dropped</code>・<code>StateFailed</code>。足りなければ例外）で、名前の保存は、<code>SaveNames</code> に司令が渡すスクリプトブロック（中身は <code>IndexCatalog.StoreAssignedNames</code>）で行う。メソッドは次の順に呼ぶ: <code>AssignNames</code> → <code>SaveNames</code> → <code>SelectOnly</code>（選んだときだけ）→ <code>Crawl</code> → <code>KeepForCancel</code>（取りやめるとき）か <code>ApplyFailed</code> → <code>ApplyInterrupted</code> → <code>FolderByName</code>。<code>AssignNames</code> の前に <code>Crawl</code> を呼ぶと例外にする。結果は <code>Folders</code>・<code>Previous</code>・<code>Dropped</code>・<code>Only</code>・<code>Rows</code>・<code>Targets</code>・<code>Failed</code>・<code>Cloud</code>（クラウドにだけあるファイル）・<code>Plan</code>・<code>RemovedPaths</code>・<code>Carried</code> で読む。</p>
 <table>
