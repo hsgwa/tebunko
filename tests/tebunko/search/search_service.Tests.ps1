@@ -702,3 +702,156 @@ Describe "invokeSearchRequest（gram 索引）" -Tag Io {
         (takeHits $request).Count | Should -Be 0
     }
 }
+
+Describe "invokeSearchPrewarm（用意の空の検索）" -Tag Io {
+    BeforeAll {
+        function script:newPrewarmWorkspace {
+            # インデックス「営業」に本文インデックスのファイルを 2 つ置き、gram 索引を作ったワークスペースを返す
+            param ([string]$dir, [bool]$gram = $true)
+            $ws = [Workspace]::new($dir)
+            foreach ($item in @(@("a", "A.xlsx", "単価 105"), @("b", "B.xlsx", "見積書 千代田区"))) {
+                $path = Join-Path $ws.IndexDir "営業\$($item[0])\content_index.xlsx.001.tsv"
+                [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+                writeContentIndexFile $path (convertToContentIndexText @(@{ Name = $item[1]; Places = @(@{ Place = "S"; Text = $item[2] }) }))
+            }
+            if ($gram) { [void](updateGramIndexOf $ws.IndexDir $ws.GramDir "営業") }
+            return $ws
+        }
+
+        function script:getTreeSnapshot {
+            # フォルダの下のすべてのファイル・フォルダのパスと、ファイルの大きさ・更新日時（書き換えていないことを比べる）。
+            # フォルダの更新日時は、中にファイルを作った少し後に変わることがあるので比べない（作った・消したものはパスで分かる）
+            param ([string]$dir)
+            return @(Get-ChildItem -LiteralPath $dir -Recurse -Force | Sort-Object FullName | ForEach-Object {
+                    if ($_.PSIsContainer) { "$($_.FullName)|d" } else { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }
+                })
+        }
+    }
+
+    It "列挙・gram 索引の区画を開く・照合の用意を通し、本文インデックスのファイルは読まない（照合に空の一覧を渡す）" {
+        $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_read")
+        $segmentCache = newGramSegmentCache
+        Mock searchContentIndex { @{ Hits = @(); Total = 0; Truncated = $false; Cancelled = $false; Skipped = @() } }
+        invokeSearchPrewarm $ws $null $segmentCache @{ Stop = $false } | Should -Be $true
+        $segmentCache.Entries.Count | Should -Be 1
+        Should -Invoke -CommandName searchContentIndex -Times 1 -Exactly -Scope It -ParameterFilter { @($contentIndexFiles).Count -eq 0 }
+    }
+
+    It "ワークスペース（本文インデックス・gram 索引・溢れの置き場）と設定ファイルを書き換えない" {
+        $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_write")
+        # 前の検索の溢れが残っているつもり（本当の検索は始めに消すが、用意の空の検索は消さない）
+        $overflow = getSearchOverflowPidDir $ws.TmpRoot
+        [void][System.IO.Directory]::CreateDirectory("$overflow\export")
+        Set-Content -LiteralPath "$overflow\export\body.tmp" -Value "x"
+        $settings = if (Test-Path -LiteralPath ${settingsFile}) { (Get-Item -LiteralPath ${settingsFile}).LastWriteTimeUtc.Ticks } else { $null }
+        $before = getTreeSnapshot $ws.Dir
+        invokeSearchPrewarm $ws $null (newGramSegmentCache) @{ Stop = $false } | Should -Be $true
+        getTreeSnapshot $ws.Dir | Should -Be $before
+        $after = if (Test-Path -LiteralPath ${settingsFile}) { (Get-Item -LiteralPath ${settingsFile}).LastWriteTimeUtc.Ticks } else { $null }
+        $after | Should -Be $settings
+    }
+
+    It "gram 索引が無いときも、列挙だけは通し、本文は読まない" {
+        $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_nogram") $false
+        Mock getContentIndexFiles { @{ Folders = @(); ContentIndexFiles = @() } }
+        Mock searchContentIndex { @{ Hits = @(); Total = 0; Truncated = $false; Cancelled = $false; Skipped = @() } }
+        invokeSearchPrewarm $ws $null (newGramSegmentCache) @{ Stop = $false } | Should -Be $true
+        Should -Invoke -CommandName getContentIndexFiles -Times 1 -Exactly -Scope It
+        Should -Invoke -CommandName searchContentIndex -Times 1 -Exactly -Scope It -ParameterFilter { @($contentIndexFiles).Count -eq 0 }
+    }
+
+    It "止める合図が立っていれば、照合の用意に進まずに `$false を返す" {
+        $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_stop")
+        Mock searchContentIndex { @{ Hits = @(); Total = 0; Truncated = $false; Cancelled = $false; Skipped = @() } }
+        invokeSearchPrewarm $ws $null (newGramSegmentCache) @{ Stop = $true } | Should -Be $false
+        Should -Invoke -CommandName searchContentIndex -Times 0 -Exactly -Scope It
+    }
+
+    It "失敗しても例外を投げずに `$false を返す" {
+        $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_fail")
+        Mock getGramContentIndexFiles { throw "読めない" }
+        invokeSearchPrewarm $ws $null (newGramSegmentCache) @{ Stop = $false } | Should -Be $false
+    }
+
+    It "用意の後の本当の検索は、用意をしないときと同じ結果になり、区画の読んだ中身を使い回す" {
+        $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_same")
+        $folders = @(@{ Root = $ws.IndexDir; RelPath = "営業"; Recurse = $true })
+        $plain = newSearchRequest "単価" $true $folders 0 @{} $ws.Dir
+        invokeSearchRequest $plain
+        $segmentCache = newGramSegmentCache
+        invokeSearchPrewarm $ws $null $segmentCache @{ Stop = $false } | Should -Be $true
+        $segment = @($segmentCache.Entries.Values)[0].Segment
+        $warmed = newSearchRequest "単価" $true $folders 0 @{} $ws.Dir
+        invokeSearchRequest $warmed $null $null $null $segmentCache
+        $warmed.Error | Should -BeNullOrEmpty
+        $warmed.GramUsed | Should -Be $true
+        $plain.GramUsed | Should -Be $true
+        $warmed.IndexTotal | Should -Be $plain.IndexTotal
+        @(takeHits $warmed | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.LineNumber)|$($_.Line)" }) |
+            Should -Be @(takeHits $plain | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.LineNumber)|$($_.Line)" })
+        [object]::ReferenceEquals($segment, @($segmentCache.Entries.Values)[0].Segment) | Should -BeTrue
+    }
+}
+
+Describe "SearchService（用意の空の検索）" -Tag Io {
+    BeforeAll {
+        $tsvRoot = Join-Path $TestDrive "prewarm_service_tsv"
+        newTsv "$tsvRoot\A社.xlsx\Sheet1.tsv" @("単価`t105", "単価`t200")
+        $contentIndexRoot = Join-Path $TestDrive "prewarm_service_content_index"
+        [void](newContentIndexFiles $tsvRoot $contentIndexRoot)
+
+        function script:waitReady($service, [int]$seconds = 60) {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            while (!$service.IsReady() -and $service.IsRunning() -and $watch.Elapsed.TotalSeconds -lt $seconds) {
+                Start-Sleep -Milliseconds 20
+            }
+            return $service.IsReady()
+        }
+    }
+
+    It "用意（頼んだワークスペースでの空の検索まで）が済むと IsReady が立ち、その後の要求は今までどおり答える" {
+        $ws = [Workspace]::new((Join-Path $TestDrive "prewarm_service_ws"))
+        foreach ($item in @(@("a", "A.xlsx", "単価 105"), @("b", "B.xlsx", "見積書 千代田区"))) {
+            $path = Join-Path $ws.IndexDir "営業\$($item[0])\content_index.xlsx.001.tsv"
+            [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+            writeContentIndexFile $path (convertToContentIndexText @(@{ Name = $item[1]; Places = @(@{ Place = "S"; Text = $item[2] }) }))
+        }
+        [void](updateGramIndexOf $ws.IndexDir $ws.GramDir "営業")
+        $service = newSearchService (newTsvTextCache) 2 -prewarmDir $ws.Dir
+        try {
+            waitReady $service | Should -Be $true
+            $service.Prewarm.Completed | Should -Be $true
+            $service.Prewarm.Dir | Should -Be $ws.Dir
+            $request = $service.Request((newSearchRequest "単価" $true @(@{ Root = $ws.IndexDir; RelPath = "営業"; Recurse = $true }) 0 @{} $ws.Dir))
+            waitRequest $request | Should -Be $true
+            $request.GramUsed | Should -Be $true
+            (takeHits $request).Count | Should -Be 1
+            $again = $service.Request((newSearchRequest "単価" $true @($contentIndexRoot) 0))
+            waitRequest $again | Should -Be $true
+            (takeHits $again).Count | Should -Be 2
+        } finally {
+            $service.Close()
+        }
+    }
+
+    It "用意の途中で来た要求は、空の検索を止めて先に答える（結果は同じ）" {
+        $service = newSearchService (newTsvTextCache) 2
+        try {
+            $request = $service.Request((newSearchRequest "単価" $true @($contentIndexRoot) 0))
+            $service.Prewarm.Stop | Should -Be $true
+            waitRequest $request | Should -Be $true
+            $request.Error | Should -BeNullOrEmpty
+            (takeHits $request).Count | Should -Be 2
+            $service.IsReady() | Should -Be $true
+        } finally {
+            $service.Close()
+        }
+    }
+
+    It "開いてすぐ閉じても、空の検索を止めてスレッドと照合のプールを片づける" {
+        $service = newSearchService (newTsvTextCache) 2
+        $service.Close()
+        $service.IsRunning() | Should -Be $false
+        $service.Prewarm.Stop | Should -Be $true
+    }
+}

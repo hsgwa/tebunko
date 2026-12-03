@@ -1,7 +1,9 @@
 ﻿# 1 つの語で、同じプロセスのまま -Count 回続けて検索し、1 回ごとの時間とメモリを測る。tools\measure_perf.ps1 が語ごとに別のプロセスで起動する。
 # 検索は、測る tebunko の画面と同じ流れで行う。
 #   service  … #102 以降。検索の司令のスレッド（newSearchService）をプロセスで 1 つ作り、要求（newSearchRequest）を順に送る。
-#              lib.ps1 の読み込みと照合のプールの用意は、司令のスレッドが始めに 1 回だけ行う（1 回目の検索の時間に含まれる）
+#              lib.ps1 の読み込みと照合のプールの用意（用意の空の検索がある版はそれも）は、司令のスレッドが始めに 1 回だけ行う。
+#              画面を開いてから利用者が語を打つ間に済む前提で、用意が済むのを待ってから 1 回目を送る（用意の時間は 1 回目に含めず、1 回目の行の ReadyMs に入れる）。
+#              済んだことが分からない版（IsReady も GetReadyTicks も無い）は待たない
 #   runspace … #102 より前。検索のたびに新しい Runspace で lib.ps1 を読み込み、列挙して照合する（newSearchService が無い版）
 # 置き場が <W>\store\content\<名前> の形で、要求に workDir を渡せる版では、検索先を画面と同じ形（Root = <W>\store\content・RelPath = <名前>）で渡し、
 # 要求に workDir も渡す（検索が <W>\store\gram の gram 索引を探せる）。
@@ -107,6 +109,31 @@ function invokeServiceSearch($service) {
     return @{ TotalMs = $totalMs; ShownMs = $shownMs; FirstHitMs = $firstHitMs; PageMs = $pageMs; HitTotal = $hitTotal; LoadMs = $null; ListMs = $listMs; MatchMs = $totalMs - $listMs; PacksAfterNarrow = [int]$request.IndexTotal; Route = $route; HitPacks = $hitPacks.Count; Hits = $hits; Truncated = [bool]$request.Truncated }
 }
 
+function newServiceForMeasure($cache) {
+    # 検索の司令のスレッドを作る。用意の空の検索がある版（newSearchService -prewarmDir）は、測るワークスペースを探させる（画面では今のワークスペース）。
+    # IsReady が無く GetReadyTicks がある版は、用意が済んだ時刻を読めるよう処理の記録を入れる（区分 startup。検索の記録は書かない）
+    $type = "SearchService" -as [type]
+    $hasIsReady = $type -and $type.GetMethod("IsReady")
+    if (!$hasIsReady -and $type -and $type.GetMethod("GetReadyTicks") -and (Get-Command initTrace -CommandType Function -ErrorAction SilentlyContinue)) { initTrace "startup" }
+    if ($gramWork -and (Get-Command newSearchService).Parameters.ContainsKey("prewarmDir")) { return newSearchService $cache -prewarmDir $gramWork }
+    return newSearchService $cache
+}
+
+function waitServiceReady($service, $watch) {
+    # 司令のスレッドの用意が済むまで待ち、司令のスレッドを作り始めてからの時間（ミリ秒）を返す。済んだことが分からない版は待たずに $null
+    $hasIsReady = [bool]$service.GetType().GetMethod("IsReady")
+    $hasTicks = !$hasIsReady -and [bool]$service.GetType().GetMethod("GetReadyTicks") -and (Get-Command testTraceActive -CommandType Function -ErrorAction SilentlyContinue) -and (testTraceActive)
+    if (!$hasIsReady -and !$hasTicks) { return $null }
+    while ($true) {
+        if ($hasIsReady -and $service.IsReady()) { break }
+        if ($hasTicks -and $service.GetReadyTicks() -gt 0) { break }
+        if (!$service.IsRunning()) { throw "検索のスレッドが止まりました: $($service.GetFailure())" }
+        if ($watch.Elapsed.TotalSeconds -gt 300) { throw "検索の司令のスレッドの用意が 300 秒で済みませんでした。" }
+        [System.Threading.Thread]::Sleep(5)
+    }
+    return $watch.Elapsed.TotalMilliseconds
+}
+
 # runspace: #102 より前の画面の流れ（検索のたびに新しい Runspace で lib.ps1 を読み込む）
 $runspaceScript = {
     param ($lib, $index, $word, $simple, $cache, $getFiles, $searchIndex, $filesNames)
@@ -151,14 +178,19 @@ try {
     $clearSeconds = $null
     $firstBefore = $null
     if ($ColdCache) { $clearSeconds = clearFileCache; $firstBefore = getReadCounters $volume }
-    # 画面を開いたときに当たる（司令のスレッドを始める。lib.ps1 の読み込みは司令のスレッドで行われ、1 回目の検索の時間に含まれる）
-    if ($mode -eq "service") { $service = newSearchService $cache }
+    # 画面を開いたときに当たる（司令のスレッドを始める。lib.ps1 の読み込みは司令のスレッドで行われる）。用意が済むまで待つ（waitServiceReady）
+    $readyMs = $null
+    if ($mode -eq "service") {
+        $readyWatch = [System.Diagnostics.Stopwatch]::StartNew()
+        $service = newServiceForMeasure $cache
+        $readyMs = waitServiceReady $service $readyWatch
+    }
     for ($i = 1; $i -le $Count; $i++) {
         $before = $(if ($i -eq 1 -and $firstBefore) { $firstBefore } else { getReadCounters $volume })
         $r = if ($mode -eq "service") { invokeServiceSearch $service } else { invokeRunspaceSearch $cache }
         $io = getColdRatio $before (getReadCounters $volume)
         $row = [ordered]@{ N = $i; TotalMs = (roundMs $r.TotalMs); ShownMs = (roundMs $r.ShownMs); FirstHitMs = (roundMs $r.FirstHitMs); PageMs = (roundMs $r.PageMs); HitTotal = $r.HitTotal; LoadMs = (roundMs $r.LoadMs); ListMs = (roundMs $r.ListMs)
-            MatchMs = (roundMs $r.MatchMs); Route = $r.Route; PacksBeforeNarrow = $allPacks; PacksAfterNarrow = $r.PacksAfterNarrow; HitPacks = $r.HitPacks; Hits = $r.Hits; Truncated = $r.Truncated
+            MatchMs = (roundMs $r.MatchMs); ReadyMs = $(if ($i -eq 1) { roundMs $readyMs }); Route = $r.Route; PacksBeforeNarrow = $allPacks; PacksAfterNarrow = $r.PacksAfterNarrow; HitPacks = $r.HitPacks; Hits = $r.Hits; Truncated = $r.Truncated
             VolumeReadBytes = $io.VolumeReadBytes; ProcessReadBytes = $io.ProcessReadBytes; ColdRatio = $io.ColdRatio }
         $snap = getProcessSnapshot
         foreach ($k in $snap.Keys) { $row[$k] = $snap[$k] }

@@ -149,11 +149,12 @@ function invokeSearchRequest {
         [hashtable]$request,
         $pool = $null,
         $cache = $null,
-        $narrowState = $null
+        $narrowState = $null,
+        $segmentCache = $null
     )
 
     markTrace "search" "司令: 受け取り"
-    invokeSearchRequestBody $request $pool $cache $narrowState
+    invokeSearchRequestBody $request $pool $cache $narrowState $segmentCache
     $reason = if ($request.Error) { "error" } elseif ($request.Cancelled) { "cancelled" } elseif ($request.Narrowed) { "narrow" } else { "done" }
     markTrace "search" "司令: 終わり ($reason)"
     if (testTrace "search") {
@@ -182,11 +183,13 @@ function invokeSearchRequestBody {
     #   pool : 照合のプール（newContentIndexWorkerPool）。$null なら searchContentIndex が必要なときだけ作る
     #   cache: 読んだ本文インデックスのファイルの内容の入れ物（newTsvTextCache）
     #   narrowState: 前の検索の結果の入れ物（@{ Record = $null }。search_narrow.ps1。$null なら使い回さない）
+    #   segmentCache: 開いた gram 索引の区画の入れ物（newGramSegmentCache。$null なら検索のたびに開き直す）
     param (
         [hashtable]$request,
         $pool = $null,
         $cache = $null,
-        $narrowState = $null
+        $narrowState = $null,
+        $segmentCache = $null
     )
 
     try {
@@ -204,7 +207,7 @@ function invokeSearchRequestBody {
         }
         # gram 索引で、検索語のすべての 2-gram を含むファイルだけに絞る（索引を使えなければ $null）
         $index = getGramContentIndexFiles $word $request.SimpleMatch $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir `
-            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request
+            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request -segmentCache $segmentCache
         $request.GramUsed = ($null -ne $index)
         markTrace "search" "司令: gram 索引で絞り終え"
         # gram 索引の絞り込みの途中で止められたとき、$null を受けて全部の列挙に進まない
@@ -251,6 +254,42 @@ function invokeSearchRequestBody {
         $request.Error = $_.Exception.Message
     } finally {
         $request.Finished = $true
+    }
+}
+
+# 検索の用意（invokeSearchPrewarm）で探す語。私用領域の文字なので、本文インデックスに入っていることはまず無い（入っていても本文は読まない）
+${searchPrewarmWord} = [string][char]0xE000 + [char]0xE001 + [char]0xE002
+
+function invokeSearchPrewarm {
+    # 検索の司令のスレッドを始めたときに 1 回だけ、本文を読まない空の検索を通しておく（画面を開いてから利用者が語を打つ間に済ませる）。
+    # 1 回目の検索の時間の多くは、関数を初めて動かす分と、ディレクトリと gram 索引の区画を初めて開く分のため、それを先に済ませる:
+    # 本文インデックスのファイルの列挙・gram 索引の目録と区画を開く（segmentCache に読んだ中身を残す）・照合の用意（正規表現と絞り込みの条件を作る）。
+    # 何も書かない（溢れの置き場も消さない・処理の記録も書かない・設定も読み書きしない）。本文インデックスのファイルは読まない（照合には空の一覧を渡す）。
+    #   own         : 探すワークスペース（Workspace。インデックスの置き場の全体を探す）
+    #   pool        : 照合のプール（$null 可。空の一覧なので作業は渡さない）
+    #   segmentCache: newGramSegmentCache（本当の検索と同じものを渡す）
+    #   stopSignal  : Stop を持つもの。立ったら、列挙・区画を開く切れ目で止める（本当の検索の要求が来たとき・閉じるとき）
+    # 失敗しても例外を投げない（本当の検索はそのまま行う）。最後まで通したら $true、止められた・失敗したら $false
+    param (
+        $own,
+        $pool = $null,
+        $segmentCache = $null,
+        $stopSignal = $null
+    )
+
+    try {
+        $folders = @(@{ Root = $own.IndexDir; RelPath = ""; Recurse = $true })
+        $index = getGramContentIndexFiles ${searchPrewarmWord} $true $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir -stopSignal $stopSignal -segmentCache $segmentCache
+        if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
+        if ($null -eq $index) {
+            # gram 索引を使えない（置き場が無い等）ときも、列挙だけは通しておく
+            [void](getContentIndexFiles $folders -stopSignal $stopSignal)
+            if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
+        }
+        [void](searchContentIndex ${searchPrewarmWord} ([hashtable[]]@()) $true 1 -pool $pool -stopSignal $stopSignal)
+        return !($null -ne $stopSignal -and $stopSignal.Stop)
+    } catch {
+        return $false
     }
 }
 
