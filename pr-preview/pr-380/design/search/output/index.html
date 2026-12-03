@@ -2842,6 +2842,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#採らなかった案" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        採らなかった案
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#これからの形検討中" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2869,17 +2880,6 @@
     <span class="md-ellipsis">
       
         ヒットの型
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#未決" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        未決
       
     </span>
   </a>
@@ -4448,6 +4448,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#採らなかった案" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        採らなかった案
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#これからの形検討中" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4475,17 +4486,6 @@
     <span class="md-ellipsis">
       
         ヒットの型
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#未決" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        未決
       
     </span>
   </a>
@@ -4685,33 +4685,86 @@ sub dir\old.xls,[シート]Sheet1,セル,3,古い形式 りんご
 <li>Excel・Word・PowerPoint の行は切らない（Excel は列の位置がずれるため。詳細は <a href="../../indexing/text/">テキストファイルの読み取り</a>）。<code>content_index_search.ps1</code> の <code>searchContentIndexFiles</code> は、元のファイル名の拡張子（<code>getContentIndexFileKind</code>）がテキストのときだけ切る。</li>
 </ul>
 <h2 id="全件の出力の速さ今">全件の出力の速さ（今）<a class="headerlink" href="#全件の出力の速さ今" title="Permanent link">&para;</a></h2>
-<p>全件の出力は、表に入らなかった分を照合し直して 1 件ずつ書く。190 万件なら 190 万回のループ（<code>search_export.ps1</code> のコメント）。CI では測っていない。</p>
-<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、出力の行を書く所（<code>writeSearchExportHitList</code>）と表に入らなかった分の照合し直しが C# の部品（T6 出力・T5 照合。<a href="../../structure/native/">C# の部品（DLL）</a>）になり、DLL が無いときだけ今の PowerShell の実装が動く。出力したファイルの中身は DLL の有無で同じ（CSV・TSV はバイト単位、.xlsx は ZIP を開いた後の中身）。ファイルの形（上の「出力フォーマット」）は変えない。</p>
-<h3 id="全件の出力の目標から出る求め">全件の出力の目標から出る求め<a class="headerlink" href="#全件の出力の目標から出る求め" title="Permanent link">&para;</a></h3>
-<p>目標（G2。100 万件を 10 秒以内）の測り方は <a href="../../testing/perf/#性能の目標">性能の目標</a> にある。</p>
-<ul>
-<li><strong>照合と出力の両方を C# にしないと届かない。</strong> 100 万件を 10 秒は、1 件あたり 10 マイクロ秒。PowerShell のループが 1 件に 1 回でも残ると届かない。出力だけを先に C# にすると、照合から来るヒットが <code>pscustomobject</code> のままで、1 件ごとの変換のループが残るので、照合と出力は一緒に入れる。</li>
-<li>100 万件当たる語は行の約 4% で、ほぼ全部のファイルに出るので、索引では絞れない。照合し直しは温まった本文の全文を照合する。全文の照合の約 107 秒（冷えた状態。<a href="../speed/#遅い所と分かっている数字">検索を速くする仕組み</a>）のうち、どれだけが読みでどれだけが照合かは未確認で、温まった状態で 10 秒に届くかは測って確かめる。</li>
-<li>CSV・TSV は本文を一時ファイルに書いてから見出しを付けて書き写す（2 回書く。<code>closeSearchExportSink</code>）。.xlsx は inlineStr で書き、Fastest で縮めている（<code>xlsx_writer.ps1</code>）。.xlsx で届くかは未確認（下の未決）。</li>
-</ul>
-<h3 id="ヒットの型">ヒットの型<a class="headerlink" href="#ヒットの型" title="Permanent link">&para;</a></h3>
-<p>ヒットは、C# のクラス（公開フィールドだけのクラス）と今の <code>pscustomobject</code> の 2 種類になる（<a href="../../structure/native/#インターフェース">C# の部品 の「インターフェース」</a>）。<strong>未確認:</strong> ヒットに後からプロパティを足す所・<code>pscustomobject</code> であることに頼る所が無いか。C# のクラスに替えても、画面・出力・コピーが動くか。</p>
-<h3 id="未決">未決<a class="headerlink" href="#未決" title="Permanent link">&para;</a></h3>
+<p>全件の出力は、表に入らなかった分を照合し直して 1 件ずつ書く。190 万件なら 190 万回のループ（<code>search_export.ps1</code> のコメント）。</p>
+<p>約 101 万件当たる語（perfdata の「多い（行の 5%）」。<code>注文</code>）を、温まった状態で全件出力すると、今の製品は CSV で約 490 秒かかる（照合と出力を C# にする試作（PoC #365）の基準の値。run 46827815528。AMD EPYC 7763・Defender あり・scale 1）。内訳は、ヒット 1 件ごとの PowerShell のループが大半（照合の側で 1 件を組み立てる約 250 秒・書く側で行を組み立てる 176〜314 秒）で、本文を読むのは 1.9 秒・正規表現は 7.8 秒。.xlsx は書き込みのループだけで 1,891 秒かかる（縮める処理の重さではない）。Defender なしの参考の run 46772163284 でも、CSV・TSV が約 550 秒、.xlsx が約 2,700 秒だった。</p>
+<h2 id="採らなかった案">採らなかった案<a class="headerlink" href="#採らなかった案" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
-<th>決めること</th>
-<th>選択肢と良し悪し</th>
+<th>案</th>
+<th>採らない理由</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>全件の出力の目標（G2）を .xlsx にも当てるか</td>
-<td>当てる: 縮め方を弱めるなどの手が要る。当てない: CSV・TSV だけを 10 秒にする</td>
+<td>全件の出力の目標（100 万件を 10 秒）を .xlsx にも当てる</td>
+<td>照合と出力を C# にし、照合を作業のスレッドに並べても .xlsx は 11.6 秒で、正規表現のままでは届かない。届くのは序数の <code>IndexOf</code> と作業のスレッドでの行の組み立ての両方を使う形（7.9 秒）だけで、正規表現の語・英字を含む語には使えない。.xlsx の下限は、司令のスレッドが UTF-8 にして ZIP に書く約 7.4 秒で、余裕も無い（PoC #365。run 46827815528）。.xlsx は 12 秒前後で受け入れる（メンテナの決定。2026-12-03）</td>
 </tr>
 </tbody>
 </table>
+<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
+<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、出力の行を書く所（<code>writeSearchExportHitList</code>）と表に入らなかった分の照合し直しが C# の部品（T6 出力・T5 照合。<a href="../../structure/native/">C# の部品（DLL）</a>）になり、DLL が無いときだけ今の PowerShell の実装が動く。出力したファイルの中身は DLL の有無で同じ（CSV・TSV はバイト単位、.xlsx は ZIP を開いた後の中身）。ファイルの形（上の「出力フォーマット」）は変えない。</p>
+<h3 id="全件の出力の目標から出る求め">全件の出力の目標から出る求め<a class="headerlink" href="#全件の出力の目標から出る求め" title="Permanent link">&para;</a></h3>
+<p>目標（G2。100 万件を 10 秒以内）の測り方は <a href="../../testing/perf/#性能の目標">性能の目標</a> にある。目標を当てるのは CSV・TSV だけ（2026-12-03。.xlsx を外した理由は上の <a href="#採らなかった案">採らなかった案</a>）。</p>
+<ul>
+<li><strong>照合と出力の両方を C# にしないと届かない。</strong> 100 万件を 10 秒は、1 件あたり 10 マイクロ秒。PowerShell のループが 1 件に 1 回でも残ると届かない。出力だけを先に C# にすると、照合から来るヒットが <code>pscustomobject</code> のままで、1 件ごとの変換のループが残るので、照合と出力は一緒に入れる。</li>
+<li><strong>照合し直しは、作業ごとに照合（T5）を照合のプール（<code>WorkerPool</code>）から呼び、ヒットの並びで受け取る。</strong> 1 スレッドで照合すると CSV でも 15.6 秒かかり、届かない。</li>
+<li>100 万件当たる語は行の約 5% で、ほぼ全部のファイルに出るので、索引では絞れない。照合し直しは温まった本文の全文を照合する。</li>
+</ul>
+<p>試作の時間（PoC #365。判定の run 46827815528。AMD EPYC 7763・Defender あり・scale 1・<code>注文</code> 1,008,765 件・温まった状態・5 組の中央値。中身は今の製品の出力と、CSV・TSV はバイト単位、.xlsx は部品ごとに同じ（run 46826976866））:</p>
+<table>
+<thead>
+<tr>
+<th>形式</th>
+<th style="text-align: right;">1 スレッド</th>
+<th style="text-align: right;">照合をプールに並べる（この形）</th>
+<th style="text-align: right;">行の組み立ても作業のスレッド</th>
+<th style="text-align: right;">同じ＋序数の <code>IndexOf</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CSV</td>
+<td style="text-align: right;">15.55 秒</td>
+<td style="text-align: right;"><strong>8.77 秒</strong></td>
+<td style="text-align: right;">9.77 秒</td>
+<td style="text-align: right;">6.43 秒</td>
+</tr>
+<tr>
+<td>TSV</td>
+<td style="text-align: right;">15.56 秒</td>
+<td style="text-align: right;"><strong>8.79 秒</strong></td>
+<td style="text-align: right;">9.79 秒</td>
+<td style="text-align: right;">6.34 秒</td>
+</tr>
+<tr>
+<td>.xlsx（Fastest）</td>
+<td style="text-align: right;">19.17 秒</td>
+<td style="text-align: right;">11.62 秒</td>
+<td style="text-align: right;">11.38 秒</td>
+<td style="text-align: right;">7.86 秒</td>
+</tr>
+<tr>
+<td>.xlsx（縮めない）</td>
+<td style="text-align: right;">18.43 秒</td>
+<td style="text-align: right;">11.04 秒</td>
+<td style="text-align: right;">11.23 秒</td>
+<td style="text-align: right;">7.80 秒</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>CSV・TSV は、正規表現のままで届く（余裕は約 12%）。追加の run 46832248895（EPYC 7763・Defender あり）でも、プールに並べて CSV 8.73 秒・TSV 8.56 秒・.xlsx 11.37 秒で、判定は同じ。</li>
+<li>序数の <code>IndexOf</code> のしかたを足すかは <a href="../speed/#これからの形検討中">検索を速くする仕組み の「これからの形」</a>。</li>
+<li>2 つの実装でそろえる規則（<code>describePlace</code>・<code>readContentIndexPlaces</code>・CSV の囲み・.xlsx のセルの上限）は、表のテストで守る。</li>
+</ul>
+<h3 id="ヒットの型">ヒットの型<a class="headerlink" href="#ヒットの型" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> ヒットは C# のクラス（公開フィールドだけのクラス）にする。DLL が無いときは今の <code>pscustomobject</code> のまま（<a href="../../structure/native/#インターフェース">C# の部品 の「インターフェース」</a>）。</p>
+<ul>
+<li>試作（PoC #364）で、直す所はヒットを作る 3 か所だった。既定のテスト（run 46839848338）と画面のテスト（run 46839763865。gui-smoke と gui-repeat 5 本）が通った。</li>
+<li><code>Should -BeOfType [pscustomobject]</code> は、返る C# のオブジェクトが PSObject に包まれるので通る。</li>
+<li>クラスの項目は、今の <code>pscustomobject</code> と同じ順で宣言する（プロパティの並びを比べるテストがある）。ヒットを入れる一覧は <code>List[psobject]</code> とそろえる。</li>
+</ul>
 
 
 
