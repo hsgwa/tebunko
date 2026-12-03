@@ -25,6 +25,7 @@ BeforeAll {
     function ensureNetworkDriveCache { }
     function setStatus { param ($text) }
     function startLeftoverCheck { }
+    function startNativeStatusCheck { }
     function getOpenCopyDir { param ($ws) return "$($ws.Dir)\open_copy" }
     function clearOldOpenCopies { param ($copyDir, $tmpRoot) return 0 }
     function removeStaleSearchOverflow { param ($tmpRoot) return 0 }
