@@ -192,7 +192,9 @@ function convertFolderToContentIndex {
     #   ・前の本文インデックスのファイルが上限を超えるときは、丸ごとは読まず、中の元のファイル名だけを読んで、そのファイルを消し、中の元のファイルを取り込み直しにする
     # @{ Books; Tsv; Chars; Files（本文インデックスのファイルの数）; Written（書き直した数）;
     #    Texts（そのフォルダのすべての本文インデックスのファイルの中身）;
-    #    Requeued（取り込み直しにする元のファイル名）; Dropped（消した上限超えのファイル @{ File; Count（取り込み直しにする数） }） } を返す
+    #    Requeued（取り込み直しにする元のファイル名）; Dropped（消した上限超えのファイル @{ File; Count（取り込み直しにする数） }）;
+    #    Native（C# の部品で組み立てたら "built"、C# が組み立てずに PowerShell の道でやり直したら "fallback"、DLL を使わないなら ""）;
+    #    NativeReason（やり直した理由） } を返す
     param (
         [string]$folder,
         [string]$destFolder,
@@ -201,14 +203,10 @@ function convertFolderToContentIndex {
         [long]$maxBytes = ${contentIndexFileMaxBytes}
     )
 
-    # C# の部品（DLL）が使えるときは、中身の組み立てを C# で行い、書く・消すはここで行う（docs/design/structure/native.md の T2）。
-    # C# が組み立てなかったとき（塊に分ける・上限を超える前のファイル・版の違いなど）は、下の PowerShell の道でやり直す
-    $native = getNativeCore
-    if ($null -ne $native) {
-        $built = buildNativeContentIndex $native (newContentIndexRequestFields $folder $destFolder $removeBooks $maxBytes)
-        if ($null -ne $built) {
-            return saveBuiltContentIndex $built $folder $destFolder $removeTsv
-        }
+    # C# の部品（DLL）が使えるときは、中身の組み立てを C# で行う。組み立てなかったときは、下の PowerShell の道でやり直す
+    $nativeTry = invokeNativeContentIndex $folder $destFolder $removeBooks $removeTsv $maxBytes
+    if ($null -ne $nativeTry.Result) {
+        return $nativeTry.Result
     }
 
     $books = getIndexFolderBooks $folder
@@ -252,7 +250,30 @@ function convertFolderToContentIndex {
             [void](removeDirectoryUnder $bookDir $folder)
         }
     }
-    return @{ Books = $bookNames.Count; Tsv = $new.Tsv; Chars = $chars; Files = $texts.Count; Written = $written; Texts = [string[]]$texts.ToArray(); Requeued = [string[]]$requeue; Dropped = $previous.Dropped }
+    return @{ Books = $bookNames.Count; Tsv = $new.Tsv; Chars = $chars; Files = $texts.Count; Written = $written; Texts = [string[]]$texts.ToArray(); Requeued = [string[]]$requeue; Dropped = $previous.Dropped; Native = $nativeTry.State; NativeReason = $nativeTry.Reason }
+}
+
+function invokeNativeContentIndex {
+    # convertFolderToContentIndex の C# の部品の道（docs/design/structure/native.md の T2）。DLL が使えるときは中身の組み立てを C# で行い、
+    # 書く・消すはここ（saveBuiltContentIndex）で行う。@{ Result（組み立てて書いたときの convertFolderToContentIndex の戻り値。ほかは $null）;
+    # State（DLL を使わないなら ""、C# が組み立てなかったら "fallback"）; Reason（組み立てなかった理由） } を返す
+    param (
+        [string]$folder,
+        [string]$destFolder,
+        [string[]]$removeBooks,
+        [bool]$removeTsv,
+        [long]$maxBytes
+    )
+
+    $native = getNativeCore
+    if ($null -eq $native) {
+        return @{ Result = $null; State = ""; Reason = "" }
+    }
+    $built = buildNativeContentIndex $native (newContentIndexRequestFields $folder $destFolder $removeBooks $maxBytes)
+    if ($built.Done) {
+        return @{ Result = (saveBuiltContentIndex $built $folder $destFolder $removeTsv); State = "built"; Reason = "" }
+    }
+    return @{ Result = $null; State = "fallback"; Reason = [string]$built.Reason }
 }
 
 function writeContentIndexPart {
@@ -353,7 +374,7 @@ function saveBuiltContentIndex {
             [void](removeDirectoryUnder $bookDir $folder)
         }
     }
-    return @{ Books = $built.Books; Tsv = $built.Tsv; Chars = $chars; Files = $texts.Count; Written = $written; Texts = [string[]]$texts.ToArray(); Requeued = [string[]]@(); Dropped = [hashtable[]]@() }
+    return @{ Books = $built.Books; Tsv = $built.Tsv; Chars = $chars; Files = $texts.Count; Written = $written; Texts = [string[]]$texts.ToArray(); Requeued = [string[]]@(); Dropped = [hashtable[]]@(); Native = "built"; NativeReason = "" }
 }
 
 function readNewContentIndexBooks {
@@ -560,7 +581,7 @@ function publishIndexFolders {
     #   1. 本文インデックスのファイルを書く（前の本文インデックスのファイルとまぜ、無くなった元のファイルは外す）
     #   2. 元のファイルごとのフォルダの TSV を消す
     # @{ Count（書き出したフォルダの数）; Skipped（飛ばしたフォルダの @{ Rel; Stage; Reason } の配列）; Published（本文インデックスのファイルを書き終えたフォルダ。引数のキーのまま。リンクで飛ばしたものは含まない）;
-    #    Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）} を返す。
+    #    Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）; NativeBuilt・NativeFallback（C# の部品で組み立てたフォルダの数・PowerShell の道でやり直したフォルダの数）} を返す。
     #   pending: フォルダ（フルパス）→ 無くなった元のファイル名の集まり
     # 例外はフォルダごとに受け止め、失敗したフォルダは飛ばして残りを続ける（飛ばしたことはログに黄色で出す）:
     #   ・前の本文インデックスのファイルを読む所（書く前。壊れている・読めないなど）で落ちたら、何も消さず・書き換えない
@@ -574,6 +595,8 @@ function publishIndexFolders {
     $skipped = New-Object System.Collections.Generic.List[hashtable]
     $published = New-Object System.Collections.Generic.List[string]
     $requeued = New-Object System.Collections.Generic.List[string]
+    $nativeBuilt = 0
+    $nativeFallback = 0
     $fullRoot = [System.IO.Path]::GetFullPath((fromLongPath $indexRoot)).TrimEnd("\")
     foreach ($folder in @($pending.Keys)) {
         # 書く・消す前に、置き場（indexRoot）の下で途中にリンク（ジャンクション等）が無いことを確かめる。
@@ -591,6 +614,13 @@ function publishIndexFolders {
             $result = updateFolderContentIndex $folder ([string[]]@($pending[$folder]))
             # 本文インデックスのファイルを書き終えたフォルダ
             $published.Add($folder)
+            # C# の部品で組み立てた数と、PowerShell の道でやり直した数（やり直した理由はログに 1 行。色なしの記録）
+            if ($result.Native -eq "built") {
+                $nativeBuilt++
+            } elseif ($result.Native -eq "fallback") {
+                $nativeFallback++
+                writeIndexerLog "    C# の部品でインデックスを組み立てず、PowerShell で組み立てました（$(if ($rel) { $rel } else { "." })）: $($result.NativeReason)"
+            }
             foreach ($name in $result.Requeued) { $requeued.Add($(if ($rel) { "${rel}\$name" } else { $name })) }
             foreach ($drop in $result.Dropped) {
                 writeIndexerLog (getContentIndexDroppedText $(if ($rel) { "${rel}\$($drop.File)" } else { $drop.File }) $drop.Count) "Yellow"
@@ -601,7 +631,7 @@ function publishIndexFolders {
             writeIndexerLog (getContentIndexPublishSkippedText $rel $stage $reason) "Yellow"
         }
     }
-    return @{ Count = $published.Count; Skipped = $skipped.ToArray(); Published = $published.ToArray(); Requeued = $requeued.ToArray() }
+    return @{ Count = $published.Count; Skipped = $skipped.ToArray(); Published = $published.ToArray(); Requeued = $requeued.ToArray(); NativeBuilt = $nativeBuilt; NativeFallback = $nativeFallback }
 }
 
 

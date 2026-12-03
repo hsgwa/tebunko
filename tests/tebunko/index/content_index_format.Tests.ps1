@@ -395,6 +395,10 @@ Describe "convertToContentIndexBody" -Tag Unit {
         convertToContentIndexBody "`r`n" | Should -BeExactly "`n"
     }
 
+    It "改行の後ろが無視される文字（ゼロ幅の空白）で終わる中身にも、末尾の改行を足す（序数で比べる）" {
+        convertToContentIndexBody ("a`r`n" + [char]0x200B) | Should -BeExactly ("a`n" + [char]0x200B + "`n")
+    }
+
     It "区切りに使う U+001C〜U+001F を取り除く" {
         convertToContentIndexBody ("a" + [char]0x1E + "b") | Should -BeExactly "ab`n"
     }

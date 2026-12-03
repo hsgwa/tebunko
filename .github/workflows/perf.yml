@@ -36,7 +36,7 @@
 # 検索（語ごとの 1 回目と 2 回目）と全件の出力を、ローカルの後にもう一度測り、ローカルとの比を出す（measure_perf.ps1 -ShareIndex）。defender・cold と組み合わせられる。base_ref があるときは測らない。
 # 共有は同じ実行機の中にあるので、ネットワークの遅れと帯域は入らない（SMB を通る分だけ）。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f full_export=1 -f defender=1 -f cold=1 -f share=1
-# C# の部品（入力 native が 1 のとき）は、測る ref の scripts/native/build.ps1 で DLL をビルドしてから測る（tebunko は DLL があれば使う。取り込みの結果の Native に使ったかの理由が出る）。
+# C# の部品（入力 native が 1 のとき）は、測る ref の scripts/native/build.ps1 で DLL をビルドしてから測る（tebunko は DLL があれば使う。取り込みの結果の Native に、DLL が使える状態かの理由が出る）。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=2000 -f defender=1 -f native=1
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。

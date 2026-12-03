@@ -200,8 +200,8 @@ function buildNativeContentIndex {
     #   core  : getNativeCore の結果
     #   fields: 頼み（ContentIndexRequest）の項目の名前 → 値（Contract を除く。フォルダ・形式の定数など。
     #           作るのは呼ぶ側の newContentIndexRequestFields（scripts\tebunko\index\content_index_store.ps1））
-    # @{ Parts（@{ Name; Empty; Changed; Text } の並び）; BookDirs; Books; Tsv } を返す。C# が組み立てなかったとき
-    # （塊に分ける大きな元のファイル・上限を超える前のファイル・版の違いなど）と、C# が例外を出したときは $null を返し、
+    # @{ Done = $true; Parts（@{ Name; Empty; Changed; Text } の並び）; BookDirs; Books; Tsv } を返す。C# が組み立てなかったとき
+    # （塊に分ける大きな元のファイル・上限を超える前のファイル・版の違いなど）と、C# が例外を出したときは @{ Done = $false; Reason } を返し、
     # 呼ぶ側（convertFolderToContentIndex）が PowerShell の道でやり直す（例外の文言・取り込み直しは PowerShell の道が作る）
     param (
         $core,
@@ -217,12 +217,12 @@ function buildNativeContentIndex {
     try {
         $result = $builder::Build($request)
     } catch {
-        return $null
+        return @{ Done = $false; Reason = "例外: $($_.Exception.GetBaseException().Message)" }
     }
     if (!$result.Done) {
-        return $null
+        return @{ Done = $false; Reason = [string]$result.Reason }
     }
-    return @{ Parts = $result.Parts; BookDirs = $result.BookDirs; Books = $result.Books; Tsv = $result.Tsv }
+    return @{ Done = $true; Parts = $result.Parts; BookDirs = $result.BookDirs; Books = $result.Books; Tsv = $result.Tsv }
 }
 
 function getNativeCore {

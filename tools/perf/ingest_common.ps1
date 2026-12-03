@@ -159,9 +159,9 @@ function newIngestResult {
         Done = ($runs | ForEach-Object { $_.Done } | Measure-Object -Minimum).Minimum
         Failed = ($runs | ForEach-Object { $_.Failed } | Measure-Object -Maximum).Maximum
         Threads = $first.Threads; Lanes = $first.Lanes; Repeat = $runs.Count
-        # C# の部品（DLL）を使ったか（measure_ingest.ps1 の Native。getNativeCoreStatus の理由。無い版は空）
+        # C# の部品（DLL）が使える状態か（measure_ingest.ps1 の Native。getNativeCoreStatus の理由。無い版は空）
         Native = [string]@($runs | ForEach-Object { $_.PSObject.Properties["Native"] } | Where-Object { $null -ne $_ } | ForEach-Object { $_.Value } | Select-Object -First 1)
-        Seconds =(getStats ([double[]]@($runs | ForEach-Object { $_.Seconds })))
+        Seconds = (getStats ([double[]]@($runs | ForEach-Object { $_.Seconds })))
         PhaseSeconds = $phases.ToArray()
         PerFileMs = (getStats ([double[]]@($runs | Where-Object { $null -ne $_.PerFileMs } | ForEach-Object { $_.PerFileMs })))
         Resources = $median.Resources

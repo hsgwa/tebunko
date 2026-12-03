@@ -41,24 +41,33 @@ BeforeAll {
 
     function script:invokeBothWays {
         # 置き場 source を 2 つに写し、C# の道と PowerShell の道でまとめ、@{ Native; PowerShell（戻り値）; NativeFiles; PowerShellFiles } を返す。
-        # C# が組み立てずに PowerShell の道へ戻したら（buildNativeContentIndex が $null）、Built が $false
-        param ([string]$source, [string[]]$removeBooks = @(), [long]$maxBytes = ${contentIndexFileMaxBytes})
+        # C# が組み立てずに PowerShell の道へ戻したら（buildNativeContentIndex の Done が偽）、Built が $false。
+        # lockRel を渡すと、両方の写しのそのファイル（置き場からの相対パス）を共有なしで開いたままにしてまとめる（読めないファイル）
+        param ([string]$source, [string[]]$removeBooks = @(), [long]$maxBytes = ${contentIndexFileMaxBytes}, [string]$lockRel = "")
         $a = "$source-cs"
         $b = "$source-ps"
         copyFolder $source $a
         copyFolder $source $b
-        $core = getNativeCore
-        $built = $null -ne (buildNativeContentIndex $core (newContentIndexRequestFields $a $a $removeBooks $maxBytes))
-        $native = $null
-        $nativeError = ""
-        try { $native = convertFolderToContentIndex $a $a $removeBooks $true $maxBytes } catch { $nativeError = $_.Exception.Message }
-        $ps = $null
-        $psError = ""
-        setNativeCoreEnabled $false
+        $locks = New-Object System.Collections.Generic.List[System.IDisposable]
         try {
-            try { $ps = convertFolderToContentIndex $b $b $removeBooks $true $maxBytes } catch { $psError = $_.Exception.Message }
+            if ($lockRel) {
+                foreach ($root in @($a, $b)) { $locks.Add([System.IO.File]::Open($root + $lockRel, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)) }
+            }
+            $core = getNativeCore
+            $built = [bool](buildNativeContentIndex $core (newContentIndexRequestFields $a $a $removeBooks $maxBytes)).Done
+            $native = $null
+            $nativeError = ""
+            try { $native = convertFolderToContentIndex $a $a $removeBooks $true $maxBytes } catch { $nativeError = $_.Exception.Message }
+            $ps = $null
+            $psError = ""
+            setNativeCoreEnabled $false
+            try {
+                try { $ps = convertFolderToContentIndex $b $b $removeBooks $true $maxBytes } catch { $psError = $_.Exception.Message }
+            } finally {
+                setNativeCoreEnabled $true
+            }
         } finally {
-            setNativeCoreEnabled $true
+            foreach ($lock in $locks) { $lock.Dispose() }
         }
         return @{ Built = $built; Native = $native; PowerShell = $ps; NativeError = $nativeError; PowerShellError = $psError; NativeFiles = (readFolderBytes $a); PowerShellFiles = (readFolderBytes $b) }
     }
@@ -69,7 +78,8 @@ BeforeAll {
         foreach ($name in $both.PowerShellFiles.Keys) {
             $both.NativeFiles[$name] | Should -Be $both.PowerShellFiles[$name] -Because $name
         }
-        $both.NativeError | Should -Be $both.PowerShellError
+        # 例外の文言の中のパスは、写しの名前（-cs・-ps）だけが違う
+        ($both.NativeError -replace '-(cs|ps)(?=\\)', '') | Should -Be ($both.PowerShellError -replace '-(cs|ps)(?=\\)', '')
         if ($both.PowerShellError) {
             return
         }
@@ -110,6 +120,10 @@ BeforeAll {
         newBookTsv $dir "資料.pdf" "ページ001" "PDF の 1 ページ`r`n"
         newBookTsv $dir "資料.pdf" "ページ002" ""
         newBookTsv $dir "古い.xls" "旧" ("制御" + [char]0x01 + "文字`t%41`r`n")
+        # 改行の後ろが、カルチャの比べ方で無視される文字（ゼロ幅の空白）で終わる中身
+        newBookTsv $dir "幅なし.xlsx" "S" ("行`r`n" + [char]0x200B)
+        # 全角と半角・カタカナとひらがなだけが違う名前（大文字と小文字を区別しない比べ方でも別の名前）
+        foreach ($name in @("ＡＢＣ.xlsx", "ABC.xlsx", "ｶﾅ.xlsx", "カナ.xlsx", "かな.xlsx")) { newBookTsv $dir $name "S" "$name`r`n" }
         # 製品が作らない名前（大文字の固定名・種類）も、名前から場所に戻す決まりは同じ
         $odd = Join-Path $dir "変な名前.docx"
         [void][System.IO.Directory]::CreateDirectory($odd)
@@ -143,7 +157,9 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         $both = invokeBothWays $dir
         $both.Built | Should -Be $true
         assertSame $both
-        $both.Native.Books | Should -Be 9
+        $both.Native.Books | Should -Be 15
+        $both.Native.Native | Should -Be "built"
+        $both.PowerShell.Native | Should -Be ""
         # 元のファイルのフォルダでないものは残る
         $both.NativeFiles.Contains("\サブ.xlsx\S.tsv") | Should -Be $true
         $both.NativeFiles.Contains("\本物のフォルダ\S.tsv") | Should -Be $true
@@ -203,10 +219,20 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         @{ label = "前のファイルが検索の上限を超える"; kind = "oversize" }
         @{ label = "新しく入れる元のファイルが検索の上限を超える"; kind = "large" }
         @{ label = "場所の番号が整数にできない"; kind = "number" }
+        @{ label = "同じ番号の前のファイルが 2 つ（001 と 0001）"; kind = "duplicate" }
+        @{ label = "前のファイルの形が崩れている（ファイル名の行に改行が無い）"; kind = "broken" }
+        @{ label = "前のファイルの番号が整数の上限で、次の番号が作れない"; kind = "maxnumber" }
+        @{ label = "並べ替えの順が決まらない元のファイル名（ß と ss）"; kind = "eszett" }
+        @{ label = "並べ替えの順が決まらない元のファイル名（NFC と NFD）"; kind = "nfd" }
+        @{ label = "TSV を読めない（ほかが共有なしで開いている。C# が例外）"; kind = "lock" }
     ) {
         param ($kind)
         $dir = Join-Path $TestDrive "fallback-$kind"
         newBookTsv $dir "A.xlsx" "S" "a`r`n"
+        $maxBytes = ${contentIndexFileMaxBytes}
+        $lockRel = ""
+        $mark = [string]${contentIndexMark}
+        $oldBook = { param ($name) convertToContentIndexText @(@{ Name = $name; Places = @(@{ Place = "S"; Text = "前`n" }) }) }
         # 上限は、この It の中だけで小さくする（呼んだ関数は、この値を見る）
         switch ($kind) {
             "version" { writeContentIndexFile "$dir\content_index.xlsx.001.tsv" "$([string]${contentIndexMark}) 版=9`n" }
@@ -219,15 +245,35 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
                 ${contentIndexSearchMaxBytes} = 1024
             }
             "number" { newBookTsv $dir "B.docx" "ページ99999999999" "桁あふれ`r`n" }
+            "duplicate" {
+                writeContentIndexFile "$dir\content_index.xlsx.001.tsv" (& $oldBook "B.xlsx")
+                writeContentIndexFile "$dir\content_index.xlsx.0001.tsv" (& $oldBook "C.xlsx")
+            }
+            "broken" { writeContentIndexFile "$dir\content_index.xlsx.001.tsv" "$mark 版=${contentIndexVersion}`n$mark ファイル名=古い.xlsx" }
+            "maxnumber" {
+                writeContentIndexFile "$dir\content_index.xlsx.2147483647.tsv" (& $oldBook "B.xlsx")
+                $maxBytes = 16
+            }
+            "eszett" { foreach ($name in @("Straße.xlsx", "Strasse.xlsx")) { newBookTsv $dir $name "S" "$name`r`n" } }
+            "nfd" {
+                foreach ($name in @("が.xlsx", ("か" + [char]0x3099 + ".xlsx"))) { newBookTsv $dir $name "S" "$name`r`n" }
+            }
+            "lock" { $lockRel = "\A.xlsx\S.tsv" }
         }
-        $both = invokeBothWays $dir
+        $both = invokeBothWays $dir @() $maxBytes $lockRel
         $both.Built | Should -Be $false
         assertSame $both
+        if (!$both.PowerShellError) {
+            $both.Native.Native | Should -Be "fallback"
+            $both.Native.NativeReason | Should -Not -BeNullOrEmpty
+        }
     }
 
     It "地域の設定が <culture> でも同じ（並べ方・大文字と小文字）" -TestCases @(
         @{ culture = "en-US" }
         @{ culture = "tr-TR" }
+        @{ culture = "de-DE" }
+        @{ culture = "sv-SE" }
     ) {
         param ($culture)
         $dir = Join-Path $TestDrive "culture-$culture"
@@ -276,7 +322,7 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
                 }
             }
             $built = buildNativeContentIndex $core (newContentIndexRequestFields $cs $cs $remove.ToArray() 4096)
-            $built | Should -Not -BeNullOrEmpty -Because "手順 $step"
+            $built.Done | Should -Be $true -Because "手順 $step"
             $native = convertFolderToContentIndex $cs $cs $remove.ToArray() $true 4096
             setNativeCoreEnabled $false
             try {

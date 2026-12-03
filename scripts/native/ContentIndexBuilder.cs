@@ -3,12 +3,15 @@
 // PowerShell の convertFolderToContentIndex（scripts\tebunko\index\content_index_store.ps1）と、そこから呼ぶ判断層
 // （scripts\tebunko\index\content_index_format.ps1・index_name.ps1）と同じ中身を作る。読むのは、置き場のフォルダの
 // <元のファイル名>\<場所>.tsv と、前の本文インデックスのファイルだけ。ファイルは書かない・消さない（書く・消すのは PowerShell）。
-// 形式の定数（区切りの印・版・パターン・拡張子と種類・大きさの上限）は持たず、頼み（ContentIndexRequest）で受け取る。
+// 形式の定数（区切りの印・版・ファイル名のパターン・元のファイルのフォルダのパターン・場所の種類と英語の名前・拡張子と種類・大きさの上限）は
+// 持たず、頼み（ContentIndexRequest）で受け取る。2 つの実装（ここと PowerShell）にあるのは、計算の規則: メタ情報のキー（ファイル名・種類・
+// シート・ページ・スライド・部分・対象・非表示・埋め込み）と「本文」「ノート」「はい」の値、決まった場所の固定名（page_・slide_ など）、
+// 値と場所の名前の符号化（%XX）、本文の改行と区切りの文字のそろえ方、並べ方。同じ結果は表のテスト（content_index_native.Tests.ps1）で守る。
 //
 // 次のときは組み立てずに Done = false を返し、呼ぶ側が PowerShell の道でやり直す（例外の文言・取り込み直しは PowerShell が作る）:
-//   ・新しく入れる元のファイルが 1 つで検索の上限を超える（塊に分ける・入れずに取り込み直しにする）
+//   ・新しく入れる元のファイルが 1 つで検索の上限を超える・TSV の合計が上限の半分を超える（塊に分けるかもしれない・入れずに取り込み直しにする）
 //   ・前の本文インデックスのファイルが検索の上限を超える・版が違う・形が崩れている・同じ番号が 2 つある
-//   ・場所の番号が整数にできない
+//   ・場所の番号が整数にできない・本文インデックスのファイルの番号が整数の上限に届いている
 //   ・並べ替えの鍵が、違う文字列なのに同じ順になる（並べ方の安定さに頼らないと順が決まらない）
 using System;
 using System.Collections.Generic;
@@ -176,7 +179,19 @@ namespace Tebunko.Native
         readonly Regex fileWildcardRegex;
         readonly Regex objectPlaceRegex;
         readonly Regex fileKindRegex;
-        readonly Dictionary<string, string> kinds = new Dictionary<string, string>(StringComparer.Ordinal);
+        // 決まった規則の正規表現（PowerShell の -match と同じく、大文字と小文字を区別しない。呼び出しごとに作り直さない）
+        readonly Regex pageFileRegex = new Regex(@"^page_(\d+)$", RegexOptions.IgnoreCase);
+        readonly Regex slideHiddenFileRegex = new Regex(@"^slide_(\d+)_hidden$", RegexOptions.IgnoreCase);
+        readonly Regex slideNotesFileRegex = new Regex(@"^slide_(\d+)_notes$", RegexOptions.IgnoreCase);
+        readonly Regex slideFileRegex = new Regex(@"^slide_(\d+)$", RegexOptions.IgnoreCase);
+        readonly Regex pageRegex = new Regex(@"^ページ(\d+)$", RegexOptions.IgnoreCase);
+        readonly Regex slideNotesRegex = new Regex(@"^スライド(\d+)_ノート$", RegexOptions.IgnoreCase);
+        readonly Regex slideRegex = new Regex(@"^スライド(\d+)(（非表示）)?$", RegexOptions.IgnoreCase);
+        readonly Regex encodePlaceRegex = new Regex(@"[\x00-\x1F""%*/:<>?\\_|]");
+        readonly Regex decodePlaceRegex = new Regex(@"%(?:[01][0-9A-F]|2[25AF]|3[ACEF]|5[CF]|7C)");
+        readonly Regex encodeValueRegex = new Regex(@"[\x00-\x08\x0A-\x1F%]");
+        readonly Regex decodeValueRegex = new Regex(@"%(?:[01][0-9A-F]|25)");
+        readonly Regex separatorRegex = new Regex(@"[\x1C-\x1F]");        readonly Dictionary<string, string> kinds = new Dictionary<string, string>(StringComparer.Ordinal);
 
         public ContentIndexWork(ContentIndexRequest request)
         {
@@ -214,6 +229,17 @@ namespace Tebunko.Native
             long splitBase = 1 + (mark + " 版=" + Num(r.SplitVersion) + "\n").Length;
             for (int i = 0; i < bookNames.Count; i++)
             {
+                // TSV の大きさの合計（UTF-8 のバイト数）が上限の半分を超える元のファイルは、読まずに PowerShell の道へ戻す
+                // （上限に近い元のファイルは塊に分けるかもしれず、大きな中身を C# と PowerShell で 2 回読まないため。戻すのは早めでよい）
+                long tsvBytes = 0;
+                foreach (var place in places[i])
+                {
+                    tsvBytes += new FileInfo(place.Value).Length;
+                }
+                if (tsvBytes > r.SearchMaxBytes / 2)
+                {
+                    throw new ContentIndexFallback("検索の上限に近い元のファイル（分けて入れるかもしれない）: " + bookNames[i]);
+                }
                 var texts = new List<KeyValuePair<string, string>>();
                 foreach (var place in places[i])
                 {
@@ -402,13 +428,13 @@ namespace Tebunko.Native
         }
 
         // convertFixedFileNameToPlaceBase
-        static string FixedFileNameToPlaceBase(string fileBase)
+        string FixedFileNameToPlaceBase(string fileBase)
         {
             Match m;
-            if ((m = Regex.Match(fileBase, @"^page_(\d+)$", RegexOptions.IgnoreCase)).Success) return "ページ" + m.Groups[1].Value;
-            if ((m = Regex.Match(fileBase, @"^slide_(\d+)_hidden$", RegexOptions.IgnoreCase)).Success) return "スライド" + m.Groups[1].Value + "（非表示）";
-            if ((m = Regex.Match(fileBase, @"^slide_(\d+)_notes$", RegexOptions.IgnoreCase)).Success) return "スライド" + m.Groups[1].Value + "_ノート";
-            if ((m = Regex.Match(fileBase, @"^slide_(\d+)$", RegexOptions.IgnoreCase)).Success) return "スライド" + m.Groups[1].Value;
+            if ((m = pageFileRegex.Match(fileBase)).Success) return "ページ" + m.Groups[1].Value;
+            if ((m = slideHiddenFileRegex.Match(fileBase)).Success) return "スライド" + m.Groups[1].Value + "（非表示）";
+            if ((m = slideNotesFileRegex.Match(fileBase)).Success) return "スライド" + m.Groups[1].Value + "_ノート";
+            if ((m = slideFileRegex.Match(fileBase)).Success) return "スライド" + m.Groups[1].Value;
             if (TextEquals(fileBase, "header_footer")) return "ヘッダー・フッター";
             if (TextEquals(fileBase, "slide_master")) return "スライドマスター";
             if (TextEquals(fileBase, "notes_master")) return "ノートマスター";
@@ -419,19 +445,19 @@ namespace Tebunko.Native
         }
 
         // encodeIndexPlace
-        static string EncodeIndexPlace(string place)
+        string EncodeIndexPlace(string place)
         {
-            return Regex.Replace(place, @"[\x00-\x1F""%*/:<>?\\_|]", HexEvaluator);
+            return encodePlaceRegex.Replace(place, HexEvaluator);
         }
 
         // decodeIndexPlace
-        static string DecodeIndexPlace(string place)
+        string DecodeIndexPlace(string place)
         {
             if (place.IndexOf('%') < 0)
             {
                 return place;
             }
-            return Regex.Replace(place, @"%(?:[01][0-9A-F]|2[25AF]|3[ACEF]|5[CF]|7C)", CharEvaluator);
+            return decodePlaceRegex.Replace(place, CharEvaluator);
         }
 
         static string HexEvaluator(Match m)
@@ -495,7 +521,7 @@ namespace Tebunko.Native
                     meta.Set("対象", target);
                     break;
                 case "Word":
-                    if ((m = Regex.Match(placeBase, @"^ページ(\d+)$", RegexOptions.IgnoreCase)).Success)
+                    if ((m = pageRegex.Match(placeBase)).Success)
                     {
                         meta.Set("ページ", IntText(m.Groups[1].Value));
                     }
@@ -506,12 +532,12 @@ namespace Tebunko.Native
                     meta.Set("対象", target);
                     break;
                 case "PowerPoint":
-                    if (kind == "" && (m = Regex.Match(placeBase, @"^スライド(\d+)_ノート$", RegexOptions.IgnoreCase)).Success)
+                    if (kind == "" && (m = slideNotesRegex.Match(placeBase)).Success)
                     {
                         meta.Set("スライド", IntText(m.Groups[1].Value));
                         meta.Set("対象", "ノート");
                     }
-                    else if ((m = Regex.Match(placeBase, @"^スライド(\d+)(（非表示）)?$", RegexOptions.IgnoreCase)).Success)
+                    else if ((m = slideRegex.Match(placeBase)).Success)
                     {
                         meta.Set("スライド", IntText(m.Groups[1].Value));
                         meta.Set("対象", target);
@@ -608,28 +634,27 @@ namespace Tebunko.Native
         }
 
         // encodeContentIndexValue
-        static string EncodeValue(string value)
+        string EncodeValue(string value)
         {
-            const string pattern = @"[\x00-\x08\x0A-\x1F%]";
-            if (!Regex.IsMatch(value, pattern))
+            if (!encodeValueRegex.IsMatch(value))
             {
                 return value;
             }
-            return Regex.Replace(value, pattern, HexEvaluator);
+            return encodeValueRegex.Replace(value, HexEvaluator);
         }
 
         // decodeContentIndexValue
-        static string DecodeValue(string value)
+        string DecodeValue(string value)
         {
             if (value.IndexOf('%') < 0)
             {
                 return value;
             }
-            return Regex.Replace(value, @"%(?:[01][0-9A-F]|25)", CharEvaluator);
+            return decodeValueRegex.Replace(value, CharEvaluator);
         }
 
         // convertToContentIndexBody
-        static string Body(string text)
+        string Body(string text)
         {
             if (text.Length == 0)
             {
@@ -638,7 +663,7 @@ namespace Tebunko.Native
             string body = text.Replace("\r\n", "\n").Replace("\r", "\n");
             if (body.IndexOfAny(new[] { (char)0x1C, (char)0x1D, (char)0x1E, (char)0x1F }) >= 0)
             {
-                body = Regex.Replace(body, @"[\x1C-\x1F]", "");
+                body = separatorRegex.Replace(body, "");
             }
             return body.EndsWith("\n", StringComparison.Ordinal) ? body : body + "\n";
         }
@@ -795,6 +820,10 @@ namespace Tebunko.Native
             }
             if (last == null || PartBytes(last.Books) >= r.PartMaxBytes)
             {
+                if (lastNumber == int.MaxValue)
+                {
+                    throw new ContentIndexFallback("本文インデックスのファイルの番号が整数の上限に届いている");
+                }
                 last = new PlanPart { Extension = extension, Part = lastNumber + 1, Changed = true, Version = r.Version };
                 plan.Add(last);
             }

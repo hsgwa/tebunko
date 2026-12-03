@@ -83,7 +83,7 @@ assertIngestCounts $status $counts.Total
 $ingestSeconds = $phaseSeconds[$ingestPhaseIngest]
 $stageTimings = getIngestStageTimings $channel
 $perFileMs = if ($ingestSeconds -gt 0) { $ingestSeconds * 1000 / $counts.Total } else { $null }
-# C# の部品（DLL）を使ったか（getNativeCoreStatus の無い版は空）
+# C# の部品（DLL）が使える状態か（取り込みの後に、このプロセスで求めた getNativeCoreStatus の理由。無い版は空）
 $nativeReason = if (Get-Command getNativeCoreStatus -CommandType Function -ErrorAction SilentlyContinue) { [string](getNativeCoreStatus).Reason } else { "" }
 
 $result = [ordered]@{
