@@ -17,7 +17,9 @@ param (
     [string]$Word = "単価",
     [int]$TimeoutSeconds = 300,
     [string]$OutDir,
-    [switch]$Rows
+    [switch]$Rows,
+    # 移し方の形（variant_hook.ps1）。同じインデックスで、形を回ごとに順を変えて交互に測る
+    [string[]]$Forms = @("base")
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +28,7 @@ if (-not $OutDir) { $OutDir = Join-Path ([System.IO.Path]::GetTempPath()) "tebun
 [void][System.IO.Directory]::CreateDirectory($OutDir)
 $OutDir = (Resolve-Path -LiteralPath $OutDir).ProviderPath
 $Shapes = @($Shapes | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$Forms = @($Forms | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 # 本文インデックスのファイルを作る道具（テストの helpers。使い捨ての既定のワークスペースを使う）
 . "$repo\tests\helpers\load.ps1"
@@ -41,19 +44,24 @@ public static class PocScreenNative {
 "@
 
 function copyPocTool {
-    # scripts\ を写し、写しにだけ計測の口を足す
-    param ([string]$Dir)
+    # scripts\ を写し、写しにだけ計測の口と、移し方を変える形の口（variant_hook.ps1）を足す。
+    #   Fast: 写しの FileGroup を C# の型（fast_types.cs）にする（形 cs・fast はこの写しで動かす）
+    #   Work: インデックスを置くワークスペース（別の写しと同じものを使うとき）
+    param ([string]$Dir, [switch]$Fast, [string]$Work)
 
     $tool = Join-Path $Dir "tool"
     [void][System.IO.Directory]::CreateDirectory($tool)
     Copy-Item -LiteralPath "$repo\scripts" -Destination "$tool\scripts" -Recurse
     Copy-Item -LiteralPath "$PSScriptRoot\screen_hook.ps1" -Destination "$tool\scripts\tebunko\ui\search\poc_screen_hook.ps1"
+    Copy-Item -LiteralPath "$PSScriptRoot\variant_hook.ps1" -Destination "$tool\scripts\tebunko\ui\search\poc_variant_hook.ps1"
+    Copy-Item -LiteralPath "$PSScriptRoot\probe.cs" -Destination "$tool\scripts\tebunko\ui\search\poc_probe.cs"
     $utf8Bom = New-Object System.Text.UTF8Encoding($true)
     $screens = "$tool\scripts\tebunko\ui\shell\screens.ps1"
     $text = [System.IO.File]::ReadAllText($screens)
     $anchor = '    . ([WildcardPattern]::Escape("$TebunkoDir\ui\search\search_session.ps1".Replace(''`'', ''``'')))'
     if (-not $text.Contains($anchor)) { throw "screens.ps1 に search_session.ps1 の読み込みの行が無い" }
-    $hook = $anchor + "`r`n" + '    . ([WildcardPattern]::Escape("$TebunkoDir\ui\search\poc_screen_hook.ps1".Replace(''`'', ''``'')))'
+    $hook = $anchor + "`r`n" + '    . ([WildcardPattern]::Escape("$TebunkoDir\ui\search\poc_variant_hook.ps1".Replace(''`'', ''``'')))' +
+        "`r`n" + '    . ([WildcardPattern]::Escape("$TebunkoDir\ui\search\poc_screen_hook.ps1".Replace(''`'', ''``'')))'
     [System.IO.File]::WriteAllText($screens, $text.Replace($anchor, $hook), $utf8Bom)
     $run = "$tool\scripts\tebunko\search\search_run.ps1"
     $text = [System.IO.File]::ReadAllText($run)
@@ -61,7 +69,23 @@ function copyPocTool {
     if (-not $text.Contains($anchor)) { throw "search_run.ps1 に onProgress の行が無い" }
     $mark = "            if (@(`$newHits).Count -gt 0) { `$pocNow = [DateTime]::UtcNow.Ticks; if (-not `$request.PocFirstTicks) { `$request.PocFirstTicks = `$pocNow }; `$request.PocLastTicks = `$pocNow }`r`n"
     [System.IO.File]::WriteAllText($run, $text.Replace($anchor, $mark + $anchor), $utf8Bom)
-    $work = Join-Path $tool "work"
+    if ($Fast) {
+        # PowerShell の class FileGroup を外し、result_types.ps1 の前に C# の FileGroup を読み込む
+        Copy-Item -LiteralPath "$PSScriptRoot\fast_types.cs" -Destination "$tool\scripts\tebunko\ui\search\poc_fast_types.cs"
+        $types = "$tool\scripts\tebunko\ui\search\result_types.ps1"
+        $text = [System.IO.File]::ReadAllText($types)
+        $start = $text.IndexOf("class FileGroup : NotifyBase {")
+        $end = $text.IndexOf("`r`n}`r`n", [Math]::Max($start, 0))
+        if ($start -lt 0 -or $end -lt 0) { throw "result_types.ps1 に class FileGroup が無い" }
+        [System.IO.File]::WriteAllText($types, $text.Remove($start, $end + 5 - $start), $utf8Bom)
+        $gui = "$tool\scripts\tebunko\gui.ps1"
+        $text = [System.IO.File]::ReadAllText($gui)
+        $anchor = '    . ([WildcardPattern]::Escape("$PSScriptRoot\ui\search\result_types.ps1".Replace(''`'', ''``'')))'
+        if (-not $text.Contains($anchor)) { throw "gui.ps1 に result_types.ps1 の読み込みの行が無い" }
+        $load = '    Add-Type -TypeDefinition ([System.IO.File]::ReadAllText("$PSScriptRoot\ui\search\poc_fast_types.cs"))' + "`r`n"
+        [System.IO.File]::WriteAllText($gui, $text.Replace($anchor, $load + $anchor), $utf8Bom)
+    }
+    $work = $(if ($Work) { $Work } else { Join-Path $tool "work" })
     [void][System.IO.Directory]::CreateDirectory($work)
     $config = [ordered]@{ workspaceFolder = $work }
     [System.IO.File]::WriteAllText("$tool\setting.config", (ConvertTo-Json -InputObject $config), (New-Object System.Text.UTF8Encoding($false)))
@@ -156,18 +180,20 @@ function savePocWindowImage {
 
 function invokePocScreenRun {
     # 画面を 1 回起動して検索し、区分 poc・search・startup の記録を読む。戻り値は経過（ミリ秒。同じ起点）
-    param ($Tool, [string]$Label, [switch]$CountRows)
+    param ($Tool, [string]$Label, [string]$Variant = "base", [switch]$CountRows)
 
     $ae = [Windows.Automation.AutomationElement]
     $command = "& '$($Tool.Gui.Replace("'", "''"))'"
-    $saved = @($env:TEBUNKO_TRACE, $env:TEBUNKO_DEFAULT_WORKSPACE)
+    $saved = @($env:TEBUNKO_TRACE, $env:TEBUNKO_DEFAULT_WORKSPACE, $env:TEBUNKO_POC_VARIANT)
     $env:TEBUNKO_TRACE = "startup,search,poc"
+    $env:TEBUNKO_POC_VARIANT = $Variant
     $env:TEBUNKO_DEFAULT_WORKSPACE = $Tool.DefaultWorkspace
     try {
         $process = Start-Process powershell.exe -ArgumentList @("-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned", "-Command", $command) -PassThru -WindowStyle Hidden
     } finally {
         $env:TEBUNKO_TRACE = $saved[0]
         $env:TEBUNKO_DEFAULT_WORKSPACE = $saved[1]
+        $env:TEBUNKO_POC_VARIANT = $saved[2]
     }
     $null = $process.Handle
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -203,12 +229,23 @@ function invokePocScreenRun {
             Start-Sleep -Milliseconds 50
         }
         Start-Sleep -Milliseconds 500
+        try {
+            $process.Refresh()
+            $result.PeakMB = [Math]::Round($process.PeakWorkingSet64 / 1MB)
+            $result.FreeMB = [Math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)
+        } catch { $null = $_ }
         $search = @(readTraceRows $Tool.TraceDir "search" $process.Id)
         foreach ($row in @($rows) + @($search)) {
-            if ($row.Name -like "画面の分 *") {
+            if ($row.Name -like "画面の分 *" -or $row.Name -like "画面の内訳 *") {
+                $prefix = $(if ($row.Name -like "画面の分 *") { "pump:" } else { "ui:" })
                 foreach ($pair in ($row.Name -split " " | Select-Object -Skip 1)) {
                     $kv = $pair -split "=", 2
-                    $result["pump:" + $kv[0]] = [double]$kv[1]
+                    $number = 0.0
+                    if ([double]::TryParse($kv[1], [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$number)) {
+                        $result[$prefix + $kv[0]] = $number
+                    } else {
+                        $result[$prefix + $kv[0]] = $kv[1]
+                    }
                 }
             } elseif (-not $result.Contains($row.Name)) {
                 $result[$row.Name] = [double]$row.ElapsedMs
@@ -273,6 +310,14 @@ function getPocDerived {
     $d["うち表に移す（flushResults）"] = & $get "pump:表に移すms"
     $d["うち終わりの整え（finishResults）"] = & $get "pump:終わりの整えms"
     $d["pumpSearch の始まりの間隔の平均"] = & $get "pump:間隔平均ms"
+    $d["画面のスレッド: 壁（1 回目の移し → 総数の描画）"] = & $get "ui:壁ms"
+    $d["　仕事の合計"] = & $get "ui:仕事ms"
+    $d["　何もしていない（タイマーの待ちなど）"] = & $get "ui:待ちms"
+    $d["　Background（タイマー・移し）"] = & $get "ui:背景ms"
+    $d["　Render（配置と描画）"] = & $get "ui:描画ms"
+    $d["　Input"] = & $get "ui:入力ms"
+    $d["　そのほかの優先度"] = & $get "ui:そのほかms"
+    $d["　Render の回数"] = & $get "ui:描画回数"
     $d["件数"] = & $get "pump:件数"
     $d["表の行（見出し）"] = & $get "pump:表の行"
     return $d
@@ -280,7 +325,7 @@ function getPocDerived {
 
 $report = New-Object System.Collections.Generic.List[string]
 $all = [ordered]@{}
-$report.Add("# 画面の分（今の製品の画面。$(Get-Date -Format 'yyyy-MM-dd HH:mm')）")
+$report.Add("# 画面の分（移し方の形ごと。$(Get-Date -Format 'yyyy-MM-dd HH:mm')）")
 $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
 $report.Add("")
 $report.Add("CPU: $cpu ・ 論理コア $([Environment]::ProcessorCount) ・ 画面 $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width) x $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height) ・ run $env:GITHUB_RUN_ID")
@@ -289,47 +334,75 @@ foreach ($shape in $Shapes) {
     $files = [int]$parts[0]; $hits = [int]$parts[1]
     $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("tebunko-poc-screen-" + [guid]::NewGuid().ToString("N"))
     try {
-        $tool = copyPocTool $dir
+        # 形 base・chain は今の型の写し、cs・fast は C# の FileGroup の写し。インデックスは 1 つを両方で使う
+        $tool = copyPocTool (Join-Path $dir "base")
+        $tools = @{ base = $tool; chain = $tool }
+        if (@($Forms | Where-Object { $_ -in @("cs", "fast") }).Count -gt 0) {
+            $fastTool = copyPocTool (Join-Path $dir "fast") -Fast -Work $tool.Work
+            $tools.cs = $fastTool
+            $tools.fast = $fastTool
+        }
         $build = [System.Diagnostics.Stopwatch]::StartNew()
         newPocIndex $tool $dir $files $hits
         [Console]::Out.WriteLine("形 $shape のインデックスを作った（$([Math]::Round($build.Elapsed.TotalSeconds, 1)) 秒）")
-        $warm = invokePocScreenRun $tool "${shape}_warm" -CountRows:$Rows
-        $runs = New-Object System.Collections.Generic.List[object]
-        for ($i = 1; $i -le $Count; $i++) {
-            $r = invokePocScreenRun $tool "${shape}_$i" -CountRows:$Rows
-            [Console]::Out.WriteLine(("  {0}: {1}" -f $r.Label, $(if ($r.Failed) { "失敗" } else { "送り→総数の描画 {0:N0} ms" -f ($r["画面: 総数の描画"] - $r["画面: 送り"]) })))
-            $runs.Add($r)
+        $warm = @{}
+        foreach ($form in $Forms) {
+            $warm[$form] = invokePocScreenRun $tools[$form] "${shape}_${form}_warm" -Variant $form -CountRows:$Rows
+            [Console]::Out.WriteLine(("  {0}: {1}" -f $warm[$form].Label, $(if ($warm[$form].Failed) { "失敗" } else { "温め" })))
         }
-        $all[$shape] = @{ Warm = $warm; Runs = $runs.ToArray() }
-        $ok = @($runs | Where-Object { -not $_.Failed })
-        $report.Add("")
-        $report.Add("## 形 $shape（ファイル $files・1 ファイル $hits 件。成功 $($ok.Count) / $Count 回。温め 1 回を除く）")
-        $report.Add("")
-        $report.Add("| 長さ | 中央値 ms | 最小 | 最大 |")
-        $report.Add("|---|---:|---:|---:|")
-        $derived = @($ok | ForEach-Object { getPocDerived $_ })
-        if ($derived.Count -gt 0) {
-            foreach ($key in $derived[0].Keys) {
-                $values = [double[]]@($derived | ForEach-Object { $_[$key] } | Where-Object { $null -ne $_ })
-                if ($values.Count -eq 0) { $report.Add("| $key | - | - | - |"); continue }
-                $sorted = $values | Sort-Object
-                $median = if ($sorted.Count % 2) { $sorted[[int][Math]::Floor($sorted.Count / 2)] } else { ($sorted[$sorted.Count / 2 - 1] + $sorted[$sorted.Count / 2]) / 2 }
-                $report.Add(("| {0} | {1:N1} | {2:N1} | {3:N1} |" -f $key, $median, $sorted[0], $sorted[-1]))
+        $runs = @{}
+        foreach ($form in $Forms) { $runs[$form] = New-Object System.Collections.Generic.List[object] }
+        for ($i = 1; $i -le $Count; $i++) {
+            # 回ごとに形の順をずらす（同じ形が続けて先頭にならないように）
+            for ($k = 0; $k -lt $Forms.Count; $k++) {
+                $form = $Forms[($k + $i - 1) % $Forms.Count]
+                $r = invokePocScreenRun $tools[$form] "${shape}_${form}_$i" -Variant $form -CountRows:$Rows
+                [Console]::Out.WriteLine(("  {0}: {1}（画面のプロセスの最大 {2} MB・空きメモリ {3} MB）" -f $r.Label, $(if ($r.Failed) { "失敗" } else { "送り→総数の描画 {0:N0} ms" -f ($r["画面: 総数の描画"] - $r["画面: 送り"]) }), $r.PeakMB, $r.FreeMB))
+                $runs[$form].Add($r)
             }
         }
+        $all[$shape] = @{ Warm = $warm; Runs = $runs }
+        $report.Add("")
+        $report.Add("## 形 $shape（ファイル $files・1 ファイル $hits 件。形ごとに $Count 回の中央値（ms）。温め 1 回を除く）")
+        $report.Add("")
+        $derivedByForm = @{}
+        $header = "| 長さ |"
+        $rule = "|---|"
+        foreach ($form in $Forms) {
+            $ok = @($runs[$form] | Where-Object { -not $_.Failed })
+            $derivedByForm[$form] = @($ok | ForEach-Object { getPocDerived $_ })
+            $header += " $form（成功 $($ok.Count)） |"
+            $rule += "---:|"
+        }
+        $report.Add($header)
+        $report.Add($rule)
+        $keys = (getPocDerived ([ordered]@{})).Keys
+        foreach ($key in $keys) {
+            $line = "| $key |"
+            foreach ($form in $Forms) {
+                $values = [double[]]@($derivedByForm[$form] | ForEach-Object { $_[$key] } | Where-Object { $null -ne $_ })
+                if ($values.Count -eq 0) { $line += " - |"; continue }
+                $sorted = $values | Sort-Object
+                $median = if ($sorted.Count % 2) { $sorted[[int][Math]::Floor($sorted.Count / 2)] } else { ($sorted[$sorted.Count / 2 - 1] + $sorted[$sorted.Count / 2]) / 2 }
+                $line += (" {0:N1} |" -f $median)
+            }
+            $report.Add($line)
+        }
         if ($Rows) {
-            $withWarm = New-Object System.Collections.Generic.List[object]
-            $withWarm.Add($warm)
-            $withWarm.AddRange($runs)
-            foreach ($r in $withWarm) {
-                if ($r.Rows) {
-                    $report.Add("")
-                    $report.Add("見えている行（$($r.Label)）: 全部見える $($r.Rows.Full) 行・一部でも見える $($r.Rows.Partial) 行・行の高さ $($r.Rows.RowHeightDip) DIP・表の高さ $($r.Rows.GridHeightDip) DIP・プレビュー $($r.Rows.PreviewHeightDip) DIP・窓 $($r.Rows.WindowDip) DIP・DPI $($r.Rows.Dpi)・写真 $($r.Image)")
-                }
-                if ($r.RowsExpanded) {
-                    $x = $r.RowsExpanded
-                    $report.Add("")
-                    $report.Add("［すべて開く］の後（$($r.Label)）: 全部見える $($x.Full) 行・一部でも見える $($x.Partial) 行・表の高さ $($x.GridHeightDip) DIP・写真 $($r.ImageExpanded)")
+            foreach ($form in $Forms) {
+                $withWarm = New-Object System.Collections.Generic.List[object]
+                $withWarm.Add($warm[$form])
+                $withWarm.AddRange($runs[$form])
+                foreach ($r in $withWarm) {
+                    if ($r.Rows) {
+                        $report.Add("")
+                        $report.Add("見えている行（$($r.Label)）: 全部見える $($r.Rows.Full) 行・一部でも見える $($r.Rows.Partial) 行・行の高さ $($r.Rows.RowHeightDip) DIP・表の高さ $($r.Rows.GridHeightDip) DIP・プレビュー $($r.Rows.PreviewHeightDip) DIP・窓 $($r.Rows.WindowDip) DIP・DPI $($r.Rows.Dpi)・写真 $($r.Image)")
+                    }
+                    if ($r.RowsExpanded) {
+                        $x = $r.RowsExpanded
+                        $report.Add("")
+                        $report.Add("［すべて開く］の後（$($r.Label)）: 全部見える $($x.Full) 行・一部でも見える $($x.Partial) 行・表の高さ $($x.GridHeightDip) DIP・写真 $($r.ImageExpanded)")
+                    }
                 }
             }
         }

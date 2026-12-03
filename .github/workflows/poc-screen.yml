@@ -1,10 +1,10 @@
-# PoC: 検索の画面の分（1 万件の表を作って描画するまで・最初の行が表に出るまで）を、今の製品の本物の画面で測る（tools\poc\screen\）。
+# PoC: 検索の画面の分（1 万件の表を作って描画するまで・最初の行が表に出るまで）を、本物の画面で、移し方の形（今の製品・タイマーを待たない・C#・両方）ごとに測る（tools\poc\screen\）。
 # gui.yml と同じ形（windows-latest・powershell 5.1・画面を別のプロセスで起動して UI オートメーションで操作）。PoC のブランチでだけ動かす。
 name: poc-screen
 
 on:
   push:
-    branches: [poc/screen]
+    branches: [poc/screen, poc/screen-fast]
     paths:
       - "tools/poc/screen/**"
       - ".github/workflows/poc-screen.yml"
@@ -38,13 +38,52 @@ jobs:
 
       - name: 1 画面分の件数（見えている行を数える）
         shell: powershell
-        run: .\tools\poc\screen\measure_screen.ps1 -Shapes "200x5" -Count 1 -Rows -OutDir work\poc-screen\rows
+        run: .\tools\poc\screen\measure_screen.ps1 -Shapes "200x5" -Count 1 -Rows -Forms base,fast -OutDir work\poc-screen\rows
 
-      - name: 画面の分の時間（形ごとに 5 回）
+      - name: 画面の分の時間（100x100・形ごとに 5 回）
+        if: always()
         shell: powershell
         run: |
-          .\tools\poc\screen\measure_screen.ps1 -Shapes "10000x1","1000x10","100x100" -Count 5 -OutDir work\poc-screen\time
-          Get-Content work\poc-screen\rows\screen.md, work\poc-screen\time\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          .\tools\poc\screen\measure_screen.ps1 -Shapes "100x100" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time-100x100
+          Get-Content work\poc-screen\time-100x100\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: 結果の保存（100x100）
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: poc-screen-100x100
+          path: work/poc-screen/time-100x100/
+          if-no-files-found: ignore
+
+      - name: 画面の分の時間（1000x10・形ごとに 5 回）
+        if: always()
+        shell: powershell
+        run: |
+          .\tools\poc\screen\measure_screen.ps1 -Shapes "1000x10" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time-1000x10
+          Get-Content work\poc-screen\time-1000x10\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: 結果の保存（1000x10）
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: poc-screen-1000x10
+          path: work/poc-screen/time-1000x10/
+          if-no-files-found: ignore
+
+      - name: 画面の分の時間（10000x1・形ごとに 5 回）
+        if: always()
+        shell: powershell
+        run: |
+          .\tools\poc\screen\measure_screen.ps1 -Shapes "10000x1" -Count 5 -Forms base,chain,cs,fast -OutDir work\poc-screen\time-10000x1
+          Get-Content work\poc-screen\time-10000x1\screen.md -Encoding UTF8 | Out-File $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+      - name: 結果の保存（10000x1）
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: poc-screen-10000x1
+          path: work/poc-screen/time-10000x1/
+          if-no-files-found: ignore
 
       - name: 結果の保存
         if: always()
