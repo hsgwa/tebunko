@@ -29,7 +29,7 @@ flowchart TB
 ```
 
 - **はじめに**：[読む順番と 1 周の流れ](start/onboarding.md)、[変更の種類から見る設計書を引く](start/review-map.md)
-- **全体の構成**：[ソースの分け方](structure/source.md)、[配布物と開発用のフォルダ構成](structure/folders.md)、[データの置き場所とパスの決め方](structure/data.md)、[どの処理がどのファイルを読み書きするか](structure/io-files.md)、[設定ファイル（setting.config）](structure/settings-file.md)、[プロセスとスレッド](structure/threads.md)、[クラスと関数の使い分け](structure/classes.md)、[C# の部品（DLL）](structure/native.md)
+- **全体の構成**：[ソースの分け方](structure/source.md)、[配布物と開発用のフォルダ構成](structure/folders.md)、[データの置き場所とパスの決め方](structure/data.md)、[どの処理がどのファイルを読み書きするか](structure/io-files.md)、[設定ファイル（setting.config）](structure/settings-file.md)、[プロセスとスレッド](structure/threads.md)、[クラスと関数の使い分け](structure/classes.md)、[C# の部品（DLL）](structure/native.md)、[性能の目標](structure/performance.md)
 - **インデックス作成**：[インデックス作成](indexing/index.md)
 - **インデックスのデータ**：[インデックスのファイルの形](index-data/format.md)
 - **検索**：[検索](search/index.md)

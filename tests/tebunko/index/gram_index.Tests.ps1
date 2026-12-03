@@ -20,14 +20,46 @@ BeforeAll {
     }
 }
 
-Describe "testGramIndexUsable" -Tag Unit {
-    It "<name>" -TestCases @(
-        @{ name = "2-gram があれば使える"; word = "ab"; expected = $true }
-        @{ name = "2-gram が作れない語は使えない"; word = "a"; expected = $false }
-        @{ name = "正規表現から取り出した文字に 2-gram があれば使える"; word = "見積 書"; expected = $true }
-        @{ name = "取り出せない正規表現は使えない"; word = ""; expected = $false }
+Describe "testGramFilterUsable" -Tag Unit {
+    It "検索語から作った条件: <name>" -TestCases @(
+        @{ name = "2-gram があれば使える"; word = "ab"; simple = $true; expected = $true }
+        @{ name = "2-gram が作れない語は使えない"; word = "a"; simple = $true; expected = $false }
+        @{ name = "正規表現から取り出した文字に 2-gram があれば使える"; word = "見積.*書"; simple = $false; expected = $true }
+        @{ name = "取り出せない正規表現は使えない"; word = '^\d{5}\t'; simple = $false; expected = $false }
     ) {
-        testGramIndexUsable (getSearchGramValues $word) | Should -Be $expected
+        testGramFilterUsable (newSearchFilter $word $simple) | Should -Be $expected
+    }
+
+    It "今の索引で引けない条件は使えない: <name>" -TestCases @(
+        @{ name = "条件が無い"; change = "null" }
+        @{ name = "欄がファイル名"; change = "field" }
+        @{ name = "欄の名前の大小が違う"; change = "fieldCase" }
+        @{ name = "文字のそろえ方の名前が違う"; change = "fold" }
+        @{ name = "そろえ方の名前の大小が違う"; change = "foldCase" }
+        @{ name = "いくつ以上を数える節（必要な数が集まりより少ない）"; change = "need" }
+        @{ name = "2-gram の無い節"; change = "empty" }
+        @{ name = "節の並びが空"; change = "noClause" }
+        @{ name = "節の並びが null"; change = "nullClause" }
+    ) {
+        $filter = newSearchFilter "見積書" $true
+        switch ($change) {
+            "null" { $filter = $null }
+            "field" { $filter.Field = "name" }
+            "fieldCase" { $filter.Field = "Content" }
+            "fold" { $filter.Fold = "lower-invariant-v2" }
+            "foldCase" { $filter.Fold = "Lower-Invariant-V1" }
+            "need" { $filter.Clauses[0].Need = 1 }
+            "empty" { $filter.Clauses = @(@{ Grams = [uint32[]]@(); Need = 0 }) }
+            "noClause" { $filter.Clauses = @() }
+            "nullClause" { $filter.Clauses = $null }
+        }
+        testGramFilterUsable $filter | Should -BeFalse
+    }
+
+    It "節が 2 つでも、どれも全部を含む節なら使える" {
+        $filter = newSearchFilter "見積書" $true
+        $filter.Clauses = @($filter.Clauses[0], (newSearchFilter "東京" $true).Clauses[0])
+        testGramFilterUsable $filter | Should -BeTrue
     }
 }
 
