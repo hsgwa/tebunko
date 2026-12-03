@@ -581,7 +581,8 @@ function publishIndexFolders {
     #   1. 本文インデックスのファイルを書く（前の本文インデックスのファイルとまぜ、無くなった元のファイルは外す）
     #   2. 元のファイルごとのフォルダの TSV を消す
     # @{ Count（書き出したフォルダの数）; Skipped（飛ばしたフォルダの @{ Rel; Stage; Reason } の配列）; Published（本文インデックスのファイルを書き終えたフォルダ。引数のキーのまま。リンクで飛ばしたものは含まない）;
-    #    Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）; NativeBuilt・NativeFallback（C# の部品で組み立てたフォルダの数・PowerShell の道でやり直したフォルダの数）} を返す。
+    #    Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）} を返す。
+    # 速くする部品（DLL）が組み立てず PowerShell の道でやり直したフォルダは、理由をログに 1 行（色なし。1 回のインデックス作成で同じフォルダ・理由は 1 行）出す。
     #   pending: フォルダ（フルパス）→ 無くなった元のファイル名の集まり
     # 例外はフォルダごとに受け止め、失敗したフォルダは飛ばして残りを続ける（飛ばしたことはログに黄色で出す）:
     #   ・前の本文インデックスのファイルを読む所（書く前。壊れている・読めないなど）で落ちたら、何も消さず・書き換えない
@@ -595,8 +596,6 @@ function publishIndexFolders {
     $skipped = New-Object System.Collections.Generic.List[hashtable]
     $published = New-Object System.Collections.Generic.List[string]
     $requeued = New-Object System.Collections.Generic.List[string]
-    $nativeBuilt = 0
-    $nativeFallback = 0
     $fullRoot = [System.IO.Path]::GetFullPath((fromLongPath $indexRoot)).TrimEnd("\")
     foreach ($folder in @($pending.Keys)) {
         # 書く・消す前に、置き場（indexRoot）の下で途中にリンク（ジャンクション等）が無いことを確かめる。
@@ -614,12 +613,13 @@ function publishIndexFolders {
             $result = updateFolderContentIndex $folder ([string[]]@($pending[$folder]))
             # 本文インデックスのファイルを書き終えたフォルダ
             $published.Add($folder)
-            # C# の部品で組み立てた数と、PowerShell の道でやり直した数（やり直した理由はログに 1 行。色なしの記録）
-            if ($result.Native -eq "built") {
-                $nativeBuilt++
-            } elseif ($result.Native -eq "fallback") {
-                $nativeFallback++
-                writeIndexerLog "    C# の部品でインデックスを組み立てず、PowerShell で組み立てました（$(if ($rel) { $rel } else { "." })）: $($result.NativeReason)"
+            # 速くする部品（DLL）が組み立てず、PowerShell の道でやり直したときは、理由をログに 1 行出す（色なしの記録）。
+            # 同じフォルダ・同じ理由は、1 回のインデックス作成で 1 行だけ（ずっとやり直しになるフォルダで、まとめのたびに出さない）
+            if ($result.Native -eq "fallback") {
+                $shown = if ($rel) { $rel } else { "." }
+                if ($script:contentIndexFallbackLogged.Add("$shown`t$($result.NativeReason)")) {
+                    writeIndexerLog "    速くする部品（DLL）を使わずにまとめました（${shown}）: $($result.NativeReason)"
+                }
             }
             foreach ($name in $result.Requeued) { $requeued.Add($(if ($rel) { "${rel}\$name" } else { $name })) }
             foreach ($drop in $result.Dropped) {
@@ -631,7 +631,16 @@ function publishIndexFolders {
             writeIndexerLog (getContentIndexPublishSkippedText $rel $stage $reason) "Yellow"
         }
     }
-    return @{ Count = $published.Count; Skipped = $skipped.ToArray(); Published = $published.ToArray(); Requeued = $requeued.ToArray(); NativeBuilt = $nativeBuilt; NativeFallback = $nativeFallback }
+    return @{ Count = $published.Count; Skipped = $skipped.ToArray(); Published = $published.ToArray(); Requeued = $requeued.ToArray() }
+}
+
+# 速くする部品（DLL）を使わずにまとめたことをログに出したフォルダと理由（publishIndexFolders。1 回のインデックス作成で同じものを 1 行だけ出すため）。
+# インデックス作成の始めに resetContentIndexFallbackLog で空にする
+$script:contentIndexFallbackLogged = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+
+function resetContentIndexFallbackLog {
+    # 速くする部品（DLL）を使わずにまとめたことの記録を空にする（インデックス作成の始めに呼ぶ）
+    $script:contentIndexFallbackLogged.Clear()
 }
 
 

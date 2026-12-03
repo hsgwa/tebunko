@@ -191,7 +191,8 @@ namespace Tebunko.Native
         readonly Regex decodePlaceRegex = new Regex(@"%(?:[01][0-9A-F]|2[25AF]|3[ACEF]|5[CF]|7C)");
         readonly Regex encodeValueRegex = new Regex(@"[\x00-\x08\x0A-\x1F%]");
         readonly Regex decodeValueRegex = new Regex(@"%(?:[01][0-9A-F]|25)");
-        readonly Regex separatorRegex = new Regex(@"[\x1C-\x1F]");        readonly Dictionary<string, string> kinds = new Dictionary<string, string>(StringComparer.Ordinal);
+        readonly Regex separatorRegex = new Regex(@"[\x1C-\x1F]");
+        readonly Dictionary<string, string> kinds = new Dictionary<string, string>(StringComparer.Ordinal);
 
         public ContentIndexWork(ContentIndexRequest request)
         {

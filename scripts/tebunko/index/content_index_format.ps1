@@ -271,7 +271,7 @@ function convertToContentIndexBody {
     if ($body.IndexOfAny([char[]]@([char]0x1C, [char]0x1D, [char]0x1E, [char]0x1F)) -ge 0) {
         $body = [regex]::Replace($body, '[\x1C-\x1F]', "")
     }
-    # 序数で比べる（カルチャの比べ方は、無視される文字（ゼロ幅の空白など）で終わる中身も「改行で終わる」とみなし、次のメタ情報の行がつながるため）
+    # 序数で比べる（カルチャの比べ方は、無視される文字（ソフトハイフン U+00AD など）で終わる中身も「改行で終わる」とみなし、次のメタ情報の行がつながるため）
     if ($body.EndsWith("`n", [System.StringComparison]::Ordinal)) {
         return $body
     }

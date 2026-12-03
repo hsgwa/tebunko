@@ -418,8 +418,14 @@ BeforeAll {
         )
 
         $text = (@(getCSharpCodeLines $source) | ForEach-Object { $_.Trim() }) -join " "
-        $pattern = '\b(File|Directory)\.(Write\w*|Append\w*|Delete|Move|Copy|Replace|Create\w*|Set\w*|Encrypt|Decrypt)\s*\(|\bFileMode\.(Create\w*|Append|OpenOrCreate|Truncate)\b|\bFileAccess\.(Write|ReadWrite)\b|\bnew\s+StreamWriter\b|\.(Delete|MoveTo|CopyTo|ExtractToFile|ExtractToDirectory|CreateFromDirectory|Save)\s*\(|\bZipArchiveMode\.(Create|Update)\b'
-        return @([regex]::Matches($text, $pattern) | ForEach-Object { $_.Value })
+        $pattern = '\b(File|Directory)\.(Write\w*|Append\w*|Delete|Move|Copy|Replace|Create\w*|Set\w*|Encrypt|Decrypt|OpenWrite)\s*\(|\bFileMode\.(Create\w*|Append|OpenOrCreate|Truncate)\b|\bFileAccess\.(Write|ReadWrite)\b|\bFileOptions\.DeleteOnClose\b|\bnew\s+StreamWriter\b|\.(Delete|MoveTo|ExtractToFile|ExtractToDirectory|CreateFromDirectory|Save|Create\w*|OpenWrite|AppendText)\s*\(|\bZipArchiveMode\.(Create|Update)\b'
+        $found = New-Object System.Collections.Generic.List[string]
+        foreach ($match in [regex]::Matches($text, $pattern)) { $found.Add($match.Value) }
+        # ファイルを開くとき（new FileStream・File.Open）は、読むだけ（FileAccess.Read）を書いて開く（既定の開き方は書ける形を含むため）
+        foreach ($match in [regex]::Matches($text, '\b(new\s+FileStream|File\.Open)\s*\([^;]*')) {
+            if ($match.Value -notmatch '\bFileAccess\.Read\b(?!Write)') { $found.Add($match.Value) }
+        }
+        return $found.ToArray()
     }
 
     # アセンブリを読み込む書き方（本物の検査と、検査が見つけることを確かめる表で同じものを使う）
@@ -567,6 +573,11 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "StreamWriter"; source = "var w = new StreamWriter(p);" }
         @{ label = "FileInfo の Delete"; source = "info.Delete();" }
         @{ label = "ZIP の展開"; source = "entry.ExtractToFile(p);" }
+        @{ label = "File.OpenWrite"; source = "var s = File.OpenWrite(p);" }
+        @{ label = "FileInfo の Create・AppendText・OpenWrite"; source = "info.Create(); info.AppendText(); info.OpenWrite();" }
+        @{ label = "閉じると消すファイル"; source = "var s = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.DeleteOnClose);" }
+        @{ label = "開き方を書かない FileStream"; source = "var s = new FileStream(p, FileMode.Open);" }
+        @{ label = "開き方を書かない File.Open"; source = "var s = File.Open(p, FileMode.Open);" }
     ) {
         param ($label, $source)
         @(findCSharpFileWrites $source).Count | Should -BeGreaterThan 0
@@ -578,6 +589,8 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "共有モードの Delete"; source = "FileShare.Delete" }
         @{ label = "文字列の Replace と List の Remove"; source = "var b = s.Replace(`"a`", `"b`"); list.RemoveAt(0);" }
         @{ label = "コメントの中の語"; source = "// File.Delete はしない" }
+        @{ label = "読むだけの File.Open と File.OpenRead"; source = "var s = File.Open(p, FileMode.Open, FileAccess.Read); var r = File.OpenRead(p);" }
+        @{ label = "ストリームの CopyTo"; source = "input.CopyTo(output);" }
     ) {
         param ($label, $source)
         @(findCSharpFileWrites $source) -join ", " | Should -Be ""

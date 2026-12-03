@@ -120,8 +120,8 @@ BeforeAll {
         newBookTsv $dir "資料.pdf" "ページ001" "PDF の 1 ページ`r`n"
         newBookTsv $dir "資料.pdf" "ページ002" ""
         newBookTsv $dir "古い.xls" "旧" ("制御" + [char]0x01 + "文字`t%41`r`n")
-        # 改行の後ろが、カルチャの比べ方で無視される文字（ゼロ幅の空白）で終わる中身
-        newBookTsv $dir "幅なし.xlsx" "S" ("行`r`n" + [char]0x200B)
+        # 改行の後ろが、カルチャの比べ方で無視される文字（ソフトハイフン U+00AD）で終わる中身
+        newBookTsv $dir "幅なし.xlsx" "S" ("行`r`n" + [char]0x00AD)
         # 全角と半角・カタカナとひらがなだけが違う名前（大文字と小文字を区別しない比べ方でも別の名前）
         foreach ($name in @("ＡＢＣ.xlsx", "ABC.xlsx", "ｶﾅ.xlsx", "カナ.xlsx", "かな.xlsx")) { newBookTsv $dir $name "S" "$name`r`n" }
         # 製品が作らない名前（大文字の固定名・種類）も、名前から場所に戻す決まりは同じ
@@ -217,7 +217,8 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
     It "C# が組み立てないとき（<label>）は PowerShell の道でやり直し、結果は同じ" -TestCases @(
         @{ label = "前のファイルの版が違う"; kind = "version" }
         @{ label = "前のファイルが検索の上限を超える"; kind = "oversize" }
-        @{ label = "新しく入れる元のファイルが検索の上限を超える"; kind = "large" }
+        @{ label = "新しく入れる元のファイルが検索の上限を超える（TSV が上限の半分を超え、読まずに戻す）"; kind = "large" }
+        @{ label = "新しく入れる元のファイルが検索の上限を超える（ASCII だけで TSV は上限の半分以下。組み立ててから戻す）"; kind = "largeascii" }
         @{ label = "場所の番号が整数にできない"; kind = "number" }
         @{ label = "同じ番号の前のファイルが 2 つ（001 と 0001）"; kind = "duplicate" }
         @{ label = "前のファイルの形が崩れている（ファイル名の行に改行が無い）"; kind = "broken" }
@@ -244,6 +245,12 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
                 newBookTsv $dir "大.xlsx" "S" (("う" * 300) + "`r`n" + ("え" * 300) + "`r`n")
                 ${contentIndexSearchMaxBytes} = 1024
             }
+            "largeascii" {
+                # TSV は約 490 バイト（上限 1024 の半分以下）だが、UTF-16 のまとまりは上限を超える
+                newBookTsv $dir "大.xlsx" "S" (("a" * 480) + "`r`n")
+                ${contentIndexSearchMaxBytes} = 1024
+                [System.IO.FileInfo]::new("$dir\大.xlsx\S.tsv").Length | Should -BeLessOrEqual 512
+            }
             "number" { newBookTsv $dir "B.docx" "ページ99999999999" "桁あふれ`r`n" }
             "duplicate" {
                 writeContentIndexFile "$dir\content_index.xlsx.001.tsv" (& $oldBook "B.xlsx")
@@ -267,6 +274,32 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
             $both.Native.Native | Should -Be "fallback"
             $both.Native.NativeReason | Should -Not -BeNullOrEmpty
         }
+    }
+
+    It "publishIndexFolders は、速くする部品を使わずにまとめたフォルダの理由をログに 1 行（色なし）出し、同じフォルダ・理由は 1 回の作成で 1 行だけ" {
+        Mock writeIndexerLog {}
+        $root = Join-Path $TestDrive "publish-log"
+        $index = "$root\index"
+        $put = {
+            # A は組み立てる。B は順が決まらない名前（ß と ss）で PowerShell の道でやり直す
+            newBookTsv "$index\A" "A.xlsx" "S" "a`r`n"
+            foreach ($name in @("Straße.xlsx", "Strasse.xlsx")) { newBookTsv "$index\B" $name "S" "$name`r`n" }
+            $pending = New-Object 'System.Collections.Generic.Dictionary[string,object]'
+            $pending["$index\A"] = @()
+            $pending["$index\B"] = @()
+            return $pending
+        }
+        resetContentIndexFallbackLog
+        $result = publishIndexFolders (& $put) $index
+        $result.Count | Should -Be 2
+        Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It
+        Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It -ParameterFilter { $text -like "*速くする部品（DLL）を使わずにまとめました（B）: *" -and !$color -and $text -notmatch 'C#|PowerShell' }
+        # 同じ作成の中で、もう一度まとめても出さない。作成の始めに空にすると、また出す
+        [void](publishIndexFolders (& $put) $index)
+        Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It
+        resetContentIndexFallbackLog
+        [void](publishIndexFolders (& $put) $index)
+        Should -Invoke writeIndexerLog -Times 2 -Exactly -Scope It
     }
 
     It "地域の設定が <culture> でも同じ（並べ方・大文字と小文字）" -TestCases @(

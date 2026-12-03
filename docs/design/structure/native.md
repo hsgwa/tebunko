@@ -14,7 +14,7 @@
 
 ## 今の形
 
-検索・画面の処理は、まだ C# を使わない。インデックス作成は、DLL があれば本文の組み立て（T2）だけ C# を使う（下の [本文の組み立て（T2）](#本文の組み立てt2)）。検索・本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、インストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）と、下の C# の部品の土台（`scripts/native/`・`scripts/tebunko/core/native.ps1`）と、インデックス作成の本文の組み立て（下の [本文の組み立て（T2）](#本文の組み立てt2)）で使う。
+検索・画面の処理は、まだ C# を使わない。インデックス作成は、DLL があれば本文の組み立て（T2）だけ C# を使う（下の [本文の組み立て（T2）](#本文の組み立てt2)）。検索・本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、インストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）と、下の C# の部品（`scripts/native/`・`scripts/tebunko/core/native.ps1`）で使う。
 
 遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（[検索を速くする仕組み](../search/speed.md)・[取り込みの並列化](../indexing/parallel.md)）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）が入っている。
 
@@ -89,9 +89,9 @@
 - C# の型名を書くのは `native.ps1` だけ。ほかのファイルは `getNativeCore` が返す値で呼ぶ。
 - 読み込み: `[Reflection.Assembly]::LoadFrom`。`native.ps1` の 1 か所だけ。読めないときに `Assembly.Load(byte[])` で読み直さない（AMSI と EDR に咎められる形のため）。
 - `getNativeCore` は、最初に言語モード（`$ExecutionContext.SessionState.LanguageMode`）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは `LoadFrom` が失敗し、`try`/`catch` の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（試作で確かめた）。
-- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。理由をログに 1 行書くのは、道具を切り替えるときに入れる（まだ入っていない）。
+- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。DLL を使うかの理由をインデックス作成のログに 1 行書く所は、まだ入っていない（下の「どの経路を通ったか」）。
 - 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。`tests/meta/` で確かめる（作業スレッドで呼ぶ道具を切り替えるときに入れる。本文の組み立て（T2）はインデクサの司令のスレッドが自分で `getNativeCore` を呼ぶので、渡すものは無い）。
-- どの経路を通ったかを、ログと perf の結果に出す。perf の取り込みの結果（`measure_ingest.ps1` の JSON の `Native`）には、DLL が使える状態か（`getNativeCoreStatus` の理由）が出る。本文の組み立て（T2）は、C# が組み立てずに PowerShell の道でやり直したフォルダを、理由つきでインデックス作成のログに 1 行ずつ出す（`publishIndexFolders`。組み立てた数・やり直した数は戻り値の `NativeBuilt`・`NativeFallback`）。経路の理由をログに 1 行書く所は、まだ入っていない。
+- どの経路を通ったかを、ログと perf の結果に出す。perf の取り込みの結果（`measure_ingest.ps1` の JSON の `Native`）には、DLL が使える状態か（`getNativeCoreStatus` の理由）が出る。本文の組み立て（T2）は、C# が組み立てずに PowerShell の道でやり直したフォルダを、理由つきでインデックス作成のログに 1 行（色なし。`速くする部品（DLL）を使わずにまとめました（<フォルダ>）: <理由>`。1 回の作成で同じフォルダ・理由は 1 行）出す（`publishIndexFolders`）。フォルダごとの経路は `convertFolderToContentIndex` の戻り値の `Native`（`built`・`fallback`・空）と `NativeReason`。
 - **PowerShell の経路に切り替える仕組み**（`setNativeCoreEnabled $false`）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで `getNativeCore` に「使わない」と言わせる。
 - **ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ**（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。ステータスバーとバージョン情報への表示は、管理者向けの手順と合わせて入れる（まだ入っていない）。
 
@@ -126,7 +126,7 @@
 
 | 項目 | 中身 |
 |---|---|
-| 呼ぶ所 | `convertFolderToContentIndex`（状態層）が `getNativeCore` を見て、頼みの項目（`newContentIndexRequestFields`）を作り、`buildNativeContentIndex`（`native.ps1`。型名を書くのはここだけ）を呼ぶ |
+| 呼ぶ所 | `convertFolderToContentIndex`（状態層）→ `invokeNativeContentIndex` が `getNativeCore` を見て、頼みの項目（`newContentIndexRequestFields`）を作り、`buildNativeContentIndex`（`native.ps1`。型名を書くのはここだけ）を呼び、組み立てたら `saveBuiltContentIndex` で書く・消す |
 | 頼み・答え | `ContentIndexRequest`（フォルダ・前の本文インデックスのフォルダ・外す元のファイル名・大きさの上限・形式の定数）→ `ContentIndexResult`（ファイルごとの名前・消すか・書き直すか・中身、TSV のフォルダ、元のファイルの数、TSV の数） |
 | 形式の定数 | 区切りの印・版・ファイル名のパターン・元のファイルのフォルダのパターン・場所の種類・拡張子と種類は、判断層（`content_index_format.ps1`・`index_name.ps1` など）の値を頼みで渡す。2 つの実装（C# と PowerShell）にあるのは計算の規則: メタ情報のキー（ファイル名・種類・シート・ページ・スライド・部分・対象・非表示・埋め込み）と「本文」「ノート」「はい」の値、決まった場所の固定名（`page_`・`slide_` など）とページ・スライドの番号の形、値と場所の名前の符号化（`%XX`）、本文の改行と区切りの文字のそろえ方、並べ方 |
 | DLL が無いとき | 今の PowerShell の道（`getIndexFolderBooks` から `planContentIndexParts`・`writeContentIndexPart`） |
