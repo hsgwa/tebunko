@@ -25,7 +25,7 @@ Describe "IngestTiming（結果と種類の分け方）" -Tag Unit {
         @{ name = "どれでもなければ Failed"; result = @{ Ok = $false }; outcome = "Failed" }
     ) {
         param($name, $result, $outcome)
-        [IngestTiming]::GetOutcome($result) | Should -Be $outcome
+        getIngestOutcome $result | Should -Be $outcome
     }
 
     It "種類は拡張子（小文字）で、無ければ (なし)" -TestCases @(
@@ -34,7 +34,7 @@ Describe "IngestTiming（結果と種類の分け方）" -Tag Unit {
         @{ path = "memo"; kind = "(なし)" }
     ) {
         param($path, $kind)
-        [IngestTiming]::GetKind($path) | Should -Be $kind
+        getIngestKind $path | Should -Be $kind
     }
 }
 

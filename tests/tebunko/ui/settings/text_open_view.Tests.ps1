@@ -326,7 +326,7 @@ Describe "getTextEditorPickResult / getTextEditorPathText / testTextEditorResetE
         @{ name = "内部名が拒む表に当たれば 1 つ目の文言"; path = "C:\Tools\myedit.exe"; exists = $true; names = @{ Ok = $true; OriginalFilename = ""; InternalName = "cmd" }; ok = $false; message = "denied" }
         @{ name = "UNC は 2 つ目の文言"; path = "\\srv\a.exe"; exists = $true; names = @{ Ok = $true; OriginalFilename = ""; InternalName = "" }; ok = $false; message = "invalid" }
         @{ name = "相対パスは 2 つ目の文言"; path = "sakura.exe"; exists = $true; names = @{ Ok = $true; OriginalFilename = ""; InternalName = "" }; ok = $false; message = "invalid" }
-        @{ name = ".exe でないものは 2 つ目の文言"; path = "C:\Tools.bat"; exists = $true; names = @{ Ok = $true; OriginalFilename = ""; InternalName = "" }; ok = $false; message = "invalid" }
+        @{ name = ".exe でないものは 2 つ目の文言"; path = "C:\Tools\a.bat"; exists = $true; names = @{ Ok = $true; OriginalFilename = ""; InternalName = "" }; ok = $false; message = "invalid" }
         @{ name = "ファイルが無ければ 2 つ目の文言"; path = "C:\Tools\sakura.exe"; exists = $false; names = $null; ok = $false; message = "invalid" }
         @{ name = "版の情報の読み取りに失敗（Ok が false）なら 2 つ目の文言"; path = "C:\Tools\sakura.exe"; exists = $true; names = @{ Ok = $false; OriginalFilename = ""; InternalName = "" }; ok = $false; message = "invalid" }
         @{ name = "版の情報を渡さなければ 2 つ目の文言"; path = "C:\Tools\sakura.exe"; exists = $true; names = $null; ok = $false; message = "invalid" }

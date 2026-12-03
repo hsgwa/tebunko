@@ -623,7 +623,7 @@ Describe "updateIndexingProgress（詳細欄の置き直し）" -Tag Unit {
         function getIndexingCurrentName { param ([string]$current) "営業" }
         function getIndexTargetItem { $script:detailItem }
         function updateIndexDetailPanel { $script:detailCalls++ }
-        function getIndexingProgress { @{ Processed = 5; Remaining = 5; Scanned = $true; Confirming = $false; Finishing = $false; Failed = 0; Current = "営業.xlsx"; Detail = "" } }
+        function getIndexingProgress { @{ Processed = 5; Remaining = 5; Scanned = $true; Confirming = $false; Finishing = $false; Failed = 0; Current = "営業\a.xlsx"; Detail = "" } }
     }
 
     BeforeEach {

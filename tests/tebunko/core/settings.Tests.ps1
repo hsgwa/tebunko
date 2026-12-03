@@ -373,12 +373,12 @@ Describe "getTargetFolders / writeTargetFolders" -Tag Io {
 Describe "indexSources / setIndexSourceFolder" -Tag Io {
     It "インデックス名に対する元のフォルダを記録し、読み込める" {
         $path = "$TestDrive\sources[1].config"
-        setIndexSourceFolder "営業" "\server\営業\" $path
+        setIndexSourceFolder "営業" "\\server\営業\" $path
         setIndexSourceFolder "見積" "E:\見積" $path
         $sources = @(readIndexSources $path)
         $sources.Count | Should -Be 2
         $sources[0].Name | Should -Be "営業"
-        $sources[0].Path | Should -Be "\server\営業"
+        $sources[0].Path | Should -Be "\\server\営業"
         $sources[1].Path | Should -Be "E:\見積"
 
         # 同じ名前をもう一度記録すると、場所を書き換える（1 つの名前につき 1 か所）
@@ -394,11 +394,11 @@ Describe "indexSources / setIndexSourceFolder" -Tag Io {
             [pscustomobject]@{ Name = "見積"; Path = "C:\data\見積"; Enabled = $true },
             [pscustomobject]@{ Name = "営業"; Path = "C:\data\営業"; Enabled = $false }
         ) $path
-        setIndexSourceFolder "見積" "\server\移動先\見積" $path
+        setIndexSourceFolder "見積" "\\server\移動先\見積" $path
 
         $folders = @(getTargetFolders $path)
         $folders[0].Name | Should -Be "見積"
-        $folders[0].Path | Should -Be "\server\移動先\見積"
+        $folders[0].Path | Should -Be "\\server\移動先\見積"
         $folders[0].Enabled | Should -Be $true
         $folders[1].Path | Should -Be "C:\data\営業"
         # クロール対象フォルダを書き換えたので、indexSources には入れない
@@ -961,12 +961,12 @@ Describe "getDefaultWorkDir / testDefaultWorkspace / getWorkspaceBlockMessage" -
 Describe "writeSettings の書き込み（一時ファイルから置き換え）" -Tag Io {
     It "一時ファイルを残さず、BOM なし UTF-8 で書き、読み戻せる" {
         $path = "$TestDrive\原子的\setting.config"
-        writeSettings ([ordered]@{ workspaceFolder = "C:"; useRegex = $true }) $path
+        writeSettings ([ordered]@{ workspaceFolder = "C:\a"; useRegex = $true }) $path
         Test-Path -LiteralPath "${path}.tmp" | Should -Be $false
         $bytes = [System.IO.File]::ReadAllBytes($path)
         ($bytes[0] -eq 239 -and $bytes[1] -eq 187) | Should -Be $false
         $settings = readSettings $path
-        $settings.workspaceFolder | Should -Be "C:"
+        $settings.workspaceFolder | Should -Be "C:\a"
         $settings.useRegex | Should -Be $true
     }
 }
