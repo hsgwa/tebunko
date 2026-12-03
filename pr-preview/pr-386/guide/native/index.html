@@ -4697,7 +4697,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 <ol>
 <li>Inno Setup 7 を入れます。</li>
 <li>同じバージョンの「Source code (zip)」を、［ブロックの解除］をしてから、上のフォルダとは別のフォルダに展開します（例 <code>C:\tebunko-build\src</code>）。展開すると、中に <code>tebunko-&lt;バージョン&gt;</code> のようなフォルダが 1 段できます。そのフォルダ（<code>tools\</code>・<code>installer\</code>・<code>scripts\</code> があるフォルダ）が、ソースのフォルダです。</li>
-<li>ソースの zip には、カタログも来歴の署名もありません（確かめの対象の外です）。<code>new_installer.ps1</code> は、ソースの <code>scripts\</code> が、確かめた配布物の <code>scripts\</code> と同じ中身か（改行の違いは見ない）を比べ、違えば止まります。</li>
+<li>ソースの zip には、カタログも来歴の署名もありません（確かめの対象の外です）。<code>new_installer.ps1</code> は、ソースの <code>scripts\</code> が、確かめた配布物の <code>scripts\</code> と同じ中身か（CRLF と LF の違いは見ない）を比べ、違えば止まります。</li>
 <li>ソースのフォルダで、次を実行します。<code>-PackageDir</code> には、手順 2 で DLL をビルドしたフォルダを指定します。</li>
 </ol>
 <div class="highlight"><pre><span></span><code><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">RemoteSigned</span> <span class="o">-File</span> <span class="p">.\</span><span class="n">tools</span><span class="p">\</span><span class="n">new_installer</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-PackageDir</span> <span class="n">C</span><span class="p">:\</span><span class="n">tebunko-build</span><span class="p">\</span><span class="n">tebunko</span>
