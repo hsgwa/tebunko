@@ -255,7 +255,7 @@ function finishSearch {
         return
     }
 
-    # 目録が無い・読めないインデックスを全部照合した。次の検索から絞れるよう、gram 索引を裏で作る
+    # gram 索引の目録が無いインデックスを全部照合した。次の検索から絞れるよう、gram 索引を裏で作る
     if ($shared.GramStale) {
         requestGramBuild "stale"
     }

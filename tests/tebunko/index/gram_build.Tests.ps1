@@ -205,10 +205,10 @@ Describe "invokeGramBuild（画面の裏の仕事）" -Tag Io {
     }
 }
 
-Describe "testGramTocMissing（検索で、索引が無い・古いと分かる）" -Tag Io {
+Describe "testGramTocMissing（検索で、索引が無いと分かる）" -Tag Io {
     It "<label>" -TestCases @(
         @{ label = "目録が無いインデックスがあれば `$true"; toc = $null; outside = $false; expected = $true }
-        @{ label = "前の版の形の目録（1 行目の印が違う）も `$true"; toc = "tebunko-gram`t0`r`nnext`t1`r`n"; outside = $false; expected = $true }
+        @{ label = "目録があれば `$false（開かないので、前の版の形でも。前の版の形は画面を開いたときに見つける）"; toc = "tebunko-gram`t0`r`nnext`t1`r`n"; outside = $false; expected = $false }
         @{ label = "読める目録なら `$false（区画が 0 個でも）"; toc = "tebunko-gram`t1`r`nnext`t1`r`n"; outside = $false; expected = $false }
         @{ label = "ワークスペースの外のインデックスは数えない"; toc = $null; outside = $true; expected = $false }
     ) {
@@ -219,7 +219,13 @@ Describe "testGramTocMissing（検索で、索引が無い・古いと分かる�
         }
         $files = (getContentIndexFiles @($ws.IndexDir)).ContentIndexFiles
         $indexRoot = if ($outside) { "$TestDrive\other\store\content" } else { $ws.IndexDir }
-        testGramTocMissing $files $indexRoot $ws.GramDir | Should -Be $expected
+        testGramTocMissing $files $indexRoot $ws.GramDir (New-Object 'System.Collections.Generic.HashSet[string]') | Should -Be $expected
+    }
+
+    It "同じ名前でもワークスペースの外のファイルが先に来たときは、ワークスペースの中の分を見る" {
+        $ws = newBuildWorkspace "toc_order"
+        $files = @(@{ Root = "$TestDrive\other\store\content"; RelPath = "営業\a\content_index.xlsx.001.tsv" }) + @((getContentIndexFiles @($ws.IndexDir)).ContentIndexFiles)
+        testGramTocMissing $files $ws.IndexDir $ws.GramDir (New-Object 'System.Collections.Generic.HashSet[string]') | Should -BeTrue
     }
 
     It "検索の要求は、目録の無いインデックスを照合したら GramStale を立てる（画面が裏で作る）。作った後は立てない。当たりは同じ" {
@@ -238,7 +244,7 @@ Describe "testGramTocMissing（検索で、索引が無い・古いと分かる�
         $first.HitTotal | Should -BeGreaterThan 0
     }
 
-    It "読めた目録は覚え、次からは読まない（覚えた入れ物ごと）" {
+    It "あった目録は覚え、次からは見ない（覚えた入れ物ごと）" {
         $ws = newBuildWorkspace "toc_known"
         [void](invokeGramBuild $ws.Dir ([hashtable]::Synchronized(@{ Stop = $false })))
         $files = (getContentIndexFiles @($ws.IndexDir)).ContentIndexFiles
@@ -246,7 +252,7 @@ Describe "testGramTocMissing（検索で、索引が無い・古いと分かる�
         testGramTocMissing $files $ws.IndexDir $ws.GramDir $known | Should -BeFalse
         $known.Count | Should -Be 1
         Remove-Item -LiteralPath "$($ws.GramDir)\営業\toc.tsv"
-        testGramTocMissing $files $ws.IndexDir $ws.GramDir $known | Should -BeFalse -Because "覚えた目録は読み直さない"
+        testGramTocMissing $files $ws.IndexDir $ws.GramDir $known | Should -BeFalse -Because "覚えた目録は見直さない"
         testGramTocMissing $files $ws.IndexDir $ws.GramDir (New-Object 'System.Collections.Generic.HashSet[string]') | Should -BeTrue
     }
 

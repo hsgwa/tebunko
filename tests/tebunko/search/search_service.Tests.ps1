@@ -257,7 +257,7 @@ Describe "invokeSearchRequest（どの段で中止されても、先の段に進
             tryNarrowSearch = "絞る段。列挙の後と選んだ後で自分で中止を見る（search_narrow.Tests.ps1）"
             updateSearchRecord = "最後まで終えた後に、次の要求のための記録を置き換えるだけ"
             setSearchResult = "searchContentIndex の結果を要求に入れるだけ（照合は終わっている）"
-            testGramTocMissing = "列挙の後に 1 回、インデックスごとの gram 索引の目録（小さい）を読むだけ（索引が無いことを画面に伝える）"
+            testGramTocMissing = "列挙の後に 1 回、まだ見ていないインデックスの gram 索引の目録のファイルがあるかを見るだけ（索引が無いことを画面に伝える）"
         }
         $parse = { param ($path) [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null) }
         $defined = New-Object System.Collections.Generic.HashSet[string]

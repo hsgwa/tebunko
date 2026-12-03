@@ -128,10 +128,13 @@ function invokeGramBuild {
 
 function testGramTocMissing {
     # 照合する本文インデックスのファイル（files。getContentIndexFiles の ContentIndexFiles の形 @{ Root; RelPath }）のうち、
-    # ワークスペースのインデックス（indexRoot の直下）で、gram 索引の目録が無い・読めない（前の版の形を含む）ものが 1 つでもあるか。
-    # 検索の司令が列挙の後に呼び、$true なら画面が裏で索引を作る。
-    # 読めた目録のフォルダは known に覚え、次の検索からは読まない（インデックスが多いと、検索のたびに目録を全部開くことになるため。
-    # 覚えた後に目録が無くなったインデックス（消した・名前を変えた）は、別の名前になるか一覧から消えるので、覚えたままでも見落とさない）
+    # ワークスペースのインデックス（indexRoot の直下）で、gram 索引の目録のファイルが無いものが 1 つでもあるか。
+    # 検索の司令が列挙の後に呼び、$true なら画面が裏で索引を作る。検索を遅くしないよう、次のようにする。
+    # - 目録は開かず、あるかだけを見る（開くとウイルス対策ソフトが検査し、インデックスが多いと冷えた 1 回目が遅くなるため）。
+    #   ある目録が読めない（前の版の形）ことは、画面を開いたときの裏の仕事（目録を読む）が見つける
+    # - あった目録のフォルダは known に覚え、次の検索からは見ない（覚えた後に目録が無くなったインデックス（消した・名前を変えた）は、
+    #   別の名前になるか一覧から消えるので、覚えたままでも見落とさない）
+    # - ファイルごとに関数を呼ばない（ファイルの数だけ呼ぶと、温まった検索でも数十 ms かかるため）
     param (
         [object[]]$files,
         [string]$indexRoot,
@@ -139,17 +142,20 @@ function testGramTocMissing {
         $known = ${gramTocKnown}
     )
 
+    $root = $indexRoot.TrimEnd("\")
+    $gram = $gramRoot.TrimEnd("\")
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($item in $files) {
-        $name = getGramIndexNameOfFile $item $indexRoot
-        if ($name -eq "" -or !$seen.Add($name)) {
+        $relPath = [string]$item.RelPath
+        $separator = $relPath.IndexOf("\")
+        if ($separator -lt 1 -or !$root.Equals([string]$item.Root, [System.StringComparison]::OrdinalIgnoreCase) -or !$seen.Add($relPath.Substring(0, $separator))) {
             continue
         }
-        $dir = "$($gramRoot.TrimEnd('\'))\$name"
+        $dir = "$gram\$($relPath.Substring(0, $separator))"
         if ($known.Contains($dir)) {
             continue
         }
-        if ($null -eq (readGramToc $dir)) {
+        if (![System.IO.File]::Exists((toLongPath "$dir\${gramTocFileName}"))) {
             return $true
         }
         [void]$known.Add($dir)
