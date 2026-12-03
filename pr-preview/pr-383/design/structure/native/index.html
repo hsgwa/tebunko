@@ -4876,7 +4876,7 @@
 </ul>
 <h3 id="wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手（T1 抽出の一部）<a class="headerlink" href="#wordpowerpoint-の読み手t1-抽出の一部" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> 新形式（ZIP）の Word・PowerPoint の文書（<code>.docx</code>・<code>.docm</code>・<code>.pptx</code>・<code>.pptm</code>）は、DLL があれば C# の読み手（<code>scripts/native/OfficeReader.cs</code> の <code>OfficeReader.Read</code>）で読む。図形（テキストボックス・SmartArt・グラフ）・コメント・ヘッダー/フッター・脚注・ノート・スライドマスターも含めて、PowerShell の読み手（<code>readDocxUnits</code>・<code>readPptxUnits</code>。<a href="../../indexing/word/">Word</a>・<a href="../../indexing/powerpoint/">PowerPoint</a>）と同じユニット（場所の名前 → 行の並び）を返し、その先（TSV を書く <code>writeUnits</code>）は同じ。</p>
-<p><strong>意図:</strong> 抽出は取り込みのワーカーの 1 件の時間の大半で、PowerShell の読み手では 1 件 0.8〜1.3 秒かかっていた（<a href="../../indexing/parallel/#今の数字と実測">取り込みの並列化</a>）。読み方の規則は変えないので、本文インデックスの中身は変わらず、取り込み直しも要らない。</p>
+<p><strong>意図:</strong> 抽出は取り込みのワーカーの 1 件の時間の大半で、PowerShell の読み手では 1 件 0.8〜1.3 秒かかっていた。C# にすると、ワーカーの 1 件あたりの時間は約 1.1 秒から約 0.11 秒になった（perf.yml の .docx の標本。AMD EPYC 7763・Defender あり。<a href="../../indexing/parallel/#今の数字と実測">取り込みの並列化 の「今の数字と実測」</a>）。読み方の規則は変えないので、本文インデックスの中身は変わらず、取り込み直しも要らない。</p>
 <p><strong>具体的な形:</strong></p>
 <ul>
 <li>切り替えの口は 1 つ: <code>extract_office.ps1</code> の <code>readDocumentUnits</code> が <code>getNativeCore</code> を見て、使えれば <code>native.ps1</code> の <code>readNativeOfficeUnits</code> を呼ぶ。C# が読まなかったとき・DLL が使えないときは、今の PowerShell の読み手で読む。</li>
