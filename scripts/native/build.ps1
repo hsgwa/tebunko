@@ -31,6 +31,8 @@ function assertNativeDllUnlocked {
     try {
         $stream = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
         $stream.Dispose()
+    } catch [System.UnauthorizedAccessException] {
+        throw "$([System.IO.Path]::GetFileName($path)) に書き込めません（読み取り専用か、書き込む権限がありません）。書き込める置き場で実行してください: $path"
     } catch {
         throw "$([System.IO.Path]::GetFileName($path)) を使っている tebunko があります（読み込みを断られた DLL も、tebunko を閉じるまで使われたままになります）。tebunko をすべて閉じてから、もう一度実行してください: $path"
     }
@@ -72,7 +74,8 @@ function invokeNativeBuild {
         throw "csc.exe が見つかりません（.NET Framework 4 の csc.exe を使います）: $csc"
     }
 
-    $outDir = [System.IO.Path]::GetFullPath($outDir)
+    # 相対パスは、PowerShell の今のフォルダから解く（.NET の今のフォルダは PowerShell と違うことがあるため）
+    $outDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($outDir)
     [void][System.IO.Directory]::CreateDirectory($outDir)
     $out = Join-Path $outDir $script:nativeDllName
     assertNativeDllUnlocked $out
@@ -88,7 +91,11 @@ function invokeNativeBuild {
             "-r:System.dll", "-r:System.Core.dll",
             "-out:$out"
         ) + $sources + @($markFile)
+        # csc.exe が標準エラーに書いても、Stop のままだとその 1 行で止まり、終了コードと全体のログを出せない。
+        # この呼び出しの間だけ Continue にして、ログを全部集めてから終了コードで判定する
+        $ErrorActionPreference = "Continue"
         $log = & $csc @arguments 2>&1 | Out-String
+        $ErrorActionPreference = "Stop"
         if ($LASTEXITCODE -ne 0) {
             throw "ビルドに失敗しました（csc.exe の終了コード $LASTEXITCODE）。`r`n$($log.Trim())"
         }

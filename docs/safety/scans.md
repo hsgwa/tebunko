@@ -191,7 +191,7 @@ Get-FileHash .\tebunko-v0.1.0.zip -Algorithm SHA256    # この値を VirusTotal
 .\tests\run.ps1 -Ci           # 既定のテストとカバレッジ（CI と同じ）
 ```
 
-`tests/meta/safety.Tests.ps1`（36 件）は次を検査する。将来の変更でいずれかの前提が崩れれば失敗し、CI の必須チェック `test` が通らないため main にマージできない。
+`tests/meta/safety.Tests.ps1` は次を検査する。将来の変更でいずれかの前提が崩れれば失敗し、CI の必須チェック `test` が通らないため main にマージできない。
 
 - [危険とされる処理の検査結果](checks.md)の禁止する処理が 0 件であること、許す処理（`Add-Type`・`Start-Process`・`Stop-Process`）が限定されていること、`csc.exe` を呼ぶのが `scripts/native/build.ps1` だけで、DLL を読み込むのが `native.ps1` の 1 か所だけであること
 - Office をマクロ無効・イベント無効・外部リンク更新なし・不可視・読み取り専用で開くこと

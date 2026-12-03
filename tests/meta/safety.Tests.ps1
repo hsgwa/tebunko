@@ -317,6 +317,88 @@ BeforeAll {
         return @($problems)
     }
 
+    function getCSharpCodeLines {
+        # C# のソースを行ごとに、コメント（// と /* */）を空白にした形で返す（行の数は元と同じ）。
+        # 文字列（"…"・@"…"）と文字（'…'）の中の // や /* はコメントとして扱わない。PowerShell 用の stripLineComment は使わない
+        param (
+            [string]$source
+        )
+
+        $out = New-Object System.Text.StringBuilder
+        $mode = "code"
+        $i = 0
+        while ($i -lt $source.Length) {
+            $c = $source[$i]
+            $next = if ($i + 1 -lt $source.Length) { $source[$i + 1] } else { [char]0 }
+            switch ($mode) {
+                "code" {
+                    if ($c -eq '/' -and $next -eq '/') { $mode = "line"; $i += 2; continue }
+                    if ($c -eq '/' -and $next -eq '*') { $mode = "block"; [void]$out.Append("  "); $i += 2; continue }
+                    if ($c -eq '@' -and $next -eq '"') { $mode = "verbatim"; [void]$out.Append('@"'); $i += 2; continue }
+                    if ($c -eq '"') { $mode = "string" } elseif ($c -eq "'") { $mode = "char" }
+                    [void]$out.Append($c)
+                }
+                "line" {
+                    if ($c -eq "`n") { $mode = "code"; [void]$out.Append($c) }
+                }
+                "block" {
+                    if ($c -eq '*' -and $next -eq '/') { $mode = "code"; [void]$out.Append("  "); $i += 2; continue }
+                    [void]$out.Append($(if ($c -eq "`n") { $c } else { ' ' }))
+                }
+                "string" {
+                    if ($c -eq '\') { [void]$out.Append($c).Append($next); $i += 2; continue }
+                    if ($c -eq '"') { $mode = "code" }
+                    [void]$out.Append($c)
+                }
+                "verbatim" {
+                    if ($c -eq '"' -and $next -eq '"') { [void]$out.Append('""'); $i += 2; continue }
+                    if ($c -eq '"') { $mode = "code" }
+                    [void]$out.Append($c)
+                }
+                "char" {
+                    if ($c -eq '\') { [void]$out.Append($c).Append($next); $i += 2; continue }
+                    if ($c -eq "'") { $mode = "code" }
+                    [void]$out.Append($c)
+                }
+            }
+            $i++
+        }
+        return ($out.ToString() -split "`r?`n")
+    }
+
+    function findCSharpProblems {
+        # コメントを落とした C# の 1 行から、決まりに反する所を "名前: 当たった文字列" の一覧で返す。
+        # using は許したものだけ（足すときは、計算だけに使うことをレビューで確かめて、ここに足す）
+        param (
+            [string]$line
+        )
+
+        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions")
+        $problems = New-Object System.Collections.Generic.List[string]
+        $code = $line.Trim()
+        if (!$code) { return }
+        if ($code -match '^using\s+(?:static\s+)?([\w.]+)\s*;') {
+            if ($allowedUsing -notcontains $Matches[1]) { $problems.Add("using: $($Matches[1])") }
+        }
+        foreach ($name in $script:bannedCodePatterns.Keys) {
+            foreach ($match in [regex]::Matches($code, $script:bannedCodePatterns[$name], [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+                $problems.Add("${name}: $($match.Value)")
+            }
+        }
+        $banned = [ordered]@{
+            Namespace = '\bSystem\.(Net|Diagnostics|Reflection|Threading|Runtime\.InteropServices)\b|\bMicrosoft\.Win32\b'
+            Unsafe = '\b(extern|unsafe|stackalloc)\b|\bfixed\s*\('
+            Dynamic = '\b(Activator|AppDomain|dynamic|Parallel|Process|Marshal|Environment|ThreadPool|ThreadStatic|Thread|Task)\b'
+            StaticField = '\bstatic\s+(?!class\b|readonly\b|extern\b)(?:volatile\s+)?[\w<>\[\],.?\s]+?\s+\w+\s*(=[^>]|;)'
+            StaticAutoProperty = '\bstatic\b[^(]*\{\s*(get|set)\s*;'
+            StaticReadonly = '\bstatic\s+readonly\s+(?!(string|int|long|bool|char|double|byte|short)\s)\S'
+        }
+        foreach ($name in $banned.Keys) {
+            if ($code -match $banned[$name]) { $problems.Add("${name}: $($Matches[0])") }
+        }
+        return $problems.ToArray()
+    }
+
     $scriptFiles = @(Get-ChildItem -LiteralPath $scriptsDir -Recurse -Filter *.ps1 | ForEach-Object { $_.FullName })
     $code = getCodeLines $scriptFiles
 }
@@ -392,38 +474,90 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         ($addType.Count -gt 0) | Should -Be $true
     }
 
-    It "C# のコンパイラ（csc.exe）を呼ぶのは、管理者が DLL をビルドする scripts\native\build.ps1 だけ（起動のたびにはコンパイルしない）" {
-        # 実行時コンパイル（Add-Type -TypeDefinition・CodeDom）は上の検査で止める。ここでは csc.exe を名前で呼ぶ所を 1 ファイルに限る
-        $compilers = @($code | Where-Object { $_.Text -match '(?i)\bcsc(\.exe)?\b|CSharpCodeProvider|CodeDom|CompileAssemblyFrom' })
+    It "コンパイラ（csc.exe など）を呼ぶのは、管理者が DLL をビルドする scripts\native\build.ps1 だけ（起動のたびにはコンパイルしない）" {
+        # 実行時コンパイル（Add-Type -TypeDefinition）は上の検査で止める。ここでは、コンパイラ・アセンブリを作る道具を名前で呼ぶ所を 1 ファイルに限る
+        $pattern = '(?i)\b(csc|vbc|jsc|msbuild|ilasm)(\.exe)?\b|CSharpCodeProvider|VBCodeProvider|CodeDom|CompileAssemblyFrom|Microsoft\.CSharp|Microsoft\.VisualBasic'
+        # エディタに使わせないプログラムの名前の一覧（text_open_view.ps1 の ${textEditorDenyNames}。msbuild などを拒むために名前を並べる）は、呼ぶ所ではないので外す
+        $compilers = @($code | Where-Object { $_.Text -match $pattern -and !($_.File -eq "text_open_view.ps1" -and $_.Text -match '^\s*"conhost", "wt", ') })
         (@($compilers | Where-Object { $_.Path -ne "$scriptsDir\native\build.ps1" } | ForEach-Object { "$($_.File):$($_.Line)" }) -join ", ") | Should -Be ""
         $compilers.Count | Should -BeGreaterThan 0 -Because "検査が効いていること（build.ps1 の csc.exe を見つける）"
     }
 
     It "アセンブリをファイルから読み込むのは、tebunko\core\native.ps1 の LoadFrom の 1 か所だけ（バイト列からは読み込まない）" {
-        $loads = @($code | Where-Object { $_.Text -match '(?i)Assembly\]::(Load|LoadFrom|LoadFile|UnsafeLoadFrom|LoadWithPartialName|ReflectionOnlyLoad\w*)\b|\.Load(From|File)?\(\s*\[byte' })
+        $pattern = '(?i)Assembly\]::(Load|LoadFrom|LoadFile|UnsafeLoadFrom|LoadWithPartialName|ReflectionOnlyLoad\w*)\b|\.Load(From|File)?\(\s*\[byte|AppDomain\b[^#]*\.(Load|CreateInstance\w*|ExecuteAssembly\w*)\(|\.CreateInstanceFrom\w*\(|Activator\]::CreateInstanceFrom|Import-Module\b[^#]*\.dll\b|Add-Type\b[^#]*-(Path|LiteralPath)\b'
+        $loads = @($code | Where-Object { $_.Text -match $pattern })
         (@($loads | ForEach-Object { "$($_.File)|$($_.Text.Trim())" }) -join ", ") | Should -Be 'native.ps1|[void][System.Reflection.Assembly]::LoadFrom($dllPath)'
     }
 
-    It "C# のソース（scripts\native\*.cs）に、禁止の語と、Windows API・プロセス・コードの生成・unsafe が無い" {
-        # C# の部品は計算だけを受け持つ（docs/design/structure/native.md「C# に置くもの」）。// のコメントを除いて調べる
+    It "読み込みの検査は <label> を見つける" -TestCases @(
+        @{ label = "Import-Module で DLL"; line = 'Import-Module .\x.dll' }
+        @{ label = "AppDomain の Load"; line = '[AppDomain]::CurrentDomain.Load($bytes)' }
+        @{ label = "CreateInstanceFrom"; line = '[AppDomain]::CurrentDomain.CreateInstanceFrom($p, "T")' }
+        @{ label = "Add-Type -Path"; line = 'Add-Type -Path .\x.dll' }
+        @{ label = "Add-Type -LiteralPath"; line = 'Add-Type -LiteralPath $p' }
+        @{ label = "Assembly の Load(byte[])"; line = '[System.Reflection.Assembly]::Load([byte[]]$b)' }
+    ) {
+        param ($label, $line)
+        $pattern = '(?i)Assembly\]::(Load|LoadFrom|LoadFile|UnsafeLoadFrom|LoadWithPartialName|ReflectionOnlyLoad\w*)\b|\.Load(From|File)?\(\s*\[byte|AppDomain\b[^#]*\.(Load|CreateInstance\w*|ExecuteAssembly\w*)\(|\.CreateInstanceFrom\w*\(|Activator\]::CreateInstanceFrom|Import-Module\b[^#]*\.dll\b|Add-Type\b[^#]*-(Path|LiteralPath)\b'
+        $line | Should -Match $pattern
+    }
+
+    It "C# の部品の型名（Tebunko.Native）を書くのは tebunko\core\native.ps1 だけ" {
+        (@($code | Where-Object { $_.Text -match 'Tebunko\.Native' -and $_.File -ne "native.ps1" } | ForEach-Object { "$($_.File):$($_.Line)" }) -join ", ") | Should -Be ""
+        @($code | Where-Object { $_.Text -match 'Tebunko\.Native' -and $_.File -eq "native.ps1" }).Count | Should -BeGreaterThan 0 -Because "検査が効いていること"
+    }
+
+    It "C# のソース（scripts\native\*.cs）は、許した using だけを使い、禁止の語・Windows API・プロセス・リフレクション・スレッド・静的な状態が無い" {
+        # C# の部品は計算だけを受け持つ（docs/design/structure/native.md「C# に置くもの」）。コメントは C# の書き方で落とす（文字列の中の // は残す）
         $sources = @(Get-ChildItem -LiteralPath "$scriptsDir\native" -Filter "*.cs" -File)
         $sources.Count | Should -BeGreaterThan 0
-        $extra = '\bextern\b|\bunsafe\b|\bfixed\s*\(|System\.Diagnostics\.Process|\bProcess\.Start|Reflection\.Emit|Assembly\.Load|\bMarshal\.|Microsoft\.Win32|\bEnvironment\.|\bThread\b|ThreadPool|Task\.Run|\bstatic\s+(?!readonly\b|class\b)[\w<>\[\],\s]+\s+\w+\s*(=|;)'
         $hits = New-Object System.Collections.Generic.List[string]
         foreach ($file in $sources) {
             $number = 0
-            foreach ($line in [System.IO.File]::ReadAllLines($file.FullName)) {
+            foreach ($text in @(getCSharpCodeLines ([System.IO.File]::ReadAllText($file.FullName)))) {
                 $number++
-                $text = $line
-                $slash = $text.IndexOf("//")
-                if ($slash -ge 0) { $text = $text.Substring(0, $slash) }
-                if (!$text.Trim()) { continue }
-                $banned = findBannedCode $text
-                if ($banned) { $hits.Add("$($file.Name):${number}: $banned") }
-                if ($text -match $extra) { $hits.Add("$($file.Name):${number}: $($Matches[0])") }
+                foreach ($problem in @(findCSharpProblems $text)) { $hits.Add("$($file.Name):${number}: $problem") }
             }
         }
         ($hits -join ", ") | Should -Be ""
+    }
+
+    It "C# の検査は <label> を見つける" -TestCases @(
+        @{ label = "許していない using"; source = "using System.Net;" }
+        @{ label = "完全修飾のプロセス"; source = "var p = System.Diagnostics.Process.Start(x);" }
+        @{ label = "完全修飾のリフレクション"; source = "var t = System.Reflection.Assembly.GetExecutingAssembly();" }
+        @{ label = "完全修飾のスレッド"; source = "new System.Threading.Thread(f);" }
+        @{ label = "InteropServices"; source = "System.Runtime.InteropServices.Marshal.Copy(a, b, 0, 1);" }
+        @{ label = "Activator"; source = "var o = Activator.CreateInstance(t);" }
+        @{ label = "AppDomain"; source = "var d = AppDomain.CurrentDomain;" }
+        @{ label = "dynamic"; source = "dynamic x = y;" }
+        @{ label = "Parallel"; source = "Parallel.For(0, 9, f);" }
+        @{ label = "unsafe"; source = "unsafe void F() { }" }
+        @{ label = "DllImport"; source = "[DllImport(`"k`")] static extern int F();" }
+        @{ label = "静的なフィールド"; source = "private static int count;" }
+        @{ label = "静的なフィールド（初期値あり）"; source = "public static int Count = 0;" }
+        @{ label = "静的な自動プロパティ"; source = "public static int Count { get; set; }" }
+        @{ label = "static readonly のコレクション"; source = "static readonly List<string> Cache = new List<string>();" }
+        @{ label = "ThreadStatic"; source = "[ThreadStatic] int x;" }
+        @{ label = "文字列の後ろのコメントでなく、本物のコード"; source = "var s = `"a//b`"; var n = System.Net.Dns.GetHostName();" }
+    ) {
+        param ($label, $source)
+        @(foreach ($line in @(getCSharpCodeLines $source)) { findCSharpProblems $line }).Count | Should -BeGreaterThan 0
+    }
+
+    It "C# の検査は <label> を止めない" -TestCases @(
+        @{ label = "許した using"; source = "using System.Collections.Generic;" }
+        @{ label = "静的なメソッド"; source = "public static MatchResult Run(MatchRequest request)" }
+        @{ label = "静的なクラス"; source = "public static class Matcher" }
+        @{ label = "定数"; source = "private const int Max = 3;" }
+        @{ label = "static readonly の文字列"; source = "private static readonly string Mark = `"x`";" }
+        @{ label = "get だけの静的なプロパティ（値を返す）"; source = "public static int Contract { get { return 1; } }" }
+        @{ label = "コメントの中の語"; source = "// System.Net を使わない" }
+        @{ label = "ブロックコメントの中の語"; source = "/* Process.Start */ int x = 1;" }
+        @{ label = "文字列の中の //"; source = "var s = `"http://x`";" }
+    ) {
+        param ($label, $source)
+        @(foreach ($line in @(getCSharpCodeLines $source)) { findCSharpProblems $line }) -join ", " | Should -Be ""
     }
 
     It "Windows Search を使わない（OleDb・CommandText・NotContentIndexed がどこにも無い）" {

@@ -1,6 +1,6 @@
 ﻿# C# の部品（DLL）
 
-扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T6）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は [検索を速くする仕組み](../search/speed.md)、索引は [gram 索引](../index-data/gram-index.md)、出力は [検索結果ファイル](../search/output.md)、抽出は [取り込みの並列化](../indexing/parallel.md)・[Excel](../indexing/excel.md)）、スレッドの構成（[プロセスとスレッド](threads.md)）、単一 .ps1 版の扱い（[単一 PowerShell のビルド](single-script.md#これからの形検討中)）。先に読むページ: [ソースの分け方](source.md)、[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)。
+扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T6）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は [検索を速くする仕組み](../search/speed.md)、索引は [gram 索引](../index-data/gram-index.md)、出力は [検索結果ファイル](../search/output.md)、抽出は [取り込みの並列化](../indexing/parallel.md)・[Excel](../indexing/excel.md)）、スレッドの構成（[プロセスとスレッド](threads.md)）、単一 .ps1 版の扱い（[単一 PowerShell のビルド](single-script.md#制約)）。先に読むページ: [ソースの分け方](source.md)、[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)。
 
 | 知りたいこと | 節 |
 |---|---|
@@ -49,7 +49,7 @@
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
-**意図:** 上の前提（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。
+**意図:** 下の「これからの形」の [前提](#前提)（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。
 
 **具体的な形:**
 
@@ -79,7 +79,7 @@
 
 ### 読み込みと経路の切り替え
 
-**決定:** 「C# か PowerShell か」の分岐は状態層の関数の中に置く。DLL を使うかは、プロセスで 1 回だけ決める（`scripts/tebunko/core/native.ps1` の `getNativeCore`）。判断層は DLL を知らない。
+**決定:** 「C# か PowerShell か」の分岐は状態層の関数の中に置く。DLL を使うかは、ランスペース（スレッド）ごとに 1 回だけ決める（`scripts/tebunko/core/native.ps1` の `getNativeCore`。結果は `$script:` に持つ。作業スレッドは決め直さず、司令が決めた結果を受け取る）。判断層は DLL を知らない。
 
 **意図:** 呼び出し側・perf の計測の口・層の決まり（`tests/meta/layers.Tests.ps1`）を変えない。分岐が散らばると、どの環境でどの経路を通るかを追えなくなる。
 
@@ -88,7 +88,7 @@
 - C# の型名を書くのは `native.ps1` だけ。ほかのファイルは `getNativeCore` が返す値で呼ぶ。
 - 読み込み: `[Reflection.Assembly]::LoadFrom`。`native.ps1` の 1 か所だけ。読めないときに `Assembly.Load(byte[])` で読み直さない（AMSI と EDR に咎められる形のため）。
 - `getNativeCore` は、最初に言語モード（`$ExecutionContext.SessionState.LanguageMode`）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは `LoadFrom` が失敗し、`try`/`catch` の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（試作で確かめた）。
-- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。理由をログに 1 行書くのは、道具を切り替えるときに入れる（まだ入っていない）。
+- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。理由をログに 1 行書くのは、道具を切り替えるときに入れる（まだ入っていない）。
 - 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。`tests/meta/` で確かめる（道具を切り替えるときに入れる）。
 - どの経路を通ったかを、ログと perf の結果に出す（道具を切り替えるときに入れる）。
 - **PowerShell の経路に切り替える仕組み**（`setNativeCoreEnabled $false`）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで `getNativeCore` に「使わない」と言わせる。

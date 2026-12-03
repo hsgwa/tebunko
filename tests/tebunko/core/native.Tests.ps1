@@ -20,6 +20,16 @@ BeforeAll {
         }
         return $dir
     }
+
+    # ランスペースで覚えた結果と切り替えを、テストの前に控え、後で戻す（ほかのテストに持ち越さない）
+    function script:saveNativeCoreState {
+        $script:savedNativeCoreState = $script:nativeCoreState
+        $script:savedNativeCoreDisabled = $script:nativeCoreDisabled
+    }
+    function script:restoreNativeCoreState {
+        $script:nativeCoreState = $script:savedNativeCoreState
+        $script:nativeCoreDisabled = $script:savedNativeCoreDisabled
+    }
 }
 
 Describe "getNativeSourceHash" -Tag Io {
@@ -74,11 +84,24 @@ Describe "resolveNativeCore（DLL を読み込む前に決まる理由）" -Tag 
         @{ label = "DLL が無い"; reason = "no-dll"; mode = "FullLanguage"; single = $false; disabled = $false; dll = "" }
         @{ label = "版の印が無い（DLL でないファイル）"; reason = "stale"; mode = "FullLanguage"; single = $false; disabled = $false; dll = "fake" }
     ) {
-        param ($reason, $mode, $single, $disabled, $dll)
+        param ($label, $reason, $mode, $single, $disabled, $dll)
         $path = Join-Path $script:sourceDir "tebunko.core.dll"
         if ($dll) { [System.IO.File]::WriteAllText($path, "not a dll") } elseif (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path }
         $state = resolveNativeCore -dllPath $path -sourceDir $script:sourceDir -languageMode $mode -singleScript $single -disabled $disabled
-        $state.Reason | Should -Be $reason
+        $state.Reason | Should -Be $reason -Because "$label のとき、DLL を読み込む前に PowerShell の道に決まる"
+        $state.Core | Should -BeNullOrEmpty
+    }
+
+    It "ソースを読めない（ほかがロックしている）と source-unreadable で、例外を外へ出さない" {
+        $dir = newSourceDir @{ "A.cs" = "class A {}"; "tebunko.core.dll" = "not a dll" }
+        $lock = [System.IO.File]::Open((Join-Path $dir "A.cs"), [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
+        try {
+            $state = resolveNativeCore -dllPath (Join-Path $dir "tebunko.core.dll") -sourceDir $dir -languageMode "FullLanguage" -singleScript $false -disabled $false
+        } finally {
+            $lock.Dispose()
+        }
+        $state.Reason | Should -Be "source-unreadable"
+        $state.Detail | Should -Not -BeNullOrEmpty
         $state.Core | Should -BeNullOrEmpty
     }
 
@@ -102,14 +125,8 @@ Describe "testNativeBlocked" -Tag Unit {
 }
 
 Describe "getNativeCore・getNativeCoreStatus・setNativeCoreEnabled" -Tag Io {
-    BeforeEach {
-        $script:savedState = $script:nativeCoreState
-        $script:savedDisabled = $script:nativeCoreDisabled
-    }
-    AfterEach {
-        $script:nativeCoreState = $script:savedState
-        $script:nativeCoreDisabled = $script:savedDisabled
-    }
+    BeforeEach { saveNativeCoreState }
+    AfterEach { restoreNativeCoreState }
 
     It "決めた結果をプロセスで覚え、2 回目は決め直さない" {
         $script:nativeCoreState = @{ Core = $null; Reason = "no-dll"; Detail = "" }
@@ -127,6 +144,7 @@ Describe "getNativeCore・getNativeCoreStatus・setNativeCoreEnabled" -Tag Io {
         @{ reason = "load-failed" }
         @{ reason = "contract" }
         @{ reason = "no-source" }
+        @{ reason = "source-unreadable" }
     ) {
         param ($reason)
         $script:nativeCoreState = @{ Core = $null; Reason = $reason; Detail = "x" }
@@ -227,14 +245,8 @@ if ($state.Core) {
 
 # 置き場に DLL を置いた run（CI の「DLL あり」・手元でビルドしたとき）だけ。このプロセスに読み込む
 Describe "置き場の DLL を読み込む（DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
-    BeforeEach {
-        $script:savedState = $script:nativeCoreState
-        $script:savedDisabled = $script:nativeCoreDisabled
-    }
-    AfterEach {
-        $script:nativeCoreState = $script:savedState
-        $script:nativeCoreDisabled = $script:savedDisabled
-    }
+    BeforeEach { saveNativeCoreState }
+    AfterEach { restoreNativeCoreState }
 
     It "今のソースからビルドした DLL を使い、口の版が合う" {
         $script:nativeCoreState = $null

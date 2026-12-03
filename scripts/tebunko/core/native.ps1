@@ -1,7 +1,8 @@
 ﻿# C# の部品（tebunko.core.dll）を使うかを決めて読み込む、ただ 1 つの場所（状態層）。
 #
 # DLL は、管理者が scripts\native\build.ps1 でビルドして scripts\native\ に置く（公式の zip・インストーラー・単一 .ps1 版には入っていない）。
-# 使うかはプロセスで 1 回だけ決め（getNativeCore）、使えないときは $null を返す。呼ぶ側は $null なら PowerShell の道で動く（結果は同じ）。
+# 使うかはランスペース（スレッド）ごとに 1 回だけ決め（getNativeCore）、使えないときは $null を返す。
+# 決めた結果は $script: に持つので、作業スレッドは自分で決め直さず、司令が決めた結果を受け取って使う（道具を切り替えるときに入れる）。呼ぶ側は $null なら PowerShell の道で動く（結果は同じ）。
 # C# の型名を書くのはこのファイルだけ。アセンブリを読み込むのも、このファイルの 1 か所（LoadFrom）だけ
 # （tests\meta\safety.Tests.ps1 が確かめる）。読めないときに中身（バイト列）から読み直すことはしない。
 #
@@ -11,8 +12,11 @@
 #   single-script  単一 .ps1 版（DLL を置く場所が無い）
 #   no-dll         DLL が置いていない（ふつうの利用者。画面には出さない）
 #   no-source      C# のソースが無い（版の印を比べられない）
+#   source-unreadable  C# のソースを読めない（ロック・権限。版の印を比べられない）
 #   stale          DLL の版の印が、今のソースのハッシュと違う（版を上げた後にビルドし直していない）
-#   blocked        読み込みを断られた（0x80131515。Mark-of-the-Web・IP アドレスの UNC など。docs/design/structure/native.md）
+#   blocked        読み込みを断られた。.NET Framework が「ネットワーク上の場所から来たアセンブリ」として断るときの HRESULT 0x80131515
+#                  （COR_E_NOTSUPPORTED。Mark-of-the-Web が付いた DLL・IP アドレスの UNC など。docs/design/structure/native.md）。
+#                  同じ HRESULT はほかの「使えない操作」でも出うるが、LoadFrom の失敗としては置き場の理由として扱う
 #   load-failed    そのほかの理由で読み込めなかった
 #   contract       DLL の口の版が、このスクリプトと違う
 #   loaded         使う
@@ -23,7 +27,7 @@ $script:nativeContract = 1
 # DLL の名前（固定。scripts\native\build.ps1 もこの名前で作る）
 $script:nativeDllName = "tebunko.core.dll"
 
-# プロセスで 1 回だけ決めた結果と、PowerShell の道に倒す切り替え。2 回読み込まれても消さない
+# ランスペースで 1 回だけ決めた結果と、PowerShell の道に倒す切り替え。2 回読み込まれても消さない
 if ($null -eq (Get-Variable -Name nativeCoreState -Scope Script -ErrorAction SilentlyContinue)) {
     $script:nativeCoreState = $null
     $script:nativeCoreDisabled = $false
@@ -52,7 +56,9 @@ function getNativeSourceHash {
     # ソースの SHA-256（16 進の小文字 64 文字）。ソースが無ければ空文字。
     # 名前の序数の順に「名前（UTF-8）・0x00・中身のバイト列・0x00」をつないでハッシュする（名前の付け替えでも変わる）。
     # build.ps1 が DLL に書く版の印と、getNativeCore が比べる値は、どちらもこの関数で求める。
-    # FIPS 準拠の実装（SHA256CryptoServiceProvider）を使う（scripts\shared\core\fs.ps1 の getFolderKey と同じ理由）
+    # FIPS 準拠の実装（SHA256CryptoServiceProvider）を使う（scripts\shared\core\fs.ps1 の getFolderKey と同じ理由）。
+    # build.ps1 の中身（csc.exe のオプション・版の情報の書き方）は印に含めない。含めるかは、ビルドのしかたを変えるときに決める。
+    # ソースを読めないとき（ロック・権限）は例外を出す（resolveNativeCore が source-unreadable にする）
     param (
         [string]$dir
     )
@@ -157,7 +163,11 @@ function resolveNativeCore {
     if (!(Test-Path -LiteralPath $dllPath -PathType Leaf)) {
         return newNativeCoreState "no-dll"
     }
-    $hash = getNativeSourceHash $sourceDir
+    try {
+        $hash = getNativeSourceHash $sourceDir
+    } catch {
+        return newNativeCoreState "source-unreadable" $_.Exception.Message
+    }
     if (!$hash) {
         return newNativeCoreState "no-source"
     }
@@ -184,8 +194,9 @@ function resolveNativeCore {
 
 function getNativeCore {
     # C# の部品（Contract と、口ごとの型を持つオブジェクト）を返す。使えないときは $null（PowerShell の道で動く）。
-    # 使うかはプロセスで 1 回だけ決める（DLL は読み込んだら外せず、途中で置いても起動し直すまで使わない）。
-    # PowerShell の道に倒す切り替え（setNativeCoreEnabled $false）の間は、読み込んだ後でも $null を返す
+    # 使うかはランスペースで 1 回だけ決める（DLL は読み込んだら外せず、途中で置いても起動し直すまで使わない）。
+    # PowerShell の道に倒す切り替え（setNativeCoreEnabled $false）の間は $null を返す。ただし切り替えの間でも、初めて呼んだときは
+    # 置き場の DLL を見て決め、使えるなら読み込む（切り替えを戻したときに、そのまま使えるようにするため）
     if ($null -eq $script:nativeCoreState) {
         $script:nativeCoreState = resolveNativeCore -disabled $false
     }
@@ -200,11 +211,21 @@ function getNativeCoreStatus {
     # Placed は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）
     [void](getNativeCore)
     $state = $script:nativeCoreState
+    $placed = testNativePlaced $state.Reason
     if ($script:nativeCoreDisabled) {
-        return @{ Used = $false; Reason = "disabled"; Detail = ""; Placed = $state.Reason -ne "no-dll" }
+        return @{ Used = $false; Reason = "disabled"; Detail = ""; Placed = $placed }
     }
-    $placed = @("no-dll", "language-mode", "single-script") -notcontains $state.Reason
     return @{ Used = $null -ne $state.Core; Reason = $state.Reason; Detail = $state.Detail; Placed = $placed }
+}
+
+function testNativePlaced {
+    # 決めた理由から、DLL が置いてあると言えるか（置いてあるのに使えないときだけ利用者に知らせるため）。
+    # 置いていない・置き場を見ずに決めた理由（制限言語モード・単一 .ps1 版・切り替え）は $false
+    param (
+        [string]$reason
+    )
+
+    return @("no-dll", "language-mode", "single-script", "disabled") -notcontains $reason
 }
 
 function setNativeCoreEnabled {
