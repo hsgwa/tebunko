@@ -207,6 +207,8 @@ $bookEstimateMetrics = [ordered]@{
     CpuMs         = "計測のプロセスの CPU"
     WorkerMs      = "ワーカー（抽出・コピー・置き場への移し）"
     FlushMs       = "まとめ（司令）"
+    PublishMs     = "置き場への移し（ワーカー）"
+    CommanderMs   = "司令（取り込みの段 - 結果待ち）"
     CommanderCpuMs = "司令のスレッドの CPU"
     CrawlMs       = "クロール"
     FinishFlushMs = "仕上げのまとめ"
@@ -232,6 +234,8 @@ function newBookSampleEstimate {
     #   CpuMs    … 計測のプロセスの CPU 時間（段階ごとの合計。ワーカー・司令・GC を含むコア秒）
     #   WorkerMs … ワーカーの抽出・コピー・置き場への移しの合計（StageTimings の Kinds。スレッドの数だけ並ぶ）
     #   FlushMs  … まとめ（StageTimings の StartupFlush・IngestFlush・FinishFlush。司令の 1 本の線に乗る）
+    #   PublishMs … ワーカーの置き場への移し（StageTimings の Kinds の PublishSeconds。WorkerMs の内訳）
+    #   CommanderMs … 取り込みの段のうち、司令が結果を待たずに動いた時間（StageTimings の Ingest - IngestWait。司令は 1 本なので、1 件あたりの直列の線と比べる）。IngestWait の無い版では $null
     #   CommanderCpuMs … 司令のスレッド（起動口を呼んだスレッド）の CPU 時間（measure_ingest.ps1 の CommanderCpuSeconds。無い版は $null）。
     #                    G3 の司令の線（1 件約 55 ms）と比べる。起動・クロール・仕上げの分も入る
     #   CrawlMs・FinishFlushMs・GramMs … StageTimings の Crawl・FinishFlush・Gram
@@ -263,8 +267,14 @@ function newBookSampleEstimate {
             $worker += [double]$k.Value.ExtractSeconds + [double]$k.Value.CopySeconds + [double]$k.Value.PublishSeconds
         }
         $perFile.WorkerMs = $worker * 1000 / $files
+        $publish = 0.0
+        foreach ($k in @($run.Kinds.PSObject.Properties)) { $publish += [double]$k.Value.PublishSeconds }
+        $perFile.PublishMs = $publish * 1000 / $files
         $stage = { param($name) $p = $run.Stages.PSObject.Properties[$name]; if ($null -ne $p -and $null -ne $p.Value) { [double]$p.Value } else { 0.0 } }
         $perFile.FlushMs = ((& $stage "StartupFlush") + (& $stage "IngestFlush") + (& $stage "FinishFlush")) * 1000 / $files
+        if ($null -ne $run.Stages.PSObject.Properties["IngestWait"]) {
+            $perFile.CommanderMs = ((& $stage "Ingest") - (& $stage "IngestWait")) * 1000 / $files
+        }
         $perFile.CrawlMs = (& $stage "Crawl") * 1000 / $files
         $perFile.FinishFlushMs = (& $stage "FinishFlush") * 1000 / $files
         $perFile.GramMs = (& $stage "Gram") * 1000 / $files
