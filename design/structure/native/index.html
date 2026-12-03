@@ -4640,7 +4640,7 @@
 
 
 <h1 id="c-の部品dll">C# の部品（DLL）<a class="headerlink" href="#c-の部品dll" title="Permanent link">&para;</a></h1>
-<p>扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T6）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は <a href="../../search/speed/">検索を速くする仕組み</a>、索引は <a href="../../index-data/gram-index/">gram 索引</a>、出力は <a href="../../search/output/">検索結果ファイル</a>、抽出は <a href="../../indexing/parallel/">取り込みの並列化</a>・<a href="../../indexing/excel/">Excel</a>）、スレッドの構成（<a href="../threads/">プロセスとスレッド</a>）、単一 .ps1 版の扱い（<a href="../single-script/#これからの形検討中">単一 PowerShell のビルド</a>）。先に読むページ: <a href="../source/">ソースの分け方</a>、<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>。</p>
+<p>扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T7）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は <a href="../../search/speed/">検索を速くする仕組み</a>、索引は <a href="../../index-data/gram-index/">gram 索引</a>、出力は <a href="../../search/output/">検索結果ファイル</a>、結果の表の見出し分けは <a href="../../gui/responsiveness/#これからの形検討中">画面を固まらせない待たせ方</a>、抽出は <a href="../../indexing/parallel/">取り込みの並列化</a>・<a href="../../indexing/excel/">Excel</a>）、スレッドの構成（<a href="../threads/">プロセスとスレッド</a>）、単一 .ps1 版の扱い（<a href="../single-script/#これからの形検討中">単一 PowerShell のビルド</a>）。先に読むページ: <a href="../source/">ソースの分け方</a>、<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>。</p>
 <table>
 <thead>
 <tr>
@@ -4706,7 +4706,7 @@
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここから下は、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。試作で数字を確かめてから入れる。コードに入れる PR で本文へ移し、この見出しを外す。入ると、上の「今の形」の文が変わり、<code>scripts/native/</code>・<code>scripts/tebunko/core/native.ps1</code> が増える。安全性の文書と README の「<code>.dll</code> を含まない」「<code>csc.exe</code> を使わない」の文は、リリースと合わせて書き直す。</p>
+<p>ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。入ると、上の「今の形」の文が変わり、<code>scripts/native/</code>・<code>scripts/tebunko/core/native.ps1</code> が増える。安全性の文書と README の「<code>.dll</code> を含まない」「<code>csc.exe</code> を使わない」の文は、リリースと合わせて書き直す。</p>
 <h3 id="前提">前提<a class="headerlink" href="#前提" title="Permanent link">&para;</a></h3>
 <ul>
 <li>C# は要所だけに使う。核は PowerShell のまま。</li>
@@ -4744,7 +4744,7 @@
 <tr>
 <td>計算の部品</td>
 <td>C#（DLL）か PowerShell</td>
-<td>件数ぶん回るループの中身。6 つの部品に分ける（下）</td>
+<td>件数ぶん回るループの中身。7 つの部品に分ける（下）</td>
 </tr>
 <tr>
 <td>ディスク</td>
@@ -4753,7 +4753,7 @@
 </tr>
 </tbody>
 </table>
-<p>画面層・状態層・判断層は、今の <a href="../source/">ソースの分け方</a> の層と同じ。計算の部品は 6 つ。どれも「入力を受け取り、出力を返すだけ」で、互いを呼ばない。T3 と T4 は、同じ索引の「書く側」と「読む側」。</p>
+<p>画面層・状態層・判断層は、今の <a href="../source/">ソースの分け方</a> の層と同じ。計算の部品は 7 つ。どれも「入力を受け取り、出力を返すだけ」で、互いを呼ばない。T3 と T4 は、同じ索引の「書く側」と「読む側」。</p>
 <table>
 <thead>
 <tr>
@@ -4770,7 +4770,7 @@
 <td>元のファイル 1 つ → 場所ごとの行（TSV）</td>
 <td><code>ingestFile</code> の中</td>
 <td>今の PowerShell の読み手</td>
-<td>TSV がバイト単位で同じ</td>
+<td>TSV がバイト単位で同じ。.docx・.pptx も C# の読み手にする（2026-12-03。今の .docx の流れは 5.4 万件で 6.9 時間の見込み（標本の 1 件の時間から）。C# の読み手の時間はまだ測っていない。<a href="../../indexing/parallel/#これからの形検討中">取り込みの並列化 の「これからの形」</a>）</td>
 </tr>
 <tr>
 <td>T1 抽出（.xlsx のセル）</td>
@@ -4814,6 +4814,13 @@
 <td>今の実装</td>
 <td>出力したファイルの中身が同じ（CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身）</td>
 </tr>
+<tr>
+<td>T7 結果の表の見出し分け</td>
+<td>ヒットの並び → ファイルごとの見出し（見出しの型 <code>FileGroup</code>）</td>
+<td><code>pumpSearch</code> の繰り返しと、閉じた見出しの <code>flushResults</code>（画面層）</td>
+<td>今の PowerShell の見出しの型と分け方</td>
+<td>見出しの中身と並びが同じ</td>
+</tr>
 </tbody>
 </table>
 <p>部品の入出力のファイル:</p>
@@ -4856,6 +4863,11 @@
 <td>無し</td>
 <td>渡された書き手（一時ファイル）</td>
 </tr>
+<tr>
+<td>T7 結果の表の見出し分け</td>
+<td>無し</td>
+<td>無し</td>
+</tr>
 </tbody>
 </table>
 <pre class="mermaid"><code>flowchart LR
@@ -4869,7 +4881,7 @@
         T4 --&gt; T5["T5 照合"]
         BODY --&gt; T5
         T5 --&gt; HIT["ヒット"] --&gt; T6["T6 出力"]
-        HIT --&gt; UI["画面の表"]
+        HIT --&gt; T7["T7 結果の表の見出し分け"] --&gt; UI["画面の表"]
     end</code></pre>
 <ul>
 <li>矢印の間の受け渡し（何を渡すか）が「インターフェース」になる（<a href="#インターフェース">インターフェース</a>）。</li>
@@ -4887,6 +4899,7 @@
 <ul>
 <li>C# が触ってよいもの: 引数で受け取った値、読むだけのファイル、引数でパスを受け取った一時ファイルへの書き込み。</li>
 <li>C# が触らないもの: 取り込み一覧・ジャーナル・ログ・設定・本物のファイルの入れ替え・画面・レジストリ・ネットワーク。</li>
+<li>例外: T7 の見出しの型（<code>FileGroup</code>）は、画面の表が表示に使う（バインドする）データの型として C# で定義する（2026-12-03）。C# は WPF の部品（<code>$ui</code>・<code>$window</code>・コントロール）には触らない。WPF のバインドはプロパティしか読まないので、見出しの型は、下の「受け渡しの型の決まり」の公開フィールドだけのクラスの例外として、プロパティと変更の通知（<code>INotifyPropertyChanged</code>。今の PowerShell の見出しの型と同じ）を持つ。見出しを開く・閉じるといった画面の状態の変更と、検索中の表の絞り込みを C# にするかは、コードを入れる PR で決める（試作ではどちらも PowerShell のまま）。</li>
 <li>C# は状態を持たない（静的な変数に書かない）。例外は、呼ぶ側が持つ「開いた索引」のオブジェクト（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
 <li>C# の中でスレッドを作らない。どの公開メソッドも複数のスレッドから同時に呼べる。1 回の呼び出しで使うメモリに上限を置く（読む量・溜めるヒットの数）。正規表現の時間切れ（今は 5 秒）は、.NET の <code>Regex</code> の時間切れで守る。</li>
 </ul>
@@ -5002,7 +5015,9 @@
 <li>書けない置き場では起動時の <code>Unblock-File</code> が黙って効かないので、読み込みの失敗の理由（ブロックされている）をステータスバーとログに出す。</li>
 <li>共有に置くと、使っている全員のプロセスが DLL をロックするので、だれかが使っている間は同じ名前でビルドし直せない。</li>
 <li>冷えた状態の <code>LoadFrom</code> は平均 30 ms（13〜53 ms。2 回目 20 ms）。ARM64 の VM（Defender 以外のウイルス対策）で測った値。</li>
-<li>未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・Defender ありの冷えた <code>LoadFrom</code> の時間（検索の「開いた直後の 1 回目」に入ることがある）・AppLocker・WDAC で強制された制限言語モードで PowerShell の経路に切り替わるか。</li>
+<li>x64・Defender ありでも、冷えた <code>LoadFrom</code> は約 20 ms（保護なし 20.0 ms・保護あり 20.2 ms・DLL のフォルダを除外 19.8 ms。温まった 2 回目は 8.2〜8.7 ms）で、保護の有無で差は無かった。型を引いてメソッドを 1 回呼ぶまでで約 33 ms、ビルドは約 250 ms（PoC #368。run 46910673433。Xeon 8370C・4 論理コア。EPYC 7763 ではないので時間は参考）。検索の 1 回目の時間には効かない。Defender が <code>LoadFrom</code> の時点で検査したか（書き込みの時点で済んでいたか）は見分けられない。</li>
+<li>制限言語モード（マシンの環境変数 <code>__PSLockdownPolicy=4</code> で再現。プロセスの環境変数では効かない）で、言語モードを先に見る形は <code>$null</code> を返し、例外もエラーも出なかった（PoC #368）。</li>
+<li>未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・AppLocker・WDAC で強制された制限言語モードで PowerShell の経路に切り替わるか。</li>
 </ul>
 <h3 id="インターフェース">インターフェース<a class="headerlink" href="#インターフェース" title="Permanent link">&para;</a></h3>
 <h4 id="変わりにくい物で切る">変わりにくい物で切る<a class="headerlink" href="#変わりにくい物で切る" title="Permanent link">&para;</a></h4>
@@ -5048,6 +5063,7 @@
 </tr>
 </tbody>
 </table>
+<p>T7（結果の表の見出し分け）は、ヒットを受け取り、画面の見出しの型（<code>FileGroup</code>）を返す。見出しの型は画面の表と一緒に変わる物なので、上の 6 つには入れない。</p>
 <p><strong>意図:</strong></p>
 <ul>
 <li>C# の中の作り（索引の区画のバイトの並び・符号のしかた・読み方）を変えても、PowerShell の側は変わらない。</li>
@@ -5084,7 +5100,7 @@
 <p><strong>課題:</strong></p>
 <ul>
 <li>オブジェクトを作る分、PowerShell の側のコードが増える。</li>
-<li>ヒットの型が、C# のクラスと今の <code>pscustomobject</code> の 2 種類になる。<strong>未確認:</strong> ヒットに後からプロパティを足す所・<code>pscustomobject</code> であることに頼る所が無いか。画面・出力・コピーが動くか（<a href="../../search/output/#これからの形検討中">検索結果ファイル の「これからの形」</a>）。</li>
+<li>ヒットの型が、C# のクラスと今の <code>pscustomobject</code> の 2 種類になる。試作（PoC #364）で、直す所はヒットを作る 3 か所で、画面・出力・コピーのテストが通った。クラスの項目は今と同じ順で宣言する（<a href="../../search/output/#これからの形検討中">検索結果ファイル の「これからの形」</a>）。</li>
 </ul>
 <h3 id="2-つの実装が同じ結果を出すことの確かめ方">2 つの実装が同じ結果を出すことの確かめ方<a class="headerlink" href="#2-つの実装が同じ結果を出すことの確かめ方" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> 2 つの実装が同じことは、表のテストと 2 通りの CI で守る。</p>
@@ -5122,7 +5138,7 @@
 <tr>
 <td>C# が落ちる・固まる</td>
 <td>画面ごと落ちる</td>
-<td>上限と中止。別のプロセスは <a href="../threads/#プロセス">プロセスとスレッド</a> の判断待ち</td>
+<td>上限と中止。別のプロセスには出さない（<a href="../threads/#採らなかった案-抽出を別のプロセスに出す">プロセスとスレッド の「採らなかった案」</a>）</td>
 </tr>
 </tbody>
 </table>
