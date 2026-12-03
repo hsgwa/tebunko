@@ -84,6 +84,6 @@ function getNativeStatusView {
         Show = $true
         Text = "速くする部品（DLL）を使えません: $short"
         ToolTip = ($tooltipLines -join "`n")
-        LogLines = @("理由: $reason", "詳しく: $detail", $cause, $fallback)
+        LogLines = @(@("理由: $reason") + @(if ($detail) { "詳しく: $detail" }) + @($cause, $fallback))
     }
 }

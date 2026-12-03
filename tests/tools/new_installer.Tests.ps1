@@ -6,7 +6,7 @@ BeforeAll {
     . "$rootDir\scripts\tebunko\core\native.ps1"
 
     function script:newPackageDir {
-        # 公式の zip を展開したフォルダの代わり。DLL のビルドと確かめに要るものだけを並べる
+        # 公式の zip を展開したフォルダの代わり。このソースの scripts\ を（置いてある DLL を除いて）写す
         #   versionText: VERSION.txt の中身（$null なら置かない）
         param (
             [string]$name,
@@ -14,15 +14,16 @@ BeforeAll {
         )
 
         $dir = Join-Path $TestDrive $name
-        $native = Join-Path $dir "scripts\native"
-        [void][System.IO.Directory]::CreateDirectory($native)
-        $sources = getNativeSourceFiles "$rootDir\scripts\native"
-        foreach ($file in @($sources) + @("$rootDir\scripts\native\build.ps1")) {
-            [System.IO.File]::Copy($file, (Join-Path $native ([System.IO.Path]::GetFileName($file))))
+        $sourceScripts = "$rootDir\scripts"
+        foreach ($file in @(Get-ChildItem -LiteralPath $sourceScripts -Recurse -File -Force)) {
+            $relative = $file.FullName.Substring($sourceScripts.Length + 1)
+            if ($relative -eq "native\tebunko.core.dll") {
+                continue
+            }
+            $target = Join-Path "$dir\scripts" $relative
+            [void][System.IO.Directory]::CreateDirectory((Split-Path $target -Parent))
+            [System.IO.File]::Copy($file.FullName, $target)
         }
-        $core = Join-Path $dir "scripts\tebunko\core"
-        [void][System.IO.Directory]::CreateDirectory($core)
-        [System.IO.File]::Copy("$rootDir\scripts\tebunko\core\native.ps1", (Join-Path $core "native.ps1"))
         [System.IO.File]::Copy("$rootDir\LICENSE", (Join-Path $dir "LICENSE"))
         if ($null -ne $versionText) {
             [System.IO.File]::WriteAllText((Join-Path $dir "VERSION.txt"), $versionText, (New-Object System.Text.UTF8Encoding($true)))
@@ -77,6 +78,36 @@ Describe "new_installer.ps1 -PackageDir（速くする部品入り）" -Tag Io {
             Should -Throw "*-Version（v1.0.0）と、配布物の VERSION.txt の版（v9.9.9）が違います*"
     }
 
+    It "配布物の scripts\ がソースと <case> なら止める" -TestCases @(
+        @{ case = "中身が違う"; change = { param ($dir) [System.IO.File]::AppendAllText("$dir\scripts\tebunko\lib.ps1", "# changed`r`n") }; message = "*中身が違う: scripts\tebunko\lib.ps1*" }
+        @{ case = "ファイルが足りない"; change = { param ($dir) Remove-Item -LiteralPath "$dir\scripts\tebunko\lib.ps1" -Force }; message = "*無い: scripts\tebunko\lib.ps1*" }
+        @{ case = "DLL のほかに余分なファイルがある"; change = { param ($dir) [System.IO.File]::WriteAllText("$dir\scripts\native\extra.txt", "x") }; message = "*余分: scripts\native\extra.txt*" }
+    ) {
+        param ($case, $change, $message)
+        $package = newPackageDir "source-$([Guid]::NewGuid().ToString('N'))"
+        buildPackageDll $package
+        & $change $package
+        { & $newInstaller -PackageDir $package -OutDir (Join-Path $TestDrive "out-source") -StageOnly *> $null } |
+            Should -Throw "*このソースの scripts\ と合いません*"
+        { & $newInstaller -PackageDir $package -OutDir (Join-Path $TestDrive "out-source") -StageOnly *> $null } | Should -Throw $message
+    }
+
+    It "改行（CR）だけが違うファイルは、同じ中身とみなす" {
+        $package = newPackageDir "newline"
+        buildPackageDll $package
+        $path = "$package\scripts\shared\licenses\LICENSE-Lucide.txt"
+        [System.IO.File]::WriteAllText($path, [System.IO.File]::ReadAllText($path).Replace("`r`n", "`n"))
+        $out = Join-Path $TestDrive "out-newline"
+        & $newInstaller -PackageDir $package -OutDir $out -StageOnly *> $null
+        Test-Path -LiteralPath (Join-Path $out "installer\stage\scripts\native\tebunko.core.dll") | Should -Be $true
+    }
+
+    It "LICENSE が無ければ止める" {
+        $package = newPackageDir "nolicense"
+        Remove-Item -LiteralPath "$package\LICENSE" -Force
+        { & $newInstaller -PackageDir $package -OutDir (Join-Path $TestDrive "out-nolicense") -StageOnly *> $null } | Should -Throw "*LICENSE がありません*"
+    }
+
     It "scripts フォルダの無いフォルダなら止める" {
         $dir = Join-Path $TestDrive "empty"
         [void][System.IO.Directory]::CreateDirectory($dir)
@@ -85,6 +116,11 @@ Describe "new_installer.ps1 -PackageDir（速くする部品入り）" -Tag Io {
 }
 
 Describe "new_installer.ps1 -Version（公式）" -Tag Io {
+    It "-OutDir にソースのフォルダそのものを指定すると、何も消さずに止める" {
+        { & $newInstaller -Version "v9.9.9" -OutDir $rootDir -StageOnly *> $null } | Should -Throw "*ソースのフォルダ*そのものは指定できません*"
+        Test-Path -LiteralPath "$rootDir\installer\tebunko.iss" | Should -Be $true
+    }
+
     It "-Version も -PackageDir も無ければ止める" {
         { & $newInstaller -OutDir (Join-Path $TestDrive "out-none") -StageOnly *> $null } | Should -Throw "*-Version*-PackageDir*を指定してください*"
     }

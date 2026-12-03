@@ -36,7 +36,12 @@ function startNativeStatusCheck {
         getNativeCoreStatus
     } @() {
         param ($output, $errorText)
-        if (!$errorText -and $null -ne $output -and @($output).Count -gt 0) {
+        if ($errorText) {
+            # 決める仕事そのものが失敗した（DLL を使うかは分からない）。画面には出さず、記録にだけ残す
+            writeErrorLog "速くする部品（DLL）を使えるかを決められませんでした（起動時）" $null @([string]$errorText)
+            return
+        }
+        if ($null -ne $output -and @($output).Count -gt 0) {
             showNativeStatus $output[0]
         }
     } (getWorkspaceJobQueue @(${rootDir}))

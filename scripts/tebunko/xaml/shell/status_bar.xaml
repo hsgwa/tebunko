@@ -24,7 +24,7 @@
                VerticalAlignment="Center" Visibility="Collapsed" Text="合計: 0 ファイル" />
     <!-- 速くする部品（DLL）が置いてあるのに使えないときだけ出す（ui/shell/status_bar.ps1 の showNativeStatus）。理由と直し方はツールチップ -->
     <TextBlock x:Name="NativeStatusText" Grid.Column="3" Style="{StaticResource Micro}" Foreground="{StaticResource Badge.Warn.Text}" Margin="0,0,12,0"
-               VerticalAlignment="Center" Visibility="Collapsed" />
+               VerticalAlignment="Center" Visibility="Collapsed" ToolTipService.ShowDuration="60000" />
     <Grid Grid.Column="1">
       <TextBlock x:Name="StatusText" Style="{StaticResource Micro}" Foreground="{StaticResource Ink.Body}" Margin="12,0,12,0" VerticalAlignment="Center"
                  TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />

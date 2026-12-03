@@ -66,8 +66,8 @@
 
 - **ビルドするのは社内の管理者。** 1 回ビルドして、DLL を入れた形で社内に配る。利用者は何もしない。
 - **zip 版:** 管理者が、配布物の中の決まった場所に DLL を置いて配る。`getNativeCore` はその場所だけを見る。公式の zip・インストーラー・単一 .ps1 版は DLL を含まない（署名した DLL は配らない）。
-- **インストーラー版:** 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。その手順を管理者向けに用意する。インストーラーは更新のときに前の `scripts\` を消してから入れる（[開示事項](../../safety/disclosure.md)）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。公式のインストーラーで上書きしても DLL が消える（DLL が無い形なので、ステータスバーにも出ない）。手順は [速くする部品（DLL）の導入](../../guide/native.md)。
-  - **`tools/new_installer.ps1 -PackageDir <フォルダ>`（git が要らない形）。** 管理者は、公式の zip を展開して `build.ps1` で DLL をビルドしたフォルダを渡す。`new_installer.ps1` は、そのフォルダの `scripts\`（DLL を含む）・`LICENSE`・`VERSION.txt` をそのまま入れ、版は `VERSION.txt` から取る。DLL が無い・版の印がそのフォルダのソースと合わないときは止まる。`new_installer.ps1` と `installer\` は、同じタグの「Source code (zip)」（GitHub がリリースに付けるソースの zip）を展開したものを使う。
+- **インストーラー版:** 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。インストーラーは更新のときに前の `scripts\` を消してから入れる（[開示事項](../../safety/disclosure.md)）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。公式のインストーラーで上書きしても DLL が消える（DLL が無い形なので、ステータスバーにも出ない）。手順は [速くする部品（DLL）の導入](../../guide/native.md)。
+  - **`tools/new_installer.ps1 -PackageDir <フォルダ>`（git が要らない形）。** 管理者は、公式の zip を展開して `build.ps1` で DLL をビルドしたフォルダを渡す。`new_installer.ps1` は、そのフォルダの `scripts\`（DLL を含む）・`LICENSE`・`VERSION.txt` をそのまま入れ、版は `VERSION.txt` から取る。DLL が無い・版の印がそのフォルダのソースと合わないときは止まる。`new_installer.ps1` と `installer\` は、同じタグの「Source code (zip)」（GitHub がリリースに付けるソースの zip）を展開したものを使う。ソースの zip はカタログ・来歴の署名の対象の外なので、配布物の `scripts\` とソースの `scripts\` が同じ中身か（改行の違いは見ない。改行の決まりの無いファイルが、2 つの zip で違いうるため）、DLL のほかに余分なファイルが無いかを比べ、違えば止まる。`-OutDir` にソースの根を指すと止まる（出力先の `installer\` を消して作り直すため）。
   - 「管理者はタグを clone する」形は採らない。決定は「ビルドの道具は Windows の `csc.exe` だけ（インストーラーには Inno Setup も）」で、社内の PC に git を入れることを前提にできないため。また、zip 版のためにビルドした同じフォルダから作れるので、1 回のビルドで zip 版とインストーラー版の両方を配れ、`VERSION.txt`（タグとコミットの SHA）も公式の zip のものがそのまま入る。
   - 公式のインストーラー（`-Version` だけ。`release.yml`）は、`scripts\` のうち git で追跡しているものだけを入れる（zip と同じ。手元でビルドした DLL を入れない）。
 - **安全性の説明は「DLL ありを標準」として書き直す。** 今の主張（「.dll を含まない」「実行時にコンパイルしない」「`csc.exe` を使わない」）は取り下げ、「C# のソースを配布物に含む。管理者がそれを Windows の `csc.exe` でビルドする。DLL が無ければ PowerShell だけで動く」と書く。起動のたびにはコンパイルしないことは変わらない。

@@ -10,13 +10,15 @@
 #   管理者（-PackageDir）: git は要らない。公式の zip を展開して scripts\native\build.ps1 で DLL をビルドしたフォルダを渡すと、
 #     その scripts\（DLL を含む）・LICENSE・VERSION.txt をそのまま入れる。DLL が無い・今のソースと版の印が合わないときは止める。
 #     このスクリプトと installer\ は、同じタグの「Source code (zip)」を展開したものを使う（docs\guide\native.md「インストーラー版を作る」）。
+#     配布物の scripts\ が、このソースの scripts\ と同じ中身か（改行の違いは見ない）、DLL のほかに余分なファイルが無いかも確かめて止める
+#     （別の版のソース・書き換えた配布物・置き忘れのファイルから作らないため）。
 #
 # 手順:
 #   1. 起動口 tebunko.exe（installer\tebunko.cs）を、Windows 標準の .NET Framework の csc.exe でビルドする
 #   2. tebunko.exe・scripts\・LICENSE・VERSION.txt を work\release\installer\stage\ に並べる
 #   3. Inno Setup 7 のコンパイラ（ISCC.exe）で installer\tebunko.iss をビルドする（-StageOnly なら、ここをせずに止める）
 #
-# Inno Setup は -Iscc で指定するか、既定の場所（Program Files (x86)・%LOCALAPPDATA%\Programs の Inno Setup 7）に入れておく。
+# Inno Setup は -Iscc で指定するか、既定の場所（Program Files (x86)・Program Files・%LOCALAPPDATA%\Programs の Inno Setup 7）に入れておく。
 param (
     [string]$Version,
     [string]$OutDir,
@@ -35,6 +37,10 @@ if (!$OutDir) {
 }
 # 相対パスは、PowerShell の今のフォルダから解く（.NET の今のフォルダは PowerShell と違うことがあるため）
 $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
+# 出力先の installer\ は作り直す（消してから作る）ので、ソースの根を指すと installer\（tebunko.iss・tebunko.cs）を消してしまう
+if ([System.IO.Path]::GetFullPath($OutDir).TrimEnd("\") -eq [System.IO.Path]::GetFullPath($rootDir).TrimEnd("\")) {
+    throw "-OutDir に、ソースのフォルダ（$rootDir）そのものは指定できません（installer フォルダを消してしまうため）。別のフォルダを指定してください。"
+}
 
 # DLL の版の印を確かめる関数（getNativeSourceHash・readNativeMark）と、DLL の名前（$script:nativeDllName）
 . ([WildcardPattern]::Escape((Join-Path $rootDir "scripts\tebunko\core\native.ps1").Replace('`', '``')))
@@ -74,6 +80,70 @@ function assertPackageNative {
     }
     if ((readNativeMark $dll) -ne $hash) {
         throw "速くする部品（$($script:nativeDllName)）が、このフォルダのソースからビルドしたものではありません（版の印が違います）。ビルドし直してください: $build"
+    }
+}
+
+function getRelativeFiles {
+    # dir の下のファイルの相対パス（\ 区切り）の一覧
+    param (
+        [string]$dir
+    )
+
+    $full = [System.IO.Path]::GetFullPath($dir).TrimEnd("\")
+    return @(Get-ChildItem -LiteralPath $full -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($full.Length + 1) })
+}
+
+function testSameContent {
+    # 2 つのファイルの中身が同じか。改行（CR）の違いは見ない（ソースの zip と配布物の zip で、改行の決まりが無いファイルの改行が違いうるため）
+    param (
+        [string]$left,
+        [string]$right
+    )
+
+    $a = [System.IO.File]::ReadAllBytes($left)
+    $b = [System.IO.File]::ReadAllBytes($right)
+    if ([System.Linq.Enumerable]::SequenceEqual([byte[]]$a, [byte[]]$b)) {
+        return $true
+    }
+    # 1 バイトを 1 文字にする符号（ISO-8859-1）で文字列にして CR を除いて比べる（バイト列のまま 1 つずつ見るより速い）
+    $latin1 = [System.Text.Encoding]::GetEncoding(28591)
+    return $latin1.GetString($a).Replace("`r", "") -ceq $latin1.GetString($b).Replace("`r", "")
+}
+
+function assertPackageMatchesSource {
+    # 配布物の scripts\ が、このソース（同じタグの Source code (zip)）の scripts\ と同じ中身で、DLL のほかに余分なファイルが無いことを確かめる。
+    # 違えば止める（別の版のソース・書き換えた配布物・置き忘れのファイルから作らないため）
+    param (
+        [string]$dir
+    )
+
+    $dllRelative = "native\$($script:nativeDllName)"
+    $sourceScripts = Join-Path $rootDir "scripts"
+    $packageScripts = Join-Path $dir "scripts"
+    $sourceFiles = @(getRelativeFiles $sourceScripts | Where-Object { $_ -ne $dllRelative })
+    $problems = New-Object System.Collections.Generic.List[string]
+    foreach ($relative in $sourceFiles) {
+        $packaged = Join-Path $packageScripts $relative
+        if (!(Test-Path -LiteralPath $packaged -PathType Leaf)) {
+            $problems.Add("無い: scripts\$relative")
+        } elseif (!(testSameContent (Join-Path $sourceScripts $relative) $packaged)) {
+            $problems.Add("中身が違う: scripts\$relative")
+        }
+    }
+    $known = @{}
+    foreach ($relative in $sourceFiles) {
+        $known[$relative.ToLowerInvariant()] = $true
+    }
+    foreach ($relative in @(getRelativeFiles $packageScripts)) {
+        if ($relative -ne $dllRelative -and !$known.ContainsKey($relative.ToLowerInvariant())) {
+            $problems.Add("余分: scripts\$relative")
+        }
+    }
+    if ($problems.Count -gt 0) {
+        $shown = @($problems | Select-Object -First 10) -join "`r`n  "
+        $more = if ($problems.Count -gt 10) { "`r`n  ほか $($problems.Count - 10) 件" } else { "" }
+        throw ("配布物の scripts\ が、このソースの scripts\ と合いません。同じ版の公式の zip と Source code (zip) を、それぞれ新しいフォルダに展開し直してください" +
+            "（DLL のほかにファイルを足さない）。`r`n  $shown$more")
     }
 }
 
@@ -137,6 +207,9 @@ if ($PackageDir) {
     if (!(Test-Path -LiteralPath (Join-Path $PackageDir "scripts") -PathType Container)) {
         throw "scripts フォルダがありません。公式の zip を展開したフォルダ（tebunko.bat があるフォルダ）を -PackageDir に指定してください: $PackageDir"
     }
+    if (!(Test-Path -LiteralPath (Join-Path $PackageDir "LICENSE") -PathType Leaf)) {
+        throw "LICENSE がありません。公式の zip を展開し直してください: $PackageDir"
+    }
     $package = readPackageVersion $PackageDir
     if ($Version -and $Version -ne $package.Tag) {
         throw "-Version（$Version）と、配布物の VERSION.txt の版（$($package.Tag)）が違います。-Version を省くか、同じ版にしてください。"
@@ -144,6 +217,7 @@ if ($PackageDir) {
     $Version = $package.Tag
     $versionBytes = $package.Bytes
     assertPackageNative $PackageDir
+    assertPackageMatchesSource $PackageDir
 } else {
     if (!$Version) {
         throw "-Version（公式のインストーラー）か -PackageDir（速くする部品入りのインストーラー）を指定してください。"

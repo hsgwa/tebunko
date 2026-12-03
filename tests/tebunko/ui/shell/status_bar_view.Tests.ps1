@@ -85,8 +85,11 @@ Describe "getNativeStatusView" -Tag Unit {
         $view.LogLines[2] | Should -Be $lines[0]
     }
 
-    It "詳しく（例外の文）が無ければ、ツールチップに詳しくの行を出さない" {
+    It "詳しく（例外の文）が無ければ、ツールチップにも記録にも詳しくの行を出さない" {
         $view = getNativeStatusView @{ Used = $false; Reason = "load-failed"; Detail = ""; Placed = $true }
         @($view.ToolTip -split "`n").Count | Should -Be 3
+        @($view.LogLines).Count | Should -Be 3
+        $view.LogLines[0] | Should -Be "理由: load-failed"
+        @($view.LogLines | Where-Object { $_ -like "詳しく*" }).Count | Should -Be 0
     }
 }

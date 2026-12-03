@@ -38,6 +38,19 @@ function assertNativeDllUnlocked {
     }
 }
 
+function newNativeWritableDir {
+    # ビルドの置き場（と作業用の obj\）を作る。書けないときは、権限の例外のままにせず、書き込める置き場で実行するよう言って止める
+    param (
+        [string]$path
+    )
+
+    try {
+        [void][System.IO.Directory]::CreateDirectory($path)
+    } catch [System.UnauthorizedAccessException] {
+        throw "$path に書き込めません（読み取り専用か、書き込む権限がありません）。書き込める置き場で実行してください。"
+    }
+}
+
 function getNativeMarkSource {
     # 版の情報を書く C# のソース（ソースのフォルダの *.cs には置かない。置くとハッシュが変わるため）
     param (
@@ -76,16 +89,20 @@ function invokeNativeBuild {
 
     # 相対パスは、PowerShell の今のフォルダから解く（.NET の今のフォルダは PowerShell と違うことがあるため）
     $outDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($outDir)
-    [void][System.IO.Directory]::CreateDirectory($outDir)
+    newNativeWritableDir $outDir
     $out = Join-Path $outDir $script:nativeDllName
     assertNativeDllUnlocked $out
 
     # 版の印を書くファイルは <outDir>\obj\ に一時的に作り、終わったら消す
     $objDir = Join-Path $outDir "obj"
-    [void][System.IO.Directory]::CreateDirectory($objDir)
+    newNativeWritableDir $objDir
     $markFile = Join-Path $objDir "AssemblyMark.cs"
     try {
-        [System.IO.File]::WriteAllText($markFile, (getNativeMarkSource $hash), (New-Object System.Text.UTF8Encoding($true)))
+        try {
+            [System.IO.File]::WriteAllText($markFile, (getNativeMarkSource $hash), (New-Object System.Text.UTF8Encoding($true)))
+        } catch [System.UnauthorizedAccessException] {
+            throw "$objDir に書き込めません（読み取り専用か、書き込む権限がありません）。書き込める置き場で実行してください。"
+        }
         $arguments = @(
             "-nologo", "-noconfig", "-target:library", "-optimize+", "-warnaserror+", "-codepage:65001", "-langversion:5",
             "-r:System.dll", "-r:System.Core.dll",
