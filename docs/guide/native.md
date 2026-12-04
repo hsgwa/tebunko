@@ -166,7 +166,7 @@ DLL が置いてあるのに使えないときだけ、ステータスバーの�
 
 ## 制限のある環境（AppLocker・WDAC）
 
-GitHub Actions の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（2026-12-05・run RUNID。`.github/workflows/restricted.yml`。ワークフローの説明は [CI](../design/testing/ci.md)）。確かめた範囲は、Windows Server 2022・2025（WDAC は 2025 だけ）・.NET Framework 4.8・Windows PowerShell 5.1 です。「起動します」は、`tebunko.bat` で起動して、起動の失敗の記録が無く、60 秒後に画面の PowerShell が動いていることを確かめたものです。
+GitHub Actions の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（2026-12-05・run 47385632909。`.github/workflows/restricted.yml`。ワークフローの説明は [CI](../design/testing/ci.md)）。確かめた範囲は、Windows Server 2022・2025（WDAC は 2025 だけ）・.NET Framework 4.8・Windows PowerShell 5.1 です。「起動します」は、`tebunko.bat` で起動して、起動の失敗の記録が無く、60 秒後に画面の PowerShell が動いていることを確かめたものです。
 
 | 方針 | tebunko の起動 | DLL |
 |---|---|---|

@@ -13,8 +13,6 @@ name: restricted
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ci/gate2-applocker]
 
 permissions:
   contents: read
