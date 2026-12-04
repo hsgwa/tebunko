@@ -112,6 +112,8 @@ function newColdResult($first, $warmRows, [double]$minRatio) {
     $ok = $(if (!$distinguishable) { $null } else { ($null -ne $ratio -and [double]$ratio -ge $minRatio) })
     return [ordered]@{
         TotalMs = $first.TotalMs; ShownMs = $first.ShownMs
+        # 列挙が終わるまで（ListMs）と、司令のスレッドの用意が済むまで（ReadyMs。待たない版は $null）。形式の版 10 で足した
+        ListMs = $first.ListMs; ReadyMs = $first.ReadyMs
         VolumeReadBytes = $first.VolumeReadBytes; ProcessReadBytes = $first.ProcessReadBytes; ColdRatio = $ratio
         WarmRatioMedian = $(if ($warmStats) { $warmStats.Median } else { $null })
         MinRatio = $minRatio; Distinguishable = $distinguishable; Ok = $ok

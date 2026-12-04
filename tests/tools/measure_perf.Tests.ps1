@@ -66,6 +66,22 @@ Describe "perf_common.ps1 の子のスクリプトの実行" -Tag Unit {
         $out = @(runChild "Write-Output 'ok-line'; exit 0")
         $out | Should -Contain "ok-line"
     }
+
+    It "failureLog を渡すと、失敗したときだけ、子の出力（標準エラーを含む）の全部をファイルに残す" {
+        $path = Join-Path $TestDrive "child_log.ps1"
+        $log = Join-Path $TestDrive "logs\child-failure.log"
+        [System.IO.File]::WriteAllText($path, "1..30 | ForEach-Object { Write-Output ('line' + `$_) }; [Console]::Error.WriteLine('err-line'); exit 4", (New-Object System.Text.UTF8Encoding($true)))
+        { invokeChildScript $path @() 3 -failureLog $log | Out-Null } | Should -Throw
+        $text = [System.IO.File]::ReadAllText($log)
+        $text | Should -BeLike "*終了コード 4*"
+        $text | Should -BeLike "*line1*"
+        $text | Should -BeLike "*err-line*"
+        $okLog = Join-Path $TestDrive "logs\child-ok.log"
+        $okPath = Join-Path $TestDrive "child_ok.ps1"
+        [System.IO.File]::WriteAllText($okPath, "Write-Output 'ok'; exit 0", (New-Object System.Text.UTF8Encoding($true)))
+        invokeChildScript $okPath @() -failureLog $okLog | Out-Null
+        [System.IO.File]::Exists($okLog) | Should -BeFalse
+    }
 }
 
 Describe "perf_common.ps1 の子の異常終了のイベント" -Tag Unit {
@@ -501,7 +517,7 @@ Describe "measure_perf.ps1" -Tag Io {
     }
 
     It "形式の版と実行の情報を書く" {
-        $result.Schema | Should -Be 9
+        $result.Schema | Should -Be 10
         $result.Run.RunId | Should -Be "1"
         $result.Run.Ref | Should -Be "main"
         $result.Run.Count | Should -Be 3
@@ -723,7 +739,7 @@ Describe "measure_perf.ps1" -Tag Io {
         $w = Join-Path $TestDrive "preview-full"
         & $measure -Index $index -Work $w -Words $words -Count 1 -Preview 3 -PreviewFullRead -SampleMs 50 6>$null | Out-Null
         $r = [System.IO.File]::ReadAllText("$w\result\result.json") | ConvertFrom-Json
-        $r.Schema | Should -Be 9
+        $r.Schema | Should -Be 10
         foreach ($p in $r.Preview.Words) {
             $p.FullRead | Should -Not -BeNullOrEmpty
             $p.FullRead.Name | Should -Be $p.Name
@@ -983,7 +999,7 @@ Describe "measure_perf.ps1 -Xlsx" -Tag Io {
     }
 
     It "Excel の流れ読みを測り、読んだ場所の数・行の数・失敗の数・時間を書く" {
-        $result.Schema | Should -Be 9
+        $result.Schema | Should -Be 10
         $result.Xlsx.Repeat | Should -Be 2
         $result.Xlsx.Rows | Should -Be 50
         $result.Xlsx.ManyRows | Should -Be 20
@@ -1113,7 +1129,7 @@ Describe "measure_perf.ps1 -Office" -Tag Io {
     }
 
     It "取り込みを測り、ファイル数・成功・失敗・スレッドの数・時間を書く" {
-        $result.Schema | Should -Be 9
+        $result.Schema | Should -Be 10
         $result.Ingest.Total | Should -Be 4
         $result.Ingest.Done | Should -Be 4
         $result.Ingest.Failed | Should -Be 0

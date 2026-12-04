@@ -49,12 +49,14 @@ Describe "cold_cache.ps1 の計算" -Tag Unit {
         @{ ratio = 0.1; line = 0.5; ok = $false }
         @{ ratio = $null; line = 0.5; ok = $false }
     ) {
-        $first = [pscustomobject]@{ TotalMs = 900; ShownMs = 800; VolumeReadBytes = 9MB; ProcessReadBytes = 10MB; ColdRatio = $ratio }
+        $first = [pscustomobject]@{ TotalMs = 900; ShownMs = 800; ListMs = 270; ReadyMs = 1400; VolumeReadBytes = 9MB; ProcessReadBytes = 10MB; ColdRatio = $ratio }
         $warm = @([pscustomobject]@{ ColdRatio = 0.0 }, [pscustomobject]@{ ColdRatio = 0.2 }, [pscustomobject]@{ ColdRatio = $null })
         $c = newColdResult $first $warm $line
         $c.Ok | Should -Be $ok
         $c.TotalMs | Should -Be 900
         $c.ShownMs | Should -Be 800
+        $c.ListMs | Should -Be 270
+        $c.ReadyMs | Should -Be 1400
         $c.ProcessReadBytes | Should -Be 10MB
         $c.Distinguishable | Should -BeTrue
         $c.WarmRatioMedian | Should -Be 0.1

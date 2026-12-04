@@ -821,6 +821,62 @@ Describe "searchContentIndex（並列検索・読んだ内容の使い回し）"
     }
 }
 
+Describe "sortContentIndexEntries（列挙の並べ替え）" -Tag Unit {
+    It "Sort-Object にスクリプトブロックを渡した並び（今のカルチャ・大文字と小文字を区別しない）と同じに並べる（byRoot <byRoot>・順位の桁 <rankLimit>。桁を超えたら Sort-Object に落とす）" -TestCases @(
+        @{ byRoot = $true; rankLimit = 1048576 }
+        @{ byRoot = $false; rankLimit = 1048576 }
+        @{ byRoot = $true; rankLimit = 4 }
+    ) {
+        $items = New-Object System.Collections.Generic.List[hashtable]
+        foreach ($root in @("C:\idx\B", "C:\idx\a", "C:\idx\営業")) {
+            foreach ($dir in @("", "sub", "Sub2", "部署10", "部署2", "abc", "ABD", "見積")) {
+                foreach ($name in @("content_index.xlsx.001.tsv", "content_index.docx.001.tsv", "Content_Index.pptx.002.tsv")) {
+                    $rel = if ($dir) { "$dir\$name" } else { $name }
+                    $items.Add(@{ Root = $root; RelDir = $dir; RelPath = $rel })
+                }
+            }
+        }
+        # 入力の順を崩す
+        $shuffled = [hashtable[]]@($items | Sort-Object { $_.RelPath.Length }, { $_.Root.Length } -Descending)
+        $expected = if ($byRoot) {
+            @($shuffled | Sort-Object @{ Expression = { $_.Root } }, @{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
+        } else {
+            @($shuffled | Where-Object { $_.Root -eq "C:\idx\a" } | Sort-Object @{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
+        }
+        $source = if ($byRoot) { $shuffled } else { [hashtable[]]@($shuffled | Where-Object { $_.Root -eq "C:\idx\a" }) }
+        $got = sortContentIndexEntries $source $byRoot $rankLimit
+        @($got | ForEach-Object { "$($_.Root)|$($_.RelPath)" }) | Should -Be @($expected | ForEach-Object { "$($_.Root)|$($_.RelPath)" })
+    }
+
+    It "空の並びは空の配列を返す" {
+        $got = sortContentIndexEntries (New-Object System.Collections.Generic.List[hashtable])
+        ($got -is [hashtable[]]) | Should -BeTrue
+        $got.Count | Should -Be 0
+    }
+}
+
+Describe "resolveContentIndexRoot" -Tag Io {
+    It "絶対パスは .NET で確かめ、末尾の \ を除く。無いフォルダは `$null" {
+        $dir = Join-Path $TestDrive "resolve_root[1]"
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        resolveContentIndexRoot "$dir\" | Should -Be $dir
+        resolveContentIndexRoot (Join-Path $TestDrive "resolve_none") | Should -BeNullOrEmpty
+    }
+
+    It "相対パス・PowerShell のドライブは、今までどおり Resolve-Path で絶対パスにする" {
+        $dir = Join-Path $TestDrive "resolve_rel"
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        Push-Location $TestDrive
+        try {
+            resolveContentIndexRoot ".\resolve_rel" | Should -Be $dir
+            resolveContentIndexRoot "TestDrive:\resolve_rel" | Should -Be $dir
+            resolveContentIndexRoot ".\resolve_none" | Should -BeNullOrEmpty
+        } finally {
+            Pop-Location
+        }
+    }
+}
+
 Describe "getContentIndexFiles" -Tag Io {
     BeforeAll {
         $index = Join-Path $TestDrive "list[1]"
