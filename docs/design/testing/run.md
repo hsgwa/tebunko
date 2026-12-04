@@ -52,7 +52,7 @@ flowchart LR
 
 Pester 5 はテストを「探す段階」と「流す段階」に分けて動かす。探す段階では `Describe` の中身がそのまま実行され、`BeforeAll` の中身は流す段階まで実行されない。そのため次のように書く。
 
-- ファイルの先頭の読み込み（`. "$PSScriptRoot\..\helpers\load.ps1"`・`Add-Type`）と、テスト用の関数・偽物のオブジェクトは、いちばん外の `BeforeAll { }` に書く。
+- ファイルの先頭の読み込み（`. "$PSScriptRoot\..\helpers\load.ps1"`・`Add-Type`）と、テスト用の関数・偽物のオブジェクトは、いちばん外の `BeforeAll { }` に書く。スクリプト（クラスの型のファイルを含む）は `load.ps1` の後に読み込む。`load.ps1` は最初に PowerShell のスクリプトの解析結果の置き場を空にし、そのファイルで読み込むものをすべて解析し直させる。置き場は 1024 件を超えると全部捨てられるので、1 つのプロセスで全部を流すと、クラスのファイル（`result_types.ps1`）だけが解析し直されて同じ名前の別の型になり、置き場に残った使う側（`[HitRow]$row` など）と食い違って `Cannot convert "HitRow" to "HitRow"` で落ちるため（`tests/helpers/load.Tests.ps1`）。
 - `Describe` の準備（`$TestDrive` へのファイル作成・変数・`Mock`）は、その `Describe` の `BeforeAll` / `BeforeEach` に書く。探す段階では `$TestDrive` が空のため、`Describe` の中に直接書くとドライブ直下を指してしまう。
 - `Mock` はそれを書いたブロック（`It`・`Describe`）の中だけで効く。呼ばれたかは `Should -Invoke` で確かめる。
 - テストが自分で起こしたプロセスの後始末は、`tests/helpers/process.ps1` の `stopStartedProcess`（止める）・`waitProcessIdExit`（待つだけ）を使う。`HasExited` を見てから `Stop-Process`・`.Kill()` を呼ぶ書き方は、自分で終わるプロセスと競合して揺れる。ここ以外の `Stop-Process`・`Wait-Process`・`.Kill()`・名前で止める形は `tests/meta/test_process_cleanup.Tests.ps1` が落とす。

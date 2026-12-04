@@ -3,6 +3,16 @@
 #
 # $here は tests フォルダを指す（テストの置き場所の深さに関わらず同じ）。
 
+# スクリプトを読み込む前に、PowerShell が持つスクリプトの解析結果の置き場（ファイルのパスと中身ごとに、解析した結果を取っておく）を空にする。
+# 置き場の解析結果は、中の型の名前（[HitRow] など）を一度解決すると、その型を持ち続ける。クラスを定義するファイルは、解析し直すと
+# 同じ名前の別の型を作る。置き場は 1024 件を超えると全部捨てられるため、1 つのプロセスで多くのテストのファイルを流すと、
+# クラスのファイル（result_types.ps1）だけが解析し直されて新しい型になり、それを使うファイル（result_list_view.ps1 の [HitRow]$row）は
+# 置き場に残った古い型のままになって「Cannot convert "HitRow" to "HitRow"」で落ちる（どこで捨てられるかはテストの数で変わる）。
+# テストのファイルごとに空にすれば、そのファイルで読み込むものはすべて解析し直され、同じ型にそろう（製品は 1 つのプロセスで 1 回だけ読み込むので起きない）。
+# 空にする処理は公開されていないため、見つからない版の PowerShell では何もしない
+$clearScriptCache = [scriptblock].GetMethod("ClearScriptBlockCache", [System.Reflection.BindingFlags]"NonPublic, Static")
+if ($null -ne $clearScriptCache) { [void]$clearScriptCache.Invoke($null, @()) }
+
 $here          = (Resolve-Path "$PSScriptRoot\..").Path
 ${scriptsDir}  = (Resolve-Path "$here\..\scripts").Path
 ${testDataDir} = "$here\testdata"
