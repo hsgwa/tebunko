@@ -188,6 +188,8 @@ function resolveNativeCore {
     }
     $core = [pscustomobject]@{
         Contract = $contract
+        # 読み込んだ DLL の版の印（ソースの SHA-256。バージョン情報に出す）
+        Mark = $hash
         Matcher = [Tebunko.Native.Matcher]
     }
     return newNativeCoreState "loaded" "" $core
@@ -208,15 +210,17 @@ function getNativeCore {
 }
 
 function getNativeCoreStatus {
-    # どの道を通るかと、その理由（ログ・perf の結果・バージョン情報に出す）。@{ Used; Reason; Detail; Placed }。
-    # Placed は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）
+    # どの道を通るかと、その理由（ログ・perf の結果・バージョン情報に出す）。@{ Used; Reason; Detail; Placed; Mark }。
+    # Placed は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。
+    # Mark は使っている DLL の版の印（ソースの SHA-256。使っていないときは空）
     [void](getNativeCore)
     $state = $script:nativeCoreState
     $placed = testNativePlaced $state.Reason
     if ($script:nativeCoreDisabled) {
-        return @{ Used = $false; Reason = "disabled"; Detail = ""; Placed = $placed }
+        return @{ Used = $false; Reason = "disabled"; Detail = ""; Placed = $placed; Mark = "" }
     }
-    return @{ Used = $null -ne $state.Core; Reason = $state.Reason; Detail = $state.Detail; Placed = $placed }
+    $mark = if ($null -ne $state.Core -and $null -ne $state.Core.PSObject.Properties["Mark"]) { [string]$state.Core.Mark } else { "" }
+    return @{ Used = $null -ne $state.Core; Reason = $state.Reason; Detail = $state.Detail; Placed = $placed; Mark = $mark }
 }
 
 function testNativePlaced {

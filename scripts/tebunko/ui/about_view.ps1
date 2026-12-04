@@ -1,5 +1,6 @@
 ﻿# 「バージョン情報」ダイアログ（ナビ下の「バージョン情報」）に出す文字列の組み立て（判断層）。
 # scripts/shared/core/version.ps1 の readVersionFile の結果から、画面に出す版・コミットの文字列を決める。
+# 速くする部品（DLL）の状態の文（getAboutNativeText）もここで決める。
 # 画面に触らないため、そのままテストできる（tests/tebunko/ui/about_view.Tests.ps1）。
 
 function getAboutView {
@@ -30,6 +31,47 @@ function testAboutLinkUrl {
     )
 
     return @(getAboutLinks | Where-Object { $_.Url -ceq $url }).Count -gt 0
+}
+
+function getAboutNativeText {
+    # 速くする部品（DLL）の状態の 1 行（ダイアログの「速くする部品（DLL）：」の右）。使っているときも、使えないときも出す。
+    # 使えない理由の言い方は、ステータスバーの知らせ（DLL が置いてあるのに使えないとき）とそろえる。
+    #   status: getNativeCoreStatus の @{ Used; Reason; Detail; Placed; Mark }（scripts\tebunko\core\native.ps1）。
+    #           $null はまだ決まっていない（起動時の裏の仕事が終わっていない）
+    #   failed: 決める裏の仕事そのものが失敗した
+    param (
+        $status,
+        [bool]$failed = $false
+    )
+
+    if ($failed) {
+        return "分かりません（調べられませんでした）"
+    }
+    if ($null -eq $status) {
+        return "調べています…"
+    }
+    if ($status.Used) {
+        $mark = [string]$status.Mark
+        if ($mark -eq "") {
+            return "使っています"
+        }
+        # 版はソースの SHA-256 の先頭 12 文字（scripts\native\build.ps1 が DLL に書く印と同じもの）
+        return "使っています（版 $($mark.Substring(0, [Math]::Min(12, $mark.Length)))）"
+    }
+    $reason = [string]$status.Reason
+    switch ($reason) {
+        "no-dll" { return "置いていません" }
+        "disabled" { return "使っていません（PowerShell だけで動かす切り替え）" }
+        "language-mode" { return "使えません（制限言語モードのため）" }
+        "single-script" { return "使えません（単一 .ps1 版のため）" }
+        "stale" { return "使えません（ビルドし直しが要ります）" }
+        "contract" { return "使えません（ビルドし直しが要ります）" }
+        "blocked" { return "使えません（読み込みを止められています）" }
+        "load-failed" { return "使えません（読み込めません）" }
+        "no-source" { return "使えません（ソースがありません）" }
+        "source-unreadable" { return "使えません（ソースを読めません）" }
+    }
+    return "使えません（$reason）"
 }
 
 function getAboutLicenses {

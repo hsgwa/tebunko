@@ -67,6 +67,11 @@ Describe "S1 起動・検索・閉じる" -Tag Gui {
                 $link.Current.IsOffscreen | Should -BeFalse
             }
             (getGuiText (findGui $about -Id "LicenseText")) | Should -BeLike "*MIT*ISC*"
+            # 速くする部品（DLL）の状態は、起動時の裏の仕事が決めた結果（検索の後なので決まっている）。
+            # 写したツールに DLL を置いていなければ「置いていません」、置いた run なら版つきの「使っています」。
+            # 単一 .ps1 版で流すとき（TEBUNKO_GUI_SINGLE=1）は、単一 .ps1 版のため使えないと出る
+            $nativePattern = if ($env:TEBUNKO_GUI_SINGLE -eq "1") { "^使えません（単一 \.ps1 版のため）$" } else { "^(置いていません|使っています（版 [0-9a-f]{12}）)$" }
+            (getGuiText (findGui $about -Id "NativeText")) | Should -Match $nativePattern
             clickGui $S $about "CloseButton" "［OK］"
             waitGuiWindowClosed $S $about "「バージョン情報」"
 
