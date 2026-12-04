@@ -5211,7 +5211,15 @@
 <td>FileStream または <code>$null</code></td>
 <td>鍵のファイルを、ほかに誰も開けない形（<code>FileShare.None</code>・閉じると消える <code>DeleteOnClose</code>）で開く。ほかが開いている（共有違反・ロック違反）ときは待ってやり直し、最後まで開けなければ <code>$null</code>。アクセス拒否も同じようにやり直し、最後まで続けば「インデックス作成の鍵のファイル（…）を開けませんでした。…」の例外。ほかの失敗はそのまま例外。別のセッション・別の PC・別のパスの書き方でも効く（ミューテックス <code>newAppMutex</code> は同じ PC の同じセッションだけ）</td>
 <td><a href="../../indexing/flow/">インデックス作成のメインフロー</a></td>
-<td><code>enterIndexerLock</code>、［設定］の確認（<code>testIndexerRunning</code>。待たずに 1 回）</td>
+<td><code>enterIndexerLock</code>・<code>enterGramLock</code>、［設定］の確認（<code>testIndexerRunning</code>。待たずに 1 回）</td>
+</tr>
+<tr>
+<td><code>closeAppLock</code></td>
+<td>lock（<code>@{Mutex; Stream}</code>）</td>
+<td>なし</td>
+<td>ミューテックスと鍵のファイルの組を、取った順の逆（鍵のファイル → ミューテックス）に放す。<code>$null</code>・片方だけ・2 回目でも例外にしない</td>
+<td><a href="../../structure/threads/#スレッドの一覧">プロセスとスレッド</a></td>
+<td><code>exitIndexerLock</code>・gram 索引の鍵</td>
 </tr>
 <tr>
 <td><code>newAppMutex</code></td>
