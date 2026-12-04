@@ -377,7 +377,8 @@ function writeSearchExportHitList {
         [hashtable]$request,
         [hashtable]$state,
         [hashtable]$ctx,
-        $hits
+        $hits,
+        $nativeHits = $null
     )
 
     $count = $hits.Count
@@ -388,8 +389,13 @@ function writeSearchExportHitList {
     }
     $filter = [string]$request.FilterText
     if ($null -ne $state.Native) {
-        # 照合が C# の部品のヒット（Hit）を返していれば、C# で書く（PowerShell の道のヒットなら、下の 1 件ずつの書き方）
-        $typed = $hits -as $state.Native.HitArray
+        # 照合が C# の部品のヒット（Hit）を返していれば、C# で書く（PowerShell の道のヒットなら、下の 1 件ずつの書き方）。
+        # 照合が包まずに渡した一覧（nativeHits。同じヒットが同じ順）があればそれを配列にし、無ければ -as で変える（1 件ずつ包みを外すので、100 万件で約 2 秒かかる）
+        if ($null -ne $nativeHits -and $nativeHits.Count -eq $count) {
+            $typed = $nativeHits.ToArray()
+        } else {
+            $typed = $hits -as $state.Native.HitArray
+        }
         if ($null -ne $typed) {
             return (writeSearchExportNativeHits $request $state $typed $first $filter)
         }
@@ -442,8 +448,8 @@ function writeSearchExportOverflow {
         $result = searchContentIndex $source.Word $source.ContentIndexFiles ([bool]$source.SimpleMatch) 0 -caseSensitive ([bool]$source.CaseSensitive) `
             -fileFilter ([string]$source.FileFilter) -includeShapes ([bool]$source.IncludeShapes) -includeComments ([bool]$source.IncludeComments) `
             -keepHits $false -stopSignal $request -onProgress {
-            param ($done, $total, $newHits, $hitTotal)
-            if (!(writeSearchExportHitList $exportRequest $exportState $exportCtx $newHits)) {
+            param ($done, $total, $newHits, $hitTotal, $nativeHits)
+            if (!(writeSearchExportHitList $exportRequest $exportState $exportCtx $newHits $nativeHits)) {
                 $exportCtx.Cancelled = $true
             }
         }

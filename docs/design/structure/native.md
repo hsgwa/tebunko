@@ -197,13 +197,21 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 - 書き手（`ExportSink`）: PowerShell の `newSearchExportSink` が開いた書き手（CSV・TSV の本文の `StreamWriter`、.xlsx のシートの `StreamWriter`）と、件数（`Count`・`Columns`・`Seen`・`RowCount`・`TruncatedCells`・`DroppedRows`）を持つ。出力 1 回ごとに 1 つ作り（`newSearchExportNative`）、呼ぶ側が持つ。場所の表記を覚えておく入れ物も、この中に置く（静的な変数には置かない）。件数は、C# で書く前に PowerShell の state から渡し、書いた後に state へ戻す（読めない形のヒットを PowerShell の道で書いても、数え方が同じになるように）。
 - 頼み（`ExportWriteRequest`）と答え（`ExportWriteResult`）: 口の版・形式・規則の定数（`ContentRules`。照合と同じ `newNativeContentRules` が作る）・場所を分ける正規表現（`objectPlacePattern`）・セル内改行の文字・書いた件数を出す間隔・書き手・ヒット（`Hit[]`）・書き始める番号・絞り込み。答えは、次に書く番号と、そこまでに出すべき書いた件数（`WrittenMark`）。1 回の `ExportWriter.Write` は、見た件数が書いた件数を出す間隔（1,000 件）の倍数になる所まで書く。
 - 中止と書いた件数: PowerShell が `Write` を呼ぶ合間に、要求の `Stop` を見て、書いた件数（`Written`）を出す。PowerShell の道は 1 件ごとに `Stop` を見るが、C# の道は 1,000 件ごと（数ミリ秒）に見る。書いた件数を出す所と値は、PowerShell の道と同じ（見た件数が 1,000 の倍数になった所の、その行を書く前の件数）。
-- ヒットの受け取り: 照合（T5）のヒットは、PowerShell の一覧（`List[psobject]`）に包まれて届くので、作業 1 つ分ごとに `-as`（ヒットの配列の型）で `Hit[]` にしてから渡す（1 件あたり約 0.5 マイクロ秒）。C# の部品は PowerShell の型（`PSObject`）を知らない。`-as` は、同じ名前の項目だけを持つ `pscustomobject`・hashtable のヒットも `Hit` に変える（値は PowerShell の道で書くときと同じ）。変えられない要素（まとまり・ほかの項目を持つもの）があれば、その一覧を今の PowerShell の書き方で書く。表に出ている分のまとまり（`@{ Runs; Order }`）は、まとまりごとに `ExportRun` に写し、`ExportWriter.Expand` で 1 件ずつの `Hit` に広げてから書く（`expandHitRuns` と同じ順）。
+- ヒットの受け取り: 照合（T5）のヒットは、PowerShell の一覧（`List[psobject]`）に包まれて届く。照合の作業は、同じヒットを包まずに C# の型の一覧（`List<Hit>`）にも入れて返し（`searchContentIndexFiles` の `NativeHits`。`searchContentIndex` の `onProgress` の 5 つ目）、出力はそれを配列にして渡す。包まれた一覧を `-as`（ヒットの配列の型）で `Hit[]` にすると、1 件ごとに包みを外すので 100 万件で約 2 秒かかるため。`NativeHits` が無いとき（表の分・PowerShell の道で作ったヒット）は `-as` で変える。C# の部品は PowerShell の型（`PSObject`）を知らない。`-as` は、同じ名前の項目だけを持つ `pscustomobject`・hashtable のヒットも `Hit` に変える（値は PowerShell の道で書くときと同じ）。変えられない要素（まとまり・ほかの項目を持つもの）があれば、その一覧を今の PowerShell の書き方で書く。表に出ている分のまとまり（`@{ Runs; Order }`）は、まとまりごとに `ExportRun` に写し、`ExportWriter.Expand` で 1 件ずつの `Hit` に広げてから書く（`expandHitRuns` と同じ順）。
 - C# に写した規則: `toResultCsvLine`・`toResultCells`・`getResultCellsPlaceInfo`（`describePlace`・`splitObjectPlace` を含む）・`splitTsvCells`・CSV の囲み（`toCsvLine`）・.xlsx の行の XML（`writeXlsxRowXml`・`limitXlsxCellText`・`escapeXlsxText`）・行の上限で落とす数え方（`addXlsxRow`）・絞り込み（`testHitFilter`）。種類の判定は照合と同じ `ContentNames` を使う。
 - .xlsx のシートの書き手は、書き手の溜めを 64K 文字にした（PowerShell の道も同じ。書く中身は変わらない）。
 
 **確かめ方:** `tests/tebunko/search/native_export.Tests.ps1` が、同じ本文インデックスと表の分で、PowerShell の道（`setNativeCoreEnabled $false`）と C# の道の出力（CSV・TSV はファイルのバイト列、.xlsx は ZIP の部品ごとのバイト列と、要求に返す `Outcome`・`Written`・`Scope`・`TruncatedCells`・`DroppedRows`）を比べる。溢れを含む全件（形式・上限・表の分の渡し方（1 件ずつ・まとまり・並べ替えた順）・絞り込み）と、表の分のいろいろな値（Excel の囲み・セル内改行・CR と LF・XML に入れられない文字・孤立したサロゲート・セルの文字数の上限・図形・コメント・埋め込み・Word のページ・PowerPoint のスライドとノート・PDF・テキスト・種類の分からないファイル・制御文字を含む名前）を、ヒットの形（C# のヒット・hashtable・`pscustomobject`・空の要素・混ざった一覧）ごとに流す。.xlsx の行の上限と、書いた件数を出す所・中止も比べる。
 
-**速さ:** （perf.yml で測った値を書く）
+**速さ:** perf.yml の前と後の比べ（入力 `full_export`・`native` both。run 47392219422。scale 1・Defender あり・「多い（行の 5%）」1,008,765 件・温まった状態・同じジョブの中で前と後を交互に 2 組。値は組の値の中央値）。前は照合だけを C# の部品にした版（9466f8a）、後はこの版（39e1cf6）で、どちらも DLL あり。書いた件数はどれも前と同じ。
+
+| 形式 | 前（行は PowerShell） | 後（行も C#） | 比 |
+|---|---:|---:|---:|
+| CSV | 211,872 ms | 8,290 ms | 0.039 |
+| TSV | 221,290 ms | 8,385 ms | 0.038 |
+| .xlsx | 1,225,685 ms | 10,720 ms | 0.009 |
+
+- 実行機の CPU は AMD EPYC 9V74 で、目標（G2）の判定の正とする EPYC 7763 ではない（前と後の比べには使える）。
 
 ## 採らなかった案
 
