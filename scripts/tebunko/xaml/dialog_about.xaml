@@ -48,8 +48,8 @@
           <TextBlock Grid.Row="0" Grid.Column="1" Style="{StaticResource Meta}" Foreground="{StaticResource Ink.Body}" Text="Windows 10 / 11" />
           <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource Meta}" FontWeight="SemiBold" Text="ランタイム：" Margin="0,6,12,0" />
           <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource Meta}" Foreground="{StaticResource Ink.Body}" Text="PowerShell 5.1 + WPF" Margin="0,6,0,0" />
-          <!-- 速くする部品（DLL）の状態（使っている・置いていない・使えない理由）。文は ui/about_view.ps1 の getAboutNativeText -->
-          <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Meta}" FontWeight="SemiBold" Text="速くする部品（DLL）：" Margin="0,6,12,0" />
+          <!-- 高速化モジュールの状態（使っている・置いていない・使えない理由）。文は ui/about_view.ps1 の getAboutNativeText -->
+          <TextBlock Grid.Row="2" Grid.Column="0" Style="{StaticResource Meta}" FontWeight="SemiBold" Text="高速化モジュール：" Margin="0,6,12,0" />
           <TextBlock x:Name="NativeText" Grid.Row="2" Grid.Column="1" Style="{StaticResource Meta}" Foreground="{StaticResource Ink.Body}"
                      TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.AutomationId="NativeText" />
         </Grid>

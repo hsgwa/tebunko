@@ -1,7 +1,7 @@
 ﻿# ステータスバーの 1 行（画面層）。gui_main.ps1 が読み込む。
 # 更新中だけ、左に「更新中: <インデックス名>　205 / 455 件（失敗 1 件）・残り約 3 分」を出し、いつもの文（StatusText）は隠す。
 # 件数は更新全体の進み（getIndexingProgress）、残り時間は［インデックス管理］の進み表示と同じ値（$script:indexingView）を読む。
-# 右の端には、速くする部品（DLL）が置いてあるのに使えないときだけ、その知らせを出す（startNativeStatusCheck）。
+# 右の端には、高速化モジュールが置いてあるのに使えないときだけ、その知らせを出す（startNativeStatusCheck）。
 # 何をいつ出すかは判断層（getStatusBarView・getIndexingStatusLine・getNativeStatusView）。文が長くて切れたときは、切れているときだけツールチップで全文を見せる。
 
 addTrimmedToolTip $ui.StatusText
@@ -30,7 +30,7 @@ function updateIndexingStatusLine {
 }
 
 function startNativeStatusCheck {
-    # 速くする部品（DLL）を使えるかを、起動時の読み込みの終わりに裏の仕事で決める（ソースのハッシュ・DLL の読み込みを画面のスレッドでしない。
+    # 高速化モジュールを使えるかを、起動時の読み込みの終わりに裏の仕事で決める（ソースのハッシュ・DLL の読み込みを画面のスレッドでしない。
     # ツールのフォルダが共有にあるときは、ネットワークを調べる列で行う）。置いてあるのに使えないときだけ、ステータスバーの右に出して記録に残す。
     # 結果はバージョン情報にも渡す（ui/about_dialog.ps1 の setAboutNativeStatus。決めるのはこの 1 か所だけ）
     startJob {
@@ -40,14 +40,14 @@ function startNativeStatusCheck {
         if ($errorText) {
             # 決める仕事そのものが失敗した（DLL を使うかは分からない）。ステータスバーには出さず、記録にだけ残す
             setAboutNativeStatus $null $true
-            writeErrorLog "速くする部品（DLL）を使えるかを決められませんでした（起動時）" $null @([string]$errorText)
+            writeErrorLog "高速化モジュールの状態を確認できませんでした（起動時）" $null @([string]$errorText)
             return
         }
         if ($null -ne $output -and @($output).Count -gt 0) {
             setAboutNativeStatus $output[0]
             showNativeStatus $output[0]
         } else {
-            # 結果が返らなかった（決められなかった）。バージョン情報が「調べています…」のまま残らないようにする
+            # 結果が返らなかった（決められなかった）。バージョン情報が「確認中…」のまま残らないようにする
             setAboutNativeStatus $null $true
         }
     } (getWorkspaceJobQueue @(${rootDir}))
@@ -67,7 +67,7 @@ function showNativeStatus {
     $ui.NativeStatusText.Text = $view.Text
     $ui.NativeStatusText.ToolTip = $view.ToolTip
     $ui.NativeStatusText.Visibility = "Visible"
-    writeErrorLog "速くする部品（DLL）を使えません（起動時）" $null $view.LogLines
+    writeErrorLog "高速化モジュールが無効です（起動時）" $null $view.LogLines
 }
 
 $script:statusLineTimer = newTimer 1000 { safe { updateIndexingStatusLine } }

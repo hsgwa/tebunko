@@ -1,7 +1,7 @@
 ﻿# ナビ下の「バージョン情報」と、そのダイアログ（画面層）。gui.ps1 が読み込む。
 # 版・コミットの文字列は起動時に 1 回だけ組み立てる（gui.ps1 の $script:aboutView。ui/about_view.ps1 の getAboutView）。
 # ダイアログを開くたびに VERSION.txt を読み直さない。
-# 速くする部品（DLL）の状態も、起動時の裏の仕事（ui/shell/status_bar.ps1 の startNativeStatusCheck）が決めた結果を
+# 高速化モジュールの状態も、起動時の裏の仕事（ui/shell/status_bar.ps1 の startNativeStatusCheck）が決めた結果を
 # setAboutNativeStatus で覚えて出すだけにする。
 
 # ナビ下のリンク（Button の Click は、左クリックとキーボード（Enter・Space）の両方で発生する）
@@ -52,7 +52,7 @@ function showAboutDialog {
     } else {
         $ctrl.CommitText.Text = "|　コミット $($script:aboutView.Commit)"
     }
-    # 速くする部品（DLL）の状態は、起動時の裏の仕事が決めた結果を出すだけ（ここでは決めない。setAboutNativeStatus）
+    # 高速化モジュールの状態は、起動時の裏の仕事が決めた結果を出すだけ（ここでは決めない。setAboutNativeStatus）
     $ctrl.NativeText.Text = getAboutNativeText $script:aboutNativeStatus $script:aboutNativeFailed
     # 開いている間に結果が届いたら、その場で書き換える（setAboutNativeStatus）
     $script:aboutNativeTextBlock = $ctrl.NativeText
@@ -69,7 +69,7 @@ $script:aboutNativeFailed = $false
 $script:aboutNativeTextBlock = $null
 
 function setAboutNativeStatus {
-    # 起動時の裏の仕事（ui/shell/status_bar.ps1 の startNativeStatusCheck）が決めた、速くする部品（DLL）の状態を覚える。
+    # 起動時の裏の仕事（ui/shell/status_bar.ps1 の startNativeStatusCheck）が決めた、高速化モジュールの状態を覚える。
     #   status: getNativeCoreStatus の結果。failed: 決める仕事そのものが失敗した
     param (
         $status,

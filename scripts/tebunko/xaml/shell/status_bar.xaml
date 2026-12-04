@@ -22,7 +22,7 @@
                VerticalAlignment="Center" Visibility="Collapsed" Text="登録済み: 0 フォルダ" />
     <TextBlock x:Name="IndexFooterFiles" Grid.Column="2" Style="{StaticResource Micro}" Foreground="{StaticResource Ink.Muted}" Margin="12,0,12,0"
                VerticalAlignment="Center" Visibility="Collapsed" Text="合計: 0 ファイル" />
-    <!-- 速くする部品（DLL）が置いてあるのに使えないときだけ出す（ui/shell/status_bar.ps1 の showNativeStatus）。理由と直し方はツールチップ -->
+    <!-- 高速化モジュールが置いてあるのに使えないときだけ出す（ui/shell/status_bar.ps1 の showNativeStatus）。理由と直し方はツールチップ -->
     <TextBlock x:Name="NativeStatusText" Grid.Column="3" Style="{StaticResource Micro}" Foreground="{StaticResource Badge.Warn.Text}" Margin="0,0,12,0"
                VerticalAlignment="Center" Visibility="Collapsed" ToolTipService.ShowDuration="60000" />
     <Grid Grid.Column="1">

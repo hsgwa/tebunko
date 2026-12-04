@@ -51,31 +51,31 @@ Describe "getAboutLicenses" -Tag Unit {
 
 Describe "getAboutNativeText" -Tag Unit {
     It "<case>" -TestCases @(
-        @{ case = "使っているときは、版（ソースの SHA-256 の先頭 12 文字）を添える"; used = $true; reason = "loaded"; mark = ("0123456789ab" + "c" * 52); expected = "使っています（版 0123456789ab）" }
-        @{ case = "使っていて版の印が無いときは、版を添えない"; used = $true; reason = "loaded"; mark = ""; expected = "使っています" }
-        @{ case = "版の印が 12 文字より短いときは、そのまま出す"; used = $true; reason = "loaded"; mark = "abc"; expected = "使っています（版 abc）" }
-        @{ case = "DLL を置いていない"; used = $false; reason = "no-dll"; mark = ""; expected = "置いていません" }
-        @{ case = "PowerShell の道に倒す切り替え"; used = $false; reason = "disabled"; mark = ""; expected = "使っていません（PowerShell だけで動かす切り替え）" }
-        @{ case = "制限言語モード"; used = $false; reason = "language-mode"; mark = ""; expected = "使えません（制限言語モードのため）" }
-        @{ case = "単一 .ps1 版"; used = $false; reason = "single-script"; mark = ""; expected = "使えません（単一 .ps1 版のため）" }
-        @{ case = "版の印が違う"; used = $false; reason = "stale"; mark = ""; expected = "使えません（ビルドし直しが要ります）" }
-        @{ case = "口の版が違う"; used = $false; reason = "contract"; mark = ""; expected = "使えません（ビルドし直しが要ります）" }
-        @{ case = "ブロックされている"; used = $false; reason = "blocked"; mark = ""; expected = "使えません（読み込みを止められています）" }
-        @{ case = "そのほかの読み込みの失敗"; used = $false; reason = "load-failed"; mark = ""; expected = "使えません（読み込めません）" }
-        @{ case = "ソースが無い"; used = $false; reason = "no-source"; mark = ""; expected = "使えません（ソースがありません）" }
-        @{ case = "ソースを読めない"; used = $false; reason = "source-unreadable"; mark = ""; expected = "使えません（ソースを読めません）" }
-        @{ case = "知らない理由は、理由の名前をそのまま出す"; used = $false; reason = "unknown"; mark = ""; expected = "使えません（unknown）" }
+        @{ case = "使っているときは、版（ソースの SHA-256 の先頭 12 文字）を添える"; used = $true; reason = "loaded"; mark = ("0123456789ab" + "c" * 52); expected = "有効（版 0123456789ab）" }
+        @{ case = "使っていて版の印が無いときは、版を添えない"; used = $true; reason = "loaded"; mark = ""; expected = "有効" }
+        @{ case = "版の印が 12 文字より短いときは、そのまま出す"; used = $true; reason = "loaded"; mark = "abc"; expected = "有効（版 abc）" }
+        @{ case = "DLL を置いていない"; used = $false; reason = "no-dll"; mark = ""; expected = "未導入" }
+        @{ case = "PowerShell の道に倒す切り替え"; used = $false; reason = "disabled"; mark = ""; expected = "無効（設定で無効）" }
+        @{ case = "制限言語モード"; used = $false; reason = "language-mode"; mark = ""; expected = "無効（制限言語モード）" }
+        @{ case = "単一 .ps1 版"; used = $false; reason = "single-script"; mark = ""; expected = "無効（単一 .ps1 版では使用不可）" }
+        @{ case = "版の印が違う"; used = $false; reason = "stale"; mark = ""; expected = "無効（再ビルドが必要）" }
+        @{ case = "口の版が違う"; used = $false; reason = "contract"; mark = ""; expected = "無効（再ビルドが必要）" }
+        @{ case = "ブロックされている"; used = $false; reason = "blocked"; mark = ""; expected = "無効（Windows がブロック）" }
+        @{ case = "そのほかの読み込みの失敗"; used = $false; reason = "load-failed"; mark = ""; expected = "無効（読み込みエラー）" }
+        @{ case = "ソースが無い"; used = $false; reason = "no-source"; mark = ""; expected = "無効（ソースファイルなし）" }
+        @{ case = "ソースを読めない"; used = $false; reason = "source-unreadable"; mark = ""; expected = "無効（ソースファイル読み取り不可）" }
+        @{ case = "知らない理由は、理由の名前をそのまま出す"; used = $false; reason = "unknown"; mark = ""; expected = "無効（unknown）" }
     ) {
         param ($case, $used, $reason, $mark, $expected)
         getAboutNativeText @{ Used = $used; Reason = $reason; Detail = "例外の文"; Placed = $true; Mark = $mark } | Should -Be $expected
     }
 
-    It "まだ決まっていない（起動時の裏の仕事が終わっていない）ときは、調べている途中と出す" {
-        getAboutNativeText $null | Should -Be "調べています…"
+    It "まだ決まっていない（起動時の裏の仕事が終わっていない）ときは、確認中と出す" {
+        getAboutNativeText $null | Should -Be "確認中…"
     }
 
-    It "決める裏の仕事が失敗したときは、分からないと出す" {
-        getAboutNativeText $null $true | Should -Be "分かりません（調べられませんでした）"
+    It "決める裏の仕事が失敗したときは、不明と出す" {
+        getAboutNativeText $null $true | Should -Be "不明（確認に失敗）"
     }
 }
 

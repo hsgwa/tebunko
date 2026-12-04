@@ -139,4 +139,4 @@ Write-Output "作りました: $built"
 Write-Output "版の印（ソースの SHA-256）: $(getNativeSourceHash $PSScriptRoot)"
 # 社内で配った DLL が、ここで作ったものと同じかを後で確かめられるよう、DLL そのもののハッシュも出す（控えておく）
 Write-Output "DLL の SHA-256: $((Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash)"
-Write-Output "tebunko を起動し直すと使われます。ステータスバーに「速くする部品（DLL）を使えません」と出たら、管理者向けの手順を見てください: https://hsgwa.github.io/tebunko/guide/native/"
+Write-Output "tebunko を起動し直すと使われます。ステータスバーに「高速化モジュール: 無効」と出たら、管理者向けの手順を見てください: https://hsgwa.github.io/tebunko/guide/native/"
