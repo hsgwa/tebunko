@@ -198,6 +198,15 @@ function enableAppLocker {
     $steps += (& appidtel.exe start 2>&1 | Out-String).Trim()
     $steps += (& sc.exe start applockerfltr 2>&1 | Out-String).Trim()
     $steps += (& gpupdate.exe /target:computer /force 2>&1 | Out-String).Trim()
+    # サービスが方針の変わり目を取りこぼすことがあるので、反映の後に起こし直す
+    Restart-Service -Name AppIDSvc -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 5
+    # 効かないときの調べ物: 方針を変換したファイル・レジストリ・ログの件数・規則の判定
+    $steps += "System32\AppLocker: " + (@(Get-ChildItem -LiteralPath "$env:windir\System32\AppLocker" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)($($_.Length))" }) -join ", ")
+    $steps += "Srp\Gp: " + ((Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Srp\Gp" -ErrorAction SilentlyContinue | Out-String).Trim())
+    $steps += "ログ: " + (@(Get-WinEvent -ListLog "*AppLocker*", "*AppID*" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName)=$($_.RecordCount)/$($_.IsEnabled)" }) -join ", ")
+    $steps += "Test-AppLockerPolicy: " + ((Get-AppLockerPolicy -Effective | Test-AppLockerPolicy -Path "$controlDir\control.dll", "$tool\tools\restricted_probe.ps1" -User Everyone -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FilePath)=$($_.PolicyDecision)" }) -join ", ")
+    $steps += "AppID/Operational: " + (@(Get-WinEvent -LogName "Microsoft-Windows-AppID/Operational" -MaxEvents 10 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.Message -replace '\s+', ' ')" }) -join " / ")
     $srp = @(Get-ChildItem -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2" -Recurse -ErrorAction SilentlyContinue).Count
     writeLine "appidtel・applockerfltr の起動・gpupdate の出力（SrpV2 のキー $srp 個）:"
     writeLine ""
