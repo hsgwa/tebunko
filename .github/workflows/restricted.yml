@@ -20,12 +20,17 @@ permissions:
 
 jobs:
   restricted:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
+        os: [windows-2022, windows-2025]
         scenario: [dll-blocked, script-constrained, allowed-path, allowed-hash, wdac-dll]
+        exclude:
+          # CiTool（再起動せずに WDAC の方針を入れる道具）は Windows Server 2025 から
+          - os: windows-2022
+            scenario: wdac-dll
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,6 +48,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: restricted-${{ matrix.scenario }}
+          name: restricted-${{ matrix.os }}-${{ matrix.scenario }}
           path: work/restricted/
           if-no-files-found: ignore
