@@ -132,15 +132,15 @@ on:
         type: choice
         options: ["0", "1"]
         default: "0"
-      native:
-        description: C# の部品（DLL）。0（既定）は置かない＝公式の配布物と同じ「DLL なし」。1 は測る ref の scripts\native\build.ps1 でビルドして置いてから測る（base_ref があるときも ref だけに置くので、前と後の比べは「前（DLL なし）と後（DLL あり）」になる）。compare は books の標本を、base_ref（DLL なし）・ref の DLL なし・ref の DLL ありの 3 つで、同じジョブの中で rounds 組交互に取り込んで比べる（base_ref と books が要る。検索は測らない）。build.ps1 が無い ref では失敗にする
-        type: choice
-        options: ["0", "1", "compare"]
-        default: "0"
       share:
         description: 共有フォルダでも測る（1 で、作業フォルダを SMB の共有にし、ホスト名の UNC で同じ本文インデックスを指して、検索と全件の出力をローカルの後にもう一度測り、ローカルとの比を出す。実行機の上だけ。同じ実行機の中の共有なので、ネットワークの遅れは入らない。base_ref があるときは測らない）
         type: choice
         options: ["0", "1"]
+        default: "0"
+      native:
+        description: C# の部品（DLL）。0（既定）は置かない＝公式の配布物と同じ「DLL なし」。1 は測る ref の scripts\native\build.ps1 でビルドして置いてから測る（base_ref があるときも ref だけに置くので、前と後の比べは「前（DLL なし）と後（DLL あり）」になる）。compare は books の標本を、base_ref（DLL なし）・ref の DLL なし・ref の DLL ありの 3 つで、同じジョブの中で rounds 組交互に取り込んで比べる（base_ref と books が要る。検索は測らない）。build.ps1 が無い ref では失敗にする
+        type: choice
+        options: ["0", "1", "compare"]
         default: "0"
 
 permissions:

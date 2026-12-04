@@ -321,7 +321,7 @@ function getSortedHitOrder {
         $runs,
         [string]$property,
         [bool]$descending,
-        $kindByLocation = @{}
+        $kindByLocation = (newNameTable)
     )
 
     if ($property -eq "Line") {
@@ -413,7 +413,8 @@ function getHitOrderByNumber {
     $n = 0
     foreach ($run in $runs) { $n += $run.Lines.Count }
     $byText = ($property -ne "LineNumber")
-    $ranks = @{}
+    # 場所の名前の順位。鍵は序数の比べ（ソフトハイフンなどだけが違う場所を、別の場所として並べる）
+    $ranks = newNameTable
     $locations = New-Object 'System.Collections.Generic.List[string]'
     $locationOf = New-Object 'string[]' $n
     $lineOf = New-Object 'long[]' $n
