@@ -62,8 +62,12 @@ function copyTool {
 
 function newTaskUser {
     # 確かめを動かす利用者と、その利用者が結果を書く置き場を作る
-    $script:taskPassword = "Gt2!" + [guid]::NewGuid().ToString("N")
-    & net.exe user $taskUser $script:taskPassword /add | Out-Null
+    # net user は 15 文字以上の合言葉で確かめを求めて止まる（入力が無いと作らない）ので、14 文字にする
+    $script:taskPassword = "Gt2!" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+    $created = & net.exe user $taskUser $script:taskPassword /add 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) {
+        throw "確かめの利用者を作れませんでした: $created"
+    }
     & net.exe localgroup Administrators $taskUser /add | Out-Null
     [void](New-Item -ItemType Directory -Force -Path $userDir)
     & icacls.exe $userDir /grant "*S-1-1-0:(OI)(CI)M" | Out-Null
@@ -76,8 +80,8 @@ function invokeAsUser {
     $outFile = Join-Path $userDir "$name.txt"
     $taskName = "gate2-$name"
     $action = New-ScheduledTaskAction -Execute "$env:windir\System32\cmd.exe" -Argument "/c `"$commandLine > $outFile 2>&1`""
-    Register-ScheduledTask -TaskName $taskName -Action $action -User $taskUser -Password $script:taskPassword -RunLevel Limited -Force | Out-Null
-    Start-ScheduledTask -TaskName $taskName
+    Register-ScheduledTask -TaskName $taskName -Action $action -User $taskUser -Password $script:taskPassword -RunLevel Limited -Force -ErrorAction Stop | Out-Null
+    Start-ScheduledTask -TaskName $taskName -ErrorAction Stop
     # 267009 は動いている・267011 はまだ動いていない（SCHED_S_TASK_RUNNING・SCHED_S_TASK_HAS_NOT_RUN）
     $result = 267011
     for ($i = 0; $i -lt $seconds; $i++) {
