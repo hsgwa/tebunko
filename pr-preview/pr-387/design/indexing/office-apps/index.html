@@ -4655,6 +4655,7 @@
 </blockquote>
 <h2 id="wordpowerpoint-のテキスト読み取りscriptssharedofficeoffice_readerps1">Word・PowerPoint のテキスト読み取り（<code>scripts/shared/office/office_reader.ps1</code>）<a class="headerlink" href="#wordpowerpoint-のテキスト読み取りscriptssharedofficeoffice_readerps1" title="Permanent link">&para;</a></h2>
 <p><code>.docx</code> <code>.pptx</code> を ZIP として開き（<code>System.IO.Compression</code>）、XML を <code>XmlReader</code> で先頭から順に読む（<code>readXmlLines</code>）。Word（WordprocessingML、<code>w:</code>）と PowerPoint（DrawingML、<code>a:</code>）で同じ処理を使い、名前空間だけを切り替える。<code>$skipAllPlaceholders</code> を渡すと、種類を問わずプレースホルダー（<code>p:ph</code> のある <code>p:sp</code>）の文字を読まない（PowerPoint のスライドマスター・レイアウト・ノートマスターの見本の文字を除く。プレースホルダーに入れた表 <code>p:graphicFrame</code> は対象外）。</p>
+<p>C# の部品（DLL）が置いてあれば、同じ規則を写した C# の読み手（<code>scripts/native/OfficeReader.cs</code>）が先に読み、同じ場所と行を返す。埋め込みがある・壊れている・上限を超えたなど、C# が読まなかった文書と、DLL が無いときは、ここに書く PowerShell の読み手が読む（<a href="../../structure/native/#wordpowerpoint-の読み手t1-抽出の一部">C# の部品（DLL）の「Word・PowerPoint の読み手」</a>）。</p>
 <p>ZIP の部品（エントリ）を読む <code>readZipEntry</code> は、展開後の大きさに部品 1 つにつき 100MB・1 ファイルの合計 300MB の上限を設け、超えたら簡潔な文言で例外にする（ヘッダーの大きさを偽って小さく見せた部品も検知する）。<code>XmlDocument</code> を作るところ（<code>newXmlDocument</code>）はすべて DTD（<code>&lt;!DOCTYPE&gt;</code>）の処理を禁止する。どちらも <a href="../../../safety/checks/#office-ファイルを開くときの設定">Office ファイルを開くときの設定</a> を参照。</p>
 <table>
 <thead>
