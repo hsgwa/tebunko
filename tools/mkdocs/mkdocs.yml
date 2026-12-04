@@ -129,7 +129,7 @@ nav:
               - 第三者のツールによる検査結果: safety/scans.md
               - 供給網とライセンス: safety/supply-chain.md
           - 更新とアンインストール: guide/update-uninstall.md
-          - 速くする部品（DLL）の導入: guide/native.md
+          - 高速化モジュールの導入: guide/native.md
       - サポート・リファレンス:
           - トラブルシューティング: guide/troubleshooting.md
           - よくある質問: guide/faq.md

@@ -66,7 +66,7 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 
 - **ビルドするのは社内の管理者。** 1 回ビルドして、DLL を入れた形で社内に配る。利用者は何もしない。
 - **zip 版:** 管理者が、配布物の中の決まった場所に DLL を置いて配る。`getNativeCore` はその場所だけを見る。公式の zip・インストーラー・単一 .ps1 版は DLL を含まない（署名した DLL は配らない）。
-- **インストーラー版:** 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。インストーラーは更新のときに前の `scripts\` を消してから入れる（[開示事項](../../safety/disclosure.md)）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。公式のインストーラーで上書きしても DLL が消える（DLL が無い形なので、ステータスバーにも出ない）。手順は [速くする部品（DLL）の導入](../../guide/native.md)。
+- **インストーラー版:** 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。インストーラーは更新のときに前の `scripts\` を消してから入れる（[開示事項](../../safety/disclosure.md)）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。公式のインストーラーで上書きしても DLL が消える（DLL が無い形なので、ステータスバーにも出ない）。手順は [高速化モジュールの導入](../../guide/native.md)。
   - **`tools/new_installer.ps1 -PackageDir <フォルダ>`（git が要らない形）。** 管理者は、公式の zip を展開して `build.ps1` で DLL をビルドしたフォルダを渡す。`new_installer.ps1` は、そのフォルダの `scripts\`（DLL を含む）・`LICENSE`・`VERSION.txt` をそのまま入れ、版は `VERSION.txt` から取る。DLL が無い・版の印がそのフォルダのソースと合わないときは止まる。`new_installer.ps1` と `installer\` は、同じタグの「Source code (zip)」（GitHub がリリースに付けるソースの zip）を展開したものを使う。ソースの zip はカタログ・来歴の署名の対象の外なので、配布物の `scripts\` とソースの `scripts\` が同じ中身か（改行の決まりの無いテキストだけ、CRLF と LF の違いは見ない。そのファイルの改行が 2 つの zip で違いうるため。行の途中の単独の CR は違いとみなす。ほかはバイト単位で比べる）、DLL のほかに余分なファイルが無いかを比べ、違えば止まる。`-OutDir` にソースの根を指すと止まる（出力先の `installer\` を消して作り直すため）。
   - 「管理者はタグを clone する」形は採らない。決定は「ビルドの道具は Windows の `csc.exe` だけ（インストーラーには Inno Setup も）」で、社内の PC に git を入れることを前提にできないため。また、zip 版のためにビルドした同じフォルダから作れるので、1 回のビルドで zip 版とインストーラー版の両方を配れ、`VERSION.txt`（タグとコミットの SHA）も公式の zip のものがそのまま入る。
   - 公式のインストーラー（`-Version` だけ。`release.yml`）は、`scripts\` のうち git で追跡しているものだけを入れる（zip と同じ。手元でビルドした DLL を入れない）。
@@ -101,9 +101,10 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 - 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。司令が `exportNativeCoreState` で渡す形にし、取り込みのワーカーはスレッドの始めに `importNativeCoreState` で受け取る（決め直さない。PowerShell の経路に倒す切り替えも一緒に渡る）。`tests/meta/safety.Tests.ps1` が、取り込みのワーカーに渡していることを確かめる。
 - どの経路を通ったかを、ログと perf の結果に出す。インデックス作成のログには、取り込みの始めに 1 行（C# の部品で読むか、使わないときは理由）を書く。perf の取り込みの結果（`tools/perf/measure_ingest.ps1` の JSON の `Native`）には理由を出す。
 - **PowerShell の経路に切り替える仕組み**（`setNativeCoreEnabled $false`）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで `getNativeCore` に「使わない」と言わせる。
-- **ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ**（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す（バージョン情報への表示は、まだ入っていない）。
-  - 画面の起動のとき（`loadStartupData` の終わり）に、裏の仕事で `getNativeCoreStatus` を呼んで決める（ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。出すかと文言は判断層の `getNativeStatusView`（`ui/shell/status_bar_view.ps1`）、出す先はステータスバーの右の `NativeStatusText`（`ui/shell/status_bar.ps1` の `showNativeStatus`）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。理由ごとの文言は [画面に出すメッセージの一覧](../gui/messages.md#画面全体)、利用者と管理者向けの説明は [速くする部品（DLL）の導入](../../guide/native.md#ステータスバーの知らせ)。
+- **ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ**（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。
+  - 画面の起動のとき（`loadStartupData` の終わり）に、裏の仕事で `getNativeCoreStatus` を 1 回だけ呼んで決める（`ui/shell/status_bar.ps1` の `startNativeStatusCheck`。ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。結果は、ステータスバーとバージョン情報の両方へ渡す。出すかと文言は判断層の `getNativeStatusView`（`ui/shell/status_bar_view.ps1`）、出す先はステータスバーの右の `NativeStatusText`（`ui/shell/status_bar.ps1` の `showNativeStatus`）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。使えない理由の短い文は、ステータスバーとバージョン情報で同じ関数（`getNativeShortReason`）から取る。理由ごとの文言は [画面に出すメッセージの一覧](../gui/messages.md#画面全体)、利用者と管理者向けの説明は [高速化モジュールの導入](../../guide/native.md#ステータスバーの知らせ)。
   - 出さない理由: 使っている（`loaded`）・DLL が無い（`no-dll`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・PowerShell の道に倒す切り替え（`disabled`）。
+  - **バージョン情報**の「高速化モジュール：」の行には、いつも出す。使っている（版 = ソースの SHA-256 の先頭 12 文字。`getNativeCoreStatus` の `Mark`）・置いていない・使えない（理由つき。制限言語モード・単一 .ps1 版も理由として出す）。ダイアログは、上の裏の仕事の結果（`ui/about_dialog.ps1` の `setAboutNativeStatus` で覚えたもの）を文にして出すだけ。文は判断層の `getAboutNativeText`（`ui/about_view.ps1`）。
 
 置き場ごとの読み込み（試作で確かめた。2026-12-01。新しい `powershell.exe` から `LoadFrom`）:
 
