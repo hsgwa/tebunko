@@ -33,3 +33,4 @@ assertWorkspaceIsolated $workspace.Dir
 . "$PSScriptRoot\workspace.ps1"
 . "$PSScriptRoot\cfb.ps1"
 . "$PSScriptRoot\process.ps1"
+. "$PSScriptRoot\char_codes.ps1"
