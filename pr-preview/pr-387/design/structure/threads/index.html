@@ -4718,7 +4718,7 @@
 <td>アプリ</td>
 <td>MTA</td>
 <td>BelowNormal</td>
-<td>インデックス作成の回の外で、gram 索引を本文インデックスに合わせる（<code>requestGramBuild</code>・<code>invokeGramBuild</code>。<a href="../../index-data/gram-index/#作り方">gram 索引 の「作り方」</a>）。画面を開いたとき・ワークスペースを切り替えたとき・zip で取り込んだ直後・インデックス作成が回の終わりの段まで進まずに終わったとき（取りやめ・中止・エラー）・インデックスの名前を変えたとき・検索（gram 索引で 1 つも絞れなかったもの）で目録が無いインデックスを照合したときに頼む。ワークスペースがネットワークの場所なら作らない（下の注）。初めて頼んだときに作る。2-gram は自分のスレッドだけで数える（<code>gramBuildWorkers</code> = 1。2-gram の索引のプールは作らない。画面と同じプロセスなので、画面・検索と CPU を取り合わないため）</td>
+<td>インデックス作成の回の外で、gram 索引を本文インデックスに合わせる（<code>requestGramBuild</code>・<code>invokeGramBuild</code>。<a href="../../index-data/gram-index/#作り方">gram 索引 の「作り方」</a>）。画面を開いたとき・ワークスペースを切り替えたとき・zip で取り込んだ直後・インデックス作成が回の終わりの段まで進まずに終わったとき（取りやめ・中止・エラー）・インデックスの名前を変えたとき・検索（gram 索引で 1 つも絞れなかったもの）で目録が無いインデックスを照合したときに頼む。ワークスペースがネットワークの場所なら作らない（下の注）。初めて頼んだときに作る。2-gram は自分のスレッドだけで数え（<code>gramBuildWorkers</code> = 1。2-gram の索引のプールは作らない）、インデックス 1 つ分を数えるたびに 50 ms 休む（<code>gramBuildPauseMilliseconds</code>）。画面と同じプロセスなので、画面・検索と CPU・ディスク・GC を取り合い続けて画面が止まらないため</td>
 </tr>
 <tr>
 <td>インデクサの司令</td>
