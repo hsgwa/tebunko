@@ -12,13 +12,33 @@
 # 区画のファイルの先頭と末尾の印（リトルエンディアンの 4 バイト。"TBGR"・"TBGE"）と、形式の版
 ${gramSegmentMagic}  = 0x52474254
 ${gramSegmentFooter} = 0x45474254
-${gramSegmentVersion} = 1
-${gramSegmentHeaderBytes} = 24
+${gramSegmentVersion} = 2
+# 区画の先頭の決まった部分の長さ（印・版・見出しの長さ・部分の数・文書の数・2-gram の数・組の数・文字の長さ。int32 × 8）と、
+# 部分の一覧の 1 行の長さ（種類 uint32・予備 uint32・場所 int64・長さ int64）。見出しの長さの上限（壊れた区画で大きな配列を作らない）
+${gramSegmentFixedBytes} = 32
+${gramSegmentPartBytes} = 24
+${gramSegmentHeaderMax} = 65536
 
-# 目録の名前と、1 行目の印
+# 区画の部分の種類（ASCII の 4 文字）。読む側は知っている種類だけを読み、知らない種類は飛ばす（後から部分を足しても、古い読み手が壊れない）。
+# 文書まで の区画は、文書の表・辞書・文書の一覧だけを持つ。記録まで の区画は、これに記録の一覧・記録の表・場所の表を足す（C# の部品が書く）
+${gramPartDocuments} = "DOCS"     # 文書の表: 更新日時（int64 × 文書の数）・大きさ（int64 × 文書の数）・記録の数（int32 × 文書の数。数えていなければ -1）・相対パス（UTF-8。改行区切り）
+${gramPartDictionary} = "DICT"    # 辞書: 2-gram の値（uint32 × 2-gram の数。昇順）・文書の一覧の始まり（int32 × (2-gram の数 + 1)）
+${gramPartDocumentList} = "DOCL"  # 文書の一覧: 2-gram ごとの、それを含む文書の番号（int32 × 組の数。固定幅のまま。PowerShell が BlockCopy で読む）
+
+# 区画の欄（検索の対象の種類）と細かさ。文書まで は PowerShell が作る（ファイルまで絞る）。記録まで は C# の部品が作る（行まで絞る）。
+# PowerShell は 記録まで の区画も、文書までの部分だけを読む
+${gramGranularityDocument} = "document"
+${gramGranularityRecord} = "record"
+# 文書の表の記録の数を数えていないときの値（文書まで の区画）
+${gramRecordsUnknown} = -1
+
+# 目録の名前と、1 行目の印・版。版が違う目録（前の版の形）は読まず、目録が無いときと同じく作り直す
 ${gramTocFileName} = "toc.tsv"
 ${gramTocMark} = "tebunko-gram"
-${gramSegmentFilePattern} = "g*.seg"
+${gramTocVersion} = 2
+# 区画のファイルの名前の頭の文字（欄ごと）。前の版の区画（g<番号>.seg）も、目録に載っていなければ消すよう、消すときは *.seg を見る
+${gramSegmentPrefixes} = @{ content = "c" }
+${gramSegmentFilePattern} = "*.seg"
 
 # 区画の数の上限（超えたらまとめ直す）と、1 つの区画に入れる 2-gram の組の数の上限（作るときのメモリを抑える）
 ${gramSegmentLimit} = 8
@@ -53,73 +73,160 @@ function testGramFilterUsable {
     return $true
 }
 
-function getGramSegmentLayout {
-    # 区画のファイルの中身の置き場所（先頭からのバイト数）と全体の長さを返す。
-    # 並び: 先頭（24 バイト）・更新日時（int64 × ファイル数）・大きさ（int64 × ファイル数）・ファイルの相対パス（UTF-8。改行区切り）・
-    #       2-gram の値（uint32 × 2-gram の数。昇順）・組の始まり（int32 × (2-gram の数 + 1)）・ファイルの番号（int32 × 組の数）・末尾の印（4 バイト）
+function convertToGramPartTag {
+    # 部分の種類（ASCII の 4 文字）を、区画に書く uint32 の値にする（1 文字目が下位のバイト）
+    param (
+        [string]$tag
+    )
+
+    return [System.BitConverter]::ToUInt32([System.Text.Encoding]::ASCII.GetBytes($tag), 0)
+}
+
+function convertFromGramPartTag {
+    # 区画から読んだ部分の種類の値を、ASCII の 4 文字にする（convertToGramPartTag の逆）
+    param (
+        [uint32]$value
+    )
+
+    return [System.Text.Encoding]::ASCII.GetString([System.BitConverter]::GetBytes($value))
+}
+
+function newGramSegmentLayout {
+    # 区画のファイルを書くときの並びを決める。
+    # 並び: 見出し（決まった部分 32 バイト・欄と細かさと文字のそろえ方の名前（UTF-8。改行区切り）・部分の一覧）・
+    #       文書の表・辞書・文書の一覧・ほかの部分（extraParts の順）・末尾の印（4 バイト）。
+    #   extraParts: ほかの部分の @{ Tag; Length } の配列（記録まで の区画の部分など。文書まで の区画は持たない）
+    # @{ FileCount; GramCount; PostingCount; Granularity; Strings（byte[]）; HeaderBytes; Parts（@{ Tag; Offset; Length } の並び）; Length（ファイル全体の長さ） } を返す
     param (
         [long]$fileCount,
         [long]$nameBytes,
         [long]$gramCount,
-        [long]$postingCount
+        [long]$postingCount,
+        [string]$granularity = ${gramGranularityDocument},
+        [object[]]$extraParts = @()
     )
 
-    $ticksPos = ${gramSegmentHeaderBytes}
-    $sizesPos = $ticksPos + 8 * $fileCount
-    $namesPos = $sizesPos + 8 * $fileCount
-    $gramsPos = $namesPos + $nameBytes
-    $offsetsPos = $gramsPos + 4 * $gramCount
-    $postingsPos = $offsetsPos + 4 * ($gramCount + 1)
-    $footerPos = $postingsPos + 4 * $postingCount
+    $strings = [System.Text.Encoding]::UTF8.GetBytes("${searchFilterFieldContent}`n$granularity`n${gramFoldName}")
+    $sizes = New-Object System.Collections.Generic.List[object]
+    $sizes.Add(@(${gramPartDocuments}, (20 * $fileCount + $nameBytes)))
+    $sizes.Add(@(${gramPartDictionary}, (4 * $gramCount + 4 * ($gramCount + 1))))
+    $sizes.Add(@(${gramPartDocumentList}, (4 * $postingCount)))
+    foreach ($extra in $extraParts) {
+        $sizes.Add(@([string]$extra.Tag, [long]$extra.Length))
+    }
+    $headerBytes = ${gramSegmentFixedBytes} + $strings.Length + ${gramSegmentPartBytes} * $sizes.Count
+    $parts = New-Object System.Collections.Generic.List[hashtable]
+    $position = [long]$headerBytes
+    foreach ($size in $sizes) {
+        $parts.Add(@{ Tag = $size[0]; Offset = $position; Length = [long]$size[1] })
+        $position += [long]$size[1]
+    }
     return @{
-        TicksPos = $ticksPos; SizesPos = $sizesPos; NamesPos = $namesPos; GramsPos = $gramsPos
-        OffsetsPos = $offsetsPos; PostingsPos = $postingsPos; FooterPos = $footerPos; Length = $footerPos + 4
+        FileCount = $fileCount; GramCount = $gramCount; PostingCount = $postingCount; Granularity = $granularity
+        Strings = $strings; HeaderBytes = $headerBytes; Parts = $parts.ToArray(); Length = $position + 4
     }
 }
 
 function convertToGramSegmentHeader {
-    # 区画のファイルの先頭の 24 バイトを作る
+    # 区画のファイルの見出し（決まった部分・名前・部分の一覧）を作る。layout は newGramSegmentLayout の結果
     param (
-        [int]$fileCount,
-        [int]$nameBytes,
-        [int]$gramCount,
-        [int]$postingCount
+        $layout
     )
 
-    $bytes = New-Object 'byte[]' ${gramSegmentHeaderBytes}
-    $values = [int[]]@([int]${gramSegmentMagic}, ${gramSegmentVersion}, $fileCount, $nameBytes, $gramCount, $postingCount)
-    [System.Buffer]::BlockCopy($values, 0, $bytes, 0, ${gramSegmentHeaderBytes})
+    $bytes = New-Object 'byte[]' $layout.HeaderBytes
+    $values = [int[]]@([int]${gramSegmentMagic}, ${gramSegmentVersion}, [int]$layout.HeaderBytes, $layout.Parts.Count,
+        [int]$layout.FileCount, [int]$layout.GramCount, [int]$layout.PostingCount, $layout.Strings.Length)
+    [System.Buffer]::BlockCopy($values, 0, $bytes, 0, ${gramSegmentFixedBytes})
+    [System.Array]::Copy($layout.Strings, 0, $bytes, ${gramSegmentFixedBytes}, $layout.Strings.Length)
+    $position = ${gramSegmentFixedBytes} + $layout.Strings.Length
+    foreach ($part in $layout.Parts) {
+        [System.Array]::Copy([System.BitConverter]::GetBytes([uint32](convertToGramPartTag $part.Tag)), 0, $bytes, $position, 4)
+        [System.Array]::Copy([System.BitConverter]::GetBytes([long]$part.Offset), 0, $bytes, $position + 8, 8)
+        [System.Array]::Copy([System.BitConverter]::GetBytes([long]$part.Length), 0, $bytes, $position + 16, 8)
+        $position += ${gramSegmentPartBytes}
+    }
     return , $bytes
 }
 
-function convertFromGramSegmentHeader {
-    # 区画のファイルの先頭の 24 バイトを読む。@{ FileCount; NameBytes; GramCount; PostingCount; Layout } を返す。
-    # 印・版が違う・数が負・短いときは $null（読めない区画。呼び出し側は安全側に倒す）
+function getGramSegmentHeaderLength {
+    # 区画のファイルの先頭の決まった部分（32 バイト）から、見出し全体の長さを返す。印・版が違う・長さがおかしいときは -1
+    # （前の版の区画も -1。読む側は読めない区画として作り直す）
     param (
         [byte[]]$bytes
     )
 
-    if ($null -eq $bytes -or $bytes.Length -lt ${gramSegmentHeaderBytes}) {
+    if ($null -eq $bytes -or $bytes.Length -lt ${gramSegmentFixedBytes}) {
+        return -1
+    }
+    $magic = [System.BitConverter]::ToInt32($bytes, 0)
+    $version = [System.BitConverter]::ToInt32($bytes, 4)
+    $length = [System.BitConverter]::ToInt32($bytes, 8)
+    if ($magic -ne [int]${gramSegmentMagic} -or $version -ne ${gramSegmentVersion} -or $length -lt ${gramSegmentFixedBytes} -or $length -gt ${gramSegmentHeaderMax}) {
+        return -1
+    }
+    return $length
+}
+
+function convertFromGramSegmentHeader {
+    # 区画のファイルの見出し（getGramSegmentHeaderLength の長さ全体）を読む。
+    # @{ FileCount; NameBytes; GramCount; PostingCount; Field; Granularity; Fold; HeaderBytes; Parts（種類 → @{ Offset; Length }）; Layout } を返す。
+    # Layout は読む部分の場所（TicksPos・SizesPos・RecordsPos・NamesPos・GramsPos・OffsetsPos・PostingsPos）と、部分の終わりのいちばん後ろ（End）。
+    # 印・版が違う・数が負・短い・欄か文字のそろえ方が今と違う・細かさを知らない・文書の表・辞書・文書の一覧が無いか長さが数に合わないときは $null
+    # （読めない区画。呼び出し側は安全側に倒し、作る側は作り直す）。知らない種類の部分は飛ばす
+    param (
+        [byte[]]$bytes
+    )
+
+    $headerBytes = getGramSegmentHeaderLength $bytes
+    if ($headerBytes -lt 0 -or $bytes.Length -lt $headerBytes) {
         return $null
     }
-    $values = New-Object 'int[]' 6
-    [System.Buffer]::BlockCopy($bytes, 0, $values, 0, ${gramSegmentHeaderBytes})
-    if ($values[0] -ne [int]${gramSegmentMagic} -or $values[1] -ne ${gramSegmentVersion}) {
+    $values = New-Object 'int[]' 8
+    [System.Buffer]::BlockCopy($bytes, 0, $values, 0, ${gramSegmentFixedBytes})
+    $partCount = $values[3]; $fileCount = $values[4]; $gramCount = $values[5]; $postingCount = $values[6]; $stringBytes = $values[7]
+    if ($partCount -lt 0 -or $fileCount -lt 0 -or $gramCount -lt 0 -or $postingCount -lt 0 -or $stringBytes -lt 0 -or
+        ${gramSegmentFixedBytes} + [long]$stringBytes + [long]${gramSegmentPartBytes} * $partCount -ne $headerBytes) {
         return $null
     }
-    for ($i = 2; $i -lt 6; $i++) {
-        if ($values[$i] -lt 0) {
+    $names = [System.Text.Encoding]::UTF8.GetString($bytes, ${gramSegmentFixedBytes}, $stringBytes).Split([char]"`n")
+    if ($names.Length -ne 3 -or $names[0] -cne ${searchFilterFieldContent} -or $names[2] -cne ${gramFoldName} -or
+        @(${gramGranularityDocument}, ${gramGranularityRecord}) -cnotcontains $names[1]) {
+        return $null
+    }
+    $parts = @{}
+    $end = [long]$headerBytes
+    for ($i = 0; $i -lt $partCount; $i++) {
+        $position = ${gramSegmentFixedBytes} + $stringBytes + ${gramSegmentPartBytes} * $i
+        $tag = convertFromGramPartTag ([System.BitConverter]::ToUInt32($bytes, $position))
+        $offset = [System.BitConverter]::ToInt64($bytes, $position + 8)
+        $length = [System.BitConverter]::ToInt64($bytes, $position + 16)
+        if ($offset -lt $headerBytes -or $length -lt 0 -or $parts.ContainsKey($tag)) {
             return $null
         }
+        $parts[$tag] = @{ Offset = $offset; Length = $length }
+        $end = [Math]::Max($end, $offset + $length)
     }
+    $documents = $parts[${gramPartDocuments}]
+    $dictionary = $parts[${gramPartDictionary}]
+    $list = $parts[${gramPartDocumentList}]
+    if ($null -eq $documents -or $null -eq $dictionary -or $null -eq $list -or
+        $documents.Length -lt 20L * $fileCount -or ($fileCount -eq 0 -and $documents.Length -ne 0) -or
+        $dictionary.Length -ne 8L * $gramCount + 4 -or $list.Length -ne 4L * $postingCount) {
+        return $null
+    }
+    $ticksPos = $documents.Offset
     return @{
-        FileCount = $values[2]; NameBytes = $values[3]; GramCount = $values[4]; PostingCount = $values[5]
-        Layout = (getGramSegmentLayout $values[2] $values[3] $values[4] $values[5])
+        FileCount = $fileCount; NameBytes = [int]($documents.Length - 20L * $fileCount); GramCount = $gramCount; PostingCount = $postingCount
+        Field = $names[0]; Granularity = $names[1]; Fold = $names[2]; HeaderBytes = $headerBytes; Parts = $parts
+        Layout = @{
+            TicksPos = $ticksPos; SizesPos = $ticksPos + 8L * $fileCount; RecordsPos = $ticksPos + 16L * $fileCount; NamesPos = $ticksPos + 20L * $fileCount
+            GramsPos = $dictionary.Offset; OffsetsPos = $dictionary.Offset + 4L * $gramCount; PostingsPos = $list.Offset; End = $end
+        }
     }
 }
 
 function testGramSegmentIntact {
-    # 区画のファイルが壊れていないか: 先頭が読めて、ファイルの長さが先頭から求めた長さと目録に書いた長さに合い、末尾の印が正しい
+    # 区画のファイルが壊れていないか: 見出しが読めて、ファイルの長さが目録に書いた長さと、いちばん後ろの部分の終わり + 末尾の印（4 バイト）に合い、末尾の印が正しい
     #   header      : convertFromGramSegmentHeader の結果
     #   actualLength: ファイルの長さ
     #   tocLength   : 目録に書いてある長さ
@@ -134,7 +241,7 @@ function testGramSegmentIntact {
     if ($null -eq $header) {
         return $false
     }
-    return ($actualLength -eq $header.Layout.Length -and $actualLength -eq $tocLength -and $footer -eq [int]${gramSegmentFooter})
+    return ($actualLength -eq $tocLength -and $header.Layout.End + 4 -eq $actualLength -and $footer -eq [int]${gramSegmentFooter})
 }
 
 function convertFromGramToc {
@@ -146,7 +253,7 @@ function convertFromGramToc {
     )
 
     $rows = @($lines | Where-Object { $_ -ne "" -and $null -ne $_ })
-    if ($rows.Count -eq 0 -or $rows[0] -ne "${gramTocMark}`t${gramSegmentVersion}") {
+    if ($rows.Count -eq 0 -or $rows[0] -ne "${gramTocMark}`t${gramTocVersion}") {
         return $null
     }
     $toc = @{ Segments = New-Object System.Collections.Generic.List[hashtable]; Old = New-Object System.Collections.Generic.List[string]; Next = 1 }
@@ -188,7 +295,7 @@ function convertToGramToc {
     )
 
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add("${gramTocMark}`t${gramSegmentVersion}")
+    $lines.Add("${gramTocMark}`t${gramTocVersion}")
     $lines.Add("next`t$($toc.Next)")
     foreach ($segment in $toc.Segments) {
         $lines.Add("seg`t$($segment.Name)`t$($segment.Length)")
@@ -200,12 +307,13 @@ function convertToGramToc {
 }
 
 function getGramSegmentName {
-    # 番号から区画のファイルの名前を作る（g0000000001.seg）
+    # 番号から区画のファイルの名前を作る（<欄の頭の文字><10 桁の番号>.seg。本文の欄は c0000000001.seg）
     param (
-        [int]$number
+        [int]$number,
+        [string]$field = ${searchFilterFieldContent}
     )
 
-    return "g{0:D10}.seg" -f $number
+    return "{0}{1:D10}.seg" -f ${gramSegmentPrefixes}[$field], $number
 }
 
 function testGramSegmentName {
@@ -214,7 +322,7 @@ function testGramSegmentName {
         [string]$name
     )
 
-    return ($name -cmatch '^g[0-9]{10}\.seg$')
+    return ($name -cmatch '^c[0-9]{10}\.seg$')
 }
 
 function getGramIndexNames {

@@ -149,8 +149,8 @@ Describe "invokeGramBuild（画面の裏の仕事）" -Tag Io {
         $dir = "$($ws.GramDir)\営業"
         $toc = readGramToc $dir
         # 区画を書き終えて目録を置き換える前・区画を書いている途中に落ちたときに残るもの
-        [System.IO.File]::WriteAllBytes("$dir\g0000000099.seg", [byte[]](1, 2, 3))
-        [System.IO.File]::WriteAllBytes("$dir\g0000000100.seg.tmp", [byte[]](1, 2, 3))
+        [System.IO.File]::WriteAllBytes("$dir\c0000000099.seg", [byte[]](1, 2, 3))
+        [System.IO.File]::WriteAllBytes("$dir\c0000000100.seg.tmp", [byte[]](1, 2, 3))
         [System.IO.File]::WriteAllBytes("$dir\toc.tsv.tmp", [byte[]](1, 2, 3))
         # 中身が変わったファイルを足して、次の裏の仕事で区画を足させる
         $path = "$($ws.IndexDir)\営業\d\content_index.xlsx.001.tsv"
@@ -159,8 +159,8 @@ Describe "invokeGramBuild（画面の裏の仕事）" -Tag Io {
 
         $result = invokeGramBuild $ws.Dir ([hashtable]::Synchronized(@{ Stop = $false }))
         $result.Added | Should -Be 1
-        [System.IO.File]::Exists("$dir\g0000000099.seg") | Should -BeFalse
-        [System.IO.File]::Exists("$dir\g0000000100.seg.tmp") | Should -BeFalse
+        [System.IO.File]::Exists("$dir\c0000000099.seg") | Should -BeFalse
+        [System.IO.File]::Exists("$dir\c0000000100.seg.tmp") | Should -BeFalse
         [System.IO.File]::Exists("$dir\toc.tsv.tmp") | Should -BeFalse
         $after = readGramToc $dir
         $after.Segments.Count | Should -Be ($toc.Segments.Count + 1)
@@ -183,7 +183,7 @@ Describe "invokeGramBuild（画面の裏の仕事）" -Tag Io {
             writeContentIndexFile $path (convertToContentIndexText @(@{ Name = "X.xlsx"; Places = @(@{ Place = "S"; Text = "見積書の控え" }) }))
         }
         [System.IO.Directory]::CreateDirectory("$($ws.GramDir)\総務") | Out-Null
-        [System.IO.File]::WriteAllText("$($ws.GramDir)\総務\toc.tsv", "tebunko-gram`t0`r`nnext`t1`r`n")
+        [System.IO.File]::WriteAllText("$($ws.GramDir)\総務\toc.tsv", "tebunko-gram`t1`r`nnext`t2`r`nseg`tg0000000001.seg`t499`r`n")
         $before = (readGramToc "$($ws.GramDir)\営業").Segments.Count
 
         $result = invokeGramBuild $ws.Dir ([hashtable]::Synchronized(@{ Stop = $false })) $true
@@ -208,8 +208,8 @@ Describe "invokeGramBuild（画面の裏の仕事）" -Tag Io {
 Describe "testGramTocMissing（検索で、索引が無いと分かる）" -Tag Io {
     It "<label>" -TestCases @(
         @{ label = "目録が無いインデックスがあれば `$true"; toc = $null; outside = $false; expected = $true }
-        @{ label = "目録があれば `$false（開かないので、前の版の形でも。前の版の形は画面を開いたときに見つける）"; toc = "tebunko-gram`t0`r`nnext`t1`r`n"; outside = $false; expected = $false }
-        @{ label = "読める目録なら `$false（区画が 0 個でも）"; toc = "tebunko-gram`t1`r`nnext`t1`r`n"; outside = $false; expected = $false }
+        @{ label = "目録があれば `$false（開かないので、前の版の形でも。前の版の形は画面を開いたときに見つける）"; toc = "tebunko-gram`t1`r`nnext`t2`r`nseg`tg0000000001.seg`t499`r`n"; outside = $false; expected = $false }
+        @{ label = "読める目録なら `$false（区画が 0 個でも）"; toc = "tebunko-gram`t2`r`nnext`t1`r`n"; outside = $false; expected = $false }
         @{ label = "ワークスペースの外のインデックスは数えない"; toc = $null; outside = $true; expected = $false }
     ) {
         $ws = newBuildWorkspace "toc$([guid]::NewGuid().ToString('N'))"
