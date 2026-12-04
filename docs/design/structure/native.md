@@ -14,9 +14,9 @@
 
 ## 今の形
 
-C# の部品を使うのは、検索の照合（下の [照合（T5）](#照合t5)。DLL があるときだけ）だけ。インデックス作成・出力・画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、インストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）と、下の C# の部品の土台（`scripts/native/`・`scripts/tebunko/core/native.ps1`）で使う。
+C# の部品を使うのは、検索の照合（下の [照合（T5）](#照合t5)）と、検索結果の出力（下の [出力（T6）](#出力t6)）だけ（どちらも DLL があるときだけ）。インデックス作成・画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、インストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）と、下の C# の部品の土台（`scripts/native/`・`scripts/tebunko/core/native.ps1`）で使う。
 
-遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（[検索を速くする仕組み](../search/speed.md)・[取り込みの並列化](../indexing/parallel.md)）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）と、最初の部品の照合（T5）が入っている。
+遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（[検索を速くする仕組み](../search/speed.md)・[取り込みの並列化](../indexing/parallel.md)）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）と、照合（T5）・出力（T6）の部品が入っている。
 
 ### C# に置くもの
 
@@ -176,6 +176,25 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 - どの語も G4 の幅（+10%）の中。通った道は計測の結果（result.json の検索の `Native`）に残る（DLL なしは `no-dll`）。
 - DLL なしと main の比べ（run 47124191561。9a8b1a9・EPYC 7763。6 時間の上限で止まり、main 3 組・この版 2 組の値）でも、全部の語で main の ±2% の中だった。
 
+### 出力（T6）
+
+**決定:** 検索結果の出力（CSV・TSV・.xlsx）の、ヒット 1 件ごとの行の組み立てと書き込みを C# にする（`scripts/native/ExportWriter.cs`）。照合（T5）から来たヒット（`Hit`）を、変換せずにそのまま書く。DLL が無い・使えないときは、今までの PowerShell の書き方（`search_export.ps1`）が動き、書いたファイルは同じ。
+
+**意図:** 全件の出力（上限を超えた分の照合し直しを含む）の、ヒット 1 件ごとの PowerShell のループ（行の組み立て・.xlsx の行の XML）を除く（[検索結果ファイル の「全件の出力の速さ」](../search/output.md#全件の出力の速さ)）。ファイルを開く・見出しを書く・閉じる・置き換える・中止と失敗の後始末は、今の PowerShell の流れ（`invokeSearchExport`）に残す。
+
+**具体的な形:**
+
+- 書き手（`ExportSink`）: PowerShell の `newSearchExportSink` が開いた書き手（CSV・TSV の本文の `StreamWriter`、.xlsx のシートの `StreamWriter`）と、件数（`Count`・`Columns`・`Seen`・`RowCount`・`TruncatedCells`・`DroppedRows`）を持つ。出力 1 回ごとに 1 つ作り（`newSearchExportNative`）、呼ぶ側が持つ。場所の表記を覚えておく入れ物も、この中に置く（静的な変数には置かない）。件数は、C# で書く前に PowerShell の state から渡し、書いた後に state へ戻す（読めない形のヒットを PowerShell の道で書いても、数え方が同じになるように）。
+- 頼み（`ExportWriteRequest`）と答え（`ExportWriteResult`）: 口の版・形式・規則の定数（`ContentRules`。照合と同じ `newNativeContentRules` が作る）・場所を分ける正規表現（`objectPlacePattern`）・セル内改行の文字・書いた件数を出す間隔・書き手・ヒット（`Hit[]`）・書き始める番号・絞り込み。答えは、次に書く番号と、そこまでに出すべき書いた件数（`WrittenMark`）。1 回の `ExportWriter.Write` は、見た件数が書いた件数を出す間隔（1,000 件）の倍数になる所まで書く。
+- 中止と書いた件数: PowerShell が `Write` を呼ぶ合間に、要求の `Stop` を見て、書いた件数（`Written`）を出す。PowerShell の道は 1 件ごとに `Stop` を見るが、C# の道は 1,000 件ごと（数ミリ秒）に見る。書いた件数を出す所と値は、PowerShell の道と同じ（見た件数が 1,000 の倍数になった所の、その行を書く前の件数）。
+- ヒットの受け取り: 照合（T5）のヒットは、PowerShell の一覧（`List[psobject]`）に包まれて届くので、作業 1 つ分ごとに `-as`（ヒットの配列の型）で `Hit[]` にしてから渡す（1 件あたり約 0.5 マイクロ秒）。C# の部品は PowerShell の型（`PSObject`）を知らない。`-as` は、同じ名前の項目だけを持つ `pscustomobject`・hashtable のヒットも `Hit` に変える（値は PowerShell の道で書くときと同じ）。変えられない要素（まとまり・ほかの項目を持つもの）があれば、その一覧を今の PowerShell の書き方で書く。表に出ている分のまとまり（`@{ Runs; Order }`）は、まとまりごとに `ExportRun` に写し、`ExportWriter.Expand` で 1 件ずつの `Hit` に広げてから書く（`expandHitRuns` と同じ順）。
+- C# に写した規則: `toResultCsvLine`・`toResultCells`・`getResultCellsPlaceInfo`（`describePlace`・`splitObjectPlace` を含む）・`splitTsvCells`・CSV の囲み（`toCsvLine`）・.xlsx の行の XML（`writeXlsxRowXml`・`limitXlsxCellText`・`escapeXlsxText`）・行の上限で落とす数え方（`addXlsxRow`）・絞り込み（`testHitFilter`）。種類の判定は照合と同じ `ContentNames` を使う。
+- .xlsx のシートの書き手は、書き手の溜めを 64K 文字にした（PowerShell の道も同じ。書く中身は変わらない）。
+
+**確かめ方:** `tests/tebunko/search/native_export.Tests.ps1` が、同じ本文インデックスと表の分で、PowerShell の道（`setNativeCoreEnabled $false`）と C# の道の出力（CSV・TSV はファイルのバイト列、.xlsx は ZIP の部品ごとのバイト列と、要求に返す `Outcome`・`Written`・`Scope`・`TruncatedCells`・`DroppedRows`）を比べる。溢れを含む全件（形式・上限・表の分の渡し方（1 件ずつ・まとまり・並べ替えた順）・絞り込み）と、表の分のいろいろな値（Excel の囲み・セル内改行・CR と LF・XML に入れられない文字・孤立したサロゲート・セルの文字数の上限・図形・コメント・埋め込み・Word のページ・PowerPoint のスライドとノート・PDF・テキスト・種類の分からないファイル・制御文字を含む名前）を、ヒットの形（C# のヒット・hashtable・`pscustomobject`・空の要素・混ざった一覧）ごとに流す。.xlsx の行の上限と、書いた件数を出す所・中止も比べる。
+
+**速さ:** （perf.yml で測った値を書く）
+
 ## 採らなかった案
 
 | 案 | 採らない理由 |
@@ -217,7 +236,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 | T3 索引の作成 | 本文インデックスの並び → 索引の区画 | `updateGramIndexOf` | PowerShell が「文書まで」の区画を作る | 文書の一覧が同じ |
 | T4 索引の問い合わせ | 絞りの条件 → 候補（ファイルと記録の範囲） | `getGramContentIndexFiles` | PowerShell が文書まで絞る | 最後は照合を通るので結果は同じ |
 | T5 照合 | 本文・候補・照合の条件 → ヒットの並び | `searchContentIndexFiles` のファイル 1 つ分（入った。[照合（T5）](#照合t5)。候補は行まで絞る索引を入れるときに足す） | 今の実装 | ヒットの並びが同じ（`native_match.Tests.ps1`） |
-| T6 出力 | ヒットの並び → CSV・TSV・.xlsx の行 | `writeSearchExportHitList` | 今の実装 | 出力したファイルの中身が同じ（CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身） |
+| T6 出力 | ヒットの並び → CSV・TSV・.xlsx の行 | `writeSearchExportShown`・`writeSearchExportHitList`（入った。[出力（T6）](#出力t6)） | 今の実装 | 出力したファイルの中身が同じ（CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身。`native_export.Tests.ps1`） |
 | T7 結果の表の見出し分け | ヒットの並び → ファイルごとの見出し（見出しの型 `FileGroup`） | `pumpSearch` の繰り返しと、閉じた見出しの `flushResults`（画面層） | 今の PowerShell の見出しの型と分け方 | 見出しの中身と並びが同じ |
 
 部品の入出力のファイル:

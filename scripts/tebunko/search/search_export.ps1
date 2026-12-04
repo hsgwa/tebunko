@@ -125,16 +125,137 @@ function newSearchExportSink {
         [string]$newPath
     )
 
-    $state = @{ Format = $format; Count = 0; Columns = 0; Seen = 0; Delimiter = ""; Xlsx = $null; Body = $null; TimedOut = $false }
+    $state = @{ Format = $format; Count = 0; Columns = 0; Seen = 0; Delimiter = ""; Xlsx = $null; Body = $null; TimedOut = $false; Native = $null }
     if ($format -eq "xlsx") {
         $state.Xlsx = newXlsxWriter $newPath ${searchExportXlsxHeaders}
-        return $state
+    } else {
+        $state.Delimiter = getSearchExportDelimiter $format
+        $stream = [System.IO.FileStream]::new((toLongPath $bodyPath), [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
+        $state.Body = [System.IO.StreamWriter]::new($stream, [System.Text.UTF8Encoding]::new($false), 65536)
+        $state.Body.NewLine = "`r`n"
     }
-    $state.Delimiter = getSearchExportDelimiter $format
-    $stream = [System.IO.FileStream]::new((toLongPath $bodyPath), [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read)
-    $state.Body = [System.IO.StreamWriter]::new($stream, [System.Text.UTF8Encoding]::new($false), 65536)
-    $state.Body.NewLine = "`r`n"
+    $state.Native = newSearchExportNative $state
     return $state
+}
+
+function newSearchExportNative {
+    # 行の組み立てと書き込みを C# の部品（ExportWriter）で行うための書き手（ExportSink）と頼みを、state の書き手（開いた本文・シート）に合わせて作る。
+    # C# の部品が使えなければ $null（PowerShell の道で書く。結果は同じ）。@{ Core（getNativeCore の結果）; Sink; Request（書く頼み。書くたびにヒットと番号を入れ直す）; HitArray（ヒットの配列の型） }
+    param (
+        [hashtable]$state
+    )
+
+    $core = getNativeCore
+    if ($null -eq $core) {
+        return $null
+    }
+    $sink = $core.ExportSink::new()
+    if ($null -ne $state.Xlsx) {
+        $sink.Sheet = $state.Xlsx.Sheet
+        $sink.ColumnNames = [string[]]$state.Xlsx.Columns
+        $sink.HeaderCount = $state.Xlsx.Headers.Count
+        $sink.MaxRows = $state.Xlsx.MaxRows
+    } else {
+        $sink.Body = $state.Body
+        $sink.Delimiter = $state.Delimiter
+    }
+    $request = $core.ExportWriteRequest::new()
+    $request.Contract = $core.Contract
+    $request.Format = $state.Format
+    $request.Rules = newNativeContentRules $core
+    $request.ObjectPlacePattern = ${objectPlacePattern}
+    $request.CellNewLine = ${cellNewLine}
+    $request.CheckLines = ${searchExportCheckLines}
+    $request.Sink = $sink
+    return @{ Core = $core; Sink = $sink; Request = $request; HitArray = $core.Hit.MakeArrayType() }
+}
+
+function writeSearchExportNativeHits {
+    # C# の部品で、ヒット（Hit の配列）の start から後ろを書く（絞り込みは filter。空は絞らない）。中止されたら $false。
+    # 件数は書く前に state から書き手（ExportSink）へ渡し、書いた後に state へ戻す（PowerShell の道と混ざっても数え方が同じになるように）。
+    # 中止（Stop）は、C# が 1 回に書く分（見た件数が searchExportCheckLines の倍数になる所まで）ごとに見て、書いた件数（Written）も同じ所で出す
+    # （PowerShell の道は 1 件ごとに中止を見る。C# の 1 回分は数ミリ秒で、止まるまでの時間は変わらない）
+    param (
+        [hashtable]$request,
+        [hashtable]$state,
+        $hits,
+        [int]$start,
+        [string]$filter
+    )
+
+    $native = $state.Native
+    $sink = $native.Sink
+    $write = $native.Request
+    $xlsx = $state.Xlsx
+    $sink.Count = $state.Count
+    $sink.Columns = $state.Columns
+    $sink.Seen = $state.Seen
+    if ($null -ne $xlsx) {
+        $sink.RowCount = $xlsx.RowCount
+        $sink.TruncatedCells = $xlsx.TruncatedCells
+        $sink.DroppedRows = $xlsx.DroppedRows
+    }
+    $write.Hits = $hits
+    $write.FilterText = $filter
+    $stopped = $false
+    try {
+        $k = $start
+        while ($k -lt $hits.Length) {
+            if ($request.Stop) {
+                $stopped = $true
+                break
+            }
+            $write.Start = $k
+            $done = $native.Core.ExportWriter::Write($write)
+            $k = $done.Next
+            if ($done.WrittenMark -ge 0) {
+                $request.Written = $done.WrittenMark
+            }
+        }
+    } finally {
+        $write.Hits = $null
+        $state.Count = $sink.Count
+        $state.Columns = $sink.Columns
+        $state.Seen = $sink.Seen
+        if ($null -ne $xlsx) {
+            $xlsx.RowCount = $sink.RowCount
+            $xlsx.TruncatedCells = $sink.TruncatedCells
+            $xlsx.DroppedRows = $sink.DroppedRows
+        }
+    }
+    return !$stopped
+}
+
+function expandSearchExportRunsNative {
+    # 表に出ている分のまとまり（Runs）を、C# の部品で 1 件ずつのヒット（Hit の配列）に広げる（expandHitRuns と同じ順）。まとまりはまとまりごとに 1 回だけ写す
+    param (
+        $native,
+        $runs,
+        $order
+    )
+
+    # List[object] を @() に渡すと 5.1 で落ちるので、一覧ならそのまま番号で読む（$() に入れると、1 つだけの一覧が中身に開かれるので使わない）
+    if ($runs -is [System.Collections.IList]) {
+        $list = $runs
+    } else {
+        $list = @($runs)
+    }
+    $array = [System.Array]::CreateInstance($native.Core.ExportRun, $list.Count)
+    for ($r = 0; $r -lt $list.Count; $r++) {
+        $run = $list[$r]
+        $copy = $native.Core.ExportRun::new()
+        $copy.RelDir = [string]$run.RelDir
+        $copy.Book = [string]$run.Book
+        $copy.Location = [string]$run.Location
+        $copy.LineNumbers = [int[]]$run.LineNumbers
+        $copy.Lines = [string[]]$run.Lines
+        $array[$r] = $copy
+    }
+    $expand = $native.Core.ExportExpandRequest::new()
+    $expand.Contract = $native.Core.Contract
+    $expand.Runs = $array
+    $expand.Order = $(if ($null -eq $order) { $null } else { [int[]]$order })
+    return , $native.Core.ExportWriter::Expand($expand).Hits
 }
 
 function addSearchExportRow {
@@ -203,7 +324,21 @@ function writeSearchExportShown {
         [hashtable]$state
     )
 
+    $native = $state.Native
+    if ($null -ne $native -and $null -ne $request.ShownHits) {
+        # 1 件ずつのヒットが C# の部品のヒット（Hit）だけなら、まとめて C# で書く
+        $typed = $request.ShownHits -as $native.HitArray
+        if ($null -ne $typed) {
+            return (writeSearchExportNativeHits $request $state $typed 0 "")
+        }
+    }
     foreach ($item in $request.ShownHits) {
+        if ($null -ne $native -and $item -is [hashtable] -and $null -ne $item.Runs) {
+            if (!(writeSearchExportNativeHits $request $state (expandSearchExportRunsNative $native $item.Runs $item.Order) 0 "")) {
+                return $false
+            }
+            continue
+        }
         $hits = $(if ($item -is [hashtable] -and $null -ne $item.Runs) { expandHitRuns $item.Runs $item.Order } else { , $item })
         foreach ($hit in $hits) {
             if (stepSearchExport $request $state) {
@@ -252,6 +387,13 @@ function writeSearchExportHitList {
         $ctx.Skip -= $first
     }
     $filter = [string]$request.FilterText
+    if ($null -ne $state.Native) {
+        # 照合が C# の部品のヒット（Hit）を返していれば、C# で書く（PowerShell の道のヒットなら、下の 1 件ずつの書き方）
+        $typed = $hits -as $state.Native.HitArray
+        if ($null -ne $typed) {
+            return (writeSearchExportNativeHits $request $state $typed $first $filter)
+        }
+    }
     $isXlsx = ($state.Format -eq "xlsx")
     $checkLines = ${searchExportCheckLines}
     $delimiter = $state.Delimiter

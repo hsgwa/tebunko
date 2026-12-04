@@ -116,6 +116,26 @@ function newNativeMatchRequest {
     if ($exclude) { $spec.ExcludePattern = $exclude.ToString(); $spec.ExcludeOptions = [int]$exclude.Options }
     if ($excludePlace) { $spec.ExcludePlacePattern = $excludePlace.ToString(); $spec.ExcludePlaceOptions = [int]$excludePlace.Options }
 
+    $request = $core.MatchRequest::new()
+    $request.Contract = $core.Contract
+    $request.Spec = $spec
+    $request.Rules = newNativeContentRules $core
+    $request.Max = $max
+    # 合図は同じ配列を渡す（写しにすると、ほかの作業のスレッドの書き込みが見えない）
+    $request.Gate = $gate
+    $request.Slot = $slot
+    $request.CheckEvery = $checkEvery
+    return $request
+}
+
+
+function newNativeContentRules {
+    # C# の部品に渡す、本文インデックスの形と名前の規則の定数（ContentRules）を作る。値は PowerShell のものをそのまま渡す（正本は PowerShell）。
+    # 照合（newNativeMatchRequest）と出力（search_export.ps1 の newSearchExportNative）が使う
+    param (
+        $core
+    )
+
     $rules = $core.ContentRules::new()
     $rules.Mark = [string]${contentIndexMark}
     $rules.Versions = [string[]]@([string]${contentIndexVersion}, [string]${contentIndexSplitVersion})
@@ -131,17 +151,7 @@ function newNativeMatchRequest {
     $rules.EmbedKind = ${placeKindEmbed}
     $rules.HitLineMaxChars = ${hitLineMaxChars}
     $rules.HitLineBeforeMatchChars = ${hitLineBeforeMatchChars}
-
-    $request = $core.MatchRequest::new()
-    $request.Contract = $core.Contract
-    $request.Spec = $spec
-    $request.Rules = $rules
-    $request.Max = $max
-    # 合図は同じ配列を渡す（写しにすると、ほかの作業のスレッドの書き込みが見えない）
-    $request.Gate = $gate
-    $request.Slot = $slot
-    $request.CheckEvery = $checkEvery
-    return $request
+    return $rules
 }
 
 
@@ -662,7 +672,7 @@ function newContentIndexWorkerPool {
         [int]$workers = (getWorkerCount)
     )
 
-    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits", "newNativeMatchRequest", "addContentIndexCacheEntry", "readContentIndexSearchText", "matchNativeContentIndexFile", "testNativeMatchFailure") `
+    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits", "newNativeMatchRequest", "newNativeContentRules", "addContentIndexCacheEntry", "readContentIndexSearchText", "matchNativeContentIndexFile", "testNativeMatchFailure") `
         @("contentIndexMark", "contentIndexVersion", "contentIndexSplitVersion", "indexRebuildMessage", "officeFileKinds", "contentIndexPlaceKeys", "placeKindShape", "placeKindComment", "placeKindHeaderFooter", "placeKindEmbed", "textExtensions", "pdfExtensions", "officeExtensions", "displayControlChars", "hitLineMaxChars", "hitLineBeforeMatchChars", "contentIndexSearchMaxBytes", "nativeMatchFailureKey")
     return [WorkerPool]::new($workers, $state, $Host, "Normal")
 }

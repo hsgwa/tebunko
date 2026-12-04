@@ -228,9 +228,15 @@ Describe "結果のファイル出力" -Tag Io {
             $script:exportRequest = $request
             $script:rowsWritten = 0
             Mock addSearchExportHit { $script:rowsWritten++; if ($script:rowsWritten -eq 7) { $script:exportRequest.Stop = $true } }
-            $watch = [System.Diagnostics.Stopwatch]::StartNew()
-            invokeSearchExport $request
-            $watch.Stop()
+            # PowerShell の道の 1 行ごとの確かめを見る（C# の部品の道は、1,000 件ごとに見る。native_export.Tests.ps1）
+            setNativeCoreEnabled $false
+            try {
+                $watch = [System.Diagnostics.Stopwatch]::StartNew()
+                invokeSearchExport $request
+                $watch.Stop()
+            } finally {
+                setNativeCoreEnabled $true
+            }
             $request.Outcome | Should -Be "Cancelled"
             $script:rowsWritten | Should -Be 7
             $watch.ElapsedMilliseconds | Should -BeLessThan 1000
@@ -372,7 +378,13 @@ Describe "結果のファイル出力" -Tag Io {
             $script:rowsFormatted = 0
             # 表の分（3 件）のあと、溢れの 2 件目の組み立てで中止を立てる。次の 1 件の前の確かめで止まる
             Mock toResultCsvLine { $script:rowsFormatted++; if ($script:rowsFormatted -eq 5) { $script:exportRequest.Stop = $true }; return "x" }
-            invokeSearchExport $request
+            # PowerShell の道の 1 件ごとの確かめを見る（C# の部品の道は、1,000 件ごとに見る。native_export.Tests.ps1）
+            setNativeCoreEnabled $false
+            try {
+                invokeSearchExport $request
+            } finally {
+                setNativeCoreEnabled $true
+            }
             $request.Outcome | Should -Be "Cancelled"
             $request.Finished | Should -BeTrue
             $script:rowsFormatted | Should -Be 5 -Because "溢れの途中で、立った中止の次の 1 件を書かずに止まる（表の分 3 件・溢れの 2 件）"

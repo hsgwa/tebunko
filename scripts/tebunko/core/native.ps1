@@ -193,6 +193,12 @@ function resolveNativeCore {
         MatchRequest = [Tebunko.Native.MatchRequest]
         MatchSpec = [Tebunko.Native.MatchSpec]
         ContentRules = [Tebunko.Native.ContentRules]
+        Hit = [Tebunko.Native.Hit]
+        ExportWriter = [Tebunko.Native.ExportWriter]
+        ExportSink = [Tebunko.Native.ExportSink]
+        ExportWriteRequest = [Tebunko.Native.ExportWriteRequest]
+        ExportRun = [Tebunko.Native.ExportRun]
+        ExportExpandRequest = [Tebunko.Native.ExportExpandRequest]
     }
     return newNativeCoreState "loaded" "" $core
 }
