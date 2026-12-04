@@ -37,7 +37,7 @@ Describe "getStatusBarView" -Tag Unit {
 
 Describe "getNativeShortReason" -Tag Unit {
     It "使えない理由の短い文（<reason>）" -TestCases @(
-        @{ reason = "disabled"; expected = "設定で無効" }
+        @{ reason = "disabled"; expected = "切り替えで無効" }
         @{ reason = "language-mode"; expected = "制限言語モード" }
         @{ reason = "single-script"; expected = "単一 .ps1 版では使用不可" }
         @{ reason = "stale"; expected = "再ビルドが必要" }

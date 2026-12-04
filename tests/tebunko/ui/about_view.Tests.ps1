@@ -55,7 +55,7 @@ Describe "getAboutNativeText" -Tag Unit {
         @{ case = "使っていて版の印が無いときは、版を添えない"; used = $true; reason = "loaded"; mark = ""; expected = "有効" }
         @{ case = "版の印が 12 文字より短いときは、そのまま出す"; used = $true; reason = "loaded"; mark = "abc"; expected = "有効（版 abc）" }
         @{ case = "DLL を置いていない"; used = $false; reason = "no-dll"; mark = ""; expected = "未導入" }
-        @{ case = "PowerShell の道に倒す切り替え"; used = $false; reason = "disabled"; mark = ""; expected = "無効（設定で無効）" }
+        @{ case = "PowerShell の道に倒す切り替え"; used = $false; reason = "disabled"; mark = ""; expected = "無効（切り替えで無効）" }
         @{ case = "制限言語モード"; used = $false; reason = "language-mode"; mark = ""; expected = "無効（制限言語モード）" }
         @{ case = "単一 .ps1 版"; used = $false; reason = "single-script"; mark = ""; expected = "無効（単一 .ps1 版では使用不可）" }
         @{ case = "版の印が違う"; used = $false; reason = "stale"; mark = ""; expected = "無効（再ビルドが必要）" }

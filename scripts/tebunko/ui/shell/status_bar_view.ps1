@@ -56,7 +56,8 @@ function getNativeShortReason {
 
     # 「無効（<短い理由>）」の形で出すので、短い名詞の形にする
     switch ($reason) {
-        "disabled" { return "設定で無効" }
+        # テストと調べ物のための切り替え（setNativeCoreEnabled）。利用者が変えられる設定は無い
+        "disabled" { return "切り替えで無効" }
         "language-mode" { return "制限言語モード" }
         "single-script" { return "単一 .ps1 版では使用不可" }
         "stale" { return "再ビルドが必要" }
@@ -89,7 +90,7 @@ function getNativeStatusView {
         "stale" { $cause = "tebunko の更新後に、高速化モジュールが再ビルドされていません。$rebuild" }
         "contract" { $cause = "高速化モジュールの版が、この tebunko と一致しません。$rebuild" }
         "blocked" {
-            $cause = "Windows が高速化モジュールの読み込みをブロックしました（0x80131515）。インターネットから取得した印（Mark-of-the-Web）が付いているか、IP アドレスで指定した共有フォルダーに置かれている可能性があります。"
+            $cause = "Windows が高速化モジュールの読み込みをブロックしました（0x80131515）。インターネットから取得した印（Mark-of-the-Web）が付いているか、IP アドレスで指定した共有フォルダに置かれている可能性があります。"
         }
         "load-failed" { $cause = "高速化モジュールを読み込めませんでした。ファイルの破損、または別の環境向けのビルドの可能性があります。$rebuild" }
         "no-source" { $cause = "高速化モジュールの版の確認に使う C# のソースファイル（scripts\native\*.cs）が見つかりません。配布物を展開し直してください。" }
