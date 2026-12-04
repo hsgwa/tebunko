@@ -292,7 +292,8 @@ function applyWorkspace {
 
     # 本文インデックスのファイルを読んでいる検索・gram 索引を書いている裏の仕事があると移せないため、先に止める
     clearSearchView
-    stopGramBuild
+    # 止めた裏の仕事の時機は、移せずに戻ったときに頼み直す（finishWorkspaceMove）
+    $script:gramBuildResumeAfterMove = stopGramBuild
     $previous = $workspace.Dir
     # 共有されたワークスペースなどを使う（use）・消して最初から（reset）・中身を移す（move）。保存まで WorkspaceMover が行う
     $mode = if ($answer -eq "use" -or $answer -eq "reset") { $answer } else { "move" }
@@ -342,8 +343,8 @@ function startWorkspaceMove {
             }
             assertWorkspaceReachable $folder
             if ($mode -ne "use") {
-                # 止める印を立てた gram 索引の裏の仕事が、書きかけの区画を終えるまで待つ（鍵を取れたら放す。30 秒で諦めて移す。移せなければ戻る）
-                closeAppLock (waitGramLock $previous $null 30000)
+                # 止める印を立てた gram 索引の裏の仕事が、書きかけの区画を終えるまで待つ（30 秒まで。フォルダが無い・鍵を開けないときは待たない。移すことは止めない）
+                waitGramIdle $previous
             }
             $mover = [WorkspaceMover]::new($settingsPath)
             $mover.ChangeWorkspace($mode, $previous, $folder)
@@ -357,6 +358,7 @@ function startWorkspaceMove {
         try { updateMainContentOperable } catch { }
         try { closeIndexingWait } catch { }
         try { updateIndexingButton } catch { }
+        try { if ($script:gramBuildResumeAfterMove) { requestGramBuild $script:gramBuildResumeAfterMove } } catch { Write-Verbose "gram 索引の裏の仕事を頼み直せませんでした: $($_.Exception.Message)" }
         throw
     }
 }
@@ -396,6 +398,8 @@ function finishWorkspaceMove {
         }
         $ui.WorkspaceBox.Text = $workspace.Dir
         updateIndexingButton
+        # 移す前に止めた gram 索引の裏の仕事を頼み直す（今のワークスペースのまま）
+        if ($script:gramBuildResumeAfterMove) { requestGramBuild $script:gramBuildResumeAfterMove }
         # 失敗のときは閉じない（閉じるのを待っていても、失敗を知らせるために画面を残す）
         showMessage $outcome.Warning "OK" "Warning" | Out-Null
     } finally {

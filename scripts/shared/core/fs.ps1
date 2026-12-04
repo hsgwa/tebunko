@@ -818,10 +818,13 @@ function openLockFile {
     # ファイルが削除待ちのときにも起きるため、32・33 と同じく attempts の回数までやり直す。最後まで拒否なら例外にする。
     # それ以外の失敗（親フォルダが無い・接続できないなど）は、そのまま投げる
     #   attempts: 試す回数（1 なら待たずに 1 回だけ）。画面のスレッドでは 1 にする
+    #   lockKind: 拒否が続いたときの例外の文面をどの鍵のものにするか（"indexer" = インデックス作成の鍵・"gram" = gram 索引の鍵）
     param (
         [string]$path,
         [int]$attempts = 3,
-        [int]$waitMilliseconds = 200
+        [int]$waitMilliseconds = 200,
+        [ValidateSet("indexer", "gram")]
+        [string]$lockKind = "indexer"
     )
 
     $longPath = toLongPath $path
@@ -846,6 +849,9 @@ function openLockFile {
         if ($i -lt $attempts) {
             Start-Sleep -Milliseconds $waitMilliseconds
         }
+    }
+    if ($denied -and $lockKind -eq "gram") {
+        throw "gram 索引の鍵のファイル（${path}）を開けませんでした。ほかが gram 索引を書き終えた直後か、ワークスペースに書き込む権限がありません。しばらく待ってからやり直し、続くときはワークスペースのフォルダに書き込めるかを確かめてください。"
     }
     if ($denied) {
         throw "インデックス作成の鍵のファイル（${path}）を開けませんでした。ほかのインデックス作成が終わった直後か、ワークスペースに書き込む権限がありません。しばらく待ってからやり直し、続くときはワークスペースのフォルダに書き込めるかを確かめてください。"

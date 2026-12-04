@@ -18,6 +18,7 @@ BeforeAll {
     function closeIndexingWait { }
     function getWorkspaceJobQueue { param ($folders) return $null }
     function switchWorkspace { }
+    function requestGramBuild { param ($reason) $global:moveProbe.GramRequests.Add($reason) }
     function showMessage { param ($text, $button, $icon) }
     function getWorkspaceMoveChange { param ($output) return $null }
     function getWorkspaceMoveOutcome {
@@ -28,6 +29,7 @@ BeforeAll {
     function startJob {
         param ($work, $arguments, $onDone, $queue)
         $global:moveProbe.EnabledAtStart = @($ui.NavHost.IsEnabled, $ui.ContentHost.IsEnabled)
+        $global:moveProbe.Work = $work
         if ($global:moveProbe.Throw) { throw "始められない" }
     }
 }
@@ -36,7 +38,8 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
     BeforeEach {
         $script:ui = @{ NavHost = [pscustomobject]@{ IsEnabled = $true }; ContentHost = [pscustomobject]@{ IsEnabled = $true } }
         $ui = $script:ui
-        $global:moveProbe = @{ EnabledAtStart = $null; Throw = $false; OutcomeThrow = $false; Outcome = $null }
+        $global:moveProbe = @{ EnabledAtStart = $null; Throw = $false; OutcomeThrow = $false; Outcome = $null; Work = $null; GramRequests = (New-Object System.Collections.Generic.List[string]) }
+        $script:gramBuildResumeAfterMove = $null
         $script:workspace = [pscustomobject]@{ Dir = "C:\前" }
         $script:window = $null
         $script:workspaceMoving = $false
@@ -91,5 +94,50 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
         $script:workspaceMoving | Should -BeFalse
         $script:ui.NavHost.IsEnabled | Should -BeTrue
         $script:ui.ContentHost.IsEnabled | Should -BeTrue
+    }
+
+    It "finishWorkspaceMove は、<name>とき、移す前に止めた gram 索引の裏の仕事を<what>" -TestCases @(
+        @{ name = "移せなかった"; what = "頼み直す"; ok = $false; expected = @("import") }
+        @{ name = "移せた"; what = "頼み直さない（切り替えた先で開いたときに頼む）"; ok = $true; expected = @() }
+    ) {
+        $script:gramBuildResumeAfterMove = "import"
+        $global:moveProbe.Outcome = @{ Ok = $ok; Close = $false; Status = ""; Warning = "移せませんでした" }
+        $script:ui.WorkspaceBox = [pscustomobject]@{ Text = "" }
+        finishWorkspaceMove "move" "C:\前" "C:\後" $null ""
+        @($global:moveProbe.GramRequests) | Should -Be @($expected)
+    }
+}
+
+Describe "ワークスペースを移す裏の仕事" -Tag Io {
+    BeforeEach {
+        $script:ui = @{ NavHost = [pscustomobject]@{ IsEnabled = $true }; ContentHost = [pscustomobject]@{ IsEnabled = $true } }
+        $ui = $script:ui
+        $global:moveProbe = @{ EnabledAtStart = $null; Throw = $false; OutcomeThrow = $false; Outcome = $null; Work = $null; GramRequests = (New-Object System.Collections.Generic.List[string]) }
+        $script:window = $null
+        $script:workspaceMoving = $false
+        $script:searchService = $null
+    }
+    AfterAll {
+        Remove-Variable -Name moveProbe -Scope Global -ErrorAction SilentlyContinue
+    }
+
+    It "今のワークスペースのフォルダが無くても、<mode> で移せる（gram 索引の鍵を待つ所で止めない）" -TestCases @(
+        @{ mode = "move" }
+        @{ mode = "reset" }
+    ) {
+        $base = Join-Path $TestDrive ([guid]::NewGuid().ToString("N"))
+        $from = Join-Path $base "missing_ws"
+        $to = Join-Path $base "new_ws"
+        [void][System.IO.Directory]::CreateDirectory($to)
+        $settings = Join-Path $base "setting.config"
+        [System.IO.File]::WriteAllText($settings, "{}")
+        $script:workspace = [pscustomobject]@{ Dir = $from }
+
+        startWorkspaceMove $mode $from $to
+        $global:moveProbe.Work | Should -Not -BeNullOrEmpty
+        $result = & $global:moveProbe.Work $mode $from $to $settings
+
+        $result.Ok | Should -BeTrue
+        [System.IO.Directory]::Exists($from) | Should -BeFalse -Because "無いフォルダの鍵のファイルを作らない"
     }
 }

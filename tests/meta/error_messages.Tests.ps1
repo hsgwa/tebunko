@@ -58,6 +58,7 @@ BeforeAll {
         @{ Key = 'index_archive.ps1:expandImportArchive:$original'; Reason = "捕まえた例外を、後片付けのあとで投げ直す（元の文言は、それぞれの投げ元で一覧に載せている）" }
         @{ Key = 'extract_office.ps1:throwProtectionFailure:$exception'; Reason = "保護の確認で捕まえた例外を投げ直す（元の文言は、それぞれの投げ元で一覧に載せている）" }
         @{ Key = 'indexer_run.ps1:invokeIndexer:$message'; Reason = "想定していない例外のメッセージをそのまま書く（errors.md の「例外のメッセージそのまま」の行）" }
+        @{ Key = 'gram_build.ps1:waitGramLock:$lastError'; Reason = "鍵のファイルを開くときに受けた例外（openLockFile の gram 索引の鍵の文言。errors.md に載せている）を、時間切れまで続いたときにそのまま投げ直す" }
         @{ Key = 'indexer_run.ps1:cancelBeforeIngest:$message'; Reason = "引数で受けた文言を書く。呼び出し側が渡す 2 つの文言は log-warnings.md に載せているが、引数をたどる検査はまだ無く、機械では確かめていない" }
         @{ Key = 'startup_error.ps1:reportStartupFailure:$err'; Reason = "起動の失敗の例外をそのまま画面に出す（元の文言は、それぞれの投げ元で一覧に載せている）" }
     )

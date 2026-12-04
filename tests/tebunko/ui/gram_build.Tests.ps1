@@ -114,11 +114,19 @@ Describe "stopGramBuild・closeGramBuild・pollGramBuild" -Tag Unit {
         requestGramBuild "open"
         requestGramBuild "import"
         $signal = $fake.Jobs[0].Arguments[1]
-        stopGramBuild
+        stopGramBuild | Should -Be "import" -Because "止めたものの時機を返す（全部を合わせる時機を優先する）"
         $signal.Stop | Should -BeTrue
         $script:gramBuild.Pending | Should -BeNullOrEmpty
         finishGramBuild @(@{ Built = $true; Stopped = $true; Failed = @() }) ""
         $fake.Jobs.Count | Should -Be 1
+    }
+
+    It "止めたとき、動いている仕事の時機を返す。何も動いていなければ `$null" {
+        stopGramBuild | Should -BeNullOrEmpty
+        requestGramBuild "open"
+        stopGramBuild | Should -Be "open"
+        finishGramBuild @(@{ Built = $true; Stopped = $true; Failed = @() }) ""
+        stopGramBuild | Should -BeNullOrEmpty -Because "終わった仕事は頼み直さない"
     }
 
     It "閉じると、印を立て、列を待たずに片付け、タイマーを止める" {

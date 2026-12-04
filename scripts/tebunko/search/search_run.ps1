@@ -177,6 +177,20 @@ function setSearchResult {
     $request.Skipped = @($result.Skipped)
 }
 
+function getSearchedFiles {
+    # 列挙したすべての本文インデックスのファイル（gram 索引で絞る前）を返し、要求の GramStale（目録の無いインデックスを照合したか）を決める。
+    # GramStale は、gram 索引で 1 つも絞れなかった検索でだけ見る（testGramTocMissing。絞れた検索で目録を見て遅くしないため）
+    param (
+        [hashtable]$request,
+        $index,
+        $own   # 要求の WorkDir の Workspace
+    )
+
+    $allFiles = @(if ($index.All) { $index.All } else { $index.ContentIndexFiles })
+    $request.GramStale = (!$request.GramUsed -and (testGramTocMissing $allFiles $own.IndexDir $own.GramDir))
+    return , $allFiles
+}
+
 function invokeSearchRequestBody {
     # 検索の要求（newSearchRequest）を実行し、ヒットと進み具合を要求に少しずつ入れる。最後に Finished を立てる。
     # 例外は投げずに Error に入れる。始める前に取り消されていたら（次の要求が来た等）、何もせずに Cancelled にする。
@@ -226,7 +240,7 @@ function invokeSearchRequestBody {
             $request.Cancelled = $true
             return
         }
-        $allFiles = @(if ($index.All) { $index.All } else { $index.ContentIndexFiles }); $request.GramStale = (!$request.GramUsed -and (testGramTocMissing $allFiles $own.IndexDir $own.GramDir))
+        $allFiles = getSearchedFiles $request $index $own
         $collected = if ($null -ne $narrowState -and $request.Limit -gt 0) { New-Object System.Collections.Generic.List[object] } else { $null }
         $request.Folders = $index.Folders
         $request.Total = $index.ContentIndexFiles.Count

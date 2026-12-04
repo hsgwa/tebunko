@@ -200,8 +200,7 @@ function showIndexingConfirmDialog {
     initIndexingConfirmTextExt $script:confirmDialog
     updateIndexingConfirmTotal
     # 削除予定があるときは、取りやめと［更新を開始］を選べるままにする（閉じるだけにすると、見せたまま消してしまう）
-    # インポートの回は、取り込むものが無くても［あとで］を選べる（選べないと 1 回の確認にならない）ので、Nothing として扱わない
-    $nothing = [bool]$script:confirmDialog.View.Nothing -and -not $importText
+    $nothing = [bool]$script:confirmDialog.View.Nothing
     if ($nothing) {
         # 取り込むものが無いときは、閉じるだけ（［キャンセル］との違いが無い）
         $ctrl.CancelButton.Visibility = "Collapsed"
@@ -379,8 +378,9 @@ function continueStartIndexing {
     $script:indexingCanceledAtConfirm = $false
     # 空なら今までどおり（状態層は enabled かつ onlyNames に入るものだけを取り込む）
     $channel = newIndexerChannel -confirmTargets $true -onlyNames $script:indexingOnlyNames
-    # gram 索引は回の終わりにインデクサが作る。裏の仕事が動いていれば止める（回の終わりの段は、その鍵が空くのを待つ）
-    stopGramBuild
+    # gram 索引は回の終わりにインデクサが作る。裏の仕事が動いていれば止める（回の終わりの段は、その鍵が空くのを待つ）。
+    # 止めた仕事の時機を覚え、回が終わりの段まで進まなかったときに頼み直す（finishIndexing）
+    $script:gramBuildResumeAfterIndexing = stopGramBuild
     $script:indexingSession = newIndexingSession $channel
     $script:indexTraceProgress = $false
     markTrace "index" "インデクサのプロセスを起動"
@@ -659,7 +659,8 @@ function finishIndexing {
     refreshLeftoverIndexes   # 外れたインデックスの削除や、新しい取り込みで、残っているインデックスが変わった
     markTrace "index" "一覧・ツリーの読み直しの終わり"
     writeTrace "index" $workspace.TraceDir
-    if ($exitCode -ne 0) { requestGramBuild "indexing" }   # 回の終わりの gram 索引の段まで進まなかった（取りやめ・中止・エラー）。始める前に止めた裏の仕事の分を作り直す
+    if ($exitCode -ne 0 -and $script:gramBuildResumeAfterIndexing) { requestGramBuild $script:gramBuildResumeAfterIndexing }   # 回の終わりの gram 索引の段まで進まなかった（取りやめ・中止・エラー）。始める前に止めた裏の仕事を頼み直す
+    $script:gramBuildResumeAfterIndexing = $null
     restartIndexingIfRequested $exitCode
 }
 

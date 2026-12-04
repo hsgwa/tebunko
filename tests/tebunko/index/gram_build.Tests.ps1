@@ -82,6 +82,43 @@ Describe "waitGramLock" -Tag Io {
     }
 }
 
+Describe "鍵のファイルを開けないとき・フォルダが無いとき" -Tag Io {
+    It "鍵のファイルを開けない（アクセス拒否）ときは、時間切れまで取り直し、最後の理由を投げる。理由は gram 索引の鍵の文面" {
+        $dir = "$TestDrive\denied1"
+        # 鍵のファイルの名前のフォルダを置くと、開くときにアクセス拒否になる
+        [System.IO.Directory]::CreateDirectory("$dir\gram.lock") | Out-Null
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        { waitGramLock $dir $null 300 50 } | Should -Throw "gram 索引の鍵のファイル*"
+        $watch.ElapsedMilliseconds | Should -BeGreaterOrEqual 300 -Because "1 回目の拒否で投げずに、時間切れまで取り直す"
+    }
+
+    It "waitGramIdle は、<label>でも例外にせず戻り、鍵のファイルも作らない" -TestCases @(
+        @{ label = "フォルダが無いとき"; denied = $false }
+        @{ label = "鍵のファイルを開けないとき"; denied = $true }
+    ) {
+        $dir = "$TestDrive\idle$([guid]::NewGuid().ToString('N'))"
+        if ($denied) {
+            [System.IO.Directory]::CreateDirectory("$dir\gram.lock") | Out-Null
+        }
+        { waitGramIdle $dir 200 } | Should -Not -Throw
+        [System.IO.Directory]::Exists($dir) | Should -Be $denied
+    }
+
+    It "回の終わりの段は、待っても鍵を取れなければ、書かずに理由を Failed に入れて戻る" {
+        $ws = newBuildWorkspace "round_timeout"
+        $held = enterGramLock $ws.Dir
+        try {
+            $result = updateGramIndexesUnderLock $ws.Dir $null 20 100
+        } finally {
+            closeAppLock $held
+        }
+        $result.Stopped | Should -BeFalse
+        @($result.Failed).Count | Should -Be 1
+        $result.Failed[0].Reason | Should -BeLike "*鍵を取れませんでした*"
+        readGramToc "$($ws.GramDir)\営業" | Should -BeNullOrEmpty
+    }
+}
+
 Describe "updateGramIndexesUnderLock（インデックス作成の回の終わり）" -Tag Io {
     It "裏の仕事が鍵を持っている間は書かず、中止されたら Stopped で戻る。空けば作る" {
         $ws = newBuildWorkspace "round1"

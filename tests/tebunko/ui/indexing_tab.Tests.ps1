@@ -239,12 +239,14 @@ Describe "finishIndexing" -Tag Unit {
     }
 
     It "<label>" -TestCases @(
-        @{ label = "確認で取りやめたら、帯もステータスも触らない。gram 索引は裏で作り直す"; exit = 2; canceled = $true; closed = 0; statuses = @(); gram = @("indexing") }
-        @{ label = "更新を中止したときは、帯もステータスも触らない。gram 索引は裏で作り直す"; exit = 2; canceled = $false; closed = 0; statuses = @(); gram = @("indexing") }
-        @{ label = "完了したときは、gram 索引は回の終わりに作ったので頼まない"; exit = 0; canceled = $false; closed = 0; statuses = @(); gram = @() }
-        @{ label = "続けられなかったときは、エラーのメッセージだけ。gram 索引は裏で作り直す"; exit = 1; canceled = $false; closed = 0; statuses = @("message:インデックスを更新できませんでした。`n`n詳しくはログを確認してください。"); gram = @("indexing") }
+        @{ label = "確認で取りやめたら、帯もステータスも触らない。始める前に止めた gram 索引の裏の仕事を頼み直す"; exit = 2; canceled = $true; closed = 0; statuses = @(); resume = "import"; gram = @("import") }
+        @{ label = "更新を中止したときは、帯もステータスも触らない。止めた裏の仕事を頼み直す"; exit = 2; canceled = $false; closed = 0; statuses = @(); resume = "open"; gram = @("open") }
+        @{ label = "始める前に止めた裏の仕事が無ければ、中止でも頼まない"; exit = 2; canceled = $false; closed = 0; statuses = @(); resume = $null; gram = @() }
+        @{ label = "完了したときは、gram 索引は回の終わりに作ったので頼まない"; exit = 0; canceled = $false; closed = 0; statuses = @(); resume = "import"; gram = @() }
+        @{ label = "続けられなかったときは、エラーのメッセージだけ。止めた裏の仕事を頼み直す"; exit = 1; canceled = $false; closed = 0; statuses = @("message:インデックスを更新できませんでした。`n`n詳しくはログを確認してください。"); resume = "import"; gram = @("import") }
     ) {
-        param ($label, $exit, $canceled, $closed, $statuses, $gram)
+        param ($label, $exit, $canceled, $closed, $statuses, $resume, $gram)
+        $script:gramBuildResumeAfterIndexing = $resume
         $script:indexingCanceledAtConfirm = $canceled
         $code = $exit
         $script:indexingSession = [pscustomobject]@{ Channel = @{ OnlySkipped = @(); Plan = @{} } } |
@@ -258,6 +260,7 @@ Describe "finishIndexing" -Tag Unit {
         $script:bannerClosed | Should -Be $closed
         @($script:statuses) | Should -Be @($statuses)
         @($script:gramRequests) | Should -Be @($gram)
+        $script:gramBuildResumeAfterIndexing | Should -BeNullOrEmpty -Because "次の回に持ち越さない"
     }
 
     It "回の終わりで、行に置いた割合の控えを消す" {
@@ -326,9 +329,9 @@ Describe "更新を始める道（continueStartIndexing から確認まで）の
         function getTargetsKey { param ($folders) "" }
         function updateIndexDetailPanel { }
         function newIndexerChannel { param ($confirmTargets, $onlyNames) @{ Plan = @{} } }
-        function newIndexingSession { param ($channel) @{ Channel = $channel } }
+        function newIndexingSession { param ($channel) $script:startOrder.Add("newIndexingSession"); @{ Channel = $channel } }
         function showIndexingPanel { }
-        function stopGramBuild { }
+        function stopGramBuild { $script:startOrder.Add("stopGramBuild"); return "open" }
     }
 
     BeforeEach {
@@ -342,8 +345,14 @@ Describe "更新を始める道（continueStartIndexing から確認まで）の
             IndexingProgressDetail = [pscustomobject]@{ Text = "" }
             IndexingStopButton     = [pscustomobject]@{ IsEnabled = $true }
         }
+        $script:startOrder = New-Object System.Collections.Generic.List[string]
         $legacy = @{ HasLegacyIndex = $false; ContentEmpty = $true }
         continueStartIndexing $legacy @()
+    }
+
+    It "インデクサを始める前に gram 索引の裏の仕事を止め、止めた仕事の時機を覚える" {
+        @($script:startOrder) | Should -Be @("stopGramBuild", "newIndexingSession")
+        $script:gramBuildResumeAfterIndexing | Should -Be "open"
     }
 
     It "確認で取りやめたら、ステータスバーに何も出さない（前の操作の結果を残す）" {
