@@ -4602,6 +4602,11 @@
 <td><code>速くする部品（DLL）を使えません: &lt;短い理由&gt;</code>。短い理由は、版の印が違う・口の版が違う <code>ビルドし直しが要ります</code> / ブロックされている（0x80131515） <code>読み込みを止められています</code> / そのほかの読み込みの失敗 <code>読み込めません</code> / ソースが無い <code>ソースがありません</code> / ソースを読めない <code>ソースを読めません</code>。ツールチップに、原因・<code>今は PowerShell だけで動いています（検索の結果は同じで、遅くなります）。</code>・<code>管理者に知らせてください。</code>・詳しく（例外の文）を出す。同じ理由を <code>gui_error_log.txt</code> に <code>速くする部品（DLL）を使えません（起動時）</code> の見出しで 1 件書く（詳しくが空なら、その行は書かない）。決める裏の仕事そのものが失敗したときは知らせを出さず、<code>速くする部品（DLL）を使えるかを決められませんでした（起動時）</code> の見出しで例外の文を書く（<a href="../../structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>・<a href="../../../guide/native/#ステータスバーの知らせ">管理者向けの手順</a>）</td>
 </tr>
 <tr>
+<td>「バージョン情報」の「速くする部品（DLL）：」の行（<code>NativeText</code>。<code>getAboutNativeText</code>）</td>
+<td>いつも（使っているときも、使えないときも出す）。起動のときに裏で 1 回だけ決めた結果（上のステータスバーと同じ結果）を出す。開いている間に結果が届いたら、その場で書き換える</td>
+<td>使っている <code>使っています（版 &lt;ソースの SHA-256 の先頭 12 文字&gt;）</code> / DLL を置いていない <code>置いていません</code> / 使えない <code>使えません（&lt;理由&gt;）</code>。理由は、制限言語モード <code>制限言語モードのため</code> / 単一 .ps1 版 <code>単一 .ps1 版のため</code>（この 2 つは DLL の有無を見ずに決まる。DLL を置いていなくても出る）/ 版の印が違う・口の版が違う <code>ビルドし直しが要ります</code> / ブロックされている（0x80131515） <code>読み込みを止められています</code> / そのほかの読み込みの失敗 <code>読み込めません</code> / ソースが無い <code>ソースがありません</code> / ソースを読めない <code>ソースを読めません</code>（知らない理由は理由の名前をそのまま出す。短い理由はステータスバーと同じ <code>getNativeShortReason</code>）。PowerShell の道に倒す切り替えのときは <code>使っていません（PowerShell だけで動かす切り替え）</code>。決める前に開いたときは <code>調べています…</code>、決める裏の仕事が失敗した・結果が返らなかったときは <code>分かりません（調べられませんでした）</code>（<a href="../../structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）</td>
+</tr>
+<tr>
 <td>ステータス</td>
 <td>残った Office を終了した / 変わっていて止めなかった / できなかった</td>
 <td><code>Office を N 件終了しました。</code> / <code>PID &lt;N&gt; は確認の後に別のプロセスに変わったため、終了しませんでした。</code>（一部が変わっていたときは件数の文に続ける。複数なら <code>PID 9316・9320 は…</code>。1 件も止めず変わったものだけのときは件数の文を出さない）/ <code>PID &lt;N&gt; を終了できませんでした：&lt;理由&gt;</code>（末尾に足す）（<a href="../leftover-office/">起動時の確認</a>）</td>
@@ -4630,11 +4635,6 @@
 <td>ダイアログ</td>
 <td>画面が出る前（<code>gui.ps1</code> の <code>try</code> の <code>catch</code> が呼ぶ <code>reportStartupFailure</code>）の起動の失敗。<code>shared.ps1</code> の読み込む部品が無いなど、メッセージボックスは出せるがまだ <code>writeErrorLog</code> が無い場面</td>
 <td><code>予期しないエラーが発生しました。&lt;例外メッセージ&gt;</code>（記録のファイル名を残せたときは「詳しい内容は &lt;ファイル名&gt; に残しています。」を続ける。<code>writeErrorLog</code> が使えれば <code>gui_error_log.txt</code>、無ければツールのフォルダの <code>startup_error.txt</code>（書き込めなければ記録は残らない。<a href="../../../safety/disclosure/#起動に失敗したときの知らせtebunkobat">起動に失敗したときの知らせ</a>）。メッセージボックス自体を出せない場面（制限言語モード・WPF が読めない）は <code>tebunko.bat</code> が Notepad で示す）</td>
-</tr>
-<tr>
-<td>「バージョン情報」の「速くする部品（DLL）：」の行（<code>NativeText</code>。<code>getAboutNativeText</code>）</td>
-<td>いつも（使っているときも、使えないときも出す）。起動のときに裏で 1 回だけ決めた結果を出す</td>
-<td>使っている <code>使っています（版 &lt;ソースの SHA-256 の先頭 12 文字&gt;）</code> / DLL を置いていない <code>置いていません</code> / 使えない <code>使えません（&lt;理由&gt;）</code>。理由は、制限言語モード <code>制限言語モードのため</code> / 単一 .ps1 版 <code>単一 .ps1 版のため</code> / 版の印が違う・口の版が違う <code>ビルドし直しが要ります</code> / ブロックされている（0x80131515） <code>読み込みを止められています</code> / そのほかの読み込みの失敗 <code>読み込めません</code> / ソースが無い <code>ソースがありません</code> / ソースを読めない <code>ソースを読めません</code>（知らない理由は理由の名前をそのまま出す）。PowerShell の道に倒す切り替えのときは <code>使っていません（PowerShell だけで動かす切り替え）</code>。決める前に開いたときは <code>調べています…</code>、決める裏の仕事が失敗したときは <code>分かりません（調べられませんでした）</code>（<a href="../../structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）</td>
 </tr>
 </tbody>
 </table>
