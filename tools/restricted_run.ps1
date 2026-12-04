@@ -10,7 +10,10 @@
 #   4. 方針が効いたかを見る（-Command の PowerShell が制限言語モードになるか・許可していない置き場の DLL を rundll32 が読めないか）
 #   5. 確かめをもう 1 回流し、場面ごとの見込みと比べる。script-constrained では tebunko.bat の起動も試す
 #   6. 結果を <Out>\result.md（ジョブの要約にも足す）と JSON・方針・イベントログに残す。見込みと違えば終了コード 1
-# 子の PowerShell は、TEMP を <Base>\temp（方針で許していない場所）にして起動する（ふつうの PC の %TEMP% と同じ扱いにするため）。
+# 方針を入れた後の確かめ（4・5）は、新しく作った利用者（gate2user）が、タスク スケジューラのタスクとして動かす。
+# 実行機の利用者のプロセスには AppLocker の方針が効かなかったため（結果は docs/guide/native.md「制限のある環境」）。
+# その利用者の %TEMP% は C:\Users の下で、方針で許していないので、-Command で起動した PowerShell は制限言語モードになる。
+# バッチのログオンの権利が要るので Administrators に入れるが、タスクは昇格しない（RunLevel Limited）。AppLocker の規則は Everyone に当てている。
 param (
     [Parameter(Mandatory = $true)]
     [ValidateSet("dll-blocked", "script-constrained", "allowed-path", "allowed-hash", "wdac-dll")]
@@ -27,8 +30,10 @@ $repo = (Resolve-Path "$PSScriptRoot\..").ProviderPath
 $Out = (Resolve-Path $Out).ProviderPath
 $tool = Join-Path $Base "tool"
 $batDir = Join-Path $Base "bat"
-$tempDir = Join-Path $Base "temp"
+$userDir = Join-Path $Base "out"
 $controlDir = Join-Path $Base "control"
+$taskUser = "gate2user"
+$taskPassword = ""
 $baseLeaf = Split-Path $Base -Leaf
 $lines = New-Object System.Collections.Generic.List[string]
 $checks = New-Object System.Collections.Generic.List[object]
@@ -55,12 +60,60 @@ function copyTool {
     $global:LASTEXITCODE = 0
 }
 
+function newTaskUser {
+    # 確かめを動かす利用者と、その利用者が結果を書く置き場を作る
+    $script:taskPassword = "Gt2!" + [guid]::NewGuid().ToString("N")
+    & net.exe user $taskUser $script:taskPassword /add | Out-Null
+    & net.exe localgroup Administrators $taskUser /add | Out-Null
+    [void](New-Item -ItemType Directory -Force -Path $userDir)
+    & icacls.exe $userDir /grant "*S-1-1-0:(OI)(CI)M" | Out-Null
+}
+
+function invokeAsUser {
+    # 1 行のコマンドを、確かめの利用者のタスクとして cmd.exe で動かし、終わるまで（長くても seconds 秒）待って、出力を返す。
+    # 終わらないもの（窓を出して待つ rundll32 など）は止める
+    param ([string]$name, [string]$commandLine, [int]$seconds = 120)
+    $outFile = Join-Path $userDir "$name.txt"
+    $taskName = "gate2-$name"
+    $action = New-ScheduledTaskAction -Execute "$env:windir\System32\cmd.exe" -Argument "/c `"$commandLine > $outFile 2>&1`""
+    Register-ScheduledTask -TaskName $taskName -Action $action -User $taskUser -Password $script:taskPassword -RunLevel Limited -Force | Out-Null
+    Start-ScheduledTask -TaskName $taskName
+    # 267009 は動いている・267011 はまだ動いていない（SCHED_S_TASK_RUNNING・SCHED_S_TASK_HAS_NOT_RUN）
+    $result = 267011
+    for ($i = 0; $i -lt $seconds; $i++) {
+        Start-Sleep -Seconds 1
+        $result = (Get-ScheduledTaskInfo -TaskName $taskName).LastTaskResult
+        if ((Get-ScheduledTask -TaskName $taskName).State -ne "Running" -and $result -notin @(267009, 267011)) {
+            break
+        }
+    }
+    if ((Get-ScheduledTask -TaskName $taskName).State -eq "Running") {
+        Stop-ScheduledTask -TaskName $taskName
+        $result = "止めた（$seconds 秒）"
+    }
+    $text = ""
+    if (Test-Path -LiteralPath $outFile) {
+        $text = "$(Get-Content -LiteralPath $outFile -Raw)".Trim()
+    }
+    return [pscustomobject]@{ Result = "$result"; Output = $text }
+}
+
 function invokeProbe {
-    # tebunko を置いたフォルダの中の確かめを、新しい PowerShell で 1 回流す
-    param ([string]$label)
+    # tebunko を置いたフォルダの中の確かめを、新しい PowerShell で 1 回流す（asUser なら確かめの利用者で）
+    param ([string]$label, [bool]$asUser = $true)
     $json = Join-Path $Out "probe-$label.json"
-    $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$tool\tools\restricted_probe.ps1" -Out $json 2>&1 | Out-String
-    $code = $LASTEXITCODE
+    if ($asUser) {
+        $userJson = Join-Path $userDir "probe-$label.json"
+        $run = invokeAsUser "probe-$label" "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tool\tools\restricted_probe.ps1 -Out $userJson"
+        $code = $run.Result
+        $output = $run.Output
+        if (Test-Path -LiteralPath $userJson) {
+            Copy-Item -LiteralPath $userJson -Destination $json -Force
+        }
+    } else {
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$tool\tools\restricted_probe.ps1" -Out $json 2>&1 | Out-String
+        $code = $LASTEXITCODE
+    }
     $probe = $null
     if (Test-Path -LiteralPath $json) {
         $probe = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -79,7 +132,8 @@ function invokeProbe {
 
 function getSessionLanguageMode {
     # -Command で起動した PowerShell の言語モード（%TEMP% のスクリプトを許していなければ ConstrainedLanguage）
-    return (& powershell.exe -NoProfile -Command '$ExecutionContext.SessionState.LanguageMode' 2>&1 | Out-String).Trim()
+    param ([string]$name)
+    return (invokeAsUser $name 'powershell.exe -NoProfile -Command $ExecutionContext.SessionState.LanguageMode').Output
 }
 
 function getEvents {
@@ -95,19 +149,17 @@ function getEvents {
 function invokeControl {
     # 許可していない置き場の DLL（Windows の DLL の写し）を rundll32 で読ませる。方針の DLL の規則が効いていれば、イベント 8004（AppLocker）か
     # 3077（WDAC）が残る。rundll32 は入口が無いと窓を出して待つので、少し待って止める
-    $process = Start-Process -FilePath "$env:windir\System32\rundll32.exe" -ArgumentList "`"$controlDir\control.dll`",Nope" -PassThru
-    Start-Sleep -Seconds 5
-    if (!$process.HasExited) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-    }
+    [void](invokeAsUser "control" "rundll32.exe $controlDir\control.dll,Nope" 10)
 }
 
 function invokeLauncher {
-    # tebunko.bat を起動し、起動の失敗の記録（startup_error.txt）ができるかを待つ
-    param ([string]$dir, [int]$seconds)
+    # tebunko.bat を確かめの利用者で起動し、起動の失敗の記録（startup_error.txt）ができるかを待つ。
+    # tebunko.bat は PowerShell を start で起動してすぐ終わるので、タスクは記録より先に終わる
+    param ([string]$name, [string]$dir, [int]$seconds)
     $record = Join-Path $dir "startup_error.txt"
-    $output = & cmd.exe /c "$dir\tebunko.bat" 2>&1 | Out-String
-    $code = $LASTEXITCODE
+    $run = invokeAsUser $name "$dir\tebunko.bat" 30
+    $code = $run.Result
+    $output = $run.Output
     $text = ""
     for ($i = 0; $i -lt $seconds; $i++) {
         if (Test-Path -LiteralPath $record) {
@@ -117,7 +169,7 @@ function invokeLauncher {
         }
         Start-Sleep -Seconds 1
     }
-    return [pscustomobject]@{ ExitCode = $code; Output = $output.Trim(); Record = $text }
+    return [pscustomobject]@{ ExitCode = $code; Output = $output; Record = $text }
 }
 
 function enableAppLocker {
@@ -207,16 +259,17 @@ if ($LASTEXITCODE -ne 0) {
 if ($Scenario -eq "script-constrained") {
     copyTool $batDir
 }
-[void](New-Item -ItemType Directory -Force -Path $tempDir, $controlDir)
+[void](New-Item -ItemType Directory -Force -Path $controlDir)
 Copy-Item -LiteralPath "$env:windir\System32\msimg32.dll" -Destination "$controlDir\control.dll"
+newTaskUser
+writeLine "実行機の利用者: $(& whoami.exe)・確かめの利用者: $((invokeAsUser 'whoami' 'whoami.exe').Output)"
+writeLine ""
 
 # 2. 方針の前
 $before = invokeProbe "before"
 addCheck "方針の前は DLL を使う" "loaded" "$($before.Reason)" ($before.Reason -eq "loaded")
 
-# 3. 方針を入れる。以後の子の PowerShell は、許していない %TEMP% を使う
-$env:TEMP = $tempDir
-$env:TMP = $tempDir
+# 3. 方針を入れる
 $wdacId = ""
 if ($Scenario -eq "wdac-dll") {
     try {
@@ -230,8 +283,8 @@ if ($Scenario -eq "wdac-dll") {
 
 # 4. 効いたか
 $session = ""
-for ($i = 0; $i -lt 20; $i++) {
-    $session = getSessionLanguageMode
+for ($i = 0; $i -lt 10; $i++) {
+    $session = getSessionLanguageMode "session-$i"
     if ($session -eq "ConstrainedLanguage") {
         break
     }
@@ -254,7 +307,8 @@ if ($Scenario -ne "wdac-dll") {
     addCheck "DLL の規則が効く（許可していない置き場の DLL を rundll32 が読めない）" "8004 あり" "$controlBlocked" $controlBlocked
 }
 
-# 5. 方針の後
+# 5. 方針の後（実行機の利用者のままの確かめは、比べるために残すだけ）
+[void](invokeProbe "after-runner" $false)
 $after = invokeProbe "after"
 $matcherReached = "$($after.Matcher)" -match '^System\.NotSupportedException: '
 switch ($Scenario) {
@@ -271,7 +325,7 @@ switch ($Scenario) {
         addCheck "理由は language-mode" "language-mode" "$($after.Reason)" ($after.Reason -eq "language-mode")
         addCheck "ステータスバーに知らせを出さない" "False" "$($after.ViewShow)" ($after.ViewShow -eq $false)
         # フォルダごと許可していないとき（tebunko.bat もスクリプトの規則の対象）
-        $denied = invokeLauncher $tool 20
+        $denied = invokeLauncher "bat-denied" $tool 20
         writeLine "### tebunko.bat（フォルダを許可していない）"
         writeLine ""
         writeLine '```'
@@ -282,7 +336,7 @@ switch ($Scenario) {
         writeLine ""
         addCheck "tebunko.bat はスクリプトの規則で止まり、記録も残らない" "記録なし" $(if ($denied.Record) { "記録あり" } else { "記録なし" }) (!$denied.Record)
         # tebunko.bat だけを許可したとき（.ps1 は許可していない）
-        $allowed = invokeLauncher $batDir 90
+        $allowed = invokeLauncher "bat-allowed" $batDir 90
         writeLine "### tebunko.bat（tebunko.bat だけを許可）"
         writeLine ""
         writeLine '```'
