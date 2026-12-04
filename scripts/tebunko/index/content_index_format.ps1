@@ -392,7 +392,10 @@ function planContentIndexParts {
     }
 
     # 新しい元のファイル（どの本文インデックスのファイルにも無かったもの）を、元のファイル名の順に足す
-    foreach ($book in @($replace.Values | Sort-Object { [string]$_.Name })) {
+    # （カルチャの比べで同じになる名前は序数の順。sortByCultureThenOrdinal）
+    $newBooks = [object[]]@($replace.Values)
+    sortByCultureThenOrdinal ([string[]]@($newBooks | ForEach-Object { [string]$_.Name })) $newBooks
+    foreach ($book in $newBooks) {
         addContentIndexBookToPlan $plan $book $maxBytes
     }
     return , @($plan | Sort-Object { $_.Extension }, { $_.Part })

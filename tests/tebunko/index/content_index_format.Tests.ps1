@@ -171,6 +171,18 @@ Describe "planContentIndexParts" -Tag Unit {
         $parts = @(@{ Extension = "xlsx"; Part = 3; Books = @((newBook "a.xlsx" 5000)) })
         describePlan (planContentIndexParts $parts @((newBook "b.xlsx" 5000)) @() 4000) | Should -Be "xlsx.3:a.xlsx:そのまま | xlsx.4:b.xlsx:書く"
     }
+
+    It "新しい元のファイルのうち、カルチャの比べで同じになる名前（<case>）は、渡した順によらず序数の順に足す" -TestCases @(
+        @{ case = "ソフトハイフン"; names = @("ab.xlsx", "a$([char]0xAD)b.xlsx") },
+        @{ case = "ß と ss"; names = @("strasse.xlsx", "stra$([char]0xDF)e.xlsx") },
+        @{ case = "NFD と NFC"; names = @("e$([char]0x301).xlsx", "$([char]0xE9).xlsx") }
+    ) {
+        param ($case, $names)
+        foreach ($order in @($names), @($names[1], $names[0])) {
+            $plan = planContentIndexParts @() @($order | ForEach-Object { newBook $_ 10 }) @() 4000
+            convertToCharCodes @($plan[0].Books | ForEach-Object { $_.Name }) | Should -Be (convertToCharCodes $names)
+        }
+    }
 }
 
 Describe "planContentIndexParts（分けた塊）" -Tag Unit {
