@@ -66,6 +66,22 @@ Describe "perf_common.ps1 の子のスクリプトの実行" -Tag Unit {
         $out = @(runChild "Write-Output 'ok-line'; exit 0")
         $out | Should -Contain "ok-line"
     }
+
+    It "failureLog を渡すと、失敗したときだけ、子の出力（標準エラーを含む）の全部をファイルに残す" {
+        $path = Join-Path $TestDrive "child_log.ps1"
+        $log = Join-Path $TestDrive "logs\child-failure.log"
+        [System.IO.File]::WriteAllText($path, "1..30 | ForEach-Object { Write-Output ('line' + `$_) }; [Console]::Error.WriteLine('err-line'); exit 4", (New-Object System.Text.UTF8Encoding($true)))
+        { invokeChildScript $path @() 3 -failureLog $log | Out-Null } | Should -Throw
+        $text = [System.IO.File]::ReadAllText($log)
+        $text | Should -BeLike "*終了コード 4*"
+        $text | Should -BeLike "*line1*"
+        $text | Should -BeLike "*err-line*"
+        $okLog = Join-Path $TestDrive "logs\child-ok.log"
+        $okPath = Join-Path $TestDrive "child_ok.ps1"
+        [System.IO.File]::WriteAllText($okPath, "Write-Output 'ok'; exit 0", (New-Object System.Text.UTF8Encoding($true)))
+        invokeChildScript $okPath @() -failureLog $okLog | Out-Null
+        [System.IO.File]::Exists($okLog) | Should -BeFalse
+    }
 }
 
 Describe "perf_common.ps1 の子の異常終了のイベント" -Tag Unit {

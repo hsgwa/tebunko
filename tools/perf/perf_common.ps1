@@ -108,11 +108,12 @@ function invokeChildScript {
     # 計測の子のスクリプトを別の powershell.exe で動かす。子の出力はそのまま流す（標準エラーも標準出力と同じ流れに入れる）。
     # 0 以外で終わったら、終了コード（10 進と 16 進。落ちたときの NTSTATUS が読める）と、子の出力の終わりの tailLines 行を、例外の文に入れて止める。
     # CI（GITHUB_ACTIONS が true）のときだけ、子が動いていた間の Application ログ（getChildCrashEvents）も入れる。手元の機械のログは読まない。
-    # 出力は CI のログと例外の文にだけ出し、ファイルには残さない
+    # 出力は CI のログと例外の文に出す。failureLog を渡すと、失敗したときだけ、子の出力（標準エラーを含む）の全部をそのファイルに残す（artifact で読む）
     param (
         [string]$scriptPath,
         [string[]]$arguments = @(),
-        [int]$tailLines = 20
+        [int]$tailLines = 20,
+        [string]$failureLog = ""
     )
 
     $lines = New-Object System.Collections.Generic.List[string]
@@ -143,6 +144,15 @@ function invokeChildScript {
             $events = @()
             try { $events = @(getChildCrashEvents $startedAt $endedAt) } catch { $events = @() }
             if ($events.Count -gt 0) { $message += "`n子が動いていた間の Application ログ（powershell.exe に関するもの）:`n" + ($events -join "`n") }
+        }
+        if ($failureLog) {
+            # 残せなくても、失敗の知らせ（例外）は変えない
+            try {
+                [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($failureLog))
+                [System.IO.File]::WriteAllLines($failureLog, [string[]]@($message, "", "子の出力の全部:") + [string[]]$lines.ToArray(), (New-Object System.Text.UTF8Encoding($true)))
+            } catch {
+                Write-Warning "子の出力を $failureLog に残せませんでした: $($_.Exception.Message)"
+            }
         }
         throw $message
     }

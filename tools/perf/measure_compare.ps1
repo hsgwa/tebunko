@@ -186,7 +186,8 @@ function invokeRounds($sides, $dataSets, $places) {
                 if ($ReusePack -and $r -eq 0 -and $side.Key -eq "target") { copyPackToTarget $places $data.Key }
                 $failed = $false
                 try {
-                    invokeChildScript $MeasureScript $runArgs
+                    # 失敗したときは、子（measure_perf.ps1）の出力の全部を、その起動の結果の置き場に残す（artifact に入る）
+                    invokeChildScript $MeasureScript $runArgs -failureLog (Join-Path $runOut "child-failure-measure_perf.log")
                 } catch {
                     # 子が結果を書いた後に失敗にした（冷えていなかった・期待する値から外れた）ときは、比べを続け、最後に失敗にする。結果が無ければそのまま止める。
                     # 捨ての起動の「冷えていなかった」だけは、値を使わないので警告にする（下）

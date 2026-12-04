@@ -194,7 +194,8 @@ if ($Index -and $selectedNames.Count -gt 0) {
 
 # 子のプロセスを起動する（失敗したら止める）
 function invokeChild([string]$script, [string[]]$arguments) {
-    invokeChildScript (Join-Path "$PSScriptRoot\perf" $script) $arguments
+    # 失敗したときは、子の出力の全部を結果の置き場（artifact に入る）に残す
+    invokeChildScript (Join-Path "$PSScriptRoot\perf" $script) $arguments -failureLog (Join-Path $Out "child-failure-$([System.IO.Path]::GetFileNameWithoutExtension($script)).log")
 }
 function readJson([string]$path) { [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8) | ConvertFrom-Json }
 
