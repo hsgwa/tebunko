@@ -230,9 +230,11 @@ function matchNativeContentIndexFile {
         $found = $native.Matcher::Run($request)
     } catch {
         # 形の崩れ（InvalidDataException）は、PowerShell の道と同じく呼ぶ側がこのファイルを飛ばす。
-        # それ以外（C# の部品の誤り）は、ファイルを飛ばして隠さず、検索の失敗として伝える（testNativeMatchFailure で見分ける）
+        # それ以外（C# の部品の誤り。内側の例外が無い PowerShell の側の失敗（メソッドが無い・型が合わない）も）は、
+        # ファイルを飛ばして隠さず、検索の失敗として伝える（testNativeMatchFailure で見分ける）
         $inner = $_.Exception.InnerException
-        if ($null -ne $inner -and $inner -isnot [System.IO.InvalidDataException]) { $inner.Data[${nativeMatchFailureKey}] = $true }
+        if ($null -eq $inner) { $_.Exception.Data[${nativeMatchFailureKey}] = $true }
+        elseif ($inner -isnot [System.IO.InvalidDataException]) { $inner.Data[${nativeMatchFailureKey}] = $true }
         throw
     } finally {
         $request.Text = $null

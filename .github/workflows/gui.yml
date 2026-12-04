@@ -59,7 +59,12 @@ jobs:
       - name: C# の部品（DLL）をビルドする（入力 native が 1 のとき）
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.native == '1' }}
         shell: powershell
-        run: .\scripts\native\build.ps1
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\scripts\native\build.ps1
+          $reason = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$PWD\scripts\tebunko\core\native.ps1'; (resolveNativeCore -dllPath '$PWD\scripts\native\tebunko.core.dll' -singleScript `$false -disabled `$false).Reason"
+          Write-Host "native: $reason"
+          if ("$reason".Trim() -ne "loaded") { throw "The DLL is not used: $reason" }
 
       - name: 画面のスモークテスト
         shell: powershell

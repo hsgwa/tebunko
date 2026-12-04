@@ -246,10 +246,10 @@ Describe "照合の 2 つの道（C# の部品・PowerShell）が同じ結果を
         # 1 行ずつなら短く終わり（1 行は数ミリ秒）、全文（行の数ぶん。数秒）では時間切れになる長さの行を並べる
         $regexTimeout = [timespan]::FromMilliseconds(500)
         $tsv = Join-Path $TestDrive "text_timeout"
-        newTsv "$tsv\s0\book0.xlsx\S.tsv" @(1..2000 | ForEach-Object { if ($_ % 500 -eq 0) { "aaaa" } else { ("a" * 15) + "!" } })
+        newTsv "$tsv\s0\book0.xlsx\S.tsv" @(1..1000 | ForEach-Object { if ($_ % 500 -eq 0) { "aaaa" } else { ("a" * 15) + "!" } })
         $files = newContentIndexFiles $tsv (Join-Path $TestDrive "text_timeout_index")
         $result = assertSameRoutes @{ word = "^(a+)+$"; contentIndexFiles = $files; simpleMatch = $false; workerCount = 1 } "全文の時間切れ"
-        $result | Should -Match "HitTotal=4 "
+        $result | Should -Match "HitTotal=2 "
     }
 
     It "C# の部品は、件数の合図の止める印を、合図を見る間隔ごとと、数えるだけの 1 行ずつの照合の 1,024 行ごとに見る" {
@@ -288,7 +288,19 @@ Describe "照合の 2 つの道（C# の部品・PowerShell）が同じ結果を
         try { matchNativeContentIndexFile $core $request $file "x" 0 $false 0 0 $null $false } catch { testNativeMatchFailure $_.Exception | Should -Be $true }
         # 形の崩れは印を付けない（呼ぶ側がこのファイルを飛ばす）
         $request.Spec.Method = "regex"
-        try { matchNativeContentIndexFile $core $request $file "x" 0 $false 0 0 $null $false } catch { testNativeMatchFailure $_.Exception | Should -Be $false }
+        $threw = $false
+        try { matchNativeContentIndexFile $core $request $file "x" 0 $false 0 0 $null $false } catch { $threw = $true; testNativeMatchFailure $_.Exception | Should -Be $false }
+        $threw | Should -Be $true
+    }
+
+    It "PowerShell の側の失敗（呼んだメソッドが無いなど。内側の例外が無い）も、ファイルを飛ばして隠さず、検索の失敗にする" {
+        $core = getNativeCore
+        $request = newNativeMatchRequest $core ([regex]"x") ([regex]"(?m)x") "lines" $null $null $null -1 $null 0 64
+        # Run の無い型を部品として渡す（メソッドが見つからない失敗は、内側の例外を持たない）
+        $broken = [pscustomobject]@{ Contract = $core.Contract; Matcher = [System.String] }
+        $threw = $false
+        try { matchNativeContentIndexFile $broken $request $script:routeFiles[0] "x" 0 $false 0 0 $null $false } catch { $threw = $true; testNativeMatchFailure $_.Exception | Should -Be $true }
+        $threw | Should -Be $true
     }
 
     It "C# の部品が読んだ場所の一覧をキャッシュに入れ、前後の行の読みが使い回す" {

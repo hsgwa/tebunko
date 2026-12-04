@@ -365,7 +365,8 @@ BeforeAll {
     }
 
     # System.Threading の公開型のうち、Volatile のほかの名前（ジェネリックの `1 などは外す）と lock を当てる正規表現（findCSharpProblems の Threading）。
-    # C# の部品が参照するアセンブリ（mscorlib・System.dll・System.Core.dll。scripts\native\build.ps1）から集める
+    # C# の部品が参照するアセンブリ（mscorlib・System.dll・System.Core.dll。scripts\native\build.ps1）から集める。
+    # テストを流す機械の .NET から作るので、Timeout・Interlocked のような、スレッドに見えない名前も止まる（使うときは、ここで外す理由を書く）
     $threadingNames = @(@([object].Assembly, [System.Uri].Assembly, [System.Linq.Enumerable].Assembly) |
         ForEach-Object { $_.GetExportedTypes() } | Where-Object { $_.Namespace -eq "System.Threading" -and !$_.IsNested } |
         ForEach-Object { $_.Name -replace '`\d+$', '' } | Where-Object { $_ -ne "Volatile" } | Sort-Object -Unique)
