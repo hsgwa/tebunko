@@ -55,6 +55,8 @@ $settings = [ordered]@{
 
 . ([WildcardPattern]::Escape((Join-Path $toolCopy "scripts\tebunko\lib.ps1").Replace('`', '``')))
 assertTebunkoFunctions @("newIndexerChannel")
+# どの経路で読むか（C# の部品を使うかと、使わないときの理由）。C# の部品の土台が無い版は "none"
+$native = if (Get-Command getNativeCoreStatus -CommandType Function -ErrorAction SilentlyContinue) { [string](getNativeCoreStatus).Reason } else { "none" }
 $channel = newIndexerChannel -retryFailed $false -confirmTargets $false -workers -1
 
 Write-Host ("取り込みを測ります（{0} ファイル・読み取りのスレッド {1}・Office: {2}）…" -f $counts.Total, $Threads, (getIngestLanes $counts))
@@ -83,19 +85,21 @@ $perFileMs = if ($ingestSeconds -gt 0) { $ingestSeconds * 1000 / $counts.Total }
 
 $result = [ordered]@{
     Files = $counts; Total = $counts.Total; Done = $status.Done; Failed = $status.Failed
-    Threads = $Threads; Lanes = (getIngestLanes $counts)
+    Threads = $Threads; Lanes = (getIngestLanes $counts); Native = $native
     Seconds = [Math]::Round($seconds, 2)
     Phases = @($phaseSeconds.Keys | ForEach-Object { [ordered]@{ Phase = $_; Seconds = [Math]::Round($phaseSeconds[$_], 2) } })
     IngestSeconds = [Math]::Round($ingestSeconds, 2)
     PerFileMs = $(if ($null -ne $perFileMs) { [Math]::Round($perFileMs, 1) } else { $null })
     Stages = $(if ($null -ne $stageTimings) { $stageTimings.Stages } else { $null })
     Kinds = $(if ($null -ne $stageTimings) { $stageTimings.Kinds } else { $null })
+    # Word・PowerPoint の文書を C# の部品で読んだ件数（"C#"）と、読み直しの理由の種類ごとの件数（無い版・C# の部品を使わない回は $null か空）
+    NativeReads = $(if ($null -ne $stageTimings) { $stageTimings.Native } else { $null })
     Resources = (getPhaseResources $samples)
     PeakWorkingSetMB = [Math]::Round([System.Diagnostics.Process]::GetCurrentProcess().PeakWorkingSet64 / 1MB, 1)
     Samples = $samples
 }
 [System.IO.File]::WriteAllText($Out, ($result | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
-Write-Host ("  {0:N1} 秒（取り込み {1:N1} 秒・成功 {2}・失敗 {3}）" -f $seconds, $ingestSeconds, $status.Done, $status.Failed)
+Write-Host ("  {0:N1} 秒（取り込み {1:N1} 秒・成功 {2}・失敗 {3}・C# の部品 {4}）" -f $seconds, $ingestSeconds, $status.Done, $status.Failed, $native)
 } finally {
     $guardReport = finishWorkspaceGuard $workspaceGuard
 }

@@ -12,6 +12,8 @@
 #   - scripts/ の .xaml は structure（XML として読めるか・画面の部品の名前）と table_border（表に外枠を付けない）
 #   - scripts/native/ の .cs（C# の部品）と build.ps1 は、ビルド・版の印・読み込みのテスト（tests/tebunko/core/native）と safety
 #     （C# のソースの禁止の語・コンパイラを呼ぶ所）。build.ps1 は、scripts/ の .ps1 と同じ構成と設計の決まりの検査も
+#   - Word・PowerPoint の読み手（scripts/native/OfficeReader.cs・scripts/shared/office/office_reader.ps1）は、2 つの読み手が同じ結果を出す表
+#     （tests/tebunko/core/native_office）も
 #   - tests/gui/（本物の画面を開くテスト。タグ Gui）は選ばない。毎日の CI（nightly.yml から呼ぶ gui.yml）と手元の -Tag Gui で流す
 #   - tests/ の *.Tests.ps1 はそのテスト自身
 #   - tools/<名前>.ps1 は tests/tools/<名前>.Tests.ps1（無ければ流さない）。check_markdown_links.ps1 は links も
@@ -68,6 +70,10 @@ function selectCommitTests([string[]]$files, [string]$root) {
             & $add "tests/meta/table_border.Tests.ps1"
             & $add "tests/meta/settings_file_text.Tests.ps1"
             continue
+        }
+        # Word・PowerPoint の読み手は C# と PowerShell の 2 つ。どちらを変えても、同じ結果を出すことの表（native_office）を流す
+        if ($file -match '(?i)^scripts/(native/OfficeReader\.cs|shared/office/office_reader\.ps1)$') {
+            & $add "tests/tebunko/core/native_office.Tests.ps1"
         }
         if ($file -match '(?i)^scripts/native/[^/]+\.(cs|ps1)$') {
             & $add "tests/tebunko/core/native.Tests.ps1"

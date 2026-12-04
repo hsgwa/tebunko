@@ -150,6 +150,8 @@ function newIngestResult {
         Done = ($runs | ForEach-Object { $_.Done } | Measure-Object -Minimum).Minimum
         Failed = ($runs | ForEach-Object { $_.Failed } | Measure-Object -Maximum).Maximum
         Threads = $first.Threads; Lanes = $first.Lanes; Repeat = $runs.Count
+        # C# の部品を使ったか（理由）と、Word・PowerPoint の文書を C# で読んだ件数・読み直しの理由の種類ごとの件数（1 回目の分）
+        Native = $first.Native; NativeReads = $first.NativeReads
         Seconds = (getStats ([double[]]@($runs | ForEach-Object { $_.Seconds })))
         PhaseSeconds = $phases.ToArray()
         PerFileMs = (getStats ([double[]]@($runs | Where-Object { $null -ne $_.PerFileMs } | ForEach-Object { $_.PerFileMs })))
@@ -281,6 +283,7 @@ function newBookSampleEstimate {
         PerMBSeconds = $perMB
         PeakWorkingSetMB = $(if ($null -ne $run.PeakWorkingSetMB) { [double]$run.PeakWorkingSetMB } else { $null })
         Population = $population
+        Native = $run.Native; NativeReads = $run.NativeReads
         EstimateHours = $perFile.WallMs * $population / 1000 / 3600
     }
 }
@@ -317,6 +320,27 @@ function getBookSampleSpread {
     return $spread
 }
 
+function formatNativeReads {
+    # C# の部品を使ったか（getNativeCoreStatus の理由。無い版は "none"）と、Word・PowerPoint の文書を C# で読んだ件数・
+    # PowerShell の読み手で読み直した理由の種類ごとの件数を、1 行の文字列にする。reads は JSON を読んだもの（PSCustomObject）か辞書
+    param (
+        $native,
+        $reads
+    )
+
+    $text = "C# の部品: $(if ($native) { $native } else { '—' })"
+    $pairs = New-Object System.Collections.Generic.List[string]
+    if ($reads -is [System.Collections.IDictionary]) {
+        foreach ($key in $reads.Keys) { $pairs.Add("$key $($reads[$key])") }
+    } elseif ($null -ne $reads) {
+        foreach ($p in @($reads.PSObject.Properties)) { $pairs.Add("$($p.Name) $($p.Value)") }
+    }
+    if ($pairs.Count -gt 0) {
+        $text += "（Word・PowerPoint の文書: $($pairs -join '・')。C# は C# の部品で読んだ件数、ほかは読み直しの理由）"
+    }
+    return $text
+}
+
 function formatBookEstimateMarkdown {
     # 標本ごとの 1 件あたりの値・中身の 1 MB あたりの値・全体に伸ばした時間と、標本の件数による揺れを、Summary の節（Markdown）にする。
     # 1 件あたり 10 ms 未満の値は小数 2 桁で出す
@@ -345,5 +369,13 @@ function formatBookEstimateMarkdown {
     $spreadCells = foreach ($name in $bookEstimateMetrics.Keys) { if ($bookEstimateFixedMetrics -contains $name) { "（出さない）" } else { & $fmt $spread[$name] "{0:P1}" } }
     $spreadMB = foreach ($name in $bookEstimatePerMB.Keys) { & $fmt $spread["PerMB.$name"] "{0:P1}" }
     [void]$sb.AppendLine("| 揺れ（(最大 - 最小) ÷ 中央値） | | | | | | $($spreadCells -join ' | ') | $($spreadMB -join ' | ') | $(& $fmt $spread['PeakWorkingSetMB'] '{0:P1}') | |")
+    # どの経路で読んだか（標本ごと。C# の部品の情報の無い版の結果では出さない）
+    $withNative = @($estimates | Where-Object { $_.Native })
+    if ($withNative.Count -gt 0) {
+        [void]$sb.AppendLine()
+        foreach ($e in $withNative) {
+            [void]$sb.AppendLine([string]::Format($inv, "- {0:N0} 冊: {1}", $e.Books, (formatNativeReads $e.Native $e.NativeReads)))
+        }
+    }
     return $sb.ToString()
 }
