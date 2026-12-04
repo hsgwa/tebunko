@@ -1084,7 +1084,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -4901,6 +4901,22 @@
 <td><a href="../../gui/open-file/">元のファイルを開く</a></td>
 <td>newFileGroup, addFileGroupLocation, openFoundSource ほか結果の表の表示</td>
 </tr>
+<tr>
+<td><code>testSameName</code> / <code>newNameTable</code></td>
+<td>a, b / –</td>
+<td>bool / Hashtable</td>
+<td>名前（ファイル名・場所の名前）が同じか（OrdinalIgnoreCase） / 名前を鍵にするハッシュテーブル（OrdinalIgnoreCase。<code>Clone()</code> でも比べ方は保たれる）。<code>-eq</code> と <code>@{}</code> はカルチャの比べで、ソフトハイフン・ß と ss・NFC と NFD などだけが違う名前を同じとみなすため、名前の比べにはこちらを使う</td>
+<td><a href="../../index-data/format/">本文インデックスの形式</a></td>
+<td>readContentIndexLines, getContentIndexSplitChain, getHitOrderByNumber, getKindByLocation</td>
+</tr>
+<tr>
+<td><code>sortByCultureThenOrdinal</code></td>
+<td>keys, items</td>
+<td>–</td>
+<td>鍵の配列と、同じ並びの items を、その場で鍵の順に並べる。順は現在のカルチャ・大文字と小文字を区別しない比べで、それで同じになる鍵は序数の比べ（違う鍵はいつも同じ順になる）</td>
+<td><a href="../../index-data/format/">本文インデックスの形式</a></td>
+<td>getIndexFolderBooks, planContentIndexParts</td>
+</tr>
 </tbody>
 </table>
 <p>日時の文字列は <code>formatTime</code>（time → string。当日なら <code>H:mm</code>、それ以前は <code>M/d H:mm</code>。<code>$null</code> は空。判断層の <code>search_bar_view.ps1</code> と画面層が使う）も <code>text.ps1</code> にある。</p>
@@ -5351,7 +5367,7 @@
 <td><code>getIndexFolderBooks</code></td>
 <td>folder</td>
 <td><code>@{Name; Places}</code> の並び</td>
-<td>フォルダ直下の元のファイルごとのフォルダ（<code>&lt;ファイル名.xlsx&gt;\&lt;場所&gt;.tsv</code>）から、本文インデックスに入れる元のファイルと場所の並びを作る（ファイル名は <code>convertIndexFileNameToPlace</code> で場所に戻す。並びは前の版と同じになるよう、戻した場所を符号化し直したキーで並べ替える）</td>
+<td>フォルダ直下の元のファイルごとのフォルダ（<code>&lt;ファイル名.xlsx&gt;\&lt;場所&gt;.tsv</code>）から、本文インデックスに入れる元のファイルと場所の並びを作る（ファイル名は <code>convertIndexFileNameToPlace</code> で場所に戻す。並びは前の版と同じになるよう、戻した場所を符号化し直したキーで並べ替える。元のファイルはフォルダの名前で先に分け、元のファイルの中の場所はキーの順、元のファイルは最初の場所のキーの順に <code>sortByCultureThenOrdinal</code> で並べる。名前がハイフン・全角と半角・かな・アクセント・ソフトハイフンなどだけ違う元のファイルも、場所が混ざらず別の元のファイルになる）</td>
 <td>同上</td>
 <td>convertFolderToContentIndex</td>
 </tr>

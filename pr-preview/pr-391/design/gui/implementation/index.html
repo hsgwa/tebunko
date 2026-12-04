@@ -1084,7 +1084,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -4520,7 +4520,7 @@
 </tr>
 <tr>
 <td><code>scripts/tebunko/xaml/shell/nav.xaml</code><br><code>shell/status_bar.xaml</code><br><code>shell/notice_banner.xaml</code></td>
-<td>窓の枠の部品。<code>nav.xaml</code> は左の欄（画面の一覧の <code>NavList</code>・注意の印 <code>IndexTabBadge</code>・下の［バージョン情報］<code>AboutLink</code>）、<code>status_bar.xaml</code> は下端のステータスバー（いつもの文の <code>StatusText</code>・更新中の 1 行の <code>IndexingStatusText</code>・右の端の速くする部品（DLL）の知らせ <code>NativeStatusText</code>）、<code>notice_banner.xaml</code> は画面の上の知らせの帯 1 つ分（検索・インデックス管理・窓の上の 3 か所に差す）。<code>xaml/</code> の下のフォルダの XAML も、単一 .ps1 の作成（<code>tools/new_single_script.ps1</code>）が埋め込む</td>
+<td>窓の枠の部品。<code>nav.xaml</code> は左の欄（画面の一覧の <code>NavList</code>・注意の印 <code>IndexTabBadge</code>・下の［バージョン情報］<code>AboutLink</code>）、<code>status_bar.xaml</code> は下端のステータスバー（いつもの文の <code>StatusText</code>・更新中の 1 行の <code>IndexingStatusText</code>・右の端の高速化モジュールの知らせ <code>NativeStatusText</code>）、<code>notice_banner.xaml</code> は画面の上の知らせの帯 1 つ分（検索・インデックス管理・窓の上の 3 か所に差す）。<code>xaml/</code> の下のフォルダの XAML も、単一 .ps1 の作成（<code>tools/new_single_script.ps1</code>）が埋め込む</td>
 </tr>
 <tr>
 <td><code>scripts/tebunko/xaml/splash.xaml</code></td>
@@ -4548,7 +4548,7 @@
 </tr>
 <tr>
 <td><code>scripts/tebunko/xaml/dialog_about.xaml</code></td>
-<td>「バージョン情報」ダイアログ（左の欄の下の［バージョン情報］。<a href="../#画面構成">画面構成</a>）。アプリのアイコン・版・コミット・速くする部品（DLL）の状態・ライセンスを表示するだけで、入力も確認も無い。<code>ui/about_dialog.ps1</code> が開く</td>
+<td>「バージョン情報」ダイアログ（左の欄の下の［バージョン情報］。<a href="../#画面構成">画面構成</a>）。アプリのアイコン・版・コミット・高速化モジュールの状態・ライセンスを表示するだけで、入力も確認も無い。<code>ui/about_dialog.ps1</code> が開く</td>
 </tr>
 <tr>
 <td><code>scripts/shared/xaml/dialog_confirm.xaml</code></td>
@@ -4616,7 +4616,7 @@
 </tr>
 <tr>
 <td><code>scripts/tebunko/ui/about_dialog.ps1</code></td>
-<td>左の欄の下の［バージョン情報］（<code>shell/nav.xaml</code> の <code>AboutLink</code>）と「バージョン情報」ダイアログ（<code>dialog_about.xaml</code>）。<code>AboutLink</code> の <code>Click</code> でダイアログを開く。版・コミットの文字列（<code>about_view.ps1</code> の <code>getAboutView</code>）は <code>gui.ps1</code> が起動時に 1 回だけ組み立て、ダイアログを開くたびには読み直さない。速くする部品（DLL）の状態は、起動時にステータスバーの <code>startNativeStatusCheck</code>（<code>shell/status_bar.ps1</code>）が裏の仕事で決めた結果を <code>setAboutNativeStatus</code> で受け取って覚え（ここでは決めない）、ダイアログは文（<code>about_view.ps1</code> の <code>getAboutNativeText</code>）にして出すだけにする。ダイアログには GitHub とリリースのリンク（<code>getAboutLinks</code>）とライセンスの文（<code>getAboutLicenses</code>）を出し、リンクは <code>explorer.exe</code> に渡して既定のブラウザで開く。開くのは <code>getAboutLinks</code> の 2 つのアドレスと一字一句同じもの（<code>testAboutLinkUrl</code>）だけ</td>
+<td>左の欄の下の［バージョン情報］（<code>shell/nav.xaml</code> の <code>AboutLink</code>）と「バージョン情報」ダイアログ（<code>dialog_about.xaml</code>）。<code>AboutLink</code> の <code>Click</code> でダイアログを開く。版・コミットの文字列（<code>about_view.ps1</code> の <code>getAboutView</code>）は <code>gui.ps1</code> が起動時に 1 回だけ組み立て、ダイアログを開くたびには読み直さない。高速化モジュールの状態は、起動時にステータスバーの <code>startNativeStatusCheck</code>（<code>shell/status_bar.ps1</code>）が裏の仕事で決めた結果を <code>setAboutNativeStatus</code> で受け取って覚え（ここでは決めない）、ダイアログは文（<code>about_view.ps1</code> の <code>getAboutNativeText</code>）にして出すだけにする。ダイアログには GitHub とリリースのリンク（<code>getAboutLinks</code>）とライセンスの文（<code>getAboutLicenses</code>）を出し、リンクは <code>explorer.exe</code> に渡して既定のブラウザで開く。開くのは <code>getAboutLinks</code> の 2 つのアドレスと一字一句同じもの（<code>testAboutLinkUrl</code>）だけ</td>
 </tr>
 <tr>
 <td><code>scripts/tebunko/ui/shell/nav.ps1</code></td>
