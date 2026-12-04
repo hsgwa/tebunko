@@ -217,7 +217,7 @@ function convertFolderToContentIndex {
     $bookNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $written = 0
     $chars = 0L
-    $writtenNames = @{}
+    $writtenNames = newNameTable
     foreach ($part in $plan) {
         $name = getContentIndexFileName $part.Extension $part.Part
         $path = Join-Path $destFolder $name
@@ -329,7 +329,7 @@ function readPreviousContentIndexParts {
     )
 
     $parts = New-Object System.Collections.Generic.List[hashtable]
-    $texts = @{}
+    $texts = newNameTable
     $requeue = New-Object System.Collections.Generic.List[string]
     $remove = New-Object System.Collections.Generic.List[string]
     $dropped = New-Object System.Collections.Generic.List[hashtable]
@@ -461,7 +461,7 @@ function findIndexFoldersWithBooks {
     }
     $dirs = @($longRoot) + @([System.IO.Directory]::GetDirectories($longRoot, "*", [System.IO.SearchOption]::AllDirectories))
     foreach ($dir in $dirs) {
-        if ($dir -ne $longRoot -and (testIndexBookDir $dir $false)) { continue }
+        if (!(testSameName $dir $longRoot) -and (testIndexBookDir $dir $false)) { continue }
         if (testAnyEntry ([System.IO.Directory]::EnumerateDirectories($dir)) { param ($sub) testIndexBookDir $sub }) {
             $found.Add((fromLongPath $dir))
         }
@@ -565,7 +565,7 @@ function readContentIndexLines {
             # （続けて読むたびに、全体を読み直さず、場所の先頭からも読み飛ばさない）
             $info = [System.IO.FileInfo]::new($longPath)
             if (!$info.Exists) { return $nothing }
-            if ($null -ne $marks -and $marks.Path -eq $longPath -and $marks.Ticks -eq $info.LastWriteTimeUtc.Ticks -and $marks.Size -eq $info.Length) {
+            if ($null -ne $marks -and (testSameName $marks.Path $longPath) -and $marks.Ticks -eq $info.LastWriteTimeUtc.Ticks -and $marks.Size -eq $info.Length) {
                 $places = $marks.Places
                 $allCheckpoints = $(if ($null -ne $marks.Checkpoints) { $marks.Checkpoints.Clone() } else { newNameTable })
                 $found = $false

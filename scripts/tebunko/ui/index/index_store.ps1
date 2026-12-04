@@ -78,8 +78,8 @@ function applyIndexEdit {
     )
 
     # 大文字・小文字だけの変更も改名する（-ne は大文字・小文字を区別しないため -cne で比べる）
-    $renamed = $result.Name -cne $item.Name
-    if (!$renamed -and $result.Path -eq $item.Path) {
+    $renamed = !(testSameNameExactly $result.Name $item.Name)
+    if (!$renamed -and (testSameName $result.Path $item.Path)) {
         return
     }
     if (!$renamed) {
@@ -109,12 +109,12 @@ function completeIndexEdit {
     )
 
     $changes = New-Object System.Collections.Generic.List[string]
-    $renamed = $result.Name -cne $item.Name
+    $renamed = !(testSameNameExactly $result.Name $item.Name)
     if ($renamed) {
         $changes.Add("名前 [$($item.Name)] → [$($result.Name)]")
         $item.SetName($result.Name)
     }
-    if ($result.Path -ne $item.Path) {
+    if (!(testSameName $result.Path $item.Path)) {
         $changes.Add("場所 $($item.Path) → $($result.Path)")
         $item.SetPath($result.Path)
         $item.StatusChecked = $false
@@ -365,7 +365,7 @@ function deleteIndexes {
             # 消せたものを一覧から外す（失敗したものは残す）
             $results = @($output | ForEach-Object { $_ })
             foreach ($result in $results | Where-Object { $_.Ok }) {
-                $item = @($script:targetItems | Where-Object { $_.Name -eq $result.Name })[0]
+                $item = @($script:targetItems | Where-Object { testSameName $_.Name $result.Name })[0]
                 if ($item) { $script:targetItems.Remove($item) | Out-Null }
             }
             saveTargets
@@ -408,7 +408,7 @@ function deleteIndex {
     # （ワークスペースに届かないときは、一覧も設定も変えずに失敗を知らせる）
     # （終わるまでの間に一覧が読み直されると、行は別のオブジェクトになる。名前で探して外す）
     startIndexStoreJob "delete" $item.Name "" @() {
-        $removed = @($script:targetItems | Where-Object { $_.Name -eq $script:indexJobName })[0]
+        $removed = @($script:targetItems | Where-Object { testSameName $_.Name $script:indexJobName })[0]
         if ($removed) { $script:targetItems.Remove($removed) | Out-Null }
         saveTargets
         updateIndexSourceFile

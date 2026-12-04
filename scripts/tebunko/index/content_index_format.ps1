@@ -210,7 +210,7 @@ function convertPlaceToContentIndexMeta {
         # 埋め込みの番号（"ページ003[埋め込み2]" → 対象=埋め込み・埋め込み=2。場所を始めるキーではない）
         $meta["埋め込み"] = [string]$split.Number
     }
-    if ((convertContentIndexMetaToPlace $meta) -cne $place) {
+    if (!(testSameNameExactly (convertContentIndexMetaToPlace $meta) $place)) {
         # 番号の桁が違う（"ページ1"）など、組み立て直すと同じ名前にならないものは、名前をそのまま持つ
         $meta = [ordered]@{ "部分" = $place; "対象" = "本文" }
     }

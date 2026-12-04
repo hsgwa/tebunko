@@ -580,6 +580,16 @@ Describe "IngestPlanner" -Tag Io {
         $planner.Dropped.Count | Should -Be 0
     }
 
+    It "保存した一覧のうち、渡した一覧とパスがソフトハイフンだけ違うフォルダは続けない" {
+        $planner = [IngestPlanner]::new($kinds)
+        $planner.Folders = @([pscustomobject]@{ Path = "C:\data\ab"; Name = ""; Enabled = $true })
+        $saver = { param ($folders) @([pscustomobject]@{ Path = "C:\data\a$([char]0xAD)b"; Name = "ab"; Enabled = $true }) }
+
+        $planner.SaveNames(@([pscustomobject]@{ Path = "C:\data\ab"; Name = ""; Enabled = $true }), $saver)
+
+        @($planner.Folders).Count | Should -Be 0
+    }
+
     It "全部に名前があれば、設定ファイルを書かない" {
         $named = @([pscustomobject]@{ Path = $source; Name = "売上"; Enabled = $true })
         $file = Join-Path $TestDrive "保存なし\setting.config"

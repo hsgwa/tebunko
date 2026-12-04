@@ -553,7 +553,7 @@ class IngestPlanner {
         $saved = @(& $save $this.Folders)
         $this.Folders = @($saved | Where-Object {
             $savedPath = $_.Path
-            $_.Name -and @($targetFolders | Where-Object { $_.Path -eq $savedPath }).Count -gt 0
+            $_.Name -and @($targetFolders | Where-Object { testSameName $_.Path $savedPath }).Count -gt 0
         })
         writeIndexerLog "インデックス名を設定に保存しました: $((@($this.Folders | ForEach-Object { $_.Name }) -join '、'))"
     }

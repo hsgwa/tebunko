@@ -33,8 +33,8 @@ class IndexCatalog {
         # インデックス作成中は呼ばない（画面はインデックス作成中この操作を無効にする）。
         # フォルダの改名か取り込み一覧の書き換えに失敗したら例外にする（gram 索引と searchExcludes の整理は、失敗しても止めない）
         $dir = $this.Workspace.IndexDir
-        # 大文字・小文字だけの変更も改名するため、同じ名前かは大文字・小文字を区別して比べる（-ceq）
-        if ($oldName -eq "" -or $newName -eq "" -or $oldName -ceq $newName) {
+        # 大文字・小文字だけの変更も改名するため、同じ名前かは大文字・小文字を区別して文字コードで比べる（-ceq はソフトハイフンなどだけの変更を見落とす）
+        if ($oldName -eq "" -or $newName -eq "" -or (testSameNameExactly $oldName $newName)) {
             return
         }
 

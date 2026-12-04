@@ -106,7 +106,7 @@ function refreshFolderStatus {
         $script:folderCheckAgain = $true
         return
     }
-    $paths = @($script:targetItems | ForEach-Object { [string]$_.Path } | Where-Object { $_ } | Select-Object -Unique)
+    $paths = getUniqueNames @($script:targetItems | ForEach-Object { [string]$_.Path })
     if ($paths.Count -eq 0) {
         return
     }
@@ -117,7 +117,8 @@ function refreshFolderStatus {
     $queue = getWorkspaceJobQueue $paths
     startJob {
         param ($paths)
-        $result = @{}
+        # 別のスレッドで動くため、newNameTable（序数の比べの表）と同じものをここで作る
+        $result = [System.Collections.Hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
         foreach ($path in $paths) {
             # 届かないネットワークのフォルダでは Test-Path が例外（ネットワーク パスが見つかりません）になるため、無いものとする
             $found = $false
@@ -238,7 +239,7 @@ function refreshLeftoverIndexes {
     # 届かないときは空にして画面は止めない。読んでいる間にワークスペースを変えたときは、結果を捨てる
     # （仕事は順に動くので、続けて呼んだときは最後に読んだ結果が残る）
     $dir = [string]$workspace.Dir
-    if ($script:leftoverJobDir -ne $dir) {
+    if (!(testSameName $script:leftoverJobDir $dir)) {
         # ワークスペースを替えたときは、前の場所の控えを使わないよう空に戻す
         $script:leftoverIndexes = @()
     }
@@ -251,7 +252,7 @@ function refreshLeftoverIndexes {
         }
     } @($dir) {
         param ($output, $errorText)
-        if ($script:leftoverJobDir -ne [string]$workspace.Dir) {
+        if (!(testSameName $script:leftoverJobDir ([string]$workspace.Dir))) {
             return
         }
         $script:leftoverIndexes = if ($errorText) { @() } else { @($output | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Name = [string]$_.Name; Path = [string]$_.Path } }) }
@@ -287,7 +288,7 @@ function fillTargetItems {
         $script:targetItems.Clear()
         foreach ($folder in $folders) {
             $newItem = newFolderItem $folder.Path $folder.Enabled $folder.Name ($folder.Subfolders -ne $false) ($folder.IngestedSubfolders -ne $false)
-            $newItem.Checked = ($folder.Name -and $checkedNames -contains $folder.Name)
+            $newItem.Checked = ($folder.Name -and (testNameInList $folder.Name @($checkedNames)))
             $script:targetItems.Add($newItem)
         }
         # 印は読む前に取る（読んだあとに書き換わっても、次の前面復帰で気づける）
@@ -358,7 +359,7 @@ function refreshIndexViewsKeepingStatus {
 
 function syncIngestedSubfolders {
     # 設定の ingestedSubfolders（前回取り込んだときの subfolders。インデクサだけが書く）を、一覧の行（FolderItem）に読み直す。突き合わせる鍵はパス
-    $byPath = @{}
+    $byPath = newNameTable
     foreach ($folder in @(getTargetFolders)) { $byPath[[string]$folder.Path] = $folder.IngestedSubfolders }
     foreach ($item in $script:targetItems) {
         if ($byPath.ContainsKey([string]$item.Path)) { $item.IngestedSubfolders = [bool]$byPath[[string]$item.Path] }
@@ -367,10 +368,10 @@ function syncIngestedSubfolders {
 
 # インデックスごとの取り込む拡張子の設定と件数の控え（syncIndexTextExtensions が読み直す。一覧を描き直すたびにファイルを読まないよう、ここに控える）。
 # Excludes: 今の設定、Ingested: 前回取り込んだときの設定（インデクサだけが書く）、Counts: 件数の控え（インデックス名 → @{ Time; Counts }）。どれもインデックス名がキー
-$script:textExtState = @{ Excludes = @{}; Ingested = @{}; Counts = @{} }
+$script:textExtState = @{ Excludes = (newNameTable); Ingested = (newNameTable); Counts = (newNameTable) }
 
 # ネットワークの場所のワークスペースで使う、画面を開いてから取り込み終えた回の拡張子ごとの件数（インデックス名 → @{ Time; Counts }）
-$script:textExtCountsMemory = @{}
+$script:textExtCountsMemory = newNameTable
 
 function rememberTextExtCounts {
     # 終わり方 0 で終わった回の計画の行（Channel.Plan）の拡張子ごとの件数を、メモリに持つ（インデクサが書く控えと同じ内容・同じ日時の形）
@@ -489,7 +490,7 @@ function testIndexInRound {
     # 今の回で更新する行か（選んだものだけの回では、選んだ名前の行だけ）
     param ($item)
 
-    return (@($script:indexingOnlyNames).Count -eq 0 -or @($script:indexingOnlyNames) -contains $item.Name)
+    return (@($script:indexingOnlyNames).Count -eq 0 -or (testNameInList $item.Name @($script:indexingOnlyNames)))
 }
 
 $script:exportingNames = @()  # エクスポートで書き出している最中のインデックスの名前（行のバッジを「エクスポート中」にする）
@@ -498,7 +499,7 @@ function testIndexExporting {
     # 行がエクスポートで書き出している最中か
     param ($item)
 
-    return (@($script:exportingNames) -contains [string]$item.Name)
+    return (testNameInList ([string]$item.Name) @($script:exportingNames))
 }
 
 function setExportingRows {

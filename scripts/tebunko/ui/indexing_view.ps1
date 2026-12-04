@@ -19,7 +19,7 @@ function newPlanViewRows {
     foreach ($item in @($plan)) {
         # 空の配列を渡すと @($plan) に $null が 1 つ入るため、ここで外す
         if ($null -eq $item) { continue }
-        if (@($onlyNames).Count -gt 0 -and $item.区分 -ne ${planKindDropped} -and @($onlyNames) -notcontains [string]$item.インデックス名) { continue }
+        if (@($onlyNames).Count -gt 0 -and $item.区分 -ne ${planKindDropped} -and !(testNameInList ([string]$item.インデックス名) @($onlyNames))) { continue }
         $row = @{ Name = $item.インデックス名; Path = $item.元のフォルダ; TopOnlyText = (getIndexTopOnlyTagText $subfolders[[string]$item.インデックス名]); TextExtShown = $false; TextExtSummary = ""; TextExtTip = "" }
         if ($item.区分 -eq ${planKindDropped}) {
             # 選んだものだけの回でも出す（［更新を開始］で消えるため、利用者に見せずに消さない）
@@ -277,7 +277,7 @@ function testIndexingPlanSelected {
 
     if ($null -eq $item) { return $false }
     $names = @($onlyNames)
-    return ($names.Count -eq 0 -or $names -contains [string]$item.インデックス名)
+    return ($names.Count -eq 0 -or (testNameInList ([string]$item.インデックス名) $names))
 }
 
 function getIndexingConfirmFolderCount {
@@ -351,7 +351,7 @@ function getIndexingTextExcludeRemovalCount {
     )
 
     $total = 0
-    $seen = @{}
+    $seen = newNameTable
     foreach ($item in @($plan | Where-Object { $null -ne $_ -and $_.区分 -eq ${planKindIngest} })) {
         if (-not (testIndexingPlanSelected $item $onlyNames)) { continue }
         $name = [string]$item.インデックス名
@@ -408,9 +408,10 @@ function testIndexingTextExcludesChanged {
         [object[]]$after = @()
     )
 
-    $a = @($before | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Sort-Object -Unique)
-    $b = @($after | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Sort-Object -Unique)
-    return (($a -join "`n") -ne ($b -join "`n"))
+    # 重なりと順は序数の比べで除いて並べる（Sort-Object -Unique・-ne はカルチャの比べで、ソフトハイフンだけ違う拡張子を同じとみなす）
+    $a = getSortedNames (getUniqueNames @($before | ForEach-Object { ([string]$_).ToLowerInvariant() }))
+    $b = getSortedNames (getUniqueNames @($after | ForEach-Object { ([string]$_).ToLowerInvariant() }))
+    return !(testSameNameExactly ($a -join "`n") ($b -join "`n"))
 }
 
 function getIndexingRecountBandText {

@@ -330,7 +330,7 @@ function readEmbeddedObjectLines {
         if ($isSize -and $null -ne $sizeFailures) {
             # どの埋め込みの上限超過かが分かるよう、部品名が埋め込みそのものでなければ（出す文字の合計・埋め込みの中の部品）、
             # 埋め込みの名前を足す（ログは部品名をそのまま書く）
-            if ($exception.PartName -ne [string]$rel.Target) {
+            if (!(testSameNameExactly $exception.PartName ([string]$rel.Target))) {
                 $exception.PartName = "$($exception.PartName)（埋め込み: $($rel.Target)）"
             }
             $sizeFailures.Add($exception)

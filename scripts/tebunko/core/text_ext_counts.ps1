@@ -28,7 +28,7 @@ function readTextExtCounts {
         if ($item -isnot [System.Management.Automation.PSCustomObject] -or $item.Counts -isnot [System.Management.Automation.PSCustomObject]) {
             continue
         }
-        $counts = @{}
+        $counts = newNameTable
         foreach ($count in $item.Counts.PSObject.Properties) {
             $number = 0
             if ($count.Name -is [string] -and [int]::TryParse([string]$count.Value, [ref]$number) -and $number -ge 0) {

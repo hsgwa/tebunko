@@ -159,7 +159,7 @@ function getIndexTreeData {
     $storeWorkspace = newWorkspace (getWorkspaceDirOfIndexDir $dir)
     $currentNames = getIndexNamesWithContent $storeWorkspace.IndexDir
     $oldNames = findOldIndexNames $storeWorkspace
-    $result.OldIndexCount = @($oldNames | Where-Object { @($currentNames) -notcontains $_ }).Count
+    $result.OldIndexCount = @($oldNames | Where-Object { !(testNameInList $_ @($currentNames)) }).Count
 
     # 先祖すべての子を入れる（深い階層の展開・除外を戻すため）
     $indexRoots = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)

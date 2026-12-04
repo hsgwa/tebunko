@@ -181,7 +181,7 @@ function getFolderNameProblemText {
     if ($name -eq "") {
         return "名前を入力してください。"
     }
-    if ($name -ne $name.Trim()) {
+    if (!(testSameNameExactly $name $name.Trim())) {
         return "名前の前後に空白は使えません。"
     }
     if ($name.Length -gt ${maxFileNameLength}) {
@@ -242,6 +242,52 @@ function testSameName {
     )
 
     return [string]::Equals($a, $b, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function testSameNameExactly {
+    # 2 つの名前が、大文字と小文字まで含めて同じか（文字コードで比べる。-ceq もカルチャの比べで、ソフトハイフンなどだけ違う名前を同じとみなす）。
+    # 名前の変更で、大文字と小文字だけを変えたかを見分けるときに使う
+    param (
+        [string]$a,
+        [string]$b
+    )
+
+    return [string]::Equals($a, $b, [System.StringComparison]::Ordinal)
+}
+
+function testNameInList {
+    # name が list のどれかと等しいか。大文字・小文字を区別せず、文字の並びそのもので比べる（OrdinalIgnoreCase。
+    # PowerShell の -ieq・-contains・-in はカルチャに従い、ソフトハイフンなどの見えない文字を無視して一致してしまう）
+    param (
+        [string]$name,
+        [AllowEmptyCollection()]
+        [string[]]$list = @()
+    )
+
+    foreach ($item in @($list)) {
+        if ([string]::Equals($item, $name, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function getUniqueNames {
+    # 名前の並びから重なりを除いた配列を、最初に出た順のまま返す（大文字と小文字だけを区別しない序数の比べ。
+    # Select-Object -Unique・Sort-Object -Unique はカルチャの比べで、ソフトハイフンなどだけ違う名前を 1 つにまとめてしまう）。空の名前は除く
+    param (
+        [AllowEmptyCollection()]
+        [string[]]$names = @()
+    )
+
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $result = New-Object System.Collections.Generic.List[string]
+    foreach ($name in @($names)) {
+        if (-not [string]::IsNullOrEmpty($name) -and $seen.Add($name)) {
+            $result.Add($name)
+        }
+    }
+    return , $result.ToArray()
 }
 
 function newNameTable {

@@ -58,7 +58,7 @@ PSScriptAnalyzer は Windows PowerShell 5.1 に標準では入っていないた
 
 ## 設計の決まりの検査
 
-**設計の決まりの検査（`tests/meta/function_size.Tests.ps1`・`tests/meta/error_messages.Tests.ps1`）**
+**設計の決まりの検査（`tests/meta/function_size.Tests.ps1`・`tests/meta/error_messages.Tests.ps1`・`tests/meta/name_compare.Tests.ps1`）**
 
 タグ `Meta` で、`scripts/` の `.ps1` を AST で読むだけで確かめる（本体は読み込まない。Office もテストデータも要らない）。
 
@@ -66,6 +66,7 @@ PSScriptAnalyzer は Windows PowerShell 5.1 に標準では入っていないた
 |---|---|---|
 | `function_size` | 関数・メソッドが 80 行以内で、入れ子（`if`・`switch`・`for`・`foreach`・`while`・`do`・`try`）が 4 段以内であること。上限を超えるものは、許可の一覧（`<ファイル名>:<関数名>`・今の行数・段数・理由）にあること。許可の上限を超えて長く・深くしたものと、上限以下になったのに一覧に残っている項目・今のコードに無い項目は失敗にする（一覧は減らす一方にする） | 関数を分ける。分けられない理由があるときだけ一覧に理由を書いて足す |
 | `error_messages` | 利用者に出す文言の 3 種類（(A) `throw` の文字列、(B) `writeIndexerLog` の 1 つ目の引数のうち 2 つ目が `Yellow`・`Red` のもの、(C) `describeIngestError` の中の文字列）を取り出し、設計書の一覧にあること。変数・関数で渡す文言も、同じ関数の中・同じファイルの直下・ほかのファイルの直下の代入、`scripts/` の関数の呼び出しをたどって取り出す。埋め込む値（`$x`・`$(…)`・`-f` の `{0}`）は「1 文字以上の何か」として、一覧の 1 行のどこかに一致すれば載っているとする | 一覧に行を足す（文言の全体を書く。`…` で省かない）。利用者に届かない文言は、除外の一覧に理由つきで足す |
+| `name_compare` | 名前（ファイル名・フォルダのパス・インデックス名・シート名など）を、カルチャの比べ（ソフトハイフンなどの文字だけが違う名前を同じとみなす）で比べる形が無いこと。見るのは、`Sort-Object`・`Select-Object` の `-Unique`、両辺が決まった値（文字列・数・`${名前}` の定数など）でなく名前らしい書き方の辺がある `-eq`・`-ne`・`-contains`・`-in`（`-i`・`-c` 付きも）、空の `@{}`・`[ordered]@{}` を入れた変数を名前らしい鍵で引くもの。名前でないもの（画面の部品の名前・プロセス名など）は、許可の一覧（規則・ファイル・書き方の先頭・理由）にあること。今のコードに当たらない項目は失敗にする | `scripts/shared/core/text.ps1` の序数の比べの関数（`testSameName`・`testSameNameExactly`・`testNameInList`・`newNameTable`・`newOrderedNameTable`・`getUniqueNames`・`getSortedNames`）にする。名前でないときだけ一覧に理由を書いて足す |
 
 突き合わせる一覧は、[エラーメッセージ一覧](../indexing/errors.md)（`errors*.md`）・[インデックス作成ログの警告・お知らせ一覧](../indexing/log-warnings.md)（`log-warnings*.md`）・[画面に出すメッセージの一覧](../gui/messages.md)（`messages*.md`）。
 

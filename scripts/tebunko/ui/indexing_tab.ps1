@@ -52,7 +52,7 @@ function buildPlanRows {
 
     $rows = New-Object System.Collections.Generic.List[object]
     # , で包んだ戻り値は、そのまま foreach に渡すと空のときも 1 回まわるため、変数に受けてから回す
-    $subfolders = @{}
+    $subfolders = newNameTable
     foreach ($item in $script:targetItems) {
         if ($item.Name) { $subfolders[[string]$item.Name] = [bool]$item.Subfolders }
     }
@@ -130,7 +130,7 @@ function changeIndexingTextExtensions {
 
     $d = $script:confirmDialog
     $current = @($d.TextExcludes[$name] | Where-Object { $_ })
-    $planRow = @($d.Plan | Where-Object { $null -ne $_ -and $_.区分 -eq ${planKindIngest} -and [string]$_.インデックス名 -eq $name })[0]
+    $planRow = @($d.Plan | Where-Object { $null -ne $_ -and $_.区分 -eq ${planKindIngest} -and (testSameName ([string]$_.インデックス名) $name) })[0]
     $counts = $(if ($planRow -and $null -ne $planRow.TextExtensionCounts) { $planRow.TextExtensionCounts } else { @{} })
     $selected = showIndexTextExtensionsDialog -Owner $d.Window -IndexName $name -Excluded $current -Counts $counts -CountsSource "now" -CountsTime ""
     if ($null -ne $selected) {
@@ -399,7 +399,7 @@ function continueStartIndexing {
     $script:indexingConfirmText = $confirmText
     $script:indexingOnlyNames = @($onlyNames | Where-Object { $_ })
     foreach ($item in $script:targetItems) {
-        if ($script:indexingOnlyNames -contains $item.Name) {
+        if (testNameInList $item.Name @($script:indexingOnlyNames)) {
             $item.SetEnabled($true)
         }
     }
