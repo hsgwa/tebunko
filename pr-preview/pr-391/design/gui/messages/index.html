@@ -4604,7 +4604,7 @@
 <tr>
 <td>「バージョン情報」の「高速化モジュール：」の行（<code>NativeText</code>。<code>getAboutNativeText</code>）</td>
 <td>いつも（使っているときも、使えないときも出す）。起動のときに裏で 1 回だけ決めた結果（上のステータスバーと同じ結果）を出す。開いている間に結果が届いたら、その場で書き換える</td>
-<td>使っている <code>有効（版 &lt;ソースの SHA-256 の先頭 12 文字&gt;）</code> / DLL を置いていない <code>未導入</code> / 使えない <code>無効（&lt;理由&gt;）</code>。理由は、制限言語モード <code>制限言語モード</code> / 単一 .ps1 版 <code>単一 .ps1 版では使用不可</code>（この 2 つは DLL の有無を見ずに決まる。DLL を置いていなくても出る）/ PowerShell の道に倒す切り替え <code>設定で無効</code> / 版の印が違う・口の版が違う <code>再ビルドが必要</code> / ブロックされている（0x80131515） <code>Windows がブロック</code> / そのほかの読み込みの失敗 <code>読み込みエラー</code> / ソースが無い <code>ソースファイルなし</code> / ソースを読めない <code>ソースファイル読み取り不可</code>（知らない理由は理由の名前をそのまま出す。短い理由はステータスバーと同じ <code>getNativeShortReason</code>）。決める前に開いたときは <code>確認中…</code>、決める裏の仕事が失敗した・結果が返らなかったときは <code>不明（確認に失敗）</code>（<a href="../../structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）</td>
+<td>使っている <code>有効（版 &lt;ソースの SHA-256 の先頭 12 文字&gt;）</code> / DLL を置いていない <code>未導入</code> / 使えない <code>無効（&lt;理由&gt;）</code>。理由は、制限言語モード <code>制限言語モード</code> / 単一 .ps1 版 <code>単一 .ps1 版では使用不可</code>（この 2 つは DLL の有無を見ずに決まる。DLL を置いていなくても出る）/ PowerShell の道に倒す切り替え（テストと調べ物のため。利用者が変えられる設定は無い） <code>切り替えで無効</code> / 版の印が違う・口の版が違う <code>再ビルドが必要</code> / ブロックされている（0x80131515） <code>Windows がブロック</code> / そのほかの読み込みの失敗 <code>読み込みエラー</code> / ソースが無い <code>ソースファイルなし</code> / ソースを読めない <code>ソースファイル読み取り不可</code>（知らない理由は理由の名前をそのまま出す。短い理由はステータスバーと同じ <code>getNativeShortReason</code>）。決める前に開いたときは <code>確認中…</code>、決める裏の仕事が失敗した・結果が返らなかったときは <code>不明（確認に失敗）</code>（<a href="../../structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）</td>
 </tr>
 <tr>
 <td>ステータス</td>
