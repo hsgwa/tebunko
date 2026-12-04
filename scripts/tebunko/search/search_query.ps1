@@ -304,7 +304,7 @@ function getNarrowSearchReason {
     $keys = @(toSearchFolderKeys $request.Folders)
     if ($previousKeys.Count -ne $keys.Count) { return "Condition" }
     for ($i = 0; $i -lt $keys.Count; $i++) {
-        if ($previousKeys[$i] -ne $keys[$i]) { return "Condition" }
+        if (!(testSameName $previousKeys[$i] $keys[$i])) { return "Condition" }
     }
     $options = [System.Text.RegularExpressions.RegexOptions]::CultureInvariant
     if (![bool]$request.CaseSensitive) { $options = $options -bor [System.Text.RegularExpressions.RegexOptions]::IgnoreCase }

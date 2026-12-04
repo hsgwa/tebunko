@@ -211,6 +211,27 @@ Describe "splitCloudItems" -Tag Unit {
     }
 }
 
+Describe "getCloudSkippedCounts" -Tag Unit {
+    It "インデックス名ごとに出てきた順で数え、大文字と小文字だけ違う名前はまとめ、<case>だけ違う名前は分ける" -TestCases @(
+        @{ case = "ソフトハイフン"; other = "a$([char]0xAD)b" },
+        @{ case = "ゼロ幅接合子"; other = "a$([char]0x200D)b" }
+    ) {
+        param ($case, $other)
+        $items = @(
+            @{ RelPath = "ab\1.xlsx" }, @{ RelPath = "$other\2.xlsx" }, @{ RelPath = "AB\sub\3.xlsx" }, @{ RelPath = "$other\4.xlsx" }, @{ RelPath = "$other\5.xlsx" }
+        )
+
+        $counts = getCloudSkippedCounts $items
+
+        convertToCharCodes @($counts.Keys) | Should -Be (convertToCharCodes @("ab", $other))
+        @($counts.Values) | Should -Be @(2, 3)
+    }
+
+    It "空なら空" {
+        (getCloudSkippedCounts @()).Count | Should -Be 0
+    }
+}
+
 Describe "convertToPendingRemoveLines / convertFromPendingRemoveLines" -Tag Unit {
     It "記録の行は、組み立てて読み戻すと同じ（重なりは 1 行にまとめ、空の項目は書かない）" {
         $lines = convertToPendingRemoveLines @(

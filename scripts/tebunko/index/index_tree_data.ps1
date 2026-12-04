@@ -130,7 +130,7 @@ function getIndexTreeData {
         [string[]]$paths = @()
     )
 
-    $result = @{ State = ${pathStateMissing}; Message = ""; Root = $dir; Sources = @{}; Indexes = @(); Children = (newNameTable); OldIndexCount = 0 }
+    $result = @{ State = ${pathStateMissing}; Message = ""; Root = $dir; Sources = (newNameTable); Indexes = @(); Children = (newNameTable); OldIndexCount = 0 }
     $state = getPathState $dir
     if ($state.State -ne ${pathStateFound}) {
         $result.State = $state.State

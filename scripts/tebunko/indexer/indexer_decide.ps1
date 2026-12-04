@@ -220,6 +220,27 @@ function splitCloudItems {
     return @{ Included = $included; Skipped = $skipped }
 }
 
+function getCloudSkippedCounts {
+    # クラウドにだけあるために残したファイル（items。RelPath を持つ）を、インデックス名（相対パスの最初の区切りまで）ごとに数え、
+    # 名前 → 件数 の表（出てきた順）で返す
+    param (
+        [object[]]$items
+    )
+
+    # 序数の比べの表で数える（Group-Object はカルチャの比べで、ソフトハイフンだけ違う名前をまとめたり、同じ名前を別のまとまりにしたりする）
+    # 名前は最初に出た書き方のまま持つ（順序付きの表に入れ直すと、後の書き方に変わるため、数え終えてから順に入れる）
+    $counts = newNameTable
+    $order = New-Object System.Collections.Generic.List[string]
+    foreach ($item in @($items | Where-Object { $_ })) {
+        $name = ([string]$item.RelPath).Split("\")[0]
+        if (-not $counts.ContainsKey($name)) { $order.Add($name) }
+        $counts[$name] = 1 + [int]$counts[$name]
+    }
+    $result = newOrderedNameTable
+    foreach ($name in $order) { $result[$name] = $counts[$name] }
+    return $result
+}
+
 function getIndexSelectableExtensions {
     # 取り込み対象として選べる拡張子の全部（小文字。Office 10 個・PDF・テキスト 75 個の 86 個。固定の一覧で、増やせない）。
     # 並びは Office・PDF・テキストの順

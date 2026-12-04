@@ -1022,6 +1022,30 @@ Describe "importIndex" -Tag Io {
         Test-Path -LiteralPath (Join-Path $wsB.PublishDir "keep_previous.txt") | Should -Be $false
     }
 
+    It "止める: 同じ元のフォルダが、名前がソフトハイフンだけ違うクロール対象フォルダにあれば、別の名前として例外にする" {
+        $fixtureA = newIndexFixture "$TestDrive\samefolder_shy_a" "営業" "C:\共有\営業部"
+        $dest = "$TestDrive\samefolder_shy.zip"
+        exportIndex "営業" $dest $fixtureA.Workspace $fixtureA.SettingsPath | Out-Null
+        $wsB = [Workspace]::new("$TestDrive\samefolder_shy_b")
+        $settingsB = "$($wsB.Dir)\setting.config"
+        writeTargetFolders @([pscustomobject]@{ Name = "営$([char]0xAD)業"; Path = "C:\共有\営業部"; Enabled = $true }) $settingsB
+
+        { importIndex $dest ${importCollisionRename} "" "C:\共有\営業部" $wsB $settingsB } | Should -Throw "*が既にあります*"
+    }
+
+    It "同じ元のフォルダが、名前がソフトハイフンだけ違う検索だけのインデックスにあれば Warnings に入る" {
+        $fixtureA = newIndexFixture "$TestDrive\warn_shy_a" "営業" "C:\共有\営業部"
+        $dest = "$TestDrive\warn_shy.zip"
+        exportIndex "営業" $dest $fixtureA.Workspace $fixtureA.SettingsPath | Out-Null
+        $wsB = [Workspace]::new("$TestDrive\warn_shy_b")
+        $settingsB = "$($wsB.Dir)\setting.config"
+        writeIndexSources @([pscustomobject]@{ Name = "営$([char]0xAD)業"; Path = "C:\共有\営業部" }) $settingsB
+
+        $result = importIndex $dest ${importCollisionRename} "" "C:\共有\営業部" $wsB $settingsB
+
+        @($result.Warnings).Count | Should -Be 1
+    }
+
     It "検索だけのインデックスと同じ名前: 上書きでインポートすると indexSources から外れ、targetFolders に入る" {
         $fixtureA = newIndexFixture "$TestDrive\src_a" "営業" "C:\共有\営業部"
         $dest = "$TestDrive\src.zip"

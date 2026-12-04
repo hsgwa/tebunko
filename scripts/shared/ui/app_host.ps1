@@ -191,6 +191,7 @@ function writeErrorLog {
         # 見出し（版と環境）は、このプロセスで最初の記録・記録先が変わった（ワークスペースの切り替え）・ファイルが無かった（回した直後）ときに書く。
         # 見出しを作れなくても記録は書く（起動中は getGuiErrorLogHeader がまだ読み込まれていないことがある）
         $headerText = ""
+        # パスは序数の比べで見る（testSameName と同じ比べ。この部品は text.ps1 を読み込まずに使われる（起動の失敗を知らせる道）ため、関数を呼ばない）
         if (![string]::Equals([string]${script:errorLogHeaderPath}, $path, [System.StringComparison]::OrdinalIgnoreCase) -or -not [System.IO.File]::Exists($path)) {
             try {
                 $headerText = (@(getGuiErrorLogHeader) -join "`r`n") + "`r`n`r`n"

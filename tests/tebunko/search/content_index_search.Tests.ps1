@@ -1126,6 +1126,30 @@ Describe "readContentIndexLines（続きから読む。控えを引数で渡し�
         Should -Invoke readContentIndexText -Times 1 -Exactly -Scope It
     }
 
+    It "控えは、パスがソフトハイフンだけ違う別のファイル（更新日時・大きさが同じ）には使わない" {
+        $paths = foreach ($name in @("ab", "a$([char]0xAD)b")) {
+            $dir = Join-Path $TestDrive "marks_shy\$name"
+            [System.IO.Directory]::CreateDirectory($dir) | Out-Null
+            Join-Path $dir "content_index.docx.001.tsv"
+        }
+        # 大きさは同じで、後ろの元のファイルの場所の位置が違う
+        writeContentIndexFile $paths[0] (convertToContentIndexText @(
+                @{ Name = "A.docx"; Places = @(@{ Place = "P1"; Text = "aaaa`r`n" }) },
+                @{ Name = "B.docx"; Places = @(@{ Place = "P1"; Text = "b`r`n" }) }))
+        writeContentIndexFile $paths[1] (convertToContentIndexText @(
+                @{ Name = "A.docx"; Places = @(@{ Place = "P1"; Text = "a`r`n" }) },
+                @{ Name = "B.docx"; Places = @(@{ Place = "P1"; Text = "bbbb`r`n" }) }))
+        (Get-Item -LiteralPath $paths[0]).Length | Should -Be (Get-Item -LiteralPath $paths[1]).Length
+        $time = [datetime]::new(2026, 1, 2, 3, 4, 5, [DateTimeKind]::Utc)
+        foreach ($p in $paths) { [System.IO.File]::SetLastWriteTimeUtc($p, $time) }
+
+        $first = readContentIndexLines $paths[0] "B.docx" "P1" 1 1
+        $second = readContentIndexLines $paths[1] "B.docx" "P1" 1 1 $null $first.Marks
+
+        formatLines $first | Should -Be "1:b"
+        formatLines $second | Should -Be "1:bbbb"
+    }
+
     It "渡した控えは書き換えない。200 行ごとの位置を控え、遠い行はその手前から読む" {
         $first = readContentIndexLines $path "長い.docx" "P1" 1 1000
         $key = "長い.docx`tP1"

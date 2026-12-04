@@ -751,7 +751,7 @@ function getContentIndexSplitChain {
     foreach ($file in [System.IO.Directory]::GetFiles((toLongPath $dir), ${contentIndexFilePattern})) {
         $leaf = [System.IO.Path]::GetFileName($file)
         $other = readContentIndexFileName $leaf
-        if ($leaf -eq $own -or $null -eq $other -or $null -eq $info -or $other.Extension -ne $info.Extension) { continue }
+        if ((testSameName $leaf $own) -or $null -eq $other -or $null -eq $info -or $other.Extension -ne $info.Extension) { continue }
         $side = readContentIndexHeadPlace (Join-Path $dir $leaf)
         if ($null -ne $side -and $side.Split -and $null -ne $side.Place -and (testSameName $side.Place.Book $book) -and (testSameName $side.Place.Location $location)) {
             $chain.Add(@{ Path = (Join-Path $dir $leaf); FirstLine = $side.Place.FirstLine })

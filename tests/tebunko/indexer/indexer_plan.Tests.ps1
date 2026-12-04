@@ -501,6 +501,26 @@ Describe "findTargetFiles・createTargetList（リンク）" -Tag Io {
     }
 }
 
+Describe "getTebunkoExcludeDirs（目印の名前とソフトハイフンだけ違うファイル）" -Tag Io {
+    It "取り込み一覧・目録の名前とソフトハイフンだけ違う利用者のファイルは、ほかのワークスペースの目印にしない" {
+        $workspace = newTestWorkspace @{} "$TestDrive\exclude_shy\ws"
+        $userDir = "$TestDrive\exclude_shy\user"
+        $storeDir = "$userDir\store"
+        [System.IO.Directory]::CreateDirectory($storeDir) | Out-Null
+        $files = foreach ($leaf in @(
+                ([System.IO.Path]::GetFileName($workspace.StatusFile)).Insert(3, [string][char]0xAD),
+                ([System.IO.Path]::GetFileName($workspace.FormatFile)).Insert(3, [string][char]0xAD))) {
+            $path = Join-Path $storeDir $leaf
+            [System.IO.File]::WriteAllText($path, "x")
+            [pscustomobject]@{ Name = $leaf; FullName = $path }
+        }
+
+        $dirs = @(getTebunkoExcludeDirs @($files))
+
+        convertToCharCodes $dirs | Should -Be (convertToCharCodes @($workspace.OwnedEntries()))
+    }
+}
+
 Describe "selectOnlyNames" -Tag Unit {
     BeforeAll {
         $folders = @(

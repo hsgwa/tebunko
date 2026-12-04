@@ -1179,8 +1179,9 @@ function invokeIndexerBody {
     if ($cloudSkipped -gt 0) {
         writeIndexerLog ""
         writeIndexerLog "クラウドにだけあるファイル $cloudSkipped 件は、ダウンロードせずに残します。（次のインデックス作成でも確かめます）" "Yellow"
-        foreach ($group in ($cloudSkippedItems | Group-Object { ([string]$_.RelPath).Split("\")[0] })) {
-            writeIndexerLog "  [$($group.Name)] $($group.Count) 件"
+        $skippedCounts = getCloudSkippedCounts $cloudSkippedItems
+        foreach ($name in @($skippedCounts.Keys)) {
+            writeIndexerLog "  [${name}] $($skippedCounts[$name]) 件"
         }
         $listed = 0
         foreach ($item in $cloudSkippedItems) {
