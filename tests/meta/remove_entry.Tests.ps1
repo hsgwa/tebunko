@@ -285,7 +285,7 @@ Describe "フォルダを消す・移す・作る入口" -Tag Meta {
             @{ File = "shared\core\fs.ps1"; Owner = "newDirectoryUnder"; Call = "Directory.CreateDirectory"; Reason = "入口そのもの（置き場の下かを確かめてから作る）" }
             @{ File = "shared\core\fs.ps1"; Owner = "moveDirectoryRetry"; Call = "Directory.Move"; Reason = "移す処理の本体（呼ぶ側が moveDirectoryUnder で確かめる）" }
             @{ File = "tebunko\core\text_ext_counts.ps1"; Owner = "writeTextExtCountsTable"; Call = "Directory.CreateDirectory"; Reason = "件数の控え 1 ファイルの親フォルダ（ワークスペースの store）を作るだけ。消さない" }
-            @{ File = "native\build.ps1"; Owner = "invokeNativeBuild"; Call = "Directory.CreateDirectory"; Reason = "管理者のビルドで、DLL の置き場と、版の印を書く一時の obj\ を作るだけ（obj\ は空のときだけ消す）" }
+            @{ File = "native\build.ps1"; Owner = "newNativeWritableDir"; Call = "Directory.CreateDirectory"; Reason = "管理者のビルドで、DLL の置き場と、版の印を書く一時の obj\ を作るだけ（obj\ は空のときだけ消す）" }
             @{ File = "shared\core\fs.ps1"; Owner = "writeListFile"; Call = "Directory.CreateDirectory"; Reason = "書き込む 1 ファイルの親フォルダを作るだけ（置き場は呼ぶ側が決めたファイルのパス。消さない）" }
             @{ File = "shared\core\fs.ps1"; Owner = "writeTextLinesAtomic"; Call = "Directory.CreateDirectory"; Reason = "書き込む 1 ファイルの親フォルダを作るだけ（消さない）" }
             @{ File = "shared\office\office_process.ps1"; Owner = "addOfficeRecord"; Call = "Directory.CreateDirectory"; Reason = "Office の記録ファイルの親フォルダを作るだけ（ワークスペースの外の一時の場所。消さない）" }
