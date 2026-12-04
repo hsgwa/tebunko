@@ -4880,7 +4880,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 <li>アプリケーション制御（AppLocker・WDAC）や EDR からは、「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見えます。DLL には署名がありません（<a href="../../safety/disclosure/#c-の部品dll">開示事項</a>）。AppLocker・WDAC での動きは、下の「制限のある環境」にあります。EDR での動きは確かめていません。</li>
 </ul>
 <h2 id="制限のある環境applockerwdac">制限のある環境（AppLocker・WDAC）<a class="headerlink" href="#制限のある環境applockerwdac" title="Permanent link">&para;</a></h2>
-<p>GitHub Actions の Windows Server 2022・2025 の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（<code>.github/workflows/restricted.yml</code>。ワークフローの説明は <a href="../../design/testing/ci/">CI</a>）。</p>
+<p>GitHub Actions の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（2026-12-05・run RUNID。<code>.github/workflows/restricted.yml</code>。ワークフローの説明は <a href="../../design/testing/ci/">CI</a>）。確かめた範囲は、Windows Server 2022・2025（WDAC は 2025 だけ）・.NET Framework 4.8・Windows PowerShell 5.1 です。「起動します」は、<code>tebunko.bat</code> で起動して、起動の失敗の記録が無く、60 秒後に画面の PowerShell が動いていることを確かめたものです。</p>
 <table>
 <thead>
 <tr>
@@ -4892,45 +4892,36 @@ DLL の SHA-256: &lt;64 文字&gt;
 <tbody>
 <tr>
 <td>AppLocker のスクリプトの規則で、tebunko のフォルダを許可していない</td>
-<td><strong>起動しません。</strong> スクリプトの規則は <code>.bat</code> も対象なので、<code>tebunko.bat</code> そのものが止められます（コマンド プロンプトからは <code>This program is blocked by group policy.</code>）。tebunko からの知らせ（メモ帳）も、起動の失敗の記録（<code>startup_error.txt</code>）も出ません。イベントログ（AppLocker）にだけ残ります</td>
+<td><strong>起動しません。</strong> スクリプトの規則は <code>.bat</code> も対象なので、<code>tebunko.bat</code> そのものが止められます（コマンド プロンプトからは <code>This program is blocked by group policy.</code>）。tebunko からの知らせ（メモ帳）も、起動の失敗の記録（<code>startup_error.txt</code>）も出ません。イベントログ（AppLocker）にだけ残ります。エクスプローラーから開いたときに Windows が出す表示は確かめていません</td>
 <td>–</td>
 </tr>
 <tr>
 <td>上と同じで、<code>tebunko.bat</code> だけを許可している（<code>.ps1</code> は許可していない）</td>
-<td>制限言語モードで起動に失敗し、メモ帳に理由（制限言語モード）が出ます</td>
+<td>制限言語モードで起動に失敗し、起動の失敗の記録に理由（制限言語モード）が書かれます（記録の中身までを確かめた。メモ帳が開くことは確かめていない）</td>
 <td>使わない（知らせも出さない）</td>
 </tr>
 <tr>
-<td>AppLocker で、tebunko のフォルダをパスの規則で許可した</td>
+<td>AppLocker のスクリプトの規則で、tebunko のフォルダを許可した（DLL の規則は、許可・ハッシュでの許可・不許可のどれでも）</td>
 <td>起動します（<code>tebunko.bat</code> の PowerShell は制限言語モードのままでも、許可した <code>gui.ps1</code> は FullLanguage で動く）</td>
 <td>使う</td>
 </tr>
 <tr>
-<td>AppLocker で、DLL をハッシュの規則で許可した（スクリプトはフォルダをパスで許可）</td>
+<td>WDAC（App Control for Business）の、すべてを許す方針に DLL のフォルダを拒むパスの規則を 1 つ足した形</td>
 <td>起動します</td>
-<td>使う</td>
+<td>使わない（PowerShell だけで動く）。ステータスバーに <code>読み込めません</code> と出ます（記録の「詳しく」に <code>0x800711C7</code>）</td>
 </tr>
 <tr>
-<td>AppLocker の DLL の規則で、tebunko のフォルダを許可していない（スクリプトは許可）</td>
-<td>起動します</td>
-<td><strong>使う。</strong> AppLocker の DLL の規則は、PowerShell が .NET で読み込む DLL（<code>LoadFrom</code>）を調べません（イベントログにも残らない）。同じ置き場に置いた Windows の DLL は止まります</td>
-</tr>
-<tr>
-<td>WDAC（App Control for Business）で、DLL のフォルダを拒む</td>
-<td>起動します</td>
-<td>使わない（PowerShell だけで動く）。ステータスバーに <code>読み込めません</code> と出ます</td>
-</tr>
-<tr>
-<td>WDAC で、tebunko の置き場は拒まない</td>
+<td>WDAC の、すべてを許す方針に別の置き場を拒む規則を足した形（tebunko は拒まない）</td>
 <td>起動します</td>
 <td>使う</td>
 </tr>
 </tbody>
 </table>
 <ul>
-<li>DLL には署名が無いので、AppLocker の発行元の規則では許可できません。許可するなら、パスかハッシュの規則にします。ハッシュの規則は、ビルドし直すたびに作り直しが要ります（同じソースからでも DLL のバイト列は毎回違う）。</li>
-<li>AppLocker で DLL を止めたいときは、DLL の規則では止まりません。止めるなら WDAC を使うか、DLL を置かずに配ります。</li>
-<li>確かめていないもの: WDAC で強制した制限言語モード（パスの拒否の規則はスクリプトに効かず、スクリプトを署名などで絞る方針は実行機そのものを止めるため）、Windows 10・11 の PC、ドメインのグループポリシーで配った方針、EDR。</li>
+<li><strong>AppLocker では、DLL の許可の規則は要りません（評価されません）。</strong> AppLocker の DLL の規則は、.NET のアセンブリの読み込み（PowerShell の <code>LoadFrom</code>）を見ません。許可の規則（パス・ハッシュ）を入れても、入れずに不許可にしても、DLL のイベントは 1 件も残らず、DLL は読まれます（同じ置き場に置いた Windows の DLL は止まる）。tebunko が回避しているのではなく、AppLocker の DLL の規則の範囲の外です。FullLanguage で許可したスクリプトは任意の .NET のコードを読み込めるので、DLL を使うかどうかは、スクリプトの許可の規則（tebunko のフォルダが FullLanguage で動くか）で決まります。</li>
+<li><strong>DLL を止めたいときは、WDAC を使うか、DLL を置かずに配ります。</strong> AppLocker の DLL の規則では止まりません。</li>
+<li>WDAC で許可の方針（許可した物だけを通す方針）を使うときは、DLL をパスかハッシュの規則で許可します（DLL には署名が無いので、発行元の規則は使えません。ハッシュの規則は、ビルドし直すたびに作り直しが要ります。同じソースからでも DLL のバイト列は毎回違うため）。この形は確かめていません。そのような方針では、許可していないスクリプトを PowerShell が制限言語モードで動かすので、tebunko のスクリプトも許可が要ります。</li>
+<li>確かめていないもの: WDAC の許可した物だけを通す方針（実行機そのものを止めるため入れられない）と、WDAC で強制した制限言語モード（すべてを許す方針に足したパスの拒否の規則は、スクリプトには効かなかった）、Windows 10・11 の PC、ドメインのグループポリシーで配った方針、EDR。</li>
 </ul>
 <h2 id="カタログとハッシュの一覧の扱い">カタログとハッシュの一覧の扱い<a class="headerlink" href="#カタログとハッシュの一覧の扱い" title="Permanent link">&para;</a></h2>
 <p>DLL は、カタログ（<code>tebunko.cat</code>）とハッシュの一覧（<code>SHA256SUMS.txt</code>）の確かめの対象の外です。カタログとハッシュの一覧は公式の配布物の中身から作るので、DLL を置いた後は <code>Test-FileCatalog</code> が通りません。作り直しはしません。</p>
