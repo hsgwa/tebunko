@@ -105,6 +105,7 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
         $script:ui.WorkspaceBox = [pscustomobject]@{ Text = "" }
         finishWorkspaceMove "move" "C:\前" "C:\後" $null ""
         @($global:moveProbe.GramRequests) | Should -Be @($expected)
+        $script:gramBuildResumeAfterMove | Should -BeNullOrEmpty -Because "次の移動に持ち越さない"
     }
 }
 

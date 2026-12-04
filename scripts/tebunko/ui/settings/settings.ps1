@@ -399,10 +399,12 @@ function finishWorkspaceMove {
         $ui.WorkspaceBox.Text = $workspace.Dir
         updateIndexingButton
         # 移す前に止めた gram 索引の裏の仕事を頼み直す（今のワークスペースのまま）
-        if ($script:gramBuildResumeAfterMove) { requestGramBuild $script:gramBuildResumeAfterMove }
+        try { if ($script:gramBuildResumeAfterMove) { requestGramBuild $script:gramBuildResumeAfterMove } } catch { Write-Verbose "gram 索引の裏の仕事を頼み直せませんでした: $($_.Exception.Message)" }
         # 失敗のときは閉じない（閉じるのを待っていても、失敗を知らせるために画面を残す）
         showMessage $outcome.Warning "OK" "Warning" | Out-Null
     } finally {
+        # 止めた仕事の時機は、この移動の分だけ。次の移動に持ち越さない
+        $script:gramBuildResumeAfterMove = $null
         try { closeIndexingWait } catch { }
         if ($outcome.Close) {
             $window.Dispatcher.BeginInvoke([action]{ $window.Close() }) | Out-Null

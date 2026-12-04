@@ -50,7 +50,8 @@ function waitGramLock {
     # gram 索引の鍵が空くまで待って取る（enterGramLock を間を置いて繰り返す）。取れたら鍵（closeAppLock で放す）を返す。
     # shouldStop が $true を返したとき・timeoutMilliseconds（0 以下は待ち続ける）を過ぎたときは $null。
     # 鍵のファイルを開くときの例外（アクセス拒否。前の持ち主が閉じた直後の削除待ちでも起きる）は「まだ取れない」として次の回に回し、
-    # 時間切れまで続いたときだけ、最後の例外を投げる（呼ぶ側が理由を知らせられるように）
+    # 時間切れまで続いたときだけ、最後の例外を投げる（呼ぶ側が理由を知らせられるように）。
+    # timeoutMilliseconds を 0 にして呼ぶと、直らない例外（権限が無いなど）でも、止める印が立つまで取り直し続ける（呼ぶ側は止める印か時間切れを渡す）
     param (
         [string]$dir,
         [scriptblock]$shouldStop = $null,
