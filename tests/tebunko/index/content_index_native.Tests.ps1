@@ -214,6 +214,37 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         assertSame $both
     }
 
+    It "名前が <case> だけ違う 2 つの元のファイルも、C# の道で組み立て、PowerShell の道と同じ（足す順・場所の順・前のファイルへの入れ替え）" -TestCases @(
+        @{ case = "ハイフン"; first = "a-b.xlsx"; second = "ab.xlsx" }
+        @{ case = "ソフトハイフン"; first = "ab.xlsx"; second = "a$([char]0xAD)b.xlsx" }
+        @{ case = "全角半角"; first = "A1.xlsx"; second = "$([char]0xFF21)$([char]0xFF11).xlsx" }
+        @{ case = "ひらがなとカタカナ"; first = "あ.xlsx"; second = "ア.xlsx" }
+        @{ case = "アクセント"; first = "e.xlsx"; second = "$([char]0xE9).xlsx" }
+        @{ case = "ß と ss"; first = "strasse.xlsx"; second = "stra$([char]0xDF)e.xlsx" }
+        @{ case = "NFD と NFC"; first = "e$([char]0x301).xlsx"; second = "$([char]0xE9).xlsx" }
+    ) {
+        param ($case, $first, $second)
+        $dir = Join-Path $TestDrive ("names-" + [guid]::NewGuid().ToString("N"))
+        # 場所が交互に並ぶ形（first は A・B、second は A・C）
+        newBookTsv $dir $first "A" "一の単価`r`n"
+        newBookTsv $dir $first "B" "二の単価`r`n"
+        newBookTsv $dir $second "A" "三の単価`r`n"
+        newBookTsv $dir $second "C" "四の単価`r`n"
+        $both = invokeBothWays $dir
+        $both.Built | Should -Be $true
+        assertSame $both
+        $both.Native.Books | Should -Be 2
+        # 前のファイルにある片方だけを入れ替え、もう片方を足す
+        $next = Join-Path $TestDrive ("names-next-" + [guid]::NewGuid().ToString("N"))
+        copyFolder "$dir-cs" $next
+        newBookTsv $next $second "A" "入れ替えた`r`n"
+        newBookTsv $next "z.xlsx" "S" "足した`r`n"
+        $both = invokeBothWays $next
+        $both.Built | Should -Be $true
+        assertSame $both
+        $both.Native.Books | Should -Be 3
+    }
+
     It "C# が組み立てないとき（<label>）は PowerShell の道でやり直し、結果は同じ" -TestCases @(
         @{ label = "前のファイルの版が違う"; kind = "version" }
         @{ label = "前のファイルが検索の上限を超える"; kind = "oversize" }
@@ -223,8 +254,6 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         @{ label = "同じ番号の前のファイルが 2 つ（001 と 0001）"; kind = "duplicate" }
         @{ label = "前のファイルの形が崩れている（ファイル名の行に改行が無い）"; kind = "broken" }
         @{ label = "前のファイルの番号が整数の上限で、次の番号が作れない"; kind = "maxnumber" }
-        @{ label = "並べ替えの順が決まらない元のファイル名（ß と ss）"; kind = "eszett" }
-        @{ label = "並べ替えの順が決まらない元のファイル名（NFC と NFD）"; kind = "nfd" }
         @{ label = "TSV を読めない（ほかが共有なしで開いている。C# が例外）"; kind = "lock" }
     ) {
         param ($kind)
@@ -261,10 +290,6 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
                 writeContentIndexFile "$dir\content_index.xlsx.2147483647.tsv" (& $oldBook "B.xlsx")
                 $maxBytes = 16
             }
-            "eszett" { foreach ($name in @("Straße.xlsx", "Strasse.xlsx")) { newBookTsv $dir $name "S" "$name`r`n" } }
-            "nfd" {
-                foreach ($name in @("が.xlsx", ("か" + [char]0x3099 + ".xlsx"))) { newBookTsv $dir $name "S" "$name`r`n" }
-            }
             "lock" { $lockRel = "\A.xlsx\S.tsv" }
         }
         $both = invokeBothWays $dir @() $maxBytes $lockRel
@@ -281,14 +306,16 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         $root = Join-Path $TestDrive "publish-log"
         $index = "$root\index"
         $put = {
-            # A は組み立てる。B は順が決まらない名前（ß と ss）で PowerShell の道でやり直す
+            # A は組み立てる。B は TSV が検索の上限の半分を超える（塊に分けるかもしれない）ので PowerShell の道でやり直す
             newBookTsv "$index\A" "A.xlsx" "S" "a`r`n"
-            foreach ($name in @("Straße.xlsx", "Strasse.xlsx")) { newBookTsv "$index\B" $name "S" "$name`r`n" }
+            newBookTsv "$index\B" "大.xlsx" "S" (("う" * 300) + "`r`n" + ("え" * 300) + "`r`n")
             $pending = New-Object 'System.Collections.Generic.Dictionary[string,object]'
             $pending["$index\A"] = @()
             $pending["$index\B"] = @()
             return $pending
         }
+        # 上限は、この It の中だけで小さくする（呼んだ関数は、この値を見る）
+        ${contentIndexSearchMaxBytes} = 1024
         resetContentIndexFallbackLog
         $result = publishIndexFolders (& $put) $index
         $result.Count | Should -Be 2

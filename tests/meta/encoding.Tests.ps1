@@ -111,6 +111,8 @@ Describe "文字コードと改行" -Tag Meta {
             if ($line -match '^\[(.+)\]\s*$') { $current = $Matches[1]; $sections[$current] = @{}; continue }
             if ($current -ne "" -and $line -match '^\s*([a-z_]+)\s*=\s*(\S+)\s*$') { $sections[$current][$Matches[1]] = $Matches[2] }
         }
+        # CRLF でも BOM を付けないもの（同梱するライセンス文。元の配布元のバイト列のまま置き、プログラムは読まない）
+        $noBom = @('scripts/shared/licenses/*.txt')
         $problems = @()
         $checked = 0
         foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $root ".gitattributes"))) {
@@ -120,7 +122,8 @@ Describe "文字コードと改行" -Tag Meta {
             $eol = $Matches['eol']
             if (!$sections.ContainsKey($key)) { $problems += "$key の節が .editorconfig に無い"; continue }
             if ($sections[$key]['end_of_line'] -ne $eol) { $problems += "$key の end_of_line が $eol でない" }
-            if ($eol -eq 'crlf' -and $sections[$key]['charset'] -ne 'utf-8-bom') { $problems += "$key の charset が utf-8-bom でない" }
+            $charset = if ($noBom -contains $key) { 'utf-8' } else { 'utf-8-bom' }
+            if ($eol -eq 'crlf' -and $sections[$key]['charset'] -ne $charset) { $problems += "$key の charset が $charset でない" }
         }
         $checked | Should -BeGreaterThan 5
         ($problems -join ", ") | Should -Be ""

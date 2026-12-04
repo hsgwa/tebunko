@@ -1,5 +1,6 @@
 ﻿# 検索の司令のスレッド（SearchService）。画面を開いている間 1 つだけ動かし、検索の要求（newSearchRequest）を順に実行する。
 # lib.ps1 の読み込みと照合のプールの用意は、スレッドを始めたときに 1 回だけ行う（検索のたびに行わない）。
+# 用意の終わりに、本文を読まない空の検索を 1 回通しておく（invokeSearchPrewarm。画面を開いてから利用者が語を打つ間に済ませる）。
 # 設計は docs/design/structure/threads.md「スレッドの一覧」「寿命」。
 #
 # SearchService は画面のスレッドだけから呼ぶ（PowerShell 5.1 のクラスのメソッドは、定義したランスペースで動くため）。
@@ -8,7 +9,7 @@
 # 司令のスレッドで動かすスクリプト。要求の列が閉じられる（Close）まで、要求を 1 つずつ実行する。
 # lib の部品（Prelude）は SearchService.Start が、この param ブロックのあとにつなぐ（joinWorkerScript）
 ${searchServiceScript} = {
-    param ($requests, $cache, $workers, $traceInfo = $null)
+    param ($requests, $cache, $workers, $traceInfo = $null, $prewarm = $null)
     # 読み込めなければスレッドを終える（画面は IsRunning・GetFailure で知り、次の要求で作り直す）
     $ErrorActionPreference = "Stop"
     initWorkspace
@@ -16,14 +17,31 @@ ${searchServiceScript} = {
     # 前の検索の結果（最後まで検索し終えた要求の記録。語が長くなったとき、前のヒットだけを照合し直すのに使う）
     $narrowState = @{ Record = $null }
     $pool = if ($workers -gt 1) { newContentIndexWorkerPool $workers } else { $null }
-    # 処理の記録（shared/core/trace.ps1）を、画面と同じ指定・同じ起点で入れる。用意が済んだ時刻は画面のスレッドが読む（GetReadyTicks）
+    # 開いた gram 索引の区画の読んだ中身（ファイルのハンドルは持たない）。用意の空の検索と、本当の検索で使い回す
+    $segmentCache = newGramSegmentCache
+    # 処理の記録（shared/core/trace.ps1）を、画面と同じ指定・同じ起点で入れる。用意が済んだ時刻（空の検索の後）は画面のスレッドが読む（GetReadyTicks）
     if ($null -ne $traceInfo) {
         initTrace $traceInfo.Spec $traceInfo.OriginTicks
-        $traceInfo.ReadyTicks = [DateTime]::UtcNow.Ticks
     }
     # 溢れを書いた（かもしれない）tmp の根。ワークスペースを切り替えると、要求の WorkDir が変わるため、起動時の $workspace とは限らない
     $overflowRoots = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     try {
+        # 用意の空の検索。要求が来たとき・閉じるとき（SearchService.Cancel が Stop を立てる）は、切れ目で止めて要求を先にする。
+        # try の中で行い、閉じるときに止められても（PowerShell.Stop）、下の finally で照合のプールを閉じる。
+        # ネットワークの場所のワークスペースでは行わない（届かない共有で、用意が長く待たされないため。getWorkspaceJobQueue と同じ判定）
+        if ($null -ne $prewarm) {
+            # 探すのは、用意を頼んだワークスペース（無ければ読み込んだときのワークスペース）
+            $prewarmOwn = if ($prewarm.Dir) { [Workspace]::new($prewarm.Dir) } else { $workspace }
+            if (testAnyNetworkPath @($prewarmOwn.Dir)) {
+                $prewarm.Skipped = "network"
+            } elseif (!$prewarm.Stop) {
+                $prewarm.Completed = invokeSearchPrewarm $prewarmOwn $pool $segmentCache $prewarm
+            }
+            $prewarm.Ready = $true
+        }
+        if ($null -ne $traceInfo) {
+            $traceInfo.ReadyTicks = [DateTime]::UtcNow.Ticks
+        }
         foreach ($request in $requests.GetConsumingEnumerable()) {
             if ($request.Kind -eq "Export") {
                 # 結果の書き出し。溢れ（検索の続きの置き場所）には触らず、キャッシュも縮めない
@@ -39,7 +57,7 @@ ${searchServiceScript} = {
                 }
             }
             if ($requestRoot) { [void]$overflowRoots.Add($requestRoot) }
-            invokeSearchRequest $request $pool $cache $narrowState
+            invokeSearchRequest $request $pool $cache $narrowState $segmentCache
             # 絞った要求は何も読まないので、整理しない（直前の全体の検索で使った内容を追い出さないため）
             if ($cache -and !$request.Narrowed) {
                 [void](trimTsvTextCache $cache)
@@ -71,12 +89,25 @@ class SearchService {
     hidden [System.Management.Automation.Runspaces.Runspace]$Runspace
     hidden [powershell]$PowerShell
     hidden [System.IAsyncResult]$Handle
+    # 用意の空の検索の合図（Synchronized。画面が Stop を立て、司令が Ready・Completed を書く）
+    hidden [hashtable]$Prewarm
+    # 用意の空の検索で探すワークスペース（空なら司令のスレッドが読み込んだときのワークスペース）
+    hidden [string]$PrewarmDir
     # いま実行している（最後に渡した）要求
     hidden [hashtable]$Current
     # いま実行している（最後に渡した）書き出しの要求
     hidden [hashtable]$CurrentExport
 
     SearchService([string]$script, [hashtable]$libLoad, $cache, [int]$workers, [int]$closeMilliseconds) {
+        $this.Init($script, $libLoad, $cache, $workers, $closeMilliseconds, "")
+    }
+
+    SearchService([string]$script, [hashtable]$libLoad, $cache, [int]$workers, [int]$closeMilliseconds, [string]$prewarmDir) {
+        $this.Init($script, $libLoad, $cache, $workers, $closeMilliseconds, $prewarmDir)
+    }
+
+    hidden [void] Init([string]$script, [hashtable]$libLoad, $cache, [int]$workers, [int]$closeMilliseconds, [string]$prewarmDir) {
+        $this.PrewarmDir = $prewarmDir
         $this.Script = $script
         $this.LibLoad = $libLoad
         $this.Cache = $cache
@@ -87,12 +118,13 @@ class SearchService {
 
     hidden [void] Start() {
         $this.Requests = New-Object 'System.Collections.Concurrent.BlockingCollection[hashtable]'
+        $this.Prewarm = [hashtable]::Synchronized(@{ Stop = $false; Ready = $false; Completed = $false; Skipped = ""; Dir = $this.PrewarmDir })
         $rs = [runspacefactory]::CreateRunspace($this.LibLoad.State)
         $rs.Open()
         $ps = [powershell]::Create()
         $ps.Runspace = $rs
         $joined = if ($this.LibLoad.Prelude) { joinWorkerScript $this.LibLoad.Prelude $this.Script } else { $this.Script }
-        [void]$ps.AddScript($joined).AddArgument($this.Requests).AddArgument($this.Cache).AddArgument($this.Workers).AddArgument($this.LibLoad.Trace)
+        [void]$ps.AddScript($joined).AddArgument($this.Requests).AddArgument($this.Cache).AddArgument($this.Workers).AddArgument($this.LibLoad.Trace).AddArgument($this.Prewarm)
         $this.Runspace = $rs
         $this.PowerShell = $ps
         $this.Handle = $ps.BeginInvoke()
@@ -103,8 +135,14 @@ class SearchService {
         return $null -ne $this.PowerShell -and !$this.Handle.IsCompleted
     }
 
+    [bool] IsReady() {
+        # 司令のスレッドの用意（lib.ps1 の読み込み・照合のプール・用意の空の検索）が済んで、要求を待っているか。
+        # 空の検索を要求で止めたときも、止めた後は $true
+        return $null -ne $this.Prewarm -and [bool]$this.Prewarm.Ready
+    }
+
     [long] GetReadyTicks() {
-        # 司令のスレッドの用意（lib.ps1 の読み込みと照合のプール）が済んだ時刻（UTC の Ticks）。処理の記録が入っていない・まだ済んでいなければ 0
+        # 司令のスレッドの用意（lib.ps1 の読み込み・照合のプール・用意の空の検索）が済んだ時刻（UTC の Ticks）。処理の記録が入っていない・まだ済んでいなければ 0
         $info = $this.LibLoad.Trace
         if ($null -eq $info) {
             return 0
@@ -130,6 +168,8 @@ class SearchService {
             $this.Shutdown()
             $this.Start()
         }
+        # 用意の空の検索がまだ動いていれば、切れ目で止めて、この要求を先にする（作り直したスレッドの空の検索も）
+        $this.Prewarm.Stop = $true
         $this.Current = $request
         $this.Requests.Add($request)
         return $request
@@ -142,13 +182,17 @@ class SearchService {
             $this.Shutdown()
             $this.Start()
         }
+        $this.Prewarm.Stop = $true
         $this.CurrentExport = $request
         $this.Requests.Add($request)
         return $request
     }
 
     [void] Cancel() {
-        # 実行中の要求（検索・書き出し）を取り消す（照合の作業の切れ目で止まる）
+        # 実行中の要求（検索・書き出し）と、用意の空の検索を取り消す（照合の作業の切れ目で止まる）
+        if ($this.Prewarm) {
+            $this.Prewarm.Stop = $true
+        }
         if ($this.Current) {
             $this.Current.Stop = $true
         }
@@ -192,9 +236,11 @@ class SearchService {
 
 function newSearchService {
     # 検索の司令のスレッドを始める（画面を開いたときに 1 回）。閉じるときは Close を呼ぶ
+    #   prewarmDir: 用意の空の検索で探すワークスペース（既定は今のワークスペース）
     param (
         $cache = $null,
-        [int]$workers = (getWorkerCount)
+        [int]$workers = (getWorkerCount),
+        [string]$prewarmDir = $workspace.Dir
     )
 
     $libLoad = getPartLoad lib
@@ -202,5 +248,5 @@ function newSearchService {
     if (testTraceActive) {
         $libLoad.Trace = [hashtable]::Synchronized(@{ Spec = (getTraceSpec).Spec; OriginTicks = (getTraceSpec).OriginTicks; ReadyTicks = [long]0 })
     }
-    return [SearchService]::new(${searchServiceScript}.ToString(), $libLoad, $cache, $workers, ${searchServiceCloseMilliseconds})
+    return [SearchService]::new(${searchServiceScript}.ToString(), $libLoad, $cache, $workers, ${searchServiceCloseMilliseconds}, $prewarmDir)
 }

@@ -12,7 +12,9 @@
 //   ・新しく入れる元のファイルが 1 つで検索の上限を超える・TSV の合計が上限の半分を超える（塊に分けるかもしれない・入れずに取り込み直しにする）
 //   ・前の本文インデックスのファイルが検索の上限を超える・版が違う・形が崩れている・同じ番号が 2 つある
 //   ・場所の番号が整数にできない・本文インデックスのファイルの番号が整数の上限に届いている
-//   ・並べ替えの鍵が、違う文字列なのに同じ順になる（並べ方の安定さに頼らないと順が決まらない）
+//   ・並べ替えの鍵が、序数の比べでも同じになる（並べ方の安定さに頼らないと順が決まらない）
+// 名前の比べ・名前を鍵にする表は、大文字と小文字だけを区別しない序数の比べ（testSameName・newNameTable と同じ）。
+// 並べ方は sortByCultureThenOrdinal と同じ（現在のカルチャ・大文字と小文字を区別しない比べで並べ、それで同じになる鍵は序数の比べで並べる）。
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -321,40 +323,48 @@ namespace Tebunko.Native
 
         // ---- 置き場のフォルダを読む（getIndexFolderBooks・testIndexBookDir） ----
 
+        // 元のファイルは、フォルダごとに分けてから並べる（名前がハイフン・ソフトハイフン・全角と半角などだけ違う元のファイルでも、
+        // 場所が混ざらず、1 つにもまとまらない）。元のファイルの中の場所は鍵の順、元のファイルは最初の場所の鍵の順（どちらも SortedOrder）
         void ReadFolderBooks(List<string> bookNames, List<string> bookDirs, List<List<KeyValuePair<string, string>>> places)
         {
-            var keys = new List<string>();
-            var entryNames = new List<string>();
-            var entryPlaces = new List<string>();
-            var entryPaths = new List<string>();
+            var names = new List<string>();
+            var dirs = new List<string>();
+            var bookPlaces = new List<List<KeyValuePair<string, string>>>();
+            var firstKeys = new List<string>();
             foreach (var sub in Directory.EnumerateDirectories(r.Folder))
             {
                 if (!IsBookDir(sub))
                 {
                     continue;
                 }
-                string name = Path.GetFileName(sub);
+                var keys = new List<string>();
+                var entries = new List<KeyValuePair<string, string>>();
                 foreach (var path in Directory.GetFiles(sub, "*.tsv", SearchOption.TopDirectoryOnly))
                 {
                     string place = FileNameToPlace(Path.GetFileNameWithoutExtension(path));
                     keys.Add(Path.Combine(sub, EncodeIndexPlace(place) + ".tsv"));
-                    entryNames.Add(name);
-                    entryPlaces.Add(place);
-                    entryPaths.Add(path);
+                    entries.Add(new KeyValuePair<string, string>(place, path));
                 }
-            }
-            var order = SortedOrder(keys, StringComparer.CurrentCultureIgnoreCase, "置き場の TSV");
-            string current = null;
-            foreach (int i in order)
-            {
-                if (current == null || !TextEquals(current, entryNames[i]))
+                if (entries.Count == 0)
                 {
-                    current = entryNames[i];
-                    bookNames.Add(current);
-                    bookDirs.Add(Path.GetDirectoryName(entryPaths[i]));
-                    places.Add(new List<KeyValuePair<string, string>>());
+                    continue;
                 }
-                places[places.Count - 1].Add(new KeyValuePair<string, string>(entryPlaces[i], entryPaths[i]));
+                var order = SortedOrder(keys, "置き場の TSV");
+                var sorted = new List<KeyValuePair<string, string>>();
+                foreach (int i in order)
+                {
+                    sorted.Add(entries[i]);
+                }
+                names.Add(Path.GetFileName(sub));
+                dirs.Add(Path.GetDirectoryName(sorted[0].Value));
+                bookPlaces.Add(sorted);
+                firstKeys.Add(keys[order[0]]);
+            }
+            foreach (int i in SortedOrder(firstKeys, "元のファイル"))
+            {
+                bookNames.Add(names[i]);
+                bookDirs.Add(dirs[i]);
+                places.Add(bookPlaces[i]);
             }
         }
 
@@ -792,7 +802,7 @@ namespace Tebunko.Native
             {
                 names.Add(book.Name);
             }
-            foreach (int i in SortedOrder(names, StringComparer.CurrentCultureIgnoreCase, "元のファイル名"))
+            foreach (int i in SortedOrder(names, "元のファイル名"))
             {
                 AddBook(plan, rest[i]);
             }
@@ -881,18 +891,25 @@ namespace Tebunko.Native
             return sorted;
         }
 
-        // 鍵の順（comparer）に並べた添え字。違う鍵が同じ順になるとき（並べ方の安定さで順が決まるとき）は PowerShell の道へ戻す
-        static int[] SortedOrder(List<string> keys, StringComparer comparer, string what)
+        // 鍵の順に並べた添え字（sortByCultureThenOrdinal と同じ順）。現在のカルチャ・大文字と小文字を区別しない比べで並べ、
+        // それで同じになる鍵（ハイフン・ソフトハイフン・ß と ss・NFC と NFD などだけ違う鍵）は序数の比べで並べる。
+        // 序数でも同じ鍵（並べ方の安定さで順が決まるとき）は PowerShell の道へ戻す
+        static int[] SortedOrder(List<string> keys, string what)
         {
+            var culture = StringComparer.CurrentCultureIgnoreCase;
             var index = new int[keys.Count];
             for (int i = 0; i < index.Length; i++)
             {
                 index[i] = i;
             }
-            Array.Sort(index, (a, b) => comparer.Compare(keys[a], keys[b]));
+            Array.Sort(index, (a, b) =>
+            {
+                int c = culture.Compare(keys[a], keys[b]);
+                return c != 0 ? c : string.CompareOrdinal(keys[a], keys[b]);
+            });
             for (int i = 1; i < index.Length; i++)
             {
-                if (comparer.Compare(keys[index[i - 1]], keys[index[i]]) == 0)
+                if (string.CompareOrdinal(keys[index[i - 1]], keys[index[i]]) == 0)
                 {
                     throw new ContentIndexFallback(what + "の並びが決まらない: " + keys[index[i]]);
                 }

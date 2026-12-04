@@ -357,6 +357,88 @@ Describe "publishIndexFolders: 書き終えたフォルダ（Published）" -Tag 
         @($result.Published).Count | Should -Be 0
     }
 }
+
+Describe "名前がハイフン・全角半角・かな・アクセントなどだけ違う元のファイルを、別のファイルとしてまとめる" -Tag Io {
+    BeforeAll {
+        function script:readPlaceList {
+            # 本文インデックスのファイルの場所を「元のファイル名|場所」の並びで返す
+            param ([string]$path)
+            $places = readContentIndexPlaces (readContentIndexText $path)
+            return @($places | ForEach-Object { "$($_.Book)|$($_.Location)" })
+        }
+
+        function script:readBookNames {
+            # 本文インデックスのファイルに書かれた元のファイル名を、書かれた順に返す
+            param ([string]$path)
+            $books = splitContentIndexTextByBook (readContentIndexText $path)
+            return @($books | ForEach-Object { $_.Name })
+        }
+    }
+
+    It "<case>: どちらの元のファイルのシートも本文インデックスのファイルに入り、元のファイルごとに 1 つのまとまりになる" -TestCases @(
+        @{ case = "ハイフン"; first = "a-b.xlsx"; second = "ab.xlsx" },
+        @{ case = "ソフトハイフン"; first = "ab.xlsx"; second = "a$([char]0xAD)b.xlsx" },
+        @{ case = "全角半角"; first = "A1.xlsx"; second = "$([char]0xFF21)$([char]0xFF11).xlsx" },
+        @{ case = "ひらがなとカタカナ"; first = "あ.xlsx"; second = "ア.xlsx" },
+        @{ case = "アクセント"; first = "e.xlsx"; second = "$([char]0xE9).xlsx" }
+    ) {
+        param ($case, $first, $second)
+        $dir = Join-Path $TestDrive ("collide_" + [guid]::NewGuid().ToString("N"))
+        newTsv "$dir\$first\$(toIndexFileName "A")" @("一の単価")
+        newTsv "$dir\$first\$(toIndexFileName "B")" @("二の単価")
+        newTsv "$dir\$second\$(toIndexFileName "A")" @("三の単価")
+        newTsv "$dir\$second\$(toIndexFileName "C")" @("四の単価")
+
+        $books = getIndexFolderBooks $dir
+        $result = updateFolderContentIndex $dir
+
+        @($books | ForEach-Object { $_.Name }).Count | Should -Be 2
+        $result.Books | Should -Be 2
+        $path = "$dir\content_index.xlsx.001.tsv"
+        $places = readPlaceList $path
+        $places.Count | Should -Be 4
+        # -Contain はカルチャの比べなので、文字コードの並びで比べる
+        convertToCharCodes @($places | Sort-Object { convertToCharCodes $_ }) |
+            Should -Be (convertToCharCodes @("$first|A", "$first|B", "$second|A", "$second|C" | Sort-Object { convertToCharCodes $_ }))
+        # 元のファイルのまとまりは 1 つずつ（場所が混ざって同じ名前のまとまりが 2 つにならない）
+        $names = @(splitContentIndexTextByBook (readContentIndexText $path) | ForEach-Object { $_.Name })
+        $names.Count | Should -Be 2
+        [string]::Equals($names[0], $names[1], [System.StringComparison]::Ordinal) | Should -Be $false
+        @([System.IO.Directory]::GetDirectories($dir)).Count | Should -Be 0
+    }
+
+    It "ふつうの名前の並びは前と同じ（元のファイルの名前の順、元のファイルの中は場所の順。現在のカルチャ・大文字と小文字を区別しない）" {
+        $dir = Join-Path $TestDrive "collide_order"
+        foreach ($name in "b.xlsx", "A.xlsx", "あ.xlsx", "a1.xlsx") {
+            foreach ($place in "S2", "s1") { newTsv "$dir\$name\$(toIndexFileName $place)" @("$name $place") }
+        }
+
+        $books = getIndexFolderBooks $dir
+
+        @($books | ForEach-Object { $_.Name }) | Should -Be @("A.xlsx", "a1.xlsx", "b.xlsx", "あ.xlsx")
+        foreach ($book in $books) {
+            @($book.Places | ForEach-Object { $_.Place }) | Should -Be @("s1", "S2")
+        }
+    }
+
+    It "<case>: カルチャの比べで同じになる名前は、本文インデックスのファイルに序数の順で書く" -TestCases @(
+        @{ case = "ソフトハイフン"; names = @("ab.xlsx", "a$([char]0xAD)b.xlsx") },
+        @{ case = "ß と ss"; names = @("strasse.xlsx", "stra$([char]0xDF)e.xlsx") },
+        @{ case = "NFD と NFC"; names = @("e$([char]0x301).xlsx", "$([char]0xE9).xlsx") }
+    ) {
+        param ($case, $names)
+        # 前提: 現在のカルチャの比べで同じ。names は序数の順
+        [System.StringComparer]::CurrentCultureIgnoreCase.Compare($names[0], $names[1]) | Should -Be 0
+        [string]::CompareOrdinal($names[0], $names[1]) | Should -BeLessThan 0
+        $dir = Join-Path $TestDrive ("same_" + [guid]::NewGuid().ToString("N"))
+        foreach ($name in $names) { newTsv "$dir\$name\$(toIndexFileName "S")" @("$name の単価") }
+
+        [void](updateFolderContentIndex $dir)
+
+        convertToCharCodes (readBookNames "$dir\content_index.xlsx.001.tsv") | Should -Be (convertToCharCodes $names)
+    }
+}
+
 Describe "readContentIndexBookNamesStreaming" -Tag Io {
     BeforeAll {
         function script:writeUtf16 {
@@ -453,5 +535,24 @@ Describe "分けた塊のファイルの部品（writeContentIndexPart・readCon
         $other = getContentIndexSplitChain $files[2].FullName "A.csv" "S" $head
         @($other).Count | Should -Be 1
         $other[0].Path | Should -Be $files[2].FullName
+    }
+
+    It "getContentIndexSplitChain: 名前がソフトハイフンだけ違う元のファイルの塊は、同じ鎖に入れない" {
+        ${contentIndexSearchMaxBytes} = 3KB
+        ${contentIndexFileMaxBytes} = 2KB
+        $soft = "a$([char]0xAD)b.csv"
+        $dir = Join-Path $TestDrive "split_chain_soft"
+        foreach ($name in "ab.csv", $soft) {
+            newTsv "$dir\$name\$(toIndexFileName "S")" @(1..80 | ForEach-Object { "$name 行 $_ " + ("あ" * 20) })
+        }
+        [void](convertFolderToContentIndex $dir $dir @() $true)
+        $files = @(Get-ChildItem -LiteralPath $dir -Filter "content_index.csv.*.tsv" | Sort-Object Name)
+        $own = @($files | Where-Object { [string]::Equals((readContentIndexHeadPlace $_.FullName).Place.Book, $soft, [System.StringComparison]::Ordinal) })
+        $own.Count | Should -BeGreaterThan 1
+        $files.Count | Should -BeGreaterThan $own.Count
+
+        $chain = getContentIndexSplitChain $own[0].FullName $soft "S" (readContentIndexHeadPlace $own[0].FullName)
+
+        @($chain | ForEach-Object { $_.Path } | Sort-Object) | Should -Be @($own | ForEach-Object { $_.FullName } | Sort-Object)
     }
 }

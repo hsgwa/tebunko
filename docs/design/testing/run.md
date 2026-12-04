@@ -53,6 +53,7 @@ flowchart LR
 Pester 5 はテストを「探す段階」と「流す段階」に分けて動かす。探す段階では `Describe` の中身がそのまま実行され、`BeforeAll` の中身は流す段階まで実行されない。そのため次のように書く。
 
 - ファイルの先頭の読み込み（`. "$PSScriptRoot\..\helpers\load.ps1"`・`Add-Type`）と、テスト用の関数・偽物のオブジェクトは、いちばん外の `BeforeAll { }` に書く。
+- スクリプト（クラスの型のファイルを含む）は `load.ps1` の後に読み込む。クラスのオブジェクトは `load.ps1` の呼び出しをまたいで持ち越さない（`BeforeDiscovery` で作ったクラスのオブジェクトを `-TestCases` で型付きの引数に渡す・クラスのオブジェクトを作った後で同じファイルで `load.ps1` をもう一度呼ぶ、はしない）。理由は下の「[解析結果の置き場](#解析結果の置き場)」。
 - `Describe` の準備（`$TestDrive` へのファイル作成・変数・`Mock`）は、その `Describe` の `BeforeAll` / `BeforeEach` に書く。探す段階では `$TestDrive` が空のため、`Describe` の中に直接書くとドライブ直下を指してしまう。
 - `Mock` はそれを書いたブロック（`It`・`Describe`）の中だけで効く。呼ばれたかは `Should -Invoke` で確かめる。
 - テストが自分で起こしたプロセスの後始末は、`tests/helpers/process.ps1` の `stopStartedProcess`（止める）・`waitProcessIdExit`（待つだけ）を使う。`HasExited` を見てから `Stop-Process`・`.Kill()` を呼ぶ書き方は、自分で終わるプロセスと競合して揺れる。ここ以外の `Stop-Process`・`Wait-Process`・`.Kill()`・名前で止める形は `tests/meta/test_process_cleanup.Tests.ps1` が落とす。
@@ -70,6 +71,20 @@ Pester 5 はテストを「探す段階」と「流す段階」に分けて動�
 | `runner` | `tests/run.ps1` が、実行したテストが 0 件なら失敗にすること、`powershell.exe -File` で渡したカンマ区切りのタグを分けて受け取ること、`Gui` を既定では流さず `-Tag Gui` と `-All` では流すこと |
 | `safety` | 危険な処理を使っていない、Office をマクロ無効・読み取り専用で開く、原本を書き換えない、書き込み先が `work` 配下だけ（`%TEMP%` は前の版が残した作業フォルダの片付けだけ。`%LOCALAPPDATA%\tebunko` には書かない）、PSScriptAnalyzer の指摘が 0 件、審査用の資料がそろっている（[単体テスト（検査と道具）](unit-checks.md)、[安全性の要約](../../safety/index.md)） |
 | `test_process_cleanup` | `tests/` の中の `Stop-Process`・`Wait-Process`・`.Kill()`・名前で止める形が、`tests/helpers/process.ps1` の外に無い（例外は `run_isolated` の木ごと止める `taskkill /PID … /T` の 1 件） |
+
+## 解析結果の置き場
+
+Windows PowerShell 5.1 は、読み込んだスクリプトの解析結果を、ファイルのパスと中身ごとに置き場に取っておく。置き場の解析結果は、中の型の名前（`[HitRow]` など）を一度解決すると、その型を持ち続ける。クラスを定義するファイルは、解析し直すと同じ名前の別の型を作る。
+
+置き場は 1024 件を超えると全部捨てられる。1 つのプロセスで全部を流すと、クラスのファイル（`result_types.ps1`）だけが解析し直されて別の型になり、置き場に残った使う側（`result_list_view.ps1` の `[HitRow]$row`）と食い違って `Cannot convert "HitRow" to "HitRow"` で落ちることがある。どこで捨てられるかはテストの数と順で変わる。
+
+そのため `tests/helpers/load.ps1` は、最初に置き場を空にし、そのテストのファイルで読み込むものをすべて解析し直させる（公開されていない `ScriptBlock.ClearScriptBlockCache` をリフレクションで呼ぶ。見つかることは `tests/helpers/load.Tests.ps1` が確かめる）。`load.ps1` を使わずにクラスのファイルを読むテスト（`measure_perf`・`xlsx_perf_data`・`shell`・`splash`）は、置き場が溢れなくなることで守られている。製品は型のファイルを 1 回だけ読み込むので、この問題は起きない。
+
+| 制約・負担 | 内容 |
+|---|---|
+| クラスのオブジェクトを持ち越さない | `load.ps1` を呼ぶたびに型が作り直され、前の呼び出しで作ったオブジェクトは別の型になる。`BeforeDiscovery` で作ったクラスのオブジェクトを `-TestCases` で型付きの引数に渡す・クラスのオブジェクトを作った後で同じファイルで `load.ps1` をもう一度呼ぶ、はしない |
+| 読み込みの時間 | 呼ぶたびに全部を解析し直すので、1 回あたり 0.47 秒が 1.1〜1.3 秒ほどになる。全部を流すと 2〜3 分増の見込み（CI の時間は、揺れの中で差が見えない） |
+| メモリ | 作り直した型の動的アセンブリはプロセスに残る。180 回で 12 個が 745 個、プライベートメモリは 139MB が 597MB ほどになる |
 
 ## タグと実行
 
