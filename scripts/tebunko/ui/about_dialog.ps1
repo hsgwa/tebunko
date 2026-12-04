@@ -1,7 +1,8 @@
 ﻿# ナビ下の「バージョン情報」と、そのダイアログ（画面層）。gui.ps1 が読み込む。
 # 版・コミットの文字列は起動時に 1 回だけ組み立てる（gui.ps1 の $script:aboutView。ui/about_view.ps1 の getAboutView）。
 # ダイアログを開くたびに VERSION.txt を読み直さない。
-# 速くする部品（DLL）の状態も、起動時の裏の仕事（startAboutNativeCheck）が決めた結果を覚えて出すだけにする。
+# 速くする部品（DLL）の状態も、起動時の裏の仕事（ui/shell/status_bar.ps1 の startNativeStatusCheck）が決めた結果を
+# setAboutNativeStatus で覚えて出すだけにする。
 
 # ナビ下のリンク（Button の Click は、左クリックとキーボード（Enter・Space）の両方で発生する）
 $ui.AboutLink.Add_Click({
@@ -51,7 +52,7 @@ function showAboutDialog {
     } else {
         $ctrl.CommitText.Text = "|　コミット $($script:aboutView.Commit)"
     }
-    # 速くする部品（DLL）の状態は、起動時の裏の仕事が決めた結果を出すだけ（ここでは決めない。startAboutNativeCheck）
+    # 速くする部品（DLL）の状態は、起動時の裏の仕事が決めた結果を出すだけ（ここでは決めない。setAboutNativeStatus）
     $ctrl.NativeText.Text = getAboutNativeText $script:aboutNativeStatus $script:aboutNativeFailed
     [void](showOwnedDialog $dialog)
 }
@@ -59,19 +60,14 @@ function showAboutDialog {
 $script:aboutNativeStatus = $null
 $script:aboutNativeFailed = $false
 
-function startAboutNativeCheck {
-    # 速くする部品（DLL）を使えるかを、起動時に裏の仕事で 1 回だけ決めて覚える（ソースのハッシュ・DLL の読み込みを画面のスレッドでしない。
-    # ツールのフォルダが共有にあるときは、ネットワークを調べる列で行う）。バージョン情報のダイアログは、覚えた結果を出す
-    startJob {
-        getNativeCoreStatus
-    } @() {
-        param ($output, $errorText)
-        if ($errorText) {
-            $script:aboutNativeFailed = $true
-            return
-        }
-        if ($null -ne $output -and @($output).Count -gt 0) {
-            $script:aboutNativeStatus = $output[0]
-        }
-    } (getWorkspaceJobQueue @(${rootDir}))
+function setAboutNativeStatus {
+    # 起動時の裏の仕事（ui/shell/status_bar.ps1 の startNativeStatusCheck）が決めた、速くする部品（DLL）の状態を覚える。
+    #   status: getNativeCoreStatus の結果。failed: 決める仕事そのものが失敗した
+    param (
+        $status,
+        [bool]$failed = $false
+    )
+
+    $script:aboutNativeStatus = $status
+    $script:aboutNativeFailed = $failed
 }

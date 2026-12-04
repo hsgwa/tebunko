@@ -1,4 +1,4 @@
-﻿# ステータスバーの更新中の 1 行と、速くする部品（DLL）を使えないときの知らせの文言（判断層）。画面に触らないため、そのままテストできる
+﻿# ステータスバーの更新中の 1 行と、速くする部品（DLL）を使えないときの知らせの文言（判断層）。使えない理由の短い文（getNativeShortReason）はバージョン情報も使う。画面に触らないため、そのままテストできる
 # （tests/tebunko/ui/shell/status_bar_view.Tests.ps1）。
 
 function getStatusBarView {
@@ -46,6 +46,27 @@ function getIndexingStatusLine {
     return $text
 }
 
+function getNativeShortReason {
+    # 速くする部品（DLL）を使えない理由の短い文。ステータスバーの知らせ（getNativeStatusView）と、
+    # バージョン情報（ui/about_view.ps1 の getAboutNativeText）の両方がここから取り、言い方をそろえる。
+    #   reason: getNativeCoreStatus の Reason。使えない理由でなければ（loaded・no-dll・disabled・知らない理由）空文字
+    param (
+        [string]$reason
+    )
+
+    switch ($reason) {
+        "language-mode" { return "制限言語モードのため" }
+        "single-script" { return "単一 .ps1 版のため" }
+        "stale" { return "ビルドし直しが要ります" }
+        "contract" { return "ビルドし直しが要ります" }
+        "blocked" { return "読み込みを止められています" }
+        "load-failed" { return "読み込めません" }
+        "no-source" { return "ソースがありません" }
+        "source-unreadable" { return "ソースを読めません" }
+    }
+    return ""
+}
+
 function getNativeStatusView {
     # 速くする部品（DLL）を使えないことを、ステータスバーの右に出すか・その文言と、画面エラーの記録に書く行を決める。
     # 出すのは DLL が置いてあるのに使えないときだけ（DLL を置いていない・制限言語モード・単一 .ps1 版・PowerShell の道に倒す切り替えでは出さない）。
@@ -63,17 +84,17 @@ function getNativeStatusView {
     $detail = [string]$status.Detail
     $rebuild = "管理者が scripts\native\build.ps1 でビルドし直すと使えるようになります。"
     switch ($reason) {
-        "stale" { $short = "ビルドし直しが要ります"; $cause = "tebunko の版が変わった後に、DLL をビルドし直していません。$rebuild" }
-        "contract" { $short = "ビルドし直しが要ります"; $cause = "DLL の版が、この tebunko と合いません。$rebuild" }
+        "stale" { $cause = "tebunko の版が変わった後に、DLL をビルドし直していません。$rebuild" }
+        "contract" { $cause = "DLL の版が、この tebunko と合いません。$rebuild" }
         "blocked" {
-            $short = "読み込みを止められています"
             $cause = "Windows が DLL の読み込みを断りました（0x80131515）。インターネットから来た印（Mark-of-the-Web）が付いているか、IP アドレスで指した共有フォルダに置いていると起きます。"
         }
-        "load-failed" { $short = "読み込めません"; $cause = "DLL を読み込めませんでした。壊れているか、別の PC 向けのものかもしれません。$rebuild" }
-        "no-source" { $short = "ソースがありません"; $cause = "DLL の版を確かめる C# のソース（scripts\native\*.cs）がありません。配布物を展開し直してください。" }
-        "source-unreadable" { $short = "ソースを読めません"; $cause = "DLL の版を確かめる C# のソース（scripts\native\*.cs）を読めません（権限・ロック）。" }
+        "load-failed" { $cause = "DLL を読み込めませんでした。壊れているか、別の PC 向けのものかもしれません。$rebuild" }
+        "no-source" { $cause = "DLL の版を確かめる C# のソース（scripts\native\*.cs）がありません。配布物を展開し直してください。" }
+        "source-unreadable" { $cause = "DLL の版を確かめる C# のソース（scripts\native\*.cs）を読めません（権限・ロック）。" }
         default { return $hidden }
     }
+    $short = getNativeShortReason $reason
     $fallback = "今は PowerShell だけで動いています（検索の結果は同じで、遅くなります）。"
     $tooltipLines = @($cause, $fallback, "管理者に知らせてください。")
     # 例外の文は、読み込み・ソースの読み取りの失敗のときだけ見せる（版の印の違いでは、印の値そのものは利用者の役に立たないので記録にだけ書く）

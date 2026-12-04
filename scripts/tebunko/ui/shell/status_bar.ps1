@@ -31,17 +31,20 @@ function updateIndexingStatusLine {
 
 function startNativeStatusCheck {
     # 速くする部品（DLL）を使えるかを、起動時の読み込みの終わりに裏の仕事で決める（ソースのハッシュ・DLL の読み込みを画面のスレッドでしない。
-    # ツールのフォルダが共有にあるときは、ネットワークを調べる列で行う）。置いてあるのに使えないときだけ、ステータスバーの右に出して記録に残す
+    # ツールのフォルダが共有にあるときは、ネットワークを調べる列で行う）。置いてあるのに使えないときだけ、ステータスバーの右に出して記録に残す。
+    # 結果はバージョン情報にも渡す（ui/about_dialog.ps1 の setAboutNativeStatus。決めるのはこの 1 か所だけ）
     startJob {
         getNativeCoreStatus
     } @() {
         param ($output, $errorText)
         if ($errorText) {
-            # 決める仕事そのものが失敗した（DLL を使うかは分からない）。画面には出さず、記録にだけ残す
+            # 決める仕事そのものが失敗した（DLL を使うかは分からない）。ステータスバーには出さず、記録にだけ残す
+            setAboutNativeStatus $null $true
             writeErrorLog "速くする部品（DLL）を使えるかを決められませんでした（起動時）" $null @([string]$errorText)
             return
         }
         if ($null -ne $output -and @($output).Count -gt 0) {
+            setAboutNativeStatus $output[0]
             showNativeStatus $output[0]
         }
     } (getWorkspaceJobQueue @(${rootDir}))

@@ -35,7 +35,7 @@ function testAboutLinkUrl {
 
 function getAboutNativeText {
     # 速くする部品（DLL）の状態の 1 行（ダイアログの「速くする部品（DLL）：」の右）。使っているときも、使えないときも出す。
-    # 使えない理由の言い方は、ステータスバーの知らせ（DLL が置いてあるのに使えないとき）とそろえる。
+    # 使えない理由の短い文は、ステータスバーの知らせと同じ getNativeShortReason（ui/shell/status_bar_view.ps1）から取る。
     #   status: getNativeCoreStatus の @{ Used; Reason; Detail; Placed; Mark }（scripts\tebunko\core\native.ps1）。
     #           $null はまだ決まっていない（起動時の裏の仕事が終わっていない）
     #   failed: 決める裏の仕事そのものが失敗した
@@ -59,19 +59,18 @@ function getAboutNativeText {
         return "使っています（版 $($mark.Substring(0, [Math]::Min(12, $mark.Length)))）"
     }
     $reason = [string]$status.Reason
-    switch ($reason) {
-        "no-dll" { return "置いていません" }
-        "disabled" { return "使っていません（PowerShell だけで動かす切り替え）" }
-        "language-mode" { return "使えません（制限言語モードのため）" }
-        "single-script" { return "使えません（単一 .ps1 版のため）" }
-        "stale" { return "使えません（ビルドし直しが要ります）" }
-        "contract" { return "使えません（ビルドし直しが要ります）" }
-        "blocked" { return "使えません（読み込みを止められています）" }
-        "load-failed" { return "使えません（読み込めません）" }
-        "no-source" { return "使えません（ソースがありません）" }
-        "source-unreadable" { return "使えません（ソースを読めません）" }
+    if ($reason -eq "no-dll") {
+        return "置いていません"
     }
-    return "使えません（$reason）"
+    if ($reason -eq "disabled") {
+        return "使っていません（PowerShell だけで動かす切り替え）"
+    }
+    # 使えない理由の短い文は、ステータスバーの知らせと同じ関数から取る（ui/shell/status_bar_view.ps1）。知らない理由は名前をそのまま出す
+    $short = getNativeShortReason $reason
+    if (!$short) {
+        $short = $reason
+    }
+    return "使えません（$short）"
 }
 
 function getAboutLicenses {

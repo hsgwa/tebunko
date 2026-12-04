@@ -2,6 +2,8 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\load.ps1"
     . "${scriptsDir}\tebunko\ui\about_view.ps1"
+    # 使えない理由の短い文（getNativeShortReason）は、ステータスバーと共通
+    . "${scriptsDir}\tebunko\ui\shell\status_bar_view.ps1"
 }
 
 Describe "getAboutView" -Tag Unit {

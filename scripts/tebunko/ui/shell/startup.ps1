@@ -120,8 +120,6 @@
             }
         }
     }
-    # 速くする部品（DLL）の状態も、バージョン情報に出すために裏で 1 回だけ決めて覚える（ui/about_dialog.ps1）
-    startAboutNativeCheck
 
     updateSettingsView
     setSearchOptionToUi (readSearchOption)

@@ -35,6 +35,26 @@ Describe "getStatusBarView" -Tag Unit {
     }
 }
 
+Describe "getNativeShortReason" -Tag Unit {
+    It "使えない理由の短い文（<reason>）" -TestCases @(
+        @{ reason = "language-mode"; expected = "制限言語モードのため" }
+        @{ reason = "single-script"; expected = "単一 .ps1 版のため" }
+        @{ reason = "stale"; expected = "ビルドし直しが要ります" }
+        @{ reason = "contract"; expected = "ビルドし直しが要ります" }
+        @{ reason = "blocked"; expected = "読み込みを止められています" }
+        @{ reason = "load-failed"; expected = "読み込めません" }
+        @{ reason = "no-source"; expected = "ソースがありません" }
+        @{ reason = "source-unreadable"; expected = "ソースを読めません" }
+        @{ reason = "loaded"; expected = "" }
+        @{ reason = "no-dll"; expected = "" }
+        @{ reason = "disabled"; expected = "" }
+        @{ reason = "unknown"; expected = "" }
+    ) {
+        param ($reason, $expected)
+        getNativeShortReason $reason | Should -Be $expected
+    }
+}
+
 Describe "getNativeStatusView" -Tag Unit {
     It "DLL が置いてあるのに使えないときだけ出す（<case>）" -TestCases @(
         @{ case = "使っている"; used = $true; reason = "loaded"; placed = $true; show = $false }
