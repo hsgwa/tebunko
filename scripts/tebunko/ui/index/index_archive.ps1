@@ -444,14 +444,9 @@ function continueImportIndex {
         # インポートは別スレッドで設定・取り込み一覧を直接書き換えるため、一覧を読み直す（$script:targetItems には無い変更）
         loadTargets
         refreshIndexViews
-        # 取り込んだインデックスの gram 索引を、本文インデックスから裏で作る（元のフォルダに届かなくても作れる）
+        # 取り込んだインデックスの gram 索引を、本文インデックスから裏で作る（元のフォルダに届かなくても作れる）。
+        # 索引のために更新を始める確認は出さない（ネットワークのワークスペースでは裏で作らないので、次の更新まで遅くなることを伝える）
         requestGramBuild "import"
-        # 先に「次の更新までは…」の文を出す（確認の前に更新が黙って戻っても、インポートできた案内が残る。始まれば確認のところで消え、取りやめなら同じ文が出る）
-        setStatus (getImportSkippedIndexingStatus $result)
-        # 元のフォルダがこの PC にあれば、更新の確認を 1 回だけ、インポート用の文言で出す（作成すると検索が速くなる）。名前は importIndex が返した最終の名前
-        $confirm = getImportIndexingConfirm $result
-        if ($null -ne $confirm) {
-            startIndexing -onlyNames @($result.Name) -confirmText $confirm
-        }
+        setStatus (getImportDoneStatus $result ((getWorkspaceJobQueue @($workspace.Dir)) -ne "network"))
     } @($zipPath, $result.Path) "" $progress
 }
