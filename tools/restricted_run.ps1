@@ -10,8 +10,10 @@
 #   4. 方針が効いたかを見る（-Command の PowerShell が制限言語モードになるか・許可していない置き場の DLL を rundll32 が読めないか）
 #   5. 確かめをもう 1 回流し、場面ごとの見込みと比べる。script-constrained では tebunko.bat の起動も試す
 #   6. 結果を <Out>\result.md（ジョブの要約にも足す）と JSON・方針・イベントログに残す。見込みと違えば終了コード 1
-# 方針を入れた後の確かめ（4・5）は、新しく作った利用者（gate2user）が、タスク スケジューラのタスクとして動かす。
-# 実行機の利用者のプロセスには AppLocker の方針が効かなかったため（結果は docs/guide/native.md「制限のある環境」）。
+# AppLocker の方針は、Set-AppLockerPolicy に加えて MDM の WMI ブリッジ（tools\restricted_mdm.ps1）からも入れる。
+# Set-AppLockerPolicy だけでは、実行機で方針が強制されなかったため（変換された方針のファイルが System32\AppLocker にできない）。
+# 方針を入れた後の確かめ（4・5）は、新しく作った利用者（gate2user）が、タスク スケジューラのタスクとして新しいログオンで動かす
+# （ふつうの PC の利用者と同じく、方針が入った後に始まったログオンで確かめるため）。
 # その利用者の %TEMP% は C:\Users の下で、方針で許していないので、-Command で起動した PowerShell は制限言語モードになる。
 # バッチのログオンの権利が要るので Administrators に入れるが、タスクは昇格しない（RunLevel Limited）。AppLocker の規則は Everyone に当てている。
 param (
@@ -335,14 +337,23 @@ if (!$isWdac -or $Scenario -eq "wdac-allowed") {
     addCheck "DLL の規則が効く（許可していない置き場の DLL を rundll32 が読めない）" "8004（AppLocker）か 3077（WDAC）あり" "$controlBlocked" $controlBlocked
 }
 
-# 5. 方針の後（実行機の利用者のままの確かめは、比べるために残すだけ）
+# 5. 方針の後
 $after = invokeProbe "after"
 $matcherReached = "$($after.Matcher)" -match '^System\.NotSupportedException: '
 switch ($Scenario) {
-    { $_ -in @("dll-blocked", "wdac-dll") } {
+    "dll-blocked" {
+        # AppLocker の DLL の規則は、.NET が LoadFrom で読む DLL（IL だけのアセンブリ）を調べない（イベントも残らない）。
+        # 許可していない置き場でも DLL は読まれ、C# の道で動く（同じ置き場の Windows の DLL は rundll32 で止まる。上の確かめ）
+        addCheck "DLL を許可していなくても、スクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
+        addCheck "例外で落ちない" "" "$($after.Error)" (!$after.Error -and $null -ne $after)
+        addCheck "AppLocker の DLL の規則では止まらず、DLL を使う" "loaded" "$($after.Reason)" ($after.Reason -eq "loaded")
+        addCheck "照合の口（C# のメソッド）まで届く" "NotSupportedException（照合はまだ C# に無い）" "$($after.Matcher)" $matcherReached
+    }
+    "wdac-dll" {
         addCheck "DLL を許可していなくても、スクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
         addCheck "例外で落ちない" "" "$($after.Error)" (!$after.Error -and $null -ne $after)
         addCheck "DLL を使わない（PowerShell の道）" "False" "$($after.Used)" ($after.Used -eq $false)
+        # WDAC は 0x800711C7（アプリケーション制御の方針で止めた）で断る。今の製品は blocked（0x80131515）と見分けず load-failed にする
         addCheck "理由は blocked か load-failed" "blocked / load-failed" "$($after.Reason)" ($after.Reason -in @("blocked", "load-failed"))
         addCheck "ステータスバーに知らせを出す" "True" "$($after.ViewShow)" ($after.ViewShow -eq $true)
     }
@@ -376,19 +387,8 @@ switch ($Scenario) {
         addCheck "起動の失敗の記録に、制限言語モードの理由が出る" "Constrained Language Mode・LanguageMode: ConstrainedLanguage" "$(($allowed.Record -split "`r?`n" | Select-Object -First 1))" ($allowed.Record -match 'Constrained Language Mode\.' -and $allowed.Record -match 'LanguageMode: ConstrainedLanguage')
     }
     "allowed-path" {
-        # フォルダを許可したときの起動。-Command の PowerShell は %TEMP% を許していないので制限言語モードのまま、gui.ps1 を呼ぶ
-        # 案内にある -File での起動（tebunko.bat を使わない起動）
-        $file = invokeAsUser "launch-file" "powershell.exe -NoProfile -STA -ExecutionPolicy RemoteSigned -File $tool\scripts\tebunko\gui.ps1" 30
-        $guiProcesses = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'gui\.ps1|TEBUNKO_ROOT' })
-        writeLine "### -File で gui.ps1 を起動（フォルダを許可）"
-        writeLine ""
-        writeLine '```'
-        writeLine "タスクの結果 $($file.Result)・画面のプロセス $($guiProcesses.Count) 個"
-        writeLine $file.Output
-        writeLine '```'
-        writeLine ""
-        $guiProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-        # tebunko.bat での起動
+        # フォルダを許可したときの tebunko.bat での起動。-Command の PowerShell は %TEMP% を許していないので制限言語モードのまま、
+        # 許可した gui.ps1 を & で呼ぶ（gui.ps1 は FullLanguage で動き、画面が開く）
         $bat = invokeLauncher "launch-bat" $tool 60
         $guiProcesses = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'gui\.ps1|TEBUNKO_ROOT' })
         writeLine "### tebunko.bat で起動（フォルダを許可）"
