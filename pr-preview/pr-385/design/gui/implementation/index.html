@@ -770,6 +770,8 @@
       
         
       
+        
+      
     
     
     
@@ -1055,6 +1057,34 @@
     
   
     更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速くする部品（DLL）の導入
   
 
     
@@ -4490,7 +4520,7 @@
 </tr>
 <tr>
 <td><code>scripts/tebunko/xaml/shell/nav.xaml</code><br><code>shell/status_bar.xaml</code><br><code>shell/notice_banner.xaml</code></td>
-<td>窓の枠の部品。<code>nav.xaml</code> は左の欄（画面の一覧の <code>NavList</code>・注意の印 <code>IndexTabBadge</code>・下の［バージョン情報］<code>AboutLink</code>）、<code>status_bar.xaml</code> は下端のステータスバー（いつもの文の <code>StatusText</code>・更新中の 1 行の <code>IndexingStatusText</code>）、<code>notice_banner.xaml</code> は画面の上の知らせの帯 1 つ分（検索・インデックス管理・窓の上の 3 か所に差す）。<code>xaml/</code> の下のフォルダの XAML も、単一 .ps1 の作成（<code>tools/new_single_script.ps1</code>）が埋め込む</td>
+<td>窓の枠の部品。<code>nav.xaml</code> は左の欄（画面の一覧の <code>NavList</code>・注意の印 <code>IndexTabBadge</code>・下の［バージョン情報］<code>AboutLink</code>）、<code>status_bar.xaml</code> は下端のステータスバー（いつもの文の <code>StatusText</code>・更新中の 1 行の <code>IndexingStatusText</code>・右の端の速くする部品（DLL）の知らせ <code>NativeStatusText</code>）、<code>notice_banner.xaml</code> は画面の上の知らせの帯 1 つ分（検索・インデックス管理・窓の上の 3 か所に差す）。<code>xaml/</code> の下のフォルダの XAML も、単一 .ps1 の作成（<code>tools/new_single_script.ps1</code>）が埋め込む</td>
 </tr>
 <tr>
 <td><code>scripts/tebunko/xaml/splash.xaml</code></td>
@@ -4594,7 +4624,7 @@
 </tr>
 <tr>
 <td><code>scripts/tebunko/ui/shell/status_bar.ps1</code><br><code>status_bar_view.ps1</code></td>
-<td>下端のステータスバーの更新中の 1 行。<code>status_bar.ps1</code>（画面層）が 1 秒ごとに <code>updateIndexingStatusLine</code> で、更新中なら <code>IndexingStatusText</code> を出していつもの文（<code>StatusText</code>）を隠す。件数は更新全体の進み（<code>getIndexingProgress</code>）、残り時間は［インデックス管理］の進み表示の文言、名前は更新中の最初の行から取り、文言は判断層の <code>getIndexingStatusLine</code>、どちらを出すかは <code>getStatusBarView</code> で決める。幅に収まらず切れた文は、全文をツールチップで見せる（<code>addTrimmedToolTip</code>。<a href="../indexing-run/#帯とステータスバー">帯とステータスバー</a>）</td>
+<td>下端のステータスバーの更新中の 1 行。<code>status_bar.ps1</code>（画面層）が 1 秒ごとに <code>updateIndexingStatusLine</code> で、更新中なら <code>IndexingStatusText</code> を出していつもの文（<code>StatusText</code>）を隠す。件数は更新全体の進み（<code>getIndexingProgress</code>）、残り時間は［インデックス管理］の進み表示の文言、名前は更新中の最初の行から取り、文言は判断層の <code>getIndexingStatusLine</code>、どちらを出すかは <code>getStatusBarView</code> で決める。幅に収まらず切れた文は、全文をツールチップで見せる（<code>addTrimmedToolTip</code>。<a href="../indexing-run/#帯とステータスバー">帯とステータスバー</a>）。右の端の <code>NativeStatusText</code> は、起動時の読み込みの終わりに <code>startNativeStatusCheck</code> が裏の仕事で <code>getNativeCoreStatus</code> を呼び、DLL が置いてあるのに使えないときだけ出して <code>gui_error_log.txt</code> に理由を書く（出すかと文言は判断層の <code>getNativeStatusView</code>。<a href="../../structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）</td>
 </tr>
 <tr>
 <td><code>scripts/tebunko/ui/shell/notice_banner.ps1</code><br><code>notice_banner_view.ps1</code></td>

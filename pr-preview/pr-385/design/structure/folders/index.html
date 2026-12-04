@@ -770,6 +770,8 @@
       
         
       
+        
+      
     
     
     
@@ -1055,6 +1057,34 @@
     
   
     更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速くする部品（DLL）の導入
   
 
     
@@ -1740,17 +1770,6 @@
     <span class="md-ellipsis">
       
         開発用（配布しない）
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
       
     </span>
   </a>
@@ -4394,17 +4413,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4605,7 +4613,7 @@
 <tr>
 <td><code>tools/new_installer.ps1</code></td>
 <td>配布用</td>
-<td>インストーラー（<code>tebunko-setup-&lt;バージョン&gt;.exe</code>）を <code>work/release/</code> に作る。起動口 <code>tebunko.exe</code> を Windows 標準の <code>csc.exe</code>（.NET Framework）でビルドし、<code>scripts/</code>・<code>LICENSE</code>・<code>VERSION.txt</code> と並べて Inno Setup 7 の <code>ISCC.exe</code> に渡す。<code>release.yml</code> が実行する。手元で作るときは Inno Setup 7 を入れておく（<code>-Iscc</code> で場所を指定できる）</td>
+<td>インストーラー（<code>tebunko-setup-&lt;バージョン&gt;.exe</code>）を <code>work/release/</code> に作る。起動口 <code>tebunko.exe</code> を Windows 標準の <code>csc.exe</code>（.NET Framework）でビルドし、<code>scripts/</code>・<code>LICENSE</code>・<code>VERSION.txt</code> と並べて Inno Setup 7 の <code>ISCC.exe</code> に渡す。<code>release.yml</code> が実行する。手元で作るときは Inno Setup 7 を入れておく（<code>-Iscc</code> で場所を指定できる）。公式（<code>-Version</code>）は <code>scripts/</code> のうち git で追跡しているものだけを入れる。社内の管理者は、<code>-PackageDir &lt;フォルダ&gt;</code> で、公式の zip を展開して速くする部品（DLL）をビルドしたフォルダから、DLL 入りのインストーラーを作る（git は要らない。版は <code>VERSION.txt</code> から取る。DLL が無い・古いと止まる。<a href="../native/">C# の部品（DLL）</a>・<a href="../../../guide/native/">速くする部品（DLL）の導入</a>）。<code>-StageOnly</code> は並べるところまでで止める（テスト用）</td>
 </tr>
 <tr>
 <td><code>tools/install_inno_setup.ps1</code></td>
@@ -4671,24 +4679,6 @@
 <td><code>AGENTS.md</code>・<code>.claude/CLAUDE.md</code></td>
 <td>開発用</td>
 <td>コーディングエージェント向けの決まり。<code>CLAUDE.md</code> は <code>AGENTS.md</code> を読み込む</td>
-</tr>
-</tbody>
-</table>
-<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「開発用（配布しない）」の表の行が変わる（<a href="../native/">C# の部品（DLL）</a>）。C# の部品のソース・<code>build.ps1</code>・<code>native.ps1</code> は上の「利用者が使うもの」に移した。</p>
-<table>
-<thead>
-<tr>
-<th>パス</th>
-<th>種別</th>
-<th>説明</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>tools/new_installer.ps1</code></td>
-<td>配布用</td>
-<td>管理者が、ビルドした DLL を含めたインストーラーを作れるように直す。今は配布物（zip）に入っておらず（<code>tools/new_release_package.ps1</code>）、git の SHA が取れないと止まり、DLL をステージに入れる処理も無い。直すか、「管理者はタグを clone する」と手順書に書くかは、管理者向けの手順を作るときに決める</td>
 </tr>
 </tbody>
 </table>
