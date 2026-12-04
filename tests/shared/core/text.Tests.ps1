@@ -261,3 +261,37 @@ Describe "splitTsvCells（速い道・組み立て済みの正規表現と、元
         for ($i = 0; $i -lt $expected.Count; $i++) { $actual[$i] | Should -BeExactly $expected[$i] }
     }
 }
+
+Describe "testSameName・newNameTable" -Tag Unit {
+    It "大文字と小文字だけ違う名前は同じ、ソフトハイフン・ハイフンだけ違う名前は別（<a> と <b>）" -TestCases @(
+        @{ a = "ab.xlsx"; b = "AB.xlsx"; same = $true },
+        @{ a = "ab.xlsx"; b = "a$([char]0xAD)b.xlsx"; same = $false },
+        @{ a = "ab.xlsx"; b = "a-b.xlsx"; same = $false },
+        @{ a = "ab.xlsx"; b = "a$([char]0x200D)b.xlsx"; same = $false },
+        @{ a = "$([char]0xE9).xlsx"; b = "e$([char]0x301).xlsx"; same = $false },
+        @{ a = "strasse.xlsx"; b = "stra$([char]0xDF)e.xlsx"; same = $false }
+    ) {
+        param ($a, $b, $same)
+        testSameName $a $b | Should -Be $same
+        $table = newNameTable
+        $table[$a] = 1
+        $table.ContainsKey($b) | Should -Be $same
+    }
+}
+
+Describe "sortByCultureThenOrdinal" -Tag Unit {
+    It "現在のカルチャ・大文字と小文字を区別しない順に並べ、それで同じになる鍵（<case>）は序数の順にする。入れた順によらず同じ並びになる" -TestCases @(
+        @{ case = "ソフトハイフン"; keys = @("ab", "a$([char]0xAD)b", "B", "a"); expected = @("a", "ab", "a$([char]0xAD)b", "B") },
+        @{ case = "大文字と小文字"; keys = @("b", "A", "a", "B"); expected = @("A", "a", "B", "b") }
+    ) {
+        param ($case, $keys, $expected)
+        foreach ($order in @($keys), @($keys[($keys.Count - 1)..0])) {
+            $keyArray = [string[]]$order
+            $items = [object[]]@($order | ForEach-Object { "item:$_" })
+            sortByCultureThenOrdinal $keyArray $items
+            # -BeExactly はカルチャの比べなので、文字コードの並びで比べる
+            convertToCharCodes $keyArray | Should -Be (convertToCharCodes $expected)
+            convertToCharCodes $items | Should -Be (convertToCharCodes @($expected | ForEach-Object { "item:$_" }))
+        }
+    }
+}

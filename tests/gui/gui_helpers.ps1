@@ -232,6 +232,7 @@ function closeGui {
 
     setGuiStep $S "閉じる"
     $processId = $S.Process.Id
+    writeGuiCloseState $S $S.Window "閉じる（本体）"
     $pattern = $S.Window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern)
     $pattern.Close()
     try {
@@ -255,6 +256,30 @@ function closeGui {
         # reportStartupFailure（gui.ps1）を通らない終了（native の障害など）は原因が分からないため、Windows のイベントログを材料に残す
         $S.CrashInfo = getGuiCrashInfo $processId
         throw "画面の終了コードが 0 ではない（$($S.Process.ExitCode)）"
+    }
+}
+
+function writeGuiCloseState {
+    # 窓を閉じる操作（WindowPattern.Close）の直前の窓の状態を、閉じる処理の記録（close_trace.txt）に 1 行足す。
+    # UI オートメーションの Close は WM_SYSCOMMAND の SC_CLOSE を送る形で、窓が無効（EnableWindow で止まっている）間に
+    # 届くと黙って捨てられ、Closing が来ない（docs/design/testing/gui-smoke.md）。閉じても終わらなかったときに、
+    # 閉じる指示が届かなかったのか、届いた後で止まったのかを、本体が足す段の行と時刻で並べて読めるようにする。
+    # 送り直しはしない（本体の不具合を隠さないため）。記録に失敗しても、閉じる操作は続ける
+    param ($S, $Window, [string]$What)
+
+    try {
+        $hwnd = [IntPtr][int]$Window.Current.NativeWindowHandle
+        $interaction = try { [string]$Window.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Current.WindowInteractionState } catch { "読めない" }
+        $foreground = [TebunkoGuiNative]::GetForegroundWindow()
+        [uint32]$foregroundPid = 0
+        [void][TebunkoGuiNative]::GetWindowThreadProcessId($foreground, [ref]$foregroundPid)
+        $front = if ($foreground -eq $hwnd) { "この窓" } elseif ($foregroundPid -eq $S.Process.Id) { "同じプロセスの別の窓" } else { "ほかのプロセス（PID $foregroundPid）" }
+        $text = "テスト: {0} の直前 IsEnabled={1} 窓が有効={2} 前面={3} 操作の状態={4} 本体以外の窓={5}" -f `
+            $What, $Window.Current.IsEnabled, [TebunkoGuiNative]::IsWindowEnabled($hwnd), $front, $interaction, @(getGuiOtherWindows $S).Count
+        $line = "{0:yyyy-MM-dd HH:mm:ss.fff} {1}`r`n" -f (Get-Date), $text
+        [IO.File]::AppendAllText((Join-Path $S.Tool.Work "close_trace.txt"), $line, (New-Object Text.UTF8Encoding($false)))
+    } catch {
+        Write-Verbose "閉じる直前の状態を記録できなかった: $($_.Exception.Message)"
     }
 }
 
@@ -760,6 +785,10 @@ public static class TebunkoGuiNative {
     public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowEnabled(IntPtr hWnd);
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
     [DllImport("dwmapi.dll")]
     public static extern int DwmGetWindowAttribute(IntPtr hwnd, uint dwAttribute, out TebunkoGuiRect pvAttribute, int cbAttribute);
     [DllImport("user32.dll")]
@@ -1107,6 +1136,7 @@ function closeGuiWindowAsync {
     # 窓を閉じる操作（WindowPattern.Close）。閉じるときに確認のダイアログが出て戻らないことがあるので、別のスレッドから呼ぶ
     param ($S, $Window, [string]$What = "窓を閉じる")
 
+    writeGuiCloseState $S $Window $What
     invokeGuiPatternAsync $S $Window "$What ができなかった" {
         param ($element)
         Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
