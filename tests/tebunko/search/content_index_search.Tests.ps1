@@ -1194,6 +1194,22 @@ Describe "readContentIndexLines（続きから読む。控えを引数で渡し�
         [void](searchContentIndex "三" $files $true -cache $cache)
         formatLines (readContentIndexLines $mixPath "a${soft}b.xlsx" "S" 1 1 $cache) | Should -Be "1:三"
     }
+
+    It "名前がソフトハイフンだけ違う元のファイルの 200 行ごとの控えは、別の元のファイルの読みに使わない" {
+        $soft = [string][char]0xAD
+        $longPath = "$folder\content_index.xlsx.002.tsv"
+        $abText = (1..300 | ForEach-Object { "ab行$_" }) -join "`r`n"
+        $softText = (1..300 | ForEach-Object { "soft行$_" }) -join "`r`n"
+        writeContentIndexFile $longPath (convertToContentIndexText @(
+                @{ Name = "ab.xlsx"; Places = @(@{ Place = "S"; Text = "$abText`r`n" }) },
+                @{ Name = "a${soft}b.xlsx"; Places = @(@{ Place = "S"; Text = "$softText`r`n" }) }))
+
+        $first = readContentIndexLines $longPath "ab.xlsx" "S" 1 300
+        $first.Marks.Checkpoints["ab.xlsx`tS"].ContainsKey(201) | Should -Be $true
+
+        formatLines (readContentIndexLines $longPath "a${soft}b.xlsx" "S" 250 2 $null $first.Marks) | Should -Be "250:soft行250,251:soft行251"
+        formatLines (readContentIndexLines $longPath "ab.xlsx" "S" 250 1 $null $first.Marks) | Should -Be "250:ab行250"
+    }
 }
 
 Describe "testCellPrefixedHit（セル番地 + 区切りのタブ + 文字の行で、最初のタブより後の一致だけを数える）" -Tag Unit {

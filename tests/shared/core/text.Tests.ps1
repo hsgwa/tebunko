@@ -266,7 +266,10 @@ Describe "testSameName・newNameTable" -Tag Unit {
     It "大文字と小文字だけ違う名前は同じ、ソフトハイフン・ハイフンだけ違う名前は別（<a> と <b>）" -TestCases @(
         @{ a = "ab.xlsx"; b = "AB.xlsx"; same = $true },
         @{ a = "ab.xlsx"; b = "a$([char]0xAD)b.xlsx"; same = $false },
-        @{ a = "ab.xlsx"; b = "a-b.xlsx"; same = $false }
+        @{ a = "ab.xlsx"; b = "a-b.xlsx"; same = $false },
+        @{ a = "ab.xlsx"; b = "a$([char]0x200D)b.xlsx"; same = $false },
+        @{ a = "$([char]0xE9).xlsx"; b = "e$([char]0x301).xlsx"; same = $false },
+        @{ a = "strasse.xlsx"; b = "stra$([char]0xDF)e.xlsx"; same = $false }
     ) {
         param ($a, $b, $same)
         testSameName $a $b | Should -Be $same
@@ -286,8 +289,9 @@ Describe "sortByCultureThenOrdinal" -Tag Unit {
             $keyArray = [string[]]$order
             $items = [object[]]@($order | ForEach-Object { "item:$_" })
             sortByCultureThenOrdinal $keyArray $items
-            [string[]]$keyArray | Should -BeExactly $expected
-            [string[]]$items | Should -BeExactly @($expected | ForEach-Object { "item:$_" })
+            # -BeExactly はカルチャの比べなので、文字コードの並びで比べる
+            convertToCharCodes $keyArray | Should -Be (convertToCharCodes $expected)
+            convertToCharCodes $items | Should -Be (convertToCharCodes @($expected | ForEach-Object { "item:$_" }))
         }
     }
 }
