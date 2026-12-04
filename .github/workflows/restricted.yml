@@ -26,11 +26,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        scenario: [dll-blocked, script-constrained, allowed-path, allowed-hash, wdac-dll]
+        scenario: [dll-blocked, script-constrained, allowed-path, allowed-hash, wdac-dll, wdac-script, wdac-allowed]
         exclude:
           # CiTool（再起動せずに WDAC の方針を入れる道具）は Windows Server 2025 から
           - os: windows-2022
             scenario: wdac-dll
+          - os: windows-2022
+            scenario: wdac-script
+          - os: windows-2022
+            scenario: wdac-allowed
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

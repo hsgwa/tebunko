@@ -16,7 +16,7 @@
 # バッチのログオンの権利が要るので Administrators に入れるが、タスクは昇格しない（RunLevel Limited）。AppLocker の規則は Everyone に当てている。
 param (
     [Parameter(Mandatory = $true)]
-    [ValidateSet("dll-blocked", "script-constrained", "allowed-path", "allowed-hash", "wdac-dll")]
+    [ValidateSet("dll-blocked", "script-constrained", "allowed-path", "allowed-hash", "wdac-dll", "wdac-script", "wdac-allowed")]
     [string]$Scenario,
     [Parameter(Mandatory = $true)]
     [string]$Out,
@@ -33,6 +33,13 @@ $batDir = Join-Path $Base "bat"
 $userDir = Join-Path $Base "out"
 $controlDir = Join-Path $Base "control"
 $taskUser = "gate2user"
+$isWdac = $Scenario -like "wdac-*"
+# WDAC の場面ごとに拒む置き場（AllowAll に足すパスの拒否の規則）
+$wdacDeny = @{
+    "wdac-dll" = "$tool\scripts\native\*"
+    "wdac-script" = "$tool\*"
+    "wdac-allowed" = "$controlDir\*"
+}
 $taskPassword = ""
 $baseLeaf = Split-Path $Base -Leaf
 $lines = New-Object System.Collections.Generic.List[string]
@@ -201,16 +208,24 @@ function enableAppLocker {
     # サービスが方針の変わり目を取りこぼすことがあるので、反映の後に起こし直す
     Restart-Service -Name AppIDSvc -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 5
-    # 効かないときの調べ物: 方針を変換したファイル・レジストリ・ログの件数・規則の判定
-    $steps += "System32\AppLocker: " + (@(Get-ChildItem -LiteralPath "$env:windir\System32\AppLocker" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)($($_.Length))" }) -join ", ")
-    $steps += "Srp\Gp: " + ((Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Srp\Gp" -ErrorAction SilentlyContinue | Out-String).Trim())
-    $steps += "ログ: " + (@(Get-WinEvent -ListLog "*AppLocker*", "*AppID*" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName)=$($_.RecordCount)/$($_.IsEnabled)" }) -join ", ")
+    # Set-AppLockerPolicy だけでは、実行機で方針が強制されなかった（変換された方針のファイルが System32\AppLocker にできない）。
+    # 同じ方針を MDM の WMI ブリッジ（AppLocker CSP）からも入れる。書けるのは SYSTEM だけなので、SYSTEM のタスクで動かす
+    $mdmOut = Join-Path $userDir "mdm.txt"
+    $action = New-ScheduledTaskAction -Execute "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File $repo\tools\restricted_mdm.ps1 -PolicyFile $policyFile -Out $mdmOut"
+    Register-ScheduledTask -TaskName "gate2-mdm" -Action $action -User "NT AUTHORITY\SYSTEM" -RunLevel Highest -Force -ErrorAction Stop | Out-Null
+    Start-ScheduledTask -TaskName "gate2-mdm" -ErrorAction Stop
+    for ($i = 0; $i -lt 60 -and !(Test-Path -LiteralPath $mdmOut); $i++) {
+        Start-Sleep -Seconds 1
+    }
+    Start-Sleep -Seconds 5
+    if (Test-Path -LiteralPath $mdmOut) {
+        $steps += "MDM: " + ((Get-Content -LiteralPath $mdmOut -Encoding UTF8) -join " / ")
+    } else {
+        $steps += "MDM: 結果がありません"
+    }
+    # 効いたかの調べ物: 方針を変換したファイル・規則の判定
+    $steps += "System32\AppLocker: " + (@(Get-ChildItem -LiteralPath "$env:windir\System32\AppLocker" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName.Substring($env:windir.Length))($($_.Length))" }) -join ", ")
     $steps += "Test-AppLockerPolicy: " + ((Get-AppLockerPolicy -Effective | Test-AppLockerPolicy -Path "$controlDir\control.dll", "$tool\tools\restricted_probe.ps1" -User Everyone -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FilePath)=$($_.PolicyDecision)" }) -join ", ")
-    $steps += "GPExtensions: " + (@(Get-ChildItem -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\GPExtensions" -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-ItemProperty -LiteralPath $_.PSPath; "$($_.PSChildName)=$($p.'(default)')|$($p.DllName)" } | Where-Object { $_ -match '(?i)applocker|appid|srp|safer|software restriction' }) -join ", ")
-    $steps += "gpt.ini: " + ((Get-Content -LiteralPath "$env:windir\System32\GroupPolicy\gpt.ini" -ErrorAction SilentlyContinue) -join " / ")
-    $steps += "GroupPolicy の下: " + (@(Get-ChildItem -LiteralPath "$env:windir\System32\GroupPolicy" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($env:windir.Length) }) -join ", ")
-    $steps += "AppIdPolicyConverter: $(Test-Path -LiteralPath "$env:windir\System32\AppIdPolicyConverter.exe")"
-    $steps += "AppID/Operational: " + (@(Get-WinEvent -LogName "Microsoft-Windows-AppID/Operational" -MaxEvents 10 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.Message -replace '\s+', ' ')" }) -join " / ")
     $srp = @(Get-ChildItem -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2" -Recurse -ErrorAction SilentlyContinue).Count
     writeLine "appidtel・applockerfltr の起動・gpupdate の出力（SrpV2 のキー $srp 個）:"
     writeLine ""
@@ -243,7 +258,7 @@ function enableWdac {
     # 3 監査だけ（強制しない）を外す
     Set-RuleOption -FilePath $policy -Option 3 -Delete
     # パスの規則と ID の振り直しは新しい Windows の ConfigCI にしかない（静的解析が古い版の Windows で調べて指摘するので、引数をまとめて渡す）
-    $ruleArgs = @{ FilePathRule = "$tool\scripts\native\*"; Deny = $true }
+    $ruleArgs = @{ FilePathRule = $wdacDeny[$Scenario]; Deny = $true }
     $rules = New-CIPolicyRule @ruleArgs
     Merge-CIPolicy -PolicyPaths $policy -OutputFilePath $merged -Rules $rules | Out-Null
     $idArgs = @{ FilePath = $merged; ResetPolicyID = $true }
@@ -288,7 +303,7 @@ addCheck "方針の前は DLL を使う" "loaded" "$($before.Reason)" ($before.R
 
 # 3. 方針を入れる
 $wdacId = ""
-if ($Scenario -eq "wdac-dll") {
+if ($isWdac) {
     try {
         $wdacId = enableWdac
     } catch {
@@ -309,19 +324,19 @@ for ($i = 0; $i -lt 10; $i++) {
 }
 writeLine "-Command の PowerShell の言語モード: $session"
 writeLine ""
-if ($Scenario -ne "wdac-dll") {
+if (!$isWdac) {
     addCheck "スクリプトの規則が効く（-Command は制限言語モード）" "ConstrainedLanguage" $session ($session -eq "ConstrainedLanguage")
 }
 invokeControl
 Start-Sleep -Seconds 2
-if ($Scenario -eq "wdac-dll") {
+if ($isWdac) {
     $controlEvents = @(getEvents "Microsoft-Windows-CodeIntegrity/Operational")
 } else {
     $controlEvents = @(getEvents "Microsoft-Windows-AppLocker/EXE and DLL")
 }
 $controlBlocked = @($controlEvents | Where-Object { $_ -match '^(8004|3077|3033) ' -and $_ -match 'control\.dll' }).Count -gt 0
-if ($Scenario -ne "wdac-dll") {
-    addCheck "DLL の規則が効く（許可していない置き場の DLL を rundll32 が読めない）" "8004 あり" "$controlBlocked" $controlBlocked
+if (!$isWdac -or $Scenario -eq "wdac-allowed") {
+    addCheck "DLL の規則が効く（許可していない置き場の DLL を rundll32 が読めない）" "8004（AppLocker）か 3077（WDAC）あり" "$controlBlocked" $controlBlocked
 }
 
 # 5. 方針の後（実行機の利用者のままの確かめは、比べるために残すだけ）
@@ -365,7 +380,25 @@ switch ($Scenario) {
         writeLine ""
         addCheck "起動の失敗の記録に、制限言語モードの理由が出る" "Constrained Language Mode・LanguageMode: ConstrainedLanguage" "$(($allowed.Record -split "`r?`n" | Select-Object -First 1))" ($allowed.Record -match 'Constrained Language Mode\.' -and $allowed.Record -match 'LanguageMode: ConstrainedLanguage')
     }
-    { $_ -in @("allowed-path", "allowed-hash") } {
+    "wdac-script" {
+        addCheck "許可していないフォルダのスクリプトは制限言語モード" "ConstrainedLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "ConstrainedLanguage")
+        addCheck "例外で落ちない" "" "$($after.Error)" (!$after.Error -and $null -ne $after)
+        addCheck "理由は language-mode" "language-mode" "$($after.Reason)" ($after.Reason -eq "language-mode")
+        addCheck "ステータスバーに知らせを出さない" "False" "$($after.ViewShow)" ($after.ViewShow -eq $false)
+        # WDAC は .bat を止めないので、tebunko.bat は動き、gui.ps1 が制限言語モードで失敗する
+        $launched = invokeLauncher "bat-wdac" $tool 90
+        writeLine "### tebunko.bat（WDAC でフォルダを拒む）"
+        writeLine ""
+        writeLine '```'
+        writeLine "終了コード $($launched.ExitCode)"
+        writeLine $launched.Output
+        writeLine "記録:"
+        writeLine $launched.Record
+        writeLine '```'
+        writeLine ""
+        addCheck "起動の失敗の記録が残る" "記録あり" "$(($launched.Record -split "`r?`n" | Select-Object -First 1))" ([bool]$launched.Record)
+    }
+    { $_ -in @("allowed-path", "allowed-hash", "wdac-allowed") } {
         addCheck "許可したフォルダのスクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
         addCheck "DLL を使う" "loaded" "$($after.Reason)" ($after.Reason -eq "loaded")
         addCheck "照合の口（C# のメソッド）まで届く" "NotSupportedException（照合はまだ C# に無い）" "$($after.Matcher)" $matcherReached
@@ -376,7 +409,7 @@ switch ($Scenario) {
 writeLine "### イベントログ（$baseLeaf に当たるもの）"
 writeLine ""
 writeLine '```'
-if ($Scenario -eq "wdac-dll") {
+if ($isWdac) {
     $events = @(getEvents "Microsoft-Windows-CodeIntegrity/Operational")
 } else {
     $events = @(getEvents "Microsoft-Windows-AppLocker/EXE and DLL") + @(getEvents "Microsoft-Windows-AppLocker/MSI and Script")
