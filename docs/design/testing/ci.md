@@ -77,6 +77,7 @@ PR と Issue のタイトルを `tools/check_commit_message.ps1 -Title` で確�
 - **`test.yml` には入れない。** `test.yml` は `release.yml` から呼ばれ、release は test を待つため、画面のテストが不安定なときにリリースまで止まる。別のワークフローにすれば `test` と並んで動き、`test` の時間も延びない
 - **PR・main への push では動かさない。** 1 回に 12〜16 分かかるため、毎日 1 回 `nightly.yml` から呼ぶ（`workflow_call`）。PR で確かめたいときは、PR のブランチを選んで手で動かす（`workflow_dispatch`。`gui-repeat` も一緒に動くので、`repeat` を小さくする）
 - **必須チェックにしない。** PR では動かないため
+- 手で呼ぶときに入力 `native` を 1 にすると、`gui-smoke` の前に `scripts/native/build.ps1` で DLL をビルドして置き、「DLL あり」の画面（照合を C# の部品で行う）を流す。毎日の呼び出しは DLL なし
 - `tests\run.ps1 -Ci` は使わない。カバレッジの下限を確かめるが、画面は別のプロセスで動くので計測できず、`Gui` だけを流すと下限を割るため
 - 1 回に 16〜17 分ほどかかる（多くは S13 の場面。場面ごとの秒数は各場面の出力に出る）。`timeout-minutes` は 30。同じブランチに続けて push したときは、古い実行を取り消す（`concurrency`）
 - 落ちたときの材料（画面の画像・写した先の `gui_error_log.txt`・`indexing_log.txt`・窓の一覧）は、成否にかかわらず成果物 `gui-smoke-results`（`work/test/gui/<場面>/`）として保存する
