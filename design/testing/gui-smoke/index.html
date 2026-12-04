@@ -4429,7 +4429,7 @@
 </tr>
 <tr>
 <td>失敗したとき</td>
-<td>失敗した手順の名前を文言に入れ、画面の画像・写した先の <code>gui_error_log.txt</code>・<code>indexing_log.txt</code>・窓の一覧を <code>work\test\gui\&lt;場面&gt;\</code> に置く（CI は成果物 <code>gui-smoke-results</code> に上げる）。閉じる処理の記録 <code>close_trace.txt</code>（<a href="../../structure/closing/">閉じるときの順番</a>）も写す。閉じても終わらなかったときは、止める前に生きているプロセスの各スレッドの状態とイベントログを <code>閉じない.txt</code> に残す。終了コードが 0 でないときのイベントログ（<code>クラッシュ情報.txt</code>）は、プロセス ID を 10 進・16 進（<code>0x</code> 付き・無し）で探す（<code>getGuiCrashPatterns</code>）。起動失敗の記録のテスト（<code>startup_error.Tests.ps1</code>）は、子の進み具合の印と標準出力・標準エラーを失敗の文言に出す</td>
+<td>失敗した手順の名前を文言に入れ、画面の画像・写した先の <code>gui_error_log.txt</code>・<code>indexing_log.txt</code>・窓の一覧を <code>work\test\gui\&lt;場面&gt;\</code> に置く（CI は成果物 <code>gui-smoke-results</code> に上げる）。閉じる処理の記録 <code>close_trace.txt</code>（<a href="../../structure/closing/">閉じるときの順番</a>）も写す。テストは窓を閉じる操作（<code>closeGui</code>・<code>closeGuiWindowAsync</code>）の直前に、同じ記録へ <code>テスト:</code> で始まる 1 行（時刻・UI オートメーションの <code>IsEnabled</code>・Win32 の窓が有効か・前面の窓・<code>WindowInteractionState</code>・本体以外の窓の数）を足す（<code>writeGuiCloseState</code>）。UI オートメーションの <code>WindowPattern.Close</code> は <code>WM_SYSCOMMAND</code> の <code>SC_CLOSE</code> を送る形で、窓が無効の間に届くと黙って捨てられ <code>Closing</code> が来ないため、閉じる指示が届かなかったのか、届いた後で止まったのかを、本体の段の行と並べて見分ける。届かなかったときも送り直さない（本体の不具合を隠さないため）。閉じても終わらなかったときは、止める前に生きているプロセスの各スレッドの状態とイベントログを <code>閉じない.txt</code> に残す。終了コードが 0 でないときのイベントログ（<code>クラッシュ情報.txt</code>）は、プロセス ID を 10 進・16 進（<code>0x</code> 付き・無し）で探す（<code>getGuiCrashPatterns</code>）。起動失敗の記録のテスト（<code>startup_error.Tests.ps1</code>）は、子の進み具合の印と標準出力・標準エラーを失敗の文言に出す</td>
 </tr>
 </tbody>
 </table>
