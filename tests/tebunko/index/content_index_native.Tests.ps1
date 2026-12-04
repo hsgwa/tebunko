@@ -74,20 +74,22 @@ BeforeAll {
 
     function script:assertSame {
         param ($both)
-        (@($both.NativeFiles.Keys) -join "|") | Should -Be (@($both.PowerShellFiles.Keys) -join "|")
+        # 文字列は序数で比べる（Should -Be・-BeExactly はカルチャの比べで、ソフトハイフンなどだけが違う文字列を同じとみなすため）
+        $sameOrdinal = { param ($a, $b, $because) [string]::CompareOrdinal([string]$a, [string]$b) | Should -Be 0 -Because $because }
+        & $sameOrdinal (@($both.NativeFiles.Keys) -join "|") (@($both.PowerShellFiles.Keys) -join "|") "ファイルの並び"
         foreach ($name in $both.PowerShellFiles.Keys) {
-            $both.NativeFiles[$name] | Should -Be $both.PowerShellFiles[$name] -Because $name
+            & $sameOrdinal $both.NativeFiles[$name] $both.PowerShellFiles[$name] $name
         }
         # 例外の文言の中のパスは、写しの名前（-cs・-ps）だけが違う
-        ($both.NativeError -replace '-(cs|ps)(?=\\)', '') | Should -Be ($both.PowerShellError -replace '-(cs|ps)(?=\\)', '')
+        & $sameOrdinal ($both.NativeError -replace '-(cs|ps)(?=\\)', '') ($both.PowerShellError -replace '-(cs|ps)(?=\\)', '') "例外の文言"
         if ($both.PowerShellError) {
             return
         }
         foreach ($key in @("Books", "Tsv", "Chars", "Files", "Written")) {
             $both.Native[$key] | Should -Be $both.PowerShell[$key] -Because $key
         }
-        (@($both.Native.Texts) -join "`f") | Should -Be (@($both.PowerShell.Texts) -join "`f")
-        (@($both.Native.Requeued) -join "|") | Should -Be (@($both.PowerShell.Requeued) -join "|")
+        & $sameOrdinal (@($both.Native.Texts) -join "`f") (@($both.PowerShell.Texts) -join "`f") "Texts"
+        & $sameOrdinal (@($both.Native.Requeued) -join "|") (@($both.PowerShell.Requeued) -join "|") "Requeued"
         @($both.Native.Dropped).Count | Should -Be @($both.PowerShell.Dropped).Count
     }
 
@@ -234,15 +236,17 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         $both.Built | Should -Be $true
         assertSame $both
         $both.Native.Books | Should -Be 2
-        # 前のファイルにある片方だけを入れ替え、もう片方を足す
-        $next = Join-Path $TestDrive ("names-next-" + [guid]::NewGuid().ToString("N"))
-        copyFolder "$dir-cs" $next
-        newBookTsv $next $second "A" "入れ替えた`r`n"
-        newBookTsv $next "z.xlsx" "S" "足した`r`n"
-        $both = invokeBothWays $next
-        $both.Built | Should -Be $true
-        assertSame $both
-        $both.Native.Books | Should -Be 3
+        # 前のファイルにある片方だけを入れ替え（どちらの向きも）、ほかの元のファイルを足す
+        foreach ($target in @($first, $second)) {
+            $next = Join-Path $TestDrive ("names-next-" + [guid]::NewGuid().ToString("N"))
+            copyFolder "$dir-cs" $next
+            newBookTsv $next $target "A" "入れ替えた`r`n"
+            newBookTsv $next "z.xlsx" "S" "足した`r`n"
+            $both = invokeBothWays $next
+            $both.Built | Should -Be $true -Because $target
+            assertSame $both
+            $both.Native.Books | Should -Be 3 -Because $target
+        }
     }
 
     It "C# が組み立てないとき（<label>）は PowerShell の道でやり直し、結果は同じ" -TestCases @(
@@ -254,6 +258,7 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         @{ label = "同じ番号の前のファイルが 2 つ（001 と 0001）"; kind = "duplicate" }
         @{ label = "前のファイルの形が崩れている（ファイル名の行に改行が無い）"; kind = "broken" }
         @{ label = "前のファイルの番号が整数の上限で、次の番号が作れない"; kind = "maxnumber" }
+        @{ label = "並べ替えの鍵が序数の比べでも同じ（同じ元のファイルに、同じ場所になる TSV が 2 つ）"; kind = "samekey" }
         @{ label = "TSV を読めない（ほかが共有なしで開いている。C# が例外）"; kind = "lock" }
     ) {
         param ($kind)
@@ -290,6 +295,13 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
                 writeContentIndexFile "$dir\content_index.xlsx.2147483647.tsv" (& $oldBook "B.xlsx")
                 $maxBytes = 16
             }
+            "samekey" {
+                # 製品の名前（toIndexFileName）の TSV と、場所の名前をそのまま書いた TSV は、どちらも場所「ページ001」に戻り、鍵が同じになる
+                newBookTsv $dir "B.docx" "ページ001" "製品の名前`r`n"
+                [System.IO.File]::WriteAllText("$dir\B.docx\ページ001.tsv", "そのままの名前`r`n", ${utf8Bom})
+                [System.IO.File]::Exists("$dir\B.docx\$(toIndexFileName "ページ001")") | Should -Be $true
+                (toIndexFileName "ページ001") | Should -Not -Be "ページ001.tsv"
+            }
             "lock" { $lockRel = "\A.xlsx\S.tsv" }
         }
         $both = invokeBothWays $dir @() $maxBytes $lockRel
@@ -298,6 +310,9 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         if (!$both.PowerShellError) {
             $both.Native.Native | Should -Be "fallback"
             $both.Native.NativeReason | Should -Not -BeNullOrEmpty
+        }
+        if ($kind -eq "samekey") {
+            $both.Native.NativeReason | Should -Match "並びが決まらない"
         }
     }
 
