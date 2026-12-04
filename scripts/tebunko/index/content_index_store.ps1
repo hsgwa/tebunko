@@ -133,19 +133,25 @@ function getIndexFolderBooks {
     # 今の形式のインデックスのフォルダ 1 つ（直下の <ファイル名.xlsx>\<場所>.tsv）から、本文インデックスのファイルに入れる元のファイルの並びを作る。
     # 並びは今の検索結果と同じ順（前の名前の付け方（フォルダのパス + encodeIndexPlace 場所 + ".tsv"）で並べたときと同じ順に
     # なるよう、実際のファイル名（英語の固定名・符号化したシート名）から場所を戻し、その前の名前の付け方の文字列を並べ替えの鍵にする）。
+    # 元のファイルは、フォルダの名前（序数の比べ）で先に分けてから並べる。名前がハイフン・ソフトハイフンだけ違う元のファイルでも、
+    # 場所が混ざらず（鍵を通しで並べると、カルチャの比べでは a-b.xlsx と ab.xlsx の場所が交互に並ぶ）、1 つにもまとまらない:
+    #   ・元のファイルの中の場所は、鍵の順（sortByCultureThenOrdinal）
+    #   ・元のファイルは、最初の場所の鍵の順（sortByCultureThenOrdinal）。場所が混ざらない名前なら、鍵を通しで並べたときと同じ順
     # @{ Name; Places（@{ Place; Path } の並び） } の並びを返す
     param (
         [string]$folder
     )
 
     $longDir = toLongPath $folder
-    $entries = New-Object System.Collections.Generic.List[hashtable]
-    $keys = New-Object System.Collections.Generic.List[string]
+    $books = New-Object System.Collections.Generic.List[hashtable]
+    $bookKeys = New-Object System.Collections.Generic.List[string]
     foreach ($sub in [System.IO.Directory]::EnumerateDirectories($longDir)) {
         if (!(testIndexBookDir $sub)) {
             continue
         }
         $name = [System.IO.Path]::GetFileName($sub)
+        $places = New-Object System.Collections.Generic.List[hashtable]
+        $keys = New-Object System.Collections.Generic.List[string]
         foreach ($path in [System.IO.Directory]::GetFiles($sub, "*.tsv", [System.IO.SearchOption]::TopDirectoryOnly)) {
             # 長いパス（\\?\ 付き）は [System.IO.Path]::GetDirectoryName で崩れることがあるため、
             # ここで分かっている $sub・$name をそのまま使い、$path から作り直さない。
@@ -153,25 +159,20 @@ function getIndexFolderBooks {
             $legacyName = "{0}.tsv" -f (encodeIndexPlace $place)
             # Join-Path は \\?\ 付きの長いパスで「drive」が null というエラーになるため、
             # プロバイダーを介さない [System.IO.Path]::Combine で組み立てる。
-            $key = [System.IO.Path]::Combine($sub, $legacyName)
-            $entries.Add(@{ Name = $name; Place = $place; Path = $path })
-            $keys.Add($key)
+            $keys.Add([System.IO.Path]::Combine($sub, $legacyName))
+            $places.Add(@{ Place = $place; Path = $path })
         }
+        if ($places.Count -eq 0) { continue }
+        $keyArray = $keys.ToArray()
+        $placeArray = $places.ToArray()
+        sortByCultureThenOrdinal $keyArray $placeArray
+        $books.Add(@{ Name = $name; Places = [System.Collections.Generic.List[hashtable]]$placeArray })
+        $bookKeys.Add($keyArray[0])
     }
-    $keyArray = $keys.ToArray()
-    $entryArray = $entries.ToArray()
-    [System.Array]::Sort($keyArray, $entryArray, [System.StringComparer]::CurrentCultureIgnoreCase)
-
-    $books = New-Object System.Collections.Generic.List[hashtable]
-    $current = $null
-    foreach ($entry in $entryArray) {
-        if (!$current -or $current.Name -ne $entry.Name) {
-            $current = @{ Name = $entry.Name; Places = New-Object System.Collections.Generic.List[hashtable] }
-            $books.Add($current)
-        }
-        $current.Places.Add(@{ Place = $entry.Place; Path = $entry.Path })
-    }
-    return , $books
+    $bookKeyArray = $bookKeys.ToArray()
+    $bookArray = $books.ToArray()
+    sortByCultureThenOrdinal $bookKeyArray $bookArray
+    return , [System.Collections.Generic.List[hashtable]]$bookArray
 }
 
 
@@ -525,7 +526,7 @@ function readContentIndexLines {
     # marks は、繰り返し読むときに先頭から読み飛ばさないための控え（@{ Path; Ticks; Size; Places; Checkpoints }。
     # ファイルのパス・更新日時・大きさが同じ間だけ使う）。呼び出し側が引数で渡し、戻り値の Marks で受け取る
     # （読み足しは別の runspace で動くため、$script: には置かない。渡された控えは書き換えず、新しいものを返す）。
-    # Places は場所の一覧、Checkpoints は場所ごと（Book と Location をタブでつないだ名前）の、200 行ごとの行の先頭の位置（行の番号 → 文字の位置）
+    # Places は場所の一覧、Checkpoints は場所ごと（Book と Location をタブでつないだ名前。序数の比べの newNameTable）の、200 行ごとの行の先頭の位置（行の番号 → 文字の位置）
     param (
         [string]$path,
         [string]$book,
@@ -564,10 +565,10 @@ function readContentIndexLines {
             if (!$info.Exists) { return $nothing }
             if ($null -ne $marks -and $marks.Path -eq $longPath -and $marks.Ticks -eq $info.LastWriteTimeUtc.Ticks -and $marks.Size -eq $info.Length) {
                 $places = $marks.Places
-                $allCheckpoints = $(if ($null -ne $marks.Checkpoints) { $marks.Checkpoints.Clone() } else { @{} })
+                $allCheckpoints = $(if ($null -ne $marks.Checkpoints) { $marks.Checkpoints.Clone() } else { newNameTable })
                 $found = $false
                 foreach ($place in $places) {
-                    if ($place.Book -ne $book -or $place.Location -ne $location) { continue }
+                    if (!(testSameName $place.Book $book) -or !(testSameName $place.Location $location)) { continue }
                     $found = $true
                     # 位置は場所ごとに控える（行の番号が同じでも、別の場所の位置は使わない）
                     $checkpoints = $(if ($allCheckpoints.ContainsKey($placeKey)) { $allCheckpoints[$placeKey].Clone() } else { @{} })
@@ -591,8 +592,8 @@ function readContentIndexLines {
             if ($null -eq $text) {
                 $text = readContentIndexText $path
                 $places = readContentIndexPlaces $text
-                $checkpoints = @{}
-                $allCheckpoints = @{ $placeKey = $checkpoints }
+                $allCheckpoints = newNameTable
+                $allCheckpoints[$placeKey] = ($checkpoints = @{})
             }
             $newMarks = @{ Path = $longPath; Ticks = $info.LastWriteTimeUtc.Ticks; Size = $info.Length; Places = $places; Checkpoints = $allCheckpoints }
         }
@@ -604,7 +605,7 @@ function readContentIndexLines {
     $rows = New-Object System.Collections.Generic.List[psobject]
     $isTextBook = (getContentIndexFileKind $book) -eq "テキスト"
     foreach ($place in $places) {
-        if ($place.Book -ne $book -or $place.Location -ne $location) { continue }
+        if (!(testSameName $place.Book $book) -or !(testSameName $place.Location $location)) { continue }
         # 範囲だけ読んだときは、text の先頭が $first 行目の先頭
         $number = if ($isRange) { $first - 1 } else { 0 }
         $placeEnd = if ($isRange) { $text.Length } else { [Math]::Min($place.End, $text.Length) }
@@ -675,7 +676,7 @@ function getContentIndexSplitChain {
 
     $chain = New-Object System.Collections.Generic.List[hashtable]
     $place = $head.Place
-    if ($null -eq $place -or $place.Book -ne $book -or $place.Location -ne $location) {
+    if ($null -eq $place -or !(testSameName $place.Book $book) -or !(testSameName $place.Location $location)) {
         $chain.Add(@{ Path = $path; FirstLine = 1 })
         return , $chain
     }
@@ -688,7 +689,7 @@ function getContentIndexSplitChain {
         $other = readContentIndexFileName $leaf
         if ($leaf -eq $own -or $null -eq $other -or $null -eq $info -or $other.Extension -ne $info.Extension) { continue }
         $side = readContentIndexHeadPlace (Join-Path $dir $leaf)
-        if ($null -ne $side -and $side.Split -and $null -ne $side.Place -and $side.Place.Book -eq $book -and $side.Place.Location -eq $location) {
+        if ($null -ne $side -and $side.Split -and $null -ne $side.Place -and (testSameName $side.Place.Book $book) -and (testSameName $side.Place.Location $location)) {
             $chain.Add(@{ Path = (Join-Path $dir $leaf); FirstLine = $side.Place.FirstLine })
         }
     }

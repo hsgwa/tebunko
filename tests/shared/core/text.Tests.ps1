@@ -261,3 +261,33 @@ Describe "splitTsvCells（速い道・組み立て済みの正規表現と、元
         for ($i = 0; $i -lt $expected.Count; $i++) { $actual[$i] | Should -BeExactly $expected[$i] }
     }
 }
+
+Describe "testSameName・newNameTable" -Tag Unit {
+    It "大文字と小文字だけ違う名前は同じ、ソフトハイフン・ハイフンだけ違う名前は別（<a> と <b>）" -TestCases @(
+        @{ a = "ab.xlsx"; b = "AB.xlsx"; same = $true },
+        @{ a = "ab.xlsx"; b = "a$([char]0xAD)b.xlsx"; same = $false },
+        @{ a = "ab.xlsx"; b = "a-b.xlsx"; same = $false }
+    ) {
+        param ($a, $b, $same)
+        testSameName $a $b | Should -Be $same
+        $table = newNameTable
+        $table[$a] = 1
+        $table.ContainsKey($b) | Should -Be $same
+    }
+}
+
+Describe "sortByCultureThenOrdinal" -Tag Unit {
+    It "現在のカルチャ・大文字と小文字を区別しない順に並べ、それで同じになる鍵（<case>）は序数の順にする。入れた順によらず同じ並びになる" -TestCases @(
+        @{ case = "ソフトハイフン"; keys = @("ab", "a$([char]0xAD)b", "B", "a"); expected = @("a", "ab", "a$([char]0xAD)b", "B") },
+        @{ case = "大文字と小文字"; keys = @("b", "A", "a", "B"); expected = @("A", "a", "B", "b") }
+    ) {
+        param ($case, $keys, $expected)
+        foreach ($order in @($keys), @($keys[($keys.Count - 1)..0])) {
+            $keyArray = [string[]]$order
+            $items = [object[]]@($order | ForEach-Object { "item:$_" })
+            sortByCultureThenOrdinal $keyArray $items
+            [string[]]$keyArray | Should -BeExactly $expected
+            [string[]]$items | Should -BeExactly @($expected | ForEach-Object { "item:$_" })
+        }
+    }
+}

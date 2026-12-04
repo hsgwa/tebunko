@@ -351,6 +351,61 @@ Describe "publishIndexFolders: 書き終えたフォルダ（Published）" -Tag 
         @($result.Published).Count | Should -Be 0
     }
 }
+
+Describe "名前がハイフン・ソフトハイフンだけ違う元のファイルを、別のファイルとしてまとめる" -Tag Io {
+    BeforeAll {
+        function script:readPlaceList {
+            # 本文インデックスのファイルの場所を「元のファイル名|場所」の並びで返す
+            param ([string]$path)
+            $places = readContentIndexPlaces (readContentIndexText $path)
+            return @($places | ForEach-Object { "$($_.Book)|$($_.Location)" })
+        }
+    }
+
+    It "<case>: どちらの元のファイルのシートも本文インデックスのファイルに入り、元のファイルごとに 1 つのまとまりになる" -TestCases @(
+        @{ case = "ハイフン"; first = "a-b.xlsx"; second = "ab.xlsx" },
+        @{ case = "ソフトハイフン"; first = "ab.xlsx"; second = "a$([char]0xAD)b.xlsx" }
+    ) {
+        param ($case, $first, $second)
+        $dir = Join-Path $TestDrive ("collide_" + [guid]::NewGuid().ToString("N"))
+        newTsv "$dir\$first\$(toIndexFileName "A")" @("一の単価")
+        newTsv "$dir\$first\$(toIndexFileName "B")" @("二の単価")
+        newTsv "$dir\$second\$(toIndexFileName "A")" @("三の単価")
+        newTsv "$dir\$second\$(toIndexFileName "C")" @("四の単価")
+
+        $books = getIndexFolderBooks $dir
+        $result = updateFolderContentIndex $dir
+
+        @($books | ForEach-Object { $_.Name }).Count | Should -Be 2
+        $result.Books | Should -Be 2
+        $path = "$dir\content_index.xlsx.001.tsv"
+        $places = readPlaceList $path
+        $places.Count | Should -Be 4
+        foreach ($expected in "$first|A", "$first|B", "$second|A", "$second|C") {
+            $places | Should -Contain $expected
+        }
+        # 元のファイルのまとまりは 1 つずつ（場所が混ざって同じ名前のまとまりが 2 つにならない）
+        $names = @(splitContentIndexTextByBook (readContentIndexText $path) | ForEach-Object { $_.Name })
+        $names.Count | Should -Be 2
+        [string]::Equals($names[0], $names[1], [System.StringComparison]::Ordinal) | Should -Be $false
+        @([System.IO.Directory]::GetDirectories($dir)).Count | Should -Be 0
+    }
+
+    It "ふつうの名前の並びは前と同じ（元のファイルの名前の順、元のファイルの中は場所の順。現在のカルチャ・大文字と小文字を区別しない）" {
+        $dir = Join-Path $TestDrive "collide_order"
+        foreach ($name in "b.xlsx", "A.xlsx", "あ.xlsx", "a1.xlsx") {
+            foreach ($place in "S2", "s1") { newTsv "$dir\$name\$(toIndexFileName $place)" @("$name $place") }
+        }
+
+        $books = getIndexFolderBooks $dir
+
+        @($books | ForEach-Object { $_.Name }) | Should -Be @("A.xlsx", "a1.xlsx", "b.xlsx", "あ.xlsx")
+        foreach ($book in $books) {
+            @($book.Places | ForEach-Object { $_.Place }) | Should -Be @("s1", "S2")
+        }
+    }
+}
+
 Describe "readContentIndexBookNamesStreaming" -Tag Io {
     BeforeAll {
         function script:writeUtf16 {

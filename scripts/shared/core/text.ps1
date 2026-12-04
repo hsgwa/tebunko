@@ -232,3 +232,45 @@ function formatDisplayText {
     }
     return [regex]::Replace([string]$text, $pattern, [string][char]0xFFFD)
 }
+
+function testSameName {
+    # 2 つの名前（ファイル名・場所の名前など）が同じか。大文字と小文字は区別せず、ほかは文字コードで比べる
+    # （-eq はカルチャの比べで、ソフトハイフンなどの文字だけが違う名前を同じとみなすため使わない）
+    param (
+        [string]$a,
+        [string]$b
+    )
+
+    return [string]::Equals($a, $b, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function newNameTable {
+    # 名前（ファイル名・場所の名前など）を鍵にするハッシュテーブルを返す。@{} はカルチャの比べで、ソフトハイフンなどの文字だけが違う鍵を
+    # 同じとみなすため、大文字と小文字だけを区別しない序数の比べにする
+    return [System.Collections.Hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
+}
+
+function sortByCultureThenOrdinal {
+    # 鍵の配列 keys と、同じ並びの items を、鍵の順に並べ替える（その場で書き換える）。
+    # 順は現在のカルチャ・大文字と小文字を区別しない比べ（利用者に見せる名前の順）で、それで同じになる鍵（ハイフン・ソフトハイフンなど
+    # カルチャの比べがほとんど・まったく見ない文字だけが違う名前）は、序数（文字コード）の比べで並べる。
+    # 違う鍵はいつも同じ順になり、同じ順の位置に並ぶ（カルチャの比べだけでは、そうした鍵の順が決まらない）
+    # 引数の型は [System.Array] にする（[object[]] などにすると、別の型の配列は写しに変わり、呼び出し側の配列が並ばない）。
+    # Sort は Array と IComparer の形を明示して呼ぶ（PowerShell が総称の形を選ぶと、items の写しを並べることがある）
+    param (
+        [System.Array]$keys,
+        [System.Array]$items
+    )
+
+    $culture = [System.StringComparer]::CurrentCultureIgnoreCase
+    [System.Array]::Sort([System.Array]$keys, [System.Array]$items, [System.Collections.IComparer]$culture)
+    $start = 0
+    while ($start -lt $keys.Length) {
+        $end = $start + 1
+        while ($end -lt $keys.Length -and $culture.Compare($keys[$start], $keys[$end]) -eq 0) { $end++ }
+        if ($end - $start -gt 1) {
+            [System.Array]::Sort([System.Array]$keys, [System.Array]$items, [int]$start, [int]($end - $start), [System.Collections.IComparer][System.StringComparer]::Ordinal)
+        }
+        $start = $end
+    }
+}

@@ -1177,6 +1177,23 @@ Describe "readContentIndexLines（続きから読む。控えを引数で渡し�
         $entry[2] = $entry[2].Replace("行5`n", "改5`n")
         formatLines (readContentIndexLines $path "長い.docx" "P1" 4 3 $cache) | Should -Be "4:行4,5:改5,6:行6"
     }
+
+    It "名前がソフトハイフンだけ違う元のファイル・場所は、別のものとして読む（控えを使う 2 回目も）" {
+        $soft = [string][char]0xAD
+        $mixPath = "$folder\content_index.xlsx.001.tsv"
+        writeContentIndexFile $mixPath (convertToContentIndexText @(
+                @{ Name = "ab.xlsx"; Places = @(@{ Place = "S"; Text = "一`r`n" }, @{ Place = "T"; Text = "二`r`n" }) },
+                @{ Name = "a${soft}b.xlsx"; Places = @(@{ Place = "S"; Text = "三`r`n" }, @{ Place = "S${soft}"; Text = "四`r`n" }) }))
+
+        $first = readContentIndexLines $mixPath "a${soft}b.xlsx" "S" 1 1
+        formatLines $first | Should -Be "1:三"
+        formatLines (readContentIndexLines $mixPath "a${soft}b.xlsx" "S${soft}" 1 1 $null $first.Marks) | Should -Be "1:四"
+        formatLines (readContentIndexLines $mixPath "ab.xlsx" "S" 1 1 $null $first.Marks) | Should -Be "1:一"
+        $files = findContentIndexFiles $folder
+        $cache = newTsvTextCache
+        [void](searchContentIndex "三" $files $true -cache $cache)
+        formatLines (readContentIndexLines $mixPath "a${soft}b.xlsx" "S" 1 1 $cache) | Should -Be "1:三"
+    }
 }
 
 Describe "testCellPrefixedHit（セル番地 + 区切りのタブ + 文字の行で、最初のタブより後の一致だけを数える）" -Tag Unit {
