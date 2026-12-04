@@ -124,7 +124,8 @@
 - 冷えた状態の `LoadFrom` は平均 30 ms（13〜53 ms。2 回目 20 ms）。ARM64 の VM（Defender 以外のウイルス対策）で測った値。
 - x64・Defender ありでも、冷えた `LoadFrom` は約 20 ms（保護なし 20.0 ms・保護あり 20.2 ms・DLL のフォルダを除外 19.8 ms。温まった 2 回目は 8.2〜8.7 ms）で、保護の有無で差は無かった。型を引いてメソッドを 1 回呼ぶまでで約 33 ms、ビルドは約 250 ms（PoC #368。run 46910673433。Xeon 8370C・4 論理コア。EPYC 7763 ではないので時間は参考）。検索の 1 回目の時間には効かない。Defender が `LoadFrom` の時点で検査したか（書き込みの時点で済んでいたか）は見分けられない。
 - 制限言語モード（マシンの環境変数 `__PSLockdownPolicy=4` で再現。プロセスの環境変数では効かない）で、言語モードを先に見る形は `$null` を返し、例外もエラーも出なかった（PoC #368）。
-- 未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・AppLocker・WDAC で強制された制限言語モードで PowerShell の経路に切り替わるか。
+- AppLocker・WDAC の方針を入れた Windows Server 2022・2025 の実行機（`.github/workflows/restricted.yml`）: AppLocker のスクリプトの規則で強制した制限言語モードでは `language-mode` になり、例外もエラーも出ない。AppLocker の DLL の規則は `LoadFrom` で読む DLL を調べず（イベントも残らない）、許可していない置き場でも `loaded` になる。WDAC で DLL のフォルダを拒むと `LoadFrom` が 0x800711C7（`An Application Control policy has blocked this file`）で失敗し、`load-failed` になって PowerShell の経路で動く（0x80131515 ではないので `blocked` にはならない）。許可した置き場（パス・ハッシュ）では `loaded`（[制限のある環境](../../guide/native.md#制限のある環境applockerwdac)）。
+- 未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・WDAC で強制された制限言語モード。
 
 ## 採らなかった案
 
