@@ -70,7 +70,7 @@ function getNativeShortReason {
 function getNativeStatusView {
     # 速くする部品（DLL）を使えないことを、ステータスバーの右に出すか・その文言と、画面エラーの記録に書く行を決める。
     # 出すのは DLL が置いてあるのに使えないときだけ（DLL を置いていない・制限言語モード・単一 .ps1 版・PowerShell の道に倒す切り替えでは出さない）。
-    #   status: getNativeCoreStatus の @{ Used; Reason; Detail; Placed }（scripts\tebunko\core\native.ps1）
+    #   status: getNativeCoreStatus の @{ Used; Reason; Detail; Placed; Mark }（Mark はここでは使わない。scripts\tebunko\core\native.ps1）
     # 戻り値: @{ Show; Text（ステータスバーの短い文）; ToolTip（理由と直し方）; LogLines（記録に書く行）}
     param (
         $status

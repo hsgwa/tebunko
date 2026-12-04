@@ -46,6 +46,9 @@ function startNativeStatusCheck {
         if ($null -ne $output -and @($output).Count -gt 0) {
             setAboutNativeStatus $output[0]
             showNativeStatus $output[0]
+        } else {
+            # 結果が返らなかった（決められなかった）。バージョン情報が「調べています…」のまま残らないようにする
+            setAboutNativeStatus $null $true
         }
     } (getWorkspaceJobQueue @(${rootDir}))
 }

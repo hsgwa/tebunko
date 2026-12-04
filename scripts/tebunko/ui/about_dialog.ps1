@@ -54,11 +54,19 @@ function showAboutDialog {
     }
     # 速くする部品（DLL）の状態は、起動時の裏の仕事が決めた結果を出すだけ（ここでは決めない。setAboutNativeStatus）
     $ctrl.NativeText.Text = getAboutNativeText $script:aboutNativeStatus $script:aboutNativeFailed
-    [void](showOwnedDialog $dialog)
+    # 開いている間に結果が届いたら、その場で書き換える（setAboutNativeStatus）
+    $script:aboutNativeTextBlock = $ctrl.NativeText
+    try {
+        [void](showOwnedDialog $dialog)
+    } finally {
+        $script:aboutNativeTextBlock = $null
+    }
 }
 
 $script:aboutNativeStatus = $null
 $script:aboutNativeFailed = $false
+# 開いているダイアログの DLL の行（閉じている間は $null）
+$script:aboutNativeTextBlock = $null
 
 function setAboutNativeStatus {
     # 起動時の裏の仕事（ui/shell/status_bar.ps1 の startNativeStatusCheck）が決めた、速くする部品（DLL）の状態を覚える。
@@ -70,4 +78,7 @@ function setAboutNativeStatus {
 
     $script:aboutNativeStatus = $status
     $script:aboutNativeFailed = $failed
+    if ($null -ne $script:aboutNativeTextBlock) {
+        $script:aboutNativeTextBlock.Text = getAboutNativeText $status $failed
+    }
 }
