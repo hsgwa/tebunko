@@ -866,11 +866,11 @@ function getContentIndexFiles {
         }
         $relPath = ([string]$target.RelPath).Trim("\")
         $dir = if ($relPath) { "$(([string]$target.Root).TrimEnd('\'))\${relPath}" } else { [string]$target.Root }
-        if (!(Test-Path -LiteralPath $target.Root -PathType Container) -or ![System.IO.Directory]::Exists((toLongPath $dir))) {
+        $root = resolveContentIndexRoot ([string]$target.Root)
+        if ($null -eq $root -or ![System.IO.Directory]::Exists((toLongPath $dir))) {
             $folderInfo.Add(@{ Path = $dir; Root = ""; Exists = $false; Count = 0 })
             continue
         }
-        $root = (Resolve-Path -LiteralPath $target.Root).ProviderPath.TrimEnd("\")
         $found = findContentIndexFiles $root $relPath ([bool]$target.Recurse)
         $folderInfo.Add(@{ Path = $dir; Root = $root; Exists = $true; Count = $found.Count })
         foreach ($contentIndexFile in $found) {
@@ -878,7 +878,32 @@ function getContentIndexFiles {
         }
         if ($onProgress) { & $onProgress $contentIndexFiles.Count }
     }
-    # フォルダの順、フォルダの中は名前の順（findContentIndexFiles と同じ）。検索対象を複数選んだときも順が崩れないよう並べ直す
-    $sorted = [hashtable[]]@($contentIndexFiles | Sort-Object @{ Expression = { $_.Root } }, @{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
+    # フォルダの順、フォルダの中は名前の順（findContentIndexFiles と同じ）。検索対象を複数選んだときも順が崩れないよう並べ直す。
+    # 検索対象が 1 つなら、findContentIndexFiles が並べた順のまま
+    # （if の式で受けると、1 件の配列が要素に開かれるので、文で分ける）
+    $sorted = $contentIndexFiles.ToArray()
+    if ($folderInfo.Count -gt 1) {
+        $sorted = sortContentIndexEntries $contentIndexFiles
+    }
     return @{ Folders = $folderInfo.ToArray(); ContentIndexFiles = $sorted }
+}
+
+function resolveContentIndexRoot {
+    # 検索対象のインデックスのフォルダ root を、末尾の \ を除いた絶対パスにする。フォルダが無ければ $null。
+    # 絶対パス（\\?\ 付きでない）は .NET で確かめる（Test-Path・Resolve-Path はプロバイダーを通るので、初めて動かすときと 1 回ごとに遅い）。
+    # 相対パス・PowerShell のドライブなどは、今までどおり Test-Path・Resolve-Path で確かめる
+    param (
+        [string]$root
+    )
+
+    if (($root -match '^[A-Za-z]:\\' -or $root -match '^\\\\[^?.]') -and !$root.StartsWith("\\?\")) {
+        try {
+            if (![System.IO.Directory]::Exists((toLongPath $root))) { return $null }
+            return [System.IO.Path]::GetFullPath($root).TrimEnd("\")
+        } catch {
+            return $null
+        }
+    }
+    if (!(Test-Path -LiteralPath $root -PathType Container)) { return $null }
+    return (Resolve-Path -LiteralPath $root).ProviderPath.TrimEnd("\")
 }

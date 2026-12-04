@@ -659,7 +659,7 @@ function getKindByLocation {
         [FileGroup]$group
     )
 
-    $kinds = @{}
+    $kinds = newNameTable
     foreach ($run in $group.Runs) {
         $location = [string]$run.Location
         if (!$kinds.ContainsKey($location)) {
@@ -688,7 +688,7 @@ function applySort {
     }
     foreach ($group in $script:groupList) {
         if (testSortByHitOrder $group.HitCount $totalHits) {
-            $group.HitOrder = getSortedHitOrder $group.Runs $property $descending $(if ($property -eq "Kind") { getKindByLocation $group } else { @{} })
+            $group.HitOrder = getSortedHitOrder $group.Runs $property $descending $(if ($property -eq "Kind") { getKindByLocation $group } else { newNameTable })
             $group.Rows.Clear()
             $group.RowRun = 0
             if ($totalHits -le ${totalRowLimit} -or $group.RowLimit -gt ${groupRowLimit}) {

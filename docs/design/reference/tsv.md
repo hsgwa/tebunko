@@ -52,6 +52,8 @@
 | `getFolderNameProblemText` | name, allowReserved（既定 `$false`） | string（問題の文。使えれば空） | フォルダ名として使えるか（空・前後の空白・長すぎる・使えない文字・最後の `.`・予約名）。allowReserved が `$true` のときは予約名（`aux.backup` など）を拒まない（既にある実在のフォルダの名前を空にしないため。新しく付ける名前には使わない）。どのツールからも使う | 同上 | testIndexName, testStoredIndexName, newIndexName, getTargetFolders, readStatusFile |
 | `testPlainFolderName` | name | bool | 外へ出ず名前のとおりに作れるフォルダ名か（空・`.`・`..`・長すぎる・使えない文字だけを拒む。予約名・最後の `.` や空白は問わない） | 同上 | readStatusFile（`LegacyFolders` の判定） |
 | `formatDisplayText` | text, keepLineBreaks（スイッチ） | string | インデックスから来た文字列を画面に出すときの表示用の文字列。制御文字（C0・C1）と向きを変える文字（U+202E など。並びは `$displayControlChars`）を U+FFFD にする。`keepLineBreaks` ではタブ・改行を残す。コピー・開くには元の値を使う | [元のファイルを開く](../gui/open-file.md) | newFileGroup, addFileGroupLocation, openFoundSource ほか結果の表の表示 |
+| `testSameName` / `newNameTable` | a, b / – | bool / Hashtable | 名前（ファイル名・場所の名前）が同じか（OrdinalIgnoreCase） / 名前を鍵にするハッシュテーブル（OrdinalIgnoreCase。`Clone()` でも比べ方は保たれる）。`-eq` と `@{}` はカルチャの比べで、ソフトハイフン・ß と ss・NFC と NFD などだけが違う名前を同じとみなすため、名前の比べにはこちらを使う | [本文インデックスの形式](../index-data/format.md) | readContentIndexLines, getContentIndexSplitChain, getHitOrderByNumber, getKindByLocation |
+| `sortByCultureThenOrdinal` | keys, items | – | 鍵の配列と、同じ並びの items を、その場で鍵の順に並べる。順は現在のカルチャ・大文字と小文字を区別しない比べで、それで同じになる鍵は序数の比べ（違う鍵はいつも同じ順になる） | [本文インデックスの形式](../index-data/format.md) | getIndexFolderBooks, planContentIndexParts |
 
 日時の文字列は `formatTime`（time → string。当日なら `H:mm`、それ以前は `M/d H:mm`。`$null` は空。判断層の `search_bar_view.ps1` と画面層が使う）も `text.ps1` にある。
 
@@ -140,7 +142,7 @@
 | 関数 | 入力 | 出力 | 概要 | 詳細 | 使用元 |
 |---|---|---|---|---|---|
 | `writeContentIndexFile` / `readContentIndexText` | path, text / path | – / string | 本文インデックスのファイルを UTF-16LE（BOM 付き）で書く（`<名前>.tmp` に書いてから `File.Replace` で置き換える） / 読む（置き換え・削除を妨げない共有モード） | [インデックスのファイルの形](../index-data/format.md#配置命名規則) | convertFolderToContentIndex, readContentIndexLines |
-| `getIndexFolderBooks` | folder | `@{Name; Places}` の並び | フォルダ直下の元のファイルごとのフォルダ（`<ファイル名.xlsx>\<場所>.tsv`）から、本文インデックスに入れる元のファイルと場所の並びを作る（ファイル名は `convertIndexFileNameToPlace` で場所に戻す。並びは前の版と同じになるよう、戻した場所を符号化し直したキーで並べ替える） | 同上 | convertFolderToContentIndex |
+| `getIndexFolderBooks` | folder | `@{Name; Places}` の並び | フォルダ直下の元のファイルごとのフォルダ（`<ファイル名.xlsx>\<場所>.tsv`）から、本文インデックスに入れる元のファイルと場所の並びを作る（ファイル名は `convertIndexFileNameToPlace` で場所に戻す。並びは前の版と同じになるよう、戻した場所を符号化し直したキーで並べ替える。元のファイルはフォルダの名前で先に分け、元のファイルの中の場所はキーの順、元のファイルは最初の場所のキーの順に `sortByCultureThenOrdinal` で並べる。名前がハイフン・全角と半角・かな・アクセント・ソフトハイフンなどだけ違う元のファイルも、場所が混ざらず別の元のファイルになる） | 同上 | convertFolderToContentIndex |
 | `measureContentIndexPlaceChars` | book, place, text | long | 場所 1 つ分（メタ情報の行＋中身）の本文インデックスの文字数（`convertBookToContentIndexBlock` と同じ作り方） | 同上 | assertContentIndexBookFits |
 | `getContentIndexTooLargeMessage` / `getContentIndexDroppedText` | – / rel, count | string | 1 つの元のファイルで検索の上限を超えるときの取り込み一覧の文言 / 上限超えのファイルを外したときの黄色のログの 1 行 | [取り込み一覧のエラー](../indexing/errors-ingest.md) | assertContentIndexBookFits, publishIndexFolders |
 | `assertContentIndexBookFits` | dir, bookName, maxBytes | – | 作業フォルダの TSV（元のファイル 1 つぶん）の 1 行が、それだけで本文インデックスのファイルを検索の上限より大きくするなら例外にする（元のファイルが大きいだけなら塊に分けて入れるので通す。バイト数から届かないと分かれば読まない） | [本文インデックスへの書き出し](../index-data/publish.md) | publishTsv |
