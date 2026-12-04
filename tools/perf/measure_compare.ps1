@@ -186,7 +186,8 @@ function invokeRounds($sides, $dataSets, $places) {
                 if ($ReusePack -and $r -eq 0 -and $side.Key -eq "target") { copyPackToTarget $places $data.Key }
                 $failed = $false
                 try {
-                    invokeChildScript $MeasureScript $runArgs
+                    # 失敗したときは、子（measure_perf.ps1）の出力の全部を、その起動の結果の置き場に残す（artifact に入る）
+                    invokeChildScript $MeasureScript $runArgs -failureLog (Join-Path $runOut "child-failure-measure_perf.log")
                 } catch {
                     # 子が結果を書いた後に失敗にした（冷えていなかった・期待する値から外れた）ときは、比べを続け、最後に失敗にする。結果が無ければそのまま止める。
                     # 捨ての起動の「冷えていなかった」だけは、値を使わないので警告にする（下）
@@ -218,7 +219,7 @@ function addRoundRecords($records, [string]$data, [string]$side, $search) {
     foreach ($s in $search) {
         $key = "$data|$($s.Name)"
         if (!$records.Contains($key)) { $records[$key] = @{ Data = $data; Name = [string]$s.Name; base = (New-Object System.Collections.Generic.List[object]); target = (New-Object System.Collections.Generic.List[object]) } }
-        $records[$key][$side].Add(@{ Ms = [double]$s.TotalMs.Median; ColdMs = $(if ($s.Cold) { $s.Cold.TotalMs }); VolumeBytes = $s.FirstVolumeReadBytes; HitTotal = $s.HitTotal; Truncated = $s.Truncated; Hits = $s.Hits; Gc0 = $s.Gc0; Gc1 = $s.Gc1; Gc2 = $s.Gc2 })
+        $records[$key][$side].Add(@{ Ms = [double]$s.TotalMs.Median; ColdMs = $(if ($s.Cold) { $s.Cold.TotalMs }); ColdListMs = $(if ($s.Cold) { $s.Cold.ListMs }); ColdReadyMs = $(if ($s.Cold) { $s.Cold.ReadyMs }); VolumeBytes = $s.FirstVolumeReadBytes; HitTotal = $s.HitTotal; Truncated = $s.Truncated; Hits = $s.Hits; Gc0 = $s.Gc0; Gc1 = $s.Gc1; Gc2 = $s.Gc2 })
     }
 }
 
@@ -256,7 +257,7 @@ function getSideSummary($rows) {
         Ms = $stats.Median; Spread = $spread; Rounds = $ms; Hits = @($rows | ForEach-Object { $_.Hits })
         HitTotals = @($rows | ForEach-Object { $_.HitTotal }); Truncated = (@($rows | Where-Object { "$($_.Truncated)" -eq "True" }).Count -gt 0)
         VolumeOutliers = (getVolumeOutliers @($rows | ForEach-Object { $_.VolumeBytes }))
-        ColdMs = (getMedianOf $rows "ColdMs"); ColdRounds = $(if ($ColdCache) { [double[]]@($rows | ForEach-Object { $_.ColdMs } | Where-Object { $null -ne $_ }) })
+        ColdMs = (getMedianOf $rows "ColdMs"); ColdListMs = (getMedianOf $rows "ColdListMs"); ColdReadyMs = (getMedianOf $rows "ColdReadyMs"); ColdRounds = $(if ($ColdCache) { [double[]]@($rows | ForEach-Object { $_.ColdMs } | Where-Object { $null -ne $_ }) })
         Gc = [ordered]@{ Gc0 = (getMedianOf $rows "Gc0"); Gc1 = (getMedianOf $rows "Gc1"); Gc2 = (getMedianOf $rows "Gc2") }
     }
 }
@@ -281,6 +282,8 @@ function newWordResults($records) {
             BaseGc = $(if ($base) { $base.Gc }); TargetGc = $target.Gc
             BaseColdMs = $(if ($base) { $base.ColdMs }); TargetColdMs = $target.ColdMs
             ColdMsRatio = $(if ($base -and $base.ColdMs -gt 0 -and $null -ne $target.ColdMs) { [Math]::Round($target.ColdMs / $base.ColdMs, 3) })
+            BaseColdListMs = $(if ($base) { $base.ColdListMs }); TargetColdListMs = $target.ColdListMs
+            BaseColdReadyMs = $(if ($base) { $base.ColdReadyMs }); TargetColdReadyMs = $target.ColdReadyMs
             BaseVolumeOutliers = $(if ($base) { $base.VolumeOutliers }); TargetVolumeOutliers = $target.VolumeOutliers
             BaseColdRounds = $(if ($base) { $base.ColdRounds }); TargetColdRounds = $target.ColdRounds
         })
@@ -445,6 +448,14 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender, [string]$
         $md.Add("|---|---|---|---|---|---|---|")
         foreach ($w in $words) {
             $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseColdMs) | $(formatMs $w.TargetColdMs) | $(formatPlain $w.ColdMsRatio) | $(formatRounds $w.BaseColdRounds $w.BaseVolumeOutliers) | $(formatRounds $w.TargetColdRounds $w.TargetVolumeOutliers) |")
+        }
+        $md.Add("")
+        $md.Add("冷えた 1 回目の「列挙が終わるまで」（ListMs。要求を送ってから、照合するファイルの一覧がそろうまで）と、司令のスレッドを作り始めてから用意が済むまで（ReadyMs。1 回目の要求は、用意が済むのを待ってから送る。済んだことが分からない版は待たず、–）の、組ごとの値の中央値。")
+        $md.Add("")
+        $md.Add("| データ | 語 | 列挙が終わるまで（前） | 列挙が終わるまで（後） | 用意が済むまで（前） | 用意が済むまで（後） |")
+        $md.Add("|---|---|---|---|---|---|")
+        foreach ($w in $words) {
+            $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseColdListMs) | $(formatMs $w.TargetColdListMs) | $(formatMs $w.BaseColdReadyMs) | $(formatMs $w.TargetColdReadyMs) |")
         }
     }
     return (($md -join "`n") + "`n")
