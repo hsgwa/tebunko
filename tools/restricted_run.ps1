@@ -136,6 +136,19 @@ function enableAppLocker {
         & sc.exe config AppIDSvc start= auto | Out-Null
         & sc.exe start AppIDSvc | Out-Null
     }
+    # 実行ファイル・DLL の規則を強制するのは AppLocker のフィルタ（applockerfltr）。サービスを起こしただけでは止まったままのことがある。
+    # 方針は、グループポリシーの反映でレジストリ（SrpV2）に書かれてから効く
+    $steps = @()
+    $steps += (& appidtel.exe start 2>&1 | Out-String).Trim()
+    $steps += (& sc.exe start applockerfltr 2>&1 | Out-String).Trim()
+    $steps += (& gpupdate.exe /target:computer /force 2>&1 | Out-String).Trim()
+    $srp = @(Get-ChildItem -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2" -Recurse -ErrorAction SilentlyContinue).Count
+    writeLine "appidtel・applockerfltr の起動・gpupdate の出力（SrpV2 のキー $srp 個）:"
+    writeLine ""
+    writeLine '```'
+    $steps | ForEach-Object { writeLine $_ }
+    writeLine '```'
+    writeLine ""
     Get-AppLockerPolicy -Effective -Xml | Set-Content -LiteralPath (Join-Path $Out "applocker-effective.xml") -Encoding UTF8
     writeLine "AppIDSvc: $((Get-Service -Name AppIDSvc).Status)"
     writeLine ""
