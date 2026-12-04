@@ -130,13 +130,13 @@ on:
         type: choice
         options: ["0", "1"]
         default: "0"
-      native:
-        description: C# の部品（DLL）を計測対象のコード（ref）にビルドして置き、「DLL あり」で測る（1 で置く。前の ref には置かない。読み込めなければ失敗にする。既定 0 は DLL なし）
+      share:
+        description: 共有フォルダでも測る（1 で、作業フォルダを SMB の共有にし、ホスト名の UNC で同じ本文インデックスを指して、検索と全件の出力をローカルの後にもう一度測り、ローカルとの比を出す。実行機の上だけ。同じ実行機の中の共有なので、ネットワークの遅れは入らない。base_ref があるときは測らない）
         type: choice
         options: ["0", "1"]
         default: "0"
-      share:
-        description: 共有フォルダでも測る（1 で、作業フォルダを SMB の共有にし、ホスト名の UNC で同じ本文インデックスを指して、検索と全件の出力をローカルの後にもう一度測り、ローカルとの比を出す。実行機の上だけ。同じ実行機の中の共有なので、ネットワークの遅れは入らない。base_ref があるときは測らない）
+      native:
+        description: C# の部品（DLL）を計測対象のコード（ref）にビルドして置き、「DLL あり」で測る（1 で置く。前の ref には置かない。読み込めなければ失敗にする。既定 0 は DLL なし）
         type: choice
         options: ["0", "1"]
         default: "0"
@@ -144,7 +144,7 @@ on:
 permissions:
   contents: read
 
-# 同じ ref（と同じ前の ref・perfdata のコミット・測る語・pack の使い回し）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
+# 同じ ref（と同じ前の ref・perfdata のコミット・測る語・pack の使い回し・DLL の有無）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
 concurrency:
   group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.perfdata_ref }}-${{ inputs.words }}-${{ inputs.reuse_pack }}-${{ inputs.native }}
   cancel-in-progress: false
@@ -262,8 +262,8 @@ jobs:
           & .\tool\tools\perf\new_share.ps1 -Path $work -Out $out -RootFile (Join-Path $env:RUNNER_TEMP "perf_share_root.txt")
           [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "share.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
-      # 管理者と同じ手順で DLL をビルドして計測対象のコードの置き場に置き、別のプロセスで読み込めることを確かめる（読み込めなければ「DLL なし」の数字になるので止める）
       - name: C# の部品（DLL）をビルドする（計測対象のコードだけ）
+        # 管理者と同じ手順で DLL をビルドして計測対象のコードの置き場に置き、別のプロセスで読み込めることを確かめる（読み込めなければ「DLL なし」の数字になるので止める）
         if: ${{ inputs.native == '1' }}
         shell: powershell
         run: |
