@@ -100,9 +100,9 @@ PR と Issue のタイトルを `tools/check_commit_message.ps1 -Title` で確�
 
 AppLocker・WDAC の方針を入れた実行機で、C# の部品（DLL）を使うかの決め方（`resolveNativeCore` の理由）・照合の口を 1 回呼べるか・ステータスバーに出す文と、`tebunko.bat` の起動を確かめる（`tools/restricted_run.ps1`。確かめそのものは tebunko のフォルダから動かす `tools/restricted_probe.ps1`。AppLocker の方針の形は `tools/restricted_policy.ps1`）。結果は [速くする部品（DLL）の導入](../../guide/native.md#制限のある環境applockerwdac) に書いた。
 
-- **手で動かすだけ。必須チェックにしない。** 実行機の PC の方針を書き換えて戻さない。GitHub が用意する実行機はジョブごとに新しい VM で、終われば捨てられるので、後片付けは要らない
+- **手で動かすだけ。必須チェックにしない。** 実行機の PC の方針を書き換えて戻さない。GitHub が用意する実行機はジョブごとに新しい VM で、終われば捨てられるので、後片付けは要らない。手元の PC では動かさない（作った利用者・AppLocker の強制・WDAC の方針が残るため。`tools/restricted_run.ps1`・`tools/restricted_mdm.ps1` は、`GITHUB_ACTIONS` が `true` でなければ止まる）
 - **場面ごとに 1 ジョブ**（`matrix` の `scenario`）。AppLocker の場面（DLL の規則で止める・スクリプトの規則で制限言語モード・パスで許可・ハッシュで許可）は Windows Server 2022 と 2025 の両方、WDAC の場面（DLL のフォルダを拒む・tebunko を拒まない）は 2025 だけで流す（再起動せずに方針を入れる `CiTool.exe` が 2025 から）
-- **方針の外は全部許す。** 確かめに使う置き場（`C:\gate2`）と、スクリプトでは利用者のフォルダ（`C:\Users`。`%TEMP%` を含む）だけを許可から外す。実行機そのもの（エージェント・手順のスクリプト）を止めないため。`%TEMP%` を外すので、`-Command` で起動した PowerShell はふつうの PC と同じく制限言語モードになる
+- **方針の外は全部許す。** 確かめに使う置き場（`C:\restricted`）と、スクリプトでは利用者のフォルダ（`C:\Users`。`%TEMP%` を含む）だけを許可から外す。実行機そのもの（エージェント・手順のスクリプト）を止めないため。`%TEMP%` を外すので、`-Command` で起動した PowerShell はふつうの PC と同じく制限言語モードになる
 - **AppLocker は MDM の WMI ブリッジからも入れる。** `Set-AppLockerPolicy` だけでは、実行機で方針が強制されなかった（Application Identity サービスと AppLocker のフィルタを起こしても、変換された方針のファイルが `System32\AppLocker` にできない）。同じ方針を AppLocker CSP の WMI ブリッジ（`root\cimv2\mdm\dmmap`）から SYSTEM のタスクで入れると強制された（`tools/restricted_mdm.ps1`）
 - **確かめは新しい利用者で動かす。** 方針を入れた後に、作った利用者（Administrators に入れるが、タスクは昇格しない）のタスクとして、新しいログオンで動かす。手順は `shell: cmd` から `-File` で起動する（`shell: powershell` は run を `-Command` で読み込むので、制限言語モードで止まる）
 - **効いたかを先に確かめる。** `-Command` の PowerShell が制限言語モードになるか、許可していない置き場に写した Windows の DLL を `rundll32.exe` が読めないか（イベント 8004・3077）を見てから、場面の見込みと比べる。見込みと違えば失敗にする

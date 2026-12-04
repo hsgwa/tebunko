@@ -6,13 +6,13 @@
 # 流れ:
 #   1. リポジトリを <Base>\tool に写し（.git・work・.claude は除く）、DLL をビルドする（方針を入れる前）
 #   2. 方針を入れる前に、確かめ（tools\restricted_probe.ps1）を 1 回流す（DLL が使えること）
-#   3. 方針を入れる（AppLocker は tools\restricted_policy.ps1 の形。WDAC は AllowAll に DLL のフォルダを拒む規則を足す）
+#   3. 方針を入れる（AppLocker は tools\restricted_policy.ps1 の形。WDAC は AllowAll にパスの拒否の規則を 1 つ足す）
 #   4. 方針が効いたかを見る（-Command の PowerShell が制限言語モードになるか・許可していない置き場の DLL を rundll32 が読めないか）
-#   5. 確かめをもう 1 回流し、場面ごとの見込みと比べる。script-constrained では tebunko.bat の起動も試す
+#   5. 確かめをもう 1 回流し、場面ごとの見込みと比べる。tebunko.bat の起動も試す
 #   6. 結果を <Out>\result.md（ジョブの要約にも足す）と JSON・方針・イベントログに残す。見込みと違えば終了コード 1
 # AppLocker の方針は、Set-AppLockerPolicy に加えて MDM の WMI ブリッジ（tools\restricted_mdm.ps1）からも入れる。
 # Set-AppLockerPolicy だけでは、実行機で方針が強制されなかったため（変換された方針のファイルが System32\AppLocker にできない）。
-# 方針を入れた後の確かめ（4・5）は、新しく作った利用者（gate2user）が、タスク スケジューラのタスクとして新しいログオンで動かす
+# 方針を入れた後の確かめ（4・5）は、新しく作った利用者（restricteduser）が、タスク スケジューラのタスクとして新しいログオンで動かす
 # （ふつうの PC の利用者と同じく、方針が入った後に始まったログオンで確かめるため）。
 # その利用者の %TEMP% は C:\Users の下で、方針で許していないので、-Command で起動した PowerShell は制限言語モードになる。
 # バッチのログオンの権利が要るので Administrators に入れるが、タスクは昇格しない（RunLevel Limited）。AppLocker の規則は Everyone に当てている。
@@ -22,8 +22,13 @@ param (
     [string]$Scenario,
     [Parameter(Mandatory = $true)]
     [string]$Out,
-    [string]$Base = "C:\gate2"
+    [string]$Base = "C:\restricted"
 )
+
+# 手元の PC で動かすと、作った利用者・AppLocker の強制・WDAC の方針が片付けられずに残るので、GitHub Actions の上でだけ動かす
+if ($env:GITHUB_ACTIONS -ne "true") {
+    throw "このスクリプトは PC の方針を書き換えて戻さないので、GitHub Actions の実行機の上でだけ動かします（.github\workflows\restricted.yml）。"
+}
 
 . "$PSScriptRoot\restricted_policy.ps1"
 
@@ -34,7 +39,8 @@ $tool = Join-Path $Base "tool"
 $batDir = Join-Path $Base "bat"
 $userDir = Join-Path $Base "out"
 $controlDir = Join-Path $Base "control"
-$taskUser = "gate2user"
+$dllPath = "$tool\scripts\native\tebunko.core.dll"
+$taskUser = "restricteduser"
 $isWdac = $Scenario -like "wdac-*"
 # WDAC の場面ごとに拒む置き場（AllowAll に足すパスの拒否の規則）
 $wdacDeny = @{
@@ -43,6 +49,7 @@ $wdacDeny = @{
 }
 $taskPassword = ""
 $baseLeaf = Split-Path $Base -Leaf
+$dllDecision = ""
 $lines = New-Object System.Collections.Generic.List[string]
 $checks = New-Object System.Collections.Generic.List[object]
 
@@ -71,7 +78,7 @@ function copyTool {
 function newTaskUser {
     # 確かめを動かす利用者と、その利用者が結果を書く置き場を作る
     # net user は 15 文字以上の合言葉で確かめを求めて止まる（入力が無いと作らない）ので、14 文字にする
-    $script:taskPassword = "Gt2!" + [guid]::NewGuid().ToString("N").Substring(0, 10)
+    $script:taskPassword = "Rs4!" + [guid]::NewGuid().ToString("N").Substring(0, 10)
     $created = & net.exe user $taskUser $script:taskPassword /add 2>&1 | Out-String
     if ($LASTEXITCODE -ne 0) {
         throw "確かめの利用者を作れませんでした: $created"
@@ -83,11 +90,12 @@ function newTaskUser {
 
 function invokeAsUser {
     # 1 行のコマンドを、確かめの利用者のタスクとして cmd.exe で動かし、終わるまで（長くても seconds 秒）待って、出力を返す。
-    # 終わらないもの（窓を出して待つ rundll32 など）は止める
+    # 終わらないもの（窓を出して待つ rundll32 など）は止める。コマンドの中のパスは、呼ぶ側が引用符で囲む
     param ([string]$name, [string]$commandLine, [int]$seconds = 120)
     $outFile = Join-Path $userDir "$name.txt"
-    $taskName = "gate2-$name"
-    $action = New-ScheduledTaskAction -Execute "$env:windir\System32\cmd.exe" -Argument "/c `"$commandLine > $outFile 2>&1`""
+    $taskName = "restricted-$name"
+    # cmd /c "..." は最初と最後の引用符だけを外すので、中の引用符はそのまま残る
+    $action = New-ScheduledTaskAction -Execute "$env:windir\System32\cmd.exe" -Argument "/c `"$commandLine > `"$outFile`" 2>&1`""
     Register-ScheduledTask -TaskName $taskName -Action $action -User $taskUser -Password $script:taskPassword -RunLevel Limited -Force -ErrorAction Stop | Out-Null
     Start-ScheduledTask -TaskName $taskName -ErrorAction Stop
     # 267009 は動いている・267011 はまだ動いていない（SCHED_S_TASK_RUNNING・SCHED_S_TASK_HAS_NOT_RUN）
@@ -158,7 +166,7 @@ function getEvents {
 function invokeControl {
     # 許可していない置き場の DLL（Windows の DLL の写し）を rundll32 で読ませる。方針の DLL の規則が効いていれば、イベント 8004（AppLocker）か
     # 3077（WDAC）が残る。rundll32 は入口が無いと窓を出して待つので、少し待って止める
-    [void](invokeAsUser "control" "rundll32.exe $controlDir\control.dll,Nope" 10)
+    [void](invokeAsUser "control" "rundll32.exe `"$controlDir\control.dll`",Nope" 10)
 }
 
 function invokeLauncher {
@@ -166,7 +174,7 @@ function invokeLauncher {
     # tebunko.bat は PowerShell を start で起動してすぐ終わるので、タスクは記録より先に終わる
     param ([string]$name, [string]$dir, [int]$seconds)
     $record = Join-Path $dir "startup_error.txt"
-    $run = invokeAsUser $name "$dir\tebunko.bat" 30
+    $run = invokeAsUser $name "`"$dir\tebunko.bat`"" 30
     $code = $run.Result
     $output = $run.Output
     $text = ""
@@ -181,10 +189,27 @@ function invokeLauncher {
     return [pscustomobject]@{ ExitCode = $code; Output = $output; Record = $text }
 }
 
+function testLaunch {
+    # tebunko.bat で起動でき、画面が開くか（起動の失敗の記録が無く、画面の PowerShell が 60 秒後も動いている）
+    param ([string]$label)
+    $bat = invokeLauncher "launch-bat" $tool 60
+    $guiProcesses = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'gui\.ps1|TEBUNKO_ROOT' })
+    writeLine "### tebunko.bat で起動（$label）"
+    writeLine ""
+    writeLine '```'
+    writeLine "タスクの結果 $($bat.ExitCode)・60 秒後の画面のプロセス $($guiProcesses.Count) 個"
+    writeLine $bat.Output
+    writeLine "記録:"
+    writeLine $bat.Record
+    writeLine '```'
+    writeLine ""
+    addCheck "tebunko.bat で起動できる（起動の失敗の記録が無く、画面のプロセスが動いている）" "記録なし・プロセスあり" "記録 $([bool]$bat.Record)・プロセス $($guiProcesses.Count)" (!$bat.Record -and $guiProcesses.Count -gt 0)
+}
+
 function enableAppLocker {
     $hashRule = ""
     if ($Scenario -eq "allowed-hash") {
-        $hashRule = getAppLockerHashRule (Get-AppLockerFileInformation -Path "$tool\scripts\native\tebunko.core.dll" | New-AppLockerPolicy -RuleType Hash -User Everyone -Xml)
+        $hashRule = getAppLockerHashRule (Get-AppLockerFileInformation -Path $dllPath | New-AppLockerPolicy -RuleType Hash -User Everyone -Xml)
     }
     $policyFile = Join-Path $Out "applocker.xml"
     Set-Content -LiteralPath $policyFile -Value (newAppLockerPolicyXml $Scenario $Base $hashRule) -Encoding UTF8
@@ -198,7 +223,7 @@ function enableAppLocker {
         & sc.exe start AppIDSvc | Out-Null
     }
     # 実行ファイル・DLL の規則を強制するのは AppLocker のフィルタ（applockerfltr）。サービスを起こしただけでは止まったままのことがある。
-    # 方針は、グループポリシーの反映でレジストリ（SrpV2）に書かれてから効く
+    # 方針は、グループポリシーの反映でレジストリ（SrpV2）に書かれる
     $steps = @()
     $steps += (& appidtel.exe start 2>&1 | Out-String).Trim()
     $steps += (& sc.exe start applockerfltr 2>&1 | Out-String).Trim()
@@ -209,9 +234,9 @@ function enableAppLocker {
     # Set-AppLockerPolicy だけでは、実行機で方針が強制されなかった（変換された方針のファイルが System32\AppLocker にできない）。
     # 同じ方針を MDM の WMI ブリッジ（AppLocker CSP）からも入れる。書けるのは SYSTEM だけなので、SYSTEM のタスクで動かす
     $mdmOut = Join-Path $userDir "mdm.txt"
-    $action = New-ScheduledTaskAction -Execute "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File $repo\tools\restricted_mdm.ps1 -PolicyFile $policyFile -Out $mdmOut"
-    Register-ScheduledTask -TaskName "gate2-mdm" -Action $action -User "NT AUTHORITY\SYSTEM" -RunLevel Highest -Force -ErrorAction Stop | Out-Null
-    Start-ScheduledTask -TaskName "gate2-mdm" -ErrorAction Stop
+    $action = New-ScheduledTaskAction -Execute "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$repo\tools\restricted_mdm.ps1`" -PolicyFile `"$policyFile`" -Out `"$mdmOut`" -GitHubActions $env:GITHUB_ACTIONS"
+    Register-ScheduledTask -TaskName "restricted-mdm" -Action $action -User "NT AUTHORITY\SYSTEM" -RunLevel Highest -Force -ErrorAction Stop | Out-Null
+    Start-ScheduledTask -TaskName "restricted-mdm" -ErrorAction Stop
     for ($i = 0; $i -lt 60 -and !(Test-Path -LiteralPath $mdmOut); $i++) {
         Start-Sleep -Seconds 1
     }
@@ -221,11 +246,13 @@ function enableAppLocker {
     } else {
         $steps += "MDM: 結果がありません"
     }
-    # 効いたかの調べ物: 方針を変換したファイル・規則の判定
+    # 効いたかの調べ物: 方針を変換したファイル・規則の判定（DLL の判定は場面の見込みと比べる）
     $steps += "System32\AppLocker: " + (@(Get-ChildItem -LiteralPath "$env:windir\System32\AppLocker" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FullName.Substring($env:windir.Length))($($_.Length))" }) -join ", ")
-    $steps += "Test-AppLockerPolicy: " + ((Get-AppLockerPolicy -Effective | Test-AppLockerPolicy -Path "$controlDir\control.dll", "$tool\tools\restricted_probe.ps1" -User Everyone -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FilePath)=$($_.PolicyDecision)" }) -join ", ")
+    $decisions = @(Get-AppLockerPolicy -Effective | Test-AppLockerPolicy -Path "$controlDir\control.dll", $dllPath, "$tool\tools\restricted_probe.ps1" -User Everyone -ErrorAction SilentlyContinue)
+    $script:dllDecision = "$(@($decisions | Where-Object { $_.FilePath -eq $dllPath } | ForEach-Object { $_.PolicyDecision }) | Select-Object -First 1)"
+    $steps += "Test-AppLockerPolicy: " + (($decisions | ForEach-Object { "$($_.FilePath)=$($_.PolicyDecision)" }) -join ", ")
     $srp = @(Get-ChildItem -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2" -Recurse -ErrorAction SilentlyContinue).Count
-    writeLine "appidtel・applockerfltr の起動・gpupdate の出力（SrpV2 のキー $srp 個）:"
+    writeLine "appidtel・applockerfltr の起動・gpupdate・MDM の出力（SrpV2 のキー $srp 個）:"
     writeLine ""
     writeLine '```'
     $steps | ForEach-Object { writeLine $_ }
@@ -242,7 +269,7 @@ function enableAppLocker {
 }
 
 function enableWdac {
-    # AllowAll（すべて許す見本の方針）に、DLL のフォルダを拒む規則（パス）を足して、再起動せずに入れる（CiTool --update-policy）
+    # AllowAll（すべて許す見本の方針）に、パスの拒否の規則を 1 つ足して、再起動せずに入れる（CiTool --update-policy）
     $citool = Join-Path $env:windir "System32\CiTool.exe"
     writeLine "CiTool: $(Test-Path -LiteralPath $citool)・ConfigCI: $([bool](Get-Module -ListAvailable ConfigCI))"
     writeLine ""
@@ -324,6 +351,9 @@ writeLine "-Command の PowerShell の言語モード: $session"
 writeLine ""
 if (!$isWdac) {
     addCheck "スクリプトの規則が効く（-Command は制限言語モード）" "ConstrainedLanguage" $session ($session -eq "ConstrainedLanguage")
+    # AppLocker の規則の上の判定（強制とは別）。許可の規則を入れた場面だけ Allowed になる
+    $expectedDecision = if ($Scenario -in @("allowed-path", "allowed-hash")) { "Allowed" } else { "DeniedByDefault" }
+    addCheck "規則の上の DLL の判定（Test-AppLockerPolicy）" $expectedDecision $dllDecision ($dllDecision -eq $expectedDecision)
 }
 invokeControl
 Start-Sleep -Seconds 2
@@ -343,19 +373,21 @@ $matcherReached = "$($after.Matcher)" -match '^System\.NotSupportedException: '
 switch ($Scenario) {
     "dll-blocked" {
         # AppLocker の DLL の規則は、.NET が LoadFrom で読む DLL（IL だけのアセンブリ）を調べない（イベントも残らない）。
-        # 許可していない置き場でも DLL は読まれ、C# の道で動く（同じ置き場の Windows の DLL は rundll32 で止まる。上の確かめ）
+        # 規則の上では拒む DLL も読まれ、C# の道で動く（同じ置き場の Windows の DLL は rundll32 で止まる。上の確かめ）
         addCheck "DLL を許可していなくても、スクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
         addCheck "例外で落ちない" "" "$($after.Error)" (!$after.Error -and $null -ne $after)
         addCheck "AppLocker の DLL の規則では止まらず、DLL を使う" "loaded" "$($after.Reason)" ($after.Reason -eq "loaded")
         addCheck "照合の口（C# のメソッド）まで届く" "NotSupportedException（照合はまだ C# に無い）" "$($after.Matcher)" $matcherReached
+        testLaunch "DLL を許可していない"
     }
     "wdac-dll" {
         addCheck "DLL を許可していなくても、スクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
         addCheck "例外で落ちない" "" "$($after.Error)" (!$after.Error -and $null -ne $after)
         addCheck "DLL を使わない（PowerShell の道）" "False" "$($after.Used)" ($after.Used -eq $false)
         # WDAC は 0x800711C7（アプリケーション制御の方針で止めた）で断る。今の製品は blocked（0x80131515）と見分けず load-failed にする
-        addCheck "理由は blocked か load-failed" "blocked / load-failed" "$($after.Reason)" ($after.Reason -in @("blocked", "load-failed"))
+        addCheck "理由は load-failed で、詳しくに 0x800711C7" "load-failed・0x800711C7" "$($after.Reason)・$($after.Detail)" ($after.Reason -eq "load-failed" -and "$($after.Detail)" -match '0x800711C7')
         addCheck "ステータスバーに知らせを出す" "True" "$($after.ViewShow)" ($after.ViewShow -eq $true)
+        testLaunch "WDAC で DLL のフォルダを拒む"
     }
     "script-constrained" {
         addCheck "許可していないフォルダのスクリプトは制限言語モード" "ConstrainedLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "ConstrainedLanguage")
@@ -386,26 +418,12 @@ switch ($Scenario) {
         writeLine ""
         addCheck "起動の失敗の記録に、制限言語モードの理由が出る" "Constrained Language Mode・LanguageMode: ConstrainedLanguage" "$(($allowed.Record -split "`r?`n" | Select-Object -First 1))" ($allowed.Record -match 'Constrained Language Mode\.' -and $allowed.Record -match 'LanguageMode: ConstrainedLanguage')
     }
-    "allowed-path" {
-        # フォルダを許可したときの tebunko.bat での起動。-Command の PowerShell は %TEMP% を許していないので制限言語モードのまま、
-        # 許可した gui.ps1 を & で呼ぶ（gui.ps1 は FullLanguage で動き、画面が開く）
-        $bat = invokeLauncher "launch-bat" $tool 60
-        $guiProcesses = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'gui\.ps1|TEBUNKO_ROOT' })
-        writeLine "### tebunko.bat で起動（フォルダを許可）"
-        writeLine ""
-        writeLine '```'
-        writeLine "タスクの結果 $($bat.ExitCode)・60 秒後の画面のプロセス $($guiProcesses.Count) 個"
-        writeLine $bat.Output
-        writeLine "記録:"
-        writeLine $bat.Record
-        writeLine '```'
-        writeLine ""
-        addCheck "tebunko.bat で起動できる（起動の失敗の記録が無く、画面のプロセスが動いている）" "記録なし・プロセスあり" "記録 $([bool]$bat.Record)・プロセス $($guiProcesses.Count)" (!$bat.Record -and $guiProcesses.Count -gt 0)
-    }
     { $_ -in @("allowed-path", "allowed-hash", "wdac-allowed") } {
         addCheck "許可したフォルダのスクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
         addCheck "DLL を使う" "loaded" "$($after.Reason)" ($after.Reason -eq "loaded")
         addCheck "照合の口（C# のメソッド）まで届く" "NotSupportedException（照合はまだ C# に無い）" "$($after.Matcher)" $matcherReached
+        # -Command の PowerShell は %TEMP% を許していないので制限言語モードのまま、許可した gui.ps1 を & で呼ぶ（gui.ps1 は FullLanguage で動く）
+        testLaunch "tebunko を許可"
     }
 }
 
@@ -417,6 +435,9 @@ if ($isWdac) {
     $events = @(getEvents "Microsoft-Windows-CodeIntegrity/Operational")
 } else {
     $events = @(getEvents "Microsoft-Windows-AppLocker/EXE and DLL") + @(getEvents "Microsoft-Windows-AppLocker/MSI and Script")
+    # AppLocker は DLL の規則で、.NET が読む tebunko.core.dll を調べない（許可の規則があっても、許すイベントも残らない）
+    $dllEvents = @($events | Where-Object { $_ -match 'tebunko\.core\.dll' }).Count
+    addCheck "AppLocker のイベントに tebunko.core.dll が出ない（調べられていない）" "0" "$dllEvents" ($dllEvents -eq 0)
 }
 $events | Select-Object -First 40 | ForEach-Object { writeLine $_ }
 writeLine '```'

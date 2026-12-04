@@ -1,10 +1,10 @@
 ﻿# 制限のある環境の確かめ（.github\workflows\restricted.yml）で入れる AppLocker の方針（XML）を組み立てる。判断だけで、PC には何も書かない
 # （入れるのは tools\restricted_run.ps1。テストは tests\tools\restricted_policy.Tests.ps1）。
 #
-# 方針の形（どの場面も、確かめに使う置き場 <Base>（既定 C:\gate2）の外は、実行機を壊さないよう全部許す）:
+# 方針の形（どの場面も、確かめに使う置き場 <Base>（既定 C:\restricted）の外は、実行機を壊さないよう全部許す）:
 #   スクリプト  すべて許す。ただし <Base>\* と C:\Users\*（%TEMP% を含む）は除く。
 #               除いた %TEMP% に PowerShell が試しのスクリプトを書いて判定するので、-Command で起動した PowerShell は制限言語モードになる。
-#               許すスクリプト（-File で起動したもの）は FullLanguage で動く（ふつうの会社の「許可したフォルダだけ」の形と同じ）
+#               許したスクリプト（-Command の & で呼んだもの）は FullLanguage で動く（ふつうの会社の「許可したフォルダだけ」の形と同じ）
 #   DLL         すべて許す。ただし <Base>\* は除く（許可していない置き場）
 #   実行ファイル すべて許す（実行機を止めないため）
 # 場面ごとに足す許可の規則:
@@ -17,6 +17,12 @@ $script:restrictedScenarios = @("dll-blocked", "script-constrained", "allowed-pa
 # Everyone
 $script:restrictedEveryone = "S-1-1-0"
 
+function protectXmlValue {
+    # XML の属性の値のエスケープ（& < > " '）
+    param ([string]$value)
+    return [System.Security.SecurityElement]::Escape($value)
+}
+
 function newAppLockerPathRule {
     # パスの規則（許可）の XML。exceptions はこの規則だけに効く除外（ほかの許可の規則が当たれば許される）
     param (
@@ -26,12 +32,13 @@ function newAppLockerPathRule {
         [string[]]$exceptions = @()
     )
 
-    $text = "<FilePathRule Id=`"$id`" Name=`"$name`" Description=`"`" UserOrGroupSid=`"$script:restrictedEveryone`" Action=`"Allow`">"
-    $text += "<Conditions><FilePathCondition Path=`"$path`" /></Conditions>"
+    # 値は XML の属性としてエスケープする（パスに & や " が入っても壊れないように）
+    $text = "<FilePathRule Id=`"$(protectXmlValue $id)`" Name=`"$(protectXmlValue $name)`" Description=`"`" UserOrGroupSid=`"$script:restrictedEveryone`" Action=`"Allow`">"
+    $text += "<Conditions><FilePathCondition Path=`"$(protectXmlValue $path)`" /></Conditions>"
     if ($exceptions.Count -gt 0) {
         $text += "<Exceptions>"
         foreach ($exception in $exceptions) {
-            $text += "<FilePathCondition Path=`"$exception`" />"
+            $text += "<FilePathCondition Path=`"$(protectXmlValue $exception)`" />"
         }
         $text += "</Exceptions>"
     }
@@ -45,7 +52,7 @@ function newAppLockerPolicyXml {
     #   dllHashRule: allowed-hash のときの DLL のハッシュの規則（New-AppLockerPolicy -RuleType Hash が作る FileHashRule の要素）
     param (
         [string]$scenario,
-        [string]$base = "C:\gate2",
+        [string]$base = "C:\restricted",
         [string]$dllHashRule = ""
     )
 

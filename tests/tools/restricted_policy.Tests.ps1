@@ -13,24 +13,29 @@ BeforeAll {
 
 Describe "restricted_policy.ps1" -Tag Unit {
     It "<scenario>: スクリプトで許すのは <scriptPath>、DLL で許すのは <dll>" -TestCases @(
-        @{ scenario = "dll-blocked"; scriptPath = "C:\gate2\tool\*"; dll = "" }
-        @{ scenario = "script-constrained"; scriptPath = "C:\gate2\bat\tebunko.bat"; dll = "" }
-        @{ scenario = "allowed-path"; scriptPath = "C:\gate2\tool\*"; dll = "C:\gate2\tool\*" }
-        @{ scenario = "allowed-hash"; scriptPath = "C:\gate2\tool\*"; dll = "" }
+        @{ scenario = "dll-blocked"; scriptPath = "C:\restricted\tool\*"; dll = "" }
+        @{ scenario = "script-constrained"; scriptPath = "C:\restricted\bat\tebunko.bat"; dll = "" }
+        @{ scenario = "allowed-path"; scriptPath = "C:\restricted\tool\*"; dll = "C:\restricted\tool\*" }
+        @{ scenario = "allowed-hash"; scriptPath = "C:\restricted\tool\*"; dll = "" }
     ) {
         param ($scenario, $scriptPath, $dll)
-        $doc = [xml](newAppLockerPolicyXml $scenario "C:\gate2\" $script:hashRule)
+        $doc = [xml](newAppLockerPolicyXml $scenario "C:\restricted\" $script:hashRule)
         (getAllowedPaths $doc "Script") -join "," | Should -BeExactly $scriptPath
         (getAllowedPaths $doc "Dll") -join "," | Should -BeExactly $dll
         @($doc.SelectNodes("//RuleCollection[@Type='Dll']/FileHashRule")).Count | Should -Be $(if ($scenario -eq "allowed-hash") { 1 } else { 0 })
     }
 
     It "どの場面も、3 つの種類を強制し、確かめの置き場の外はすべて許す（置き場と利用者のフォルダだけを除く）" {
-        $doc = [xml](newAppLockerPolicyXml "dll-blocked" "C:\gate2")
+        $doc = [xml](newAppLockerPolicyXml "dll-blocked" "C:\restricted")
         @($doc.AppLockerPolicy.RuleCollection | ForEach-Object { "$($_.Type)=$($_.EnforcementMode)" }) -join "," | Should -BeExactly "Exe=Enabled,Script=Enabled,Dll=Enabled"
-        @($doc.SelectNodes("//RuleCollection[@Type='Script']/FilePathRule[Exceptions]/Exceptions/FilePathCondition") | ForEach-Object { $_.Path }) -join "," | Should -BeExactly "C:\gate2\*,C:\Users\*"
-        @($doc.SelectNodes("//RuleCollection[@Type='Dll']/FilePathRule[Exceptions]/Exceptions/FilePathCondition") | ForEach-Object { $_.Path }) -join "," | Should -BeExactly "C:\gate2\*"
+        @($doc.SelectNodes("//RuleCollection[@Type='Script']/FilePathRule[Exceptions]/Exceptions/FilePathCondition") | ForEach-Object { $_.Path }) -join "," | Should -BeExactly "C:\restricted\*,C:\Users\*"
+        @($doc.SelectNodes("//RuleCollection[@Type='Dll']/FilePathRule[Exceptions]/Exceptions/FilePathCondition") | ForEach-Object { $_.Path }) -join "," | Should -BeExactly "C:\restricted\*"
         @($doc.SelectNodes("//FilePathRule") | ForEach-Object { $_.UserOrGroupSid } | Sort-Object -Unique) -join "," | Should -BeExactly "S-1-1-0"
+    }
+
+    It "置き場のパスの & と引用符は、XML の値としてエスケープする" {
+        $doc = [xml](newAppLockerPolicyXml "allowed-path" 'C:\a&b"c')
+        @($doc.SelectNodes("//RuleCollection[@Type='Dll']/FilePathRule[not(Exceptions)]/Conditions/FilePathCondition") | ForEach-Object { $_.Path }) -join "," | Should -BeExactly 'C:\a&b"c\tool\*'
     }
 
     It "<name> は止める" -TestCases @(
@@ -38,7 +43,7 @@ Describe "restricted_policy.ps1" -Tag Unit {
         @{ name = "ハッシュの規則の無い allowed-hash"; scenario = "allowed-hash"; hash = "" }
     ) {
         param ($name, $scenario, $hash)
-        { newAppLockerPolicyXml $scenario "C:\gate2" $hash } | Should -Throw
+        { newAppLockerPolicyXml $scenario "C:\restricted" $hash } | Should -Throw
     }
 
     It "New-AppLockerPolicy の出力から DLL のハッシュの規則を取り出す" {

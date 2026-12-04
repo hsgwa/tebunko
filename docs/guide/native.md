@@ -166,21 +166,20 @@ DLL が置いてあるのに使えないときだけ、ステータスバーの�
 
 ## 制限のある環境（AppLocker・WDAC）
 
-GitHub Actions の Windows Server 2022・2025 の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（`.github/workflows/restricted.yml`。ワークフローの説明は [CI](../design/testing/ci.md)）。
+GitHub Actions の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（2026-12-05・run RUNID。`.github/workflows/restricted.yml`。ワークフローの説明は [CI](../design/testing/ci.md)）。確かめた範囲は、Windows Server 2022・2025（WDAC は 2025 だけ）・.NET Framework 4.8・Windows PowerShell 5.1 です。「起動します」は、`tebunko.bat` で起動して、起動の失敗の記録が無く、60 秒後に画面の PowerShell が動いていることを確かめたものです。
 
 | 方針 | tebunko の起動 | DLL |
 |---|---|---|
-| AppLocker のスクリプトの規則で、tebunko のフォルダを許可していない | **起動しません。** スクリプトの規則は `.bat` も対象なので、`tebunko.bat` そのものが止められます（コマンド プロンプトからは `This program is blocked by group policy.`）。tebunko からの知らせ（メモ帳）も、起動の失敗の記録（`startup_error.txt`）も出ません。イベントログ（AppLocker）にだけ残ります | – |
-| 上と同じで、`tebunko.bat` だけを許可している（`.ps1` は許可していない） | 制限言語モードで起動に失敗し、メモ帳に理由（制限言語モード）が出ます | 使わない（知らせも出さない） |
-| AppLocker で、tebunko のフォルダをパスの規則で許可した | 起動します（`tebunko.bat` の PowerShell は制限言語モードのままでも、許可した `gui.ps1` は FullLanguage で動く） | 使う |
-| AppLocker で、DLL をハッシュの規則で許可した（スクリプトはフォルダをパスで許可） | 起動します | 使う |
-| AppLocker の DLL の規則で、tebunko のフォルダを許可していない（スクリプトは許可） | 起動します | **使う。** AppLocker の DLL の規則は、PowerShell が .NET で読み込む DLL（`LoadFrom`）を調べません（イベントログにも残らない）。同じ置き場に置いた Windows の DLL は止まります |
-| WDAC（App Control for Business）で、DLL のフォルダを拒む | 起動します | 使わない（PowerShell だけで動く）。ステータスバーに `読み込めません` と出ます |
-| WDAC で、tebunko の置き場は拒まない | 起動します | 使う |
+| AppLocker のスクリプトの規則で、tebunko のフォルダを許可していない | **起動しません。** スクリプトの規則は `.bat` も対象なので、`tebunko.bat` そのものが止められます（コマンド プロンプトからは `This program is blocked by group policy.`）。tebunko からの知らせ（メモ帳）も、起動の失敗の記録（`startup_error.txt`）も出ません。イベントログ（AppLocker）にだけ残ります。エクスプローラーから開いたときに Windows が出す表示は確かめていません | – |
+| 上と同じで、`tebunko.bat` だけを許可している（`.ps1` は許可していない） | 制限言語モードで起動に失敗し、起動の失敗の記録に理由（制限言語モード）が書かれます（記録の中身までを確かめた。メモ帳が開くことは確かめていない） | 使わない（知らせも出さない） |
+| AppLocker のスクリプトの規則で、tebunko のフォルダを許可した（DLL の規則は、許可・ハッシュでの許可・不許可のどれでも） | 起動します（`tebunko.bat` の PowerShell は制限言語モードのままでも、許可した `gui.ps1` は FullLanguage で動く） | 使う |
+| WDAC（App Control for Business）の、すべてを許す方針に DLL のフォルダを拒むパスの規則を 1 つ足した形 | 起動します | 使わない（PowerShell だけで動く）。ステータスバーに `読み込めません` と出ます（記録の「詳しく」に `0x800711C7`） |
+| WDAC の、すべてを許す方針に別の置き場を拒む規則を足した形（tebunko は拒まない） | 起動します | 使う |
 
-- DLL には署名が無いので、AppLocker の発行元の規則では許可できません。許可するなら、パスかハッシュの規則にします。ハッシュの規則は、ビルドし直すたびに作り直しが要ります（同じソースからでも DLL のバイト列は毎回違う）。
-- AppLocker で DLL を止めたいときは、DLL の規則では止まりません。止めるなら WDAC を使うか、DLL を置かずに配ります。
-- 確かめていないもの: WDAC で強制した制限言語モード（パスの拒否の規則はスクリプトに効かず、スクリプトを署名などで絞る方針は実行機そのものを止めるため）、Windows 10・11 の PC、ドメインのグループポリシーで配った方針、EDR。
+- **AppLocker では、DLL の許可の規則は要りません（評価されません）。** AppLocker の DLL の規則は、.NET のアセンブリの読み込み（PowerShell の `LoadFrom`）を見ません。許可の規則（パス・ハッシュ）を入れても、入れずに不許可にしても、DLL のイベントは 1 件も残らず、DLL は読まれます（同じ置き場に置いた Windows の DLL は止まる）。tebunko が回避しているのではなく、AppLocker の DLL の規則の範囲の外です。FullLanguage で許可したスクリプトは任意の .NET のコードを読み込めるので、DLL を使うかどうかは、スクリプトの許可の規則（tebunko のフォルダが FullLanguage で動くか）で決まります。
+- **DLL を止めたいときは、WDAC を使うか、DLL を置かずに配ります。** AppLocker の DLL の規則では止まりません。
+- WDAC で許可の方針（許可した物だけを通す方針）を使うときは、DLL をパスかハッシュの規則で許可します（DLL には署名が無いので、発行元の規則は使えません。ハッシュの規則は、ビルドし直すたびに作り直しが要ります。同じソースからでも DLL のバイト列は毎回違うため）。この形は確かめていません。そのような方針では、許可していないスクリプトを PowerShell が制限言語モードで動かすので、tebunko のスクリプトも許可が要ります。
+- 確かめていないもの: WDAC の許可した物だけを通す方針（実行機そのものを止めるため入れられない）と、WDAC で強制した制限言語モード（すべてを許す方針に足したパスの拒否の規則は、スクリプトには効かなかった）、Windows 10・11 の PC、ドメインのグループポリシーで配った方針、EDR。
 
 ## カタログとハッシュの一覧の扱い
 

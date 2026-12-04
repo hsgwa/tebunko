@@ -5,8 +5,15 @@ param (
     [Parameter(Mandatory = $true)]
     [string]$PolicyFile,
     [Parameter(Mandatory = $true)]
-    [string]$Out
+    [string]$Out,
+    # SYSTEM のタスクは呼んだ側の環境変数を受け継がないので、restricted_run.ps1 が自分の GITHUB_ACTIONS の値を渡す
+    [string]$GitHubActions = ""
 )
+
+# 手元の PC で動かすと、AppLocker の強制が片付けられずに残るので、GitHub Actions の上でだけ動かす
+if ($env:GITHUB_ACTIONS -ne "true" -and $GitHubActions -ne "true") {
+    throw "このスクリプトは PC の方針を書き換えて戻さないので、GitHub Actions の実行機の上でだけ動かします（.github\workflows\restricted.yml）。"
+}
 
 $namespace = "root\cimv2\mdm\dmmap"
 $log = @("利用者: $(& whoami.exe)")
@@ -29,7 +36,7 @@ try {
         }
         try {
             $property = @{
-                ParentID = "./Vendor/MSFT/AppLocker/ApplicationLaunchRestrictions/gate2"
+                ParentID = "./Vendor/MSFT/AppLocker/ApplicationLaunchRestrictions/restricted"
                 InstanceID = $entry[1]
                 Policy = [System.Net.WebUtility]::HtmlEncode($collection.OuterXml)
             }
