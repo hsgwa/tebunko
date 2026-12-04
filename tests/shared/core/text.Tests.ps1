@@ -276,6 +276,21 @@ Describe "testSameName・newNameTable" -Tag Unit {
         $table = newNameTable
         $table[$a] = 1
         $table.ContainsKey($b) | Should -Be $same
+        $ordered = newOrderedNameTable
+        $ordered[$a] = 1
+        $ordered.Contains($b) | Should -Be $same
+    }
+}
+
+Describe "getSortedNames" -Tag Unit {
+    It "名前の順（sortByCultureThenOrdinal）に並べた配列を返し、元の並びは変えない。空・`$null の要素は除く" {
+        $names = @("b", "a$([char]0xAD)b", $null, "ab", "A")
+
+        $sorted = getSortedNames $names
+
+        convertToCharCodes $sorted | Should -Be (convertToCharCodes @("A", "ab", "a$([char]0xAD)b", "b"))
+        $names[0] | Should -BeExactly "b"
+        (getSortedNames @()).Count | Should -Be 0
     }
 }
 

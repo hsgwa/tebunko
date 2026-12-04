@@ -177,7 +177,7 @@ function testIndexArchiveManifest {
     # zip の中のエントリー（目録自身を除く）が、すべて目録にあるか。目録にあるのに zip に無いものが無いか
     $zipEntries = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($entryName in $entryNames) {
-        if ($entryName -ieq ${indexArchiveManifestFileName}) {
+        if (testSameName $entryName ${indexArchiveManifestFileName}) {
             continue
         }
         [void]$zipEntries.Add($entryName)

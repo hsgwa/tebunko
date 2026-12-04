@@ -334,7 +334,7 @@ function updateIndexSourceFile {
 
 function refreshIndexViews {
     # インデックスを追加・編集・削除した後、検索タブ（検索対象のツリー・件数）も読み直す。
-    $script:sourceFolderMaps = @{}
+    $script:sourceFolderMaps = newNameTable
     $script:indexSummary = $null
     loadIndexTree
     refreshIndexSummary

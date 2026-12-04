@@ -31,6 +31,26 @@ Describe "applyRemovedPaths" -Tag Io {
     }
 }
 
+Describe "restorePendingRemovals" -Tag Io {
+    It "名前がソフトハイフンだけ違うフォルダの外し待ちを、別のフォルダのまま戻す" {
+        ${indexDir} = Join-Path $TestDrive "index_restore"
+        $shy = [string][char]0xAD
+        $workspace = newTestWorkspace @{ IndexDir = ${indexDir}; PendingRemoveFile = (Join-Path $TestDrive "restore\pending_remove.tsv") }
+        foreach ($folder in @("ab", "a${shy}b")) {
+            [System.IO.Directory]::CreateDirectory((Join-Path ${indexDir} $folder)) | Out-Null
+        }
+        writePendingRemovals @(@{ Folder = "ab"; Name = "1.xlsx" }, @{ Folder = "a${shy}b"; Name = "2.xlsx" })
+        $pending = New-Object PendingPublish
+
+        restorePendingRemovals $pending
+
+        $pending.Unpublished.Count | Should -Be 2
+        # 鍵は序数の比べの表なので、フォルダごとに戻した名前を文字コードで確かめる
+        convertToCharCodes @($pending.Unpublished[(Join-Path ${indexDir} "ab")]) | Should -Be (convertToCharCodes @("1.xlsx"))
+        convertToCharCodes @($pending.Unpublished[(Join-Path ${indexDir} "a${shy}b")]) | Should -Be (convertToCharCodes @("2.xlsx"))
+    }
+}
+
 Describe "recordIngestedSettings" -Tag Unit {
     BeforeAll {
         function newRecordPlanner {
@@ -88,6 +108,22 @@ Describe "recordIngestedSettings" -Tag Unit {
         recordIngestedSettings $planner $catalog
 
         @($catalog.Written.Keys) | Should -Be @("C:\data\売上")
+    }
+
+    It "名前・パスがソフトハイフンだけ違うフォルダは、選んだ名前のフォルダだけを、別のパスとして書く" {
+        $shy = [string][char]0xAD
+        $planner = newRecordPlanner @(
+            [pscustomobject]@{ Name = "ab"; Path = "C:\data\ab"; Enabled = $true; Subfolders = $false },
+            [pscustomobject]@{ Name = "a${shy}b"; Path = "C:\data\a${shy}b"; Enabled = $true; Subfolders = $true },
+            [pscustomobject]@{ Name = "cd"; Path = "C:\data\cd"; Enabled = $true; Subfolders = $true }
+        ) @((newIngestPlanRow "ab" "C:\data\ab" ${planKindIngest}), (newIngestPlanRow "a${shy}b" "C:\data\a${shy}b" ${planKindIngest}), (newIngestPlanRow "c${shy}d" "C:\data\cd" ${planKindIngest}))
+        $catalog = newFakeCatalog
+
+        recordIngestedSettings $planner $catalog
+
+        $catalog.Written.Count | Should -Be 2
+        $catalog.Written["C:\data\ab"] | Should -BeFalse
+        $catalog.Written["C:\data\a${shy}b"] | Should -BeTrue
     }
 
     It "書く対象が無ければ、設定を書かない" {
@@ -160,6 +196,28 @@ Describe "recordIngestedTextExtensions" -Tag Unit {
         recordIngestedTextExtensions $planner $catalog
 
         ($catalog.WrittenExcludes["営業"] -join ",") | Should -Be ".log,.md"
+    }
+
+    It "名前がソフトハイフンだけ違うインデックスは、別の名前として件数の控えと取り込まない拡張子を書く" {
+        $shyName = "a$([char]0xAD)b"
+        $excludes = newNameTable
+        $excludes["ab"] = @(".log")
+        $excludes[$shyName] = @(".md")
+        $planner = newExtPlanner @(
+            [pscustomobject]@{ Name = "ab"; Path = "C:\a"; Enabled = $true },
+            [pscustomobject]@{ Name = $shyName; Path = "C:\b"; Enabled = $true }
+        ) @(
+            (newIngestPlanRow "ab" "C:\a" ${planKindIngest}),
+            (newIngestPlanRow $shyName "C:\b" ${planKindIngest})
+        ) $excludes @{}
+        $catalog = newExtCatalog
+
+        recordIngestedTextExtensions $planner $catalog
+
+        $catalog.WrittenCounts.Count | Should -Be 2
+        $catalog.WrittenExcludes.Count | Should -Be 2
+        ($catalog.WrittenExcludes["ab"] -join ",") | Should -Be ".log"
+        ($catalog.WrittenExcludes[$shyName] -join ",") | Should -Be ".md"
     }
 
     It "取り込んでいない行（チェックなし・フォルダなし）は書かない" {

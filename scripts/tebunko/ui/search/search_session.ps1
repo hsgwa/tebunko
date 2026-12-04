@@ -3,7 +3,7 @@
 # 結果（ヒットした行・ファイルごとの見出し）と表の中身は result_list.ps1
 $script:search = $null
 $script:lastSearch = $null
-$script:sourceFolderMaps = @{}  # インデックスのフォルダ → インデックス名とクロール対象フォルダの対応（getSourceLocation のキャッシュ）
+$script:sourceFolderMaps = newNameTable  # インデックスのフォルダ → インデックス名とクロール対象フォルダの対応（getSourceLocation のキャッシュ）
 $script:filterText = ""
 # 検索で読んだ本文インデックスのファイルの内容（画面を閉じるまで残し、次の検索では更新の無い本文インデックスのファイルをファイルから読まない）
 $script:tsvCache = newTsvTextCache
@@ -109,7 +109,7 @@ function clearSearchView {
     }
     $script:lastSearch = $null
     clearExport
-    $script:sourceFolderMaps = @{}
+    $script:sourceFolderMaps = newNameTable
     $ui.FilterBox.Text = ""
     $script:filterText = ""
     clearResults "" $null

@@ -190,7 +190,7 @@ function applyImportConfirmText {
     $hint.Visibility = "Visible"
     $ctrl.CancelButton.Content = $importText.CancelText
     foreach ($row in @($rows)) {
-        if ([string]$row.Name -ieq $importText.Name) {
+        if (testSameName ([string]$row.Name) $importText.Name) {
             $row.StatusText = $importText.RowStatus
             $row.Level = "Wait"
         }
@@ -702,7 +702,7 @@ function finishIndexing {
     }
     $ui.IndexingSearchButton.Visibility = if ($exitCode -ne 1) { "Visible" } else { "Collapsed" }
 
-    $script:sourceFolderMaps = @{}
+    $script:sourceFolderMaps = newNameTable
     refreshIndexingState
     refreshIndexSummary
     loadIndexTree  # 新しいインデックス・フォルダをツリーに出す

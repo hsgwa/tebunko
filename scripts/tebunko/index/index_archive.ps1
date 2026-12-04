@@ -709,7 +709,7 @@ function registerImportedIndexInSettings {
             $targets = New-Object System.Collections.Generic.List[object]
             $found = $false
             foreach ($target in $before.Targets) {
-                if ($target.Name -ieq $finalName) {
+                if (testSameName $target.Name $finalName) {
                     $targets.Add($entry)
                     $found = $true
                 } else {
@@ -720,9 +720,9 @@ function registerImportedIndexInSettings {
                 $targets.Add($entry)
             }
             writeTargetFolders $targets.ToArray() $settingsPath
-            if (@($before.Sources | Where-Object { $_.Name -ieq $finalName }).Count -gt 0) {
+            if (@($before.Sources | Where-Object { testSameName $_.Name $finalName }).Count -gt 0) {
                 $before.SourcesChanged = $true
-                writeIndexSources @($before.Sources | Where-Object { $_.Name -ine $finalName }) $settingsPath
+                writeIndexSources @($before.Sources | Where-Object { !(testSameName $_.Name $finalName) }) $settingsPath
             }
             if ($overwrite) {
                 $before.ExcludesChanged = $true
@@ -964,12 +964,12 @@ function importIndexCore {
         # 同じ元のフォルダが、別の名前のクロール対象フォルダに既にある・入れ子になっていれば止める（getTargetFolders は同じフォルダの 2 つ目以降を読まないため、
         # 登録しても設定に残らず、次のインデックス作成の確認に、このインデックスが「削除予定」として出る。画面の追加・編集と同じ getIndexFolderConflict の決まり）。
         # 検索だけのインデックス（indexSources）の元のフォルダと同じなら、止めずに知らせる
-        $conflict = getIndexFolderConflict $folder @(getTargetFolders $settingsPath | Where-Object { $_.Name -ine $finalName })
+        $conflict = getIndexFolderConflict $folder @(getTargetFolders $settingsPath | Where-Object { !(testSameName $_.Name $finalName) })
         if ($conflict -ne "") {
             throw $conflict
         }
         $warnings = New-Object System.Collections.Generic.List[string]
-        foreach ($other in @(readIndexSources $settingsPath | Where-Object { $_.Name -ine $finalName })) {
+        foreach ($other in @(readIndexSources $settingsPath | Where-Object { !(testSameName $_.Name $finalName) })) {
             if (testSameFolder $other.Path $folder) {
                 $warnings.Add("元のフォルダ「${folder}」は、インデックス [$($other.Name)] としても登録されています。")
                 break

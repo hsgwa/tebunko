@@ -110,7 +110,7 @@ function addIndexAncestorChildren {
         }
         if ($i -ge $segments.Count) { return }
         $next = $segments[$i]
-        if (-not (@($children[$current].Folders) | Where-Object { $_.Name -ieq $next })) { return }
+        if (-not (@($children[$current].Folders) | Where-Object { testSameName $_.Name $next })) { return }
         $current = "$current\$next"
     }
 }
@@ -130,7 +130,7 @@ function getIndexTreeData {
         [string[]]$paths = @()
     )
 
-    $result = @{ State = ${pathStateMissing}; Message = ""; Root = $dir; Sources = @{}; Indexes = @(); Children = @{}; OldIndexCount = 0 }
+    $result = @{ State = ${pathStateMissing}; Message = ""; Root = $dir; Sources = @{}; Indexes = @(); Children = (newNameTable); OldIndexCount = 0 }
     $state = getPathState $dir
     if ($state.State -ne ${pathStateFound}) {
         $result.State = $state.State

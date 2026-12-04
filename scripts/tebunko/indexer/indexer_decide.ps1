@@ -428,16 +428,22 @@ function convertToPendingRemoveLines {
         [object[]]$entries
     )
 
+    # 重なりは大文字と小文字だけを区別しない序数の比べでまとめ、序数の順に並べる
+    # （Sort-Object -Unique はカルチャの比べで、ソフトハイフンなどだけが違う行を 1 行にまとめてしまう）
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $lines = New-Object 'System.Collections.Generic.List[string]'
     foreach ($entry in @($entries | Where-Object { $_ })) {
         $folder = [string]$entry.Folder
         $name = [string]$entry.Name
-        if ($folder -eq "" -or $name -eq "" -or $folder.Contains("`t") -or $name.Contains("`t")) {
+        if ($folder.Length -eq 0 -or $name.Length -eq 0 -or $folder.Contains("`t") -or $name.Contains("`t")) {
             continue
         }
-        $lines.Add("${folder}`t${name}")
+        if ($seen.Add("${folder}`t${name}")) {
+            $lines.Add("${folder}`t${name}")
+        }
     }
-    return [string[]]@($lines | Sort-Object -Unique)
+    $lines.Sort([System.StringComparer]::OrdinalIgnoreCase)
+    return [string[]]$lines.ToArray()
 }
 
 function convertFromPendingRemoveLines {
@@ -467,16 +473,17 @@ function getFullyIngestedIndexNames {
         [object[]]$folders
     )
 
-    $ran = @{}
-    foreach ($path in @($ranPaths)) { $ran[([string]$path).ToLowerInvariant()] = $true }
-    $enabledByName = @{}
+    # パス・名前は序数の比べの表で引く（@{} はソフトハイフンだけ違うものを同じとみなす）
+    $ran = newNameTable
+    foreach ($path in @($ranPaths)) { $ran[[string]$path] = $true }
+    $enabledByName = newNameTable
     foreach ($folder in @($folders | Where-Object { $_ -and $_.Enabled -ne $false -and $_.Name })) {
         $name = [string]$folder.Name
         if (-not $enabledByName.ContainsKey($name)) { $enabledByName[$name] = New-Object System.Collections.Generic.List[string] }
-        $enabledByName[$name].Add(([string]$folder.Path).ToLowerInvariant())
+        $enabledByName[$name].Add([string]$folder.Path)
     }
     $result = New-Object System.Collections.Generic.List[string]
-    foreach ($name in @($enabledByName.Keys | Sort-Object)) {
+    foreach ($name in (getSortedNames @($enabledByName.Keys))) {
         if (@($enabledByName[$name] | Where-Object { -not $ran.ContainsKey($_) }).Count -eq 0) {
             $result.Add($name)
         }

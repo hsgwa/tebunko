@@ -348,7 +348,7 @@ function updateImportDialogChecks {
     $name = $ctrl.NameBox.Text.Trim()
     $key = (normalizeFolderPath $ctrl.FolderBox.Text).ToLowerInvariant()
     $known = if ($d.Exists.ContainsKey($key)) { $d.Exists[$key] } else { $null }
-    $check = getImportSourceCheckText $ctrl.FolderBox.Text $known @($script:targetItems | Where-Object { $_.Name -ine $name })
+    $check = getImportSourceCheckText $ctrl.FolderBox.Text $known @($script:targetItems | Where-Object { !(testSameName $_.Name $name) })
     $brush = switch ($check.Kind) { "Ok" { "Badge.Ok.Text" } "Warn" { "Banner.Warn.Text" } "Ng" { "Badge.Ng.Text" } default { "Ink.Muted" } }
     $ctrl.SourceCheckText.Text = $check.Text
     $ctrl.SourceCheckText.Foreground = themeBrush $brush

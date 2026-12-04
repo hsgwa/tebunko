@@ -495,7 +495,7 @@ function publishIndexFolders {
         # リンクの先の外のフォルダの本文インデックスのファイル・TSV を、消さず・書かないため（偽ならそのフォルダは飛ばし、TSV を残す）。
         # 置き場そのもの（フォルダが直接の本文インデックスのとき）は、確かめの対象外（置き場そのものがリンクの構成は使える）
         $fullFolder = [System.IO.Path]::GetFullPath((fromLongPath $folder)).TrimEnd("\")
-        $isRoot = $fullFolder -ieq $fullRoot
+        $isRoot = testSameName $fullFolder $fullRoot
         if (!$isRoot -and !(testRemovablePath $folder $indexRoot)) {
             writeIndexerLog "インデックスの置き場の外を指すパス（途中のリンクを含む）のため、書き出しませんでした: ${folder}" "Yellow"
             continue

@@ -209,6 +209,26 @@ Describe "toIndexFileName" -Tag Unit {
             $fileName | Should -Match "^[\x00-\x7F]+$"
         }
     }
+
+    It "固定名の場所とソフトハイフンだけ違うシート名（<place>）は、固定名にせずそのままの名前にする（固定名の場所と上書きしあわない）" -TestCases @(
+        @{ place = "本$([char]0xAD)文" },
+        @{ place = "文$([char]0xAD)書" },
+        @{ place = "脚$([char]0xAD)注" },
+        @{ place = "ヘッダー・$([char]0xAD)フッター" },
+        @{ place = "スライド$([char]0xAD)マスター" },
+        @{ place = "ノート$([char]0xAD)マスター" }
+    ) {
+        param ($place)
+        $fileName = toIndexFileName $place
+        # -Be はカルチャの比べなので、文字コードの並びで比べる
+        convertToCharCodes @($fileName) | Should -Be (convertToCharCodes @("$place.tsv"))
+        convertToCharCodes @(convertIndexFileNameToPlace ([System.IO.Path]::GetFileNameWithoutExtension($fileName))) | Should -Be (convertToCharCodes @($place))
+    }
+
+    It "固定名のファイル名とソフトハイフンだけ違うファイル名は、固定名の場所に戻さない" {
+        convertFixedFileNameToPlaceBase "doc$([char]0xAD)_body" | Should -Be ""
+        convertFixedFileNameToPlaceBase "DOC_BODY" | Should -Be "本文"
+    }
 }
 
 Describe "placeKindFileNames" -Tag Unit {

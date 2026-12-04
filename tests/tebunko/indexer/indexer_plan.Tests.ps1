@@ -520,6 +520,14 @@ Describe "selectOnlyNames" -Tag Unit {
         @($result.Selected | Sort-Object) | Should -Be @($selected)
         @($result.Skipped | ForEach-Object { "$($_.Name):$($_.Reason)" }) | Should -Be @($skipped)
     }
+
+    It "名前がソフトハイフンだけ違うインデックスは、別の名前として選ぶ（チェックの有無も、その名前のものを見る）" {
+        $shyName = "a$([char]0xAD)b"
+        $result = selectOnlyNames @([pscustomobject]@{ Name = "ab"; Enabled = $false }, [pscustomobject]@{ Name = $shyName; Enabled = $true }) @($shyName)
+
+        convertToCharCodes @($result.Selected) | Should -Be (convertToCharCodes @($shyName))
+        $result.Skipped.Count | Should -Be 0
+    }
 }
 
 Describe "IngestPlanner" -Tag Io {
@@ -821,6 +829,32 @@ Describe "IngestPlanner" -Tag Io {
         $planner.Carried["売上\1.xlsx"] | Should -Be 1
         $second.状態 | Should -Be ${stateFailed}
         $second.エラー | Should -BeLike "*2 回続けて強制終了*"
+    }
+
+    It "強制終了したファイルと名前が<case>だけ違うファイルは、失敗にも後回しにもしない" -TestCases @(
+        @{ case = "ソフトハイフン"; other = "売上\a$([char]0xAD)b.xlsx" },
+        @{ case = "ゼロ幅接合子"; other = "売上\a$([char]0x200D)b.xlsx" }
+    ) {
+        param ($case, $other)
+        $planner = [IngestPlanner]::new($kinds)
+        $first = newStatusRow $other
+        $second = newStatusRow "売上\ab.xlsx"
+        $planner.Targets.AddRange([object[]]@($first, $second))
+        $planner.ApplyInterrupted(@(@{ RelPath = "売上\ab.xlsx"; Count = 2 }), 2)
+
+        convertToCharCodes @($planner.Targets | ForEach-Object { $_.相対パス }) | Should -Be (convertToCharCodes @($other))
+        $first.状態 | Should -Not -Be ${stateFailed}
+        $second.状態 | Should -Be ${stateFailed}
+    }
+
+    It "強制終了したファイルは、大文字と小文字だけ違っても同じファイルとみなす" {
+        $planner = [IngestPlanner]::new($kinds)
+        $row = newStatusRow "売上\A.xlsx"
+        $planner.Targets.Add($row)
+        $planner.ApplyInterrupted(@(@{ RelPath = "売上\a.xlsx"; Count = 2 }), 2)
+
+        $planner.Targets.Count | Should -Be 0
+        $row.状態 | Should -Be ${stateFailed}
     }
 
     It "インデックス名からクロール対象フォルダを引ける（末尾の \ は外す）" {
@@ -1190,6 +1224,37 @@ Describe "getTextExcludeRemovedCounts" -Tag Unit {
         $result = getTextExcludeRemovedCounts $folders $removed $excludes
         $result.Count | Should -Be $expected.Count
         foreach ($key in $expected.Keys) { $result[$key] | Should -Be $expected[$key] }
+    }
+
+    It "名前がソフトハイフンだけ違うインデックスは別に数え、サブフォルダを含めないに変えたかも、その名前のフォルダで決める" {
+        $shyName = "a$([char]0xAD)b"
+        $folders = @(
+            [pscustomobject]@{ Name = "ab"; Subfolders = $true; IngestedSubfolders = $true },
+            [pscustomobject]@{ Name = $shyName; Subfolders = $false; IngestedSubfolders = $true })
+        $excludes = newNameTable
+        $excludes["ab"] = @(".log")
+        $excludes[$shyName] = @(".log")
+
+        $result = getTextExcludeRemovedCounts $folders @("ab\a.log", "ab\sub\x.log", "$shyName\a.log", "$shyName\sub\x.log") $excludes
+
+        $result.Count | Should -Be 2
+        $result["ab"] | Should -Be 2
+        $result[$shyName] | Should -Be 1
+    }
+}
+
+Describe "getSubfolderRemovedCounts（名前がソフトハイフンだけ違うインデックス）" -Tag Unit {
+    It "別の名前として数える" {
+        $shyName = "a$([char]0xAD)b"
+        $folders = @(
+            [pscustomobject]@{ Name = "ab"; Subfolders = $false; IngestedSubfolders = $true },
+            [pscustomobject]@{ Name = $shyName; Subfolders = $false; IngestedSubfolders = $true })
+
+        $counts = getSubfolderRemovedCounts $folders @("ab\sub\1.docx", "$shyName\sub\2.docx", "$shyName\sub\3.docx")
+
+        $counts.Count | Should -Be 2
+        $counts["ab"] | Should -Be 1
+        $counts[$shyName] | Should -Be 2
     }
 }
 

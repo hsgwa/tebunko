@@ -775,24 +775,25 @@ function getIndexFormatState {
     )
 
     $status = if ($catalog) { [string]$catalog.Status } else { "Missing" }
-    $rows = @{}
+    # 名前は序数の比べの表で持つ（@{}・[ordered]@{} はソフトハイフンだけ違うインデックス名を 1 つにまとめ、片方の行を失う）
+    $rows = newNameTable
     if ($status -eq "Ok" -and $catalog.Indexes) {
         foreach ($key in $catalog.Indexes.Keys) { $rows[[string]$key] = [string]$catalog.Indexes[$key] }
     }
-    $oldSet = @{}
+    $oldSet = newNameTable
     foreach ($name in $oldNames) { $oldSet[[string]$name] = $true }
-    $v2Set = @{}
+    $v2Set = newNameTable
     foreach ($name in $v2Names) { $v2Set[[string]$name] = $true }
 
-    $names = New-Object System.Collections.Generic.List[string]
+    $names = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($table in @($rows, $oldSet, $v2Set)) {
         foreach ($key in $table.Keys) {
-            if (!$names.Contains([string]$key)) { $names.Add([string]$key) }
+            [void]$names.Add([string]$key)
         }
     }
 
-    $indexes = [ordered]@{}
-    foreach ($name in ($names | Sort-Object)) {
+    $indexes = newOrderedNameTable
+    foreach ($name in (getSortedNames @($names))) {
         $inOld = $oldSet.ContainsKey($name)
         $inStore = $v2Set.ContainsKey($name)
         $finished = ($rows.ContainsKey($name) -and $rows[$name] -eq ${catalogRowFinished})

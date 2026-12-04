@@ -1324,6 +1324,22 @@ Describe "受け取る zip の大きさと件数の上限" -Tag Io {
     }
 }
 
+Describe "registerImportedIndexInSettings（名前がソフトハイフンだけ違うインデックス）" -Tag Io {
+    It "インポートした名前と違う名前のクロール対象フォルダ・検索だけのインデックスは、置き換えず・外さずに残す" {
+        $settingsPath = "$TestDrive\register_shy\setting.config"
+        $shyName = "a$([char]0xAD)b"
+        writeTargetFolders @([pscustomobject]@{ Name = $shyName; Path = "C:\共有\元"; Enabled = $true }) $settingsPath
+        writeIndexSources @([pscustomobject]@{ Name = $shyName; Path = "C:\共有\検索だけ" }) $settingsPath
+
+        registerImportedIndexInSettings "ab" "C:\共有\新" $false "$TestDrive\register_shy\index\ab" $settingsPath | Out-Null
+
+        $targets = @(getTargetFolders $settingsPath)
+        convertToCharCodes @($targets | ForEach-Object { $_.Name }) | Should -Be (convertToCharCodes @($shyName, "ab"))
+        @($targets | ForEach-Object { $_.Path }) | Should -Be @("C:\共有\元", "C:\共有\新")
+        convertToCharCodes @(readIndexSources $settingsPath | ForEach-Object { $_.Name }) | Should -Be (convertToCharCodes @($shyName))
+    }
+}
+
 Describe "getWorkspaceFreeSpace" -Tag Io {
     It "ドライブのルートなら空き容量（バイト）を返す" {
         $root = [System.IO.Path]::GetPathRoot($TestDrive)

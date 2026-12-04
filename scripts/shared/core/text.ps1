@@ -250,6 +250,26 @@ function newNameTable {
     return [System.Collections.Hashtable]::new([System.StringComparer]::OrdinalIgnoreCase)
 }
 
+function newOrderedNameTable {
+    # newNameTable の、入れた順を保つ形（[ordered]@{} の代わり）。[ordered]@{} もカルチャの比べで、ソフトハイフンなどの文字だけが違う鍵を
+    # 同じとみなすため、大文字と小文字だけを区別しない序数の比べにする
+    return [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::OrdinalIgnoreCase)
+}
+
+function getSortedNames {
+    # 名前の並びを、利用者に見せる名前の順（sortByCultureThenOrdinal）に並べた配列で返す（Sort-Object の代わり。
+    # Sort-Object はカルチャの比べで同じになる名前の順が決まらない）
+    param (
+        [AllowEmptyCollection()]
+        [string[]]$names = @()
+    )
+
+    # 空の名前（[string[]] が $null を変えたものを含む）は除く
+    $sorted = [string[]]@($names | Where-Object { -not [string]::IsNullOrEmpty($_) })
+    sortByCultureThenOrdinal $sorted ([object[]]$sorted.Clone())
+    return , $sorted
+}
+
 function sortByCultureThenOrdinal {
     # 鍵の配列 keys と、同じ並びの items を、鍵の順に並べ替える（その場で書き換える）。
     # 順は現在のカルチャ・大文字と小文字を区別しない比べ（利用者に見せる名前の順）で、それで同じになる鍵（ハイフン・ソフトハイフンなど

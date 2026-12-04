@@ -41,6 +41,7 @@ Describe "getImportSuggestedName / testImportNameCollision" -Tag Unit {
         @{ label = "2 件以上で重ならない"; names = @("経理", "総務"); name = "営業"; expected = "営業"; collision = $false }
         @{ label = "(2) も使われている"; names = @("営業", "営業(2)"); name = "営業"; expected = "営業(3)"; collision = $true }
         @{ label = "大文字・小文字は区別しない"; names = @("Sales", "経理"); name = "sales"; expected = "sales(2)"; collision = $true }
+        @{ label = "ソフトハイフンだけ違う名前は重ならない"; names = @("a$([char]0xAD)b"); name = "ab"; expected = "ab"; collision = $false }
     ) {
         param ($label, $names, $name, $expected, $collision)
         $used = newUsed $names

@@ -172,7 +172,7 @@ function getImportCollisionChoiceView {
     $candidate = getImportSuggestedName $zipName $usedNames
     $nameCollides = $trimmed -ne "" -and (testImportNameCollision $trimmed $usedNames)
     $zipCollides = testImportNameCollision $zipName $usedNames
-    $visible = $nameCollides -or ($zipCollides -and $trimmed -ieq $candidate)
+    $visible = $nameCollides -or ($zipCollides -and (testSameName $trimmed $candidate))
     $target = if ($nameCollides) { $trimmed } else { $zipName }
     $targetListed = ($null -eq $listedNames) -or (testImportNameCollision $target $listedNames)
     $effective = if ($nameCollides -and $targetListed -and $mode -eq ${importCollisionOverwrite}) { ${importCollisionOverwrite} } else { ${importCollisionRename} }
@@ -211,7 +211,7 @@ function testIndexImportInput {
     if ($nameMessage -ne "") {
         return $nameMessage
     }
-    return (getIndexFolderConflict $normalized @($items | Where-Object { $_.Name -ine $name.Trim() }))
+    return (getIndexFolderConflict $normalized @($items | Where-Object { !(testSameName $_.Name $name.Trim()) }))
 }
 
 function getImportSuggestedName {
@@ -237,7 +237,7 @@ function testImportNameCollision {
 
     foreach ($entry in @($usedNames)) {
         foreach ($used in @($entry)) {
-            if ($used -and $used -ieq $name) {
+            if ($used -and (testSameName $used $name)) {
                 return $true
             }
         }

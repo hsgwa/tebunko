@@ -55,7 +55,7 @@ function selectOnlyNames {
     $selected = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $skipped = New-Object System.Collections.Generic.List[object]
     foreach ($name in @($onlyNames | Where-Object { $_ })) {
-        $folder = @($folders | Where-Object { $_.Name -eq $name }) | Select-Object -First 1
+        $folder = @($folders | Where-Object { testSameName $_.Name $name }) | Select-Object -First 1
         if (!$folder) {
             $skipped.Add([pscustomobject]@{ Name = $name; Reason = "設定にありません" })
         } elseif (!$folder.Enabled) {
@@ -112,13 +112,16 @@ function getTebunkoExcludeDirs {
     $dirs = New-Object System.Collections.Generic.List[string]
     $dirs.AddRange([string[]]$workspace.OwnedEntries())
     foreach ($file in $scannedFiles) {
-        if ($file.Name -ne $statusFileName -and $file.Name -ne $formatFileName) {
+        # 目印の名前は序数の比べで見る（-eq はソフトハイフンなどだけ違う利用者のファイルも目印にしてしまう）
+        $isStatus = testSameName $file.Name $statusFileName
+        $isFormat = testSameName $file.Name $formatFileName
+        if (!$isStatus -and !$isFormat) {
             continue
         }
         $fullPath = fromLongPath $file.FullName
         $otherDir = [System.IO.Path]::GetDirectoryName($fullPath)
-        $inStore = [System.IO.Path]::GetFileName($otherDir) -eq $storeDirName
-        if ($file.Name -eq $formatFileName -and $file.Name -ne $statusFileName) {
+        $inStore = testSameName ([System.IO.Path]::GetFileName($otherDir)) $storeDirName
+        if ($isFormat -and !$isStatus) {
             # 利用者のフォルダにもある名前のため、store の中で、目録として読めるものだけを目印にする
             # 読めない（ロックされている・アクセスできない）ものは目印にしない（インデックス作成を止めない）
             if (!$inStore) {
@@ -140,7 +143,9 @@ function getTebunkoExcludeDirs {
             $dirs.AddRange([string[]]([Workspace]::new($otherDir).OwnedEntries()))
         }
     }
-    return @($dirs | Where-Object { $_ } | Select-Object -Unique)
+    # 重なりは序数の比べでまとめる（Select-Object -Unique はカルチャの比べで、ソフトハイフンだけ違うフォルダを 1 つにまとめる）
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    return @($dirs | Where-Object { $_ -and $seen.Add($_) })
 }
 
 function testUnderAnyDir {
@@ -246,7 +251,7 @@ function getSubfolderRemovedCounts {
         [string[]]$removedPaths
     )
 
-    $counts = @{}
+    $counts = newNameTable
     foreach ($folder in @($folders | Where-Object { $_ -and $_.Subfolders -eq $false -and $_.IngestedSubfolders -ne $false })) {
         $prefix = "$($folder.Name)\"
         $count = @($removedPaths | Where-Object {
@@ -268,12 +273,12 @@ function getTextExcludeRemovedCounts {
         [hashtable]$excludes       # インデックス名 → 取り込まない拡張子の配列
     )
 
-    $counts = @{}
+    $counts = newNameTable
     foreach ($name in @($excludes.Keys)) {
         $excluded = @($excludes[$name])
         if ($excluded.Count -eq 0) { continue }
         $prefix = "$name\"
-        $changedToTopOnly = @($folders | Where-Object { $_ -and [string]$_.Name -eq $name -and $_.Subfolders -eq $false -and $_.IngestedSubfolders -ne $false }).Count -gt 0
+        $changedToTopOnly = @($folders | Where-Object { $_ -and (testSameName ([string]$_.Name) $name) -and $_.Subfolders -eq $false -and $_.IngestedSubfolders -ne $false }).Count -gt 0
         $count = @($removedPaths | Where-Object {
             $_.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and
             ($excluded -contains [System.IO.Path]::GetExtension($_).ToLowerInvariant()) -and
@@ -521,7 +526,7 @@ class IngestPlanner {
         $this.Cloud = New-Object System.Collections.Generic.List[object]
         $this.Plan = New-Object System.Collections.Generic.List[object]
         $this.RemovedPaths = New-Object System.Collections.Generic.List[string]
-        $this.TextCountsByIndex = @{}
+        $this.TextCountsByIndex = newNameTable
         $this.Carried = New-Object 'System.Collections.Generic.Dictionary[string,int]' ([System.StringComparer]::OrdinalIgnoreCase)
     }
 
@@ -577,7 +582,7 @@ class IngestPlanner {
             throw "IngestPlanner: Crawl の前に AssignNames を呼んでください"
         }
         if ($null -eq $this.TextExcludes) {
-            $this.TextExcludes = @{}
+            $this.TextExcludes = newNameTable
         }
         foreach ($folder in $this.Folders) {
             if (-not $this.Stopped -and $null -ne $shouldStop -and (& $shouldStop)) {
@@ -729,7 +734,8 @@ class IngestPlanner {
         # 最後に回したファイルは Carried に残す（取り込みを始めるまで記録を残し、その前にまた止まっても回数が分かるように）。
         # entries: ジャーナルの読み取り（convertFromIngestJournal）の Resume（@{ RelPath; Count } の並び。Count は続けて取り込みを始めた回数）
         foreach ($entry in $entries) {
-            $hit = @($this.Targets | Where-Object { $_.相対パス -eq $entry.RelPath }) | Select-Object -First 1
+            # 相対パスは序数の比べで探す（-eq はソフトハイフンだけ違う別のファイルを当ててしまう）
+            $hit = @($this.Targets | Where-Object { testSameName $_.相対パス $entry.RelPath }) | Select-Object -First 1
             if (!$hit) {
                 continue
             }
