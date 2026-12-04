@@ -87,7 +87,7 @@ clone したら、準備のスクリプトを 1 回実行します。Pester と 
 ```
 
 - **機能を足したり動きを変えたりしたら、同じ Pull Request でテストを書いてください。** 画面に出す文言や可否の判定（判断層）は特に厚くします。
-- **C# の部品（DLL）がある形でも確かめるときは、先に `.\scripts\native\build.ps1` を実行してください。** `scripts\native\tebunko.core.dll` ができ、その後の `.\tests\run.ps1` は「DLL あり」で流れます（消すと「DLL なし」に戻ります）。CI は 2 通りとも流します。
+- **C# の部品（DLL）がある形でも確かめるときは、先に `.\scripts\native\build.ps1` を実行してください。** `scripts\native\tebunko.core.dll` ができ、その後の `.\tests\run.ps1` は「DLL あり」で流れます（消すと「DLL なし」に戻ります）。CI は 2 通りとも流します。管理者が DLL をビルドして配る手順（zip と、`.\tools\new_installer.ps1 -PackageDir` で作るインストーラー）は [速くする部品（DLL）の導入](../docs/guide/native.md) にあります。
 - **カバレッジは下限を割りません。** 毎日の CI（`nightly.yml` の `.\tests\run.ps1 -Ci`）は、カバレッジが `tests/coverage.baseline` の値（90.0）を下回ると失敗します。PR の CI はカバレッジを測らないので、テストを足すときは手元の `.\tests\run.ps1 -Ci` で確かめてください。下回ったらテストを足して戻してください。下限の値は変えません（変えるのはメンテナだけです）。画面層は計測の対象外です。
 - **数字を上げるためだけのテストは書きません。** 動きは単体テストで確かめます。入力と期待値だけが違うテストは、`-TestCases` の 1 つの `It` にまとめてください。
 - 画面を変えたときは、`tebunko.bat` で実際に起動して確かめてください。
