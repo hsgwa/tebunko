@@ -206,6 +206,10 @@ function enableAppLocker {
     $steps += "Srp\Gp: " + ((Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Srp\Gp" -ErrorAction SilentlyContinue | Out-String).Trim())
     $steps += "ログ: " + (@(Get-WinEvent -ListLog "*AppLocker*", "*AppID*" -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LogName)=$($_.RecordCount)/$($_.IsEnabled)" }) -join ", ")
     $steps += "Test-AppLockerPolicy: " + ((Get-AppLockerPolicy -Effective | Test-AppLockerPolicy -Path "$controlDir\control.dll", "$tool\tools\restricted_probe.ps1" -User Everyone -ErrorAction SilentlyContinue | ForEach-Object { "$($_.FilePath)=$($_.PolicyDecision)" }) -join ", ")
+    $steps += "GPExtensions: " + (@(Get-ChildItem -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\GPExtensions" -ErrorAction SilentlyContinue | ForEach-Object { $p = Get-ItemProperty -LiteralPath $_.PSPath; "$($_.PSChildName)=$($p.'(default)')|$($p.DllName)" } | Where-Object { $_ -match '(?i)applocker|appid|srp|safer|software restriction' }) -join ", ")
+    $steps += "gpt.ini: " + ((Get-Content -LiteralPath "$env:windir\System32\GroupPolicy\gpt.ini" -ErrorAction SilentlyContinue) -join " / ")
+    $steps += "GroupPolicy の下: " + (@(Get-ChildItem -LiteralPath "$env:windir\System32\GroupPolicy" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($env:windir.Length) }) -join ", ")
+    $steps += "AppIdPolicyConverter: $(Test-Path -LiteralPath "$env:windir\System32\AppIdPolicyConverter.exe")"
     $steps += "AppID/Operational: " + (@(Get-WinEvent -LogName "Microsoft-Windows-AppID/Operational" -MaxEvents 10 -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.Message -replace '\s+', ' ')" }) -join " / ")
     $srp = @(Get-ChildItem -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\SrpV2" -Recurse -ErrorAction SilentlyContinue).Count
     writeLine "appidtel・applockerfltr の起動・gpupdate の出力（SrpV2 のキー $srp 個）:"
