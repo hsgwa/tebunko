@@ -4802,7 +4802,11 @@
 <li><strong>安全性の説明は「DLL ありを標準」として書き直す。</strong> 今の主張（「.dll を含まない」「実行時にコンパイルしない」「<code>csc.exe</code> を使わない」）は取り下げ、「C# のソースを配布物に含む。管理者がそれを Windows の <code>csc.exe</code> でビルドする。DLL が無ければ PowerShell だけで動く」と書く。起動のたびにはコンパイルしないことは変わらない。</li>
 <li>既定の実行ポリシーの PC では <code>build.ps1</code> を直接動かせない。ビルドするのは管理者なので、手順書で起動の仕方（<code>powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\native\build.ps1</code>。zip は展開する前にブロックを解除する）を示す。ビルドの失敗の文言は、直し方（展開し直す・閉じてから・書き込める場所で）を添える。手順書に、失敗ごとの直し方の表を置く。</li>
 <li><code>build.ps1</code> は、版の印（ソースの SHA-256）に加えて、DLL そのものの SHA-256 を出す。社内で配った DLL が、そのとき作ったものと同じかを確かめるため（カタログの扱いが決まるまでの代わり）。</li>
-<li>カタログ（<code>tebunko.cat</code>）とハッシュの一覧は、ビルドした後の中身と合わなくなる。<code>Test-FileCatalog -Path .\scripts</code> は、カタログに無い DLL がある時点で失敗する（<a href="#未決">未決</a>）。手順書では、ビルドの前に公式の zip を確かめるよう書く。</li>
+<li>カタログ（<code>tebunko.cat</code>）とハッシュの一覧は、ビルドした後の中身と合わなくなる。<code>Test-FileCatalog -Path .\scripts</code> は、カタログに無い DLL がある時点で失敗する。</li>
+<li><strong>決定（2026-12-04）: DLL はカタログの確かめの対象の外にする。</strong> 公式の zip は、ビルドの前に展開したフォルダをカタログで確かめる。DLL は、<code>build.ps1</code> が出す DLL の SHA-256 で確かめる。カタログ・ハッシュの一覧は作り直さない。</li>
+<li>採らなかった案: 管理者がビルドした後にカタログとハッシュの一覧を作り直す（管理者の手順が増え、作り直したカタログは公式のものでなくなるため）。</li>
+<li><strong>共有に置いたとき（決定。2026-12-04）: DLL は写さずに、共有から直接読む。</strong> 読めない置き場（IP アドレスの UNC・MOTW 付きなど）では PowerShell の経路で動き、ステータスバーに出す。制限のある環境・本物の別の PC の共有での確かめの結果で見直す。</li>
+<li>採らなかった案: 中身を手元に写してから読む（<code>Copy-Item</code> では MOTW ごと写るので読めず、中身だけ（<code>ReadAllBytes</code>・<code>WriteAllBytes</code>）を写すと読めるが、MOTW を外して署名の無い DLL を読む形になり、利用者のフォルダに書く先も増えるため）。</li>
 </ul>
 <p><strong>課題:</strong></p>
 <ul>
@@ -5235,16 +5239,6 @@
 <td>「同じ DLL」を、バイト単位の一致ではなくソースのハッシュで代えてよいか</td>
 <td>バイト単位で同じにはできない（<code>csc.exe</code> に <code>/deterministic</code> が無い）。土台はソースのハッシュで代える形で入れた（仮）</td>
 <td>部品を C# に切り替える前</td>
-</tr>
-<tr>
-<td>カタログとハッシュの一覧を、管理者がビルドした後に作り直すか、DLL を確かめの対象の外にするか</td>
-<td>作り直す: 管理者の手順が増える。外す: 確かめの範囲が狭まる</td>
-<td>制限のある環境・共有での確かめの前（手順書では検討中と書いた）</td>
-</tr>
-<tr>
-<td>DLL を読み込めない置き場（IP アドレスの UNC・MOTW 付きなど）で、中身を手元に写してから読むか、PowerShell の経路にするか</td>
-<td>写す: 動くが、MOTW を外して署名の無い DLL を読む形になる（<code>Copy-Item</code> では MOTW ごと写るので読めない。中身だけ（<code>ReadAllBytes</code>・<code>WriteAllBytes</code>）を写すと読める）。PowerShell の経路: 遅いが形が素直</td>
-<td>制限のある環境・共有での確かめの前（手順書では検討中と書いた）</td>
 </tr>
 </tbody>
 </table>

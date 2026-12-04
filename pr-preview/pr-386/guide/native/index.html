@@ -1274,10 +1274,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#検討中のこと" class="md-nav__link">
+  <a href="#カタログとハッシュの一覧の扱い" class="md-nav__link">
     <span class="md-ellipsis">
       
-        検討中のこと
+        カタログとハッシュの一覧の扱い
       
     </span>
   </a>
@@ -4589,10 +4589,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#検討中のこと" class="md-nav__link">
+  <a href="#カタログとハッシュの一覧の扱い" class="md-nav__link">
     <span class="md-ellipsis">
       
-        検討中のこと
+        カタログとハッシュの一覧の扱い
       
     </span>
   </a>
@@ -4848,7 +4848,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 <ul>
 <li>利用者には、ホスト名で指したパスから起動するよう案内してください。</li>
 <li>使っている全員の tebunko が DLL をロックするので、だれかが使っている間はビルドし直せません。版を上げるときは、新しい版を別のフォルダに置いて切り替えるのが確実です。</li>
-<li>共有に置いた DLL を、手元に写してから読むかどうかは検討中です（下の「検討中のこと」）。</li>
+<li>tebunko は、共有に置いた DLL を手元に写さずに、共有から直接読みます。読めない置き場では PowerShell だけで動き、ステータスバーに知らせが出ます。別の PC の共有や制限のある環境で確かめた結果によっては、この扱いを見直します。</li>
 </ul>
 <h2 id="注意">注意<a class="headerlink" href="#注意" title="Permanent link">&para;</a></h2>
 <ul>
@@ -4857,11 +4857,11 @@ DLL の SHA-256: &lt;64 文字&gt;
 <li><strong>読み込みを断られた DLL も、tebunko を閉じるまでロックされます。</strong> 消す・置き換えるときは、その DLL を読もうとした tebunko をすべて閉じてください。</li>
 <li>アプリケーション制御（AppLocker・WDAC）や EDR からは、「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見えます。DLL には署名がありません（<a href="../../safety/disclosure/#c-の部品dll">開示事項</a>）。制限のある環境での動きは、これから確かめます。</li>
 </ul>
-<h2 id="検討中のこと">検討中のこと<a class="headerlink" href="#検討中のこと" title="Permanent link">&para;</a></h2>
-<p>次は、まだ決めていません。決まったら、この手順に書き足します。</p>
+<h2 id="カタログとハッシュの一覧の扱い">カタログとハッシュの一覧の扱い<a class="headerlink" href="#カタログとハッシュの一覧の扱い" title="Permanent link">&para;</a></h2>
+<p>DLL は、カタログ（<code>tebunko.cat</code>）とハッシュの一覧（<code>SHA256SUMS.txt</code>）の確かめの対象の外です。カタログとハッシュの一覧は公式の配布物の中身から作るので、DLL を置いた後は <code>Test-FileCatalog</code> が通りません。作り直しはしません。</p>
 <ul>
-<li><strong>カタログとハッシュの一覧の扱い</strong>: リリースのカタログ（<code>tebunko.cat</code>）とハッシュの一覧（<code>SHA256SUMS.txt</code>）は公式の配布物の中身から作るため、DLL を置いた後は <code>Test-FileCatalog</code> が通りません。管理者がビルドした後に作り直すか、DLL を確かめの対象の外にするかを検討中です。それまでは、ビルドの前に公式の zip を確かめ、DLL は <code>build.ps1</code> が出す <code>DLL の SHA-256</code> で確かめてください。</li>
-<li><strong>共有フォルダに置いたときの扱い</strong>: 読み込めない置き場（IP アドレスで指した共有など）で、DLL を手元に写してから読むか、PowerShell だけで動かすかを検討中です。今は PowerShell だけで動き、ステータスバーに知らせが出ます。</li>
+<li>公式の zip は、ビルドの前に、展開したフォルダをカタログで確かめます（手順 1）。</li>
+<li>DLL は、<code>build.ps1</code> が出す <code>DLL の SHA-256</code> で確かめます（「配った DLL を確かめる」）。</li>
 </ul>
 
 
