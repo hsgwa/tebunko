@@ -4880,7 +4880,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 <li>アプリケーション制御（AppLocker・WDAC）や EDR からは、「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見えます。DLL には署名がありません（<a href="../../safety/disclosure/#c-の部品dll">開示事項</a>）。AppLocker・WDAC での動きは、下の「制限のある環境」にあります。EDR での動きは確かめていません。</li>
 </ul>
 <h2 id="制限のある環境applockerwdac">制限のある環境（AppLocker・WDAC）<a class="headerlink" href="#制限のある環境applockerwdac" title="Permanent link">&para;</a></h2>
-<p>GitHub Actions の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（2026-12-05・run RUNID。<code>.github/workflows/restricted.yml</code>。ワークフローの説明は <a href="../../design/testing/ci/">CI</a>）。確かめた範囲は、Windows Server 2022・2025（WDAC は 2025 だけ）・.NET Framework 4.8・Windows PowerShell 5.1 です。「起動します」は、<code>tebunko.bat</code> で起動して、起動の失敗の記録が無く、60 秒後に画面の PowerShell が動いていることを確かめたものです。</p>
+<p>GitHub Actions の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（2026-12-05・run 47385632909。<code>.github/workflows/restricted.yml</code>。ワークフローの説明は <a href="../../design/testing/ci/">CI</a>）。確かめた範囲は、Windows Server 2022・2025（WDAC は 2025 だけ）・.NET Framework 4.8・Windows PowerShell 5.1 です。「起動します」は、<code>tebunko.bat</code> で起動して、起動の失敗の記録が無く、60 秒後に画面の PowerShell が動いていることを確かめたものです。</p>
 <table>
 <thead>
 <tr>
