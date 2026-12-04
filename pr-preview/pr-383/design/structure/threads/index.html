@@ -770,6 +770,8 @@
       
         
       
+        
+      
     
     
     
@@ -1055,6 +1057,34 @@
     
   
     更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速くする部品（DLL）の導入
   
 
     
@@ -4811,7 +4841,8 @@
 <li>設定ファイルと取り込み一覧の見張り（<code>FileSystemWatcher</code>。<code>shared/core/file_watch.ps1</code>）も、アプリの寿命に属する。起動時の一覧の読み込み（<code>loadWorkspaceViews</code>）の前に作り、ワークスペースを切り替えたら作り直す。閉じるときは <code>Closing</code> の流れと、後始末の <code>finally</code> で <code>closeFileWatches</code> を呼んで止める（2 回呼んでもよい）。合図は <code>Register-ObjectEvent</code>（<code>-Action</code> なし）で PowerShell のイベントの列に積むだけで、スレッドは増やさない。ネットワークの場所は見張らない。</li>
 <li>タイマーの見張りは、起動のとき（<code>tebunko/ui/shell/services.ps1</code>）に作り、窓が閉じたとき（<code>closing.ps1</code> の <code>Add_Closed</code>）に止めの合図（<code>ManualResetEvent</code>）で抜けさせて片づける（<code>stopTimerHeartbeat</code>。待つのは 2 秒まで）。関数は読み込まず、積む仕事（デリゲート）は画面のランスペースで作って渡す。<code>System.Threading.Timer</code> にスクリプトブロックを渡す形は使わない（PowerShell のランスペースの無いスレッドでスクリプトブロックを呼ぶことになるため）。</li>
 <li>アプリの寿命のスレッドは、最初に使うときに作る。ランスペースには、はじめに一度だけ関数を読み込む。検索のたびに lib.ps1 を読み込み直さない。</li>
-<li>検索の司令（<code>SearchService</code>）は、スレッドを始めたときに lib.ps1 を 1 回だけ読み込み、照合のプール（<code>newContentIndexWorkerPool</code>）を 1 回だけ作る。</li>
+<li>検索の司令（<code>SearchService</code>）は、スレッドを始めたときに lib.ps1 を 1 回だけ読み込み、照合のプール（<code>newContentIndexWorkerPool</code>）を 1 回だけ作り、本文を読まない空の検索を 1 回通す（<code>invokeSearchPrewarm</code>。<a href="../../search/speed/#用意の空の検索">用意の空の検索</a>）。空の検索の途中で要求が来たとき・閉じるとき・ワークスペースの移動を始めるとき（<code>startWorkspaceMove</code> が <code>SearchService.Cancel</code> を呼ぶ。合図を立てるだけで待たない）は、合図（<code>SearchService</code> の <code>Prewarm.Stop</code>）で切れ目で止め、要求を先にする。共有（ネットワークの場所）のワークスペースでは、空の検索をしない（<code>Prewarm.Skipped</code> が <code>network</code>）。用意が済んだかは <code>SearchService.IsReady</code>。</li>
+<li>検索の司令は、gram 索引の区画の読んだ中身を持ち続ける（<code>newGramSegmentCache</code>）。ファイルのハンドルは検索ごとに閉じ、持ち続けない（ワークスペースの移動・インデックスの削除・まとめ直しで区画を消すのを妨げないため）。</li>
 <li>バックグラウンド（<code>BackgroundQueue</code>）の各スレッドは、最初の仕事の前に lib.ps1 を 1 回だけ読み込む（<code>WorkerPool.Prelude</code>）。単一 .ps1 版（試験版）でも、この読み込みは <code>getPartLoad</code> がまとめて作る文字列をそのまま使うため、通常の zip 版と同じく 1 回だけ読み込む（<a href="../single-script/">単一 PowerShell のビルド</a>「ビルドのロジック」）。</li>
 <li>そのため、これらのスレッドは読み込んだときのワークスペース（<code>$workspace</code>）を持ち続ける。画面は仕事を頼むときにワークスペースの中の場所を渡す（検索の要求は <code>WorkDir</code> を持つ）。ワークスペースを変えてもスレッドは作り直さない（<a href="../data/#ワークスペースの中の場所workspace">ワークスペースの中の場所（Workspace）</a>）。</li>
 <li>照合のプールでは、ランスペースに加えて PowerShell のインスタンスも使い回す（<code>WorkerPool</code>）。</li>
@@ -4918,7 +4949,7 @@
 <p>インデクサの鍵（ミューテックス <code>newAppMutex "indexer"</code> と、ワークスペースの鍵のファイル <code>indexing.lock</code>。画面と <code>indexer.ps1</code>、ほかのセッション・ほかの PC が同時に作らないため。<code>enterIndexerLock</code>）は、インデクサの司令のスレッドで取得し、同じスレッドで解放する（<code>exitIndexerLock</code>）。ログは鍵を取ってから開く。［設定］タブは、ワークスペースを変える前に、ほかのインデックス作成が動いていないかをこの 2 つの鍵で調べる（<code>testIndexerRunning</code>。取らずに調べ、画面のスレッドなので待たずに 1 回で返す）。鍵のファイルを調べられなかったとき（アクセス拒否など）は、動いているものとして変更を断り、理由を示す。</p>
 <p>設定ファイル（<code>setting.config</code>）の「読み直す → 変える → 書く」は、画面（UI のスレッド）とインデクサ（別のプロセスの司令のスレッド）が同時に行うことがあるため、設定ファイルごとの名前付きミューテックス（<code>Local\tebunko_settings_&lt;鍵&gt;</code>。<code>invokeSettingsLocked</code>）の中で行う。時間（5 秒）を過ぎても取れなければ例外にする。前の持ち主が手放さずに終わっていた（abandoned）ときは、取れたものとして続ける。重い読み込み（取り込み一覧など）はミューテックスの外で済ませ、持つ時間を短くする。</p>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「スレッドの一覧」に「索引を作る裏の仕事」の行が増え、各スレッドが C# の部品（<a href="../native/">C# の部品（DLL）</a>）を呼ぶことが加わる。検索の司令は、用意の終わりに空の検索を 1 回通して温める。</p>
+<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「スレッドの一覧」に「索引を作る裏の仕事」の行が増え、各スレッドが C# の部品（<a href="../native/">C# の部品（DLL）</a>）を呼ぶことが加わる。</p>
 <h3 id="スレッドの数と役目は索引を作る裏の仕事を除いて変えない">スレッドの数と役目は、索引を作る裏の仕事を除いて変えない<a class="headerlink" href="#スレッドの数と役目は索引を作る裏の仕事を除いて変えない" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> 今のスレッドの構成のまま、各スレッドが C# の部品を呼ぶ。C# の中でスレッドを作らない（C# は呼んだスレッドの中で動く）。足すのは、索引を作る裏の仕事のスレッドだけ。</p>
 <table>
@@ -4941,7 +4972,7 @@
 <td>検索の司令</td>
 <td>1</td>
 <td>Normal</td>
-<td>T4（索引の問い合わせ）・T6（出力）。用意（<code>lib.ps1</code> の読み込みと照合のプール）の終わりに空の検索を 1 回通し、区画を開いたままにする。用意は画面を開いたときに始める（<a href="../../search/speed/#これからの形検討中">検索を速くする仕組み の「これからの形」</a>）</td>
+<td>T4（索引の問い合わせ）・T6（出力）。用意の終わりの空の検索は今の形（<a href="../../search/speed/#用意の空の検索">用意の空の検索</a>）</td>
 </tr>
 <tr>
 <td>照合のプール</td>
