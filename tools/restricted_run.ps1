@@ -1,0 +1,320 @@
+﻿# 制限のある環境（AppLocker・WDAC）で、C# の部品（DLL）の読み込みと倒れ方を確かめる（.github\workflows\restricted.yml の 1 場面）。
+# GitHub Actions の Windows の実行機の上だけで動かす。PC の方針を書き換えて戻さない（実行機はジョブごとに使い捨てなので、後片付けはしない）。
+#
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\restricted_run.ps1 -Scenario dll-blocked -Out .\work\restricted
+#
+# 流れ:
+#   1. リポジトリを <Base>\tool に写し（.git・work・.claude は除く）、DLL をビルドする（方針を入れる前）
+#   2. 方針を入れる前に、確かめ（tools\restricted_probe.ps1）を 1 回流す（DLL が使えること）
+#   3. 方針を入れる（AppLocker は tools\restricted_policy.ps1 の形。WDAC は AllowAll に DLL のフォルダを拒む規則を足す）
+#   4. 方針が効いたかを見る（-Command の PowerShell が制限言語モードになるか・許可していない置き場の DLL を rundll32 が読めないか）
+#   5. 確かめをもう 1 回流し、場面ごとの見込みと比べる。script-constrained では tebunko.bat の起動も試す
+#   6. 結果を <Out>\result.md（ジョブの要約にも足す）と JSON・方針・イベントログに残す。見込みと違えば終了コード 1
+# 子の PowerShell は、TEMP を <Base>\temp（方針で許していない場所）にして起動する（ふつうの PC の %TEMP% と同じ扱いにするため）。
+param (
+    [Parameter(Mandatory = $true)]
+    [ValidateSet("dll-blocked", "script-constrained", "allowed-path", "allowed-hash", "wdac-dll")]
+    [string]$Scenario,
+    [Parameter(Mandatory = $true)]
+    [string]$Out,
+    [string]$Base = "C:\gate2"
+)
+
+. "$PSScriptRoot\restricted_policy.ps1"
+
+$repo = (Resolve-Path "$PSScriptRoot\..").ProviderPath
+[void](New-Item -ItemType Directory -Force -Path $Out)
+$Out = (Resolve-Path $Out).ProviderPath
+$tool = Join-Path $Base "tool"
+$batDir = Join-Path $Base "bat"
+$tempDir = Join-Path $Base "temp"
+$controlDir = Join-Path $Base "control"
+$baseLeaf = Split-Path $Base -Leaf
+$lines = New-Object System.Collections.Generic.List[string]
+$checks = New-Object System.Collections.Generic.List[object]
+
+function writeLine {
+    param ([string]$text)
+    # 関数の戻り値に混ざらないよう、出力の流れでなく画面にだけ書く
+    [Console]::Out.WriteLine($text)
+    $lines.Add($text)
+}
+
+function addCheck {
+    # 見込みと実際を 1 行に残す。ok が $false のものが 1 つでもあれば終了コード 1
+    param ([string]$name, [string]$expected, [string]$actual, [bool]$ok)
+    $checks.Add([pscustomobject]@{ Name = $name; Expected = $expected; Actual = $actual; Ok = $ok })
+}
+
+function copyTool {
+    param ([string]$dest)
+    & robocopy.exe $repo $dest /E /XD (Join-Path $repo ".git") (Join-Path $repo "work") (Join-Path $repo ".claude") /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) {
+        throw "写せませんでした（robocopy $LASTEXITCODE）: $dest"
+    }
+    $global:LASTEXITCODE = 0
+}
+
+function invokeProbe {
+    # tebunko を置いたフォルダの中の確かめを、新しい PowerShell で 1 回流す
+    param ([string]$label)
+    $json = Join-Path $Out "probe-$label.json"
+    $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$tool\tools\restricted_probe.ps1" -Out $json 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $probe = $null
+    if (Test-Path -LiteralPath $json) {
+        $probe = Get-Content -LiteralPath $json -Raw -Encoding UTF8 | ConvertFrom-Json
+    }
+    writeLine "### 確かめ（$label）"
+    writeLine ""
+    writeLine "終了コード $code"
+    writeLine ""
+    writeLine '```'
+    if ($probe) { writeLine ($probe | ConvertTo-Json) }
+    if ($output.Trim()) { writeLine $output.Trim() }
+    writeLine '```'
+    writeLine ""
+    return $probe
+}
+
+function getSessionLanguageMode {
+    # -Command で起動した PowerShell の言語モード（%TEMP% のスクリプトを許していなければ ConstrainedLanguage）
+    return (& powershell.exe -NoProfile -Command '$ExecutionContext.SessionState.LanguageMode' 2>&1 | Out-String).Trim()
+}
+
+function getEvents {
+    # 確かめに使う置き場に当たるイベントだけ（新しい順）
+    param ([string]$logName)
+    try {
+        return @(Get-WinEvent -LogName $logName -MaxEvents 1000 -ErrorAction Stop | Where-Object { $_.Message -match [regex]::Escape($baseLeaf) } | ForEach-Object { "$($_.Id) $($_.Message -replace '\s+', ' ')" })
+    } catch {
+        return @("（読めません: $($_.Exception.Message)）")
+    }
+}
+
+function invokeControl {
+    # 許可していない置き場の DLL（Windows の DLL の写し）を rundll32 で読ませる。方針の DLL の規則が効いていれば、イベント 8004（AppLocker）か
+    # 3077（WDAC）が残る。rundll32 は入口が無いと窓を出して待つので、少し待って止める
+    $process = Start-Process -FilePath "$env:windir\System32\rundll32.exe" -ArgumentList "`"$controlDir\control.dll`",Nope" -PassThru
+    Start-Sleep -Seconds 5
+    if (!$process.HasExited) {
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function invokeLauncher {
+    # tebunko.bat を起動し、起動の失敗の記録（startup_error.txt）ができるかを待つ
+    param ([string]$dir, [int]$seconds)
+    $record = Join-Path $dir "startup_error.txt"
+    $output = & cmd.exe /c "$dir\tebunko.bat" 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $text = ""
+    for ($i = 0; $i -lt $seconds; $i++) {
+        if (Test-Path -LiteralPath $record) {
+            Start-Sleep -Seconds 2
+            $text = Get-Content -LiteralPath $record -Raw -Encoding UTF8
+            break
+        }
+        Start-Sleep -Seconds 1
+    }
+    return [pscustomobject]@{ ExitCode = $code; Output = $output.Trim(); Record = $text }
+}
+
+function enableAppLocker {
+    $hashRule = ""
+    if ($Scenario -eq "allowed-hash") {
+        $hashRule = getAppLockerHashRule (Get-AppLockerFileInformation -Path "$tool\scripts\native\tebunko.core.dll" | New-AppLockerPolicy -RuleType Hash -User Everyone -Xml)
+    }
+    $policyFile = Join-Path $Out "applocker.xml"
+    Set-Content -LiteralPath $policyFile -Value (newAppLockerPolicyXml $Scenario $Base $hashRule) -Encoding UTF8
+    Set-AppLockerPolicy -XmlPolicy $policyFile -ErrorAction Stop
+    # 方針を強制するのは Application Identity サービス（AppIDSvc）。既定では止まっている
+    try {
+        Start-Service -Name AppIDSvc -ErrorAction Stop
+    } catch {
+        writeLine "Start-Service AppIDSvc に失敗: $($_.Exception.Message)。sc.exe で試します"
+        & sc.exe config AppIDSvc start= auto | Out-Null
+        & sc.exe start AppIDSvc | Out-Null
+    }
+    Get-AppLockerPolicy -Effective -Xml | Set-Content -LiteralPath (Join-Path $Out "applocker-effective.xml") -Encoding UTF8
+    writeLine "AppIDSvc: $((Get-Service -Name AppIDSvc).Status)"
+    writeLine ""
+    writeLine '```'
+    $drivers = @(& sc.exe query appid) + @(& sc.exe query applockerfltr)
+    writeLine ($drivers | Out-String).Trim()
+    writeLine '```'
+    writeLine ""
+}
+
+function enableWdac {
+    # AllowAll（すべて許す見本の方針）に、DLL のフォルダを拒む規則（パス）を足して、再起動せずに入れる（CiTool --update-policy）
+    $citool = Join-Path $env:windir "System32\CiTool.exe"
+    writeLine "CiTool: $(Test-Path -LiteralPath $citool)・ConfigCI: $([bool](Get-Module -ListAvailable ConfigCI))"
+    writeLine ""
+    $policy = Join-Path $Out "wdac-base.xml"
+    $merged = Join-Path $Out "wdac.xml"
+    Copy-Item -LiteralPath "$env:windir\schemas\CodeIntegrity\ExamplePolicies\AllowAll.xml" -Destination $policy -Force
+    # 0 ユーザーモードも対象（UMCI）・6 署名の無い方針・18 置き場の書き込みの権限を見ない（C:\ の下は利用者が書けるので、見ると規則が効かない）
+    foreach ($option in @(0, 6, 18)) {
+        Set-RuleOption -FilePath $policy -Option $option
+    }
+    # 3 監査だけ（強制しない）を外す
+    Set-RuleOption -FilePath $policy -Option 3 -Delete
+    # パスの規則と ID の振り直しは新しい Windows の ConfigCI にしかない（静的解析が古い版の Windows で調べて指摘するので、引数をまとめて渡す）
+    $ruleArgs = @{ FilePathRule = "$tool\scripts\native\*"; Deny = $true }
+    $rules = New-CIPolicyRule @ruleArgs
+    Merge-CIPolicy -PolicyPaths $policy -OutputFilePath $merged -Rules $rules | Out-Null
+    $idArgs = @{ FilePath = $merged; ResetPolicyID = $true }
+    Set-CIPolicyIdInfo @idArgs | Out-Null
+    $id = ([xml](Get-Content -LiteralPath $merged -Raw)).SiPolicy.PolicyID
+    $binary = Join-Path $Out "$id.cip"
+    ConvertFrom-CIPolicy -XmlFilePath $merged -BinaryFilePath $binary | Out-Null
+    $update = & $citool --update-policy $binary -json 2>&1 | Out-String
+    $list = & $citool --list-policies -json 2>&1 | Out-String
+    Set-Content -LiteralPath (Join-Path $Out "citool-list.json") -Value $list -Encoding UTF8
+    writeLine "CiTool --update-policy（$id）:"
+    writeLine ""
+    writeLine '```'
+    writeLine $update.Trim()
+    writeLine '```'
+    writeLine ""
+    return $id
+}
+
+# 1. 写してビルドする
+writeLine "## 場面 $Scenario"
+writeLine ""
+writeLine "OS: $((Get-CimInstance Win32_OperatingSystem).Caption) $([Environment]::OSVersion.Version)・PowerShell $($PSVersionTable.PSVersion)・CLR $($PSVersionTable.CLRVersion)"
+writeLine ""
+copyTool $tool
+$build = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$tool\scripts\native\build.ps1" 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) {
+    throw "DLL をビルドできませんでした: $build"
+}
+if ($Scenario -eq "script-constrained") {
+    copyTool $batDir
+}
+[void](New-Item -ItemType Directory -Force -Path $tempDir, $controlDir)
+Copy-Item -LiteralPath "$env:windir\System32\msimg32.dll" -Destination "$controlDir\control.dll"
+
+# 2. 方針の前
+$before = invokeProbe "before"
+addCheck "方針の前は DLL を使う" "loaded" "$($before.Reason)" ($before.Reason -eq "loaded")
+
+# 3. 方針を入れる。以後の子の PowerShell は、許していない %TEMP% を使う
+$env:TEMP = $tempDir
+$env:TMP = $tempDir
+$wdacId = ""
+if ($Scenario -eq "wdac-dll") {
+    try {
+        $wdacId = enableWdac
+    } catch {
+        writeLine "WDAC の方針を入れられませんでした: $($_.Exception.Message)"
+    }
+} else {
+    enableAppLocker
+}
+
+# 4. 効いたか
+$session = ""
+for ($i = 0; $i -lt 20; $i++) {
+    $session = getSessionLanguageMode
+    if ($session -eq "ConstrainedLanguage") {
+        break
+    }
+    Start-Sleep -Seconds 3
+}
+writeLine "-Command の PowerShell の言語モード: $session"
+writeLine ""
+if ($Scenario -ne "wdac-dll") {
+    addCheck "スクリプトの規則が効く（-Command は制限言語モード）" "ConstrainedLanguage" $session ($session -eq "ConstrainedLanguage")
+}
+invokeControl
+Start-Sleep -Seconds 2
+if ($Scenario -eq "wdac-dll") {
+    $controlEvents = @(getEvents "Microsoft-Windows-CodeIntegrity/Operational")
+} else {
+    $controlEvents = @(getEvents "Microsoft-Windows-AppLocker/EXE and DLL")
+}
+$controlBlocked = @($controlEvents | Where-Object { $_ -match '^(8004|3077|3033) ' -and $_ -match 'control\.dll' }).Count -gt 0
+if ($Scenario -ne "wdac-dll") {
+    addCheck "DLL の規則が効く（許可していない置き場の DLL を rundll32 が読めない）" "8004 あり" "$controlBlocked" $controlBlocked
+}
+
+# 5. 方針の後
+$after = invokeProbe "after"
+$matcherReached = "$($after.Matcher)" -match '^System\.NotSupportedException: '
+switch ($Scenario) {
+    { $_ -in @("dll-blocked", "wdac-dll") } {
+        addCheck "DLL を許可していなくても、スクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
+        addCheck "例外で落ちない" "" "$($after.Error)" (!$after.Error -and $null -ne $after)
+        addCheck "DLL を使わない（PowerShell の道）" "False" "$($after.Used)" ($after.Used -eq $false)
+        addCheck "理由は blocked か load-failed" "blocked / load-failed" "$($after.Reason)" ($after.Reason -in @("blocked", "load-failed"))
+        addCheck "ステータスバーに知らせを出す" "True" "$($after.ViewShow)" ($after.ViewShow -eq $true)
+    }
+    "script-constrained" {
+        addCheck "許可していないフォルダのスクリプトは制限言語モード" "ConstrainedLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "ConstrainedLanguage")
+        addCheck "例外で落ちない" "" "$($after.Error)" (!$after.Error -and $null -ne $after)
+        addCheck "理由は language-mode" "language-mode" "$($after.Reason)" ($after.Reason -eq "language-mode")
+        addCheck "ステータスバーに知らせを出さない" "False" "$($after.ViewShow)" ($after.ViewShow -eq $false)
+        # フォルダごと許可していないとき（tebunko.bat もスクリプトの規則の対象）
+        $denied = invokeLauncher $tool 20
+        writeLine "### tebunko.bat（フォルダを許可していない）"
+        writeLine ""
+        writeLine '```'
+        writeLine "終了コード $($denied.ExitCode)"
+        writeLine $denied.Output
+        writeLine "記録: $($denied.Record)"
+        writeLine '```'
+        writeLine ""
+        addCheck "tebunko.bat はスクリプトの規則で止まり、記録も残らない" "記録なし" $(if ($denied.Record) { "記録あり" } else { "記録なし" }) (!$denied.Record)
+        # tebunko.bat だけを許可したとき（.ps1 は許可していない）
+        $allowed = invokeLauncher $batDir 90
+        writeLine "### tebunko.bat（tebunko.bat だけを許可）"
+        writeLine ""
+        writeLine '```'
+        writeLine "終了コード $($allowed.ExitCode)"
+        writeLine $allowed.Output
+        writeLine "記録:"
+        writeLine $allowed.Record
+        writeLine '```'
+        writeLine ""
+        addCheck "起動の失敗の記録に、制限言語モードの理由が出る" "Constrained Language Mode・LanguageMode: ConstrainedLanguage" "$(($allowed.Record -split "`r?`n" | Select-Object -First 1))" ($allowed.Record -match 'Constrained Language Mode\.' -and $allowed.Record -match 'LanguageMode: ConstrainedLanguage')
+    }
+    { $_ -in @("allowed-path", "allowed-hash") } {
+        addCheck "許可したフォルダのスクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
+        addCheck "DLL を使う" "loaded" "$($after.Reason)" ($after.Reason -eq "loaded")
+        addCheck "照合の口（C# のメソッド）まで届く" "NotSupportedException（照合はまだ C# に無い）" "$($after.Matcher)" $matcherReached
+    }
+}
+
+# 6. 記録
+writeLine "### イベントログ（$baseLeaf に当たるもの）"
+writeLine ""
+writeLine '```'
+if ($Scenario -eq "wdac-dll") {
+    $events = @(getEvents "Microsoft-Windows-CodeIntegrity/Operational")
+} else {
+    $events = @(getEvents "Microsoft-Windows-AppLocker/EXE and DLL") + @(getEvents "Microsoft-Windows-AppLocker/MSI and Script")
+}
+$events | Select-Object -First 40 | ForEach-Object { writeLine $_ }
+writeLine '```'
+writeLine ""
+
+$table = @("| 確かめ | 見込み | 実際 | 結果 |", "|---|---|---|---|")
+foreach ($check in $checks) {
+    $mark = if ($check.Ok) { "○" } else { "×" }
+    $table += "| $($check.Name) | $($check.Expected) | $(($check.Actual -replace '\|', '/') -replace '\r?\n', ' ') | $mark |"
+}
+$text = (@($lines[0], "") + $table + @("") + @($lines | Select-Object -Skip 1)) -join "`r`n"
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[System.IO.File]::WriteAllText((Join-Path $Out "result.md"), $text, $utf8)
+if ($env:GITHUB_STEP_SUMMARY) {
+    [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, $text + "`r`n", $utf8)
+}
+$failed = @($checks | Where-Object { !$_.Ok })
+if ($failed.Count -gt 0) {
+    [Console]::Out.WriteLine("見込みと違う確かめ: $($failed.Count) 件")
+    exit 1
+}
+exit 0
