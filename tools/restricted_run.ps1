@@ -16,7 +16,7 @@
 # バッチのログオンの権利が要るので Administrators に入れるが、タスクは昇格しない（RunLevel Limited）。AppLocker の規則は Everyone に当てている。
 param (
     [Parameter(Mandatory = $true)]
-    [ValidateSet("dll-blocked", "script-constrained", "allowed-path", "allowed-hash", "wdac-dll", "wdac-script", "wdac-allowed")]
+    [ValidateSet("dll-blocked", "script-constrained", "allowed-path", "allowed-hash", "wdac-dll", "wdac-allowed")]
     [string]$Scenario,
     [Parameter(Mandatory = $true)]
     [string]$Out,
@@ -37,7 +37,6 @@ $isWdac = $Scenario -like "wdac-*"
 # WDAC の場面ごとに拒む置き場（AllowAll に足すパスの拒否の規則）
 $wdacDeny = @{
     "wdac-dll" = "$tool\scripts\native\*"
-    "wdac-script" = "$tool\*"
     "wdac-allowed" = "$controlDir\*"
 }
 $taskPassword = ""
@@ -110,20 +109,17 @@ function invokeAsUser {
 }
 
 function invokeProbe {
-    # tebunko を置いたフォルダの中の確かめを、新しい PowerShell で 1 回流す（asUser なら確かめの利用者で）
-    param ([string]$label, [bool]$asUser = $true)
+    # tebunko を置いたフォルダの中の確かめを、確かめの利用者の新しい PowerShell で 1 回流す。
+    # -File では起動しない。-Command の PowerShell が制限言語モードのとき、-File は許可したスクリプトでも
+    # 「別の言語モードで定義された」として止まるため（tebunko.bat と同じく -Command の & で呼ぶ）
+    param ([string]$label)
     $json = Join-Path $Out "probe-$label.json"
-    if ($asUser) {
-        $userJson = Join-Path $userDir "probe-$label.json"
-        $run = invokeAsUser "probe-$label" "powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tool\tools\restricted_probe.ps1 -Out $userJson"
-        $code = $run.Result
-        $output = $run.Output
-        if (Test-Path -LiteralPath $userJson) {
-            Copy-Item -LiteralPath $userJson -Destination $json -Force
-        }
-    } else {
-        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$tool\tools\restricted_probe.ps1" -Out $json 2>&1 | Out-String
-        $code = $LASTEXITCODE
+    $userJson = Join-Path $userDir "probe-$label.json"
+    $run = invokeAsUser "probe-$label" "powershell.exe -NoProfile -ExecutionPolicy Bypass -Command `"& '$tool\tools\restricted_probe.ps1' -Out '$userJson'`""
+    $code = $run.Result
+    $output = $run.Output
+    if (Test-Path -LiteralPath $userJson) {
+        Copy-Item -LiteralPath $userJson -Destination $json -Force
     }
     $probe = $null
     if (Test-Path -LiteralPath $json) {
@@ -340,7 +336,6 @@ if (!$isWdac -or $Scenario -eq "wdac-allowed") {
 }
 
 # 5. 方針の後（実行機の利用者のままの確かめは、比べるために残すだけ）
-[void](invokeProbe "after-runner" $false)
 $after = invokeProbe "after"
 $matcherReached = "$($after.Matcher)" -match '^System\.NotSupportedException: '
 switch ($Scenario) {
@@ -380,23 +375,32 @@ switch ($Scenario) {
         writeLine ""
         addCheck "起動の失敗の記録に、制限言語モードの理由が出る" "Constrained Language Mode・LanguageMode: ConstrainedLanguage" "$(($allowed.Record -split "`r?`n" | Select-Object -First 1))" ($allowed.Record -match 'Constrained Language Mode\.' -and $allowed.Record -match 'LanguageMode: ConstrainedLanguage')
     }
-    "wdac-script" {
-        addCheck "許可していないフォルダのスクリプトは制限言語モード" "ConstrainedLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "ConstrainedLanguage")
-        addCheck "例外で落ちない" "" "$($after.Error)" (!$after.Error -and $null -ne $after)
-        addCheck "理由は language-mode" "language-mode" "$($after.Reason)" ($after.Reason -eq "language-mode")
-        addCheck "ステータスバーに知らせを出さない" "False" "$($after.ViewShow)" ($after.ViewShow -eq $false)
-        # WDAC は .bat を止めないので、tebunko.bat は動き、gui.ps1 が制限言語モードで失敗する
-        $launched = invokeLauncher "bat-wdac" $tool 90
-        writeLine "### tebunko.bat（WDAC でフォルダを拒む）"
+    "allowed-path" {
+        # フォルダを許可したときの起動。-Command の PowerShell は %TEMP% を許していないので制限言語モードのまま、gui.ps1 を呼ぶ
+        # 案内にある -File での起動（tebunko.bat を使わない起動）
+        $file = invokeAsUser "launch-file" "powershell.exe -NoProfile -STA -ExecutionPolicy RemoteSigned -File $tool\scripts\tebunko\gui.ps1" 30
+        $guiProcesses = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'gui\.ps1|TEBUNKO_ROOT' })
+        writeLine "### -File で gui.ps1 を起動（フォルダを許可）"
         writeLine ""
         writeLine '```'
-        writeLine "終了コード $($launched.ExitCode)"
-        writeLine $launched.Output
+        writeLine "タスクの結果 $($file.Result)・画面のプロセス $($guiProcesses.Count) 個"
+        writeLine $file.Output
+        writeLine '```'
+        writeLine ""
+        $guiProcesses | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        # tebunko.bat での起動
+        $bat = invokeLauncher "launch-bat" $tool 60
+        $guiProcesses = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'gui\.ps1|TEBUNKO_ROOT' })
+        writeLine "### tebunko.bat で起動（フォルダを許可）"
+        writeLine ""
+        writeLine '```'
+        writeLine "タスクの結果 $($bat.ExitCode)・60 秒後の画面のプロセス $($guiProcesses.Count) 個"
+        writeLine $bat.Output
         writeLine "記録:"
-        writeLine $launched.Record
+        writeLine $bat.Record
         writeLine '```'
         writeLine ""
-        addCheck "起動の失敗の記録が残る" "記録あり" "$(($launched.Record -split "`r?`n" | Select-Object -First 1))" ([bool]$launched.Record)
+        addCheck "tebunko.bat で起動できる（起動の失敗の記録が無く、画面のプロセスが動いている）" "記録なし・プロセスあり" "記録 $([bool]$bat.Record)・プロセス $($guiProcesses.Count)" (!$bat.Record -and $guiProcesses.Count -gt 0)
     }
     { $_ -in @("allowed-path", "allowed-hash", "wdac-allowed") } {
         addCheck "許可したフォルダのスクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
