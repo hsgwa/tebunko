@@ -9,6 +9,8 @@
 # 画面の裏の仕事が 2-gram を数えるスレッドの数。画面と同じプロセスで動くので、インデックス作成の回の終わり（最大 4）より減らし、
 # 自分のスレッドだけで数える（プールを作らない）。画面・検索と CPU を取り合って、画面が止まらないため
 ${gramBuildWorkers} = 1
+# 画面の裏の仕事が、インデックス 1 つ分を数えるたびに休む時間（画面と CPU・ディスク・GC を取り合い続けて、画面の操作が止まらないため）
+${gramBuildPauseMilliseconds} = 50
 
 # 検索の司令が、読めた gram 索引の目録のフォルダを覚えておく入れ物（testGramTocMissing。スレッドごとに lib.ps1 を読み込むので、司令のスレッドだけが使う）
 ${gramTocKnown} = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -114,7 +116,7 @@ function invokeGramBuild {
     }
     try {
         $shouldStop = { [bool]$signal.Stop }.GetNewClosure()
-        $summary = updateGramIndexes $ws.IndexDir $ws.GramDir $shouldStop $workers $missingOnly
+        $summary = updateGramIndexes $ws.IndexDir $ws.GramDir $shouldStop $workers $missingOnly ${gramBuildPauseMilliseconds}
         $result.Built = $true
         $result.Stopped = [bool]$signal.Stop
         $result.Added = $summary.Added
