@@ -770,6 +770,8 @@
       
         
       
+        
+      
     
     
     
@@ -1055,6 +1057,34 @@
     
   
     更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速くする部品（DLL）の導入
   
 
     
@@ -3773,6 +3803,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#解析結果の置き場" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        解析結果の置き場
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#タグと実行" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4379,6 +4420,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#解析結果の置き場" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        解析結果の置き場
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#タグと実行" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4557,6 +4609,7 @@
 <p>Pester 5 はテストを「探す段階」と「流す段階」に分けて動かす。探す段階では <code>Describe</code> の中身がそのまま実行され、<code>BeforeAll</code> の中身は流す段階まで実行されない。そのため次のように書く。</p>
 <ul>
 <li>ファイルの先頭の読み込み（<code>. "$PSScriptRoot\..\helpers\load.ps1"</code>・<code>Add-Type</code>）と、テスト用の関数・偽物のオブジェクトは、いちばん外の <code>BeforeAll { }</code> に書く。</li>
+<li>スクリプト（クラスの型のファイルを含む）は <code>load.ps1</code> の後に読み込む。クラスのオブジェクトは <code>load.ps1</code> の呼び出しをまたいで持ち越さない（<code>BeforeDiscovery</code> で作ったクラスのオブジェクトを <code>-TestCases</code> で型付きの引数に渡す・クラスのオブジェクトを作った後で同じファイルで <code>load.ps1</code> をもう一度呼ぶ、はしない）。理由は下の「<a href="#解析結果の置き場">解析結果の置き場</a>」。</li>
 <li><code>Describe</code> の準備（<code>$TestDrive</code> へのファイル作成・変数・<code>Mock</code>）は、その <code>Describe</code> の <code>BeforeAll</code> / <code>BeforeEach</code> に書く。探す段階では <code>$TestDrive</code> が空のため、<code>Describe</code> の中に直接書くとドライブ直下を指してしまう。</li>
 <li><code>Mock</code> はそれを書いたブロック（<code>It</code>・<code>Describe</code>）の中だけで効く。呼ばれたかは <code>Should -Invoke</code> で確かめる。</li>
 <li>テストが自分で起こしたプロセスの後始末は、<code>tests/helpers/process.ps1</code> の <code>stopStartedProcess</code>（止める）・<code>waitProcessIdExit</code>（待つだけ）を使う。<code>HasExited</code> を見てから <code>Stop-Process</code>・<code>.Kill()</code> を呼ぶ書き方は、自分で終わるプロセスと競合して揺れる。ここ以外の <code>Stop-Process</code>・<code>Wait-Process</code>・<code>.Kill()</code>・名前で止める形は <code>tests/meta/test_process_cleanup.Tests.ps1</code> が落とす。</li>
@@ -4605,6 +4658,32 @@
 <tr>
 <td><code>test_process_cleanup</code></td>
 <td><code>tests/</code> の中の <code>Stop-Process</code>・<code>Wait-Process</code>・<code>.Kill()</code>・名前で止める形が、<code>tests/helpers/process.ps1</code> の外に無い（例外は <code>run_isolated</code> の木ごと止める <code>taskkill /PID … /T</code> の 1 件）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="解析結果の置き場">解析結果の置き場<a class="headerlink" href="#解析結果の置き場" title="Permanent link">&para;</a></h2>
+<p>Windows PowerShell 5.1 は、読み込んだスクリプトの解析結果を、ファイルのパスと中身ごとに置き場に取っておく。置き場の解析結果は、中の型の名前（<code>[HitRow]</code> など）を一度解決すると、その型を持ち続ける。クラスを定義するファイルは、解析し直すと同じ名前の別の型を作る。</p>
+<p>置き場は 1024 件を超えると全部捨てられる。1 つのプロセスで全部を流すと、クラスのファイル（<code>result_types.ps1</code>）だけが解析し直されて別の型になり、置き場に残った使う側（<code>result_list_view.ps1</code> の <code>[HitRow]$row</code>）と食い違って <code>Cannot convert "HitRow" to "HitRow"</code> で落ちることがある。どこで捨てられるかはテストの数と順で変わる。</p>
+<p>そのため <code>tests/helpers/load.ps1</code> は、最初に置き場を空にし、そのテストのファイルで読み込むものをすべて解析し直させる（公開されていない <code>ScriptBlock.ClearScriptBlockCache</code> をリフレクションで呼ぶ。見つかることは <code>tests/helpers/load.Tests.ps1</code> が確かめる）。<code>load.ps1</code> を使わずにクラスのファイルを読むテスト（<code>measure_perf</code>・<code>xlsx_perf_data</code>・<code>shell</code>・<code>splash</code>）は、置き場が溢れなくなることで守られている。製品は型のファイルを 1 回だけ読み込むので、この問題は起きない。</p>
+<table>
+<thead>
+<tr>
+<th>制約・負担</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>クラスのオブジェクトを持ち越さない</td>
+<td><code>load.ps1</code> を呼ぶたびに型が作り直され、前の呼び出しで作ったオブジェクトは別の型になる。<code>BeforeDiscovery</code> で作ったクラスのオブジェクトを <code>-TestCases</code> で型付きの引数に渡す・クラスのオブジェクトを作った後で同じファイルで <code>load.ps1</code> をもう一度呼ぶ、はしない</td>
+</tr>
+<tr>
+<td>読み込みの時間</td>
+<td>呼ぶたびに全部を解析し直すので、1 回あたり 0.47 秒が 1.1〜1.3 秒ほどになる。全部を流すと 2〜3 分増の見込み（CI の時間は、揺れの中で差が見えない）</td>
+</tr>
+<tr>
+<td>メモリ</td>
+<td>作り直した型の動的アセンブリはプロセスに残る。180 回で 12 個が 745 個、プライベートメモリは 139MB が 597MB ほどになる</td>
 </tr>
 </tbody>
 </table>

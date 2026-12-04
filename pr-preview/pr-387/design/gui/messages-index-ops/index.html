@@ -770,6 +770,8 @@
       
         
       
+        
+      
     
     
     
@@ -1055,6 +1057,34 @@
     
   
     更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速くする部品（DLL）の導入
   
 
     
@@ -4623,13 +4653,13 @@
 <td><code>保存先の空き容量が足りません（必要 約 &lt;N&gt; MB）。</code></td>
 </tr>
 <tr>
-<td>確認のダイアログ（インポートが終わった後。更新の確認ダイアログを 1 回だけ出す）</td>
-<td>インポートが成功し、元のフォルダがこの PC にある</td>
-<td>窓の題 <code>&lt;名前&gt; をインポートしました</code>／見出し <code>高速化のためのインデックスを作成しますか？</code>／見出しの下の説明 <code>高速化のためのインデックスを作成します。作成しなくても検索はできます（結果は同じ）。</code>／一覧の行のステータス <code>要更新</code>／ボタン［あとで］［作成する（更新を開始）］</td>
+<td>ステータス</td>
+<td>インポートが成功した（更新の確認は出さない。検索を速くする索引は画面の裏の仕事が作る）</td>
+<td><code>インデックス [&lt;名前&gt;] をインポートしました（&lt;N&gt; ファイル）。 検索を速くする準備を裏で進めています（検索はすぐ使えます）。</code></td>
 </tr>
 <tr>
 <td>ステータス</td>
-<td>インポートが成功し、作成しなかった（［あとで］・Esc・×・元のフォルダがこの PC に無く尋ねなかった）</td>
+<td>インポートが成功した・ワークスペースがネットワークの場所（裏では作らず、次の更新で作る）</td>
 <td><code>インデックス [&lt;名前&gt;] をインポートしました（&lt;N&gt; ファイル）。 次の更新までは、検索が遅くなることがあります。</code></td>
 </tr>
 <tr>
@@ -4791,13 +4821,8 @@
 </tr>
 <tr>
 <td>帯・ステータス</td>
-<td>インポート中 / 終わった（<code>getImportProgressView</code>・<code>getImportResultStatus</code>・<code>getImportSkippedIndexingStatus</code>）</td>
-<td>展開したバイト数の割合と <code>12.0 MB / 94.0 MB</code>。終わったら件数と警告に <code>次の更新までは、検索が遅くなることがあります。</code> を足す</td>
-</tr>
-<tr>
-<td>ダイアログ（インポートのあとの確認）</td>
-<td>元のフォルダがこの PC にあるとき、数え終えた</td>
-<td>題 <code>&lt;名前&gt; をインポートしました</code>、見出し <code>高速化のためのインデックスを作成しますか？</code>、説明（<code>ImportIndexHint</code>）<code>高速化のためのインデックスを作成します。作成しなくても検索はできます（結果は同じ）。</code>、ボタン［あとで］［作成する（更新を開始）］</td>
+<td>インポート中 / 終わった（<code>getImportProgressView</code>・<code>getImportResultStatus</code>・<code>getImportDoneStatus</code>）</td>
+<td>展開したバイト数の割合と <code>12.0 MB / 94.0 MB</code>。終わったら件数と警告に <code>検索を速くする準備を裏で進めています（検索はすぐ使えます）。</code>（ネットワークのワークスペースは <code>次の更新までは、検索が遅くなることがあります。</code>）を足す</td>
 </tr>
 <tr>
 <td>ステータス</td>

@@ -770,6 +770,8 @@
       
         
       
+        
+      
     
     
     
@@ -1055,6 +1057,34 @@
     
   
     更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速くする部品（DLL）の導入
   
 
     
@@ -4399,7 +4429,7 @@
 </tr>
 <tr>
 <td>失敗したとき</td>
-<td>失敗した手順の名前を文言に入れ、画面の画像・写した先の <code>gui_error_log.txt</code>・<code>indexing_log.txt</code>・窓の一覧を <code>work\test\gui\&lt;場面&gt;\</code> に置く（CI は成果物 <code>gui-smoke-results</code> に上げる）。閉じる処理の記録 <code>close_trace.txt</code>（<a href="../../structure/closing/">閉じるときの順番</a>）も写す。閉じても終わらなかったときは、止める前に生きているプロセスの各スレッドの状態とイベントログを <code>閉じない.txt</code> に残す。終了コードが 0 でないときのイベントログ（<code>クラッシュ情報.txt</code>）は、プロセス ID を 10 進・16 進（<code>0x</code> 付き・無し）で探す（<code>getGuiCrashPatterns</code>）。起動失敗の記録のテスト（<code>startup_error.Tests.ps1</code>）は、子の進み具合の印と標準出力・標準エラーを失敗の文言に出す</td>
+<td>失敗した手順の名前を文言に入れ、画面の画像・写した先の <code>gui_error_log.txt</code>・<code>indexing_log.txt</code>・窓の一覧を <code>work\test\gui\&lt;場面&gt;\</code> に置く（CI は成果物 <code>gui-smoke-results</code> に上げる）。閉じる処理の記録 <code>close_trace.txt</code>（<a href="../../structure/closing/">閉じるときの順番</a>）も写す。テストは窓を閉じる操作（<code>closeGui</code>・<code>closeGuiWindowAsync</code>）の直前に、同じ記録へ <code>テスト:</code> で始まる 1 行（時刻・UI オートメーションの <code>IsEnabled</code>・Win32 の窓が有効か・前面の窓・<code>WindowInteractionState</code>・本体以外の窓の数）を足す（<code>writeGuiCloseState</code>）。UI オートメーションの <code>WindowPattern.Close</code> は <code>WM_SYSCOMMAND</code> の <code>SC_CLOSE</code> を送る形で、窓が無効の間に届くと黙って捨てられ <code>Closing</code> が来ないため、閉じる指示が届かなかったのか、届いた後で止まったのかを、本体の段の行と並べて見分ける。届かなかったときも送り直さない（本体の不具合を隠さないため）。閉じても終わらなかったときは、止める前に生きているプロセスの各スレッドの状態とイベントログを <code>閉じない.txt</code> に残す。終了コードが 0 でないときのイベントログ（<code>クラッシュ情報.txt</code>）は、プロセス ID を 10 進・16 進（<code>0x</code> 付き・無し）で探す（<code>getGuiCrashPatterns</code>）。起動失敗の記録のテスト（<code>startup_error.Tests.ps1</code>）は、子の進み具合の印と標準出力・標準エラーを失敗の文言に出す</td>
 </tr>
 </tbody>
 </table>
@@ -4503,6 +4533,12 @@
 <td><code>index_many</code></td>
 <td>500 件のインデックスに、同じ語を 1 行だけ含むファイルを 19 件ずつ（ヒットは計 9,500 件）。C だけ、元のフォルダに .docx・.pptx を置く（<code>ingestThreads</code> を 1 にして、測る 20 秒より前に終わらないようにする）</td>
 <td>操作を 1 回出し、その直後から画面が応答しなかった一番長い時間を測って上限と比べる（1 場面 = 1 回の起動）。E インデックス一覧の最後の行を選ぶ → A 検索対象のツリーの根を 1 つチェックする（［解除］のあと）→ B 窓を最小化して戻す（前面復帰）→ D 検索（9,500 件）のあと絞り込み欄に 1 文字打ち、続けて D2 欄を空にする（D・D2 は、要約欄がそろうまでの時間（<code>Total</code>）も上限と比べる。検索は、要約欄が 120 秒動かないか、300 秒で終わらなければ「止まった」として落とす。CI では 33〜45 秒で終わる）→ C ［すべて更新］のあと 20 秒の間（毎秒の反映）。上限は <a href="../perf-check/#上限">perf-check.md</a></td>
+</tr>
+<tr>
+<td>S14 速くする部品（DLL）の知らせ</td>
+<td><code>native_status</code></td>
+<td>DLL を置いていない写し と、<code>build.ps1</code> でビルドした後に C# のソースを 1 行書き足した（版の印が違う）写し</td>
+<td>DLL なし: 起動 → 読み込みが終わっても、ステータスバーの右の知らせ（<code>NativeStatusText</code>）が見えない → 閉じる。DLL が古い: 起動 → 知らせ <code>速くする部品（DLL）を使えません: ビルドし直しが要ります</code> が見える → <code>gui_error_log.txt</code> に理由（<code>stale</code>）が書かれる → 閉じる</td>
 </tr>
 </tbody>
 </table>
@@ -4828,6 +4864,22 @@
 <td>確認が出ない</td>
 <td>–</td>
 <td>S7</td>
+</tr>
+<tr>
+<td>39</td>
+<td>起動時</td>
+<td>速くする部品（DLL）が置いてあるのに使えない（古い）</td>
+<td>ステータスバーの右に知らせ（ツールチップに原因と直し方）</td>
+<td>出したまま（閉じるまで）</td>
+<td>S14</td>
+</tr>
+<tr>
+<td>40</td>
+<td>起動時</td>
+<td>DLL を置いていない</td>
+<td>知らせが出ない</td>
+<td>–</td>
+<td>S14</td>
 </tr>
 </tbody>
 </table>
