@@ -783,6 +783,8 @@
       
         
       
+        
+      
     
     
     
@@ -1269,6 +1271,34 @@
     
   
     更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速くする部品（DLL）の導入
   
 
     
@@ -4859,7 +4889,7 @@
 <p>インストーラーは <a href="https://jrsoftware.org/isinfo.php">Inno Setup</a> 7 で作る（<code>installer/tebunko.iss</code>・<code>tools/new_installer.ps1</code>）。</p>
 <ul>
 <li><strong>入れる場所と権限</strong>: 既定は管理者権限なしで <code>%LOCALAPPDATA%\Programs\tebunko</code> に入れる。管理者は、最初の画面で「すべてのユーザー」を選ぶと <code>C:\Program Files\tebunko</code> に入れられる。</li>
-<li><strong>入れるもの</strong>: <code>tebunko.exe</code>・<code>scripts\</code>・<code>LICENSE</code>・<code>VERSION.txt</code>（版とコミットの記録。画面の「バージョン情報」に出す）と、Inno Setup のアンインストーラー（<code>uninstall\unins000.exe</code>・<code>uninstall\unins000.dat</code>。名前は Inno Setup が決め、変える設定が無いため、tebunko のものと分かるよう <code>uninstall</code> フォルダに置く）だけ。スタートメニューにショートカットを作る（デスクトップは選んだときだけ）。</li>
+<li><strong>入れるもの</strong>: <code>tebunko.exe</code>・<code>scripts\</code>（公式のインストーラーは DLL を含まない。社内の管理者が作るインストーラーは、ビルドした <code>scripts\native\tebunko.core.dll</code> も含む。<a href="#c-の部品dll">C# の部品（DLL）</a>）・<code>LICENSE</code>・<code>VERSION.txt</code>（版とコミットの記録。画面の「バージョン情報」に出す）と、Inno Setup のアンインストーラー（<code>uninstall\unins000.exe</code>・<code>uninstall\unins000.dat</code>。名前は Inno Setup が決め、変える設定が無いため、tebunko のものと分かるよう <code>uninstall</code> フォルダに置く）だけ。スタートメニューにショートカットを作る（デスクトップは選んだときだけ）。</li>
 <li><strong>レジストリ</strong>: インストーラーが、Windows の「インストールされているアプリ」に出すためのアンインストールの情報（利用者ごとなら <code>HKCU</code>、すべてのユーザーなら <code>HKLM</code> の <code>Software\Microsoft\Windows\CurrentVersion\Uninstall\{E2FA5AC9-5A36-41AF-B5E2-B989E2878D3C}_is1</code>）を書く。これ以外のレジストリ、PATH、ファイルの関連付け、サービス、自動起動には触らない（<code>installer.Tests.ps1</code> が <code>[Registry]</code> の節が無いことなどを確かめる）。ツール本体（スクリプト）はレジストリを読み書きしない（<a href="../checks/#検査項目と結果">検査項目と結果</a>）。</li>
 <li><strong>起動口 <code>tebunko.exe</code></strong>: 本リポジトリの <code>installer/tebunko.cs</code>（約 100 行）を、リリースのときに Windows 標準の <code>csc.exe</code>（.NET Framework）でビルドする。していることは <code>tebunko.bat</code> と同じで、Windows の PowerShell 5.1 で <code>gui.ps1</code> を <code>-ExecutionPolicy RemoteSigned</code> で起動するだけである（<a href="#mark-of-the-web-の解除tebunkobat">Mark-of-the-Web の解除</a> の「<code>RemoteSigned</code> で起動する理由」）。インストーラーが書いたファイルには Mark-of-the-Web が付かないため、<code>Unblock-File</code> はしない。窓のアプリとしてビルドし、PowerShell も窓を作らずに起動する（<code>conhost.exe</code> は要らない）。PowerShell が 0 以外で終わりエラー出力があれば、その内容をメッセージで出す（実行ポリシーや制限言語モードで <code>gui.ps1</code> を読み込めないときに、何も出ずに終わらないようにするため）。エラー出力を受け取るため、画面を閉じるまで <code>tebunko.exe</code> のプロセスも残る（窓は無い）。</li>
 <li><strong>更新</strong>: 新しい版のインストーラーを実行する。前の版の <code>scripts\</code> を消してから入れるため、前の版にだけあったスクリプトは残らない。<code>setting.config</code> は残る。</li>
@@ -4880,7 +4910,10 @@
 <li><strong>読み込む所は 1 か所</strong>: <code>scripts/tebunko/core/native.ps1</code> の <code>LoadFrom</code> だけ。読み込む前に、DLL の版の情報に書いた版の印（ソースの SHA-256）が今のソースと同じかを読み込まずに確かめる。違えば読み込まない（版を上げた後にビルドし直していない DLL）。版の印は改ざんの確かめではない。</li>
 <li><strong>読み込まれないとき</strong>: Mark-of-the-Web が付いたままの DLL や、IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いた DLL は、.NET が 0x80131515 で読み込みを断る。そのときも PowerShell の道で動く。書き込めない置き場では起動時の <code>Unblock-File</code> が効かない。制限言語モードでは DLL を使わない。</li>
 <li><strong>ロック</strong>: 一度読み込んだ DLL（読み込みを断られた DLL も）は、tebunko を閉じるまで上書き・削除できない。ビルドし直すときは tebunko をすべて閉じる（<code>build.ps1</code> は使用中なら止まる）。</li>
-<li><strong>カタログとハッシュの一覧</strong>: リリースに載せるカタログ（<code>tebunko.cat</code>）とハッシュの一覧は、公式の配布物の中身から作る。管理者が DLL を置くと、<code>Test-FileCatalog -Path .\scripts</code> はカタログに無い DLL があるため失敗する。扱い（管理者が作り直すか、DLL を確かめの対象の外にするか）は、管理者向けの手順を作るときに決める（検討中）。</li>
+<li><strong>カタログとハッシュの一覧</strong>: リリースに載せるカタログ（<code>tebunko.cat</code>）とハッシュの一覧は、公式の配布物の中身から作る。管理者が DLL を置くと、<code>Test-FileCatalog -Path .\scripts</code> はカタログに無い DLL があるため失敗する。<strong>DLL はカタログの確かめの対象の外とする</strong>（カタログ・ハッシュの一覧は作り直さない）。公式の zip は、ビルドの前に展開したフォルダをカタログで確かめ、DLL は <code>build.ps1</code> が出す DLL の SHA-256 で確かめる。</li>
+<li><strong>共有フォルダに置いたとき</strong>: DLL を手元に写さず、共有から直接読む。読めない置き場（IP アドレスで指した共有・Mark-of-the-Web 付きなど）では PowerShell の道で動き、ステータスバーに知らせを出す。中身だけを手元に写して読む形（Mark-of-the-Web を外して署名の無い DLL を読む形になる）は採らない。</li>
+<li><strong>使えないときの知らせ</strong>: DLL が置いてあるのに使えない（ビルドが古い・ブロックされている・読み込めない）ときだけ、画面のステータスバーの右に知らせを出し、理由をワークスペースの <code>gui_error_log.txt</code> に書く。DLL を置いていなければ何も出さない。</li>
+<li><strong>配り方</strong>: 管理者が DLL を置いたフォルダを zip 版として配るか、<code>tools/new_installer.ps1 -PackageDir</code> で DLL 入りのインストーラーを作る。公式のインストーラーには DLL を入れない。手順は <a href="../../guide/native/">速くする部品（DLL）の導入</a>。</li>
 </ul>
 <h2 id="単一-ps1-版試験版">単一 .ps1 版（試験版）<a class="headerlink" href="#単一-ps1-版試験版" title="Permanent link">&para;</a></h2>
 <p>zip・インストーラーに加えて、展開せずに 1 本の <code>.ps1</code>（<code>tebunko-&lt;タグ&gt;.ps1</code>）だけで動く試験版を並べて配る（<a href="../../design/structure/single-script/">単一 PowerShell のビルド</a>）。中身のスクリプトは同じ <code>scripts/</code> から機械的に結合したものである。</p>
