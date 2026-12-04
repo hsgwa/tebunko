@@ -25,4 +25,10 @@ Describe "load.ps1" -Tag Io {
         $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probe -tests (Resolve-Path "$PSScriptRoot\..").Path 2>&1
         ($output -join "|") | Should -Be "1 True|2 True"
     }
+
+    # load.ps1 は、置き場を空にする処理が見つからない版では何もしない。テストを流す版（Windows PowerShell 5.1）で見つからなくなったら、
+    # 何も言わずに元の落ち方に戻るため、ここで気づく
+    It "置き場を空にする処理（ScriptBlock.ClearScriptBlockCache）が、load.ps1 と同じ探し方で見つかる" {
+        [scriptblock].GetMethod("ClearScriptBlockCache", [System.Reflection.BindingFlags]"NonPublic, Static") | Should -Not -BeNullOrEmpty
+    }
 }
