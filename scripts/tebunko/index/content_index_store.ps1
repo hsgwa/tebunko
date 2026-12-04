@@ -427,6 +427,7 @@ function findContentIndexFiles {
     }
     $option = if ($recurse) { [System.IO.SearchOption]::AllDirectories } else { [System.IO.SearchOption]::TopDirectoryOnly }
     $found = [System.IO.DirectoryInfo]::new($longDir).GetFiles(${contentIndexFilePattern}, $option)
+    pocMark "enum:getfiles"
     $plainDir = fromLongPath $longDir
     $list = New-Object System.Collections.Generic.List[hashtable]
     foreach ($file in $found) {
@@ -438,9 +439,66 @@ function findContentIndexFiles {
             Ticks = $file.LastWriteTimeUtc.Ticks; Size = $file.Length
         })
     }
+    pocMark "enum:items"
     # フォルダの順、フォルダの中は本文インデックスのファイルの名前の順（現在のカルチャ・大文字と小文字を区別しない）
-    $items = [hashtable[]]@($list | Sort-Object @{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
+    if (testPocFix "enum") {
+        $items = sortContentIndexEntries $list
+    } else {
+        $items = [hashtable[]]@($list | Sort-Object @{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
+    }
+    pocMark "enum:sorted"
     return , $items
+}
+
+function getCultureRanks {
+    # PoC（enum）: 文字列の集まりを、今のカルチャ・大文字と小文字を区別しない順に並べた順位（同じと比べられるものは同じ順位）の表にする
+    param (
+        [System.Collections.Generic.HashSet[string]]$values
+    )
+
+    $array = New-Object 'string[]' $values.Count
+    $values.CopyTo($array)
+    $comparer = [System.StringComparer]::CurrentCultureIgnoreCase
+    [System.Array]::Sort($array, $comparer)
+    $ranks = New-Object 'System.Collections.Generic.Dictionary[string,long]' ([System.StringComparer]::Ordinal)
+    $rank = 0L
+    for ($i = 0; $i -lt $array.Length; $i++) {
+        if ($i -gt 0 -and $comparer.Compare($array[$i - 1], $array[$i]) -ne 0) { $rank = $i }
+        $ranks[$array[$i]] = $rank
+    }
+    return , $ranks
+}
+
+function sortContentIndexEntries {
+    # PoC（enum）: 本文インデックスのファイルの並び（findContentIndexFiles の要素）を、Root・RelDir・ファイル名の順（Sort-Object と同じ、今のカルチャ・大文字と小文字を区別しない）に並べる。
+    # Sort-Object のスクリプトブロックを 1 件ごとに呼ばず、それぞれの順位を .NET で求めて、順位をつないだ数で並べる
+    param (
+        $items
+    )
+
+    $count = $items.Count
+    $array = New-Object 'hashtable[]' $count
+    $roots = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $dirs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $names = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $fileNames = New-Object 'string[]' $count
+    for ($i = 0; $i -lt $count; $i++) {
+        $item = $items[$i]
+        $array[$i] = $item
+        [void]$roots.Add([string]$item.Root)
+        [void]$dirs.Add([string]$item.RelDir)
+        $fileNames[$i] = [string][System.IO.Path]::GetFileName([string]$item.RelPath)
+        [void]$names.Add($fileNames[$i])
+    }
+    $rootRanks = getCultureRanks $roots
+    $dirRanks = getCultureRanks $dirs
+    $nameRanks = getCultureRanks $names
+    $keys = New-Object 'long[]' $count
+    for ($i = 0; $i -lt $count; $i++) {
+        $keys[$i] = ($rootRanks[[string]$array[$i].Root] * 1048576L + $dirRanks[[string]$array[$i].RelDir]) * 1048576L + $nameRanks[$fileNames[$i]]
+    }
+    [System.Array]::Sort($keys, $array)
+    return , $array
 }
 
 

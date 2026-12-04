@@ -13,9 +13,36 @@ ${searchServiceScript} = {
     $ErrorActionPreference = "Stop"
     initWorkspace
     $ErrorActionPreference = "Continue"
+    pocMark "svc:lib"
     # 前の検索の結果（最後まで検索し終えた要求の記録。語が長くなったとき、前のヒットだけを照合し直すのに使う）
     $narrowState = @{ Record = $null }
     $pool = if ($workers -gt 1) { newContentIndexWorkerPool $workers } else { $null }
+    pocMark "svc:pool"
+    # PoC（warm）: 照合のプールの全部のスレッドで、空の照合を 1 回ずつ始めておく（ランスペースを開き、照合の関数を初めて動かす分を、要求を待つ間・列挙の間に済ませる）。
+    # 受け取りは、最初の要求の照合の前（invokeSearchRequestBody）
+    $pocWarmJobs = New-Object System.Collections.Generic.List[hashtable]
+    if ($pool -and (testPocFix "warm")) {
+        for ($w = 0; $w -lt $pool.Size; $w++) {
+            $pocWarmJobs.Add($pool.Submit(${contentIndexWorkerScript}.ToString(), @(([hashtable[]]@()), 0, 0, [regex]"a", 0, [regex]"a", "lines", $null, $null, $null, $null, $null, $null, 0, 64)))
+        }
+        pocMark "svc:warm-submitted"
+    }
+    # PoC（prewarm）: 要求を待つ前に、どのファイルにも無い語で 1 回検索して、列挙・gram 索引の区画を開く・照合の用意の関数を一度通しておく（本文は読まない）。
+    # 画面では、開いてから利用者が語を打つ間に済む。検索先は環境変数 TEBUNKO_POC_WARMDIR のワークスペース（無ければ今のワークスペース）の本文インデックスの全体
+    if (testPocFix "prewarm") {
+        try {
+            $pocWarmDir = [System.Environment]::GetEnvironmentVariable("TEBUNKO_POC_WARMDIR")
+            if (!$pocWarmDir) { $pocWarmDir = $workspace.Dir }
+            $pocOwn = [Workspace]::new($pocWarmDir)
+            $pocDry = newSearchRequest ([string][char]0xE000 + [char]0xE001 + [char]0xE002) $true @(@{ Root = $pocOwn.IndexDir; RelPath = ""; Recurse = $true }) 10000 -workDir $pocWarmDir
+            invokeSearchRequestBody $pocDry $pool $null $null
+        } catch {
+            # 用意の空の検索が失敗しても、本当の検索はそのまま行う
+            [void]$_
+        }
+        pocMark "svc:prewarmed"
+    }
+    pocMark "svc:ready"
     # 処理の記録（shared/core/trace.ps1）を、画面と同じ指定・同じ起点で入れる。用意が済んだ時刻は画面のスレッドが読む（GetReadyTicks）
     if ($null -ne $traceInfo) {
         initTrace $traceInfo.Spec $traceInfo.OriginTicks

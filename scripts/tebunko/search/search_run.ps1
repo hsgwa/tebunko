@@ -153,6 +153,7 @@ function invokeSearchRequest {
     )
 
     markTrace "search" "司令: 受け取り"
+    pocMark "req:start"
     invokeSearchRequestBody $request $pool $cache $narrowState
     $reason = if ($request.Error) { "error" } elseif ($request.Cancelled) { "cancelled" } elseif ($request.Narrowed) { "narrow" } else { "done" }
     markTrace "search" "司令: 終わり ($reason)"
@@ -203,20 +204,34 @@ function invokeSearchRequestBody {
             return
         }
         # gram 索引で、検索語のすべての 2-gram を含むファイルだけに絞る（索引を使えなければ $null）
+        # PoC（reuse）: 絞れなかったとき、gram の中で列挙した結果を使い回す（列挙を 2 回しない）
+        $pocEnum = if (testPocFix "reuse") { @{ Index = $null } } else { $null }
         $index = getGramContentIndexFiles $word $request.SimpleMatch $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir `
-            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request
+            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request -pocEnum $pocEnum
         $request.GramUsed = ($null -ne $index)
         markTrace "search" "司令: gram 索引で絞り終え"
+        pocMark "req:gram"
         # gram 索引の絞り込みの途中で止められたとき、$null を受けて全部の列挙に進まない
         if ($request.Stop) {
             $request.Cancelled = $true
             return
+        }
+        if ($null -eq $index -and $null -ne $pocEnum -and $null -ne $pocEnum.Index) {
+            $index = $pocEnum.Index
         }
         if ($null -eq $index) {
             # 途中の件数を画面に伝える（止まって見えないように）
             $index = getContentIndexFiles $folders { param ($count) $request.Scanned = $count } -stopSignal $request
         }
         markTrace "search" "司令: ファイルの列挙の終わり"
+        pocMark "req:enum"
+        # PoC（warm）: 司令の始めに出した、照合のプールの空の照合を受け取る
+        $pocWarm = Get-Variable -Name pocWarmJobs -ValueOnly -ErrorAction SilentlyContinue
+        if ($pool -and $pocWarm -and $pocWarm.Count -gt 0) {
+            foreach ($job in $pocWarm) { [void]$pool.Receive($job) }
+            $pocWarm.Clear()
+            pocMark "req:warm-received"
+        }
         # 列挙の途中で止められたとき、照合に進まない
         if ($request.Stop) {
             $request.Cancelled = $true
@@ -243,6 +258,7 @@ function invokeSearchRequestBody {
             if ($request.Limit -gt 0 -and $hitTotal -gt $request.Limit) { $request.Truncated = $true }
         } -stopSignal $request
         markTrace "search" "司令: searchContentIndex の終わり"
+        pocMark "req:matched"
         setSearchResult $request $result
         if ($null -ne $narrowState -and !$request.Cancelled) {
             updateSearchRecord $request $narrowState $folders $allFiles $collected

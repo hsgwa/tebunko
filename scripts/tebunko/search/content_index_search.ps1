@@ -413,7 +413,11 @@ ${contentIndexTaskBytes} = 16MB
 ${contentIndexWorkerScript} = {
     param ($contentIndexFiles, $start, $count, $regex, $max, $textRegex, $scanMode, $cache, $include, $exclude, $excludePlace, $stopSignal, $gate = $null, $slot = 0, $checkEvery = 64)
     try {
+        # PoC: 作業の始めと終わりの時刻を控える（shared/core/trace.ps1 の pocMark と同じ入れ物。プールのスレッドには pocMark が無いので直に書く）
+        $pocQueue = [System.AppDomain]::CurrentDomain.GetData("tebunkoPocMarks")
+        if ($null -ne $pocQueue -and $count -gt 0) { $pocQueue.Enqueue([object[]]@([System.Diagnostics.Stopwatch]::GetTimestamp(), "job:start:$slot")) }
         $found = searchContentIndexFiles $contentIndexFiles $start $count $regex $max $textRegex $scanMode $cache $include $exclude $excludePlace $stopSignal $gate $slot $checkEvery
+        if ($null -ne $pocQueue -and $count -gt 0) { $pocQueue.Enqueue([object[]]@([System.Diagnostics.Stopwatch]::GetTimestamp(), "job:end:$slot")) }
         @{ Hits = $found.Hits; Timeout = $found.Timeout; Skipped = $found.Skipped; Count = $found.Count }
     } catch {
         if ($_.Exception -is [System.Text.RegularExpressions.RegexMatchTimeoutException] -or
@@ -567,6 +571,7 @@ function searchContentIndex {
         [bool]$keepHits = $true
     )
 
+    pocMark "match:start"
     $search = newSearchRegex $word $simpleMatch $caseSensitive
     $filter = newFileFilter $fileFilter
     $excludePlace = newPlaceExclude $includeShapes $includeComments
@@ -575,6 +580,7 @@ function searchContentIndex {
     $result = @{ Hits = $hits; SimpleMatch = $search.SimpleMatch; Total = $contentIndexFiles.Count; Truncated = $false; HitTotal = 0; CountTimeout = $false; Cancelled = $false; Skipped = $skipped }
     $timeoutMessage = ${contentIndexTimeoutMessage}
     $tasks = splitContentIndexTasks $contentIndexFiles $taskBytes $(if ($limit -gt 0) { [long]($taskBytes / 64) } else { 0 })
+    pocMark "match:tasks"
     $workers = if ($pool) { $pool.Size } elseif ($workerCount -gt 0) { $workerCount } else { getWorkerCount }
     if ($tasks.Count -lt 2) { $workers = 1 }
     # 照合の合図（件数の上限を超えたら、表に入らない分を行を作らずに数えるため）。[0]=止める印・[1]=上限・[2..]=作業ごとの件数・その後ろ=作業ごとの時間切れ
@@ -608,12 +614,14 @@ function searchContentIndex {
                     $job = $pool.Submit(${contentIndexWorkerScript}.ToString(), @($contentIndexFiles, $task.Start, $task.Count, $search.Regex, $max, $search.TextRegex,
                             $search.ScanMode, $cache, $filter.Include, $filter.Exclude, $excludePlace, $stopSignal, $gate, $next, $checkEvery))
                     $job.Done = $task.Start + $task.Count
+                    if ($next -lt 3) { pocMark "match:submit:$next" }
                     $job.Slot = $next
                     $pending.Enqueue($job)
                     $next++
                 }
                 $received = $pending.Dequeue()
                 $output = $pool.Receive($received)
+                if ($received.Slot -lt 3) { pocMark "match:recv:$($received.Slot)" }
                 if ($output[0].Timeout -and $null -eq $output[0].Hits) { $result.HitTotal = -1; throw $timeoutMessage }
                 $found = $output[0]
                 $slot = $received.Slot
@@ -651,6 +659,7 @@ function searchContentIndex {
             if ($onProgress) {
                 & $onProgress $done $contentIndexFiles.Count $newHits $result.HitTotal
             }
+            if ($slot -lt 3) { pocMark "match:progress:$slot" }
             if ($found.Timeout) {
                 # 上限を超えた後の照合の時間切れ: 表は埋まっているので、総数だけが数えられない。表に入る分の途中で切れたなら、これまでどおり中止にする
                 if (!$result.Truncated) { $result.HitTotal = -1; throw $timeoutMessage }
@@ -692,6 +701,8 @@ function getContentIndexFiles {
     $folderInfo = New-Object System.Collections.Generic.List[object]
     $contentIndexFiles = New-Object System.Collections.Generic.List[hashtable]
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $pocFix = testPocFix "enum"
+    pocMark "enum:start"
     foreach ($target in $folders) {
         if ($null -ne $stopSignal -and $stopSignal.Stop) { break }
         if ($target -is [string]) {
@@ -699,11 +710,21 @@ function getContentIndexFiles {
         }
         $relPath = ([string]$target.RelPath).Trim("\")
         $dir = if ($relPath) { "$(([string]$target.Root).TrimEnd('\'))\${relPath}" } else { [string]$target.Root }
-        if (!(Test-Path -LiteralPath $target.Root -PathType Container) -or ![System.IO.Directory]::Exists((toLongPath $dir))) {
-            $folderInfo.Add(@{ Path = $dir; Root = ""; Exists = $false; Count = 0 })
-            continue
+        if ($pocFix -and [System.IO.Path]::IsPathRooted([string]$target.Root) -and !([string]$target.Root).StartsWith("\\?\")) {
+            # PoC（enum）: Test-Path・Resolve-Path（プロバイダーを通る）の代わりに .NET で確かめ、絶対パスにする
+            if (![System.IO.Directory]::Exists((toLongPath ([string]$target.Root))) -or ![System.IO.Directory]::Exists((toLongPath $dir))) {
+                $folderInfo.Add(@{ Path = $dir; Root = ""; Exists = $false; Count = 0 })
+                continue
+            }
+            $root = [System.IO.Path]::GetFullPath([string]$target.Root).TrimEnd("\")
+        } else {
+            if (!(Test-Path -LiteralPath $target.Root -PathType Container) -or ![System.IO.Directory]::Exists((toLongPath $dir))) {
+                $folderInfo.Add(@{ Path = $dir; Root = ""; Exists = $false; Count = 0 })
+                continue
+            }
+            $root = (Resolve-Path -LiteralPath $target.Root).ProviderPath.TrimEnd("\")
         }
-        $root = (Resolve-Path -LiteralPath $target.Root).ProviderPath.TrimEnd("\")
+        pocMark "enum:resolved"
         $found = findContentIndexFiles $root $relPath ([bool]$target.Recurse)
         $folderInfo.Add(@{ Path = $dir; Root = $root; Exists = $true; Count = $found.Count })
         foreach ($contentIndexFile in $found) {
@@ -712,6 +733,14 @@ function getContentIndexFiles {
         if ($onProgress) { & $onProgress $contentIndexFiles.Count }
     }
     # フォルダの順、フォルダの中は名前の順（findContentIndexFiles と同じ）。検索対象を複数選んだときも順が崩れないよう並べ直す
-    $sorted = [hashtable[]]@($contentIndexFiles | Sort-Object @{ Expression = { $_.Root } }, @{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
+    if (!$pocFix) {
+        $sorted = [hashtable[]]@($contentIndexFiles | Sort-Object @{ Expression = { $_.Root } }, @{ Expression = { $_.RelDir } }, @{ Expression = { [System.IO.Path]::GetFileName($_.RelPath) } })
+    } elseif ($folderInfo.Count -le 1) {
+        # PoC（enum）: 検索対象が 1 つなら、findContentIndexFiles が並べた順のまま
+        $sorted = $contentIndexFiles.ToArray()
+    } else {
+        $sorted = sortContentIndexEntries $contentIndexFiles
+    }
+    pocMark "enum:end"
     return @{ Folders = $folderInfo.ToArray(); ContentIndexFiles = $sorted }
 }

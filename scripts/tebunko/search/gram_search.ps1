@@ -17,7 +17,9 @@ function getGramContentIndexFiles {
         [string]$indexRoot = $workspace.IndexDir,
         [string]$gramRoot = $workspace.GramDir,
         [scriptblock]$onProgress = $null,
-        $stopSignal = $null
+        $stopSignal = $null,
+        # PoC（reuse）: @{ Index } を渡すと、列挙した結果を入れる（絞れずに $null を返すとき、呼び出し側が列挙をやり直さない）
+        $pocEnum = $null
     )
 
     $filter = newSearchFilter $word $simpleMatch
@@ -25,6 +27,8 @@ function getGramContentIndexFiles {
         return $null
     }
     $index = getContentIndexFiles $folders $onProgress $stopSignal
+    pocMark "gram:enum"
+    if ($null -ne $pocEnum) { $pocEnum.Index = $index }
     $all = $index.ContentIndexFiles
     $indexRootPath = $indexRoot.TrimEnd("\")
 
@@ -46,6 +50,8 @@ function getGramContentIndexFiles {
     }
 
     $dropped = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    # PoC（segcache）: 開いた区画を、司令のスレッドの中で次の検索まで開いたままにする（目録と区画の更新日時・大きさが同じなら開き直さない）
+    $segCache = if (testPocFix "segcache") { getPocGramSegmentCache } else { $null }
     foreach ($name in $groups.Keys) {
         if ($null -ne $stopSignal -and $stopSignal.Stop) { return $null }
         $segments = New-Object System.Collections.Generic.List[object]
@@ -57,20 +63,24 @@ function getGramContentIndexFiles {
             }
             $usable = $true
             for ($i = $toc.Segments.Count - 1; $i -ge 0; $i--) {
-                $segment = openGramSegment "$dir\$($toc.Segments[$i].Name)" $toc.Segments[$i].Length
+                $segment = if ($null -ne $segCache) { openPocCachedGramSegment $segCache "$dir\$($toc.Segments[$i].Name)" $toc.Segments[$i].Length } else { openGramSegment "$dir\$($toc.Segments[$i].Name)" $toc.Segments[$i].Length }
                 if ($null -eq $segment) {
                     $usable = $false
                     break
                 }
                 $segments.Add($segment)
             }
+            pocMark "gram:open"
+            if ($null -ne $segCache) { prunePocGramSegmentCache $segCache $dir @($toc.Segments | ForEach-Object { "$dir\$($_.Name)" }) }
             if (!$usable) {
                 continue
             }
             foreach ($segment in $segments) {
                 $segment.Candidates = getGramFilterCandidates $segment $filter
             }
+            pocMark "gram:candidates"
             $selected = selectGramFiles $groups[$name].ToArray() $segments.ToArray()
+            pocMark "gram:selected"
             $keptPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
             foreach ($item in $selected.Files) {
                 [void]$keptPaths.Add([string]$item.Path)
@@ -83,7 +93,7 @@ function getGramContentIndexFiles {
         } catch {
             # 読めなかったインデックスは絞らない（すべて照合する）
         } finally {
-            closeGramSegments $segments.ToArray()
+            if ($null -eq $segCache) { closeGramSegments $segments.ToArray() }
         }
     }
 
@@ -101,4 +111,55 @@ function getGramContentIndexFiles {
     $index.ContentIndexFiles = $files.ToArray()
     $index.Gram = @{ Total = $all.Count; Candidates = $files.Count }; $index.All = $all
     return $index
+}
+
+function getPocGramSegmentCache {
+    # PoC（segcache）: 司令のスレッド（ランスペース）で 1 つの、開いた区画の入れ物（区画のパス → @{ Segment; Length; Ticks; Size }）
+    if ($null -eq $script:pocGramSegmentCache) {
+        $script:pocGramSegmentCache = New-Object 'System.Collections.Generic.Dictionary[string,hashtable]' ([System.StringComparer]::OrdinalIgnoreCase)
+    }
+    return , $script:pocGramSegmentCache
+}
+
+function openPocCachedGramSegment {
+    # PoC（segcache）: 入れ物に、目録の長さ・ファイルの更新日時・大きさが同じ区画があれば、それを返す。無ければ openGramSegment で開いて入れる
+    param (
+        $cache,
+        [string]$path,
+        [long]$tocLength
+    )
+
+    $info = [System.IO.FileInfo]::new((toLongPath $path))
+    $entry = $null
+    if ($cache.TryGetValue($path, [ref]$entry)) {
+        if ($info.Exists -and $entry.Length -eq $tocLength -and $entry.Ticks -eq $info.LastWriteTimeUtc.Ticks -and $entry.Size -eq $info.Length) {
+            return $entry.Segment
+        }
+        closeGramSegments @($entry.Segment)
+        [void]$cache.Remove($path)
+    }
+    if (!$info.Exists) { return $null }
+    $segment = openGramSegment $path $tocLength
+    if ($null -ne $segment) {
+        $cache[$path] = @{ Segment = $segment; Length = $tocLength; Ticks = $info.LastWriteTimeUtc.Ticks; Size = $info.Length }
+    }
+    return $segment
+}
+
+function prunePocGramSegmentCache {
+    # PoC（segcache）: 入れ物から、dir の区画のうち今の目録に無いもの（まとめ直しで外れた区画）を閉じて外す
+    param (
+        $cache,
+        [string]$dir,
+        [string[]]$keep
+    )
+
+    $prefix = "$($dir.TrimEnd(''))\"
+    $keepSet = New-Object 'System.Collections.Generic.HashSet[string]' ([string[]]$keep, [System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($key in @($cache.Keys)) {
+        if ($key.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and !$keepSet.Contains($key)) {
+            closeGramSegments @($cache[$key].Segment)
+            [void]$cache.Remove($key)
+        }
+    }
 }
