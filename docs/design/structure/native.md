@@ -46,7 +46,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 
 ### ビルドと版の印
 
-中身は、口の版を返す `NativeInfo.Contract`（2）、照合 `Matcher.Run`（`Matcher.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）。
+中身は、口の版を返す `NativeInfo.Contract`（3）、照合 `Matcher.Run`（`Matcher.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）。
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
@@ -163,7 +163,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 - C# に写した規則: `readContentIndexPlaces`（場所の名前の組み立て `convertContentIndexMetaToPlace`・値の戻し `decodeContentIndexValue`・開いてよい名前 `testSourceBookName`・種類 `getContentIndexFileKind`・セル番地の行 `testCellPrefixedPlace`・開始行）・`testCellPrefixedHit`・`truncateHitLine`・`testContentIndexCountable`・`countContentIndexLineHits`。文字列の比べは PowerShell に合わせる: `-eq`・`-contains` は InvariantCulture の、`[ordered]`・hashtable のキー（Office の拡張子の表・メタ情報のキー）は CurrentCulture の、大文字と小文字を区別しない比べ（どちらもソフトハイフンのような無視される文字を無視する。序数の比べにすると、こうした文字を含む名前で結果が変わる）。
 - 中止: C# は、ファイルの途中では件数の合図の止める印（`Gate[0]`）だけを見る。見る所は PowerShell の道と同じで、ヒット（数えるだけの間は数えた 1 件）が合図を見る間隔（`checkEvery`）に達するごとと、数えるだけの 1 行ずつの照合（`filter`・`scan`）の 1,024 行ごと。数えるだけの `lines` の照合でファイルの残りをまとめて数える所（`countContentIndexLineHits`）は、途中で見ない。PowerShell の道はこれらの所で要求の `Stop` も見るが、C# の道は要求の `Stop` をファイル 1 件ごとにだけ見る（ファイルを読む前。PowerShell の道と同じ所）。合図は上限のある検索にだけあるので、上限の無い検索（全件の出力の照合し直しなど）は、C# の道ではファイル 1 つの照合の途中で止まらない（ファイル 1 つは C# なら数十ミリ秒）。
 - 読んだ内容の使い回し: C# の道は、キャッシュに中身と、C# が読んだ場所の一覧（`ContentPlace[]`。`readContentIndexPlaces` の要素と同じ項目の名前）を入れる（入れる前に、一致しなくても場所の一覧を読んで形を確かめる。崩れたファイルは今と同じく飛ばし、キャッシュに入れない）。PowerShell の道と前後の行の読み（`readContentIndexLines`）は、同じ項目の名前で読んで使い回す。場所の一覧が無いもの（キャッシュにあって一致しなかったもの）は、使うときに読んで入れる（`getCachedContentIndexPlaces`）。
-- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 2（照合の口の項目を決めたため。土台の空の形は 1）。
+- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 3（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 `XmlMaxDepth` を足したときに 3。土台の空の形は 1）。
 - C# の部品の誤り（形の崩れ `InvalidDataException` のほかの例外）は、ファイルを飛ばして隠さず、検索の失敗にする（`matchNativeContentIndexFile` が例外に印を付け、`searchContentIndexFiles` の catch が投げ直す）。形の崩れ・読めない・大きすぎるファイルは、PowerShell の道と同じく飛ばして `Skipped` に入れる。
 
 **ヒットの型:** C# の道のヒットは `Tebunko.Native.Hit`（`Root`・`RelPath`・`RelDir`・`FileName`・`Book`・`Location`・`LineNumber`・`Line`）。PowerShell の道は今の `pscustomobject` のまま。
@@ -216,15 +216,14 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 
 - 切り替えの口は 1 つ: `extract_office.ps1` の `readDocumentUnits` が `getNativeCore` を見て、使えれば `native.ps1` の `readNativeOfficeUnits` を呼ぶ。C# が読まなかったとき・DLL が使えないときは、今の PowerShell の読み手で読む。
 - 規則の正本は PowerShell の読み手で、C# はその写し（例外は `.xlsx` のセルだけ。[形式と定数の正本](#形式と定数の正本)）。文字列の比べは PowerShell と同じにする: `-eq`・`-in` は InvariantCulture で大文字と小文字を区別しない比べ（ソフトハイフンのように比べで無視される文字も同じに扱う）、hashtable（`@{}`）のキーは CurrentCultureIgnoreCase、`-match` は正規表現の IgnoreCase、HashSet は序数。`-like`（リレーションシップの種類の末尾）は ASCII のときだけ C# で比べる。
-- C# が読まずに返し（`Done` が偽）、PowerShell の読み手で読み直すとき: 埋め込み（`office_embedded.ps1` が読む）がある・大きさの上限を超えた・壊れた入力（ZIP・XML。例外の文言とログは PowerShell の読み手が作る）・PowerShell の hashtable や `Sort-Object` の並びで結果が決まる形（1 つのスライドに同じ種類のリレーションシップが 2 つ以上ある・本文から参照の無いコメントの番号が重なる・ヘッダー/フッターの部品の名前の比べが同じになる）・ASCII でないリレーションシップの種類。理由の種類ごとの件数は、取り込みの終わりのログ（段階ごとの時間の後）と perf の結果に出す。どれも PowerShell の読み手が、今と同じユニットか例外にする。
-- 読む量の上限は PowerShell の読み手と同じ値（部品 100 MB・1 ファイルの合計 300 MB。`office_reader.ps1` の値を頼みで渡す）を、同じ順で数える。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める（申告の大きさぶんを先に確保せず、32 KB ずつ読む）。本文などの大きな部品は `XmlReader` で流して読み（再帰しない）、DTD は禁じ、外の資源は読まない（`tests/meta/safety.Tests.ps1` が、DTD を処理する・外の資源を読む書き方を禁じ、`XmlDocument` を作るのは DTD を禁じた読み手から読む 1 か所だけであることを確かめる）。正規表現は 5 秒で時間切れにする。
+- C# が読まずに返し（`Done` が偽）、PowerShell の読み手で読み直すとき: 埋め込み（`office_embedded.ps1` が読む）がある・大きさの上限か XML の入れ子の上限を超えた・壊れた入力（ZIP・XML。例外の文言とログは PowerShell の読み手が作る）・PowerShell の hashtable や `Sort-Object` の並びで結果が決まる形（1 つのスライドに同じ種類のリレーションシップが 2 つ以上ある・本文から参照の無いコメントの番号が重なる・ヘッダー/フッターの部品の名前の比べが同じになる）・ASCII でないリレーションシップの種類。理由の種類ごとの件数は、取り込みの終わりのログ（段階ごとの時間の後）と perf の結果に出す。どれも PowerShell の読み手が、今と同じユニットか例外にする。
+- 読む量の上限は PowerShell の読み手と同じ値（部品 100 MB・1 ファイルの合計 300 MB。`office_reader.ps1` の値を頼みで渡す）を、同じ順で数える。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める（申告の大きさぶんを先に確保せず、32 KB ずつ読む）。本文などの大きな部品は `XmlReader` で流して読み（再帰しない）、DTD は禁じ、外の資源は読まない（`tests/meta/safety.Tests.ps1` が、DTD を処理する・外の資源を読む書き方を禁じ、`XmlDocument` を作るのは DTD を禁じた読み手から読む 1 か所だけであることを確かめる）。要素の入れ子の上限（256 段。`office_reader.ps1` の `xmlMaxDepth` を頼みの `XmlMaxDepth` で渡す）を超えた部品があれば読まずに返し、要素の文字は `InnerText`・`OuterXml` を使わずに流して読む（[入れ子の深い XML](../indexing/office-apps.md#入れ子の深い-xml)）。正規表現は 5 秒で時間切れにする。
 - 2 つの読み手が同じ結果を出すことは、`tests/tebunko/core/native_office.Tests.ps1` の表で守る（`tests/testdata` の Word・PowerPoint の文書すべてと、細かい形を並べた文書で、ユニットと TSV のバイト列を比べる。「DLL あり」の run だけ流れる）。
 
 **課題:**
 
 - 2 つの読み手に同じ規則がある。PowerShell の読み手を直したら、C# も同じ PR で直す（表のテストが落ちて気づく。`tools/run_commit_tests.ps1` は、どちらを変えても表を流す）。
 - 1 件の時間の上限（中止の印）は、まだ無い（PowerShell の読み手と同じ）。
-- XML の深さの上限が無い。`XmlDocument` で読む部品（リレーションシップ・コメント・グラフ・プレゼンテーション情報）は、要素の入れ子が深いと `InnerText` がスタックオーバーフローでプロセスごと落ち、`OuterXml` は入れ子の深さに対して 2 乗で時間が伸びる（レビューで確かめた。PowerShell の読み手も同じ）。読む量の上限（部品 100 MB）の中でも起きうるので、深さの上限と `InnerText`・`OuterXml` の置き換えは、両方の読み手を直す別の課題にする。
 
 ## 採らなかった案
 

@@ -1727,6 +1727,110 @@ Describe "newXmlDocument" -Tag Unit {
     }
 }
 
+Describe "XML の入れ子の上限（newXmlDocument・readXmlLines）" -Tag Unit {
+    BeforeAll {
+        # 根の要素から数えて $depth 段の入れ子（最も深い要素に文字を持つ）
+        function deepXml([int]$depth) {
+            return "<w:x $wNs>" + ("<w:x>" * ($depth - 1)) + "深い" + ("</w:x>" * $depth)
+        }
+    }
+
+    It "上限（<limit> 段）ちょうどは読め、1 段でも超えたら読めない文書の文言の例外にする（<reader>）" -TestCases @(
+        @{ reader = "newXmlDocument"; limit = 256 }
+        @{ reader = "readXmlLines"; limit = 256 }
+    ) {
+        param ($reader, $limit)
+        $script:xmlMaxDepth | Should -Be $limit
+        $read = $(if ($reader -eq "newXmlDocument") { { param ($xml) [void](newXmlDocument $xml) } } else { { param ($xml) [void](readXmlLines $xml $wNs) } })
+        { & $read (deepXml $limit) } | Should -Not -Throw
+        { & $read (deepXml ($limit + 1)) } | Should -Throw -ExpectedMessage ${xmlTooDeepMessage}
+    }
+
+    It "readXmlLines に読み込み済みの要素を渡すと、文字列にし直さずにその要素の中を読む" {
+        $doc = newXmlDocument "<w:comments $wNs><w:comment>$(wPara '一')$(wPara '二')</w:comment><w:comment>$(wPara '別')</w:comment></w:comments>"
+        @(readXmlLines -ns "http://schemas.openxmlformats.org/wordprocessingml/2006/main" -node $doc.DocumentElement.FirstChild | ForEach-Object { $_.Text }) -join "|" | Should -Be "一|二"
+    }
+}
+
+Describe "入れ子を再帰せずに読む（readXmlNodeText・readXmlElementTexts・testInsideElement）" -Tag Unit {
+    BeforeAll {
+        $ns = "urn:test"
+    }
+
+    It "readXmlNodeText は InnerText と同じ文字（文字・CDATA・意味のある空白。注釈は除く）を返し、`$null なら空" {
+        $doc = newXmlDocument "<t:a xmlns:t=`"urn:test`">前<t:b><![CDATA[x<y]]><!-- 注釈 --><t:c xml:space=`"preserve`">  </t:c></t:b>後</t:a>"
+        readXmlNodeText $doc.DocumentElement | Should -BeExactly $doc.DocumentElement.InnerText
+        readXmlNodeText $null | Should -BeExactly ""
+    }
+
+    It "readXmlNodeText は、上限ちょうどの深い入れ子の文字も読む" {
+        $doc = newXmlDocument (("<a>" * 256) + "深い" + ("</a>" * 256))
+        readXmlNodeText $doc.DocumentElement | Should -BeExactly "深い"
+    }
+
+    It "readXmlElementTexts: <label>" -TestCases @(
+        @{ label = "名前の要素ごとの文字を文書の順に返す（自身は数えない・空の要素は空文字）"; xml = "<t:v xmlns:t=`"urn:test`"><t:v>一</t:v><t:x><t:v>二<t:b>三</t:b></t:v></t:x><t:v/></t:v>"; skip = ""; expected = "一|二三|" }
+        @{ label = "見つけた要素の中の同じ名前の要素は別に返さない（外の文字に含まれる）"; xml = "<t:r xmlns:t=`"urn:test`"><t:v>外<t:v>中<t:v>奥</t:v></t:v></t:v><t:v>次</t:v></t:r>"; skip = ""; expected = "外中奥|次" }
+        @{ label = "名前空間と大文字・小文字が違う要素は数えない"; xml = "<t:r xmlns:t=`"urn:test`" xmlns:o=`"urn:other`"><o:v>他</o:v><t:V>大</t:V><t:v>当</t:v></t:r>"; skip = ""; expected = "当" }
+        @{ label = "読まない要素（ふりがな）の中は読まない"; xml = "<t:r xmlns:t=`"urn:test`"><t:v>本文</t:v><t:rPh><t:v>ふりがな</t:v></t:rPh></t:r>"; skip = "rPh"; expected = "本文" }
+    ) {
+        param ($label, $xml, $skip, $expected)
+        $doc = newXmlDocument $xml
+        (@(readXmlElementTexts $doc.DocumentElement "v" $ns $skip) -join "|") | Should -BeExactly $expected
+    }
+
+    It "testInsideElement: 祖先に同じ名前（と名前空間）の要素があるか" {
+        $doc = newXmlDocument "<t:r xmlns:t=`"urn:test`" xmlns:o=`"urn:other`"><t:c><t:x><t:c/></t:x></t:c><o:c><t:c/></o:c></t:r>"
+        $all = @($doc.GetElementsByTagName("c", $ns))
+        testInsideElement $all[0] "c" $ns | Should -BeFalse
+        testInsideElement $all[1] "c" $ns | Should -BeTrue
+        testInsideElement $all[2] "c" $ns | Should -BeFalse
+        testInsideElement $all[2] "c" | Should -BeTrue  # 名前空間を問わない
+    }
+}
+
+Describe "Excel の図形・コメントの入れ子の深い XML（readXlsxShapeRows・readXlsxCommentRows）" -Tag Unit {
+    BeforeAll {
+        $threadedNs = 'xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"'
+    }
+
+    It "図形の入れ子が上限を超えたら、読めない文書の文言の例外にする（上限ちょうどは読む）" {
+        # 根（wsDr）・位置（twoCellAnchor）・グループの入れ子・図形の文字（sp/txBody/a:p/a:r/a:t の 5 段）
+        $shape = xSp @("奥の図形")
+        $fits = "<xdr:wsDr $xdrNs>$(xAnchor 1 2 (('<xdr:grpSp>' * 249) + $shape + ('</xdr:grpSp>' * 249)))</xdr:wsDr>"
+        @(readXlsxShapeRows $fits | ForEach-Object { $_.Text }) | Should -Be @("奥の図形")
+        $deep = $fits.Replace("<xdr:grpSp>", "<xdr:grpSp><xdr:grpSp>").Replace("</xdr:grpSp>", "</xdr:grpSp></xdr:grpSp>")
+        { readXlsxShapeRows $deep } | Should -Throw -ExpectedMessage ${xmlTooDeepMessage}
+    }
+
+    It "位置の中の位置（正しい文書には無い）は、外の図形の文字に含めて 1 つにする" {
+        $inner = xAnchor 5 5 (xSp @("中"))
+        $xml = "<xdr:wsDr $xdrNs>$(xAnchor 1 2 ((xSp @('外')) + $inner))</xdr:wsDr>"
+        $rows = @(readXlsxShapeRows $xml)
+        $rows.Count | Should -Be 1
+        $rows[0].Row | Should -Be 3
+        $rows[0].Column | Should -Be 2
+    }
+
+    It "コメントの入れ子が上限を超えたら、読めない文書の文言の例外にする（メモ・スレッド形式）" {
+        $memo = "<comments $xNs><commentList><comment ref=`"A1`"><text>" + ("<r>" * 300) + ("</r>" * 300) + "</text></comment></commentList></comments>"
+        { readXlsxCommentRows $memo @() } | Should -Throw -ExpectedMessage ${xmlTooDeepMessage}
+        $threaded = "<ThreadedComments $threadedNs><threadedComment ref=`"A1`">" + ("<x>" * 300) + ("</x>" * 300) + "</threadedComment></ThreadedComments>"
+        { readXlsxCommentRows $null @($threaded) } | Should -Throw -ExpectedMessage ${xmlTooDeepMessage}
+    }
+
+    It "コメントの中のコメント（正しい文書には無い）は、外のコメントの文字に含めて 1 つにする（メモ・スレッド形式）" {
+        $memo = "<comments $xNs><commentList><comment ref=`"A1`"><text><t>外</t></text><comment ref=`"B2`"><text><t>中</t><rPh><t>ふりがな</t></rPh></text></comment></comment></commentList></comments>"
+        $result = readXlsxCommentRows $memo @()
+        @($result.Keys) -join "|" | Should -Be "A1"
+        $result["A1"] | Should -Be "外中"
+        $threaded = "<ThreadedComments $threadedNs><threadedComment ref=`"A1`"><text>外</text><threadedComment ref=`"B2`"><text>中</text></threadedComment></threadedComment></ThreadedComments>"
+        $result = readXlsxCommentRows $null @($threaded)
+        @($result.Keys) -join "|" | Should -Be "A1"
+        $result["A1"] | Should -Be "外`n中"
+    }
+}
+
 Describe "readDocxUnits・readPptxUnits・readXlsxObjectUnits（部品がサイズの上限を超えたZIP）" -Tag Io {
     It "readDocxUnits: 本文（word/document.xml）が部品の上限を超えたら、大きすぎるという例外にする" {
         $orig = $script:zipPartMaxBytes
