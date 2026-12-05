@@ -5214,11 +5214,11 @@
 </tr>
 <tr>
 <td>読めないもの</td>
-<td>確かめていない部品（知らない <code>[]</code> の部品・表に無い組み込みの番号・<code>[DBNum1]</code>・<code>[DBNum2]</code> の日付・分子の大きい仮分数・1E+28 を超える値の分数・頼みにシステムの長い日付と時刻の形が無いなど）に当たったセルは、字を作らずに <code>unsupported-format:</code> と部品の名前を返す。呼ぶ側は、そのブックを Excel に回す（ほかのセルは続けて読む）</td>
+<td>確かめていない部品（知らない <code>[]</code> の部品・表に無い組み込みの番号・<code>[DBNum1]</code>・<code>[DBNum2]</code> の日付・分子の大きい仮分数・1E+28 を超える値の分数・日付の書式の <code>[$-xxx]</code> の言語が日本語（411）・英語（米国）（409）・指定なし以外・頼みにシステムの長い日付と時刻の形が無いなど）に当たったセルは、字を作らずに読めないにする（ほかのセルは続けて読む）。読めない理由（<code>Reasons</code>）は 2 種類: 確かめていない部品は <code>unsupported-format: &lt;部品の名前&gt;</code>（例 <code>unsupported-format: locale:407</code>）、計算の中の例外（数でない値など）は <code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（例 <code>FormatException: …</code>）。どちらでも、呼ぶ側はそのブックを Excel に回す</td>
 </tr>
 <tr>
 <td>地域の設定</td>
-<td>OS の地域の設定は読まない。システムの長い日付（<code>[$-F800]</code>）と時刻（<code>[$-F400]</code>）は、Excel の書式コードの形で頼みに入れて渡す（渡すのは、ブックの読み手を入れるとき）</td>
+<td>OS の地域の設定は読まない。現在のカルチャにも依らない（大文字と小文字を区別しない比べは <code>CultureInvariant</code>）。システムの長い日付（<code>[$-F800]</code>）と時刻（<code>[$-F400]</code>）は、Excel の書式コードの形で頼みに入れて渡す（渡すのは、ブックの読み手を入れるとき）</td>
 </tr>
 <tr>
 <td>状態</td>
