@@ -36,9 +36,12 @@
 # 検索（語ごとの 1 回目と 2 回目）と全件の出力を、ローカルの後にもう一度測り、ローカルとの比を出す（measure_perf.ps1 -ShareIndex）。defender・cold と組み合わせられる。base_ref があるときは測らない。
 # 共有は同じ実行機の中にあるので、ネットワークの遅れと帯域は入らない（SMB を通る分だけ）。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f full_export=1 -f defender=1 -f cold=1 -f share=1
-# C# の部品（入力 native が 1 のとき）は、計測対象のコード（ref）の置き場に scripts/native/build.ps1 で DLL をビルドして置き、「DLL あり」で測る（前の ref には置かない）。
-# 読み込めることを確かめてから測る（読み込めなければ失敗にする）。既定 0 は DLL を置かない（公式の配布物と同じ「DLL なし」）。
-#   gh workflow run perf.yml -f ref=<ref> -f base_ref=main -f scale=1 -f count=3 -f rounds=4 -f defender=1 -f native=1
+# C# の部品（DLL）ありで測る（入力 native が 1）ときは、測る ref の scripts\native\build.ps1 で DLL をビルドして置いてから測る。
+# 置いた DLL を別のプロセスで読み込めること（loaded）を確かめてから測る（読み込めなければ「DLL なし」の数字になるので失敗にする）。
+# 取り込みの結果（books.md・Summary）に、どの経路で読んだか（C# の部品の理由と、C# で読んだ件数・読み直しの理由ごとの件数）が出る。
+#   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=500 -f defender=1 -f native=1
+# 前の版・DLL なし・DLL ありを同じ実行機で比べる（入力 native が compare）ときは、books の標本を 3 つで rounds 組、順を入れ替えながら取り込む（tools/perf/book_compare.ps1。結果は book_compare.md）:
+#   gh workflow run perf.yml -f ref=<ref> -f base_ref=<前の ref> -f scale=0.04 -f count=1 -f books=500 -f defender=1 -f native=compare -f rounds=6
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。
 name: perf
@@ -136,9 +139,9 @@ on:
         options: ["0", "1"]
         default: "0"
       native:
-        description: C# の部品（DLL）を計測対象のコード（ref）にビルドして置き、「DLL あり」で測る（1 で置く。前の ref には置かない。読み込めなければ失敗にする。既定 0 は DLL なし）
+        description: C# の部品（DLL）。0（既定）は置かない＝公式の配布物と同じ「DLL なし」。1 は測る ref の scripts\native\build.ps1 でビルドして置いてから測る（base_ref があるときも ref だけに置くので、前と後の比べは「前（DLL なし）と後（DLL あり）」になる）。compare は books の標本を、base_ref（DLL なし）・ref の DLL なし・ref の DLL ありの 3 つで、同じジョブの中で rounds 組交互に取り込んで比べる（base_ref と books が要る。検索は測らない）。build.ps1 が無い ref では失敗にする
         type: choice
-        options: ["0", "1"]
+        options: ["0", "1", "compare"]
         default: "0"
 
 permissions:
@@ -170,6 +173,23 @@ jobs:
           ref: ${{ inputs.ref }}
           path: target
           persist-credentials: false
+
+      # 管理者と同じ手順（Windows に入っている csc.exe だけ）で、測る ref の C# の部品をビルドし、その ref の scripts\native\ に置く
+      - name: C# の部品（DLL）をビルドする（入力 native が 1 のとき）
+        if: ${{ inputs.native == '1' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $build = ".\target\scripts\native\build.ps1"
+          if (!(Test-Path -LiteralPath $build)) { throw "The ref has no scripts\native\build.ps1: input native=1 cannot be used." }
+          & $build
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native DLL: built by scripts\native\build.ps1 and placed (input native=1)`n`n", (New-Object System.Text.UTF8Encoding($false)))
+          $dll = Join-Path $PWD "target\scripts\native\tebunko.core.dll"
+          $native = Join-Path $PWD "target\scripts\tebunko\core\native.ps1"
+          $reason = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$native'; (resolveNativeCore -dllPath '$dll' -singleScript `$false -disabled `$false).Reason"
+          Write-Host "native: $reason"
+          if ("$reason".Trim() -ne "loaded") { throw "The DLL is not used: $reason" }
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native: $reason`n`n", (New-Object System.Text.UTF8Encoding($false)))
 
       - name: 前の ref の計測対象のコードをチェックアウトする
         if: ${{ inputs.base_ref != '' }}
@@ -214,7 +234,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: 本物のブックの標本を作る
-        if: ${{ inputs.books != '0' && inputs.base_ref == '' }}
+        if: ${{ inputs.books != '0' && (inputs.base_ref == '' || inputs.native == 'compare') }}
         shell: powershell
         env:
           BOOKS: ${{ inputs.books }}
@@ -261,22 +281,6 @@ jobs:
           $out = Join-Path $work "result"
           & .\tool\tools\perf\new_share.ps1 -Path $work -Out $out -RootFile (Join-Path $env:RUNNER_TEMP "perf_share_root.txt")
           [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "share.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
-
-      - name: C# の部品（DLL）をビルドする（計測対象のコードだけ）
-        # 管理者と同じ手順で DLL をビルドして計測対象のコードの置き場に置き、別のプロセスで読み込めることを確かめる（読み込めなければ「DLL なし」の数字になるので止める）
-        if: ${{ inputs.native == '1' }}
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $build = Join-Path $PWD "target\scripts\native\build.ps1"
-          if (!(Test-Path -LiteralPath $build)) { throw "scripts/native/build.ps1 is not in the ref." }
-          & $build
-          $dll = Join-Path $PWD "target\scripts\native\tebunko.core.dll"
-          $native = Join-Path $PWD "target\scripts\tebunko\core\native.ps1"
-          $reason = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$native'; (resolveNativeCore -dllPath '$dll' -singleScript `$false -disabled `$false).Reason"
-          Write-Host "native: $reason"
-          if ("$reason".Trim() -ne "loaded") { throw "The DLL is not used: $reason" }
-          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native: $reason`n", (New-Object System.Text.UTF8Encoding($false)))
 
       - name: 計測する
         if: ${{ inputs.base_ref == '' }}
@@ -328,6 +332,7 @@ jobs:
           REF: ${{ inputs.ref }}
           RUN_ID: ${{ github.run_id }}
           BOOKS: ${{ inputs.books }}
+          NATIVE: ${{ inputs.native }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
@@ -342,7 +347,7 @@ jobs:
           foreach ($m in $measured) {
             $format = $m[0]; $sample = Join-Path $work $m[1]; $name = $m[2]
             $out = Join-Path $work "result\$name"
-            & .\tool\tools\measure_perf.ps1 -Office (Join-Path $sample $format) -Repeat 1 -Work (Join-Path $work "books\work-$name") -Tool target -Label "$env:REF ($short) $name" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out $out
+            & .\tool\tools\measure_perf.ps1 -Office (Join-Path $sample $format) -Repeat 1 -Work (Join-Path $work "books\work-$name") -Tool target -Label "$env:REF ($short) $name native=$env:NATIVE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out $out
             # keep these metrics apart from the replicated-file ingest (input ingest) and from each other: ingest_* -> books_<n>_docx_ingest_* / books_xlsx_ingest_*
             $csv = Join-Path $out "metrics.csv"
             $prefix = $name.Replace("-", "_") + "_ingest_"
@@ -353,8 +358,28 @@ jobs:
           }
           & .\tool\tools\perf\book_estimate.ps1 -Runs $runs.ToArray() -Out (Join-Path $work "result")
 
+      - name: 本物のブックの取り込みを、前の版・DLL なし・DLL ありで交互に測る（入力 native が compare のとき）
+        if: ${{ inputs.books != '0' && inputs.base_ref != '' && inputs.native == 'compare' }}
+        shell: powershell
+        env:
+          BOOKS: ${{ inputs.books }}
+          ROUNDS: ${{ inputs.rounds }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          # the same ref with the native DLL built by the administrator's procedure (csc.exe only), next to the ref without it
+          if (!(Test-Path -LiteralPath ".\target\scripts\native\build.ps1")) { throw "The ref has no scripts\native\build.ps1: input native=compare cannot be used." }
+          Copy-Item -LiteralPath ".\target" -Destination ".\target-dll" -Recurse
+          & ".\target-dll\scripts\native\build.ps1"
+          $variants = @(("base=" + (Resolve-Path ".\base").Path), ("nodll=" + (Resolve-Path ".\target").Path), ("dll=" + (Resolve-Path ".\target-dll").Path))
+          foreach ($n in $env:BOOKS.Split(",")) {
+            $out = Join-Path $work "result\books-$n-compare"
+            & .\tool\tools\perf\book_compare.ps1 -Sample (Join-Path $work "books\sample-$n") -Variants $variants -Rounds ([int]$env:ROUNDS) -Work (Join-Path $work "books\compare-$n") -Out $out
+            [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "book_compare.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+          }
+
       - name: 前と後を比べて測る
-        if: ${{ inputs.base_ref != '' || inputs.scattered == '1' }}
+        if: ${{ (inputs.base_ref != '' && inputs.native != 'compare') || inputs.scattered == '1' }}
         shell: powershell
         env:
           BASE_REF: ${{ inputs.base_ref }}

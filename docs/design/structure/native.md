@@ -14,7 +14,7 @@
 
 ## 今の形
 
-C# の部品を使うのは、検索の照合（下の [照合（T5）](#照合t5)。DLL があるときだけ）だけ。インデックス作成・出力・画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、インストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）と、下の C# の部品の土台（`scripts/native/`・`scripts/tebunko/core/native.ps1`）で使う。
+C# の部品に切り替えたのは、検索の照合（下の [照合（T5）](#照合t5)）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）だけ（どちらも DLL があるときだけ）。出力・画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、ほかにインストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）で使う。
 
 遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（[検索を速くする仕組み](../search/speed.md)・[取り込みの並列化](../indexing/parallel.md)）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）と、最初の部品の照合（T5）が入っている。
 
@@ -46,7 +46,7 @@ C# の部品を使うのは、検索の照合（下の [照合（T5）](#照合t
 
 ### ビルドと版の印
 
-部品のうち、照合（T5）だけを C# に切り替えた（[照合（T5）](#照合t5)）。口の版を返す `NativeInfo.Contract` は 2。
+中身は、口の版を返す `NativeInfo.Contract`（2）、照合 `Matcher.Run`（`Matcher.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）。
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
@@ -55,7 +55,7 @@ C# の部品を使うのは、検索の照合（下の [照合（T5）](#照合t
 **具体的な形:**
 
 - ソース: `scripts/native/*.cs`（配布物に入る）。C# 5 の範囲で書く。
-- ビルド: `scripts/native/build.ps1` が、.NET Framework 4 の `csc.exe`（`RuntimeEnvironment.GetRuntimeDirectory()` の下）を `-noconfig -target:library -optimize+ -warnaserror+ -codepage:65001 -langversion:5` で呼ぶ。参照は .NET Framework の標準のアセンブリ（`System.dll`・`System.Core.dll`）だけ。版の印を書く一時のソース（`AssemblyMark.cs`）は置き場の `obj\` に作って消す（ソースのフォルダの `*.cs` に混ぜない）。作った後に印を読み直して確かめる。前例は `tools/new_installer.ps1`（同じ `csc.exe` で起動口の exe を作る）。
+- ビルド: `scripts/native/build.ps1` が、.NET Framework 4 の `csc.exe`（`RuntimeEnvironment.GetRuntimeDirectory()` の下）を `-noconfig -target:library -optimize+ -warnaserror+ -codepage:65001 -langversion:5` で呼ぶ。参照は .NET Framework の標準のアセンブリ（`System.dll`・`System.Core.dll`・`System.Xml.dll`・`System.IO.Compression.dll`。後の 2 つは Word・PowerPoint の読み手が ZIP と XML を読むため）だけ。版の印を書く一時のソース（`AssemblyMark.cs`）は置き場の `obj\` に作って消す（ソースのフォルダの `*.cs` に混ぜない）。作った後に印を読み直して確かめる。前例は `tools/new_installer.ps1`（同じ `csc.exe` で起動口の exe を作る）。
 - 版の印: `build.ps1` が、ソース全部の SHA-256 を `AssemblyInformationalVersion` として書き込む。ソースは `scripts/native/` の直下の `*.cs` で、名前の序数の順に「名前・0x00・中身・0x00」をつないでハッシュする（`native.ps1` の `getNativeSourceHash`。ビルドと読み込みで同じ関数を使う）。`AssemblyFileVersion` は数字の形（`<口の版>.0.0.0`）で書く（書かないと 0.0.0.0 になる）。`getNativeCore` は `FileVersionInfo` の ProductVersion でこれを読み、今のソースの値と比べる。ProductVersion は DLL を読み込まずに読める（UNC の置き場でも）。
   - 数字の形でない `AssemblyInformationalVersion` を書いても、警告 CS1607 は出ない（出るのは `AssemblyFileVersion` が数字の形でないときだけ。試作で確かめた）。`-warnaserror+` のままビルドできる。
   - ハッシュは、禁止の語（`tools/script_rules.ps1` の WeakHash。SHA256Managed を禁じる）に当たらない方法で求める（今の決まりどおり CryptoServiceProvider）。
@@ -66,7 +66,7 @@ C# の部品を使うのは、検索の照合（下の [照合（T5）](#照合t
 
 - **ビルドするのは社内の管理者。** 1 回ビルドして、DLL を入れた形で社内に配る。利用者は何もしない。
 - **zip 版:** 管理者が、配布物の中の決まった場所に DLL を置いて配る。`getNativeCore` はその場所だけを見る。公式の zip・インストーラー・単一 .ps1 版は DLL を含まない（署名した DLL は配らない）。
-- **インストーラー版:** 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。インストーラーは更新のときに前の `scripts\` を消してから入れる（[開示事項](../../safety/disclosure.md)）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。公式のインストーラーで上書きしても DLL が消える（DLL が無い形なので、ステータスバーにも出ない）。手順は [速くする部品（DLL）の導入](../../guide/native.md)。
+- **インストーラー版:** 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。インストーラーは更新のときに前の `scripts\` を消してから入れる（[開示事項](../../safety/disclosure.md)）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。公式のインストーラーで上書きしても DLL が消える（DLL が無い形なので、ステータスバーにも出ない）。手順は [高速化モジュールの導入](../../guide/native.md)。
   - **`tools/new_installer.ps1 -PackageDir <フォルダ>`（git が要らない形）。** 管理者は、公式の zip を展開して `build.ps1` で DLL をビルドしたフォルダを渡す。`new_installer.ps1` は、そのフォルダの `scripts\`（DLL を含む）・`LICENSE`・`VERSION.txt` をそのまま入れ、版は `VERSION.txt` から取る。DLL が無い・版の印がそのフォルダのソースと合わないときは止まる。`new_installer.ps1` と `installer\` は、同じタグの「Source code (zip)」（GitHub がリリースに付けるソースの zip）を展開したものを使う。ソースの zip はカタログ・来歴の署名の対象の外なので、配布物の `scripts\` とソースの `scripts\` が同じ中身か（改行の決まりの無いテキストだけ、CRLF と LF の違いは見ない。そのファイルの改行が 2 つの zip で違いうるため。行の途中の単独の CR は違いとみなす。ほかはバイト単位で比べる）、DLL のほかに余分なファイルが無いかを比べ、違えば止まる。`-OutDir` にソースの根を指すと止まる（出力先の `installer\` を消して作り直すため）。
   - 「管理者はタグを clone する」形は採らない。決定は「ビルドの道具は Windows の `csc.exe` だけ（インストーラーには Inno Setup も）」で、社内の PC に git を入れることを前提にできないため。また、zip 版のためにビルドした同じフォルダから作れるので、1 回のビルドで zip 版とインストーラー版の両方を配れ、`VERSION.txt`（タグとコミットの SHA）も公式の zip のものがそのまま入る。
   - 公式のインストーラー（`-Version` だけ。`release.yml`）は、`scripts\` のうち git で追跡しているものだけを入れる（zip と同じ。手元でビルドした DLL を入れない）。
@@ -97,13 +97,14 @@ C# の部品を使うのは、検索の照合（下の [照合（T5）](#照合t
 - C# の型名を書くのは `native.ps1` だけ。ほかのファイルは `getNativeCore` が返す値で呼ぶ。
 - 読み込み: `[Reflection.Assembly]::LoadFrom`。`native.ps1` の 1 か所だけ。読めないときに `Assembly.Load(byte[])` で読み直さない（AMSI と EDR に咎められる形のため）。
 - `getNativeCore` は、最初に言語モード（`$ExecutionContext.SessionState.LanguageMode`）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは `LoadFrom` が失敗し、`try`/`catch` の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（試作で確かめた）。
-- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。DLL が置いてあるのに使えないときは、画面の起動のときに理由を `gui_error_log.txt` に書く（下のステータスバーと同じ時機）。どの道を通ったかを道具ごとにログに書くのは、まだ入っていない（perf では、検索の結果に通った道を残す）。
-- 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。照合のプールが `getNativeCore` を読み込まず、司令の結果を引数で受け取ることは、`tests/tebunko/search/native_match.Tests.ps1`（タグ `Meta`）が確かめる。
-- perf は、入力 `native` で計測対象のコードに DLL をビルドして置き、別のプロセスで読み込めることを確かめてから測る（読み込めなければ失敗にする。Summary に `native: loaded` を出す）。計測の結果（result.json の検索の `Native`）に、通った道（`getNativeCoreStatus` の `Reason`）を残す。
+- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。DLL が置いてあるのに使えないときは、画面の起動のときに理由を `gui_error_log.txt` に書く（下のステータスバーと同じ時機）。
+- 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。司令が `exportNativeCoreState` で渡す形にし、取り込みのワーカーはスレッドの始めに `importNativeCoreState` で受け取る（決め直さない。PowerShell の経路に倒す切り替えも一緒に渡る）。`tests/meta/safety.Tests.ps1` が、取り込みのワーカーに渡していることを確かめる。 照合のプールには、検索の司令が `searchContentIndex` で決めた結果を引数で渡す（照合のプールが `getNativeCore` を読み込まないことは、`tests/tebunko/search/native_match.Tests.ps1`（タグ `Meta`）が確かめる）。
+- どの経路を通ったかを、ログと perf の結果に出す。インデックス作成のログには、取り込みの始めに 1 行（C# の部品で読むか、使わないときは理由）を書く。perf の取り込みの結果（`tools/perf/measure_ingest.ps1` の JSON の `Native`）には理由を出す。 perf の検索の結果（result.json の検索の `Native`）にも理由を出す。perf の入力 `native` が 1 のときは、置いた DLL を別のプロセスで読み込めること（`loaded`）を確かめてから測る（読み込めなければ失敗にする）。
 - **PowerShell の経路に切り替える仕組み**（`setNativeCoreEnabled $false`）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで `getNativeCore` に「使わない」と言わせる。
-- **ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ**（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す（バージョン情報への表示は、まだ入っていない）。
-  - 画面の起動のとき（`loadStartupData` の終わり）に、裏の仕事で `getNativeCoreStatus` を呼んで決める（ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。出すかと文言は判断層の `getNativeStatusView`（`ui/shell/status_bar_view.ps1`）、出す先はステータスバーの右の `NativeStatusText`（`ui/shell/status_bar.ps1` の `showNativeStatus`）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。理由ごとの文言は [画面に出すメッセージの一覧](../gui/messages.md#画面全体)、利用者と管理者向けの説明は [速くする部品（DLL）の導入](../../guide/native.md#ステータスバーの知らせ)。
+- **ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ**（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。
+  - 画面の起動のとき（`loadStartupData` の終わり）に、裏の仕事で `getNativeCoreStatus` を 1 回だけ呼んで決める（`ui/shell/status_bar.ps1` の `startNativeStatusCheck`。ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。結果は、ステータスバーとバージョン情報の両方へ渡す。出すかと文言は判断層の `getNativeStatusView`（`ui/shell/status_bar_view.ps1`）、出す先はステータスバーの右の `NativeStatusText`（`ui/shell/status_bar.ps1` の `showNativeStatus`）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。使えない理由の短い文は、ステータスバーとバージョン情報で同じ関数（`getNativeShortReason`）から取る。理由ごとの文言は [画面に出すメッセージの一覧](../gui/messages.md#画面全体)、利用者と管理者向けの説明は [高速化モジュールの導入](../../guide/native.md#ステータスバーの知らせ)。
   - 出さない理由: 使っている（`loaded`）・DLL が無い（`no-dll`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・PowerShell の道に倒す切り替え（`disabled`）。
+  - **バージョン情報**の「高速化モジュール：」の行には、いつも出す。使っている（版 = ソースの SHA-256 の先頭 12 文字。`getNativeCoreStatus` の `Mark`）・置いていない・使えない（理由つき。制限言語モード・単一 .ps1 版も理由として出す）。ダイアログは、上の裏の仕事の結果（`ui/about_dialog.ps1` の `setAboutNativeStatus` で覚えたもの）を文にして出すだけ。文は判断層の `getAboutNativeText`（`ui/about_view.ps1`）。
 
 置き場ごとの読み込み（試作で確かめた。2026-12-01。新しい `powershell.exe` から `LoadFrom`）:
 
@@ -186,6 +187,26 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 - どの語も G4 の幅（+10%）の中。通った道は計測の結果（result.json の検索の `Native`）に残る（DLL なしは `no-dll`）。
 - DLL なしと main の比べ（run 47124191561。9a8b1a9・EPYC 7763。6 時間の上限で止まり、main 3 組・この版 2 組の値）でも、全部の語で main の ±2% の中だった。
 
+### Word・PowerPoint の読み手（T1 抽出の一部）
+
+**決定:** 新形式（ZIP）の Word・PowerPoint の文書（`.docx`・`.docm`・`.pptx`・`.pptm`）は、DLL があれば C# の読み手（`scripts/native/OfficeReader.cs` の `OfficeReader.Read`）で読む。図形（テキストボックス・SmartArt・グラフ）・コメント・ヘッダー/フッター・脚注・ノート・スライドマスターも含めて、PowerShell の読み手（`readDocxUnits`・`readPptxUnits`。[Word](../indexing/word.md)・[PowerPoint](../indexing/powerpoint.md)）と同じユニット（場所の名前 → 行の並び）を返し、その先（TSV を書く `writeUnits`）は同じ。
+
+**意図:** 抽出は取り込みのワーカーの 1 件の時間の大半で、PowerShell の読み手では 1 件 0.8〜1.3 秒かかっていた。C# にすると、ワーカーの 1 件あたりの時間は約 1.3 秒から約 0.1 秒（−93%）になり、DLL なしは前の版と同じ（+1.0%）だった（perf.yml の .docx の標本を同じ実行機で 6 組交互に取り込んだ中央値。AMD EPYC 7763・Defender あり。[取り込みの並列化 の「今の数字と実測」](../indexing/parallel.md#今の数字と実測)）。読み方の規則は変えないので、本文インデックスの中身は変わらず、取り込み直しも要らない。
+
+**具体的な形:**
+
+- 切り替えの口は 1 つ: `extract_office.ps1` の `readDocumentUnits` が `getNativeCore` を見て、使えれば `native.ps1` の `readNativeOfficeUnits` を呼ぶ。C# が読まなかったとき・DLL が使えないときは、今の PowerShell の読み手で読む。
+- 規則の正本は PowerShell の読み手で、C# はその写し（例外は `.xlsx` のセルだけ。[形式と定数の正本](#形式と定数の正本)）。文字列の比べは PowerShell と同じにする: `-eq`・`-in` は InvariantCulture で大文字と小文字を区別しない比べ（ソフトハイフンのように比べで無視される文字も同じに扱う）、hashtable（`@{}`）のキーは CurrentCultureIgnoreCase、`-match` は正規表現の IgnoreCase、HashSet は序数。`-like`（リレーションシップの種類の末尾）は ASCII のときだけ C# で比べる。
+- C# が読まずに返し（`Done` が偽）、PowerShell の読み手で読み直すとき: 埋め込み（`office_embedded.ps1` が読む）がある・大きさの上限を超えた・壊れた入力（ZIP・XML。例外の文言とログは PowerShell の読み手が作る）・PowerShell の hashtable や `Sort-Object` の並びで結果が決まる形（1 つのスライドに同じ種類のリレーションシップが 2 つ以上ある・本文から参照の無いコメントの番号が重なる・ヘッダー/フッターの部品の名前の比べが同じになる）・ASCII でないリレーションシップの種類。理由の種類ごとの件数は、取り込みの終わりのログ（段階ごとの時間の後）と perf の結果に出す。どれも PowerShell の読み手が、今と同じユニットか例外にする。
+- 読む量の上限は PowerShell の読み手と同じ値（部品 100 MB・1 ファイルの合計 300 MB。`office_reader.ps1` の値を頼みで渡す）を、同じ順で数える。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める（申告の大きさぶんを先に確保せず、32 KB ずつ読む）。本文などの大きな部品は `XmlReader` で流して読み（再帰しない）、DTD は禁じ、外の資源は読まない（`tests/meta/safety.Tests.ps1` が、DTD を処理する・外の資源を読む書き方を禁じ、`XmlDocument` を作るのは DTD を禁じた読み手から読む 1 か所だけであることを確かめる）。正規表現は 5 秒で時間切れにする。
+- 2 つの読み手が同じ結果を出すことは、`tests/tebunko/core/native_office.Tests.ps1` の表で守る（`tests/testdata` の Word・PowerPoint の文書すべてと、細かい形を並べた文書で、ユニットと TSV のバイト列を比べる。「DLL あり」の run だけ流れる）。
+
+**課題:**
+
+- 2 つの読み手に同じ規則がある。PowerShell の読み手を直したら、C# も同じ PR で直す（表のテストが落ちて気づく。`tools/run_commit_tests.ps1` は、どちらを変えても表を流す）。
+- 1 件の時間の上限（中止の印）は、まだ無い（PowerShell の読み手と同じ）。
+- XML の深さの上限が無い。`XmlDocument` で読む部品（リレーションシップ・コメント・グラフ・プレゼンテーション情報）は、要素の入れ子が深いと `InnerText` がスタックオーバーフローでプロセスごと落ち、`OuterXml` は入れ子の深さに対して 2 乗で時間が伸びる（レビューで確かめた。PowerShell の読み手も同じ）。読む量の上限（部品 100 MB）の中でも起きうるので、深さの上限と `InnerText`・`OuterXml` の置き換えは、両方の読み手を直す別の課題にする。
+
 ## 採らなかった案
 
 | 案 | 採らない理由 |
@@ -196,7 +217,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 
 ## これからの形（検討中）
 
-ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。C# に置くもの・ビルドと版の印・読み込みと経路の切り替えは、土台として上の「今の形」に移した。部品のうち照合（T5）とヒットの型は上の [照合（T5）](#照合t5) に移した。ほかの部品を C# にするのは、これから。
+ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。C# に置くもの・ビルドと版の印・読み込みと経路の切り替えは、土台として上の「今の形」に移した。部品のうち T1 抽出の .docx・.pptx は、上の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部) に移した。照合（T5）とヒットの型は上の [照合（T5）](#照合t5) に移した。ほかの部品を C# にするのは、これから。
 
 ### 前提
 
@@ -221,7 +242,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 
 | 部品 | すること | 呼ぶ場所（状態層） | DLL が無いとき | 同じ結果の確かめ方 |
 |---|---|---|---|---|
-| T1 抽出（.docx・.pptx・図形など） | 元のファイル 1 つ → 場所ごとの行（TSV） | `ingestFile` の中 | 今の PowerShell の読み手 | TSV がバイト単位で同じ。.docx・.pptx も C# の読み手にする（2026-12-03。今の .docx の流れは 5.4 万件で 6.9 時間の見込み（標本の 1 件の時間から）。C# の読み手の時間はまだ測っていない。[取り込みの並列化 の「これからの形」](../indexing/parallel.md#これからの形検討中)） |
+| T1 抽出（.docx・.pptx・図形など） | 元のファイル 1 つ → 場所ごとの行（TSV） | `ingestFile` の中 | 今の PowerShell の読み手 | TSV がバイト単位で同じ。.docx・.pptx は C# の読み手に切り替えた（上の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）。.xlsx の図形・コメント・ヘッダー/フッター（`readXlsxObjectUnits`）は、まだ PowerShell |
 | T1 抽出（.xlsx のセル） | 元のファイル 1 つ → TSV、または「Excel に回す」 | `extractWorkbook` の手前 | Excel（COM）。形式と定数の正本の例外（下） | 試験ブックと Excel の答え（[Excel の「これからの形」](../indexing/excel.md#これからの形検討中)） |
 | T2 本文の組み立て | 場所ごとの行・前の本文 → 本文インデックスのファイルの中身 | `convertFolderToContentIndex` | 今の実装 | 本文インデックスがバイト単位で同じ |
 | T3 索引の作成 | 本文インデックスの並び → 索引の区画 | `updateGramIndexOf` | PowerShell が「文書まで」の区画を作る | 文書の一覧が同じ |
