@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4437,6 +4437,11 @@
 <td>ファイルを分割する。取り込めなくてよいなら、そのままにする</td>
 </tr>
 <tr>
+<td><code>Officeファイルの中身の入れ子が深すぎるため読めません。</code></td>
+<td><code>.docx</code> <code>.pptx</code> を直接読むとき（Office を使わない）、ZIP の中の XML の要素の入れ子が上限（256 段）を超える（<code>newXmlDocument</code>・<code>readXmlLines</code>。<a href="../office-apps/#入れ子の深い-xml">入れ子の深い XML</a>）。壊れたか、読み手を止めるよう細工したファイルの見込み。取り込みの失敗になるのは、<code>.docx</code> <code>.pptx</code> の文書自身の部品で起きたときだけ。<code>.xlsx</code> の図形・コメントの部品では、セルの値は取り込み、<code>図形・コメントを読み取れませんでした</code> のログになる。<code>.xlsx</code> の図形の中のグラフ・SmartArt の部品では、その図形の文字だけを空にして続ける。埋め込んだファイルの部品では、その埋め込みだけを読まない（<code>埋め込みを読み取れませんでした</code> のログ）</td>
+<td>ファイルを Office で開いて保存し直す。取り込めなくてよいなら、そのままにする</td>
+</tr>
+<tr>
 <td><code>作業領域のコピーを消せませんでした: &lt;元のメッセージ&gt;</code></td>
 <td>ファイル（テキスト・PDF・Excel・Word・PowerPoint）を読み終えたあと、作業領域のコピーを消せなかった（ウイルス対策ソフトなどがコピーを開いている、など）。コピーが本文インデックスに混ざらないよう、取り込みの失敗にする（<code>invokeWithSourceCopy</code>。<a href="../text/#テキストファイルの抽出処理extracttextfile">テキストファイルの読み取り</a>）。残ったコピーは、次のファイルの前と次のインデックス作成の始めに片付けられる</td>
 <td>次のインデックス作成で取り込み直される。続くときは、作業領域（<code>work/tmp/</code>）をウイルス対策ソフトの対象から外す</td>
@@ -4662,7 +4667,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       

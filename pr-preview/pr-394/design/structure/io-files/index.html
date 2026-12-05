@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4944,7 +4944,7 @@
 <td>本文インデックス。インデックス作成が書き、検索・一覧が読む。インポートで置き換え、クロール対象から外したフォルダの分は消す。<code>&lt;名前&gt;.tmp</code> に書いてから置き換える（<code>writeContentIndexFile</code>）。改名のときは <code>&lt;名前&gt;_rename_&lt;PID&gt;</code> を経由する</td>
 </tr>
 <tr>
-<td><code>work/store/gram/&lt;インデックス名&gt;/</code>（<code>toc.tsv</code>・<code>g&lt;10 桁&gt;.seg</code>）</td>
+<td><code>work/store/gram/&lt;インデックス名&gt;/</code>（<code>toc.tsv</code>・<code>c&lt;10 桁&gt;.seg</code>）</td>
 <td>読む・書く</td>
 <td>2-gram の索引（検索で照合するファイルを絞る。作り直せる。<a href="../../index-data/gram-index/">2-gram の索引</a>）。区画は一時ファイルに書いて置き換える</td>
 </tr>
@@ -5027,6 +5027,11 @@
 <td><code>work/indexing.lock</code></td>
 <td>作る・閉じると消える</td>
 <td>インデックス作成の鍵（空のファイル。ほかに開けない形で開いたままにする。<code>openLockFile</code>）</td>
+</tr>
+<tr>
+<td><code>work/gram.lock</code></td>
+<td>作る・閉じると消える</td>
+<td>gram 索引の鍵（空のファイル。gram 索引を書く間だけ開いたままにする。<code>enterGramLock</code>）</td>
 </tr>
 <tr>
 <td><code>work/index/</code>（過去の版が置いた本文インデックス）</td>
@@ -5320,7 +5325,7 @@
 <tr>
 <td><code>store\gram\&lt;インデックス名&gt;\</code></td>
 <td>元のファイルの数に比例</td>
-<td>区画（<code>g&lt;10 桁&gt;.seg</code>）と目録 <code>toc.tsv</code>。作り直せる</td>
+<td>区画（<code>c&lt;10 桁&gt;.seg</code>）と目録 <code>toc.tsv</code>。作り直せる</td>
 </tr>
 <tr>
 <td><code>ingest_status.tsv</code></td>
@@ -5339,6 +5344,11 @@
 </tr>
 <tr>
 <td><code>indexing.lock</code></td>
+<td>作成（閉じると削除）</td>
+<td>1 つ</td>
+</tr>
+<tr>
+<td><code>gram.lock</code></td>
 <td>作成（閉じると削除）</td>
 <td>1 つ</td>
 </tr>
@@ -5564,6 +5574,14 @@
 <td>インデックス作成の間だけある。強制終了で残っても、誰も開いていなければ次の起動を止めない</td>
 </tr>
 <tr>
+<td><code>work/gram.lock</code></td>
+<td>鍵</td>
+<td>インデックス作成の回の終わり・画面の gram 索引を作る裏の仕事・ワークスペースを移す前の待ち</td>
+<td>無し</td>
+<td>空（<code>indexing.lock</code> と同じ）</td>
+<td>gram 索引を書く間だけある。強制終了で残っても、誰も開いていなければ次に作るのを止めない（<a href="../threads/#スレッドの一覧">プロセスとスレッド の「スレッドの一覧」</a>）</td>
+</tr>
+<tr>
 <td>一時の置き場の出力ファイル</td>
 <td>出力</td>
 <td>画面</td>
@@ -5591,10 +5609,9 @@
 </table>
 <p>各設定の意味は、使用する処理の設計書に記載する（クロール対象フォルダ → <a href="../../indexing/">インデックス作成</a>、検索対象インデックス → <a href="../../search/">検索</a>、画面での扱い → <a href="../settings-file/#画面での読み書き">設定ファイル（setting.config）</a>）。</p>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の <code>work/store/gram/&lt;インデックス名&gt;/</code> の行（区画の名前）と「増え方と片付け」の区画の行（大きさ）が変わり、ツールのフォルダの行に DLL が加わる。</p>
+<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「増え方と片付け」の区画の行（大きさ）が変わり、ツールのフォルダの行に DLL が加わる（区画の名前 <code>c&lt;10 桁&gt;.seg</code> は上の表に入った）。</p>
 <ul>
-<li>区画の名前は <code>&lt;欄&gt;&lt;10 桁の番号&gt;.seg</code> になる（今は <code>g&lt;10 桁&gt;.seg</code>）。大きさは「本文インデックスを超えない」線の中で、今（本文の約 4%）より 1 桁大きくなる（行まで絞る形は、試作で本文の 40%。scale 1 で 474 MB。<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
-<li>索引は、インデックス作成の回の外でも、裏の仕事のスレッドが書く（zip で取り込んだ直後・索引が無い・古いと分かったとき。<a href="../threads/#これからの形検討中">プロセスとスレッド の「これからの形」</a>）。</li>
+<li>区画の大きさは「本文インデックスを超えない」線の中で、今（本文の約 4%）より 1 桁大きくなる（行まで絞る形は、試作で本文の 40%。scale 1 で 474 MB。<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
 <li>ツールのフォルダ: <code>scripts/native/build.ps1</code> が <code>tebunko.core.dll</code> を書く（管理者が導入のときに 1 回）。<code>native.ps1</code> がそれを読む（読み込み中はロックされる）。</li>
 <li>C# の部品が読み書きするファイルは <a href="../native/">C# の部品（DLL）</a> の「部品の入出力のファイル」。C# は、PowerShell が渡した一時のパスに書くだけで、本物のファイルの入れ替えは PowerShell が行う（一時の名前 <code>.tmp</code>・<code>.new</code> に書いてから置き換える。今と同じ）。</li>
 </ul>
@@ -5700,7 +5717,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       

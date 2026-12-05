@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4562,6 +4562,11 @@
 <td>ワークスペースのフォルダに書き込める権限があるか、<code>indexing.lock</code> が読み取り専用になっていないかを確かめて、やり直す</td>
 </tr>
 <tr>
+<td><code>gram 索引の鍵のファイル（&lt;パス&gt;）を開けませんでした。ほかが gram 索引を書き終えた直後か、ワークスペースに書き込む権限がありません。しばらく待ってからやり直し、続くときはワークスペースのフォルダに書き込めるかを確かめてください。</code></td>
+<td>インデックス作成の回の終わりに gram 索引を合わせるとき、鍵のファイル <code>gram.lock</code> を開くときのアクセス拒否が、待つ時間（10 分）の間ずっと続いた。ログに「gram 索引を作れませんでした」として黄色で出し、インデックス作成は失敗にしない（索引が無い・古い分は、検索が全部を照合する）</td>
+<td>ワークスペースのフォルダに書き込める権限があるか、<code>gram.lock</code> が読み取り専用になっていないかを確かめる。次のインデックス作成か、画面を開いたときの裏の仕事で作り直される</td>
+</tr>
+<tr>
 <td><code>クロール対象フォルダが見つからなくなったため、インデックス作成を中止しました: &lt;パス&gt;（残り &lt;N&gt; 件は取り込まずに残しました。フォルダを使えるようにしてから、もう一度更新してください）</code></td>
 <td>インデックス作成中にクロール対象フォルダにアクセスできなくなった（ネットワークの切断・USB メモリの取り外し等）。残りのファイルをすべて失敗にしないよう中止する（<a href="../flow/">インデックス作成のメインフロー</a>）</td>
 <td>フォルダを使えるようにしてから、もう一度インデックス作成を始める（続きから取り込む）</td>
@@ -4706,7 +4711,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       

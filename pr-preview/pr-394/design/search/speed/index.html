@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -2819,6 +2819,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#照合を-c-の部品で行うdll-があるとき" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        照合を C# の部品で行う（DLL があるとき）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#用意の空の検索" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2868,17 +2879,6 @@
     <span class="md-ellipsis">
       
         検索の 1 回目の目標から出る求め
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#照合の条件はしかたを名前で選ぶ" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        照合の条件は「しかた」を名前で選ぶ
       
     </span>
   </a>
@@ -4431,6 +4431,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#照合を-c-の部品で行うdll-があるとき" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        照合を C# の部品で行う（DLL があるとき）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#用意の空の検索" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4480,17 +4491,6 @@
     <span class="md-ellipsis">
       
         検索の 1 回目の目標から出る求め
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#照合の条件はしかたを名前で選ぶ" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        照合の条件は「しかた」を名前で選ぶ
       
     </span>
   </a>
@@ -4664,6 +4664,13 @@
 <li>同じ形のデータを使った <code>pack の作成</code>・検索の速さとリソースの推移は、GitHub Actions の <code>perf.yml</code>（手動で起動）でも測れる。計測スクリプトは <code>tools/measure_perf.ps1</code>（<a href="../../testing/perf/">性能とリソースの計測のしかた</a>）。</li>
 <li>検索の速さが落ちていないことは、回帰テスト（<code>tests/tools/perf_search.Tests.ps1</code>）が語ごとの中央値を上限と比べて確かめる。選択行のプレビューの読み込みと残るメモリは <code>tests/tools/perf_preview.Tests.ps1</code> が確かめる。PR にラベル <code>perf-check</code> を付けたときと main への push で <code>perf-check.yml</code> が流す（<a href="../../testing/perf-check/">速さの回帰テストと上限の決め方</a>）。</li>
 </ul>
+<h2 id="照合を-c-の部品で行うdll-があるとき">照合を C# の部品で行う（DLL があるとき）<a class="headerlink" href="#照合を-c-の部品で行うdll-があるとき" title="Permanent link">&para;</a></h2>
+<p>本文インデックスのファイル 1 つの中の照合（全文への照合・場所の一覧・行ごとの照合・ヒットの作成・数えるだけの照合）は、DLL があるとき C# の部品（T5 照合。<a href="../../structure/native/#照合t5">C# の部品 の「照合（T5）」</a>）で行う。DLL が無い・使えないときは上の PowerShell の照合が動き、結果（ヒットの並び・総数・中止・上限・時間切れ）は同じ。ファイルを読む・読んだ内容の使い回し・並列検索・中止と上限の扱いは、どちらの道も上と同じ PowerShell の仕組み。</p>
+<p><strong>照合の条件は「しかた」を名前で選ぶ。</strong> C# に渡す照合の条件（<code>MatchSpec</code>）は、照合のしかたの名前（今は <code>regex</code> だけ）・行用と全文用の正規表現（パターン・オプション・時間切れ 5 秒）・照合の流し方（<code>getRegexScanMode</code>。判断層が決めて名前で渡す）・ファイル名の絞り込み（含む・除く。IgnoreCase と CultureInvariant で時間切れ無し）・場所の除外（オプション無し）。不正な正規表現を文字どおりに切り替える処理は、判断層で済ませてから渡す。数えるだけの正規表現は C# が全文用のものから作る。全文への照合が時間切れなら、そのファイルは 1 行ずつ照合し直す（PowerShell の道と同じ）。名前を持たせるのは、正規表現で表せない当たり方が将来出たときに、インターフェースを変えずに足せるようにするため。当たりかどうかの最後の判定は、照合が 1 か所で持つ（索引は候補を出すだけ）。</p>
+<ul>
+<li>序数の <code>IndexOf</code> のしかたは足さない。全件の出力の試作（PoC #365）では、文字どおりで英字を含まない語を序数の <code>IndexOf</code> で探すと照合の時間が 14.5 秒から 1.0 秒に縮んだ（C# の照合の時間の 6 割が正規表現）が、全件の出力の目標は CSV・TSV だけに当て、正規表現のままで届く（<a href="../output/#これからの形検討中">検索結果ファイル の「これからの形」</a>）。足すときは、使える語かどうかを判断層が決めて名前で渡す。</li>
+<li>表の絞り込み（ファイル名の文字。CurrentCultureIgnoreCase の IndexOf。<code>testHitFilter</code>・<code>writeSearchExportHitList</code>）は、照合ではなく画面と出力の側に残る。</li>
+</ul>
 <h2 id="用意の空の検索">用意の空の検索<a class="headerlink" href="#用意の空の検索" title="Permanent link">&para;</a></h2>
 <p>検索の 1 回目の時間の多くは、関数を初めて動かす分と、ディレクトリと gram 索引の区画を初めて開く分である（<code>Test-Path</code>・<code>Resolve-Path</code>・<code>Sort-Object</code> を .NET に置き換えても、照合のプールを先に温めても、区画を開いたままにしても、それだけでは 1 回目は速くならなかった。下の <a href="#遅い所と分かっている数字">遅い所と、分かっている数字</a>）。そこで司令のスレッドは、lib.ps1 の読み込みと照合のプールの用意の後に、空の検索を 1 回通す（<code>invokeSearchPrewarm</code>。2026-12-03 の決定）。用意と空の検索は画面を開いたときに始め、利用者が語を打つ間に済ませる。開いた直後の用意の時間は、1 回目の検索の目標に含めない（<a href="../../structure/performance/#g1-検索の-1-回目">性能の目標</a>）。PowerShell の直しなので、DLL が無い環境も速くなる。上の「列挙」の置き換えと使い回しは、空の検索の後にも検索ごとに残る列挙の手数を減らすために、空の検索と組み合わせて入れている。</p>
 <p>区画のファイルは開いたままにしない。司令が持ち続けるのは区画の読んだ中身（見出し・名前の表・更新日時と大きさの表）だけで、ファイルのハンドルは検索ごとに開き直して閉じる（<a href="../../index-data/gram-index/#使う条件と順序">gram 索引 の「使う条件と順序」</a>）。開いたままにすると、ワークスペースの移動（<code>WorkspaceMover</code> の <code>Directory.Move</code>）が、中のファイルが開いているために「アクセス拒否」で失敗し、共有フォルダでは、インデックスの削除・まとめ直しで消した区画の名前が残るため。開き直すのは区画 1 つにつきファイルを 1 回開くだけで、読み直しは無い。区画を開いたままにする案は、<code>Directory.Move</code> が失敗するため採らず、メンテナの決定（2026-12-03）でこの形にした。</p>
@@ -4712,7 +4719,7 @@
 </table>
 <ul>
 <li>列挙が終わるまでは 0.23〜0.28 秒で、入れるときの線の案（0.2 秒）には届かない。メンテナの決定（2026-12-03）で、この形で入れ、残りは C# の索引で詰める。空の検索だけの形（run 47042032240）でも 274〜317 ms で、列挙の置き換えと使い回しは冷えた 1 回目をほとんど変えず、温まった検索を速くした（空の検索だけの形では、温まった「0 件」が 124 → 163 ms に遅くなっていた）。試作（#371）の 149 ms との差は、まだ分かっていない。</li>
-<li>空の検索の後に残る時間は、検索語の 2-gram の組を区画から初めて読む分・本文を読む・照合・1 ファイルずつの受け渡し。本文と照合の分は、照合の C# 化と、候補の行だけを読む形（下の「これからの形」）で削る。</li>
+<li>空の検索の後に残る時間は、検索語の 2-gram の組を区画から初めて読む分・本文を読む・照合・1 ファイルずつの受け渡し。照合の分は、DLL があるとき C# の部品で行う（上の <a href="#照合を-c-の部品で行うdll-があるとき">照合を C# の部品で行う</a>）。本文の分は、候補の行だけを読む形（下の「これからの形」）で削る。</li>
 </ul>
 <h2 id="遅い所と分かっている数字">遅い所と、分かっている数字<a class="headerlink" href="#遅い所と分かっている数字" title="Permanent link">&para;</a></h2>
 <p>上の実測より大きいデータ（tebunko-perfdata の scale 1。5.4 万ブック）で分かっている数字。本文の大きさは perfdata の版で違う（#333 のころの版の本文は 1,118 MB。<code>PERFDATA_SHA</code> 57a4a4cc では本文インデックス（pack）が 1,174 MB）。</p>
@@ -4744,7 +4751,7 @@
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「全文に 1 回かける」照合と「並列検索」の中身は C# の部品（T5 照合。<a href="../../structure/native/">C# の部品（DLL）</a>）に移り、DLL が無いときだけ上の PowerShell の照合が動く。gram 索引で絞る所は「ファイルまで」から「行まで」になり（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）、本文インデックスを丸ごと読まず、候補の行だけを途中から読む。</p>
+<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。gram 索引で絞る所は「ファイルまで」から「行まで」になり（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）、本文インデックスを丸ごと読まず、候補の行だけを途中から読む。</p>
 <h3 id="検索の-1-回目の目標から出る求め">検索の 1 回目の目標から出る求め<a class="headerlink" href="#検索の-1-回目の目標から出る求め" title="Permanent link">&para;</a></h3>
 <p>目標は G1（<a href="../../structure/performance/#g1-検索の-1-回目">性能の目標</a>。語の種類ごとの測る所もそこにある）。そこから次が出る。</p>
 <ul>
@@ -4797,25 +4804,6 @@
 <li>途中から読む形は、全部の語の最初の 1 画面分までが 0.3 秒以下。照合を PowerShell にした試作の形も、全部の語で今の製品より速く、温まった 2 回目も遅くなる語は無かった。ただし今の区画の設計では、DLL が無いときはこの経路を通らない（PowerShell は「文書まで」の区画を作って読み、ファイルまで絞る。<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
 <li>索引で絞れない語の最初の 1 画面分は、本文の分で届く（大量の語 0.61 秒・正規表現 0.66 秒。1 画面分を 13 件にしても 50 件にしても同じ）。</li>
 <li>本文の頭から 1 割の中に最初の当たりがある、当たりの少ない語の最初の 1 件は届かない（本文の分だけで、1 スレッド 3.5 秒・4 本の先読みで 2.7 秒かかり、残りの時間が足りない）。冷えたディスクの読みが 21〜37 MB/s で、約 110 MB を 3 秒で読めないため。このため G1 の目標の外にした（<a href="../../structure/performance/#g1-検索の-1-回目">性能の目標</a>）。後ろにだけ当たりがある語は、4 本で最初の 1 件まで 26.6 秒（今の製品より遅くない）。</li>
-</ul>
-<h3 id="照合の条件はしかたを名前で選ぶ">照合の条件は「しかた」を名前で選ぶ<a class="headerlink" href="#照合の条件はしかたを名前で選ぶ" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> 照合（T5）に渡す照合の条件に「照合のしかた」の名前を持たせる。今は <code>regex</code> 1 つ。</p>
-<div class="highlight"><pre><span></span><code>照合の条件 = しかた（regex）＋ 行用のパターン ＋ 全文用のパターン ＋ 数えるだけのパターン
-            ＋ 照合の流し方（lines・filter・scan）＋ 大文字小文字 ＋ 時間切れ
-            ＋ ファイル名の絞り込み（含む・除く）＋ 場所の除外
-</code></pre></div>
-<p>今の照合の材料を、そのままインターフェースに載せる（<code>content_index_search.ps1</code>・<code>search_query.ps1</code>）:</p>
-<ul>
-<li>正規表現は、行用（Regex）と全文用（TextRegex。Multiline 付き）の 2 本がある。数えるだけのときは専用のもの（<code>newContentIndexCountRegex</code>）を使う。</li>
-<li>照合の流し方（<code>getRegexScanMode</code>）は PowerShell の判断層で決め、結果の名前を渡す（C# で計算し直すと、実装が 2 つになる）。</li>
-<li>不正な正規表現を文字どおりに切り替える処理は、判断層で済ませてから渡す。</li>
-<li>時間切れ 5 秒は、Match 1 回ごとに効く。切れたら、そのファイルは 1 行ずつ照合し直す（<code>searchContentIndexFiles</code> の、全文への照合の時間切れの catch）。C# も同じ動きにする。</li>
-<li>正規表現ごとにオプションが違う。ファイル名の絞り込みは IgnoreCase と CultureInvariant で時間切れ無し（<code>newFileFilter</code>）。場所の除外はオプション無し（<code>newPlaceExclude</code>）。オプションは正規表現ごとに渡す。</li>
-<li>表の絞り込み（ファイル名の文字）は、正規表現ではなく、CurrentCultureIgnoreCase の IndexOf（<code>testHitFilter</code>・<code>writeSearchExportHitList</code>）。C# も同じ比べ方にする。</li>
-</ul>
-<p><strong>意図:</strong> 当たりかどうかの最後の判定は、照合が 1 か所で持つ（索引は候補を出すだけ）。名前を持たせるのは、正規表現で表せない当たり方が将来出たときに、インターフェースを変えずに足せるようにするため。</p>
-<ul>
-<li>全件の出力の試作（PoC #365）では、文字どおりで英字を含まない語を序数の <code>IndexOf</code> で探すと、照合の時間が 14.5 秒から 1.0 秒に縮んだ（C# の照合の時間の 6 割が正規表現だった）。全件の出力の目標は CSV・TSV なら正規表現のままで届く（<a href="../output/#これからの形検討中">検索結果ファイル の「これからの形」</a>）ので、<code>IndexOf</code> のしかたを足すかは、照合を C# にする PR で数字を見て決める。足すときは、使える語かどうかを判断層が決めて名前で渡す。</li>
 </ul>
 <h3 id="候補の行だけを読む">候補の行だけを読む<a class="headerlink" href="#候補の行だけを読む" title="Permanent link">&para;</a></h3>
 <p>gram 索引の区画の「記録の表」と「場所の表」（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）を手がかりにして、候補の記録（行）だけを本文インデックスの途中から読む。本文インデックスの形は変えない。</p>
@@ -4937,7 +4925,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       

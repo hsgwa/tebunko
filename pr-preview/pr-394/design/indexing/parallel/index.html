@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4702,7 +4702,7 @@
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、取り込みスレッドの抽出は C# の部品（T1 抽出。.docx・.pptx は入った。これから .xlsx のセルと図形など）、司令のまとめは C# の部品（T2 本文の組み立て）を呼ぶ形になる（<a href="../../structure/native/">C# の部品（DLL）</a>）。抽出は同じプロセスの中で行い、置き場の形も変えない（<a href="#採らなかった案">採らなかった案</a>）。DLL が無いときは今の PowerShell の読み手とまとめが動く。取り込みの C# 化は、2-gram の索引の仕組みの変更（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）の後に入れる。</p>
+<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、取り込みスレッドの抽出は C# の部品（T1 抽出。.docx・.pptx は入った。これから .xlsx のセルと図形など）を呼ぶ形になる（<a href="../../structure/native/">C# の部品（DLL）</a>）。司令のまとめ（T2 本文の組み立て）は、DLL があれば C# の部品で組み立てる形が入った（<a href="../../index-data/publish/#本文インデックスへの書き出しpublishindexfolders">入れ替えと書き出し</a>）。抽出は同じプロセスの中で行い、置き場の形も変えない（<a href="#採らなかった案">採らなかった案</a>）。DLL が無いときは今の PowerShell の読み手とまとめが動く。取り込みの C# 化は、2-gram の索引の仕組みの変更（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）の後に入れる。</p>
 <h3 id="インデックスを一から作る目標から出る2-つの線">インデックスを一から作る目標から出る、2 つの線<a class="headerlink" href="#インデックスを一から作る目標から出る2-つの線" title="Permanent link">&para;</a></h3>
 <p>目標は G3（<a href="../../structure/performance/#g3-インデックスを一から作る">性能の目標</a>。測る所と判定のしかたもそこにある）。今の数字は上の <a href="#今の数字と実測">今の数字と実測</a>。予算には 2 つの線がある。</p>
 <ul>
@@ -4731,7 +4731,7 @@
 <p>抽出は別のプロセスに出さない（<a href="#採らなかった案">採らなかった案</a>）ので、C# の読み手が落ちる・固まると画面ごと止まる。外から来たファイルを読むので、次を入れる。</p>
 <ul>
 <li>ZIP の上限（今の決まり: 部品 100 MB・合計 300 MB）を C# の読み手にも置く（Word・PowerPoint の読み手には入った）。</li>
-<li>XML の読みは、深さと大きさに上限を置く。再帰で読まない（スタックオーバーフローを避ける）。</li>
+<li>XML の読みは、深さと大きさに上限を置く。再帰で読まない（スタックオーバーフローを避ける）。Word・PowerPoint の読み手（C# と PowerShell）と Excel の図形・コメントの読み手には入った（要素の入れ子は 256 段まで。<code>InnerText</code>・<code>OuterXml</code> を使わず、入れ子ごとに読み直さない。<a href="../office-apps/#入れ子の深い-xml">入れ子の深い XML</a>）。</li>
 <li>1 件の時間の上限を、中止の印で守る（今は、Office を使わない読みに打ち切りが無い）。</li>
 </ul>
 <table>
@@ -4852,7 +4852,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       

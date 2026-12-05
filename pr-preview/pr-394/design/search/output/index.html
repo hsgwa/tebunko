@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -2935,17 +2935,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#ヒットの型" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ヒットの型
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -4541,17 +4530,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#ヒットの型" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ヒットの型
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -4763,12 +4741,12 @@ sub dir\old.xls,[シート]Sheet1,セル,3,古い形式 りんご
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、出力の行を書く所（<code>writeSearchExportHitList</code>）と表に入らなかった分の照合し直しが C# の部品（T6 出力・T5 照合。<a href="../../structure/native/">C# の部品（DLL）</a>）になり、DLL が無いときだけ今の PowerShell の実装が動く。出力したファイルの中身は DLL の有無で同じ（CSV・TSV はバイト単位、.xlsx は ZIP を開いた後の中身）。ファイルの形（上の「出力フォーマット」）は変えない。</p>
+<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、出力の行を書く所（<code>writeSearchExportHitList</code>）が C# の部品（T6 出力。<a href="../../structure/native/">C# の部品（DLL）</a>）になり、DLL が無いときだけ今の PowerShell の実装が動く。出力したファイルの中身は DLL の有無で同じ（CSV・TSV はバイト単位、.xlsx は ZIP を開いた後の中身）。ファイルの形（上の「出力フォーマット」）は変えない。</p>
 <h3 id="全件の出力の目標から出る求め">全件の出力の目標から出る求め<a class="headerlink" href="#全件の出力の目標から出る求め" title="Permanent link">&para;</a></h3>
 <p>目標は G2（<a href="../../structure/performance/#g2-全件の出力">性能の目標</a>。当てる形式と測る語もそこにある）。.xlsx を目標から外した理由は上の <a href="#採らなかった案">採らなかった案</a>。</p>
 <ul>
 <li><strong>照合と出力の両方を C# にしないと届かない。</strong> 100 万件を 10 秒は、1 件あたり 10 マイクロ秒。PowerShell のループが 1 件に 1 回でも残ると届かない。出力だけを先に C# にすると、照合から来るヒットが <code>pscustomobject</code> のままで、1 件ごとの変換のループが残るので、照合と出力は一緒に入れる。</li>
-<li><strong>照合し直しは、作業ごとに照合（T5）を照合のプール（<code>WorkerPool</code>）から呼び、ヒットの並びで受け取る。</strong> 1 スレッドで照合すると CSV でも 15.6 秒かかり、届かない。</li>
+<li><strong>照合し直しは、照合のプール（<code>WorkerPool</code>）の作業ごとに照合（T5）を呼び、ヒットの並びで受け取る。</strong> 1 スレッドで照合すると CSV でも 15.6 秒かかり、届かない。照合（T5）は C# に入った（<a href="../../structure/native/#照合t5">C# の部品 の「照合（T5）」</a>。出力の行を書く所はまだ PowerShell）。</li>
 <li>100 万件当たる語は行の約 5% で、ほぼ全部のファイルに出るので、索引では絞れない。照合し直しは温まった本文の全文を照合する。</li>
 </ul>
 <p>試作の時間（PoC #365。判定の run 46827815528。AMD EPYC 7763・Defender あり・scale 1・<code>注文</code> 1,008,765 件・温まった状態・5 組の中央値。中身は今の製品の出力と、CSV・TSV はバイト単位、.xlsx は部品ごとに同じ（run 46826976866））:</p>
@@ -4815,16 +4793,10 @@ sub dir\old.xls,[シート]Sheet1,セル,3,古い形式 りんご
 </table>
 <ul>
 <li>CSV・TSV は、正規表現のままで届く（余裕は約 12%）。追加の run 46832248895（EPYC 7763・Defender あり）でも、プールに並べて CSV 8.73 秒・TSV 8.56 秒・.xlsx 11.37 秒で、判定は同じ。</li>
-<li>序数の <code>IndexOf</code> のしかたを足すかは <a href="../speed/#これからの形検討中">検索を速くする仕組み の「これからの形」</a>。</li>
+<li>序数の <code>IndexOf</code> のしかたは足さない（CSV・TSV は正規表現のままで届くため。<a href="../../structure/native/#照合t5">C# の部品 の「照合（T5）」</a>）。</li>
 <li>2 つの実装でそろえる規則（<code>describePlace</code>・<code>readContentIndexPlaces</code>・CSV の囲み・.xlsx のセルの上限）は、表のテストで守る。</li>
 </ul>
-<h3 id="ヒットの型">ヒットの型<a class="headerlink" href="#ヒットの型" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> ヒットは C# のクラス（公開フィールドだけのクラス）にする。DLL が無いときは今の <code>pscustomobject</code> のまま（<a href="../../structure/native/#インターフェース">C# の部品 の「インターフェース」</a>）。</p>
-<ul>
-<li>試作（PoC #364）で、直す所はヒットを作る 3 か所だった。既定のテスト（run 46839848338）と画面のテスト（run 46839763865。gui-smoke と gui-repeat 5 本）が通った。</li>
-<li><code>Should -BeOfType [pscustomobject]</code> は、返る C# のオブジェクトが PSObject に包まれるので通る。</li>
-<li>クラスの項目は、今の <code>pscustomobject</code> と同じ順で宣言する（プロパティの並びを比べるテストがある）。ヒットを入れる一覧は <code>List[psobject]</code> とそろえる。</li>
-</ul>
+<p>ヒットの型（C# のクラス）は照合（T5）と一緒に入った（<a href="../../structure/native/#照合t5">C# の部品 の「照合（T5）」</a>）。</p>
 
 
 
@@ -4927,7 +4899,7 @@ sub dir\old.xls,[シート]Sheet1,セル,3,古い形式 りんご
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       

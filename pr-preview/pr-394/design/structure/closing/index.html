@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4474,6 +4474,7 @@
     end
     G-&gt;&gt;S: 検索を取り消す
     G-&gt;&gt;G: 設定ファイル・取り込み一覧の見張りを閉じる（closeFileWatches）
+    G-&gt;&gt;G: 窓が閉じたら（Add_Closed）、gram 索引を作る裏の仕事に止める印を立て、待たずに Abandon（closeGramBuild）
     G-&gt;&gt;G: closeTimer・インデックス作成のタイマーを止める
     G-&gt;&gt;I: IndexingSession.Close
     G-&gt;&gt;S: 検索の司令（照合のプール）を閉じる
@@ -4488,6 +4489,7 @@
 <li>止めるのは、インデックス作成が起動して PID を記録した Office（<code>OfficePids</code>）だけである。PID が別のプロセスに使い回されていないよう、止める前に記録したプロセス名と起動時刻が同じか確かめる（<code>isSameOfficeProcess</code>。起動時刻が読めないものは止めない）。利用者が開いていた Office は止めない。取り込み中に利用者が窓を開いた PowerPoint（<code>UserOfficePids</code> に印がある、または今見える窓がある）も止めない。</li>
 <li>止めるのを待っている間にもう一度閉じようとしても、何もしない。</li>
 <li><strong>バックグラウンド・ネットワークを調べる列は、<code>Close</code> ではなく <code>BackgroundQueue.Abandon</code> で片づける。</strong> 届かない共有の <code>Test-Path</code> など、OS の呼び出しで戻らない仕事があると、<code>Close</code>（<code>WorkerPool.Cancel</code> → <code>PowerShell.Stop()</code> → <code>Dispose()</code>）は止まるまで待ってしまう。<code>Abandon</code> は、終わった仕事は片づけ、終わっていない仕事には止める依頼（<code>BeginStop</code>）だけを出してすぐ戻る。終わっていない仕事の <code>PowerShell</code> とランスペースのプールは <code>Dispose</code> せず、後始末はプロセスの終わりに任せる。<code>WorkerPool.Cancel</code>・<code>BackgroundQueue.Close</code> 自体の動き（止まるまで待つ）は変えない。中止した検索がその後にヒットや件数を書かないことが、検索の中止（<a href="../../indexing/parallel/">取り込みの並列化</a>ではなく <code>content_index_search.ps1</code> の中止）で前提になっているため。</li>
+<li><strong>gram 索引を作る裏の仕事も、待たずに片づける</strong>（<code>closeGramBuild</code>。窓が閉じたときの <code>Add_Closed</code>）。止める印を立ててから <code>BackgroundQueue.Abandon</code> する。書いている途中の区画は一時ファイルのまま残り、目録は前のまま（区画も目録も、一時ファイルに書き終えてから置き換えるため、壊れた区画は目録に載らない）。残った一時ファイルと目録に載っていない区画は、次に索引を作るときに消える（<a href="../../index-data/gram-index/#作り方">gram 索引 の「作り方」</a>）。</li>
 <li><strong>多重起動の鍵（ミューテックス）は、止まった裏の仕事を待たずにすぐ放す。</strong> 画面はすぐ消え、前のプロセスは止まった呼び出しが戻った後（OS の呼び出しの分だけ）に自分で終わる。次の起動は、鍵が放たれていれば数秒以内にできる。</li>
 <li><strong>最後に、画面のスレッドの Dispatcher を止める（<code>InvokeShutdown</code>）。</strong> 止めずに <code>startGui</code> から戻ると、PowerShell が終わるときの片づけで、まれに終了コード 5 で終わることがある。例外で抜けるときは止めない（起動の失敗を知らせる画面が同じ Dispatcher を使うため）。二重起動で早く抜ける道筋（<code>exit</code>）も通らず、この直しの対象にしていない。</li>
 <li><strong>止まった段を後から読めるよう、環境変数 <code>TEBUNKO_CLOSE_TRACE</code> にファイルのパスがあるときだけ、各段の前に段の名前と時刻を 1 行ずつ足して書く</strong>（<code>writeCloseTrace -Path &lt;記録先&gt; -Step &lt;段&gt;</code>。<code>shared/core/close_trace.ps1</code>）。環境変数を読むのは <code>gui_main.ps1</code> の起動時の 1 か所だけで、記録先は引数で渡す。段は、<code>Closing</code> のハンドラの先頭・<code>enterIndexingStopFlow</code> の先頭・<code>finally</code> の各段（<code>indexingSession.Close</code>・<code>searchService.Close</code>・<code>backgroundQueue.Abandon</code>・<code>networkQueue.Abandon</code> など）・<code>InvokeShutdown</code> の前。書けなくても例外は出さない（記録のせいで閉じる処理を止めない）。環境変数が無ければ何も書かず、動きは変わらない。画面のスモークテストは、場面ごとの作業フォルダの <code>close_trace.txt</code> にして起動し、失敗の材料に写す。</li>
@@ -4655,7 +4657,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       
