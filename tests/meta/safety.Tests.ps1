@@ -364,17 +364,28 @@ BeforeAll {
         return ($out.ToString() -split "`r?`n")
     }
 
+    # System.Threading の公開型のうち、Volatile のほかの名前（ジェネリックの `1 などは外す）と lock を当てる正規表現（findCSharpProblems の Threading）。
+    # C# の部品が参照するアセンブリ（mscorlib・System.dll・System.Core.dll。scripts\native\build.ps1）から集める。
+    # テストを流す機械の .NET から作るので、Timeout・Interlocked のような、スレッドに見えない名前も止まる（使うときは、ここで外す理由を書く）
+    $threadingNames = @(@([object].Assembly, [System.Uri].Assembly, [System.Linq.Enumerable].Assembly) |
+        ForEach-Object { $_.GetExportedTypes() } | Where-Object { $_.Namespace -eq "System.Threading" -and !$_.IsNested } |
+        ForEach-Object { $_.Name -replace '`\d+$', '' } | Where-Object { $_ -ne "Volatile" } | Sort-Object -Unique)
+    $script:threadingTypeCount = $threadingNames.Count
+    $script:threadingTypePattern = '\b(' + (($threadingNames | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\b|\block\s*\('
+
     function findCSharpProblems {
         # C# のソース（全体）から、決まりに反する所を "名前: 当たった文字列" の一覧で返す。コメントと文字列の中身は先に空白にする。
         # 型は必ず許した using を通して書く（完全修飾名 System.・Microsoft.・global:: を禁じる）。名前空間の拒否リストは持たない。
-        # using を足すときは、計算だけに使うことをレビューで確かめて、ここに足す。static readonly の Regex と Volatile.Read（System.Threading）は、
-        # 照合を C# に切り替える PR で、名前を挙げてここに許す
+        # using を足すときは、計算だけに使うことをレビューで確かめて、ここに足す。
+        # System.Threading は、照合の件数の合図（int の配列。ほかの作業のスレッドが書く）を読み書きする Volatile だけのために許す。
+        # 同じ名前空間の Volatile のほかの公開型（スレッド・待ち合わせ・タイマーなど。.NET Framework の mscorlib・System・System.Core から
+        # リフレクションで集める。threadingTypePattern）と lock は、下の Threading で止める
         param (
             [string]$source
         )
 
         # System.Xml は、Word・PowerPoint の文書の読み手（OfficeReader.cs）が XML を読むため（XmlReader・XmlDocument。DTD は禁じ、外の資源は読まない）
-        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions", "System.Xml")
+        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions", "System.Threading", "System.Xml")
         $problems = New-Object System.Collections.Generic.List[string]
         $lines = @(getCSharpCodeLines $source)
         $body = New-Object System.Collections.Generic.List[string]
@@ -398,6 +409,7 @@ BeforeAll {
             Qualified = '\b(System|Microsoft)\.[A-Z]|\bglobal::'
             Unsafe = '\b(extern|unsafe|stackalloc)\b|\bfixed\s*\('
             Dynamic = '\b(Activator|AppDomain|dynamic|Parallel|ParallelEnumerable|AsParallel|Process|Marshal|Environment|ThreadPool|ThreadStatic|Thread|Task|FileSystemWatcher)\b'
+            Threading = $script:threadingTypePattern
             Reflection = '\.(GetMethod|GetConstructor|InvokeMember|Invoke|DynamicInvoke)\s*\(|\.Assembly\b'
             UnicodeEscape = '\\u[0-9A-Fa-f]{4}'
             StaticField = '\bstatic\s+(?!class\b|readonly\b|extern\b|const\b)(?:volatile\s+)?[\w<>\[\],.?]+(?:\s+[\w<>\[\],.?]+)*?\s+\w+\s*(=[^>=]|;)'
@@ -666,6 +678,12 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "static readonly のコレクション"; source = "static readonly List<string> Cache = new List<string>();" }
         @{ label = "ThreadStatic"; source = "[ThreadStatic] int x;" }
         @{ label = "文字列の後ろの、本物のコード"; source = "var s = `"a//b`"; var n = System.Net.Dns.GetHostName();" }
+        @{ label = "System.Threading の Monitor"; source = "using System.Threading;`r`nMonitor.Enter(o);" }
+        @{ label = "System.Threading のタイマー"; source = "using System.Threading;`r`nvar t = new Timer(f);" }
+        @{ label = "System.Threading の待ち合わせ"; source = "using System.Threading;`r`nvar e = new ManualResetEventSlim();" }
+        @{ label = "lock"; source = "lock (o) { x++; }" }
+        @{ label = "System.Threading の Interlocked"; source = "using System.Threading;`r`nInterlocked.Increment(ref x);" }
+        @{ label = "System.Threading の ThreadLocal"; source = "using System.Threading;`r`nvar t = new ThreadLocal<int>();" }
         @{ label = "XmlTextReader"; source = "var r = new XmlTextReader(s);" }
         @{ label = "XmlUrlResolver"; source = "s.XmlResolver = new XmlUrlResolver();" }
         @{ label = "LoadXml"; source = "doc.LoadXml(xml);" }
@@ -679,8 +697,15 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @(findCSharpProblems $source).Count | Should -BeGreaterThan 0
     }
 
+    It "System.Threading の公開型を集めて止め、Volatile だけを外す" {
+        $script:threadingTypeCount | Should -BeGreaterThan 20
+        $script:threadingTypePattern | Should -Match '\|Monitor\|'
+        $script:threadingTypePattern | Should -Not -Match '\bVolatile\b'
+    }
+
     It "C# の検査は <label> を止めない" -TestCases @(
         @{ label = "許した using"; source = "using System.Collections.Generic;" }
+        @{ label = "照合の合図の Volatile"; source = "using System.Threading;`r`nint v = Volatile.Read(ref gate[0]);" }
         @{ label = "静的なメソッド"; source = "public static MatchResult Run(MatchRequest request) { return null; }" }
         @{ label = "静的なクラス"; source = "public static class Matcher { }" }
         @{ label = "定数"; source = "private const int Max = 3;" }
