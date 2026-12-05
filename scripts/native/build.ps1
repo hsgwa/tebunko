@@ -105,7 +105,8 @@ function invokeNativeBuild {
         }
         $arguments = @(
             "-nologo", "-noconfig", "-target:library", "-optimize+", "-warnaserror+", "-codepage:65001", "-langversion:5",
-            "-r:System.dll", "-r:System.Core.dll",
+            # System.Xml.dll・System.IO.Compression.dll は、Word・PowerPoint の文書の読み手（OfficeReader.cs。ZIP と XML）のため
+            "-r:System.dll", "-r:System.Core.dll", "-r:System.Xml.dll", "-r:System.IO.Compression.dll",
             "-out:$out"
         ) + $sources + @($markFile)
         # csc.exe が標準エラーに書いても、Stop のままだとその 1 行で止まり、終了コードと全体のログを出せない。
@@ -139,4 +140,4 @@ Write-Output "作りました: $built"
 Write-Output "版の印（ソースの SHA-256）: $(getNativeSourceHash $PSScriptRoot)"
 # 社内で配った DLL が、ここで作ったものと同じかを後で確かめられるよう、DLL そのもののハッシュも出す（控えておく）
 Write-Output "DLL の SHA-256: $((Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash)"
-Write-Output "tebunko を起動し直すと使われます。ステータスバーに「速くする部品（DLL）を使えません」と出たら、管理者向けの手順を見てください: https://hsgwa.github.io/tebunko/guide/native/"
+Write-Output "tebunko を起動し直すと使われます。ステータスバーに「高速化モジュール: 無効」と出たら、管理者向けの手順を見てください: https://hsgwa.github.io/tebunko/guide/native/"

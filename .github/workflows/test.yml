@@ -13,7 +13,9 @@
 # 次に scripts\native\build.ps1 で DLL をビルドして置いた「DLL あり」。
 #   呼び出し（nightly・release）: 全部のテストを 2 回。カバレッジ（-Ci）は「DLL あり」の run で測る
 #   （PowerShell の道は、同じ run の中で切り替え setNativeCoreEnabled と、DLL を使わない条件のテストで通す）。
-#   PR: 1 回目は変更に対応するテスト。2 回目（DLL あり）は、DLL の読み込みのテストと safety だけ。今は DLL を使う道具が無く、
+#   PR: 1 回目は変更に対応するテスト。2 回目（DLL あり）は、DLL の読み込みのテストと safety と、C# に切り替えた道具のテスト
+#   （Word・PowerPoint の読み手: 2 つの読み手の表 native_office と、1 ファイルの抽出 extract_office。
+#   本文の組み立て: 2 つの道の表 content_index_native と、まとめの content_index_store）。
 #   ほかのテストは DLL の有無で通る道が変わらないため（道具を C# に切り替えたら、その道具のテストを 2 回目に足す）。
 name: test
 
@@ -91,10 +93,10 @@ jobs:
         shell: powershell
         run: .\scripts\native\build.ps1
 
-      - name: DLL の読み込みと safety のテスト（PR・DLL あり）
+      - name: DLL の読み込み・safety・C# に切り替えた道具のテスト（PR・DLL あり）
         if: github.event_name == 'pull_request'
         shell: powershell
-        run: .\tests\run.ps1 -Path .\tests\tebunko\core\native.Tests.ps1,.\tests\meta\safety.Tests.ps1
+        run: .\tests\run.ps1 -Path .\tests\tebunko\core\native.Tests.ps1,.\tests\meta\safety.Tests.ps1,.\tests\tebunko\core\native_office.Tests.ps1,.\tests\tebunko\indexer\extract_office.Tests.ps1,.\tests\tebunko\index\content_index_native.Tests.ps1,.\tests\tebunko\index\content_index_store.Tests.ps1
 
       - name: テスト（Unit・Io・Meta・DLL あり。カバレッジの下限を含む）
         if: github.event_name != 'pull_request'

@@ -1,11 +1,11 @@
-﻿# 画面のスモークテスト S14: 速くする部品（DLL）の知らせ（共通の関数は gui_helpers.ps1）。
+﻿# 画面のスモークテスト S14: 高速化モジュールの知らせ（共通の関数は gui_helpers.ps1）。
 # DLL を置いていなければ出さず、置いてあるのに古い（ソースが変わった後）ときだけ、ステータスバーの右に出して gui_error_log.txt に理由を書く。
 BeforeAll {
     . "$PSScriptRoot\..\helpers\load.ps1"
     . "$PSScriptRoot\gui_helpers.ps1"
 }
 
-Describe "S14 速くする部品（DLL）の知らせ" -Tag Gui {
+Describe "S14 高速化モジュールの知らせ" -Tag Gui {
     BeforeAll {
         $script:envBefore = getGuiEnvSnapshot
     }
@@ -37,7 +37,7 @@ Describe "S14 速くする部品（DLL）の知らせ" -Tag Gui {
                 $e = findGui $S.Window -Id "NativeStatusText"
                 if (testGuiVisible $e) { $e }
             }
-            (getGuiText $notice) | Should -Be "速くする部品（DLL）を使えません: ビルドし直しが要ります"
+            (getGuiText $notice) | Should -Be "高速化モジュール: 無効（再ビルドが必要）"
             $log = waitGui $S "gui_error_log.txt の記録" ${guiDefaultTimeout} {
                 $path = Join-Path $tool.Work "gui_error_log.txt"
                 if (Test-Path -LiteralPath $path) {
@@ -45,7 +45,14 @@ Describe "S14 速くする部品（DLL）の知らせ" -Tag Gui {
                     if ($text -like "*理由: stale*") { $text }
                 }
             }
-            $log | Should -BeLike "*速くする部品（DLL）を使えません（起動時）*"
+            $log | Should -BeLike "*高速化モジュールが無効です（起動時）*"
+            # 同じ裏の仕事の結果が「バージョン情報」にも渡り、同じ短い理由で出る
+            setGuiStep $S "「バージョン情報」の DLL の行"
+            clickGui $S $S.Window "AboutLink" "バージョン情報"
+            $about = waitGuiWindow $S "「バージョン情報」のダイアログ" -Id "VersionText"
+            (getGuiText (findGui $about -Id "NativeText")) | Should -Be "無効（再ビルドが必要）"
+            clickGui $S $about "CloseButton" "［OK］"
+            waitGuiWindowClosed $S $about "「バージョン情報」"
             closeGui $S
         }
     }
