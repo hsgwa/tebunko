@@ -192,5 +192,5 @@ zip・インストーラーの中身は変えない。検査の詳細は[第三�
 - 出力は日本語のまま・BOM 付き UTF-8・CRLF である。BOM が落ちても動くよう、本体を文字列として持つ形に包む（[文字コード](#文字コードbom-が落ちても動く形)）。そのかわり、本体の中では `$PSScriptRoot`・`$PSCommandPath` が使えず（書き換える）、エラーの表示にファイル名が出ず、`FullLanguage` でない環境では動かない。出力を読んで直すことはしない（元は `scripts/`）。
 - 同梱する第三者の部品（アイコンの形 Lucide）のライセンス文は、ファイルとしては持たず、本体の先頭のコメントとして入る（上の「同梱する第三者の部品のライセンス文」）。`theme.xaml` の注記にある `scripts/shared/licenses/` は、zip・インストーラーでの置き場所を指す。
 - `tebunko.cat`（カタログ）の対象にならない。
-- C# の部品の DLL を使わない（埋め込んだ版の文字列 `${bundledVersion}` で見分け、PowerShell の経路にする。[C# の部品（DLL）](native.md#読み込みと経路の切り替え)）。結果は DLL ありと同じ。今はどの部品もまだ C# に切り替えていないので、速さも同じ。
+- C# の部品の DLL を使わない（埋め込んだ版の文字列 `${bundledVersion}` で見分け、PowerShell の経路にする。[C# の部品（DLL）](native.md#読み込みと経路の切り替え)）。結果は DLL ありと同じ。Word・PowerPoint の文書の取り込みは、DLL ありより遅い（PowerShell の読み手で読む）。
 - `scripts/native/*.cs` と `scripts/native/build.ps1` は単一 .ps1 にまとめない（1 本にまとめるのは、起動口からたどれる PowerShell のスクリプトだけ。`build.ps1` は起動口から読み込まない）。
