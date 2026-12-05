@@ -332,6 +332,8 @@ function searchContentIndexFiles {
     $countRegex = $null       # 数えるだけの照合に使う、1 行 1 件で数える正規表現（lines のとき、要るときに作る）
     # C# の部品で照合するときの頼み（ファイルごとに中身と件数を入れ直す）
     $nativeRequest = if ($null -ne $native) { newNativeMatchRequest $native $regex $textRegex $mode $include $exclude $excludePlace $max $gate $slot $checkEvery } else { $null }
+    # 調べ（全件の出力の内訳）: 読む・C# の照合・包んで一覧に入れる の Stopwatch の刻みの合計
+    $probeTicks = [long[]]::new(3)
     for ($i = $start; $i -lt $end; $i++) {
         # 本文インデックスのファイル 1 件ごとに中止を見る（行ごとには見ない）。ここまでのヒットを返す
         if ($halt -or ($null -ne $stopSignal -and $stopSignal.Stop)) { break }
@@ -350,16 +352,22 @@ function searchContentIndexFiles {
         $fileTotal = $total
         $fileCounting = $counting
         try {
+            $probeT0 = [System.Diagnostics.Stopwatch]::GetTimestamp()
             $read = readContentIndexSearchText $contentIndexFile $cache
+            $probeT1 = [System.Diagnostics.Stopwatch]::GetTimestamp()
+            $probeTicks[0] += $probeT1 - $probeT0
             $text = $read.Text
             $places = $read.Places
             $cached = $read.Cached
             if ($null -ne $nativeRequest) {
                 $found = matchNativeContentIndexFile $native $nativeRequest $contentIndexFile $text $hits.Count $counting $total $lineTick $cache $cached
+                $probeT2 = [System.Diagnostics.Stopwatch]::GetTimestamp()
+                $probeTicks[1] += $probeT2 - $probeT1
                 if (!$found.Matched) { continue }
                 # PowerShell の道と同じ List[psobject] に入れる（List[object] は @() に渡すと 5.1 で落ちるため。C# のヒットは PSObject に包まれる）
                 $hits.AddRange([psobject[]]$found.Hits)
                 $nativeHits.AddRange($found.Hits)
+                $probeTicks[2] += [System.Diagnostics.Stopwatch]::GetTimestamp() - $probeT2
                 $total = $found.Total; $counting = $found.Counting; $lineTick = $found.LineTick; $halt = $found.Stopped
                 if ($found.LimitReached) { return @{ Hits = $hits; NativeHits = $nativeHits; Skipped = $skipped; Count = $total; Timeout = $false } }
                 # 1 行ずつの照合の時間切れは、作った行を残したまま、PowerShell の道と同じ例外にする（下の catch が扱う）
@@ -581,7 +589,7 @@ function searchContentIndexFiles {
         }
     }
     if ($gated -and $total -gt $written) { $gate[$slotIndex] = $total }
-    return @{ Hits = $hits; NativeHits = $nativeHits; Skipped = $skipped; Count = $total; Timeout = $timedOut }
+    return @{ Hits = $hits; NativeHits = $nativeHits; Skipped = $skipped; Count = $total; Timeout = $timedOut; ProbeTicks = $probeTicks }
 }
 
 
@@ -596,8 +604,19 @@ ${contentIndexTaskBytes} = 16MB
 ${contentIndexWorkerScript} = {
     param ($contentIndexFiles, $start, $count, $regex, $max, $textRegex, $scanMode, $cache, $include, $exclude, $excludePlace, $stopSignal, $gate = $null, $slot = 0, $checkEvery = 64, $native = $null)
     try {
+        # 調べ（全件の出力の内訳）: 作業の始めと終わりの刻み・このスレッドの CPU 時間（Ticks）・スレッドの番号
+        # （CPU 時間はスレッドの一覧を作るので重い。頼み（stopSignal）に ProbeCpu が立っているときだけ読む）
+        $probeTid = [System.AppDomain]::GetCurrentThreadId()
+        $probeCpuOn = ($null -ne $stopSignal -and $stopSignal.ProbeCpu -eq $true)
+        $probeCpu0 = 0L
+        if ($probeCpuOn) { foreach ($probeThread in [System.Diagnostics.Process]::GetCurrentProcess().Threads) { if ($probeThread.Id -eq $probeTid) { $probeCpu0 = $probeThread.TotalProcessorTime.Ticks; break } } }
+        $probeStart = [System.Diagnostics.Stopwatch]::GetTimestamp()
         $found = searchContentIndexFiles $contentIndexFiles $start $count $regex $max $textRegex $scanMode $cache $include $exclude $excludePlace $stopSignal $gate $slot $checkEvery $native
-        @{ Hits = $found.Hits; NativeHits = $found.NativeHits; Timeout = $found.Timeout; Skipped = $found.Skipped; Count = $found.Count }
+        $probeEnd = [System.Diagnostics.Stopwatch]::GetTimestamp()
+        $probeCpu1 = 0L
+        if ($probeCpuOn) { foreach ($probeThread in [System.Diagnostics.Process]::GetCurrentProcess().Threads) { if ($probeThread.Id -eq $probeTid) { $probeCpu1 = $probeThread.TotalProcessorTime.Ticks; break } } }
+        @{ Hits = $found.Hits; NativeHits = $found.NativeHits; Timeout = $found.Timeout; Skipped = $found.Skipped; Count = $found.Count
+            Probe = @($probeStart, $probeEnd, $found.ProbeTicks, $probeTid, ($probeCpu1 - $probeCpu0)) }
     } catch {
         if ($_.Exception -is [System.Text.RegularExpressions.RegexMatchTimeoutException] -or
             $_.Exception.InnerException -is [System.Text.RegularExpressions.RegexMatchTimeoutException]) {
@@ -762,7 +781,8 @@ function searchContentIndex {
         [scriptblock]$onProgress = $null,
         $pool = $null,
         [int]$checkEvery = 64,
-        [bool]$keepHits = $true
+        [bool]$keepHits = $true,
+        $probe = $null
     )
 
     $search = newSearchRegex $word $simpleMatch $caseSensitive
@@ -789,9 +809,12 @@ function searchContentIndex {
         if ($workers -le 1) {
             $pool = $null
         } elseif ($null -eq $pool) {
+            $probeT = [System.Diagnostics.Stopwatch]::GetTimestamp()
             $ownPool = newContentIndexWorkerPool $workers
             $pool = $ownPool
+            if ($null -ne $probe) { $probe.PoolCreate = @($probeT, [System.Diagnostics.Stopwatch]::GetTimestamp()) }
         }
+        if ($null -ne $probe) { $probe.Workers = $workers; $probe.TaskCount = $tasks.Count; $probe.Tasks = New-Object System.Collections.Generic.List[object] }
         $next = 0
         while ($next -lt $tasks.Count -or $pending.Count -gt 0) {
             if ($null -ne $stopSignal -and $stopSignal.Stop) {
@@ -807,11 +830,14 @@ function searchContentIndex {
                             $search.ScanMode, $cache, $filter.Include, $filter.Exclude, $excludePlace, $stopSignal, $gate, $next, $checkEvery, $native))
                     $job.Done = $task.Start + $task.Count
                     $job.Slot = $next
+                    $job.ProbeSubmit = [System.Diagnostics.Stopwatch]::GetTimestamp()
                     $pending.Enqueue($job)
                     $next++
                 }
                 $received = $pending.Dequeue()
+                $probeRecv0 = [System.Diagnostics.Stopwatch]::GetTimestamp()
                 $output = $pool.Receive($received)
+                $probeRecv1 = [System.Diagnostics.Stopwatch]::GetTimestamp()
                 if ($output[0].Timeout -and $null -eq $output[0].Hits) { $result.HitTotal = -1; throw $timeoutMessage }
                 $found = $output[0]
                 $slot = $received.Slot
@@ -846,8 +872,13 @@ function searchContentIndex {
             }
             if ($limit -gt 0 -and $result.HitTotal -gt $limit) { $result.Truncated = $true }
             if ($keepHits) { $hits.AddRange($newHits) }
+            $probeProg0 = [System.Diagnostics.Stopwatch]::GetTimestamp()
             if ($onProgress) {
                 & $onProgress $done $contentIndexFiles.Count $newHits $result.HitTotal (getNativeProgressHits $found.NativeHits $newHits.Count)
+            }
+            if ($null -ne $probe -and $pool) {
+                $probe.Tasks.Add(@{ Slot = $slot; Hits = $newHits.Count; Submit = $received.ProbeSubmit; Recv0 = $probeRecv0; Recv1 = $probeRecv1; Prog0 = $probeProg0
+                        Prog1 = [System.Diagnostics.Stopwatch]::GetTimestamp(); Worker = $found.Probe })
             }
             if ($found.Timeout) {
                 # 上限を超えた後の照合の時間切れ: 表は埋まっているので、総数だけが数えられない。表に入る分の途中で切れたなら、これまでどおり中止にする

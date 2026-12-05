@@ -391,13 +391,21 @@ function writeSearchExportHitList {
     if ($null -ne $state.Native) {
         # 照合が C# の部品のヒット（Hit）を返していれば、C# で書く（PowerShell の道のヒットなら、下の 1 件ずつの書き方）。
         # 照合が包まずに渡した一覧（nativeHits。同じヒットが同じ順）があればそれを配列にし、無ければ -as で変える（1 件ずつ包みを外すので、100 万件で約 2 秒かかる）
+        $probeT0 = [System.Diagnostics.Stopwatch]::GetTimestamp()
         if ($null -ne $nativeHits -and $nativeHits.Count -eq $count) {
             $typed = $nativeHits.ToArray()
         } else {
             $typed = $hits -as $state.Native.HitArray
         }
         if ($null -ne $typed) {
-            return (writeSearchExportNativeHits $request $state $typed $first $filter)
+            $probeT1 = [System.Diagnostics.Stopwatch]::GetTimestamp()
+            $probeOk = writeSearchExportNativeHits $request $state $typed $first $filter
+            if ($null -ne $request.Probe) {
+                $request.Probe.ToArrayTicks += $probeT1 - $probeT0
+                $request.Probe.WriteTicks += [System.Diagnostics.Stopwatch]::GetTimestamp() - $probeT1
+                if ($null -eq $nativeHits) { $request.Probe.UnwrapCalls++ }
+            }
+            return $probeOk
         }
     }
     $isXlsx = ($state.Format -eq "xlsx")
@@ -441,13 +449,14 @@ function writeSearchExportOverflow {
 
     $source = $request.Source
     $request.IndexChanged = testSearchExportIndexChanged $source.ContentIndexFiles
+    if ($null -ne $request.Probe) { $request.Probe.Marks.IndexChecked = [System.Diagnostics.Stopwatch]::GetTimestamp() }
     $exportRequest = $request
     $exportState = $state
     $exportCtx = @{ Skip = [int]$source.Limit; Cancelled = $false }
     try {
         $result = searchContentIndex $source.Word $source.ContentIndexFiles ([bool]$source.SimpleMatch) 0 -caseSensitive ([bool]$source.CaseSensitive) `
             -fileFilter ([string]$source.FileFilter) -includeShapes ([bool]$source.IncludeShapes) -includeComments ([bool]$source.IncludeComments) `
-            -keepHits $false -stopSignal $request -onProgress {
+            -keepHits $false -stopSignal $request -pool $request.Pool -probe $request.Probe -onProgress {
             param ($done, $total, $newHits, $hitTotal, $nativeHits)
             if (!(writeSearchExportHitList $exportRequest $exportState $exportCtx $newHits $nativeHits)) {
                 $exportCtx.Cancelled = $true
@@ -474,6 +483,7 @@ function writeSearchExportBody {
     if (!(writeSearchExportShown $request $state)) {
         return $false
     }
+    if ($null -ne $request.Probe) { $request.Probe.Marks.Shown = [System.Diagnostics.Stopwatch]::GetTimestamp() }
     if ($scope.Scope -eq "Overflow") {
         return (writeSearchExportOverflow $request $state)
     }
@@ -617,18 +627,23 @@ function invokeSearchExport {
         if ($request.Format -ne "xlsx") {
             $bodyPath = getSearchExportBodyPath $request
         }
+        $probe = $request.Probe; if ($null -ne $probe) { $probe.Marks.Setup = [System.Diagnostics.Stopwatch]::GetTimestamp() }
         $state = newSearchExportSink $request.Format $bodyPath $newPath
+        if ($null -ne $probe) { $probe.Marks.Sink = [System.Diagnostics.Stopwatch]::GetTimestamp() }
         if (!(writeSearchExportBody $request $scope $state)) { $request.Outcome = "Cancelled"; return }
+        if ($null -ne $probe) { $probe.Marks.Body = [System.Diagnostics.Stopwatch]::GetTimestamp() }
         if ($state.TimedOut) {
             $state = restartSearchExportHeadOnly $request $state $bodyPath $newPath
             if ($null -eq $state) { $request.Outcome = "Cancelled"; return }
         }
         $closed = closeSearchExportSink $state $bodyPath $newPath
+        if ($null -ne $probe) { $probe.Marks.Close = [System.Diagnostics.Stopwatch]::GetTimestamp() }
         if ([System.IO.File]::Exists($target)) {
             [System.IO.File]::Replace($newPath, $target, [NullString]::Value)
         } else {
             [System.IO.File]::Move($newPath, $target)
         }
+        if ($null -ne $probe) { $probe.Marks.Replace = [System.Diagnostics.Stopwatch]::GetTimestamp() }
         $request.Written = $state.Count
         $request.TruncatedCells = $closed.TruncatedCells
         $request.DroppedRows = $closed.DroppedRows

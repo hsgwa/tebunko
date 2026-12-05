@@ -356,7 +356,7 @@ if ($fullExportSpec) {
     $fullWordFile = Join-Path $raw "full-export-word.json"
     [System.IO.File]::WriteAllText($fullWordFile, ([pscustomobject]$fullExportSpec | ConvertTo-Json), $utf8)
     $fullExportJson = Join-Path $raw "full-export.json"
-    invokeChild "measure_full_export.ps1" @("-Tool", $Tool, "-Index", $Index, "-WordFile", $fullWordFile, "-Work", $Work, "-Out", $fullExportJson, "-Repeat", $FullExport, "-Limit", $SearchLimit, "-SampleMs", $SampleMs)
+    invokeChild "measure_full_export.ps1" @("-Tool", $Tool, "-Index", $Index, "-WordFile", $fullWordFile, "-Work", $Work, "-Out", $fullExportJson, "-Repeat", $FullExport, "-Limit", $SearchLimit, "-SampleMs", $SampleMs, "-ProbeOut", (Join-Path $Out "full-export-probe.json"))
     $fullExportRaw = readJson $fullExportJson
     $fullExportResult = newFullExportResult $fullExportRaw
     $fullExportResult.Resources = getPhaseResources @($fullExportRaw.Samples) $cores
