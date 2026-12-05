@@ -156,15 +156,14 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 
 - 切り替えの口は 1 つ: `extract_office.ps1` の `readDocumentUnits` が `getNativeCore` を見て、使えれば `native.ps1` の `readNativeOfficeUnits` を呼ぶ。C# が読まなかったとき・DLL が使えないときは、今の PowerShell の読み手で読む。
 - 規則の正本は PowerShell の読み手で、C# はその写し（例外は `.xlsx` のセルだけ。[形式と定数の正本](#形式と定数の正本)）。文字列の比べは PowerShell と同じにする: `-eq`・`-in` は InvariantCulture で大文字と小文字を区別しない比べ（ソフトハイフンのように比べで無視される文字も同じに扱う）、hashtable（`@{}`）のキーは CurrentCultureIgnoreCase、`-match` は正規表現の IgnoreCase、HashSet は序数。`-like`（リレーションシップの種類の末尾）は ASCII のときだけ C# で比べる。
-- C# が読まずに返し（`Done` が偽）、PowerShell の読み手で読み直すとき: 埋め込み（`office_embedded.ps1` が読む）がある・大きさの上限を超えた・壊れた入力（ZIP・XML。例外の文言とログは PowerShell の読み手が作る）・PowerShell の hashtable や `Sort-Object` の並びで結果が決まる形（1 つのスライドに同じ種類のリレーションシップが 2 つ以上ある・本文から参照の無いコメントの番号が重なる・ヘッダー/フッターの部品の名前の比べが同じになる）・ASCII でないリレーションシップの種類。理由の種類ごとの件数は、取り込みの終わりのログ（段階ごとの時間の後）と perf の結果に出す。どれも PowerShell の読み手が、今と同じユニットか例外にする。
-- 読む量の上限は PowerShell の読み手と同じ値（部品 100 MB・1 ファイルの合計 300 MB。`office_reader.ps1` の値を頼みで渡す）を、同じ順で数える。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める（申告の大きさぶんを先に確保せず、32 KB ずつ読む）。本文などの大きな部品は `XmlReader` で流して読み（再帰しない）、DTD は禁じ、外の資源は読まない（`tests/meta/safety.Tests.ps1` が、DTD を処理する・外の資源を読む書き方を禁じ、`XmlDocument` を作るのは DTD を禁じた読み手から読む 1 か所だけであることを確かめる）。正規表現は 5 秒で時間切れにする。
+- C# が読まずに返し（`Done` が偽）、PowerShell の読み手で読み直すとき: 埋め込み（`office_embedded.ps1` が読む）がある・大きさの上限か XML の入れ子の上限を超えた・壊れた入力（ZIP・XML。例外の文言とログは PowerShell の読み手が作る）・PowerShell の hashtable や `Sort-Object` の並びで結果が決まる形（1 つのスライドに同じ種類のリレーションシップが 2 つ以上ある・本文から参照の無いコメントの番号が重なる・ヘッダー/フッターの部品の名前の比べが同じになる）・ASCII でないリレーションシップの種類。理由の種類ごとの件数は、取り込みの終わりのログ（段階ごとの時間の後）と perf の結果に出す。どれも PowerShell の読み手が、今と同じユニットか例外にする。
+- 読む量の上限は PowerShell の読み手と同じ値（部品 100 MB・1 ファイルの合計 300 MB。`office_reader.ps1` の値を頼みで渡す）を、同じ順で数える。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める（申告の大きさぶんを先に確保せず、32 KB ずつ読む）。本文などの大きな部品は `XmlReader` で流して読み（再帰しない）、DTD は禁じ、外の資源は読まない（`tests/meta/safety.Tests.ps1` が、DTD を処理する・外の資源を読む書き方を禁じ、`XmlDocument` を作るのは DTD を禁じた読み手から読む 1 か所だけであることを確かめる）。要素の入れ子の上限（256 段。`office_reader.ps1` の `xmlMaxDepth` を頼みの `XmlMaxDepth` で渡す）を超えた部品があれば読まずに返し、要素の文字は `InnerText`・`OuterXml` を使わずに流して読む（[入れ子の深い XML](../indexing/office-apps.md#入れ子の深い-xml)）。正規表現は 5 秒で時間切れにする。
 - 2 つの読み手が同じ結果を出すことは、`tests/tebunko/core/native_office.Tests.ps1` の表で守る（`tests/testdata` の Word・PowerPoint の文書すべてと、細かい形を並べた文書で、ユニットと TSV のバイト列を比べる。「DLL あり」の run だけ流れる）。
 
 **課題:**
 
 - 2 つの読み手に同じ規則がある。PowerShell の読み手を直したら、C# も同じ PR で直す（表のテストが落ちて気づく。`tools/run_commit_tests.ps1` は、どちらを変えても表を流す）。
 - 1 件の時間の上限（中止の印）は、まだ無い（PowerShell の読み手と同じ）。
-- XML の深さの上限が無い。`XmlDocument` で読む部品（リレーションシップ・コメント・グラフ・プレゼンテーション情報）は、要素の入れ子が深いと `InnerText` がスタックオーバーフローでプロセスごと落ち、`OuterXml` は入れ子の深さに対して 2 乗で時間が伸びる（レビューで確かめた。PowerShell の読み手も同じ）。読む量の上限（部品 100 MB）の中でも起きうるので、深さの上限と `InnerText`・`OuterXml` の置き換えは、両方の読み手を直す別の課題にする。
 
 ## 採らなかった案
 

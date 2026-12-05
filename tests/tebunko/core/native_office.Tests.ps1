@@ -65,8 +65,79 @@ BeforeAll {
         $request.Kind = $(if ($path -match '(?i)\.doc[xm]$') { "docx" } else { "pptx" })
         $request.PartMaxBytes = $partMax
         $request.TotalMaxBytes = $totalMax
+        $request.XmlMaxDepth = $script:xmlMaxDepth
         $reader = $core.OfficeReader
         return $reader::Read($request)
+    }
+
+    # 入れ子の深い文書の部品（{DEEP} を $open … $close の $count 重の入れ子にする）。名前は入れ子を置く部品
+    function script:deepEntries([string]$kind, [int]$count) {
+        $chain = { param ($open, $close, $inner) ($open * $count) + $inner + ($close * $count) }
+        $para = wPara '本文'
+        switch ($kind) {
+            "Word の本文" { return @{ "word/document.xml" = "<w:document ${wNs}><w:body>${para}$(& $chain '<w:sdt>' '</w:sdt>' (wPara '奥'))</w:body></w:document>" } }
+            "Word のコメント" {
+                $comment = '<w:comment w:id="1">' + (wPara '指摘')
+                return [ordered]@{
+                    "word/document.xml" = "<w:document ${wNs}><w:body><w:p><w:r><w:t>本文</w:t></w:r><w:r><w:commentReference w:id=`"1`"/></w:r></w:p></w:body></w:document>"
+                    "word/comments.xml" = "<w:comments ${wNs}>$(& $chain $comment '</w:comment>' '')</w:comments>"
+                }
+            }
+            "Word のグラフ" {
+                return [ordered]@{
+                    "word/document.xml"            = "<w:document ${wNs}><w:body>${para}<w:p><w:r><w:drawing><a:graphic><a:graphicData><c:chart r:id=`"rId5`"/></a:graphicData></a:graphic></w:drawing></w:r></w:p></w:body></w:document>"
+                    "word/_rels/document.xml.rels" = (rels @(, @("rId5", "chart", "charts/chart1.xml")))
+                    "word/charts/chart1.xml"       = "<c:chartSpace ${wNs}><c:chart><c:title><c:tx><c:strRef><c:strCache><c:pt idx=`"0`">$(& $chain '<c:v>' '</c:v>' '売上')</c:pt></c:strCache></c:strRef></c:tx></c:title></c:chart></c:chartSpace>"
+                }
+            }
+            "PowerPoint のスライド" { return (deepSlideEntries "<p:sld ${pNs}><p:cSld><p:spTree>$(pShape '本文')$(& $chain '<p:grpSp>' '</p:grpSp>' (pShape '奥'))</p:spTree></p:cSld></p:sld>" $null) }
+            "PowerPoint のコメント" { return (deepSlideEntries "<p:sld ${pNs}><p:cSld><p:spTree>$(pShape '本文')</p:spTree></p:cSld></p:sld>" "<p:cmLst ${pNs}><p:cm authorId=`"0`">$(& $chain '<p:text>' '</p:text>' '指摘')</p:cm></p:cmLst>") }
+        }
+    }
+
+    # 入れ子を置く部品
+    $script:deepParts = @{
+        "Word の本文" = "word/document.xml"; "Word のコメント" = "word/comments.xml"; "Word のグラフ" = "word/charts/chart1.xml"
+        "PowerPoint のスライド" = "ppt/slides/slide1.xml"; "PowerPoint のコメント" = "ppt/comments/comment1.xml"
+    }
+
+    function script:deepSlideEntries([string]$slide, [string]$comments) {
+        $entries = [ordered]@{
+            "ppt/presentation.xml"            = "<p:presentation ${pNs}><p:sldIdLst><p:sldId id=`"256`" r:id=`"rId2`"/></p:sldIdLst></p:presentation>"
+            "ppt/_rels/presentation.xml.rels" = (rels @(, @("rId2", "slide", "slides/slide1.xml")))
+            "ppt/slides/slide1.xml"           = $slide
+        }
+        if ($comments) {
+            $entries["ppt/slides/_rels/slide1.xml.rels"] = (rels @(, @("rId1", "comments", "../comments/comment1.xml")))
+            $entries["ppt/comments/comment1.xml"] = $comments
+        }
+        return $entries
+    }
+
+    # XML の最も深い要素の段（根の要素を 1 段と数える）
+    function script:getMaxLevel([string]$xml) {
+        $max = 0
+        $reader = [System.Xml.XmlReader]::Create((New-Object System.IO.StringReader($xml)))
+        try {
+            while ($reader.Read()) {
+                if ($reader.NodeType -eq [System.Xml.XmlNodeType]::Element -and $reader.Depth + 1 -gt $max) { $max = $reader.Depth + 1 }
+            }
+        } finally {
+            $reader.Dispose()
+        }
+        return $max
+    }
+
+    # 入れ子を置く部品の最も深い要素が、ちょうど $level 段の文書を作る（入れ子の数を、1 重のときの段から決める）
+    function script:newDeepDocument([string]$kind, [int]$level) {
+        $part = $script:deepParts[$kind]
+        $once = deepEntries $kind 1
+        $count = 1 + $level - (getMaxLevel $once[$part])
+        $entries = deepEntries $kind $count
+        getMaxLevel $entries[$part] | Should -Be $level
+        $path = Join-Path $TestDrive ("深い_" + [Guid]::NewGuid().ToString("N") + $(if ($kind -like "Word*") { ".docx" } else { ".pptx" }))
+        newZip $path $entries
+        return $path
     }
 
     # PowerShell の読み手の答え。例外なら @{ Error = 文言 }
@@ -154,6 +225,63 @@ Describe "Word・PowerPoint の読み手を作業スレッドへ渡す・切り�
         @($units["ページ001"]) -join "|" | Should -Be "本文"
     }
 
+}
+
+Describe "入れ子の深い XML の文書（PowerShell の読み手。DLL が無くても流れる）" -Tag Io {
+    BeforeAll {
+        $script:savedState = $script:nativeCoreState
+        $script:savedDisabled = $script:nativeCoreDisabled
+        $script:nativeCoreState = @{ Core = $null; Reason = "no-dll"; Detail = "" }
+        $script:nativeCoreDisabled = $false
+    }
+    AfterAll {
+        $script:nativeCoreState = $script:savedState
+        $script:nativeCoreDisabled = $script:savedDisabled
+    }
+
+    It "<kind>: 上限ちょうどの段は読み、上限を超えたら読めない文書の文言の例外にする" -TestCases @(
+        @{ kind = "Word の本文"; place = "ページ001"; text = "奥" }
+        @{ kind = "Word のコメント"; place = "ページ001[コメント]"; text = "指摘" }
+        @{ kind = "Word のグラフ"; place = "ページ001[図形]"; text = "売上" }
+        @{ kind = "PowerPoint のスライド"; place = "スライド001"; text = "奥" }
+        @{ kind = "PowerPoint のコメント"; place = "スライド001[コメント]"; text = "指摘" }
+    ) {
+        param ($kind, $place, $text)
+        $isWord = $kind -like "Word*"
+        $units = readDocumentUnits $isWord (newDeepDocument $kind $script:xmlMaxDepth) $null $null
+        @($units[$place]) -join "|" | Should -BeLike "*${text}*"
+        { readDocumentUnits $isWord (newDeepDocument $kind ($script:xmlMaxDepth + 1)) $null $null } | Should -Throw -ExpectedMessage ${xmlTooDeepMessage}
+    }
+
+    It "コメントを 20 万段の入れ子にした文書も、数秒で読めない文書にする（入れ子ごとに読み直して 2 乗で伸びない）" {
+        $path = Join-Path $TestDrive "深いコメント.docx"
+        newZip $path (deepEntries "Word のコメント" 200000)
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        { readDocumentUnits $true $path $null $null } | Should -Throw -ExpectedMessage ${xmlTooDeepMessage}
+        $watch.Stop()
+        $watch.Elapsed.TotalSeconds | Should -BeLessThan 20
+    }
+
+    It "グラフの値を 150 万段の入れ子にした文書でも、プロセスが落ちずに読めない文書にする（子のプロセスで読む。DLL があれば C# の読み手も通る）" {
+        # 直す前は、要素の文字（InnerText）の再帰でスタックオーバーフローになり、プロセスごと落ちた（テストの流しも止まるので子のプロセスで読む）
+        $path = Join-Path $TestDrive "深いグラフ.docx"
+        newZip $path (deepEntries "Word のグラフ" 1500000)
+        $probe = Join-Path $TestDrive "deep_probe.ps1"
+        Set-Content -LiteralPath $probe -Encoding UTF8 -Value @'
+param ([string]$tests, [string]$path, [string]$result)
+. "$tests\helpers\load.ps1"
+. "${scriptsDir}\shared\office\office_reader.ps1"
+. "${scriptsDir}\shared\office\office_embedded.ps1"
+. "${scriptsDir}\shared\office\office_app.ps1"
+. "${scriptsDir}\tebunko\indexer\extract_office.ps1"
+$message = try { [void](readDocumentUnits $true $path $null $null); "読めた" } catch { "例外: $($_.Exception.Message)" }
+[System.IO.File]::WriteAllText($result, $message, (New-Object System.Text.UTF8Encoding($false)))
+'@
+        $result = Join-Path $TestDrive "deep_probe.txt"
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probe -tests (Resolve-Path "$PSScriptRoot\..\..").Path -path $path -result $result 2>&1
+        $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
+        [System.IO.File]::ReadAllText($result) | Should -BeExactly "例外: ${xmlTooDeepMessage}"
+    }
 }
 
 Describe "C# の読み手と PowerShell の読み手が同じ結果を出す（DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
@@ -383,6 +511,34 @@ Describe "C# の読み手と PowerShell の読み手が同じ結果を出す（D
         }
         [System.IO.File]::WriteAllBytes($path, $raw)
         (invokeNativeRead $path).Reason | Should -Be "size: part"
+    }
+
+    It "<kind>: 上限ちょうどの段は同じユニットを返し、上限を超えたら読まずに返して、通しでは PowerShell の読み手と同じ例外にする" -TestCases @(
+        @{ kind = "Word の本文" }
+        @{ kind = "Word のコメント" }
+        @{ kind = "Word のグラフ" }
+        @{ kind = "PowerPoint のスライド" }
+        @{ kind = "PowerPoint のコメント" }
+    ) {
+        param ($kind)
+        assertSame (newDeepDocument $kind $script:xmlMaxDepth)
+        $path = newDeepDocument $kind ($script:xmlMaxDepth + 1)
+        (invokeNativeRead $path).Reason | Should -Be "xml depth"
+        $expected = readWithPowerShell $path
+        $expected.Error | Should -Be ${xmlTooDeepMessage}
+        { readDocumentUnits ($kind -like "Word*") $path $null $null } | Should -Throw -ExpectedMessage ${xmlTooDeepMessage}
+    }
+
+    It "入れ子の上限が 1 未満の頼みは、引数の誤りにする" {
+        $path = Join-Path $TestDrive "上限なし.docx"
+        newZip $path @{ "word/document.xml" = "<w:document ${wNs}><w:body>$(wPara '本文')</w:body></w:document>" }
+        $saved = $script:xmlMaxDepth
+        try {
+            $script:xmlMaxDepth = 0
+            { invokeNativeRead $path } | Should -Throw -ExpectedMessage "*XML の入れ子の上限は 1 以上です*"
+        } finally {
+            $script:xmlMaxDepth = $saved
+        }
     }
 
     It "ZIP でないファイル・空のファイルは、読まずに返す（例外にしない）" {
