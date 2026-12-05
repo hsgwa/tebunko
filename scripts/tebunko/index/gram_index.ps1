@@ -209,9 +209,11 @@ function convertFromGramSegmentHeader {
     $documents = $parts[${gramPartDocuments}]
     $dictionary = $parts[${gramPartDictionary}]
     $list = $parts[${gramPartDocumentList}]
+    # 知っている 3 つの部分は、作る側が書く順（文書の表 → 辞書 → 文書の一覧）に重ならずに並ぶ（場所だけが化けて別の部分を指す見出しを読まない）
     if ($null -eq $documents -or $null -eq $dictionary -or $null -eq $list -or
         $documents.Length -lt 20L * $fileCount -or ($fileCount -eq 0 -and $documents.Length -ne 0) -or
-        $dictionary.Length -ne 8L * $gramCount + 4 -or $list.Length -ne 4L * $postingCount) {
+        $dictionary.Length -ne 8L * $gramCount + 4 -or $list.Length -ne 4L * $postingCount -or
+        $documents.Offset + $documents.Length -gt $dictionary.Offset -or $dictionary.Offset + $dictionary.Length -gt $list.Offset) {
         return $null
     }
     $ticksPos = $documents.Offset
