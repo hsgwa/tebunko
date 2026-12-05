@@ -5519,7 +5519,7 @@
 <td><code>readContentIndexHeadPlace</code></td>
 <td>path, chars（既定 8192）</td>
 <td><code>@{Split; Place}</code> / null</td>
-<td>本文インデックスのファイルの先頭だけを読み、分けた塊のファイルか（版 3）と、最初の場所（<code>readContentIndexPlaces</code> の 1 件）を返す。読めなければ <code>$null</code></td>
+<td>本文インデックスのファイルの先頭だけを読み、分けた塊のファイルか（版 3）と、最初の場所（<code>readContentIndexPlaces</code> の 1 件。頭の場所が開いてよい名前でなく一覧に無いときは <code>$null</code>）を返す。読めなければ <code>$null</code></td>
 <td>同上</td>
 <td>readContentIndexLinesAcrossParts, getContentIndexSplitChain</td>
 </tr>
