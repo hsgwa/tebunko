@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4731,7 +4731,7 @@
 <p>抽出は別のプロセスに出さない（<a href="#採らなかった案">採らなかった案</a>）ので、C# の読み手が落ちる・固まると画面ごと止まる。外から来たファイルを読むので、次を入れる。</p>
 <ul>
 <li>ZIP の上限（今の決まり: 部品 100 MB・合計 300 MB）を C# の読み手にも置く（Word・PowerPoint の読み手には入った）。</li>
-<li>XML の読みは、深さと大きさに上限を置く。再帰で読まない（スタックオーバーフローを避ける）。</li>
+<li>XML の読みは、深さと大きさに上限を置く。再帰で読まない（スタックオーバーフローを避ける）。Word・PowerPoint の読み手（C# と PowerShell）と Excel の図形・コメントの読み手には入った（要素の入れ子は 256 段まで。<code>InnerText</code>・<code>OuterXml</code> を使わず、入れ子ごとに読み直さない。<a href="../office-apps/#入れ子の深い-xml">入れ子の深い XML</a>）。</li>
 <li>1 件の時間の上限を、中止の印で守る（今は、Office を使わない読みに打ち切りが無い）。</li>
 </ul>
 <table>
@@ -4852,7 +4852,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       

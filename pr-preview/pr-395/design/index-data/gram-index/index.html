@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4820,7 +4820,7 @@ work/store/gram/&lt;インデックス名&gt;/g&lt;10 桁&gt;.seg     … 区画
 <li><strong>文字のそろえ方の名前は入れる。</strong> 索引（書く側）と条件（読む側）が同じ決まりでそろえていないと、結果が欠ける。読む側が名前で確かめられるようにする。今の区画は名前を持たないので、今の決まりの名前と比べる（区画に名前を書くのは、区画の形を変えるとき）。</li>
 <li><strong>照合のしかたは入れない。</strong> 索引は、いちばん緩いそろえ方で作り、どの照合のしかたにも同じ広めの候補を出す。照合のしかたで条件を変えると、当たりの決まりが索引と照合の 2 か所に分かれる。</li>
 <li>今: 照合のしかたは正規表現だけ。文字どおりに探すか・大文字小文字を区別するかは、照合の正規表現を作る <code>newSearchRegex</code> が決める。条件はどちらにも同じ。</li>
-<li>これから: 序数の比べ（<code>IndexOf</code>）で照合してよい語かなど、照合のしかたを足すときも、照合の条件の側に足し、判断層が決めて照合に渡す（<a href="../../search/speed/#照合の条件はしかたを名前で選ぶ">検索を速くする仕組み の「照合の条件は「しかた」を名前で選ぶ」</a>。検討中）。絞りの条件は変えない。</li>
+<li>これから: 序数の比べ（<code>IndexOf</code>）で照合してよい語かなど、照合のしかたを足すときも、照合の条件の側に足し、判断層が決めて照合に渡す（照合の条件はしかたの名前を持つ。今は <code>regex</code> だけで、序数の <code>IndexOf</code> は足していない。<a href="../../structure/native/#照合t5">C# の部品 の「照合（T5）」</a>）。絞りの条件は変えない。</li>
 </ul>
 <h2 id="文字のそろえ方lower-invariant-v1">文字のそろえ方（lower-invariant-v1）<a class="headerlink" href="#文字のそろえ方lower-invariant-v1" title="Permanent link">&para;</a></h2>
 <p>索引に入れる 2-gram（書く側。<code>getContentIndexBodyText</code> と <code>addTextGrams</code>）と、検索語から作る 2-gram（読む側。<code>getSearchGramValues</code>）の文字のそろえ方を、<code>lower-invariant-v1</code> という名前の 1 つの決まりにする。書く側と読む側で 1 つでも食い違うと、索引で外したファイルに本当の一致があり、結果が欠ける。決まりを変えるときは名前を変える（名前を区画に書いて、変わったら作り直すのは別の段で行う。今はまだ書かない）。</p>
@@ -5307,7 +5307,7 @@ work/store/gram/&lt;インデックス名&gt;/g&lt;10 桁&gt;.seg     … 区画
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       

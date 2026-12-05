@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4504,7 +4504,7 @@
 <ul>
 <li><strong>PR（<code>pull_request</code>）では、PR で変えたファイルに対応するテストだけを流す。</strong> <code>tools/run_commit_tests.ps1 -Base HEAD^1</code> が、PR をマージした形のコミットの 1 つ目の親（main）から HEAD までの変更で、コミット前のフックと同じ選び方（<a href="../pre-commit/">コミット前に動く検査</a>）でテストを選び、変えた <code>scripts/</code>・<code>tools/</code>・<code>tests/</code> の <code>.ps1</code> だけに静的解析をかける。どこに効くか分からない変更のときは、既定のテスト（<code>Unit</code>・<code>Io</code>・<code>Meta</code>）を全部流す。カバレッジは測らず、Codecov にも送らない。必須チェックなので、文書だけの PR でも動く（テストを選ばなければ数十秒で終わる）</li>
 <li><strong>呼び出し（<code>workflow_call</code>）では、全部を流す。</strong> <code>nightly.yml</code>（毎日 1 回、main）と <code>release.yml</code>（タグの push）から呼ぶ。全部のテスト（<code>run.ps1 -Ci</code>。カバレッジの下限を含む）、Codecov への送信、全体の静的解析を行う</li>
-<li><strong>C# の部品（DLL）について 2 通りで流す。</strong> 1 つのジョブ（必須チェック <code>test</code>）の中で、先に「DLL なし」（公式の配布物と同じ）、次に <code>scripts/native/build.ps1</code> で DLL をビルドして置いた「DLL あり」の順に流す（ジョブを分けると、必須チェックの名前が増えるため）。呼び出しでは全部のテストを 2 回流し（時間は約 2 倍。「DLL なし」の結果は <code>work/test/results-nodll.xml</code>）、カバレッジは「DLL あり」の run で測る（仮。下の「これからの形」）。PR の 2 回目は、DLL の読み込みのテスト（<code>tests/tebunko/core/native.Tests.ps1</code>）と <code>safety.Tests.ps1</code> と、C# に切り替えた道具のテストだけにする。今 C# に切り替えた道具は 2 つ。Word・PowerPoint の読み手は、2 つの読み手が同じ結果を出す表（<code>tests/tebunko/core/native_office.Tests.ps1</code>）と 1 ファイルの抽出（<code>tests/tebunko/indexer/extract_office.Tests.ps1</code>）を流す。本文の組み立て（T2）は、2 つの道が同じ本文インデックスを作る表（<code>tests/tebunko/index/content_index_native.Tests.ps1</code>）とまとめのテスト（<code>tests/tebunko/index/content_index_store.Tests.ps1</code>）を流す（取り込みの通しの <code>indexer.Tests.ps1</code> は時間がかかるので流さず、呼び出しの全部のテストで見る）。ほかのテストは DLL の有無で通る道が変わらないため。道具を C# に切り替えたら、その道具のテストを 2 回目に足す（<a href="../../structure/native/">C# の部品（DLL）</a>）</li>
+<li><strong>C# の部品（DLL）について 2 通りで流す。</strong> 1 つのジョブ（必須チェック <code>test</code>）の中で、先に「DLL なし」（公式の配布物と同じ）、次に <code>scripts/native/build.ps1</code> で DLL をビルドして置いた「DLL あり」の順に流す（ジョブを分けると、必須チェックの名前が増えるため）。呼び出しでは全部のテストを 2 回流し（時間は約 2 倍。「DLL なし」の結果は <code>work/test/results-nodll.xml</code>）、カバレッジは「DLL あり」の run で測る（仮。下の「これからの形」）。PR の 2 回目は、DLL の読み込みのテスト（<code>tests/tebunko/core/native.Tests.ps1</code>）と <code>safety.Tests.ps1</code> と、C# に切り替えた道具のテストだけにする。今 C# に切り替えた道具は 3 つ。Word・PowerPoint の読み手は、2 つの読み手が同じ結果を出す表（<code>tests/tebunko/core/native_office.Tests.ps1</code>）と 1 ファイルの抽出（<code>tests/tebunko/indexer/extract_office.Tests.ps1</code>）を流す。本文の組み立て（T2）は、2 つの道が同じ本文インデックスを作る表（<code>tests/tebunko/index/content_index_native.Tests.ps1</code>）とまとめのテスト（<code>tests/tebunko/index/content_index_store.Tests.ps1</code>）を流す（取り込みの通しの <code>indexer.Tests.ps1</code> は時間がかかるので流さず、呼び出しの全部のテストで見る）。検索の照合は、検索のテスト（<code>tests/tebunko/search</code>。2 つの道を比べる <code>native_match.Tests.ps1</code> を含む）を流す。ほかのテストは DLL の有無で通る道が変わらないため。道具を C# に切り替えたら、その道具のテストを 2 回目に足す（<a href="../../structure/native/">C# の部品（DLL）</a>）</li>
 <li>main への push・作業ブランチへの push では動かさない。main は毎日の <code>nightly.yml</code> が確かめる。PR を出す前に CI で確かめたいときは、下書き（draft）の PR を出す</li>
 <li>
 <p>PR で選ばれなかったテストの失敗とカバレッジの下限割れは、次の日の <code>nightly.yml</code> で見つかる。見つかったら、テストか実装を直す PR を出す</p>
@@ -4544,6 +4544,7 @@
 <li><strong><code>test.yml</code> には入れない。</strong> <code>test.yml</code> は <code>release.yml</code> から呼ばれ、release は test を待つため、画面のテストが不安定なときにリリースまで止まる。別のワークフローにすれば <code>test</code> と並んで動き、<code>test</code> の時間も延びない</li>
 <li><strong>PR・main への push では動かさない。</strong> 1 回に 12〜16 分かかるため、毎日 1 回 <code>nightly.yml</code> から呼ぶ（<code>workflow_call</code>）。PR で確かめたいときは、PR のブランチを選んで手で動かす（<code>workflow_dispatch</code>。<code>gui-repeat</code> も一緒に動くので、<code>repeat</code> を小さくする）</li>
 <li><strong>必須チェックにしない。</strong> PR では動かないため</li>
+<li>手で呼ぶときに入力 <code>native</code> を 1 にすると、<code>gui-smoke</code> の前に <code>scripts/native/build.ps1</code> で DLL をビルドして置き、「DLL あり」の画面（照合を C# の部品で行う）を流す。毎日の呼び出しは DLL なし</li>
 <li><code>tests\run.ps1 -Ci</code> は使わない。カバレッジの下限を確かめるが、画面は別のプロセスで動くので計測できず、<code>Gui</code> だけを流すと下限を割るため</li>
 <li>1 回に 16〜17 分ほどかかる（多くは S13 の場面。場面ごとの秒数は各場面の出力に出る）。<code>timeout-minutes</code> は 30。同じブランチに続けて push したときは、古い実行を取り消す（<code>concurrency</code>）</li>
 <li>落ちたときの材料（画面の画像・写した先の <code>gui_error_log.txt</code>・<code>indexing_log.txt</code>・窓の一覧）は、成否にかかわらず成果物 <code>gui-smoke-results</code>（<code>work/test/gui/&lt;場面&gt;/</code>）として保存する</li>
@@ -4767,7 +4768,7 @@ work\mkdocs-venv\Scripts\mkdocs serve -f tools/mkdocs/mkdocs.yml
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       
