@@ -5013,6 +5013,34 @@
 <td>絞りの条件（<code>newSearchFilter</code>）のすべての節を満たすと分かったファイルだけに、照合する本文インデックスのファイルを絞る。今の索引で絞れない条件（2-gram が作れない語など。<code>testGramFilterUsable</code>）・索引の置き場が無い・1 つも外せなかったときは <code>$null</code>（呼ぶ側が <code>getContentIndexFiles</code> ですべてを集める）</td>
 <td>検索（<code>search_run.ps1</code>）</td>
 </tr>
+<tr>
+<td><code>testGramTocMissing</code></td>
+<td>files, indexRoot, gramRoot, known（既定は検索の司令のスレッドの入れ物 <code>${gramTocKnown}</code>）</td>
+<td>bool</td>
+<td>照合するファイルのうち、ワークスペースのインデックスで gram 索引の目録のファイルが無いものがあるか（目録は開かずにあるかだけを見る。あった目録のフォルダは known に覚えて次から見ない）。<code>tebunko/index/gram_build.ps1</code></td>
+<td>検索（<code>search_run.ps1</code>。gram 索引で絞れなかった検索だけ。結果は要求の <code>GramStale</code>）</td>
+</tr>
+<tr>
+<td><code>invokeGramBuild</code></td>
+<td>dir, signal（<code>Stop</code> を持つもの）, missingOnly, workers（既定 1）</td>
+<td><code>@{Built; Locked; Stopped; Added; Files; Failed}</code></td>
+<td>画面の裏の仕事の本体。gram 索引の鍵を待たずに取り、取れたら <code>updateGramIndexes</code> で合わせる（missingOnly なら目録が無い・読めないインデックスだけ）。<code>tebunko/index/gram_build.ps1</code></td>
+<td>画面（<code>ui/gram_build.ps1</code> の <code>requestGramBuild</code>）</td>
+</tr>
+<tr>
+<td><code>enterGramLock</code>・<code>waitGramLock</code></td>
+<td>dir, attempts／dir, shouldStop, timeoutMilliseconds, pollMilliseconds</td>
+<td><code>@{Mutex; Stream; Acquired}</code>／鍵か <code>$null</code></td>
+<td>gram 索引の鍵（ミューテックス <code>"gram"</code> と鍵のファイル <code>gram.lock</code>）を取る。待つほうは、止める印か時間切れで <code>$null</code>。放すのは <code>closeAppLock</code></td>
+<td><code>invokeGramBuild</code>・<code>updateGramIndexesUnderLock</code>・ワークスペースの移動</td>
+</tr>
+<tr>
+<td><code>updateGramIndexesUnderLock</code></td>
+<td>dir, shouldStop, pollMilliseconds</td>
+<td><code>updateGramIndexes</code> の戻り値（中止なら <code>Stopped</code>）</td>
+<td>インデックス作成の回の終わりの段。gram 索引の鍵が空くのを中止を見ながら待ってから合わせる</td>
+<td>インデクサ</td>
+</tr>
 </tbody>
 </table>
 <h2 id="スレッドとプールsharedcoreworker_poolps1tebunkosearchsearch_serviceps1tebunkoindexerindexing_sessionps1">スレッドとプール（<code>shared/core/worker_pool.ps1</code>・<code>tebunko/search/search_service.ps1</code>・<code>tebunko/indexer/indexing_session.ps1</code>）<a class="headerlink" href="#スレッドとプールsharedcoreworker_poolps1tebunkosearchsearch_serviceps1tebunkoindexerindexing_sessionps1" title="Permanent link">&para;</a></h2>
