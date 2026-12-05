@@ -46,7 +46,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 
 ### ビルドと版の印
 
-中身は、口の版を返す `NativeInfo.Contract`（2）、照合 `Matcher.Run`（`Matcher.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）。
+中身は、口の版を返す `NativeInfo.Contract`（3）、照合 `Matcher.Run`（`Matcher.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）。
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
@@ -163,7 +163,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 - C# に写した規則: `readContentIndexPlaces`（場所の名前の組み立て `convertContentIndexMetaToPlace`・値の戻し `decodeContentIndexValue`・開いてよい名前 `testSourceBookName`・種類 `getContentIndexFileKind`・セル番地の行 `testCellPrefixedPlace`・開始行）・`testCellPrefixedHit`・`truncateHitLine`・`testContentIndexCountable`・`countContentIndexLineHits`。文字列の比べは PowerShell に合わせる: `-eq`・`-contains` は InvariantCulture の、`[ordered]`・hashtable のキー（Office の拡張子の表・メタ情報のキー）は CurrentCulture の、大文字と小文字を区別しない比べ（どちらもソフトハイフンのような無視される文字を無視する。序数の比べにすると、こうした文字を含む名前で結果が変わる）。
 - 中止: C# は、ファイルの途中では件数の合図の止める印（`Gate[0]`）だけを見る。見る所は PowerShell の道と同じで、ヒット（数えるだけの間は数えた 1 件）が合図を見る間隔（`checkEvery`）に達するごとと、数えるだけの 1 行ずつの照合（`filter`・`scan`）の 1,024 行ごと。数えるだけの `lines` の照合でファイルの残りをまとめて数える所（`countContentIndexLineHits`）は、途中で見ない。PowerShell の道はこれらの所で要求の `Stop` も見るが、C# の道は要求の `Stop` をファイル 1 件ごとにだけ見る（ファイルを読む前。PowerShell の道と同じ所）。合図は上限のある検索にだけあるので、上限の無い検索（全件の出力の照合し直しなど）は、C# の道ではファイル 1 つの照合の途中で止まらない（ファイル 1 つは C# なら数十ミリ秒）。
 - 読んだ内容の使い回し: C# の道は、キャッシュに中身と、C# が読んだ場所の一覧（`ContentPlace[]`。`readContentIndexPlaces` の要素と同じ項目の名前）を入れる（入れる前に、一致しなくても場所の一覧を読んで形を確かめる。崩れたファイルは今と同じく飛ばし、キャッシュに入れない）。PowerShell の道と前後の行の読み（`readContentIndexLines`）は、同じ項目の名前で読んで使い回す。場所の一覧が無いもの（キャッシュにあって一致しなかったもの）は、使うときに読んで入れる（`getCachedContentIndexPlaces`）。
-- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 2（照合の口の項目を決めたため。土台の空の形は 1）。
+- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 3（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 `XmlMaxDepth` を足したときに 3。土台の空の形は 1）。
 - C# の部品の誤り（形の崩れ `InvalidDataException` のほかの例外）は、ファイルを飛ばして隠さず、検索の失敗にする（`matchNativeContentIndexFile` が例外に印を付け、`searchContentIndexFiles` の catch が投げ直す）。形の崩れ・読めない・大きすぎるファイルは、PowerShell の道と同じく飛ばして `Skipped` に入れる。
 
 **ヒットの型:** C# の道のヒットは `Tebunko.Native.Hit`（`Root`・`RelPath`・`RelDir`・`FileName`・`Book`・`Location`・`LineNumber`・`Line`）。PowerShell の道は今の `pscustomobject` のまま。
