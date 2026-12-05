@@ -4511,7 +4511,7 @@
 <ul>
 <li><strong>実行ポリシー</strong>：<code>RemoteSigned</code> を、tebunko を起動する PowerShell のプロセスにだけ指定して起動します。PC の設定は変えません（<a href="../safety/disclosure/#remotesigned-で起動する理由"><code>RemoteSigned</code> で起動する理由</a>）。実行ポリシーが <code>AllSigned</code> の PC では、スクリプトに署名するまで起動できません。</li>
 <li><strong><code>.bat</code> が禁止されている PC</strong>：<code>.exe</code> の実行が許可されていれば、インストーラー版を使うか、<a href="#tebunkobat-を使わずに起動するzip-版"><code>tebunko.bat</code> を使わずに起動する</a>方法を使います。AppLocker の実行ファイルの規則によって、インストーラーや <code>tebunko.exe</code> が止められることもあります。その場合は情報システム部門に相談してください。</li>
-<li><strong>制限言語モード</strong>（AppLocker・WDAC が強制する場合）：tebunko のフォルダが許可の規則（パス・ハッシュ・発行元）で許可されていないと、起動しません（Excel などの COM と画面の部品が使えないためです。理由はメモ帳に表示されます。<a href="../safety/disclosure/#起動に失敗したときの知らせtebunkobat">起動に失敗したときの知らせ</a>）。情報システム部門が tebunko のフォルダを許可の規則で許可すれば、動きます。許可されているかどうかは、tebunko と同じ条件の PowerShell で <code>$ExecutionContext.SessionState.LanguageMode</code> が <code>FullLanguage</code> になるかで確かめられます。相談には、<a href="../safety/">安全性</a>の資料を添えてください。</li>
+<li><strong>制限言語モード</strong>（AppLocker・WDAC が強制する場合）：tebunko のフォルダが許可の規則（パス・ハッシュ・発行元）で許可されていないと、起動しません（Excel などの COM と画面の部品が使えないためです）。AppLocker のスクリプトの規則は <code>tebunko.bat</code> も対象なので、フォルダごと許可されていないと <code>tebunko.bat</code> そのものが止められ、tebunko からは何も知らせられません。<code>tebunko.bat</code> が動けて <code>.ps1</code> が許可されていないときは、理由がメモ帳に表示されます（AppLocker の下で確かめたのは、起動の失敗の記録に理由が書かれるところまで。<a href="../safety/disclosure/#起動に失敗したときの知らせtebunkobat">起動に失敗したときの知らせ</a>）。情報システム部門が tebunko のフォルダを許可の規則で許可すれば、動きます（AppLocker で確かめた結果は <a href="native/#制限のある環境applockerwdac">高速化モジュールの導入</a>）。許可されているかどうかは、tebunko のフォルダに置いたスクリプトの中で <code>$ExecutionContext.SessionState.LanguageMode</code> が <code>FullLanguage</code> になるかで確かめられます（PowerShell の画面に直接打つと、フォルダを許可していても <code>ConstrainedLanguage</code> のことがあります）。相談には、<a href="../safety/">安全性</a>の資料を添えてください。</li>
 <li><strong>FIPS モード</strong>：動きます。</li>
 <li><strong>読み取り専用の場所に置いた場合</strong>：動きます。設定（<code>setting.config</code>）は既定のワークスペース（<code>%USERPROFILE%\Documents\tebunko_ws</code>）の直下に置かれます。</li>
 </ul>
@@ -4522,7 +4522,7 @@
 <li>VDI・RDS（仮想デスクトップ・リモートデスクトップサービス）</li>
 <li>Windows Server</li>
 <li>Arm 版の Windows</li>
-<li>本物の WDAC・AppLocker の規則の下での動作</li>
+<li>Windows 10・11 の PC で、ドメインのグループポリシーで配った WDAC・AppLocker の規則の下での動作（Windows Server の上で、ローカルに入れた方針の下で起動と DLL の読み込みを確かめた。<a href="native/#制限のある環境applockerwdac">制限のある環境</a>）</li>
 <li>Microsoft Office の特定の版・形態（バージョン、32 ビット・64 ビット、クイック実行版・MSI 版・Microsoft Store 版）</li>
 </ul>
 <h3 id="対応するファイル形式">対応するファイル形式<a class="headerlink" href="#対応するファイル形式" title="Permanent link">&para;</a></h3>

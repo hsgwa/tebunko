@@ -4542,6 +4542,10 @@
 <td>インデックス作成の鍵のファイル（空。インデックス作成・エクスポート・インポートの間だけあり、閉じると消える。ほかのセッション・PC との重なりを防ぐ）</td>
 </tr>
 <tr>
+<td><code>work/gram.lock</code></td>
+<td>gram 索引の鍵のファイル（空。gram 索引を書く間だけあり、閉じると消える。インデックス作成の回の終わりと画面の裏の仕事が、同じ索引を同時に書かないため。<a href="../threads/#スレッドの一覧">プロセスとスレッド の「スレッドの一覧」</a>）</td>
+</tr>
+<tr>
 <td><code>work/test/</code>・<code>work/release/</code>・<code>work/site/</code>・<code>work/cache/</code></td>
 <td>開発用の出力（テスト結果とカバレッジ・配布物・設計書のサイト・サイトを作るときのキャッシュ）</td>
 </tr>
@@ -4730,6 +4734,7 @@
     W --&gt; IG["JournalFile&lt;br&gt;Dir\store\journal\ingest.tsv"]
     W --&gt; OP["OfficePidRoot&lt;br&gt;Dir\office_pids"]
     W --&gt; LK["LockFile&lt;br&gt;Dir\indexing.lock"]
+    W --&gt; GL["GramLockFile&lt;br&gt;Dir\gram.lock"]
     W --&gt; IL["IndexingLogFile&lt;br&gt;Dir\indexing_log.txt"]
     W --&gt; GE["GuiErrorLogFile&lt;br&gt;Dir\gui_error_log.txt"]
     W --&gt; ILP["IndexingLogPreviousFile&lt;br&gt;Dir\indexing_log_previous.txt"]
@@ -4805,6 +4810,10 @@
 <tr>
 <td><code>LockFile</code></td>
 <td><code>&lt;Dir&gt;\indexing.lock</code>（インデックス作成の鍵のファイル）</td>
+</tr>
+<tr>
+<td><code>GramLockFile</code></td>
+<td><code>&lt;Dir&gt;\gram.lock</code>（gram 索引の鍵のファイル）</td>
 </tr>
 <tr>
 <td><code>IndexingLogFile</code></td>

@@ -1291,6 +1291,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#制限のある環境applockerwdac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        制限のある環境（AppLocker・WDAC）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#カタログとハッシュの一覧の扱い" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4623,6 +4634,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#制限のある環境applockerwdac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        制限のある環境（AppLocker・WDAC）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#カタログとハッシュの一覧の扱い" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4782,7 +4804,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 </tr>
 <tr>
 <td><code>Windows がブロック</code></td>
-<td>Windows が読み込みを断った。理由は 2 つあります。(1) <code>blocked</code>（0x80131515）: DLL にダウンロードしたことを示す印が付いている、または IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いている。(2) <code>policy-blocked</code>（0x800711C7）: アプリケーション制御（WDAC・App Control for Business）の方針が DLL を止めた（イベントログの CodeIntegrity に 3077・3033 が残る）</td>
+<td>Windows が読み込みを断った。理由は 2 つあります。(1) <code>blocked</code>（0x80131515）: DLL にダウンロードしたことを示す印が付いている、または IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いている。(2) <code>policy-blocked</code>（0x800711C7）: WDAC（App Control for Business）の方針が DLL を止めた（イベントログの CodeIntegrity に 3077・3033 が残る）</td>
 <td>(1) は下の「共有フォルダに置くとき」と「注意」を見てください。(2) は情報システム部門に、方針で <code>scripts\native</code> のフォルダか DLL を許可するよう相談してください（許可しなくても PowerShell だけで動きます）</td>
 </tr>
 <tr>
@@ -4802,7 +4824,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 </tr>
 </tbody>
 </table>
-<p>制限言語モード（AppLocker・WDAC が強制する場合）では、DLL を使わずに PowerShell だけで動きます。このときは知らせを出しません。DLL を使えるかを決める処理そのものが失敗したときも知らせは出さず、<code>gui_error_log.txt</code> に「高速化モジュールの状態を確認できませんでした（起動時）」の見出しで書きます。</p>
+<p>制限言語モード（AppLocker・WDAC が強制する場合）では、DLL を使わずに PowerShell だけで動きます。このときは知らせを出しません（AppLocker で確かめた。下の「制限のある環境」）。DLL を使えるかを決める処理そのものが失敗したときも知らせは出さず、<code>gui_error_log.txt</code> に「高速化モジュールの状態を確認できませんでした（起動時）」の見出しで書きます。</p>
 <h3 id="バージョン情報で確かめる">バージョン情報で確かめる<a class="headerlink" href="#バージョン情報で確かめる" title="Permanent link">&para;</a></h3>
 <p>画面左下の［バージョン情報］の「高速化モジュール：」の行には、知らせを出さない場合も含めて、いつも今の状態が出ます。</p>
 <table>
@@ -4925,7 +4947,51 @@ DLL の SHA-256: &lt;64 文字&gt;
 <li><strong>ダウンロードしたことを示す印（Mark-of-the-Web）が付いた DLL は、読み込めません。</strong> 印が付いたまま置くと、ステータスバーに「高速化モジュール: 無効（Windows がブロック）」と出ます。DLL はその PC でビルドするので、ふつうは印が付きませんが、ビルドした DLL をメールやブラウザで受け渡すと付きます。フォルダごと zip にまとめて、受け取った側が［ブロックの解除］をしてから展開してください。</li>
 <li><strong>書き込めない置き場では、印の解除が黙って失敗します。</strong> tebunko は起動のたびに <code>scripts\</code> の印を外しますが（<code>Unblock-File</code>）、読み取り専用の共有などでは、エラーを出さずに印が残り、DLL を読み込めません。印は、書き込める場所で外してから置いてください。</li>
 <li><strong>読み込みを断られた DLL も、tebunko を閉じるまでロックされます。</strong> 消す・置き換えるときは、その DLL を読もうとした tebunko をすべて閉じてください。</li>
-<li>アプリケーション制御（AppLocker・WDAC）や EDR からは、「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見えます。DLL には署名がありません（<a href="../../safety/disclosure/#c-の部品dll">開示事項</a>）。制限のある環境での動きは、これから確かめます。</li>
+<li>アプリケーション制御（AppLocker・WDAC）や EDR からは、「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見えます。DLL には署名がありません（<a href="../../safety/disclosure/#c-の部品dll">開示事項</a>）。AppLocker・WDAC での動きは、下の「制限のある環境」にあります。EDR での動きは確かめていません。</li>
+</ul>
+<h2 id="制限のある環境applockerwdac">制限のある環境（AppLocker・WDAC）<a class="headerlink" href="#制限のある環境applockerwdac" title="Permanent link">&para;</a></h2>
+<p>GitHub Actions の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（2026-12-05・run 47385632909。<code>.github/workflows/restricted.yml</code>。ワークフローの説明は <a href="../../design/testing/ci/">CI</a>）。確かめた範囲は、Windows Server 2022・2025（WDAC は 2025 だけ）・.NET Framework 4.8・Windows PowerShell 5.1 です。「起動します」は、<code>tebunko.bat</code> で起動して、起動の失敗の記録が無く、60 秒後に画面の PowerShell が動いていることを確かめたものです。</p>
+<table>
+<thead>
+<tr>
+<th>方針</th>
+<th>tebunko の起動</th>
+<th>DLL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AppLocker のスクリプトの規則で、tebunko のフォルダを許可していない</td>
+<td><strong>起動しません。</strong> スクリプトの規則は <code>.bat</code> も対象なので、<code>tebunko.bat</code> そのものが止められます（コマンド プロンプトからは <code>This program is blocked by group policy.</code>）。tebunko からの知らせ（メモ帳）も、起動の失敗の記録（<code>startup_error.txt</code>）も出ません。イベントログ（AppLocker）にだけ残ります。エクスプローラーから開いたときに Windows が出す表示は確かめていません</td>
+<td>–</td>
+</tr>
+<tr>
+<td>上と同じで、<code>tebunko.bat</code> だけを許可している（<code>.ps1</code> は許可していない）</td>
+<td>制限言語モードで起動に失敗し、起動の失敗の記録に理由（制限言語モード）が書かれます（記録の中身までを確かめた。メモ帳が開くことは確かめていない）</td>
+<td>使わない（知らせも出さない）</td>
+</tr>
+<tr>
+<td>AppLocker のスクリプトの規則で、tebunko のフォルダを許可した（DLL の規則は、許可・ハッシュでの許可・不許可のどれでも）</td>
+<td>起動します（<code>tebunko.bat</code> の PowerShell は制限言語モードのままでも、許可した <code>gui.ps1</code> は FullLanguage で動く）</td>
+<td>使う</td>
+</tr>
+<tr>
+<td>WDAC（App Control for Business）の、すべてを許す方針に DLL のフォルダを拒むパスの規則を 1 つ足した形</td>
+<td>起動します</td>
+<td>使わない（PowerShell だけで動く）。ステータスバーに <code>高速化モジュール: 無効（Windows がブロック）</code> と出ます（記録の「理由」は <code>policy-blocked</code>、「詳細」に <code>0x800711C7</code>）</td>
+</tr>
+<tr>
+<td>WDAC の、すべてを許す方針に別の置き場を拒む規則を足した形（tebunko は拒まない）</td>
+<td>起動します</td>
+<td>使う</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>AppLocker では、DLL の許可の規則は要りません（評価されません）。</strong> AppLocker の DLL の規則は、.NET のアセンブリの読み込み（PowerShell の <code>LoadFrom</code>）を見ません。許可の規則（パス・ハッシュ）を入れても、入れずに不許可にしても、DLL のイベントは 1 件も残らず、DLL は読まれます（同じ置き場に置いた Windows の DLL は止まる）。tebunko が回避しているのではなく、AppLocker の DLL の規則の範囲の外です。FullLanguage で許可したスクリプトは任意の .NET のコードを読み込めるので、DLL を使うかどうかは、スクリプトの許可の規則（tebunko のフォルダが FullLanguage で動くか）で決まります。</li>
+<li><strong>DLL を止めたいときは、WDAC を使うか、DLL を置かずに配ります。</strong> AppLocker の DLL の規則では止まりません。</li>
+<li>WDAC で許可の方針（許可した物だけを通す方針）を使うときは、DLL をパスかハッシュの規則で許可します（DLL には署名が無いので、発行元の規則は使えません。ハッシュの規則は、ビルドし直すたびに作り直しが要ります。同じソースからでも DLL のバイト列は毎回違うため）。この形は確かめていません。そのような方針では、許可していないスクリプトを PowerShell が制限言語モードで動かすので、tebunko のスクリプトも許可が要ります。</li>
+<li>確かめていないもの: WDAC の許可した物だけを通す方針（実行機そのものを止めるため入れられない）と、WDAC で強制した制限言語モード（すべてを許す方針に足したパスの拒否の規則は、スクリプトには効かなかった）、Windows 10・11 の PC、ドメインのグループポリシーで配った方針、EDR。</li>
 </ul>
 <h2 id="カタログとハッシュの一覧の扱い">カタログとハッシュの一覧の扱い<a class="headerlink" href="#カタログとハッシュの一覧の扱い" title="Permanent link">&para;</a></h2>
 <p>DLL は、カタログ（<code>tebunko.cat</code>）とハッシュの一覧（<code>SHA256SUMS.txt</code>）の確かめの対象の外です。カタログとハッシュの一覧は公式の配布物の中身から作るので、DLL を置いた後は <code>Test-FileCatalog</code> が通りません。作り直しはしません。</p>

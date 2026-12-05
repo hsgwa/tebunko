@@ -5029,6 +5029,11 @@
 <td>インデックス作成の鍵（空のファイル。ほかに開けない形で開いたままにする。<code>openLockFile</code>）</td>
 </tr>
 <tr>
+<td><code>work/gram.lock</code></td>
+<td>作る・閉じると消える</td>
+<td>gram 索引の鍵（空のファイル。gram 索引を書く間だけ開いたままにする。<code>enterGramLock</code>）</td>
+</tr>
+<tr>
 <td><code>work/index/</code>（過去の版が置いた本文インデックス）</td>
 <td>読む・消す</td>
 <td>残っているかの調べ・知らせ・［設定］の「移す」「消して最初から」のときだけ。ここには書かない</td>
@@ -5343,6 +5348,11 @@
 <td>1 つ</td>
 </tr>
 <tr>
+<td><code>gram.lock</code></td>
+<td>作成（閉じると削除）</td>
+<td>1 つ</td>
+</tr>
+<tr>
 <td><code>indexing_log.txt</code></td>
 <td>実行ごとに上書き</td>
 <td>1 回分。始めるとき（二重起動の鍵を取った後）に今の分を <code>indexing_log_previous.txt</code> へ移す</td>
@@ -5564,6 +5574,14 @@
 <td>インデックス作成の間だけある。強制終了で残っても、誰も開いていなければ次の起動を止めない</td>
 </tr>
 <tr>
+<td><code>work/gram.lock</code></td>
+<td>鍵</td>
+<td>インデックス作成の回の終わり・画面の gram 索引を作る裏の仕事・ワークスペースを移す前の待ち</td>
+<td>無し</td>
+<td>空（<code>indexing.lock</code> と同じ）</td>
+<td>gram 索引を書く間だけある。強制終了で残っても、誰も開いていなければ次に作るのを止めない（<a href="../threads/#スレッドの一覧">プロセスとスレッド の「スレッドの一覧」</a>）</td>
+</tr>
+<tr>
 <td>一時の置き場の出力ファイル</td>
 <td>出力</td>
 <td>画面</td>
@@ -5594,7 +5612,6 @@
 <p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の <code>work/store/gram/&lt;インデックス名&gt;/</code> の行（区画の名前）と「増え方と片付け」の区画の行（大きさ）が変わり、ツールのフォルダの行に DLL が加わる。</p>
 <ul>
 <li>区画の名前は <code>&lt;欄&gt;&lt;10 桁の番号&gt;.seg</code> になる（今は <code>g&lt;10 桁&gt;.seg</code>）。大きさは「本文インデックスを超えない」線の中で、今（本文の約 4%）より 1 桁大きくなる（行まで絞る形は、試作で本文の 40%。scale 1 で 474 MB。<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
-<li>索引は、インデックス作成の回の外でも、裏の仕事のスレッドが書く（zip で取り込んだ直後・索引が無い・古いと分かったとき。<a href="../threads/#これからの形検討中">プロセスとスレッド の「これからの形」</a>）。</li>
 <li>ツールのフォルダ: <code>scripts/native/build.ps1</code> が <code>tebunko.core.dll</code> を書く（管理者が導入のときに 1 回）。<code>native.ps1</code> がそれを読む（読み込み中はロックされる）。</li>
 <li>C# の部品が読み書きするファイルは <a href="../native/">C# の部品（DLL）</a> の「部品の入出力のファイル」。C# は、PowerShell が渡した一時のパスに書くだけで、本物のファイルの入れ替えは PowerShell が行う（一時の名前 <code>.tmp</code>・<code>.new</code> に書いてから置き換える。今と同じ）。</li>
 </ul>
