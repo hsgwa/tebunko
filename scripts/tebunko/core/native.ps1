@@ -23,7 +23,7 @@
 # 版の印は「古い DLL と組み合わさらない」ための印で、DLL が改ざんされていないことの確かめではない。
 
 # 口の版（scripts\native\NativeInfo.cs の Contract と同じ値にする）
-$script:nativeContract = 2
+$script:nativeContract = 3
 # DLL の名前（固定。scripts\native\build.ps1 もこの名前で作る）
 $script:nativeDllName = "tebunko.core.dll"
 
@@ -276,13 +276,15 @@ function readNativeOfficeUnits {
     # （場所の名前 → 行の並びの順序付き辞書）を @{ Units; Reason } の Units で返す。C# が読まなかったとき（埋め込みがある・壊れている・
     # 大きさの上限を超えたなど。scripts\native\OfficeReader.cs）は Units が $null で、Reason に理由の種類が入る。
     # 呼ぶ側は PowerShell の読み手で読み直す（例外とログは PowerShell の読み手が作る）。
-    #   core: getNativeCore の結果。kind: "docx" か "pptx"。partMaxBytes・totalMaxBytes: 読む量の上限（office_reader.ps1 の値を渡す）
+    #   core: getNativeCore の結果。kind: "docx" か "pptx"。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限
+    #   （どれも office_reader.ps1 の値を渡す）
     param (
         $core,
         [string]$path,
         [string]$kind,
         [long]$partMaxBytes,
-        [long]$totalMaxBytes
+        [long]$totalMaxBytes,
+        [int]$xmlMaxDepth
     )
 
     $request = New-Object Tebunko.Native.OfficeReadRequest
@@ -291,6 +293,7 @@ function readNativeOfficeUnits {
     $request.Kind = $kind
     $request.PartMaxBytes = $partMaxBytes
     $request.TotalMaxBytes = $totalMaxBytes
+    $request.XmlMaxDepth = $xmlMaxDepth
     $reader = $core.OfficeReader
     $result = $reader::Read($request)
     if (!$result.Done) {

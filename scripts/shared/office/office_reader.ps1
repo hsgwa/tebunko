@@ -46,6 +46,12 @@ $script:zipSheetStreamMaxBytes = 1000MB
 $script:zipSheetStreamReadBytes = 0
 # 1ファイルの合計（バイト）。readZipEntry が確保する大きさ（entry.Length）を足していく
 $script:zipTotalReadBytes = 0
+# 部品の XML の要素の入れ子の上限（段。根の要素を 1 段と数える）。超える部品があれば、読めない文書として ${xmlTooDeepMessage} を投げる
+# （newXmlDocument・readXmlLines）。入れ子を細工した XML で、読み手が固まる・スタックオーバーフローでプロセスごと落ちるのを防ぐ。
+# 実在の文書の入れ子は深くても数十段（試験の文書で 16 段）で、値は libxml2 の既定の上限（256）にそろえる。
+# setting.config には出さない定数（C# の読み手には頼みで渡す。テストから一時的に値を変えるときは、この $script: を直接上書きする）
+$script:xmlMaxDepth = 256
+${xmlTooDeepMessage} = "Excel・PowerPoint・Word のファイルの中身の入れ子が深すぎるため読めません。"
 
 # サイズの上限を超えた（ZIP爆弾・巨大なXML等の見込み）ときに投げる、利用者向けの短い文言。
 # 画面には部品ごとか合計かの区別・部品名・大きさを出さない（分かると悪用のヒントになるため）。
@@ -352,11 +358,140 @@ function newXmlDocument {
     try {
         $doc = New-Object System.Xml.XmlDocument
         $doc.PreserveWhitespace = $false
-        $doc.Load($reader)
+        $doc.Load($reader)  # 読み込み自体は再帰しない（深い入れ子でも落ちない）
+        assertXmlDepth $doc
         return , $doc  # XmlDocument は IEnumerable なので、, を付けないとパイプラインで展開される
     } finally {
         $reader.Dispose()
     }
+}
+
+function assertXmlDepth {
+    # 読み込んだ XML に、入れ子の上限（$script:xmlMaxDepth 段）を超える要素があれば、読めない文書として例外にする。
+    # 「/*」を上限より 1 つ多く並べた XPath で探す（.NET が探すので、PowerShell で要素を 1 つずつ見るより速い）
+    param (
+        [System.Xml.XmlDocument]$doc
+    )
+
+    if ($null -ne $doc.SelectSingleNode("/*" * ($script:xmlMaxDepth + 1))) {
+        throw ${xmlTooDeepMessage}
+    }
+}
+
+function readXmlNodeText {
+    # 要素の中の文字（InnerText と同じく、文字・CDATA・空白をつなぐ）を返す（$node が $null なら空）。
+    # InnerText・OuterXml は使わない（入れ子の深さだけ再帰し、深い入れ子でスタックオーバーフローになるため）
+    param (
+        [System.Xml.XmlNode]$node
+    )
+
+    if ($null -eq $node) {
+        return ""
+    }
+    $text = New-Object System.Text.StringBuilder
+    $reader = New-Object System.Xml.XmlNodeReader($node)
+    try {
+        while ($reader.Read()) {
+            if (testXmlTextNode $reader.NodeType) {
+                [void]$text.Append($reader.Value)
+            }
+        }
+    } finally {
+        $reader.Dispose()
+    }
+    return $text.ToString()
+}
+
+function readXmlElementTexts {
+    # $node の中（$node 自身は除く）の、名前が $localName・名前空間が $ns の要素（GetElementsByTagName と同じく序数で比べる。-ceq は
+    # カルチャの比べでソフトハイフンなどを無視するため使わない）
+    # ごとに、中の文字（readXmlNodeText と同じ）を文書の順に返す。見つけた要素の中にある同じ名前の要素は、別に返さない
+    # （外の要素の文字に含まれる。入れ子の要素ごとに読み直すと、時間が入れ子の深さの 2 乗で伸びるため）。
+    # 名前が $skipName の要素（見つけた要素の外にあるもの）の中は読まない
+    param (
+        [System.Xml.XmlNode]$node,
+        [string]$localName,
+        [string]$ns,
+        [string]$skipName = ""
+    )
+
+    $texts = New-Object System.Collections.Generic.List[string]
+    $text = $null  # 読んでいる要素の文字（読んでいないときは $null）
+    $openDepth = -1
+    $elementType = [System.Xml.XmlNodeType]::Element
+    $reader = New-Object System.Xml.XmlNodeReader($node)
+    try {
+        $hasNode = $reader.Read()
+        while ($hasNode) {
+            $type = $reader.NodeType
+            $inner = ($type -eq $elementType -and $reader.Depth -gt 0)  # $node 自身でない要素
+            if ($null -ne $text -and $type -eq [System.Xml.XmlNodeType]::EndElement -and $reader.Depth -eq $openDepth) {
+                $texts.Add($text.ToString())
+                $text = $null
+            } elseif ($null -ne $text) {
+                if (testXmlTextNode $type) { [void]$text.Append($reader.Value) }
+            } elseif ($inner -and [string]::Equals($reader.LocalName, $localName, [StringComparison]::Ordinal) -and
+                [string]::Equals($reader.NamespaceURI, $ns, [StringComparison]::Ordinal)) {
+                $text = New-Object System.Text.StringBuilder
+                $openDepth = $reader.Depth
+                if ($reader.IsEmptyElement) {
+                    $texts.Add("")
+                    $text = $null
+                }
+            } elseif ($inner -and $skipName -and $reader.LocalName -eq $skipName) {
+                $reader.Skip()
+                $hasNode = -not $reader.EOF
+                continue
+            }
+            $hasNode = $reader.Read()
+        }
+    } finally {
+        $reader.Dispose()
+    }
+    return $texts.ToArray()
+}
+
+function testXmlTextNode {
+    # 文字として読む節（InnerText と同じ: 文字・CDATA・空白・意味のある空白）か
+    param (
+        [System.Xml.XmlNodeType]$type
+    )
+
+    return ($type -eq [System.Xml.XmlNodeType]::Text -or $type -eq [System.Xml.XmlNodeType]::CDATA -or
+        $type -eq [System.Xml.XmlNodeType]::Whitespace -or $type -eq [System.Xml.XmlNodeType]::SignificantWhitespace)
+}
+
+function testInsideElement {
+    # $node の祖先に、名前が $localName で名前空間が $ns（空なら問わない）の要素があるか（-eq で比べる）。
+    # 同じ名前の要素の中にある要素を読み飛ばすのに使う（外の要素を読めば中も読まれる。入れ子ごとに読み直すと時間が 2 乗で伸びる）
+    param (
+        [System.Xml.XmlNode]$node,
+        [string]$localName,
+        [string]$ns = ""
+    )
+
+    for ($parent = $node.ParentNode; $null -ne $parent; $parent = $parent.ParentNode) {
+        if ($parent.LocalName -eq $localName -and (-not $ns -or $parent.NamespaceURI -eq $ns)) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function newOfficeXmlReader {
+    # readXmlLines が読む XmlReader。$node を渡すと、読み込み済みの要素（とその中）をそのまま読む（OuterXml で文字列にし直さない。
+    # OuterXml は入れ子の深さだけ再帰し、時間も入れ子の深さの 2 乗で伸びるため）。渡さなければ $xml を読む（DTD は禁止）
+    param (
+        [string]$xml,
+        [System.Xml.XmlNode]$node
+    )
+
+    if ($null -ne $node) {
+        return (New-Object System.Xml.XmlNodeReader($node))
+    }
+    $settings = New-Object System.Xml.XmlReaderSettings
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    return [System.Xml.XmlReader]::Create((New-Object System.IO.StringReader($xml)), $settings)
 }
 
 function readRelationships {
@@ -417,7 +552,8 @@ function readXmlLines {
         [string]$pageMode = "none",
         [string[]]$onlyPlaceholders = $null,
         [System.Collections.Generic.List[object]]$objects = $null,
-        [bool]$skipAllPlaceholders = $false
+        [bool]$skipAllPlaceholders = $false,
+        [System.Xml.XmlNode]$node = $null  # 渡すと $xml の代わりに、読み込み済みの要素（とその中）を読む（newOfficeXmlReader）
     )
 
     # 要素・テキストごとに呼ぶため、PowerShell で遅い書き方（スクリプトブロックの呼び出し・switch・型名の解決・
@@ -444,15 +580,14 @@ function readXmlLines {
     $cdataType = [System.Xml.XmlNodeType]::CDATA
     $onlyMode = ($null -ne $onlyPlaceholders)
 
-    $settings = New-Object System.Xml.XmlReaderSettings
-    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
-    $reader = [System.Xml.XmlReader]::Create((New-Object System.IO.StringReader($xml)), $settings)
+    $reader = newOfficeXmlReader $xml $node
     try {
         $hasNode = $reader.Read()
         while ($hasNode) {
             $nodeType = $reader.NodeType
 
             if ($nodeType -eq $elementType) {
+                if ($reader.Depth -ge $script:xmlMaxDepth) { throw ${xmlTooDeepMessage} }  # 入れ子の上限（段）を超えた
                 $name = $reader.LocalName
                 $uri = $reader.NamespaceURI
                 $isEmpty = $reader.IsEmptyElement
@@ -686,8 +821,8 @@ function readChartTxText {
         if ($child.LocalName -ne "tx") {
             continue
         }
-        foreach ($v in $child.GetElementsByTagName("v", ${nsChart})) {
-            $text = $v.InnerText.Trim()
+        foreach ($value in (readXmlElementTexts $child "v" ${nsChart})) {
+            $text = $value.Trim()
             if ($text -ne "") { $found.Add($text) }
         }
         break
@@ -711,13 +846,16 @@ function readChartText {
     }
     $doc = newXmlDocument $xml
     # タイトル・軸ラベルのうち、セル参照の文字（c:title/c:tx/c:strRef/c:strCache/c:pt/c:v。直値の c:rich は上で読み済み）
+    # タイトルの中のタイトル・系列の中の系列（正しいグラフには無い）は読まない（testInsideElement）
     foreach ($title in $doc.GetElementsByTagName("title", ${nsChart})) {
+        if (testInsideElement $title "title" ${nsChart}) { continue }
         foreach ($text in (readChartTxText $title)) {
             if ($seen.Add($text)) { $texts.Add($text) }
         }
     }
     # 系列名（c:ser/c:tx の文字。セル参照なら c:strRef/c:strCache/c:pt/c:v、直値なら c:v）
     foreach ($ser in $doc.GetElementsByTagName("ser", ${nsChart})) {
+        if (testInsideElement $ser "ser" ${nsChart}) { continue }
         foreach ($text in (readChartTxText $ser)) {
             if ($seen.Add($text)) { $texts.Add($text) }
         }
@@ -760,7 +898,9 @@ function readWordComments {
     }
     $doc = newXmlDocument $xml
     foreach ($comment in $doc.GetElementsByTagName("comment", ${nsWord})) {
-        $text = @(readXmlLines $comment.OuterXml ${nsWord} | ForEach-Object { $_.Text }) -join " "
+        # コメントの中のコメント（正しい文書には無い）は、外のコメントの文字に含まれるので別に読まない（testInsideElement）
+        if (testInsideElement $comment "comment" ${nsWord}) { continue }
+        $text = @(readXmlLines -ns ${nsWord} -node $comment | ForEach-Object { $_.Text }) -join " "
         if ($text -ne "") {
             $comments[$comment.GetAttribute("id", ${nsWord})] = $text
         }
@@ -779,9 +919,12 @@ function readSlideComments {
     $texts = New-Object System.Collections.Generic.List[string]
     $doc = newXmlDocument $xml
     foreach ($cm in @($doc.SelectNodes("//*") | Where-Object { $_.LocalName -eq "cm" })) {
+        # コメントの中のコメント（正しい文書には無い）は、外のコメントの文字に含まれるので別に読まない（testInsideElement）
+        if (testInsideElement $cm "cm") { continue }
         if ($cm.NamespaceURI -eq ${nsPresent}) {
             $body = @($cm.ChildNodes | Where-Object { $_.LocalName -eq "text" })
-            if ($body.Count -gt 0 -and $body[0].InnerText.Trim() -ne "") { $texts.Add($body[0].InnerText.Trim()) }
+            $text = $(if ($body.Count -gt 0) { (readXmlNodeText $body[0]).Trim() } else { "" })
+            if ($text -ne "") { $texts.Add($text) }
             continue
         }
         # 新形式: XML では返信の一覧（replyLst）が本文（txBody）より前にあるため、本文を先に出してから返信を出す
@@ -790,7 +933,7 @@ function readSlideComments {
             $bodies += @($reply.ChildNodes | Where-Object { $_.LocalName -eq "txBody" })
         }
         foreach ($body in $bodies) {
-            $text = @(readXmlLines $body.OuterXml ${nsDrawing} | ForEach-Object { $_.Text }) -join " "
+            $text = @(readXmlLines -ns ${nsDrawing} -node $body | ForEach-Object { $_.Text }) -join " "
             if ($text -ne "") { $texts.Add($text) }
         }
     }
@@ -1211,23 +1354,23 @@ function readXlsxShapeRows {
     $doc = newXmlDocument $xml
     $rows = New-Object System.Collections.Generic.List[object]
     $rels = $null  # この図形の部品（drawingN.xml）自身のリレーションシップ。参照が1つ以上あるときだけ読む
+    $anchorNames = @("twoCellAnchor", "oneCellAnchor", "absoluteAnchor")
     foreach ($anchor in @($doc.DocumentElement.SelectNodes("//*")) | Where-Object {
-            $_.NamespaceURI -eq $nsSheetDrawing -and $_.LocalName -in @("twoCellAnchor", "oneCellAnchor", "absoluteAnchor") }) {
-        # 互換用の代替表示（mc:Fallback）の中は、mc:Choice と同じ図形なので読まない
-        $inFallback = $false
+            $_.NamespaceURI -eq $nsSheetDrawing -and $_.LocalName -in $anchorNames }) {
+        # 互換用の代替表示（mc:Fallback）の中は、mc:Choice と同じ図形なので読まない。
+        # 図形の中の図形の位置（正しい文書には無い）も、外の図形の文字に含まれるので別に読まない（入れ子ごとに読むと時間が 2 乗で伸びる）
+        $skipAnchor = $false
         for ($node = $anchor.ParentNode; $null -ne $node; $node = $node.ParentNode) {
-            if ($node.NamespaceURI -eq ${nsCompat} -and $node.LocalName -eq "Fallback") {
-                $inFallback = $true
+            if (($node.NamespaceURI -eq ${nsCompat} -and $node.LocalName -eq "Fallback") -or ($node.NamespaceURI -eq $nsSheetDrawing -and $node.LocalName -in $anchorNames)) {
+                $skipAnchor = $true
                 break
             }
         }
-        if ($inFallback) {
-            continue
-        }
+        if ($skipAnchor) { continue }
 
         $objects = New-Object System.Collections.Generic.List[object]
         $lines = New-Object System.Collections.Generic.List[string]
-        foreach ($line in (readXmlLines $anchor.OuterXml ${nsDrawing} "none" $null $objects)) {
+        foreach ($line in (readXmlLines "" ${nsDrawing} "none" $null $objects -node $anchor)) {
             $lines.Add($line.Text)
         }
         # グラフ（c:chart）・SmartArt（dgm:relIds）の文字を、テキストボックスの段落の後、XML の順に並べる
@@ -1267,8 +1410,8 @@ function readXlsxShapeRows {
         $column = 1
         $from = $anchor.GetElementsByTagName("from", $nsSheetDrawing)
         if ($from.Count -gt 0) {
-            $row = 1 + [int]$from[0].GetElementsByTagName("row", $nsSheetDrawing)[0].InnerText
-            $column = 1 + [int]$from[0].GetElementsByTagName("col", $nsSheetDrawing)[0].InnerText
+            $row = 1 + [int](readXmlNodeText $from[0].GetElementsByTagName("row", $nsSheetDrawing)[0])
+            $column = 1 + [int](readXmlNodeText $from[0].GetElementsByTagName("col", $nsSheetDrawing)[0])
         }
         $rows.Add(@{ Row = $row; Column = $column; Text = (toObjectCellText $lines.ToArray()) })
     }
@@ -1291,8 +1434,10 @@ function readXlsxCommentRows {
     foreach ($xml in @($threadedXmls | Where-Object { $_ })) {
         $doc = newXmlDocument $xml
         foreach ($comment in $doc.GetElementsByTagName("threadedComment", $nsThreaded)) {
+            # コメントの中のコメント（正しい文書には無い）は、外のコメントの文字に含まれるので別に読まない（testInsideElement）
+            if (testInsideElement $comment "threadedComment" $nsThreaded) { continue }
             $ref = $comment.GetAttribute("ref")
-            $text = @($comment.GetElementsByTagName("text", $nsThreaded) | ForEach-Object { $_.InnerText }) -join "`n"
+            $text = @(readXmlElementTexts $comment "text" $nsThreaded) -join "`n"
             if (-not $ref -or $text.Trim() -eq "") {
                 continue
             }
@@ -1308,12 +1453,11 @@ function readXlsxCommentRows {
         $doc = newXmlDocument $commentsXml
         foreach ($comment in $doc.GetElementsByTagName("comment", $nsSheet)) {
             $ref = $comment.GetAttribute("ref")
-            if (-not $ref -or $result.Contains($ref)) {
+            if (-not $ref -or $result.Contains($ref) -or (testInsideElement $comment "comment" $nsSheet)) {
                 continue
             }
             # ふりがな（rPh）は読まない
-            $text = @($comment.GetElementsByTagName("t", $nsSheet) | Where-Object { $_.ParentNode.LocalName -ne "rPh" } |
-                ForEach-Object { $_.InnerText }) -join ""
+            $text = @(readXmlElementTexts $comment "t" $nsSheet "rPh") -join ""
             if ($text.Trim() -ne "") {
                 $result[$ref] = $text
             }

@@ -14,7 +14,7 @@ namespace Tebunko.Native
         // （ソースのハッシュの印と二重の守り）。公開の型・メソッド・項目の意味を、前と互換の無い形に変えたら 1 つ上げる
         public static int Contract
         {
-            get { return 2; }
+            get { return 3; }
         }
     }
 }

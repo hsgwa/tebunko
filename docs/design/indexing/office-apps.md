@@ -99,6 +99,15 @@ ZIP の部品（エントリ）を読む `readZipEntry` は、展開後の大き
 - Word・PowerPoint の TSV は、空行を除いて 1 行 = 段落 1 つ、または表の 1 行（セルをタブ区切り）。
 - どの XML をどの場所（TSV）として読むかは、[Word のテキスト読み取りと TSV の場所](word.md#word-のテキスト読み取りと-tsv-の場所readdocxunits)（Word）・[PowerPoint のテキスト読み取りと TSV の場所](powerpoint.md#powerpoint-のテキスト読み取りと-tsv-の場所readpptxunits)（PowerPoint）を参照。
 
+### 入れ子の深い XML
+
+外から来たファイルの XML は、要素の入れ子を細工できる。入れ子の深さだけ再帰する読み方（`XmlNode` の `InnerText`・`OuterXml`）では、深い入れ子でスタックオーバーフローになり、取り込みのプロセスごと落ちる（例外で受け止められない）。入れ子の要素ごとに `OuterXml` を読み直すと、時間も入れ子の深さの 2 乗で伸びる（コメントを 20 万段の入れ子にした文書で 156 秒）。Word・PowerPoint の読み手（C# と PowerShell）と Excel の図形・コメントの読み手（`readXlsxObjectUnits`）は、次のように読む。
+
+- **入れ子の上限**: 要素の入れ子は 256 段まで（根の要素を 1 段と数える。`office_reader.ps1` の `$script:xmlMaxDepth`。C# の読み手には頼みで渡す）。`XmlDocument` にする部品（`newXmlDocument`。読み込んだ後に、上限より 1 段深い要素を XPath で探す）と、段落を流して読む部品（`readXmlLines`）の両方で確かめ、超えた部品があれば `Officeファイルの中身の入れ子が深すぎるため読めません。` の例外にする。その先の扱いは、ほかの読めない部品と同じく呼び出し元の決まりに従う: Word・PowerPoint の文書の部品は取り込みの失敗。Excel の図形の部品・コメントの部品は、セルの値を取り込み、図形・コメント・ヘッダー/フッターを読めなかったことにする（ログに `図形・コメントを読み取れませんでした`）。Excel の図形の中のグラフ・SmartArt の部品は、その図形の文字だけを空にして続け、部品の名前をログに書く。埋め込んだファイルの部品は、その埋め込みだけを読まない（ログに `埋め込みを読み取れませんでした`）。C# の読み手は読まずに返し（理由 `xml depth`）、PowerShell の読み手が同じ例外にする。実在の文書の入れ子は深くても数十段（`tests/testdata` の文書で 16 段）で、値は libxml2 の既定の上限（256）にそろえた。
+- **再帰しない**: 要素の文字は `XmlNodeReader` で流して集め（`readXmlNodeText`・`readXmlElementTexts`）、読み込み済みの要素の中の段落は、`OuterXml` で文字列にし直さずに `readXmlLines` へ要素のまま渡す。
+- **入れ子ごとに読み直さない**: 同じ名前の要素の中にある要素（コメントの中のコメント・グラフのタイトルの中のタイトル・`c:v` の中の `c:v`・図形の位置の中の位置など。正しい文書には無い）は、外の要素の文字に含めて、別には読まない（`testInsideElement`）。どの要素も 1 回だけ読むので、時間は部品の大きさに比例する。
+- 流して読む部品（`readXmlLines` が読み飛ばす書式・代替表示の中、Excel のシートのヘッダー・フッター、埋め込みのブックのシート）は、深い入れ子でも再帰せずに読み飛ばすか読み進めるので、上限を置かない。
+
 > **[Word のテキスト読み取りと TSV の場所](word.md#word-のテキスト読み取りと-tsv-の場所readdocxunits) Word のテキスト読み取りと TSV の場所（`readDocxUnits`）** → [Word のテキスト読み取りと TSV の場所](word.md#word-のテキスト読み取りと-tsv-の場所readdocxunits)
 
 > **[PowerPoint のテキスト読み取りと TSV の場所](powerpoint.md#powerpoint-のテキスト読み取りと-tsv-の場所readpptxunits) PowerPoint のテキスト読み取りと TSV の場所（`readPptxUnits`）** → [PowerPoint のテキスト読み取りと TSV の場所](powerpoint.md#powerpoint-のテキスト読み取りと-tsv-の場所readpptxunits)

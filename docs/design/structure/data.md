@@ -13,7 +13,7 @@ tebunko が読み書きするファイルとフォルダの一覧（置き場ご
 |---|---|
 | `work/store/content/` | インデックス。クロール対象フォルダごとに `work/store/content/<インデックス名>/` に分かれ、その下はクロール対象フォルダと同じフォルダ構成で、各フォルダに元のファイルの拡張子ごとの本文インデックス（`content_index.xlsx.001.tsv` など）を置く。取り込み中だけ、元のファイル 1 つにつき 1 フォルダの TSV（`<ファイル名.xlsx>/<場所>.tsv`）ができ、フォルダの取り込みが終わると本文インデックスに入れて消す（[インデックスのファイルの形](../index-data/format.md#配置命名規則)） |
 | `work/store/content/<インデックス名>/source_folder.txt` | インデックス名と元のフォルダ（クロール対象フォルダ）の対応。インデックス 1 件につき 1 ファイル。`work/store/content` ごとでも `<インデックス名>` のフォルダだけでも、別の PC・場所へコピーすれば検索結果から元のファイルを開ける |
-| `work/store/gram/` | 2-gram の索引（検索で照合する本文インデックスのファイルを絞る。インデックス名ごとの `toc.tsv` と `g<10 桁>.seg`。作り直せる。[2-gram の索引](../index-data/gram-index.md)） |
+| `work/store/gram/` | 2-gram の索引（検索で照合する本文インデックスのファイルを絞る。インデックス名ごとの `toc.tsv` と `c<10 桁>.seg`。前の版の形は読まずに作り直す。作り直せる。[2-gram の索引](../index-data/gram-index.md)） |
 | `work/store/ingest_status.tsv` | 取り込み対象のファイルごとの更新日時・サイズ・状態（未取り込み・済・失敗） |
 | `work/store/journal/ingest.tsv` | 取り込みのジャーナル（仕事の始まり・フォルダの書き出しの追記ログ）。取り込み一覧を書き直し終えたら「終」を書く。「終」が無いまま残っていれば、取り込み中に強制終了した |
 | `work/office_pids/<PC の鍵>/<PID>.txt` | インデックス作成が起動した Office の記録（起動時の確認で、残ったものだけを終了するため。[前回残った Office の確認](../gui/leftover-office.md#記録)） |
@@ -143,8 +143,7 @@ flowchart LR
 
 ## これからの形（検討中）
 
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の `work/store/gram/` の行（区画の名前）が変わる。
+ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。2-gram の索引の目録の版と区画の名前（`c<10 桁>.seg`）は、上の `work/store/gram/` の行に入った（[gram 索引 の「区画の形」](../index-data/gram-index.md#区画の形)）。
 
-- ワークスペースのファイルのうち変わるのは 2-gram の索引だけ。`work/store/gram/` の中身の名前が変わる: 目録 `toc.tsv` の版を上げ、区画は `<欄><10 桁の番号>.seg`（今は `g<10 桁>.seg`）。古い版の目録と区画は読まずに作り直す。置き場（`work/store/gram/<インデックス名>/`）と、作り直せる派生データであることは変わらない（[gram 索引 の「これからの形」](../index-data/gram-index.md#これからの形検討中)）。
-- そのほかの `work/` の中身（`store/format.tsv`・`store/ingest_status.tsv`・`store/journal/ingest.tsv`・`store/pending_remove.tsv`・`store/content/`・`publish/`・`tmp/`）は変えない（[インデックスのファイルの形 の「これからの形」](../index-data/format.md#これからの形検討中)）。
+- 2-gram の索引のほかの `work/` の中身（`store/format.tsv`・`store/ingest_status.tsv`・`store/journal/ingest.tsv`・`store/pending_remove.tsv`・`store/content/`・`publish/`・`tmp/`）は変えない（[インデックスのファイルの形 の「これからの形」](../index-data/format.md#これからの形検討中)）。
 - C# の部品の DLL（`tebunko.core.dll`）はツールのフォルダ（配布物の中）に置き、`work/` には置かない（[C# の部品（DLL）](native.md)）。
