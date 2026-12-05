@@ -824,3 +824,33 @@ Describe "絞りの条件（newSearchFilter）で絞った候補" -Tag Io {
         }
     }
 }
+Describe "C# の部品で作れなかったとき" -Tag Io {
+    It "C# の部品が例外を出したら、PowerShell の道で 文書まで の区画を作り、一時ファイルを残さない" {
+        $tree = newGramTree "$TestDrive\nativefail"
+        Mock getNativeCore { [pscustomobject]@{ Contract = 0 } }
+        Mock scanNativeGramFiles { throw "C# の部品の例外" }
+        $result = updateGramIndexOf $tree.Index $tree.Gram "営業" $null 1
+        Should -Invoke scanNativeGramFiles -Times 1 -Exactly
+        $result.Files | Should -Be 3
+        $dir = "$($tree.Gram)\営業"
+        $toc = readGramToc $dir
+        $segment = openGramSegment "$dir\$($toc.Segments[0].Name)" $toc.Segments[0].Length
+        try { $segment.Header.Granularity | Should -BeExactly "document" } finally { closeGramSegments @($segment) }
+        @([System.IO.Directory]::GetFiles($dir, "*.tmp")).Count | Should -Be 0
+        candidateRels "モニター" $tree | Should -Be "営業\a\content_index.xlsx.001.tsv"
+    }
+
+    It "C# の部品が使えないときは、画面を開いたときの裏の仕事は目録のあるインデックスを作り直さない" {
+        $tree = newGramTree "$TestDrive\wanted"
+        $dir = "$($tree.Gram)\営業"
+        testGramIndexWanted $dir "document" | Should -BeTrue
+        setNativeCoreEnabled $false
+        try { [void](updateGramIndexOf $tree.Index $tree.Gram "営業") } finally { setNativeCoreEnabled $true }
+        testGramIndexWanted $dir "document" | Should -BeFalse
+        testGramIndexWanted $dir "record" | Should -BeTrue
+        # 区画が壊れていれば作る
+        $toc = readGramToc $dir
+        [System.IO.File]::WriteAllBytes("$dir\$($toc.Segments[0].Name)", [byte[]](1, 2, 3))
+        testGramIndexWanted $dir "record" | Should -BeTrue
+    }
+}

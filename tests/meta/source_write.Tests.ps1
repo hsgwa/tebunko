@@ -268,6 +268,9 @@ BeforeAll {
         @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "getFileGramValues"; Calls = @("CopyTo"); Reason = "メモリの集合を配列へ写す（ファイルではない）" }
         @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "removeGramFilesNotInToc"; Calls = @("Delete"); Reason = "目次に無い gram 索引のファイルを消す（インデックスの置き場）" }
         @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "writeGramSegment"; Calls = @("FileAccess.Write", "FileMode.Create", "FileStream::new", "Move"); Reason = "gram 索引の部分を書く（インデックスの置き場）" }
+        @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "scanGramFilesNative"; Calls = @("FileAccess.Write", "FileMode.Create", "FileStream::new"); Reason = "C# の部品が記録の番号の並びを書く一時ファイル（gram 索引の置き場の gram-run.*.tmp）を開いて渡す" }
+        @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "writeNativeGramSegment"; Calls = @("FileAccess.Write", "FileMode.Create", "FileStream::new", "Move"); Reason = "C# の部品で gram 索引の 記録まで の区画を書く（インデックスの置き場）" }
+        @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "removeGramRunFiles"; Calls = @("Delete"); Reason = "記録の番号の並びの一時ファイル（gram 索引の置き場の gram-run.*.tmp）を消す" }
         @{ File = "tebunko\index\gram_index_store.ps1"; Owner = "writeGramToc"; Calls = @("Move", "Replace", "WriteAllText"); Reason = "gram 索引の目次を書く（インデックスの置き場）" }
         @{ File = "tebunko\index\index_archive.ps1"; Owner = "exportIndexCore"; Calls = @("Move", "Open", "Remove-Item"); Reason = "エクスポートの zip を、利用者が選んだ出力先へ書く（一時ファイルに書いてから移し、同名の前のファイルと一時ファイルを消す）" }
         @{ File = "tebunko\index\index_archive.ps1"; Owner = "extractArchiveEntryToFile"; Calls = @("FileAccess.Write", "FileMode.CreateNew", "New-Object FileStream"); Reason = "インポートする zip の部品を、作業フォルダへ展開する" }

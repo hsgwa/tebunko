@@ -543,6 +543,9 @@ if ($indexResult -and $indexResult.Gram -and !$indexResult.Gram.Skipped) {
     addMetric "gram_files" "" "value" $indexResult.Gram.Files "count"
     addMetric "gram_mb" "" "value" $indexResult.Gram.MB "MB"
     addMetric "gram_failed" "" "max" $indexResult.Gram.Failed "count"
+    if ($null -ne $indexResult.Gram.PeakWorkingSetMB) {
+        addMetric "gram_peak_working_set_mb" "" "max" $indexResult.Gram.PeakWorkingSetMB "MB"
+    }
 }
 if ($limits) {
     addMetric "content_index_mb" "" "value" $limits.ContentMB "MB"

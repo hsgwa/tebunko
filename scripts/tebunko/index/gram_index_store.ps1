@@ -9,6 +9,8 @@
 ${gramWorkerMax} = 4
 ${gramTaskBytes} = 8MB
 ${gramTaskFiles} = 200
+# 記録まで の区画を作るとき、記録の番号の並びを書く一時ファイルの名前の頭（<頭>.<作業の番号>.tmp。区画を書き終えたら消す）
+${gramRunFilePrefix} = "gram-run"
 
 function openGramShared {
     # 区画・目録を共有モード（ReadWrite|Delete）で開く。bufferSize 1 は読み込みの先読みをしない（位置を指して少しずつ読むため）
@@ -448,20 +450,13 @@ function getFileGramValues {
     }
 }
 
-function getFilesGramValues {
-    # 本文インデックスのファイル（items。@{ Path; Ticks; Size }）の 2-gram を数える（並列）。items と同じ順の配列を返す
-    # （数えられなかったものは $null）。shouldStop が $true を返したら、始めていない分を数えずに $null を返す
+function getGramTasks {
+    # 本文インデックスのファイル（items。@{ Size } を含む）を、1 つの作業にまとめる範囲（@{ Start; Count }）に前から区切る
+    # （大きさの合計が gramTaskBytes に届くか、数が gramTaskFiles に届いたら区切る）
     param (
-        [object[]]$items,
-        [int]$workers = 0,
-        [scriptblock]$shouldStop = $null
+        [object[]]$items
     )
 
-    $results = New-Object 'object[]' $items.Count
-    if ($items.Count -eq 0) {
-        return , $results
-    }
-    # 1 つの作業にまとめるファイルの範囲
     $tasks = New-Object System.Collections.Generic.List[hashtable]
     $start = 0
     $bytes = 0L
@@ -473,34 +468,121 @@ function getFilesGramValues {
             $bytes = 0L
         }
     }
+    return , $tasks.ToArray()
+}
+
+function newGramTaskArguments {
+    # 作業 1 つ（task 番目の範囲）に渡す引数（countGramTask の引数の並び）を作る。
+    # native（@{ Core; RunPrefix }）を渡すと、C# の部品で数え、記録の番号の並びを <RunPrefix>.<作業の番号>.tmp に書く
+    param (
+        [object[]]$items,
+        [hashtable]$task,
+        $native,
+        [int]$number
+    )
+
+    $range = $items[$task.Start..($task.Start + $task.Count - 1)]
+    $paths = [string[]]@($range | ForEach-Object { $_.Path })
+    $ticks = [long[]]@($range | ForEach-Object { $_.Ticks })
+    $sizes = [long[]]@($range | ForEach-Object { $_.Size })
+    $nativeTask = $null
+    if ($null -ne $native) {
+        $nativeTask = @{ Core = $native.Core; RunPath = "$($native.RunPrefix).$number.tmp" }
+    }
+    return @($paths, $ticks, $sizes, $nativeTask)
+}
+
+function countGramTask {
+    # 作業 1 つ分のファイル（paths・ticks・sizes）の 2-gram を数え、同じ並びの配列を返す（数えられなかったものは $null）。
+    # native が $null なら PowerShell の道（getFileGramValues。uint32[]）。native（@{ Core; RunPath }）なら C# の部品の道
+    # （scanGramFilesNative。@{ Grams; Counts; Records; RunPath; RunOffset; RunLength }）
+    param (
+        [string[]]$paths,
+        [long[]]$ticks,
+        [long[]]$sizes,
+        $native
+    )
+
+    if ($null -ne $native) {
+        return , (scanGramFilesNative $paths $ticks $sizes $native)
+    }
+    $found = New-Object 'object[]' $paths.Count
+    for ($i = 0; $i -lt $paths.Count; $i++) {
+        $found[$i] = getFileGramValues $paths[$i] $ticks[$i] $sizes[$i]
+    }
+    return , $found
+}
+
+function scanGramFilesNative {
+    # C# の部品で、ファイルの並びの 2-gram と記録の番号の並びを数える（記録まで の区画の材料）。記録の番号の並びは一時ファイル native.RunPath に書く。
+    # 読めない・大きすぎる・読む間に書き換わったファイルは $null（getFileGramValues と同じく区画に載せず、必ず照合する）
+    param (
+        [string[]]$paths,
+        [long[]]$ticks,
+        [long[]]$sizes,
+        [hashtable]$native
+    )
+
+    $longPaths = [string[]]@($paths | ForEach-Object { toLongPath $_ })
+    $runPath = toLongPath $native.RunPath
+    $stream = [System.IO.FileStream]::new($runPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read, 1MB)
+    try {
+        $scan = scanNativeGramFiles $native.Core $longPaths $ticks $sizes ${contentIndexSearchMaxBytes} ([string]${contentIndexMark}) $stream
+    } finally {
+        $stream.Dispose()
+    }
+    $found = New-Object 'object[]' $paths.Count
+    for ($i = 0; $i -lt $paths.Count; $i++) {
+        if ($scan.Done[$i]) {
+            $found[$i] = @{
+                Grams = $scan.Grams[$i]; Counts = $scan.Counts[$i]; Records = $scan.Records[$i]
+                RunPath = $runPath; RunOffset = $scan.RunOffsets[$i]; RunLength = $scan.RunLengths[$i]
+            }
+        }
+    }
+    return , $found
+}
+
+function getFilesGramValues {
+    # 本文インデックスのファイル（items。@{ Path; Ticks; Size }）の 2-gram を数える（並列）。items と同じ順の配列を返す
+    # （数えられなかったものは $null。値の形は countGramTask）。shouldStop が $true を返したら、始めていない分を数えずに $null を返す。
+    # native（@{ Core; RunPrefix }）を渡すと C# の部品で数える。C# が例外を出したら、そのまま投げる（呼ぶ側が PowerShell の道でやり直す）
+    param (
+        [object[]]$items,
+        [int]$workers = 0,
+        [scriptblock]$shouldStop = $null,
+        $native = $null
+    )
+
+    $results = New-Object 'object[]' $items.Count
+    if ($items.Count -eq 0) {
+        return , $results
+    }
+    $tasks = getGramTasks $items
     if ($workers -le 0) {
         $workers = [Math]::Min([Environment]::ProcessorCount, ${gramWorkerMax})
     }
     $workers = [Math]::Min($workers, $tasks.Count)
     if ($workers -le 1) {
-        foreach ($task in $tasks) {
+        for ($k = 0; $k -lt $tasks.Count; $k++) {
             if ($shouldStop -and (& $shouldStop)) {
                 break
             }
-            for ($i = $task.Start; $i -lt $task.Start + $task.Count; $i++) {
-                $results[$i] = getFileGramValues $items[$i].Path $items[$i].Ticks $items[$i].Size
-            }
+            $arguments = newGramTaskArguments $items $tasks[$k] $native $k
+            putGramTaskResult $results $tasks[$k].Start (countGramTask $arguments[0] $arguments[1] $arguments[2] $arguments[3])
         }
         return , $results
     }
 
     # 各スレッドには必要な関数・値だけを読み込む。インデックス作成の処理のため、スレッドの優先度を下げる
-    $state = newWorkerState @("getFileGramValues", "addTextGrams", "getContentIndexBodyText", "readContentIndexText", "toLongPath") @("contentIndexSearchMaxBytes")
+    $state = newWorkerState @("countGramTask", "getFileGramValues", "addTextGrams", "getContentIndexBodyText", "readContentIndexText", "toLongPath",
+        "scanGramFilesNative", "scanNativeGramFiles") @("contentIndexSearchMaxBytes", "contentIndexMark")
     $pool = [WorkerPool]::new($workers, $state, $Host, "BelowNormal")
     $pending = New-Object System.Collections.Generic.Queue[hashtable]
     $jobScript = {
-        param ($paths, $ticks, $sizes)
+        param ($paths, $ticks, $sizes, $native)
         $ErrorActionPreference = "Stop"
-        $found = New-Object 'object[]' $paths.Count
-        for ($i = 0; $i -lt $paths.Count; $i++) {
-            $found[$i] = getFileGramValues $paths[$i] $ticks[$i] $sizes[$i]
-        }
-        @{ Grams = $found }
+        @{ Grams = (countGramTask $paths $ticks $sizes $native) }
     }.ToString()
     try {
         $next = 0
@@ -510,13 +592,8 @@ function getFilesGramValues {
                     $next = $tasks.Count
                     break
                 }
-                $task = $tasks[$next]
-                $range = $items[$task.Start..($task.Start + $task.Count - 1)]
-                $paths = [string[]]@($range | ForEach-Object { $_.Path })
-                $ticks = [long[]]@($range | ForEach-Object { $_.Ticks })
-                $sizes = [long[]]@($range | ForEach-Object { $_.Size })
-                $job = $pool.Submit($jobScript, @($paths, $ticks, $sizes))
-                $pending.Enqueue(@{ Job = $job; Start = $task.Start })
+                $job = $pool.Submit($jobScript, (newGramTaskArguments $items $tasks[$next] $native $next))
+                $pending.Enqueue(@{ Job = $job; Start = $tasks[$next].Start })
                 $next++
             }
             if ($pending.Count -eq 0) {
@@ -525,10 +602,7 @@ function getFilesGramValues {
             $entry = $pending.Dequeue()
             $output = $pool.Receive($entry.Job)
             if ($output.Count -gt 0) {
-                $found = $output[0].Grams
-                for ($i = 0; $i -lt $found.Count; $i++) {
-                    $results[$entry.Start + $i] = $found[$i]
-                }
+                putGramTaskResult $results $entry.Start $output[0].Grams
             }
         }
     } finally {
@@ -540,10 +614,236 @@ function getFilesGramValues {
     return , $results
 }
 
+function putGramTaskResult {
+    # 作業 1 つの結果（found。作業の範囲の並び）を、全体の結果（results）の start から写す
+    param (
+        [object[]]$results,
+        [int]$start,
+        [object[]]$found
+    )
+
+    for ($i = 0; $i -lt $found.Count; $i++) {
+        $results[$start + $i] = $found[$i]
+    }
+}
+
+function writeNativeGramSegment {
+    # C# の部品で、記録まで の区画のファイルを書く（文書の表・辞書・文書の一覧・記録の一覧は C#、見出しと末尾の印はここ）。
+    # 一時ファイルに書き終えてから名前を付けるため、途中で止まっても区画としては見えない。
+    #   files: 名前（RelPath。大文字と小文字を区別せず昇順）の順の @{ RelPath; Ticks; Size }
+    #   scans: files と同じ順の、scanGramFilesNative の結果（@{ Grams; Counts; Records; RunPath; RunOffset; RunLength }）
+    # 文書の表・辞書・文書の一覧は、同じファイルから writeGramSegment が作るものと同じ（記録の数だけが違う）。@{ Length; Postings } を返す
+    param (
+        [string]$path,
+        [object[]]$files,
+        [object[]]$scans,
+        $core
+    )
+
+    $count = $files.Count
+    $fields = @{
+        Ticks = (New-Object 'long[]' $count); Sizes = (New-Object 'long[]' $count); Records = (New-Object 'int[]' $count)
+        Grams = (New-Object 'uint32[][]' $count); Counts = (New-Object 'int[][]' $count)
+        RunPaths = (New-Object 'string[]' $count); RunOffsets = (New-Object 'long[]' $count); RunLengths = (New-Object 'long[]' $count)
+        Names = [System.Text.Encoding]::UTF8.GetBytes(([string[]]@($files | ForEach-Object { [string]$_.RelPath }) -join "`n"))
+        Permille = ${gramFrequentPermille}
+    }
+    for ($i = 0; $i -lt $count; $i++) {
+        $fields.Ticks[$i] = [long]$files[$i].Ticks
+        $fields.Sizes[$i] = [long]$files[$i].Size
+        $fields.Records[$i] = $scans[$i].Records
+        $fields.Grams[$i] = $scans[$i].Grams
+        $fields.Counts[$i] = $scans[$i].Counts
+        $fields.RunPaths[$i] = $scans[$i].RunPath
+        $fields.RunOffsets[$i] = $scans[$i].RunOffset
+        $fields.RunLengths[$i] = $scans[$i].RunLength
+    }
+    # 見出しの長さは、部分の数と名前だけで決まる（数と長さは C# が書いた後に分かる）
+    $headerBytes = (newGramSegmentLayout 0 0 0 0 ${gramGranularityRecord} @(@{ Tag = ${gramPartRecordList}; Length = 0 })).HeaderBytes
+    $longPath = toLongPath $path
+    $tmp = "$longPath.tmp"
+    $stream = [System.IO.FileStream]::new($tmp, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None, 1MB)
+    try {
+        $stream.Write((New-Object 'byte[]' $headerBytes), 0, $headerBytes)
+        $written = writeNativeGramParts $core $stream $fields
+        $layout = newGramSegmentLayout $count $fields.Names.Length $written.GramCount $written.PostingCount ${gramGranularityRecord} @(@{ Tag = ${gramPartRecordList}; Length = $written.RecordListLength })
+        $lengths = @($written.DocumentsLength, $written.DictionaryLength, $written.DocumentListLength, $written.RecordListLength)
+        if (!(testGramPartsWritten $layout $lengths $stream.Position)) {
+            throw "C# の部品が書いた gram 索引の区画の長さが、見出しと合いません"
+        }
+        $header = convertToGramSegmentHeader $layout
+        [void]$stream.Seek(0, [System.IO.SeekOrigin]::Begin)
+        $stream.Write($header, 0, $header.Length)
+        [void]$stream.Seek(0, [System.IO.SeekOrigin]::End)
+        $stream.Write([System.BitConverter]::GetBytes([int]${gramSegmentFooter}), 0, 4)
+    } finally {
+        $stream.Dispose()
+    }
+    [System.IO.File]::Move($tmp, $longPath)
+    return @{ Length = $layout.Length; Postings = [long]$written.PostingCount }
+}
+
+function openGramSegmentsOf {
+    # 目録（toc）の区画を新しい順に開く。ひとつでも開けない・壊れているときは、目録ごと捨てて区画を消す
+    # （開けない区画の行を、ほかの区画の行が隠さないため。次に作るときに全部を作り直す）。
+    # @{ Segments（開いた区画の List。呼ぶ側が closeGramSegments で閉じる）; Toc（捨てたら $null）; DiscardedNext（捨てた目録の次の番号） } を返す
+    param (
+        [string]$dir,
+        $toc
+    )
+
+    $segments = New-Object System.Collections.Generic.List[object]
+    $discardedNext = $null
+    if ($toc) {
+        for ($i = $toc.Segments.Count - 1; $i -ge 0; $i--) {
+            $segment = openGramSegment "$dir\$($toc.Segments[$i].Name)" $toc.Segments[$i].Length
+            if ($null -eq $segment) {
+                closeGramSegments $segments.ToArray()
+                $segments.Clear()
+                $discardedNext = $toc.Next
+                $toc = $null
+                removeGramFilesNotInToc $dir $null
+                break
+            }
+            $segment.Name = $toc.Segments[$i].Name
+            $segments.Add($segment)
+        }
+    }
+    return @{ Segments = $segments; Toc = $toc; DiscardedNext = $discardedNext }
+}
+
+function getGramUpdatePlan {
+    # 今の区画（segments。新しい順）と本文インデックスのファイル（items）から、何を数えるかを決める。
+    # まとめ直すのは、名前が昇順でない区画がある（並び替えの不具合のころに作られたもの）・作る細かさにそろっていない
+    # （C# の部品を後から入れた。testGramGranularityRebuild）・区画が多すぎる（testGramMergeNeeded）とき。
+    # まとめた後の数の基準は、生きている組の数（古い区画に残った重複と消えたファイルの分を、「今のファイルの数 / 全区画のファイルの数」の割合で除く）。
+    # @{ Merge; Todo（数えるファイル。名前の昇順）; Existing（今の目録の区画の名前） } を返す
+    param (
+        [object[]]$items,
+        [object[]]$segments,
+        $toc,
+        [string]$granularity
+    )
+
+    $postings = 0L
+    $listedFiles = 0L
+    $unsorted = $false
+    $kinds = New-Object System.Collections.Generic.List[string]
+    foreach ($segment in $segments) {
+        $postings += $segment.Header.PostingCount
+        $listedFiles += $segment.Header.FileCount
+        $kinds.Add([string]$segment.Header.Granularity)
+        if (!(testGramNamesSorted $segment.Names)) { $unsorted = $true }
+    }
+    if ($listedFiles -gt $items.Count) {
+        $postings = [long][Math]::Floor([double]$postings * $items.Count / $listedFiles)
+    }
+    $existing = if ($toc) { @($toc.Segments | ForEach-Object { $_.Name }) } else { @() }
+    $merge = [bool]($toc -and ($unsorted -or (testGramGranularityRebuild $granularity $kinds.ToArray()) -or (testGramMergeNeeded ($segments.Count + 1) $postings)))
+    # 作り直すときは、まとめた区画が新しい版になるよう、今の区画は使わない
+    $todo = if ($merge) { $items } else { getGramFilesToAdd $items $segments }
+    $todo = @($todo)
+    if ($todo.Count -gt 0) {
+        $todo = sortGramItemsByName $todo
+    }
+    return @{ Merge = $merge; Todo = $todo; Existing = $existing }
+}
+
+function writeGramSegmentsOf {
+    # ファイル（todo。名前の昇順）の 2-gram を数え、組の数で区切って区画を書く（番号は next から）。
+    # 数えられたファイルだけを区画に載せる（載せなかったものは必ず照合される）。native（@{ Core; RunPrefix }）なら C# の部品で 記録まで の区画を書く。
+    # shouldStop が $true を返したら、区画を書かずに @{ Stopped = $true } を返す。@{ Stopped; Segments（@{ Name; Length } の List）; Next; Files } を返す
+    param (
+        [string]$dir,
+        [object[]]$todo,
+        [int]$next,
+        [int]$workers,
+        [scriptblock]$shouldStop,
+        $native
+    )
+
+    $values = getFilesGramValues $todo $workers $shouldStop $native
+    if ($shouldStop -and (& $shouldStop)) {
+        return @{ Stopped = $true }
+    }
+    $listed = New-Object System.Collections.Generic.List[object]
+    $arrays = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt $todo.Count; $i++) {
+        if ($null -ne $values[$i]) {
+            $listed.Add($todo[$i])
+            $arrays.Add($values[$i])
+        }
+    }
+    $values = $null
+    $segments = New-Object System.Collections.Generic.List[hashtable]
+    if ($listed.Count -gt 0) {
+        $counts = New-Object 'int[]' $arrays.Count
+        for ($i = 0; $i -lt $arrays.Count; $i++) {
+            $counts[$i] = if ($null -ne $native) { $arrays[$i].Grams.Length } else { $arrays[$i].Length }
+        }
+        foreach ($batch in (splitGramBatches $counts)) {
+            $name = getGramSegmentName $next
+            $next++
+            $files = $listed.GetRange($batch.Start, $batch.Count).ToArray()
+            $part = $arrays.GetRange($batch.Start, $batch.Count).ToArray()
+            $written = if ($null -ne $native) { writeNativeGramSegment "$dir\$name" $files $part $native.Core } else { writeGramSegment "$dir\$name" $files $part }
+            $segments.Add(@{ Name = $name; Length = $written.Length })
+        }
+    }
+    return @{ Stopped = $false; Segments = $segments; Next = $next; Files = $listed.Count }
+}
+
+function newGramSegmentsOf {
+    # ファイル（todo）から新しい区画を書く（writeGramSegmentsOf）。C# の部品（core）があれば 記録まで の区画を書き、
+    # C# の部品が例外を出したら、書きかけの区画と一時ファイルを消して（今の目録 toc に載っていないものを消す）、PowerShell の道で 文書まで の区画を書き直す。
+    # 記録の番号の並びの一時ファイル（gram-run.<作業の番号>.tmp）は、書き終えたら消す
+    param (
+        [string]$dir,
+        [object[]]$todo,
+        [int]$next,
+        [int]$workers,
+        [scriptblock]$shouldStop,
+        $core,
+        $toc
+    )
+
+    if ($null -ne $core) {
+        try {
+            return (writeGramSegmentsOf $dir $todo $next $workers $shouldStop @{ Core = $core; RunPrefix = "$dir\${gramRunFilePrefix}" })
+        } catch {
+            Write-Verbose "C# の部品で gram 索引を作れなかったので、PowerShell の道で作ります: $($_.Exception.Message)"
+            removeGramFilesNotInToc $dir $toc
+        } finally {
+            removeGramRunFiles $dir
+        }
+    }
+    return (writeGramSegmentsOf $dir $todo $next $workers $shouldStop $null)
+}
+
+function removeGramRunFiles {
+    # 記録の番号の並びの一時ファイル（gram-run.*.tmp）を消す。消せなくてもエラーにしない（次の回の始めに *.tmp として消える）
+    param (
+        [string]$dir
+    )
+
+    $longDir = toLongPath $dir
+    if (![System.IO.Directory]::Exists($longDir)) {
+        return
+    }
+    foreach ($file in [System.IO.Directory]::GetFiles($longDir, "${gramRunFilePrefix}.*.tmp")) {
+        try {
+            [System.IO.File]::Delete($file)
+        } catch {
+            Write-Verbose "記録の番号の並びの一時ファイルを消せませんでした（次の回の始めに消します）: $file"
+        }
+    }
+}
+
 function updateGramIndexOf {
     # インデックス 1 つ（name）の gram 索引を、本文インデックスのファイルの今の状態に合わせる。
     # 区画に載っていないファイル（新しい・更新日時か大きさが変わった）の 2-gram を数え、区画として足す。
-    # 区画が多くなったら（testGramMergeNeeded）、すべてのファイルを数え直して作り直す。
+    # 区画が多くなったとき・作る細かさにそろっていないとき（getGramUpdatePlan）は、すべてのファイルを数え直して作り直す。
+    # C# の部品が使えるときは 記録まで の区画、使えないときは 文書まで の区画を作る（getGramBuildGranularity）。
     # 目録に載っていない区画は始めに消す。shouldStop が $true を返したら、目録を書かずに止める（書いた区画は次の回に消える）。
     # @{ Added（足した区画の数）; Files（数えたファイルの数）; Merged（作り直したか）; Stopped } を返す
     param (
@@ -563,93 +863,58 @@ function updateGramIndexOf {
     }
     $toc = readGramToc $dir
     removeGramFilesNotInToc $dir $toc
-
-    # 今の区画（新しい順）。ひとつでも開けない・壊れているときは、目録ごと捨てて作り直す（開けない区画の行を、他の区画の行が隠さないため）
-    $segments = New-Object System.Collections.Generic.List[object]
+    $opened = openGramSegmentsOf $dir $toc
+    $toc = $opened.Toc
     try {
-        if ($toc) {
-            for ($i = $toc.Segments.Count - 1; $i -ge 0; $i--) {
-                $segment = openGramSegment "$dir\$($toc.Segments[$i].Name)" $toc.Segments[$i].Length
-                if ($null -eq $segment) {
-                    closeGramSegments $segments.ToArray()
-                    $segments.Clear()
-                    $discardedNext = $toc.Next
-                    $toc = $null
-                    removeGramFilesNotInToc $dir $null
-                    break
-                }
-                $segment.Name = $toc.Segments[$i].Name
-                $segments.Add($segment)
-            }
-        }
-        # まとめた後の数の基準は、生きている組の数。古い区画に残った重複（変わる前の版）と消えたファイルの分を、
-        # 「今のファイルの数 / 全区画のファイルの数」の割合で除く
-        $postings = 0L
-        $listedFiles = 0L
-        $unsorted = $false   # 名前が昇順でない区画（並び替えの不具合のころに作られたもの）があれば、まとめ直して直す
-        foreach ($segment in $segments) {
-            $postings += $segment.Header.PostingCount
-            $listedFiles += $segment.Header.FileCount
-            if (!(testGramNamesSorted $segment.Names)) { $unsorted = $true }
-        }
-        if ($listedFiles -gt $items.Count) {
-            $postings = [long][Math]::Floor([double]$postings * $items.Count / $listedFiles)
-        }
-        $existing = if ($toc) { @($toc.Segments | ForEach-Object { $_.Name }) } else { @() }
-        $merge = ($toc -and ($unsorted -or (testGramMergeNeeded ($segments.Count + 1) $postings)))
-        $todo = if ($merge) { $items } else { getGramFilesToAdd $items $segments.ToArray() }
-        if ($todo.Count -eq 0) {
+        $core = getNativeCore
+        $plan = getGramUpdatePlan $items $opened.Segments.ToArray() $toc (getGramBuildGranularity ($null -ne $core))
+        if ($plan.Todo.Count -eq 0) {
             return $result
         }
-        # 作り直すときは、まとめた区画が新しい版になるよう、今の区画は使わない
-        $todo = sortGramItemsByName $todo
-
         if (!(newDirectoryUnder $dir $gramRoot)) {
             throw "gram 索引の置き場の外か、途中にリンクがあるため、作れません: $dir"
         }
-        $values = getFilesGramValues $todo $workers $shouldStop
-        if ($shouldStop -and (& $shouldStop)) {
+        $next = if ($toc) { $toc.Next } elseif ($opened.DiscardedNext) { $opened.DiscardedNext } else { 1 }
+        $built = newGramSegmentsOf $dir $plan.Todo $next $workers $shouldStop $core $toc
+        if ($built.Stopped) {
             $result.Stopped = $true
             return $result
         }
-        # 数えられたファイルだけを区画に載せる（載せなかったものは必ず照合される）
-        $listed = New-Object System.Collections.Generic.List[object]
-        $arrays = New-Object System.Collections.Generic.List[object]
-        for ($i = 0; $i -lt $todo.Count; $i++) {
-            if ($null -ne $values[$i]) {
-                $listed.Add($todo[$i])
-                $arrays.Add($values[$i])
-            }
-        }
-        $values = $null
-        $next = if ($toc) { $toc.Next } elseif ($discardedNext) { $discardedNext } else { 1 }
-        $newSegments = New-Object System.Collections.Generic.List[hashtable]
-        if ($listed.Count -gt 0) {
-            $counts = New-Object 'int[]' $arrays.Count
-            for ($i = 0; $i -lt $arrays.Count; $i++) { $counts[$i] = $arrays[$i].Length }
-            $batches = splitGramBatches $counts
-            foreach ($batch in $batches) {
-                $segmentName = getGramSegmentName $next
-                $next++
-                $written = writeGramSegment "$dir\$segmentName" $listed.GetRange($batch.Start, $batch.Count).ToArray() $arrays.GetRange($batch.Start, $batch.Count).ToArray()
-                $newSegments.Add(@{ Name = $segmentName; Length = $written.Length })
-                $result.Added++
-            }
-        }
-        $newToc = @{ Segments = New-Object System.Collections.Generic.List[hashtable]; Old = New-Object System.Collections.Generic.List[string]; Next = $next }
-        if ($toc -and !$merge) {
-            foreach ($segment in $toc.Segments) { $newToc.Segments.Add($segment) }
-        } elseif ($toc) {
-            foreach ($segmentName in $existing) { $newToc.Old.Add($segmentName) }
-        }
-        foreach ($segment in $newSegments) { $newToc.Segments.Add($segment) }
-        writeGramToc $dir $newToc
-        $result.Files = $listed.Count
-        $result.Merged = [bool]$merge
+        writeGramToc $dir (newGramTocAfter $toc $plan.Merge $plan.Existing $built.Segments.ToArray() $built.Next)
+        $result.Added = $built.Segments.Count
+        $result.Files = $built.Files
+        $result.Merged = $plan.Merge
     } finally {
-        closeGramSegments $segments.ToArray()
+        closeGramSegments $opened.Segments.ToArray()
     }
     return $result
+}
+
+function testGramIndexWanted {
+    # 画面を開いたときの裏の仕事（updateGramIndexes の missingOnly）で、インデックス 1 つ（索引の置き場 dir）を作るか。
+    # 目録が無い・読めない（前の版の形を含む）とき、または C# の部品を後から入れて、記録まで に作り直すとき（区画の見出しだけを読む）
+    param (
+        [string]$dir,
+        [string]$granularity
+    )
+
+    $toc = readGramToc $dir
+    if ($null -eq $toc) {
+        return $true
+    }
+    if ($granularity -cne ${gramGranularityRecord}) {
+        return $false
+    }
+    $kinds = New-Object System.Collections.Generic.List[string]
+    foreach ($entry in $toc.Segments) {
+        $segment = openGramSegment "$dir\$($entry.Name)" $entry.Length
+        if ($null -eq $segment) {
+            return $true
+        }
+        $kinds.Add([string]$segment.Header.Granularity)
+        closeGramSegments @($segment)
+    }
+    return (testGramGranularityRebuild $granularity $kinds.ToArray())
 }
 
 function updateGramIndexes {
@@ -673,13 +938,14 @@ function updateGramIndexes {
     if ([System.IO.Directory]::Exists($longIndex)) {
         $names = getGramIndexNames ([string[]]@([System.IO.Directory]::GetDirectories($longIndex) | ForEach-Object { [System.IO.Path]::GetFileName($_) }))
     }
+    $granularity = getGramBuildGranularity ($null -ne (getNativeCore))
     $known = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($name in $names) {
         [void]$known.Add($name)
         if ($shouldStop -and (& $shouldStop)) {
             return $summary
         }
-        if ($missingOnly -and $null -ne (readGramToc "$($gramRoot.TrimEnd('\'))\$name")) {
+        if ($missingOnly -and !(testGramIndexWanted "$($gramRoot.TrimEnd('\'))\$name" $granularity)) {
             continue
         }
         try {

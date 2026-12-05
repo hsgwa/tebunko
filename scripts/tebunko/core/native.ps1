@@ -197,6 +197,7 @@ function resolveNativeCore {
         ContentRules = [Tebunko.Native.ContentRules]
         ContentIndexBuilder = [Tebunko.Native.ContentIndexBuilder]
         OfficeReader = [Tebunko.Native.OfficeReader]
+        GramBuilder = [Tebunko.Native.GramBuilder]
     }
     return newNativeCoreState "loaded" "" $core
 }
@@ -230,6 +231,56 @@ function buildNativeContentIndex {
         return @{ Done = $false; Reason = [string]$result.Reason }
     }
     return @{ Done = $true; Parts = $result.Parts; BookDirs = $result.BookDirs; Books = $result.Books; Tsv = $result.Tsv }
+}
+
+function scanNativeGramFiles {
+    # C# の部品で、本文インデックスのファイルの並びの 2-gram を数える（scripts\native\GramBuilder.cs の Scan。gram 索引の 記録まで の区画の材料）。
+    # 記録の番号の並びは、呼ぶ側が開いて渡したストリーム run（一時ファイル）に足す。C# は読むだけで、ほかのファイルを書かない。
+    #   core: getNativeCore の結果。paths・ticks・sizes: ファイル（長いパスの形）と、数えたときの更新日時・大きさ。
+    #   maxBytes: 読むファイルの大きさの上限。mark: メタ情報の行の頭の印（どちらも判断層の値を渡す）
+    # C# の答え（GramScanResult。Done・Grams・Counts・Records・RunOffsets・RunLengths。どれも paths と同じ並び）を返す
+    param (
+        $core,
+        [string[]]$paths,
+        [long[]]$ticks,
+        [long[]]$sizes,
+        [long]$maxBytes,
+        [string]$mark,
+        [System.IO.Stream]$run
+    )
+
+    $request = New-Object Tebunko.Native.GramScanRequest
+    $request.Contract = $core.Contract
+    $request.Paths = $paths
+    $request.Ticks = $ticks
+    $request.Sizes = $sizes
+    $request.MaxBytes = $maxBytes
+    $request.Mark = $mark
+    $request.Run = $run
+    $builder = $core.GramBuilder
+    return $builder::Scan($request)
+}
+
+function writeNativeGramParts {
+    # C# の部品で、gram 索引の 記録まで の区画の、文書の表・辞書・文書の一覧・記録の一覧を、呼ぶ側が開いて渡したストリーム output
+    # （区画の一時ファイル。今の位置から）に書く（scripts\native\GramBuilder.cs の Write）。見出しと末尾の印は呼ぶ側が書く。
+    #   core  : getNativeCore の結果
+    #   fields: 頼み（GramWriteRequest）の項目の名前 → 値（Contract・Output を除く。作るのは呼ぶ側の writeNativeGramSegment）
+    # C# の答え（GramWriteResult。GramCount・PostingCount・部分ごとの長さ・Frequent）を返す
+    param (
+        $core,
+        [System.IO.Stream]$output,
+        [hashtable]$fields
+    )
+
+    $request = New-Object Tebunko.Native.GramWriteRequest
+    $request.Contract = $core.Contract
+    $request.Output = $output
+    foreach ($name in $fields.Keys) {
+        $request.$name = $fields[$name]
+    }
+    $builder = $core.GramBuilder
+    return $builder::Write($request)
 }
 
 function getNativeCore {
