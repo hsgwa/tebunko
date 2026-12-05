@@ -37,6 +37,7 @@
 # 共有は同じ実行機の中にあるので、ネットワークの遅れと帯域は入らない（SMB を通る分だけ）。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f full_export=1 -f defender=1 -f cold=1 -f share=1
 # C# の部品（DLL）ありで測る（入力 native が 1）ときは、測る ref の scripts\native\build.ps1 で DLL をビルドして置いてから測る。
+# 置いた DLL を別のプロセスで読み込めること（loaded）を確かめてから測る（読み込めなければ「DLL なし」の数字になるので失敗にする）。
 # 取り込みの結果（books.md・Summary）に、どの経路で読んだか（C# の部品の理由と、C# で読んだ件数・読み直しの理由ごとの件数）が出る。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=500 -f defender=1 -f native=1
 # 前の版・DLL なし・DLL ありを同じ実行機で比べる（入力 native が compare）ときは、books の標本を 3 つで rounds 組、順を入れ替えながら取り込む（tools/perf/book_compare.ps1。結果は book_compare.md）:
@@ -146,7 +147,7 @@ on:
 permissions:
   contents: read
 
-# 同じ ref（と同じ前の ref・perfdata のコミット・測る語・pack の使い回し）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
+# 同じ ref（と同じ前の ref・perfdata のコミット・測る語・pack の使い回し・DLL の有無）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
 concurrency:
   group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.perfdata_ref }}-${{ inputs.words }}-${{ inputs.reuse_pack }}-${{ inputs.native }}
   cancel-in-progress: false
@@ -183,6 +184,12 @@ jobs:
           if (!(Test-Path -LiteralPath $build)) { throw "The ref has no scripts\native\build.ps1: input native=1 cannot be used." }
           & $build
           [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native DLL: built by scripts\native\build.ps1 and placed (input native=1)`n`n", (New-Object System.Text.UTF8Encoding($false)))
+          $dll = Join-Path $PWD "target\scripts\native\tebunko.core.dll"
+          $native = Join-Path $PWD "target\scripts\tebunko\core\native.ps1"
+          $reason = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$native'; (resolveNativeCore -dllPath '$dll' -singleScript `$false -disabled `$false).Reason"
+          Write-Host "native: $reason"
+          if ("$reason".Trim() -ne "loaded") { throw "The DLL is not used: $reason" }
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native: $reason`n`n", (New-Object System.Text.UTF8Encoding($false)))
 
       - name: 前の ref の計測対象のコードをチェックアウトする
         if: ${{ inputs.base_ref != '' }}
