@@ -522,6 +522,36 @@ Describe "分けた塊のファイルの部品（writeContentIndexPart・readCon
         readContentIndexHeadPlace "$dir\無い.tsv" | Should -BeNullOrEmpty
     }
 
+    It "readContentIndexHeadPlace: 頭の場所が開いてよい名前でない元のファイル（<Head>）のときは、後ろの場所を最初の場所にしない" -ForEach @(
+        @{ Head = "evil.hta"; Expected = $null }
+        @{ Head = "c:d.csv"; Expected = $null }
+        @{ Head = "B.csv"; Expected = "B.csv" }
+    ) {
+        $dir = Join-Path $TestDrive "head_place_skip"
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        $rs = [string][char]0x1E
+        $path = Join-Path $dir "content_index.csv.002.tsv"
+        writeContentIndexFile $path ((@("$rs 版=3", "$rs ファイル名=$Head", "$rs 部分=本文", "$rs 開始行=5", "x", "$rs ファイル名=B.csv", "$rs 部分=本文", "$rs 開始行=9", "y") -join "`n") + "`n")
+
+        $result = readContentIndexHeadPlace $path
+
+        $result.Split | Should -Be $true
+        if ($null -eq $Expected) { $result.Place | Should -BeNullOrEmpty } else { $result.Place.Book | Should -Be $Expected; $result.Place.FirstLine | Should -Be 5 }
+    }
+
+    It "readContentIndexHeadPlace: 頭の場所の名前の行が改行なしで末尾にあっても、その場所を返す" {
+        $dir = Join-Path $TestDrive "head_place_end"
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        $rs = [string][char]0x1E
+        $path = Join-Path $dir "content_index.csv.002.tsv"
+        writeContentIndexFile $path ((@("$rs 版=3", "$rs ファイル名=B.csv", "$rs 部分=本文") -join "`n"))
+
+        $result = readContentIndexHeadPlace $path
+
+        $result.Split | Should -Be $true
+        $result.Place.Book | Should -Be "B.csv"
+    }
+
     It "getContentIndexSplitChain: 同じ場所の塊のファイルを、場所の中の位置の順に返す。先頭の場所が違うときは、そのファイルだけ" {
         $dir = newSplitFolder "split_chain"
         $files = @(Get-ChildItem -LiteralPath $dir -Filter "content_index.csv.*.tsv" | Sort-Object Name)
