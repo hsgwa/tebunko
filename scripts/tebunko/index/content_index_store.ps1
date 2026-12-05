@@ -862,7 +862,14 @@ function readContentIndexHeadPlace {
             return @{ Split = $false; Place = $null }
         }
         $places = readContentIndexPlaces $head
-        return @{ Split = $true; Place = $(if ($places.Count -gt 0) { $places[0] } else { $null }) }
+        # 開いてよい名前でない元のファイルの場所は場所の一覧に入らないので、一覧の最初が塊の頭の場所とは限らない。
+        # 最初の場所より前に場所の名前の行がほかにもあれば（頭の場所が一覧に無い）、最初の場所は無いものにする
+        $place = $null
+        if ($places.Count -gt 0) {
+            $heads = [regex]::Matches($head.Substring(0, [Math]::Min($places[0].Start, $head.Length)), "(?m)^$([regex]::Escape(${contentIndexMark})) (?:$((${contentIndexPlaceKeys} | ForEach-Object { [regex]::Escape($_) }) -join '|'))=").Count
+            if ($heads -eq 1) { $place = $places[0] }
+        }
+        return @{ Split = $true; Place = $place }
     } catch {
         return $null
     }

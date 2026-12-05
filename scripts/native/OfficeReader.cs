@@ -7,7 +7,7 @@
 // ASCII のときだけ C# で比べ、ASCII でなければ PowerShell の読み手で読み直す。
 //
 // 読まずに返す（Done = false。呼ぶ側が PowerShell の読み手で読み直す）とき:
-//   埋め込み（PowerShell の office_embedded.ps1 が読む）・大きさの上限を超えた（例外と、ログに書く中身は PowerShell の読み手が作る）・
+//   埋め込み（PowerShell の office_embedded.ps1 が読む）・大きさの上限か XML の入れ子の上限を超えた（例外と、ログに書く中身は PowerShell の読み手が作る）・
 //   壊れた入力（ZIP・XML。例外の文言は PowerShell の読み手が作る）・PowerShell の hashtable の並びに結果が左右される形
 //   （1 つのスライドに同じ種類のリレーションシップが 2 つ以上あるなど）。どれも PowerShell の読み手が、今と同じ結果か例外にする。
 // 読む量の上限は PowerShell の読み手と同じ値（頼みで受け取る）を、同じ順で数える。読んだ量で止まるので、巨大な入力でも時間が延びない。
@@ -34,6 +34,8 @@ namespace Tebunko.Native
         // ZIP の部品 1 つの展開後の大きさの上限と、1 ファイルの合計の上限（バイト。office_reader.ps1 の zipPartMaxBytes・zipTotalMaxBytes）
         public long PartMaxBytes;
         public long TotalMaxBytes;
+        // XML の要素の入れ子の上限（段。根の要素を 1 段と数える。office_reader.ps1 の xmlMaxDepth）。超えた部品があれば読まずに返す
+        public int XmlMaxDepth;
     }
 
     // 読んだ答え
@@ -64,12 +66,16 @@ namespace Tebunko.Native
             {
                 throw new ArgumentException("種類は docx か pptx です: " + request.Kind, "request");
             }
+            if (request.XmlMaxDepth <= 0)
+            {
+                throw new ArgumentException("XML の入れ子の上限は 1 以上です: " + request.XmlMaxDepth, "request");
+            }
             try
             {
                 using (FileStream stream = new FileStream(request.Path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096))
                 using (ZipArchive zip = new ZipArchive(stream, ZipArchiveMode.Read))
                 {
-                    OfficePackage package = new OfficePackage(zip, request.PartMaxBytes, request.TotalMaxBytes);
+                    OfficePackage package = new OfficePackage(zip, request.PartMaxBytes, request.TotalMaxBytes, request.XmlMaxDepth);
                     OfficeUnits units = word ? WordReader.Read(package) : SlideReader.Read(package);
                     return units.ToResult();
                 }
@@ -182,18 +188,26 @@ namespace Tebunko.Native
         private readonly ZipArchive zip;
         private readonly long partMax;
         private readonly long totalMax;
+        private readonly int maxDepth;
         private long total;
 
-        public OfficePackage(ZipArchive zip, long partMax, long totalMax)
+        public OfficePackage(ZipArchive zip, long partMax, long totalMax, int maxDepth)
         {
             this.zip = zip;
             this.partMax = partMax;
             this.totalMax = totalMax;
+            this.maxDepth = maxDepth;
         }
 
         public ZipArchive Zip
         {
             get { return zip; }
+        }
+
+        // XML の要素の入れ子の上限（段。OfficeReadRequest.XmlMaxDepth）
+        public int MaxDepth
+        {
+            get { return maxDepth; }
         }
 
         // ZIP の中のファイルを文字列で返す。無ければ null。大きさの数え方と上限は readZipEntry と同じ（超えたら PowerShell の読み手で読み直す）
@@ -272,7 +286,7 @@ namespace Tebunko.Native
             {
                 return result;
             }
-            XmlDocument doc = OfficeXml.Load(xml);
+            XmlDocument doc = OfficeXml.Load(xml, maxDepth);
             Dictionary<string, int> index = new Dictionary<string, int>(StringComparer.CurrentCultureIgnoreCase);
             foreach (XmlNode node in doc.GetElementsByTagName("Relationship", OfficeXml.NsPkgRel))
             {
@@ -411,8 +425,9 @@ namespace Tebunko.Native
             return false;
         }
 
-        // newXmlDocument と同じ（DTD を禁じ、文字の検査はせず、余白は詰める）
-        public static XmlDocument Load(string xml)
+        // newXmlDocument と同じ（DTD を禁じ、文字の検査はせず、余白は詰める）。入れ子の上限（maxDepth 段）を超える要素があれば、
+        // PowerShell の読み手で読み直す（assertXmlDepth と同じ XPath で探す。例外の文言は PowerShell の読み手が作る）
+        public static XmlDocument Load(string xml, int maxDepth)
         {
             XmlReaderSettings settings = new XmlReaderSettings();
             settings.DtdProcessing = DtdProcessing.Prohibit;
@@ -423,8 +438,99 @@ namespace Tebunko.Native
                 XmlDocument doc = new XmlDocument();
                 doc.PreserveWhitespace = false;
                 doc.Load(reader);
+                if (doc.SelectSingleNode(new StringBuilder().Insert(0, "/*", maxDepth + 1).ToString()) != null)
+                {
+                    throw new OfficeFallbackException("xml depth");
+                }
                 return doc;
             }
+        }
+
+        // 要素の中の文字（readXmlNodeText。InnerText と同じ文字を、再帰せずに集める）
+        public static string NodeText(XmlNode node)
+        {
+            StringBuilder text = new StringBuilder();
+            using (XmlNodeReader reader = new XmlNodeReader(node))
+            {
+                while (reader.Read())
+                {
+                    if (IsTextNode(reader.NodeType))
+                    {
+                        text.Append(reader.Value);
+                    }
+                }
+            }
+            return text.ToString();
+        }
+
+        // node の中（node 自身は除く）の、名前が localName・名前空間が ns（序数で比べる）の要素ごとの文字（readXmlElementTexts）。
+        // 見つけた要素の中の同じ名前の要素は別に返さない。名前が skipName（大文字と小文字を区別しない）の要素の中は読まない
+        public static List<string> ElementTexts(XmlNode node, string localName, string ns, string skipName)
+        {
+            List<string> texts = new List<string>();
+            StringBuilder text = null;
+            int openDepth = -1;
+            using (XmlNodeReader reader = new XmlNodeReader(node))
+            {
+                bool hasNode = reader.Read();
+                while (hasNode)
+                {
+                    XmlNodeType type = reader.NodeType;
+                    if (text != null)
+                    {
+                        if (type == XmlNodeType.EndElement && reader.Depth == openDepth)
+                        {
+                            texts.Add(text.ToString());
+                            text = null;
+                        }
+                        else if (IsTextNode(type))
+                        {
+                            text.Append(reader.Value);
+                        }
+                    }
+                    else if (type == XmlNodeType.Element && reader.Depth > 0)
+                    {
+                        if (string.Equals(reader.LocalName, localName, StringComparison.Ordinal) && string.Equals(reader.NamespaceURI, ns, StringComparison.Ordinal))
+                        {
+                            if (reader.IsEmptyElement)
+                            {
+                                texts.Add("");
+                            }
+                            else
+                            {
+                                text = new StringBuilder();
+                                openDepth = reader.Depth;
+                            }
+                        }
+                        else if (!string.IsNullOrEmpty(skipName) && string.Equals(reader.LocalName, skipName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            reader.Skip();
+                            hasNode = !reader.EOF;
+                            continue;
+                        }
+                    }
+                    hasNode = reader.Read();
+                }
+            }
+            return texts;
+        }
+
+        // 祖先に、名前が localName で名前空間が ns（null なら問わない）の要素があるか（testInsideElement と同じく、序数で大文字と小文字を区別せずに比べる）
+        public static bool IsInside(XmlNode node, string localName, string ns)
+        {
+            for (XmlNode parent = node.ParentNode; parent != null; parent = parent.ParentNode)
+            {
+                if (string.Equals(parent.LocalName, localName, StringComparison.OrdinalIgnoreCase) && (ns == null || string.Equals(parent.NamespaceURI, ns, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsTextNode(XmlNodeType type)
+        {
+            return type == XmlNodeType.Text || type == XmlNodeType.CDATA || type == XmlNodeType.Whitespace || type == XmlNodeType.SignificantWhitespace;
         }
 
         public static List<string> Texts(List<OfficeLine> lines)
@@ -437,9 +543,29 @@ namespace Tebunko.Native
             return texts;
         }
 
-        public static List<OfficeLine> ReadLines(string xml, string ns)
+        public static List<OfficeLine> ReadLines(string xml, string ns, int maxDepth)
         {
-            return ReadLines(xml, ns, "none", null, null, false);
+            return ReadLines(xml, ns, "none", null, null, false, maxDepth);
+        }
+
+        // 読み込み済みの要素（とその中）を読む（readXmlLines の -node。OuterXml で文字列にし直さない）
+        public static List<OfficeLine> ReadLines(XmlNode node, string ns, int maxDepth)
+        {
+            using (XmlNodeReader reader = new XmlNodeReader(node))
+            {
+                return ReadLines(reader, ns, "none", null, null, false, maxDepth);
+            }
+        }
+
+        public static List<OfficeLine> ReadLines(string xml, string ns, string pageMode, string[] onlyPlaceholders, List<OfficeObject> objects, bool skipAllPlaceholders, int maxDepth)
+        {
+            XmlReaderSettings settings = new XmlReaderSettings();
+            settings.DtdProcessing = DtdProcessing.Prohibit;
+            settings.XmlResolver = null;
+            using (XmlReader reader = XmlReader.Create(new StringReader(xml), settings))
+            {
+                return ReadLines(reader, ns, pageMode, onlyPlaceholders, objects, skipAllPlaceholders, maxDepth);
+            }
         }
 
         private sealed class ParagraphFrame
@@ -468,8 +594,9 @@ namespace Tebunko.Native
             public int CellBase;
         }
 
-        // readXmlLines の写し。段落・表の行ごとの文字を文書の順に返す（規則は office_reader.ps1 の readXmlLines の説明）
-        public static List<OfficeLine> ReadLines(string xml, string ns, string pageMode, string[] onlyPlaceholders, List<OfficeObject> objects, bool skipAllPlaceholders)
+        // readXmlLines の写し。段落・表の行ごとの文字を文書の順に返す（規則は office_reader.ps1 の readXmlLines の説明）。
+        // 入れ子の上限（maxDepth 段）を超える要素があれば、PowerShell の読み手で読み直す
+        private static List<OfficeLine> ReadLines(XmlReader reader, string ns, string pageMode, string[] onlyPlaceholders, List<OfficeObject> objects, bool skipAllPlaceholders, int maxDepth)
         {
             List<OfficeLine> lines = new List<OfficeLine>();
             List<ParagraphFrame> pFrames = new List<ParagraphFrame>();
@@ -486,10 +613,6 @@ namespace Tebunko.Native
             bool countPages = !Eq(pageMode, "none");
             bool rendered = Eq(pageMode, "rendered");
 
-            XmlReaderSettings settings = new XmlReaderSettings();
-            settings.DtdProcessing = DtdProcessing.Prohibit;
-            settings.XmlResolver = null;
-            using (XmlReader reader = XmlReader.Create(new StringReader(xml), settings))
             {
                 bool hasNode = reader.Read();
                 while (hasNode)
@@ -497,6 +620,10 @@ namespace Tebunko.Native
                     XmlNodeType nodeType = reader.NodeType;
                     if (nodeType == XmlNodeType.Element)
                     {
+                        if (reader.Depth >= maxDepth)
+                        {
+                            throw new OfficeFallbackException("xml depth");
+                        }
                         string name = reader.LocalName;
                         string uri = reader.NamespaceURI;
                         bool isEmpty = reader.IsEmptyElement;
@@ -807,31 +934,37 @@ namespace Tebunko.Native
         }
 
         // SmartArt のデータの文字（readDiagramText）
-        public static string ReadDiagramText(string xml)
+        public static string ReadDiagramText(string xml, int maxDepth)
         {
-            return string.Join(" ", Texts(ReadLines(xml, NsDrawing)));
+            return string.Join(" ", Texts(ReadLines(xml, NsDrawing, maxDepth)));
         }
 
         // グラフの文字（readChartText・readChartTxText）
-        public static string ReadChartText(string xml)
+        public static string ReadChartText(string xml, int maxDepth)
         {
             List<string> texts = new List<string>();
             HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (OfficeLine line in ReadLines(xml, NsDrawing))
+            foreach (OfficeLine line in ReadLines(xml, NsDrawing, maxDepth))
             {
                 if (seen.Add(line.Text))
                 {
                     texts.Add(line.Text);
                 }
             }
-            XmlDocument doc = Load(xml);
+            XmlDocument doc = Load(xml, maxDepth);
             foreach (XmlNode title in doc.GetElementsByTagName("title", NsChart))
             {
-                AddChartTxText(title, seen, texts);
+                if (!IsInside(title, "title", NsChart))
+                {
+                    AddChartTxText(title, seen, texts);
+                }
             }
             foreach (XmlNode ser in doc.GetElementsByTagName("ser", NsChart))
             {
-                AddChartTxText(ser, seen, texts);
+                if (!IsInside(ser, "ser", NsChart))
+                {
+                    AddChartTxText(ser, seen, texts);
+                }
             }
             return string.Join(" ", texts);
         }
@@ -847,12 +980,13 @@ namespace Tebunko.Native
                 XmlElement element = child as XmlElement;
                 if (element == null)
                 {
-                    // 名前が tx で要素でないもの（処理命令など）。PowerShell の読み手の動き（GetElementsByTagName を呼べない）に任せる
+                    // 名前が tx で要素でないもの（処理命令など。正しいグラフには無い）。PowerShell の読み手で読み直す
+                    // （readXmlElementTexts が中に要素の無い節として読み、文字を出さずに次の系列・タイトルへ進む）
                     throw new OfficeFallbackException("chart tx");
                 }
-                foreach (XmlNode v in element.GetElementsByTagName("v", NsChart))
+                foreach (string value in ElementTexts(element, "v", NsChart, null))
                 {
-                    string text = v.InnerText.Trim();
+                    string text = value.Trim();
                     if (text != "" && seen.Add(text))
                     {
                         texts.Add(text);
@@ -877,9 +1011,9 @@ namespace Tebunko.Native
             }
             if (Eq(value.Kind, "diagram"))
             {
-                return ReadDiagramText(xml);
+                return ReadDiagramText(xml, package.MaxDepth);
             }
-            return ReadChartText(xml);
+            return ReadChartText(xml, package.MaxDepth);
         }
 
         // 子のうち、名前（大文字と小文字を区別しない）が name のもの
@@ -910,7 +1044,7 @@ namespace Tebunko.Native
             }
             string pageMode = body.Contains("lastRenderedPageBreak") ? "rendered" : "explicit";
             List<OfficeObject> objects = new List<OfficeObject>();
-            List<OfficeLine> lines = OfficeXml.ReadLines(body, OfficeXml.NsWord, pageMode, null, objects, false);
+            List<OfficeLine> lines = OfficeXml.ReadLines(body, OfficeXml.NsWord, pageMode, null, objects, false, package.MaxDepth);
             body = null;
             foreach (OfficeObject value in objects)
             {
@@ -932,7 +1066,7 @@ namespace Tebunko.Native
             }
 
             Dictionary<string, OfficeRelation> rels = package.ReadRelations("word/document.xml");
-            List<KeyValuePair<string, string>> comments = ReadComments(package.ReadEntry("word/comments.xml"));
+            List<KeyValuePair<string, string>> comments = ReadComments(package.ReadEntry("word/comments.xml"), package.MaxDepth);
             Dictionary<string, string> commentById = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
             foreach (KeyValuePair<string, string> comment in comments)
             {
@@ -971,7 +1105,7 @@ namespace Tebunko.Native
                 string xml = package.ReadEntry(partName);
                 if (xml != null)
                 {
-                    units.Add("脚注", OfficeXml.Texts(OfficeXml.ReadLines(xml, OfficeXml.NsWord)));
+                    units.Add("脚注", OfficeXml.Texts(OfficeXml.ReadLines(xml, OfficeXml.NsWord, package.MaxDepth)));
                 }
             }
             return units;
@@ -989,18 +1123,22 @@ namespace Tebunko.Native
         }
 
         // Word のコメント（readWordComments）。id → 文字を、出てきた順に返す（同じ id は呼ぶ側で後のもので上書きする）
-        private static List<KeyValuePair<string, string>> ReadComments(string xml)
+        private static List<KeyValuePair<string, string>> ReadComments(string xml, int maxDepth)
         {
             List<KeyValuePair<string, string>> comments = new List<KeyValuePair<string, string>>();
             if (string.IsNullOrEmpty(xml))
             {
                 return comments;
             }
-            XmlDocument doc = OfficeXml.Load(xml);
+            XmlDocument doc = OfficeXml.Load(xml, maxDepth);
             foreach (XmlNode node in doc.GetElementsByTagName("comment", OfficeXml.NsWord))
             {
                 XmlElement comment = (XmlElement)node;
-                string text = string.Join(" ", OfficeXml.Texts(OfficeXml.ReadLines(comment.OuterXml, OfficeXml.NsWord)));
+                if (OfficeXml.IsInside(comment, "comment", OfficeXml.NsWord))
+                {
+                    continue;
+                }
+                string text = string.Join(" ", OfficeXml.Texts(OfficeXml.ReadLines(comment, OfficeXml.NsWord, maxDepth)));
                 if (text != "")
                 {
                     comments.Add(new KeyValuePair<string, string>(comment.GetAttribute("id", OfficeXml.NsWord), text));
@@ -1108,7 +1246,7 @@ namespace Tebunko.Native
             HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (HeaderPart part in ordered)
             {
-                foreach (OfficeLine line in OfficeXml.ReadLines(package.ReadEntry(part.Name), OfficeXml.NsWord))
+                foreach (OfficeLine line in OfficeXml.ReadLines(package.ReadEntry(part.Name), OfficeXml.NsWord, package.MaxDepth))
                 {
                     if (seen.Add(line.Text))
                     {
@@ -1133,7 +1271,7 @@ namespace Tebunko.Native
             {
                 throw new OfficeFallbackException("no ppt/presentation.xml");
             }
-            XmlDocument presentation = OfficeXml.Load(presentationXml);
+            XmlDocument presentation = OfficeXml.Load(presentationXml, package.MaxDepth);
             Dictionary<string, OfficeRelation> presentationRels = package.ReadRelations("ppt/presentation.xml");
 
             int number = 0;
@@ -1156,7 +1294,7 @@ namespace Tebunko.Native
                     unitName += "（非表示）";
                 }
                 List<OfficeObject> objects = new List<OfficeObject>();
-                units.Add(unitName, OfficeXml.Texts(OfficeXml.ReadLines(slideXml, OfficeXml.NsDrawing, "none", null, objects, false)));
+                units.Add(unitName, OfficeXml.Texts(OfficeXml.ReadLines(slideXml, OfficeXml.NsDrawing, "none", null, objects, false, package.MaxDepth)));
                 foreach (OfficeObject value in objects)
                 {
                     if (value.Kind == "embed")
@@ -1185,10 +1323,10 @@ namespace Tebunko.Native
                     string commentsXml = package.ReadEntry(comments.Target);
                     if (commentsXml != null)
                     {
-                        units.Add(unitName + "[コメント]", ReadSlideComments(commentsXml));
+                        units.Add(unitName + "[コメント]", ReadSlideComments(commentsXml, package.MaxDepth));
                     }
                 }
-                foreach (OfficeLine line in OfficeXml.ReadLines(slideXml, OfficeXml.NsDrawing, "none", new string[] { "ftr" }, null, false))
+                foreach (OfficeLine line in OfficeXml.ReadLines(slideXml, OfficeXml.NsDrawing, "none", new string[] { "ftr" }, null, false, package.MaxDepth))
                 {
                     if (seenFooters.Add(line.Text))
                     {
@@ -1201,7 +1339,7 @@ namespace Tebunko.Native
                     string notesXml = package.ReadEntry(notes.Target);
                     if (notesXml != null)
                     {
-                        units.Add(SlideName(number) + "_ノート", OfficeXml.Texts(OfficeXml.ReadLines(notesXml, OfficeXml.NsDrawing)));
+                        units.Add(SlideName(number) + "_ノート", OfficeXml.Texts(OfficeXml.ReadLines(notesXml, OfficeXml.NsDrawing, package.MaxDepth)));
                     }
                 }
             }
@@ -1252,22 +1390,23 @@ namespace Tebunko.Native
         }
 
         // スライドのコメント（readSlideComments。旧形式の p:cm の p:text と、新形式の本文・返信）
-        private static List<string> ReadSlideComments(string xml)
+        private static List<string> ReadSlideComments(string xml, int maxDepth)
         {
             List<string> texts = new List<string>();
-            XmlDocument doc = OfficeXml.Load(xml);
+            XmlDocument doc = OfficeXml.Load(xml, maxDepth);
             foreach (XmlNode cm in doc.GetElementsByTagName("*"))
             {
-                if (!OfficeXml.Eq(cm.LocalName, "cm"))
+                if (!OfficeXml.Eq(cm.LocalName, "cm") || OfficeXml.IsInside(cm, "cm", null))
                 {
                     continue;
                 }
                 if (OfficeXml.Eq(cm.NamespaceURI, OfficeXml.NsPresent))
                 {
                     List<XmlNode> body = OfficeXml.Children(cm, "text");
-                    if (body.Count > 0 && body[0].InnerText.Trim() != "")
+                    string text = body.Count > 0 ? OfficeXml.NodeText(body[0]).Trim() : "";
+                    if (text != "")
                     {
-                        texts.Add(body[0].InnerText.Trim());
+                        texts.Add(text);
                     }
                     continue;
                 }
@@ -1281,7 +1420,7 @@ namespace Tebunko.Native
                 }
                 foreach (XmlNode body in bodies)
                 {
-                    string text = string.Join(" ", OfficeXml.Texts(OfficeXml.ReadLines(body.OuterXml, OfficeXml.NsDrawing)));
+                    string text = string.Join(" ", OfficeXml.Texts(OfficeXml.ReadLines(body, OfficeXml.NsDrawing, maxDepth)));
                     if (text != "")
                     {
                         texts.Add(text);
@@ -1362,7 +1501,7 @@ namespace Tebunko.Native
                 {
                     return;
                 }
-                texts = OfficeXml.Texts(OfficeXml.ReadLines(xml, OfficeXml.NsDrawing, "none", null, null, true));
+                texts = OfficeXml.Texts(OfficeXml.ReadLines(xml, OfficeXml.NsDrawing, "none", null, null, true, package.MaxDepth));
             }
             catch (XmlException)
             {

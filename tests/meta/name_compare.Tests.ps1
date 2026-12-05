@@ -38,7 +38,7 @@ BeforeAll {
         @{ Rule = "Compare"; File = "shared\office\office_app.ps1"; Code = '$functionNames -notcontains [string]$this.State.WindowProbe'; Reason = "このツールの関数名（決まった名前）" }
         @{ Rule = "Table"; File = "shared\office\office_app.ps1"; Code = @('$script:apps.ContainsKey($name)', '$script:apps[$name]', '$script:apps.Remove($name)'); Reason = "Office のアプリの名前（Excel・Word・PowerPoint。決まった名前）" }
         @{ Rule = "Compare"; File = "shared\office\office_process.ps1"; Code = @('$process.ProcessName -ne $processName', '$process.ProcessName -ne $fields[0]', '$record.ProcessName -eq $process.ProcessName'); Reason = "Office のプロセス名（EXCEL など。決まった名前）" }
-        @{ Rule = "Compare"; File = "shared\office\office_reader.ps1"; Code = @('$_.NamespaceURI -eq $nsSheetDrawing', '$reader.NamespaceURI -eq $nsSheet', '$sub.NamespaceURI -eq $nsSheet'); Reason = "XML の名前空間（決まった URI）" }
+        @{ Rule = "Compare"; File = "shared\office\office_reader.ps1"; Code = @('$reader.NamespaceURI -eq $nsSheet', '$sub.NamespaceURI -eq $nsSheet'); Reason = "XML の名前空間（決まった URI）" }
         @{ Rule = "Table"; File = "shared\office\office_reader.ps1"; Code = @('$texts[$childName]', '$texts.ContainsKey($name)', '$texts[$name]'); Reason = "ヘッダー・フッターの XML の要素名（oddHeader など。決まった名前）" }
         @{ Rule = "Table"; File = "shared\ui\shell.ps1"; Code = '$ctrl[$name]'; Reason = "画面の部品の名前（XAML の x:Name。決まった名前）" }
         @{ Rule = "Table"; File = "shared\ui\shell.ps1"; Code = @('$script:uiWorks.ContainsKey($Name)', '$script:uiWorks[$Name]', '$script:uiWorks.Remove($Name)', '$script:uiWorks.ContainsKey($Work.Name)', '$script:uiWorks[$Work.Name]'); Reason = "画面の裏の仕事の名前（コードが付ける決まった名前）" }

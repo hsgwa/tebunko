@@ -555,7 +555,7 @@ function readDocumentUnits {
 
     $core = getNativeCore
     if ($null -ne $core) {
-        $native = readNativeOfficeUnits $core (toLongPath $readPath) $(if ($isWord) { "docx" } else { "pptx" }) $script:zipPartMaxBytes $script:zipTotalMaxBytes
+        $native = readNativeOfficeUnits $core (toLongPath $readPath) $(if ($isWord) { "docx" } else { "pptx" }) $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth
         if ($null -ne $timing) {
             $timing['Native'] = $(if ($null -ne $native.Units) { "C#" } else { $native.Reason })
         }
