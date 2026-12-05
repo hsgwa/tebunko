@@ -182,7 +182,9 @@
 
     # 閉じると決まったあとに、画面のスレッドの分割（startUiWork）のタイマーと、タイマーの見張り（startTimerHeartbeat）を残さない。
     # Add_Closing に置かないのは、閉じるのを取りやめたとき（$e.Cancel = $true）に反映だけが止まるのを避けるため
+    # gram 索引を作る裏の仕事も、ここで止めて待たずに片付ける（書きかけの区画は、次に作るときに消える）
     $window.Add_Closed({
+        try { closeGramBuild } catch { Write-Debug "$_" }
         try { stopAllUiWork } catch { Write-Debug "$_" }
         try { stopTimerHeartbeat } catch { Write-Debug "$_" }
     })

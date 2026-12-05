@@ -20,6 +20,7 @@ BeforeAll {
     function saveTargets { $script:calls.Add("saveTargets") }
     function refreshIndexViews { $script:calls.Add("refreshIndexViews") }
     function loadTargets { $script:calls.Add("loadTargets") }
+    function requestGramBuild { param($reason) $script:calls.Add("requestGramBuild:$reason") }
     function updateFolderItemStatus { param($item) $script:calls.Add("updateFolderItemStatus") }
 
     # 裏の仕事が作る IndexCatalog は偽物にする（本物の動きは tests\tebunko\index\index_catalog.Tests.ps1）。
@@ -137,6 +138,7 @@ Describe "applyIndexEdit" -Tag Unit {
         $script:indexBusy | Should -Be $false
         $script:calls | Should -Contain "saveTargets"
         $script:calls | Should -Contain "refreshIndexViews"
+        $script:calls | Should -Contain "requestGramBuild:open" -Because "古い名前の gram 索引は消えたので、新しい名前の分を裏で作る"
         $script:statuses[$script:statuses.Count - 1] | Should -Be "インデックスを変更しました（名前 [営業] → [営業部]）"
     }
 

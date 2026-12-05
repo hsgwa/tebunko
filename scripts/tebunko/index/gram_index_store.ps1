@@ -624,12 +624,16 @@ function updateGramIndexOf {
 function updateGramIndexes {
     # インデックスのフォルダ（indexRoot）の直下にあるインデックスすべての gram 索引を合わせ、無くなったインデックスの索引を消す。
     # インデックス 1 つの失敗は、そのインデックスを飛ばして続ける（索引が古いだけで検索は安全側に倒れる）。
-    # @{ Added; Files; Failed（落ちたインデックスの @{ Name; Reason }）} を返す。shouldStop が $true を返したら止める
+    # @{ Added; Files; Failed（落ちたインデックスの @{ Name; Reason }）} を返す。shouldStop が $true を返したら止める。
+    #   missingOnly: 目録が無い・読めない（前の版の形を含む）インデックスだけを作る（画面を開いたときの裏の仕事。目録を読むだけで済むので軽い）
+    #   pauseMilliseconds: ファイルを数えたインデックスの後に休む時間（画面と同じプロセスで動く裏の仕事が、画面と CPU・ディスク・GC を取り合い続けないため）
     param (
         [string]$indexRoot = $workspace.IndexDir,
         [string]$gramRoot = $workspace.GramDir,
         [scriptblock]$shouldStop = $null,
-        [int]$workers = 0
+        [int]$workers = 0,
+        [bool]$missingOnly = $false,
+        [int]$pauseMilliseconds = 0
     )
 
     $summary = @{ Added = 0; Files = 0; Failed = (New-Object System.Collections.Generic.List[hashtable]) }
@@ -644,10 +648,16 @@ function updateGramIndexes {
         if ($shouldStop -and (& $shouldStop)) {
             return $summary
         }
+        if ($missingOnly -and $null -ne (readGramToc "$($gramRoot.TrimEnd('\'))\$name")) {
+            continue
+        }
         try {
             $one = updateGramIndexOf $indexRoot $gramRoot $name $shouldStop $workers
             $summary.Added += $one.Added
             $summary.Files += $one.Files
+            if ($pauseMilliseconds -gt 0 -and $one.Files -gt 0) {
+                Start-Sleep -Milliseconds $pauseMilliseconds
+            }
         } catch {
             $summary.Failed.Add(@{ Name = $name; Reason = $_.Exception.Message })
         }
