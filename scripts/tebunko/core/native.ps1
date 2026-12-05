@@ -2,7 +2,7 @@
 #
 # DLL は、管理者が scripts\native\build.ps1 でビルドして scripts\native\ に置く（公式の zip・インストーラー・単一 .ps1 版には入っていない）。
 # 使うかはランスペース（スレッド）ごとに 1 回だけ決め（getNativeCore）、使えないときは $null を返す。
-# 決めた結果は $script: に持つので、作業スレッドは自分で決め直さず、司令が決めた結果を受け取って使う（道具を切り替えるときに入れる）。呼ぶ側は $null なら PowerShell の道で動く（結果は同じ）。
+# 決めた結果は $script: に持つので、作業スレッドは自分で決め直さず、司令が決めた結果を受け取って使う（照合は searchContentIndex が決めて、照合のプールへ引数で渡す）。呼ぶ側は $null なら PowerShell の道で動く（結果は同じ）。
 # C# の型名を書くのはこのファイルだけ。アセンブリを読み込むのも、このファイルの 1 か所（LoadFrom）だけ
 # （tests\meta\safety.Tests.ps1 が確かめる）。読めないときに中身（バイト列）から読み直すことはしない。
 #
@@ -23,7 +23,7 @@
 # 版の印は「古い DLL と組み合わさらない」ための印で、DLL が改ざんされていないことの確かめではない。
 
 # 口の版（scripts\native\NativeInfo.cs の Contract と同じ値にする）
-$script:nativeContract = 1
+$script:nativeContract = 3
 # DLL の名前（固定。scripts\native\build.ps1 もこの名前で作る）
 $script:nativeDllName = "tebunko.core.dll"
 
@@ -186,11 +186,15 @@ function resolveNativeCore {
     if ($contract -ne $script:nativeContract) {
         return newNativeCoreState "contract" "$contract"
     }
+    # 口ごとの型（呼ぶ側は、型名を書かずにここから作る。例 $core.MatchRequest::new()）
     $core = [pscustomobject]@{
         Contract = $contract
         # 読み込んだ DLL の版の印（ソースの SHA-256。バージョン情報に出す）
         Mark = $hash
         Matcher = [Tebunko.Native.Matcher]
+        MatchRequest = [Tebunko.Native.MatchRequest]
+        MatchSpec = [Tebunko.Native.MatchSpec]
+        ContentRules = [Tebunko.Native.ContentRules]
         ContentIndexBuilder = [Tebunko.Native.ContentIndexBuilder]
         OfficeReader = [Tebunko.Native.OfficeReader]
     }
@@ -266,13 +270,15 @@ function readNativeOfficeUnits {
     # （場所の名前 → 行の並びの順序付き辞書）を @{ Units; Reason } の Units で返す。C# が読まなかったとき（埋め込みがある・壊れている・
     # 大きさの上限を超えたなど。scripts\native\OfficeReader.cs）は Units が $null で、Reason に理由の種類が入る。
     # 呼ぶ側は PowerShell の読み手で読み直す（例外とログは PowerShell の読み手が作る）。
-    #   core: getNativeCore の結果。kind: "docx" か "pptx"。partMaxBytes・totalMaxBytes: 読む量の上限（office_reader.ps1 の値を渡す）
+    #   core: getNativeCore の結果。kind: "docx" か "pptx"。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限
+    #   （どれも office_reader.ps1 の値を渡す）
     param (
         $core,
         [string]$path,
         [string]$kind,
         [long]$partMaxBytes,
-        [long]$totalMaxBytes
+        [long]$totalMaxBytes,
+        [int]$xmlMaxDepth
     )
 
     $request = New-Object Tebunko.Native.OfficeReadRequest
@@ -281,6 +287,7 @@ function readNativeOfficeUnits {
     $request.Kind = $kind
     $request.PartMaxBytes = $partMaxBytes
     $request.TotalMaxBytes = $totalMaxBytes
+    $request.XmlMaxDepth = $xmlMaxDepth
     $reader = $core.OfficeReader
     $result = $reader::Read($request)
     if (!$result.Done) {
