@@ -962,6 +962,7 @@ function invokeIndexerBody {
 
     $script:ingestTiming = [IngestTiming]::new()
     $script:ingestTiming.Start()
+    resetContentIndexFallbackLog
     $ledger = [StatusLedger]::new($workspace)
     $pending = [PendingPublish]::new()
     $reporter = [IndexingReporter]::new($channel)
