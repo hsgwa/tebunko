@@ -4913,7 +4913,8 @@
 <li>冷えた状態の <code>LoadFrom</code> は平均 30 ms（13〜53 ms。2 回目 20 ms）。ARM64 の VM（Defender 以外のウイルス対策）で測った値。</li>
 <li>x64・Defender ありでも、冷えた <code>LoadFrom</code> は約 20 ms（保護なし 20.0 ms・保護あり 20.2 ms・DLL のフォルダを除外 19.8 ms。温まった 2 回目は 8.2〜8.7 ms）で、保護の有無で差は無かった。型を引いてメソッドを 1 回呼ぶまでで約 33 ms、ビルドは約 250 ms（PoC #368。run 46910673433。Xeon 8370C・4 論理コア。EPYC 7763 ではないので時間は参考）。検索の 1 回目の時間には効かない。Defender が <code>LoadFrom</code> の時点で検査したか（書き込みの時点で済んでいたか）は見分けられない。</li>
 <li>制限言語モード（マシンの環境変数 <code>__PSLockdownPolicy=4</code> で再現。プロセスの環境変数では効かない）で、言語モードを先に見る形は <code>$null</code> を返し、例外もエラーも出なかった（PoC #368）。</li>
-<li>未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・AppLocker・WDAC で強制された制限言語モードで PowerShell の経路に切り替わるか。</li>
+<li>AppLocker・WDAC の方針の下では、AppLocker で強制した制限言語モードは <code>language-mode</code>、AppLocker の DLL の規則の下は <code>loaded</code>、WDAC で DLL を拒むと 0x800711C7 で <code>load-failed</code>（<code>blocked</code> にはならない）になる（理由と確かめた範囲は <a href="../../../guide/native/#制限のある環境applockerwdac">制限のある環境</a>）。</li>
+<li>未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・WDAC で強制された制限言語モード。</li>
 </ul>
 <h3 id="wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手（T1 抽出の一部）<a class="headerlink" href="#wordpowerpoint-の読み手t1-抽出の一部" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> 新形式（ZIP）の Word・PowerPoint の文書（<code>.docx</code>・<code>.docm</code>・<code>.pptx</code>・<code>.pptm</code>）は、DLL があれば C# の読み手（<code>scripts/native/OfficeReader.cs</code> の <code>OfficeReader.Read</code>）で読む。図形（テキストボックス・SmartArt・グラフ）・コメント・ヘッダー/フッター・脚注・ノート・スライドマスターも含めて、PowerShell の読み手（<code>readDocxUnits</code>・<code>readPptxUnits</code>。<a href="../../indexing/word/">Word</a>・<a href="../../indexing/powerpoint/">PowerPoint</a>）と同じユニット（場所の名前 → 行の並び）を返し、その先（TSV を書く <code>writeUnits</code>）は同じ。</p>
