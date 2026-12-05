@@ -18,10 +18,11 @@ function testCellPrefixedHit {
 
 function testContentIndexCountable {
     # lines の照合で、本文インデックスのファイル 1 件の件数を、行を 1 件ずつ見ずに .NET の中で数えてよいか。
-    # 場所ごとに数え方が変わるもの（元のファイル名の条件・除く場所・セル番地の行）と、最後の場所より後ろに残りがあるもの（今の数え方は捨てる）は、1 件ずつ数える
+    # 場所ごとに数え方が変わるもの（元のファイル名の条件・除く場所・セル番地の行）と、場所の一覧に無いメタ情報でない行があるもの
+    # （最初の場所より前・場所の間・最後の場所より後ろ。開いてよい名前でない元のファイルの中など。数えない行）は、1 件ずつ数える
     param (
         $places,
-        [int]$length,
+        [string]$text,
         [regex]$include,
         [regex]$exclude,
         [regex]$excludePlace
@@ -31,7 +32,20 @@ function testContentIndexCountable {
     foreach ($place in $places) {
         if ($place.CellPrefixed) { return $false }
     }
-    return $places[$places.Count - 1].End -ge $length
+    # 場所の外（from から to の前まで）の行が、すべてメタ情報の行か（ふつうの本文インデックスでは、場所の外はメタ情報の行だけ）
+    $mark = [char]0x1E
+    $from = 0
+    for ($i = 0; $i -le $places.Count; $i++) {
+        $to = if ($i -lt $places.Count) { $places[$i].Start } else { $text.Length }
+        $pos = $from
+        while ($pos -lt $to) {
+            if ($text[$pos] -ne $mark) { return $false }
+            $pos = $text.IndexOf([char]10, $pos, $to - $pos) + 1
+            if ($pos -le 0) { break }
+        }
+        if ($i -lt $places.Count) { $from = $places[$i].End }
+    }
+    return $true
 }
 
 
@@ -383,7 +397,7 @@ function searchContentIndexFiles {
                     $lastP = -1       # 直前に判定した場所の番号（isTextBook を場所が変わったときだけ判定し直す）
                     $isTextBook = $false
                     # 数えるだけの間は、本文インデックスのファイル 1 件を .NET の中で数える（ヒット 1 件ごとの繰り返しをしない）
-                    if ($counting -and (testContentIndexCountable $places $text.Length $include $exclude $excludePlace)) {
+                    if ($counting -and (testContentIndexCountable $places $text $include $exclude $excludePlace)) {
                         if ($null -eq $countRegex) { $countRegex = newContentIndexCountRegex $textRegex }
                         $total += countContentIndexLineHits $text 0 $textRegex $countRegex
                         continue
@@ -409,11 +423,11 @@ function searchContentIndexFiles {
                             $isTextBook = ((getContentIndexFileKind $place.Book) -eq "テキスト")
                             $lastP = $p
                         }
-                        $skip = ($include -and !$include.IsMatch($place.Book)) -or ($exclude -and $exclude.IsMatch($place.Book)) -or
-                            ($excludePlace -and $excludePlace.IsMatch($place.Location))
-                        if ($skip) {
-                            if ($place.End -ge $length) { break }
-                            $m = $textRegex.Match($text, $place.End)
+                        # 場所の一覧に無い行（場所より前。開いてよい名前でない元のファイルの中など）は、場所の先頭から照合し直す。除く場所は、場所の終わりから
+                        $skipTo = if ($lineStart -lt $place.Start) { $place.Start } elseif (($include -and !$include.IsMatch($place.Book)) -or ($exclude -and $exclude.IsMatch($place.Book)) -or ($excludePlace -and $excludePlace.IsMatch($place.Location))) { $place.End } else { -1 }
+                        if ($skipTo -ge 0) {
+                            if ($skipTo -ge $length) { break }
+                            $m = $textRegex.Match($text, $skipTo)
                             continue
                         }
                         # 行番号と行の文字列は、行を作るときだけ作る（数えるだけなら、セル番地の判定に要るときの行だけ）
@@ -472,7 +486,7 @@ function searchContentIndexFiles {
                         if ($lineEnd -ge $length) { break }
                         # 数えるだけに切り替わったら、このファイルの残りは .NET の中で数える
                         if ($counting) {
-                            if ($null -eq $countable) { $countable = testContentIndexCountable $places $length $include $exclude $excludePlace }
+                            if ($null -eq $countable) { $countable = testContentIndexCountable $places $text $include $exclude $excludePlace }
                             if ($countable) {
                                 if ($null -eq $countRegex) { $countRegex = newContentIndexCountRegex $textRegex }
                                 $total += countContentIndexLineHits $text ($lineEnd + 1) $textRegex $countRegex

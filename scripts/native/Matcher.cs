@@ -376,7 +376,41 @@ namespace Tebunko.Native
                     return false;
                 }
             }
-            return places[places.Count - 1].End >= text.Length;
+            // 場所の外（最初の場所より前・場所の間・最後の場所より後ろ）に、メタ情報でない行（開いてよい名前でない元のファイルの中など。数えない行）があれば、1 件ずつ数える
+            int from = 0;
+            for (int i = 0; i <= places.Count; i++)
+            {
+                int to = i < places.Count ? places[i].Start : text.Length;
+                if (!IsMetaOnly(from, to))
+                {
+                    return false;
+                }
+                if (i < places.Count)
+                {
+                    from = places[i].End;
+                }
+            }
+            return true;
+        }
+
+        // from から to の前までの行が、すべてメタ情報の行か（IsCountable の場所の外の確かめ）
+        bool IsMetaOnly(int from, int to)
+        {
+            char mark = names.Mark;
+            int pos = from;
+            while (pos < to)
+            {
+                if (text[pos] != mark)
+                {
+                    return false;
+                }
+                pos = text.IndexOf('\n', pos, to - pos) + 1;
+                if (pos <= 0)
+                {
+                    break;
+                }
+            }
+            return true;
         }
 
         // startAt（行の先頭）から後ろで、全文用の正規表現に一致する行の数（countContentIndexLineHits）
@@ -476,13 +510,15 @@ namespace Tebunko.Native
                     isTextBook = names.Kind(place.Book) == "テキスト";
                     lastP = p;
                 }
-                if (IsSkipped(place))
+                // 場所の一覧に無い行（場所より前。開いてよい名前でない元のファイルの中など）は、場所の先頭から照合し直す。除く場所は、場所の終わりから
+                int skipTo = lineStart < place.Start ? place.Start : IsSkipped(place) ? place.End : -1;
+                if (skipTo >= 0)
                 {
-                    if (place.End >= length)
+                    if (skipTo >= length)
                     {
                         break;
                     }
-                    m = textRegex.Match(text, place.End);
+                    m = textRegex.Match(text, skipTo);
                     continue;
                 }
                 // 行番号と行の文字列は、行を作るときだけ作る（数えるだけなら、セル番地の判定に要るときの行だけ）
