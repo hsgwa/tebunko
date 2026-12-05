@@ -22,8 +22,8 @@ BeforeAll {
     function showIndexTextExtensionsDialog { param ($Owner, $IndexName, $Excluded, $Counts, $CountsSource, $CountsTime) $null }  # 拡張子を選ぶダイアログ（画面。Mock で差し替える）
     function continueStartIndexing {
         # 続きの中身（前の版のインデックスの確かめとインデクサの開始）は画面を使うため、受け取った引数だけを記録する
-        param ($legacyState, [string[]]$onlyNames, $confirmText = $null)
-        $script:continued.Add(@{ LegacyState = $legacyState; OnlyNames = $onlyNames; ConfirmText = $confirmText })
+        param ($legacyState, [string[]]$onlyNames)
+        $script:continued.Add(@{ LegacyState = $legacyState; OnlyNames = $onlyNames })
     }
 
     . "${scriptsDir}\tebunko\ui\indexing_view.ps1"
@@ -31,7 +31,7 @@ BeforeAll {
     # 画面の型を使うファイルは読み込まず、必要な関数だけを取り出す
     # （dot-source は、この場の scope で行う）
     foreach ($source in @(
-            @{ File = "${scriptsDir}\tebunko\ui\indexing_tab.ps1"; Names = @("startIndexing", "finishWorkspaceCheck", "confirmIndexingTargets", "changeIndexingTextExtensions", "restartIndexingIfRequested", "startIndexingForRestart", "waitAndRestartIndexing", "getIndexingScanText", "finishIndexing", "showIndexingFinishCounts", "finishImportConfirm", "applyImportConfirmText", "updateIndexingConfirmTotal", "updateIndexingProgress") }
+            @{ File = "${scriptsDir}\tebunko\ui\indexing_tab.ps1"; Names = @("startIndexing", "finishWorkspaceCheck", "confirmIndexingTargets", "changeIndexingTextExtensions", "restartIndexingIfRequested", "startIndexingForRestart", "waitAndRestartIndexing", "getIndexingScanText", "finishIndexing", "showIndexingFinishCounts", "updateIndexingConfirmTotal", "updateIndexingProgress") }
             @{ File = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Names = @("isIndexing", "isIndexingOrPreparing") }
         )) {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($source.File, [ref]$null, [ref]$null)
@@ -168,26 +168,6 @@ Describe "startIndexing" -Tag Unit {
     }
 }
 
-Describe "startIndexing の confirmText" -Tag Unit {
-    BeforeEach {
-        $script:continued.Clear()
-        $script:indexingSession = $null
-        $script:indexingPreparing = $false
-        $script:workspace = newTestWorkspace @{ Dir = "C:\ws" }
-        Mock getWorkspaceBlockMessage { "" }
-        Mock getWorkspaceJobQueue { "default" }
-        Mock getLegacyIndexState { @{ HasLegacyIndex = $false; ContentEmpty = $true } }
-    }
-
-    It "渡した確認の文言を、続きにそのまま渡す（省けば渡らない）" {
-        startIndexing -onlyNames @("営業") -confirmText @{ Title = "t" }
-        startIndexing @("営業")
-
-        $script:continued[0].ConfirmText.Title | Should -Be "t"
-        $script:continued[1].ConfirmText | Should -BeNullOrEmpty
-    }
-}
-
 Describe "updateIndexingConfirmTotal の主ボタン" -Tag Unit {
     BeforeEach {
         $names = @("StartButton", "TotalText", "SubfolderRemovalNote", "TextExcludeRemovalNote", "RetryCheck", "CloudWarnText", "CloudCheck", "CloudRememberCheck")
@@ -203,49 +183,16 @@ Describe "updateIndexingConfirmTotal の主ボタン" -Tag Unit {
         }
     }
 
-    It "<label>" -TestCases @(
-        @{ label = "インポートの回は、何度書き直しても主ボタンは［作成する（更新を開始）］のまま、合計の 1 行は隠れる"; text = @{ StartText = "作成する（更新を開始）" }; expected = "作成する（更新を開始）"; total = "Collapsed" }
-        @{ label = "ふだんの更新は、判断層が決めた文言"; text = $null; expected = "更新を開始"; total = "Visible" }
-    ) {
-        param ($label, $text, $expected, $total)
-        $script:indexingConfirmText = $text
-
+    It "主ボタンは、判断層が決めた文言（何度書き直しても同じ）" {
         updateIndexingConfirmTotal
         updateIndexingConfirmTotal
 
-        $script:confirmDialog.Ctrl.StartButton.Content | Should -Be $expected
-        $script:confirmDialog.Ctrl.TotalText.Visibility | Should -Be $total -Because "インポートの回は合計の 1 行を出さない"
-        $script:indexingConfirmText = $null
+        $script:confirmDialog.Ctrl.StartButton.Content | Should -Be "更新を開始"
+        $script:confirmDialog.Ctrl.TotalText.Text | Should -Be "合計"
     }
 }
 
-Describe "applyImportConfirmText" -Tag Unit {
-    It "窓の題・見出し・説明・［あとで］と、取り込んだ行のステータスだけを差し替える" {
-        $heading = [pscustomobject]@{ Text = "インデックス更新の確認" }
-        $hint = [pscustomobject]@{ Text = ""; Visibility = "Collapsed" }
-        $dialog = [pscustomobject]@{ Title = "インデックス更新の確認"; Controls = @{ HeadingText = $heading; ImportIndexHint = $hint } } |
-            Add-Member -MemberType ScriptMethod -Name FindName -Value { param ($name) $this.Controls[$name] } -PassThru
-        $ctrl = @{ CancelButton = [pscustomobject]@{ Content = "キャンセル" } }
-        $rows = @(
-            [pscustomobject]@{ Name = "営業"; StatusText = "新規"; Level = "Ok" }
-            [pscustomobject]@{ Name = "総務"; StatusText = "新規"; Level = "Ok" }
-        )
-        $text = @{ Name = "営業"; Title = "営業 をインポートしました"; Heading = "見出し"; Hint = "説明"; CancelText = "あとで"; RowStatus = "要更新" }
-
-        applyImportConfirmText $dialog $ctrl $rows $text
-
-        $dialog.Title | Should -Be "営業 をインポートしました"
-        $heading.Text | Should -Be "見出し"
-        $hint.Text | Should -Be "説明"
-        $hint.Visibility | Should -Be "Visible"
-        $ctrl.CancelButton.Content | Should -Be "あとで"
-        $rows[0].StatusText | Should -Be "要更新"
-        $rows[0].Level | Should -Be "Wait"
-        $rows[1].StatusText | Should -Be "新規"
-    }
-}
-
-Describe "finishIndexing（インポートの後の確認）" -Tag Unit {
+Describe "finishIndexing" -Tag Unit {
     BeforeAll {
         function closeIndexingWait { }
         function rememberTextExtCounts { param ($plan) }
@@ -273,13 +220,12 @@ Describe "finishIndexing（インポートの後の確認）" -Tag Unit {
         foreach ($name in @("IndexingProgress", "IndexingProgressText", "IndexingProgressDetail", "IndexingProgressEta", "IndexingStopButton", "IndexingProgressPanel", "IndexingSearchButton")) {
             $script:ui[$name] = [pscustomobject]@{ IsIndeterminate = $false; Value = 0; Text = ""; Visibility = "" }
         }
-        $script:indexingConfirmText = @{ SkippedStatus = "取りやめの文" }
         $script:indexingRestart = $null
     }
 
-    It "拡張子を変えて取りやめた回（始め直しの印あり）は、取りやめの文を出さず、帯も閉じない" {
+    It "拡張子を変えて取りやめた回（始め直しの印あり）は、ステータスに出さず、帯も閉じない" {
         $script:indexingCanceledAtConfirm = $true
-        $script:indexingRestart = @{ OnlyNames = @("営業"); ConfirmText = $script:indexingConfirmText }
+        $script:indexingRestart = @{ OnlyNames = @("営業") }
         $script:indexingSession = [pscustomobject]@{ Channel = @{ OnlySkipped = @(); Plan = @{} } } |
             Add-Member -MemberType ScriptMethod -Name GetExitCode -Value { 2 } -PassThru |
             Add-Member -MemberType ScriptMethod -Name GetError -Value { "" } -PassThru |
@@ -293,12 +239,14 @@ Describe "finishIndexing（インポートの後の確認）" -Tag Unit {
     }
 
     It "<label>" -TestCases @(
-        @{ label = "確認で取りやめたら、帯を閉じて取りやめの文をステータスバーに出し、文言を消す。gram 索引は裏で作り直す"; exit = 2; canceled = $true; closed = 1; statuses = @("取りやめの文"); gram = @("indexing") }
-        @{ label = "更新を中止したときは、帯もステータスも触らず、文言を消す。gram 索引は裏で作り直す"; exit = 2; canceled = $false; closed = 0; statuses = @(); gram = @("indexing") }
-        @{ label = "完了したときも、文言を消す。gram 索引は回の終わりに作ったので頼まない"; exit = 0; canceled = $false; closed = 0; statuses = @(); gram = @() }
-        @{ label = "続けられなかったときも、文言を消す（取りやめの文は出さず、エラーのメッセージだけ）。gram 索引は裏で作り直す"; exit = 1; canceled = $false; closed = 0; statuses = @("message:インデックスを更新できませんでした。`n`n詳しくはログを確認してください。"); gram = @("indexing") }
+        @{ label = "確認で取りやめたら、帯もステータスも触らない。始める前に止めた gram 索引の裏の仕事を頼み直す"; exit = 2; canceled = $true; closed = 0; statuses = @(); resume = "import"; gram = @("import") }
+        @{ label = "更新を中止したときは、帯もステータスも触らない。止めた裏の仕事を頼み直す"; exit = 2; canceled = $false; closed = 0; statuses = @(); resume = "open"; gram = @("open") }
+        @{ label = "始める前に止めた裏の仕事が無ければ、中止でも頼まない"; exit = 2; canceled = $false; closed = 0; statuses = @(); resume = $null; gram = @() }
+        @{ label = "完了したときは、gram 索引は回の終わりに作ったので頼まない"; exit = 0; canceled = $false; closed = 0; statuses = @(); resume = "import"; gram = @() }
+        @{ label = "続けられなかったときは、エラーのメッセージだけ。止めた裏の仕事を頼み直す"; exit = 1; canceled = $false; closed = 0; statuses = @("message:インデックスを更新できませんでした。`n`n詳しくはログを確認してください。"); resume = "import"; gram = @("import") }
     ) {
-        param ($label, $exit, $canceled, $closed, $statuses, $gram)
+        param ($label, $exit, $canceled, $closed, $statuses, $resume, $gram)
+        $script:gramBuildResumeAfterIndexing = $resume
         $script:indexingCanceledAtConfirm = $canceled
         $code = $exit
         $script:indexingSession = [pscustomobject]@{ Channel = @{ OnlySkipped = @(); Plan = @{} } } |
@@ -309,10 +257,10 @@ Describe "finishIndexing（インポートの後の確認）" -Tag Unit {
 
         finishIndexing
 
-        $script:indexingConfirmText | Should -BeNullOrEmpty
         $script:bannerClosed | Should -Be $closed
         @($script:statuses) | Should -Be @($statuses)
         @($script:gramRequests) | Should -Be @($gram)
+        $script:gramBuildResumeAfterIndexing | Should -BeNullOrEmpty -Because "次の回に持ち越さない"
     }
 
     It "回の終わりで、行に置いた割合の控えを消す" {
@@ -381,9 +329,9 @@ Describe "更新を始める道（continueStartIndexing から確認まで）の
         function getTargetsKey { param ($folders) "" }
         function updateIndexDetailPanel { }
         function newIndexerChannel { param ($confirmTargets, $onlyNames) @{ Plan = @{} } }
-        function newIndexingSession { param ($channel) @{ Channel = $channel } }
+        function newIndexingSession { param ($channel) $script:startOrder.Add("newIndexingSession"); @{ Channel = $channel } }
         function showIndexingPanel { }
-        function stopGramBuild { }
+        function stopGramBuild { $script:startOrder.Add("stopGramBuild"); return "open" }
     }
 
     BeforeEach {
@@ -397,8 +345,14 @@ Describe "更新を始める道（continueStartIndexing から確認まで）の
             IndexingProgressDetail = [pscustomobject]@{ Text = "" }
             IndexingStopButton     = [pscustomobject]@{ IsEnabled = $true }
         }
+        $script:startOrder = New-Object System.Collections.Generic.List[string]
         $legacy = @{ HasLegacyIndex = $false; ContentEmpty = $true }
         continueStartIndexing $legacy @()
+    }
+
+    It "インデクサを始める前に gram 索引の裏の仕事を止め、止めた仕事の時機を覚える" {
+        @($script:startOrder) | Should -Be @("stopGramBuild", "newIndexingSession")
+        $script:gramBuildResumeAfterIndexing | Should -Be "open"
     }
 
     It "確認で取りやめたら、ステータスバーに何も出さない（前の操作の結果を残す）" {
@@ -407,16 +361,6 @@ Describe "更新を始める道（continueStartIndexing から確認まで）の
         confirmIndexingTargets
 
         $script:statuses.Count | Should -Be 0
-    }
-
-    It "確認の文言（インポートの後）を渡した回はそれを持ち、渡さない回は持ち越さない" {
-        $script:dialogAnswer = $null
-        $text = @{ Title = "営業 をインポートしました" }
-        continueStartIndexing @{ HasLegacyIndex = $false; ContentEmpty = $true } @() $text
-        $script:indexingConfirmText.Title | Should -Be "営業 をインポートしました"
-
-        continueStartIndexing @{ HasLegacyIndex = $false; ContentEmpty = $true } @()
-        $script:indexingConfirmText | Should -BeNullOrEmpty
     }
 
     It "確認で進めたら、前の操作の結果の文を消す（空の 1 回だけ）" {
@@ -494,25 +438,13 @@ Describe "確認での取り込む拡張子の変更と、始め直し" -Tag Uni
         Should -Invoke showIndexTextExtensionsDialog -Times 1 -ParameterFilter { $IndexName -eq "売上" -and $CountsSource -eq "now" -and $Counts[".log"] -eq 5 -and (@($Excluded) -join ",") -eq ".log" }
     }
 
-    It "インポートの後の確認で選びを変えたら、始め直しの印に確認の文言を持たせ、始め直しの startIndexing にそのまま渡す" {
+    It "選びを変えたら、始め直しで同じ対象の startIndexing を呼ぶ" {
         Mock showIndexTextExtensionsDialog { , @(".log", ".csv") }
-        $script:indexingConfirmText = @{ Title = "売上 をインポートしました" }
 
         changeIndexingTextExtensions "売上"
         restartIndexingIfRequested 2
 
-        Should -Invoke startIndexing -Times 1 -ParameterFilter { $confirmText.Title -eq "売上 をインポートしました" }
-        $script:indexingConfirmText = $null
-    }
-
-    It "ふだんの更新の確認で選びを変えたら、始め直しに確認の文言を渡さない" {
-        Mock showIndexTextExtensionsDialog { , @(".log", ".csv") }
-        $script:indexingConfirmText = $null
-
-        changeIndexingTextExtensions "売上"
-        restartIndexingIfRequested 2
-
-        Should -Invoke startIndexing -Times 1 -ParameterFilter { $null -eq $confirmText }
+        Should -Invoke startIndexing -Times 1 -ParameterFilter { (@($onlyNames) -join ",") -eq "売上" }
     }
 
     It "全部戻す（空の配列）［OK］も、選びが変わったものとして書く" {

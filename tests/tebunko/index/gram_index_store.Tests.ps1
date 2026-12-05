@@ -197,6 +197,91 @@ Describe "gram 索引を作って絞る" -Tag Io {
     }
 }
 
+Describe "開いた区画の入れ物（newGramSegmentCache・openCachedGramSegment）" -Tag Io {
+    BeforeAll {
+        function script:cachedRels {
+            # 入れ物を渡して絞った結果の相対パス（; 区切り）。$null は絞れなかった
+            param ([string]$word, $tree, $cache)
+            $got = getGramContentIndexFiles $word $true @($tree.Index) $tree.Index $tree.Gram -segmentCache $cache
+            if ($null -eq $got) { return $null }
+            return (@($got.ContentIndexFiles | ForEach-Object { $_.RelPath }) -join ";")
+        }
+    }
+
+    It "入れ物を渡しても渡さないときと同じに絞り、次の検索では読んだ中身を使い回し、検索の後はファイルを開いたままにしない" {
+        $tree = newGramTree "$TestDrive\c1"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $cache = newGramSegmentCache
+        foreach ($word in @("モニター", "千代田区", "hello", "存在しない語")) {
+            cachedRels $word $tree $cache | Should -Be (candidateRels $word $tree)
+        }
+        @(getGramSegmentCacheItems $cache).Count | Should -Be 1
+        $segment = @(getGramSegmentCacheItems $cache)[0].Segment
+        cachedRels "見積" $tree $cache | Should -Be "営業\b\content_index.xlsx.001.tsv"
+        [object]::ReferenceEquals($segment, @(getGramSegmentCacheItems $cache)[0].Segment) | Should -BeTrue
+        # 区画のファイルを掴んだままにしない（掴んでいるとフォルダを移せず、ワークスペースの移動を妨げる）
+        { [System.IO.Directory]::Move($tree.Gram, "$($tree.Gram)_moved") } | Should -Not -Throw
+        [System.IO.Directory]::Move("$($tree.Gram)_moved", $tree.Gram)
+    }
+
+    It "区画が増えた・まとめ直したときは、目録に無い区画を入れ物から外し、新しい区画で絞る" {
+        $tree = newGramTree "$TestDrive\c2"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $cache = newGramSegmentCache
+        [void](cachedRels "モニター" $tree $cache)
+        for ($i = 0; $i -lt 9; $i++) {
+            putContentIndex $tree.Index "営業" "n$i" "N$i.xlsx" "追加の本文 $i" | Out-Null
+            [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+            cachedRels "追加の本文 $i" $tree $cache | Should -Be (candidateRels "追加の本文 $i" $tree)
+            $dir = "$($tree.Gram)\営業"
+            $names = @((readGramToc $dir).Segments | ForEach-Object { "$dir\$($_.Name)" })
+            @(getGramSegmentCacheItems $cache | ForEach-Object { $_.Path } | Where-Object { $names -notcontains $_ }) | Should -Be @()
+        }
+    }
+
+    It "<name>ときは、入れ物の中身を使わず、絞らない" -TestCases @(
+        @{ name = "区画を壊した"; action = { param($path) [System.IO.File]::WriteAllBytes($path, [byte[]](1, 2, 3)) } }
+        @{ name = "区画を消した"; action = { param($path) [System.IO.File]::Delete($path) } }
+    ) {
+        $tree = newGramTree "$TestDrive\c$([guid]::NewGuid().ToString('N'))"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $cache = newGramSegmentCache
+        cachedRels "モニター" $tree $cache | Should -Be "営業\a\content_index.xlsx.001.tsv"
+        & $action @(getGramSegmentCacheItems $cache)[0].Path
+        ($null -eq (cachedRels "モニター" $tree $cache)) | Should -BeTrue
+        @(getGramSegmentCacheItems $cache).Count | Should -Be 0
+    }
+
+    It "gram 索引の置き場が変わると（ワークスペースの切り替え）、入れ物の中身を捨てる" {
+        $first = newGramTree "$TestDrive\c3a"
+        $second = newGramTree "$TestDrive\c3b"
+        [void](updateGramIndexOf $first.Index $first.Gram "営業")
+        [void](updateGramIndexOf $second.Index $second.Gram "営業")
+        $cache = newGramSegmentCache
+        [void](cachedRels "モニター" $first $cache)
+        cachedRels "モニター" $second $cache | Should -Be "営業\a\content_index.xlsx.001.tsv"
+        @(getGramSegmentCacheItems $cache).Count | Should -Be 1
+        @(getGramSegmentCacheItems $cache)[0].Path | Should -BeLike "$($second.Gram)\*"
+    }
+
+    It "インデックスを消して作り直すと、入れ物の古い中身を使わず、新しい区画で絞る" {
+        $tree = newGramTree "$TestDrive\c4"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $cache = newGramSegmentCache
+        cachedRels "モニター" $tree $cache | Should -Be "営業\a\content_index.xlsx.001.tsv"
+        $old = @(getGramSegmentCacheItems $cache)[0].Segment
+        # インデックスを消して（gram 索引も消える）、同じ名前で別の中身のインデックスを作り直す
+        [void](removeGramIndexOf "営業" $tree.Gram)
+        Remove-Item -LiteralPath "$($tree.Index)\営業" -Recurse -Force
+        putContentIndex $tree.Index "営業" "x" "X.xlsx" "モニター 新しい本文" | Out-Null
+        putContentIndex $tree.Index "営業" "y" "Y.xlsx" "別の本文" | Out-Null
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        cachedRels "モニター" $tree $cache | Should -Be (candidateRels "モニター" $tree)
+        cachedRels "モニター" $tree $cache | Should -Be "営業\x\content_index.xlsx.001.tsv"
+        [object]::ReferenceEquals($old, @(getGramSegmentCacheItems $cache)[0].Segment) | Should -BeFalse
+    }
+}
+
 Describe "updateGramIndexes と removeGramIndexOf" -Tag Io {
     It "インデックスごとに作り、無くなったインデックスの索引を消す" {
         $tree = newGramTree "$TestDrive\u1"

@@ -275,36 +275,19 @@ function getImportProgressView {
     }
 }
 
-function getImportIndexingConfirm {
-    # インポートが終わった後の、更新の確認ダイアログ（1 回だけ出す）に渡す文言（importIndex の戻り値から）。
-    # 戻り値: @{ Name（取り込んだ名前）; Title（窓の題）; Heading; Hint（見出しの下の説明）; StartText（主ボタン）; CancelText; RowStatus（一覧の行のステータス）; SkippedStatus（取りやめたときのステータスバー）}。
-    # 元のフォルダがこの PC に無いとき（Enabled が偽）は $null（更新を始めると、設定の enabled が真に書き換わってしまうため尋ねない）
+function getImportDoneStatus {
+    # インポートが終わったときのステータス。getImportResultStatus の文に、検索を速くする索引（gram 索引）のことを足す。
+    # 索引は画面の裏の仕事が本文インデックスから作るので、更新を始める確認は出さない。
+    #   backgroundBuild: 裏の仕事が索引を作るか（ワークスペースがネットワークの場所なら作らない。ui\gram_build_view.ps1 の getGramBuildAction）。
+    #                    作らないときは、次の更新まで索引が無いことを伝える
     param (
-        $result
+        $result,
+        [bool]$backgroundBuild = $true
     )
 
-    if (!$result.Enabled) {
-        return $null
+    if ($backgroundBuild) {
+        return "$(getImportResultStatus $result) 検索を速くする準備を裏で進めています（検索はすぐ使えます）。"
     }
-    return @{
-        Name = [string]$result.Name
-        Title = "$($result.Name) をインポートしました"
-        Heading = "高速化のためのインデックスを作成しますか？"
-        Hint = "高速化のためのインデックスを作成します。作成しなくても検索はできます（結果は同じ）。"
-        StartText = "作成する（更新を開始）"
-        CancelText = "あとで"
-        RowStatus = "要更新"
-        SkippedStatus = (getImportSkippedIndexingStatus $result)
-    }
-}
-
-function getImportSkippedIndexingStatus {
-    # 続けて更新しなかったとき（確認を取りやめた・元のフォルダが無くて尋ねなかった）のステータス。
-    # getImportResultStatus の文に、高速化のためのインデックスが、次に更新するまでは無いことを足す
-    param (
-        $result
-    )
-
     return "$(getImportResultStatus $result) 次の更新までは、検索が遅くなることがあります。"
 }
 

@@ -65,21 +65,13 @@ Describe "S2b エクスポート・インポート" -Tag Gui {
             clickGui $S $dialog "ImportButton" "［インポート］"
             waitGuiWindowClosed $S $dialog "インポートのダイアログ"
 
-            setGuiStep $S "インポートの完了 → 続けて更新するかの確認（取りやめる）"
-            # 更新の確認が 1 回だけ出る（題は「<名前> をインポートしました」。ほかの確認を挟まない）
-            $confirm = waitGuiWindow $S "インポート後の更新の確認" -Id "HeadingText" -Text "高速化のためのインデックスを作成しますか？" -Timeout ${guiIndexTimeout}
-            $confirm.Current.Name | Should -BeLike "*をインポートしました"
-            getGuiText (findGui $confirm -Id "ImportIndexHint") | Should -Be "高速化のためのインデックスを作成します。作成しなくても検索はできます（結果は同じ）。"
-            clickGui $S $confirm "CancelButton" "確認の［あとで］"
-            waitGuiWindowClosed $S $confirm "インポート後の更新の確認"
-            waitGui $S "インポートの完了" ${guiDefaultTimeout} {
-                (getGuiText (findGui $S.Window -Id "StatusText")) -like "*インポートしました*次の更新までは、検索が遅くなることがあります。"
+            setGuiStep $S "インポートの完了（更新の確認は出さず、2-gram の索引を裏で作る）"
+            waitGui $S "インポートの完了" ${guiIndexTimeout} {
+                (getGuiText (findGui $S.Window -Id "StatusText")) -like "*インポートしました*検索を速くする準備を裏で進めています（検索はすぐ使えます）。"
             } | Out-Null
-            # 取りやめでは何も取り込まずにインデクサが終わる（終わるまでは作成中の表示）。終わったあとも、ステータスは取りやめの文のまま
-            waitGui $S "取りやめた更新が終わる" ${guiIndexTimeout} { -not (testGuiIndexing $S) } | Out-Null
-            (getGuiText (findGui $S.Window -Id "StatusText")) | Should -BeLike "*次の更新までは、検索が遅くなることがあります。"
-            # 更新を取りやめても、2-gram の索引は画面の裏の仕事が本文インデックスから作る
-            waitGui $S "取りやめた後、2-gram の索引が裏でできる" ${guiIndexTimeout} {
+            testGuiIndexing $S | Should -BeFalse -Because "インポートの後に更新を始めない"
+            # 2-gram の索引は、画面の裏の仕事が本文インデックスから作る
+            waitGui $S "2-gram の索引が裏でできる" ${guiIndexTimeout} {
                 Test-Path -LiteralPath "$($script:tool.Work)\store\gram\営業\toc.tsv"
             } | Out-Null
             $row = waitGui $S "一覧に戻る" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")) | Select-Object -First 1 }
@@ -98,18 +90,15 @@ Describe "S2b エクスポート・インポート" -Tag Gui {
             getGuiText (findGui $dialog -Id "CollisionNotice") | Should -Be "今のインデックス [営業] は、インポートするもので置き換わります。"
             clickGui $S $dialog "ImportButton" "［インポート］"
             waitGuiWindowClosed $S $dialog "インポートのダイアログ"
-            setGuiStep $S "置き換えの完了 → 続けて更新する"
-            $confirm = waitGuiWindow $S "インポート後の更新の確認" -Id "HeadingText" -Text "高速化のためのインデックスを作成しますか？" -Timeout ${guiIndexTimeout}
-            $confirm.Current.Name | Should -BeLike "*をインポートしました" -Because "確認は 1 回だけで、題はインポート用の文言"
-            clickGui $S $confirm "StartButton" "確認の［作成する（更新を開始）］"
-            waitGuiWindowClosed $S $confirm "インポート後の更新の確認"
-            waitGui $S "更新の完了で 2-gram の索引ができる" ${guiIndexTimeout} {
+            setGuiStep $S "置き換えの完了（更新の確認は出さず、2-gram の索引を裏で作り直す）"
+            waitGui $S "置き換えの完了" ${guiIndexTimeout} {
+                (getGuiText (findGui $S.Window -Id "StatusText")) -like "*インポートしました*検索を速くする準備を裏で進めています（検索はすぐ使えます）。"
+            } | Out-Null
+            waitGui $S "置き換えた後、2-gram の索引が裏でできる" ${guiIndexTimeout} {
                 Test-Path -LiteralPath "$($script:tool.Work)\store\gram\営業\toc.tsv"
             } | Out-Null
             @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")).Count | Should -Be 1 -Because "置き換えたので増えない"
-
-            # 2-gram の索引ができても、更新はまだ終わっていないことがある。更新中に閉じると「中止して閉じますか？」が出て、閉じる待ちが切れる
-            waitGui $S "更新が終わる" ${guiIndexTimeout} { -not (testGuiIndexing $S) } | Out-Null
+            testGuiIndexing $S | Should -BeFalse -Because "インポートの後に更新を始めない"
             closeGui $S
         }
     }
@@ -215,12 +204,7 @@ Describe "S2b エクスポート・インポート" -Tag Gui {
             clickGui $S $dialog "ImportButton" "［インポート］"
             waitGuiWindowClosed $S $dialog "インポートのダイアログ"
 
-            # 更新の確認が 1 回だけ出る（題は「<名前> をインポートしました」。ほかの確認を挟まない）
-            $confirm = waitGuiWindow $S "インポート後の更新の確認" -Id "HeadingText" -Text "高速化のためのインデックスを作成しますか？" -Timeout ${guiIndexTimeout}
-            $confirm.Current.Name | Should -BeLike "*をインポートしました"
-            getGuiText (findGui $confirm -Id "ImportIndexHint") | Should -Be "高速化のためのインデックスを作成します。作成しなくても検索はできます（結果は同じ）。"
-            clickGui $S $confirm "CancelButton" "確認の［あとで］"
-            waitGuiWindowClosed $S $confirm "インポート後の更新の確認"
+            # 更新の確認は出さない（2-gram の索引は裏で作る）
             waitGui $S "インポートの完了" ${guiDefaultTimeout} {
                 (getGuiText (findGui $S.Window -Id "StatusText")).Contains("インデックス [営業] をインポートしました")
             } | Out-Null

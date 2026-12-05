@@ -149,11 +149,12 @@ function invokeSearchRequest {
         [hashtable]$request,
         $pool = $null,
         $cache = $null,
-        $narrowState = $null
+        $narrowState = $null,
+        $segmentCache = $null
     )
 
     markTrace "search" "司令: 受け取り"
-    invokeSearchRequestBody $request $pool $cache $narrowState
+    invokeSearchRequestBody $request $pool $cache $narrowState $segmentCache
     $reason = if ($request.Error) { "error" } elseif ($request.Cancelled) { "cancelled" } elseif ($request.Narrowed) { "narrow" } else { "done" }
     markTrace "search" "司令: 終わり ($reason)"
     if (testTrace "search") {
@@ -176,17 +177,32 @@ function setSearchResult {
     $request.Skipped = @($result.Skipped)
 }
 
+function getSearchedFiles {
+    # 列挙したすべての本文インデックスのファイル（gram 索引で絞る前）を返し、要求の GramStale（目録の無いインデックスを照合したか）を決める。
+    # GramStale は、gram 索引で 1 つも絞れなかった検索でだけ見る（testGramTocMissing。絞れた検索で目録を見て遅くしないため）
+    param (
+        [hashtable]$request,
+        $index,
+        $own   # 要求の WorkDir の Workspace
+    )
+
+    $allFiles = @(if ($index.All) { $index.All } else { $index.ContentIndexFiles })
+    $request.GramStale = (!$request.GramUsed -and (testGramTocMissing $allFiles $own.IndexDir $own.GramDir))
+    return , $allFiles
+}
+
 function invokeSearchRequestBody {
     # 検索の要求（newSearchRequest）を実行し、ヒットと進み具合を要求に少しずつ入れる。最後に Finished を立てる。
     # 例外は投げずに Error に入れる。始める前に取り消されていたら（次の要求が来た等）、何もせずに Cancelled にする。
     #   pool : 照合のプール（newContentIndexWorkerPool）。$null なら searchContentIndex が必要なときだけ作る
     #   cache: 読んだ本文インデックスのファイルの内容の入れ物（newTsvTextCache）
-    #   narrowState: 前の検索の結果の入れ物（@{ Record = $null }。search_narrow.ps1。$null なら使い回さない）
+    #   narrowState: 前の検索の結果の入れ物（@{ Record = $null }。search_narrow.ps1。$null なら使い回さない）・segmentCache: gram 索引の区画の入れ物（newGramSegmentCache。$null 可）
     param (
         [hashtable]$request,
         $pool = $null,
         $cache = $null,
-        $narrowState = $null
+        $narrowState = $null,
+        $segmentCache = $null
     )
 
     try {
@@ -202,9 +218,10 @@ function invokeSearchRequestBody {
         if ($null -ne $narrowState -and (tryNarrowSearch $request $narrowState)) {
             return
         }
-        # gram 索引で、検索語のすべての 2-gram を含むファイルだけに絞る（索引を使えなければ $null）
+        # gram 索引で、検索語のすべての 2-gram を含むファイルだけに絞る（使えなければ $null。そのとき中で列挙した結果 enumerated を使い回す）
+        $enumerated = @{ Index = $null }
         $index = getGramContentIndexFiles $word $request.SimpleMatch $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir `
-            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request
+            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request -segmentCache $segmentCache -enumerated $enumerated
         $request.GramUsed = ($null -ne $index)
         markTrace "search" "司令: gram 索引で絞り終え"
         # gram 索引の絞り込みの途中で止められたとき、$null を受けて全部の列挙に進まない
@@ -212,6 +229,7 @@ function invokeSearchRequestBody {
             $request.Cancelled = $true
             return
         }
+        if ($null -eq $index) { $index = $enumerated.Index }
         if ($null -eq $index) {
             # 途中の件数を画面に伝える（止まって見えないように）
             $index = getContentIndexFiles $folders { param ($count) $request.Scanned = $count } -stopSignal $request
@@ -222,8 +240,7 @@ function invokeSearchRequestBody {
             $request.Cancelled = $true
             return
         }
-        $allFiles = @(if ($index.All) { $index.All } else { $index.ContentIndexFiles })
-        $request.GramStale = (!$request.GramUsed -and (testGramTocMissing $allFiles $own.IndexDir $own.GramDir))
+        $allFiles = getSearchedFiles $request $index $own
         $collected = if ($null -ne $narrowState -and $request.Limit -gt 0) { New-Object System.Collections.Generic.List[object] } else { $null }
         $request.Folders = $index.Folders
         $request.Total = $index.ContentIndexFiles.Count
@@ -252,6 +269,61 @@ function invokeSearchRequestBody {
         $request.Error = $_.Exception.Message
     } finally {
         $request.Finished = $true
+    }
+}
+
+# 検索の用意（invokeSearchPrewarm）で探す語。私用領域の文字なので、本文インデックスに入っていることはまず無い（入っていても本文は読まない）
+${searchPrewarmWord} = [string][char]0xE000 + [char]0xE001 + [char]0xE002
+
+function invokeSearchPrewarm {
+    # 検索の司令のスレッドを始めたときに 1 回だけ、本文を読まない空の検索を通しておく（画面を開いてから利用者が語を打つ間に済ませる）。
+    # 1 回目の検索の時間の多くは、関数を初めて動かす分と、ディレクトリと gram 索引の区画を初めて開く分のため、それを先に済ませる:
+    # 本文インデックスのファイルの列挙・gram 索引の目録と区画を開く（segmentCache に読んだ中身を残す）・照合の用意（正規表現と絞り込みの条件を作る）。
+    # 何も書かない（溢れの置き場も消さない・処理の記録も書かない・設定も読み書きしない）。本文インデックスのファイルは読まない（照合には空の一覧を渡す）。
+    #   own         : 探すワークスペース（Workspace）。検索対象は、インデックスの置き場の直下のインデックス名ごと（画面の本物の検索と同じ形・同じ切れ目）
+    #   pool        : 照合のプール（$null 可。空の一覧なので作業は渡さない）
+    #   segmentCache: newGramSegmentCache（本当の検索と同じものを渡す）
+    #   stopSignal  : Stop を持つもの。立ったら、インデックス名 1 つの列挙・区画を開く切れ目で止める（本当の検索の要求が来たとき・閉じるとき）
+    # 失敗しても例外を投げない（本当の検索はそのまま行う）。最後まで通したら $true、止められた・失敗したら $false
+    param (
+        $own,
+        $pool = $null,
+        $segmentCache = $null,
+        $stopSignal = $null
+    )
+
+    try {
+        $folders = @(getSearchPrewarmTargets $own)
+        $enumerated = @{ Index = $null }
+        $index = getGramContentIndexFiles ${searchPrewarmWord} $true $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir -stopSignal $stopSignal -segmentCache $segmentCache -enumerated $enumerated
+        if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
+        if ($null -eq $index -and $null -eq $enumerated.Index) {
+            # gram 索引を使えない（置き場が無い等）ときも、列挙だけは通しておく
+            [void](getContentIndexFiles $folders -stopSignal $stopSignal)
+            if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
+        }
+        [void](searchContentIndex ${searchPrewarmWord} ([hashtable[]]@()) $true 1 -pool $pool -stopSignal $stopSignal)
+        return !($null -ne $stopSignal -and $stopSignal.Stop)
+    } catch {
+        return $false
+    }
+}
+
+function getSearchPrewarmTargets {
+    # 空の検索の検索対象: インデックスの置き場（own.IndexDir）の直下のインデックス名ごとの @{ Root; RelPath = <名前>; Recurse = $true }（名前の順）。
+    # 置き場が無ければ空。呼び出し側は @() で受ける
+    param (
+        $own
+    )
+
+    $longDir = toLongPath $own.IndexDir
+    if (![System.IO.Directory]::Exists($longDir)) {
+        return
+    }
+    $names = [string[]]@([System.IO.Directory]::GetDirectories($longDir) | ForEach-Object { [System.IO.Path]::GetFileName($_) })
+    [System.Array]::Sort($names, [System.StringComparer]::CurrentCultureIgnoreCase)
+    foreach ($name in $names) {
+        @{ Root = $own.IndexDir; RelPath = $name; Recurse = $true }
     }
 }
 

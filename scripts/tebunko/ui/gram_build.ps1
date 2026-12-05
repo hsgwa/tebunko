@@ -9,6 +9,7 @@ $script:gramBuild = @{
     Queue = $null          # BackgroundQueue（スレッド 1 つ）
     Signal = $null         # 動いている仕事の止める印（[hashtable]::Synchronized(@{ Stop })）
     Running = $false
+    Reason = $null         # 動いている仕事を頼んだ時機
     Pending = $null        # 動いている間に頼まれた時機（終わったらもう 1 回始める。無ければ $null）
     FinishedAt = $null     # 前の仕事が終わった時刻
     Timer = $null          # 終わりを受け取るタイマー
@@ -37,6 +38,7 @@ function requestGramBuild {
     }
     $state.Signal = [hashtable]::Synchronized(@{ Stop = $false })
     $state.Running = $true
+    $state.Reason = $reason
     $state.Pending = $null
     postGramBuildJob {
         param ($dir, $signal, $missingOnly)
@@ -79,6 +81,7 @@ function finishGramBuild {
 
     $state = $script:gramBuild
     $state.Running = $false
+    $state.Reason = $null
     $state.FinishedAt = Get-Date
     $result = if ($null -ne $output -and @($output).Count -gt 0) { @($output)[0] } else { $null }
     $lines = getGramBuildErrorLines $result $errorText
@@ -93,17 +96,23 @@ function finishGramBuild {
 }
 
 function stopGramBuild {
-    # 動いている裏の仕事に止める印を立てる（待たない。仕事は切りのよい所で目録を書かずに終わる）。頼まれていた次の仕事も取りやめる
+    # 動いている裏の仕事に止める印を立てる（待たない。仕事は切りのよい所で目録を書かずに終わる）。頼まれていた次の仕事も取りやめる。
+    # 止めたものがあれば、後で頼み直すときの時機を返す（全部を合わせる時機を優先する。selectGramBuildPending）。無ければ $null
     $state = $script:gramBuild
+    $resume = $state.Pending
+    if ($state.Running -and $null -ne $state.Reason) {
+        $resume = selectGramBuildPending $resume ([string]$state.Reason)
+    }
     $state.Pending = $null
     if ($null -ne $state.Signal) {
         $state.Signal.Stop = $true
     }
+    return $resume
 }
 
 function closeGramBuild {
     # 画面を閉じるとき。止める印を立て、スレッドを待たずに片付ける（書きかけの区画は一時ファイルのまま残り、次に作るときに消える）
-    stopGramBuild
+    [void](stopGramBuild)
     $state = $script:gramBuild
     if ($null -ne $state.Timer) {
         $state.Timer.Stop()

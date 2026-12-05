@@ -28,6 +28,11 @@ end_of_line = crlf
 charset = utf-8-bom
 end_of_line = crlf
 
+# 同梱するライセンス文は配布元のまま BOM を付けない
+[scripts/shared/licenses/*.txt]
+charset = utf-8
+end_of_line = crlf
+
 [tools/hooks/*]
 charset = utf-8
 end_of_line = lf

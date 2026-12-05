@@ -32,7 +32,7 @@ function enterGramLock {
     }
     $stream = $null
     try {
-        $stream = openLockFile ([Workspace]::new($dir).GramLockFile) $attempts
+        $stream = openLockFile ([Workspace]::new($dir).GramLockFile) $attempts 200 "gram"
     } catch {
         $mutex.Mutex.ReleaseMutex()
         $mutex.Mutex.Dispose()
@@ -48,7 +48,10 @@ function enterGramLock {
 
 function waitGramLock {
     # gram 索引の鍵が空くまで待って取る（enterGramLock を間を置いて繰り返す）。取れたら鍵（closeAppLock で放す）を返す。
-    # shouldStop が $true を返したとき・timeoutMilliseconds（0 以下は待ち続ける）を過ぎたときは $null
+    # shouldStop が $true を返したとき・timeoutMilliseconds（0 以下は待ち続ける）を過ぎたときは $null。
+    # 鍵のファイルを開くときの例外（アクセス拒否。前の持ち主が閉じた直後の削除待ちでも起きる）は「まだ取れない」として次の回に回し、
+    # 時間切れまで続いたときだけ、最後の例外を投げる（呼ぶ側が理由を知らせられるように）。
+    # timeoutMilliseconds を 0 にして呼ぶと、直らない例外（権限が無いなど）でも、止める印が立つまで取り直し続ける（呼ぶ側は止める印か時間切れを渡す）
     param (
         [string]$dir,
         [scriptblock]$shouldStop = $null,
@@ -57,28 +60,64 @@ function waitGramLock {
     )
 
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $lastError = $null
     while ($true) {
-        $lock = enterGramLock $dir 1
-        if ($lock.Acquired) {
+        try {
+            $lock = enterGramLock $dir 1
+            $lastError = $null
+        } catch {
+            $lock = $null
+            $lastError = $_
+        }
+        if ($null -ne $lock -and $lock.Acquired) {
             return $lock
         }
-        if (($shouldStop -and (& $shouldStop)) -or ($timeoutMilliseconds -gt 0 -and $watch.ElapsedMilliseconds -ge $timeoutMilliseconds)) {
+        if ($shouldStop -and (& $shouldStop)) {
+            return $null
+        }
+        if ($timeoutMilliseconds -gt 0 -and $watch.ElapsedMilliseconds -ge $timeoutMilliseconds) {
+            if ($null -ne $lastError) {
+                throw $lastError
+            }
             return $null
         }
         Start-Sleep -Milliseconds $pollMilliseconds
     }
 }
 
+function waitGramIdle {
+    # ワークスペースを移す前に、止める印を立てた gram 索引の裏の仕事が書きかけの区画を終えるまで待つ（鍵を取れたら、すぐ放す）。
+    # 移すことを止めない: フォルダが無い（まだ作っていない・消えた）ときは待たず、鍵を開けない（拒否）・時間切れでもそのまま戻る
+    param (
+        [string]$dir,
+        [int]$timeoutMilliseconds = 30000
+    )
+
+    if (![System.IO.Directory]::Exists((toLongPath $dir))) {
+        return
+    }
+    try {
+        closeAppLock (waitGramLock $dir $null $timeoutMilliseconds)
+    } catch {
+        Write-Verbose "gram 索引の鍵を確かめられなかったので、待たずに移します: $($_.Exception.Message)"
+    }
+}
+
 function updateGramIndexesUnderLock {
     # インデックス作成の回の終わりに、gram 索引の鍵が空くのを（中止を見ながら）待ってから、索引を本文インデックスに合わせる（updateGramIndexes）。
-    # 画面の裏の仕事が書いている間は、それが止まるか終わるまで待つ。中止されたら、何も書かずに Stopped を返す
+    # 画面の裏の仕事が書いている間は、それが止まるか終わるまで待つ。中止されたら、何も書かずに Stopped を返す。
+    # 待つのは timeoutMilliseconds（既定 10 分）まで。過ぎたら書かずに、取れなかったことを Failed に入れて返す（インデクサがログに出し、次の回に作る）
     param (
         [string]$dir,
         [scriptblock]$shouldStop = $null,
-        [int]$pollMilliseconds = 500
+        [int]$pollMilliseconds = 500,
+        [int]$timeoutMilliseconds = 600000
     )
 
-    $lock = waitGramLock $dir $shouldStop 0 $pollMilliseconds
+    $lock = waitGramLock $dir $shouldStop $timeoutMilliseconds $pollMilliseconds
+    if ($null -eq $lock -and !($shouldStop -and (& $shouldStop))) {
+        return @{ Added = 0; Files = 0; Failed = @(@{ Name = "すべて"; Reason = "ほかが gram 索引を書いていて、$([int]($timeoutMilliseconds / 1000)) 秒待っても鍵を取れませんでした" }); Stopped = $false }
+    }
     if ($null -eq $lock) {
         return @{ Added = 0; Files = 0; Failed = @(); Stopped = $true }
     }

@@ -133,13 +133,14 @@ function pumpSearch {
     $lastGroup = $null
     # 1 回に移す量は件数ではなく時間で区切る（件数で区切ると、ヒットが多いときに画面が 0.5 秒以上止まる）
     $elapsed = [System.Diagnostics.Stopwatch]::StartNew()
+    # 名前は序数で比べる（-ceq はソフトハイフンなどだけが違う別の名前を同じとみなす。ヒットごとに通るので関数を呼ばない）
     while ($elapsed.ElapsedMilliseconds -lt ${searchPumpMilliseconds} -and $shared.Queue.TryDequeue([ref]$item)) {
         # ヒットは元のファイルの見出しに、場所ごとのまとまり（Runs）のまま貯めるだけにする。表の行（HitRow）は開いたときなどに作り（ensureRows）、
         # 表への反映は、この 1 回の最後に flushResults でまとめて行う。ヒットごとに通る処理なので、
         # 関数は初めてのファイル・場所のときだけ呼ぶ（呼ぶと、そのぶん結果を表に移すのが遅くなる）
         $single = $item -isnot [hashtable]
-        if ($single -and $null -ne $last -and $item.Location -ceq $last.Location -and $item.Book -ceq $last.Book -and $item.RelPath -ceq $last.RelPath -and
-                $item.RelDir -ceq $last.RelDir -and $item.Root -ceq $last.Root) {
+        if ($single -and $null -ne $last -and [string]::CompareOrdinal($item.Location, $last.Location) -eq 0 -and [string]::CompareOrdinal($item.Book, $last.Book) -eq 0 -and
+                [string]::CompareOrdinal($item.RelPath, $last.RelPath) -eq 0 -and [string]::CompareOrdinal($item.RelDir, $last.RelDir) -eq 0 -and [string]::CompareOrdinal($item.Root, $last.Root) -eq 0) {
             # 直前と同じ元のファイル（見出し）・本文インデックスのファイル・場所の 1 件は、そのまとまりに足すだけ（見出し・場所の表記は直前と同じ。
             # 本文インデックスのファイル 1 つに元のファイルがいくつも入るので、RelPath だけでなく Book・RelDir も比べる）
             $last.LineNumbers.Add([int]$item.LineNumber)
@@ -155,7 +156,7 @@ function pumpSearch {
             $group = newFileGroup $fileKey $relDir $item.Book
         }
         $tail = $(if ($group.Runs.Count -gt 0) { $group.Runs[$group.Runs.Count - 1] } else { $null })
-        if ($single -and $null -ne $tail -and [string]$tail.Location -ceq [string]$item.Location -and [string]$tail.RelPath -ceq [string]$item.RelPath) {
+        if ($single -and $null -ne $tail -and [string]::CompareOrdinal([string]$tail.Location, [string]$item.Location) -eq 0 -and [string]::CompareOrdinal([string]$tail.RelPath, [string]$item.RelPath) -eq 0) {
             # 見出しの Runs の最後のまとまりと同じ本文インデックスのファイル・同じ場所なら、そこに足す（分けたファイルの塊はまたがない）
             $tail.LineNumbers.Add([int]$item.LineNumber)
             $tail.Lines.Add($item.Line)

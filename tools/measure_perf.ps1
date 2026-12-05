@@ -194,7 +194,8 @@ if ($Index -and $selectedNames.Count -gt 0) {
 
 # 子のプロセスを起動する（失敗したら止める）
 function invokeChild([string]$script, [string[]]$arguments) {
-    invokeChildScript (Join-Path "$PSScriptRoot\perf" $script) $arguments
+    # 失敗したときは、子の出力の全部を結果の置き場（artifact に入る）に残す
+    invokeChildScript (Join-Path "$PSScriptRoot\perf" $script) $arguments -failureLog (Join-Path $Out "child-failure-$([System.IO.Path]::GetFileNameWithoutExtension($script)).log")
 }
 function readJson([string]$path) { [System.IO.File]::ReadAllText($path, [System.Text.Encoding]::UTF8) | ConvertFrom-Json }
 
@@ -451,7 +452,7 @@ if ($Index -and $Preview -gt 0) {
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
 # 大きさとメモリのピークを上限と比べる（-Index が無いときは測っていないので出さない）
 $limits = $(if ($Index) { getPerfLimitResult $indexResult $search.ToArray() $MaxGramRatio $MaxIndexPeakMB $MaxSearchPeakMB } else { $null })
-$result = [ordered]@{ Schema = 9; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; FullExport = $fullExportResult; Limits = $limits; Share = $shareResult
+$result = [ordered]@{ Schema = 10; Run = $run; Index = $indexResult; Search = $(if ($Index) { $search.ToArray() } else { $null }); Ingest = $ingestResult; Xlsx = $xlsxResult; Export = $exportResult; FullExport = $fullExportResult; Limits = $limits; Share = $shareResult
     Preview = $(if ($Index -and $Preview -gt 0) { [ordered]@{ Count = $Preview; Render = [bool]$Render; Words = $previewWords.ToArray(); Skipped = $previewSkipped.ToArray() } } else { $null })
     Typing = $(if ($Index -and $Typing -gt 0) { [ordered]@{
         Mode = [string]$typingRaw[0].Mode; Count = $Typing; IntervalMs = $TypingIntervalMs; MinLength = $TypingMinLength
