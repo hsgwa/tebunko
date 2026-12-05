@@ -1298,7 +1298,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -4913,7 +4913,7 @@
 <li><strong>カタログとハッシュの一覧</strong>: リリースに載せるカタログ（<code>tebunko.cat</code>）とハッシュの一覧は、公式の配布物の中身から作る。管理者が DLL を置くと、<code>Test-FileCatalog -Path .\scripts</code> はカタログに無い DLL があるため失敗する。<strong>DLL はカタログの確かめの対象の外とする</strong>（カタログ・ハッシュの一覧は作り直さない）。公式の zip は、ビルドの前に展開したフォルダをカタログで確かめ、DLL は <code>build.ps1</code> が出す DLL の SHA-256 で確かめる。</li>
 <li><strong>共有フォルダに置いたとき</strong>: DLL を手元に写さず、共有から直接読む。読めない置き場（IP アドレスで指した共有・Mark-of-the-Web 付きなど）では PowerShell の道で動き、ステータスバーに知らせを出す。中身だけを手元に写して読む形（Mark-of-the-Web を外して署名の無い DLL を読む形になる）は採らない。</li>
 <li><strong>使えないときの知らせ</strong>: DLL が置いてあるのに使えない（ビルドが古い・ブロックされている・読み込めない）ときだけ、画面のステータスバーの右に知らせを出し、理由をワークスペースの <code>gui_error_log.txt</code> に書く。DLL を置いていなければ何も出さない。</li>
-<li><strong>配り方</strong>: 管理者が DLL を置いたフォルダを zip 版として配るか、<code>tools/new_installer.ps1 -PackageDir</code> で DLL 入りのインストーラーを作る。公式のインストーラーには DLL を入れない。手順は <a href="../../guide/native/">速くする部品（DLL）の導入</a>。</li>
+<li><strong>配り方</strong>: 管理者が DLL を置いたフォルダを zip 版として配るか、<code>tools/new_installer.ps1 -PackageDir</code> で DLL 入りのインストーラーを作る。公式のインストーラーには DLL を入れない。手順は <a href="../../guide/native/">高速化モジュールの導入</a>。</li>
 </ul>
 <h2 id="単一-ps1-版試験版">単一 .ps1 版（試験版）<a class="headerlink" href="#単一-ps1-版試験版" title="Permanent link">&para;</a></h2>
 <p>zip・インストーラーに加えて、展開せずに 1 本の <code>.ps1</code>（<code>tebunko-&lt;タグ&gt;.ps1</code>）だけで動く試験版を並べて配る（<a href="../../design/structure/single-script/">単一 PowerShell のビルド</a>）。中身のスクリプトは同じ <code>scripts/</code> から機械的に結合したものである。</p>

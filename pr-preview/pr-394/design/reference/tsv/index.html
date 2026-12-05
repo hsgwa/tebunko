@@ -1084,7 +1084,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -4908,6 +4908,46 @@
 <td>名前（ファイル名・場所の名前）が同じか（OrdinalIgnoreCase） / 名前を鍵にするハッシュテーブル（OrdinalIgnoreCase。<code>Clone()</code> でも比べ方は保たれる）。<code>-eq</code> と <code>@{}</code> はカルチャの比べで、ソフトハイフン・ß と ss・NFC と NFD などだけが違う名前を同じとみなすため、名前の比べにはこちらを使う</td>
 <td><a href="../../index-data/format/">本文インデックスの形式</a></td>
 <td>readContentIndexLines, getContentIndexSplitChain, getHitOrderByNumber, getKindByLocation</td>
+</tr>
+<tr>
+<td><code>testSameNameExactly</code></td>
+<td>a, b</td>
+<td>bool</td>
+<td>名前が、大文字と小文字まで含めて同じか（Ordinal）。<code>-ceq</code> もカルチャの比べのため、名前の変更で大文字と小文字だけを変えたかを見分けるときはこちらを使う</td>
+<td>同上</td>
+<td>IndexCatalog.RenameIndex, getIndexDetailEditDecision, applyIndexEdit, FolderItem.SetName</td>
+</tr>
+<tr>
+<td><code>testNameInList</code></td>
+<td>name, list</td>
+<td>bool</td>
+<td>名前が一覧のどれかと同じか（OrdinalIgnoreCase。<code>-contains</code>・<code>-in</code> の代わり）</td>
+<td>同上</td>
+<td>findDroppedIndexes, testIndexingPlanSelected, testIndexInRound, testSourceReceived</td>
+</tr>
+<tr>
+<td><code>newOrderedNameTable</code></td>
+<td>–</td>
+<td>OrderedDictionary</td>
+<td>入れた順を保つ、名前を鍵にする表（OrdinalIgnoreCase。<code>[ordered]@{}</code> の代わり）</td>
+<td>同上</td>
+<td>readIndexFormat, getIndexFormatState, setIndexTextExcludesTable, getCloudSkippedCounts</td>
+</tr>
+<tr>
+<td><code>getUniqueNames</code></td>
+<td>names</td>
+<td>string[]</td>
+<td>名前の重なりを、最初に出た順のまま除く（OrdinalIgnoreCase。<code>Select-Object -Unique</code>・<code>Sort-Object -Unique</code> の代わり）。空の名前は除く</td>
+<td>同上</td>
+<td>testIndexingTextExcludesChanged, testIndexTextExcludesChanged, refreshFolderStatus</td>
+</tr>
+<tr>
+<td><code>getSortedNames</code></td>
+<td>names</td>
+<td>string[]</td>
+<td>名前を利用者に見せる順（<code>sortByCultureThenOrdinal</code>）に並べた写しを返す（<code>Sort-Object</code> の代わり）。空の名前は除く</td>
+<td>同上</td>
+<td>writeIndexFormat, getIndexFormatState, getFullyIngestedIndexNames</td>
 </tr>
 <tr>
 <td><code>sortByCultureThenOrdinal</code></td>

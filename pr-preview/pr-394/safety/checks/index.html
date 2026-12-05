@@ -1300,7 +1300,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -4816,7 +4816,7 @@
 </tr>
 <tr>
 <td>C# のソース</td>
-<td><code>using</code> は許したもの（<code>System</code>・<code>System.Collections.Generic</code>・<code>System.Globalization</code>・<code>System.IO</code>・<code>System.IO.Compression</code>・<code>System.Linq</code>・<code>System.Text</code>・<code>System.Text.RegularExpressions</code>）だけで、型は必ずそこを通して書く（完全修飾名 <code>System.</code>・<code>Microsoft.</code> と <code>global::</code> を使わない）。上の表の禁止の語と、<code>extern</code>・<code>unsafe</code>・プロセス・<code>Activator</code>・<code>AppDomain</code>・<code>dynamic</code>・並列（<code>Parallel</code>・<code>AsParallel</code>）・<code>FileSystemWatcher</code>・リフレクション（<code>GetMethod</code>・<code>Invoke</code>・<code>.Assembly</code> など）・識別子の <code>\u</code> エスケープ・<code>Marshal</code>・<code>Environment</code>・スレッド・静的な状態（フィールド・自動プロパティ・<code>static readonly</code> のコレクション）が無い。コメントと文字列の中身は除いて調べる</td>
+<td><code>using</code> は許したもの（<code>System</code>・<code>System.Collections.Generic</code>・<code>System.Globalization</code>・<code>System.IO</code>・<code>System.IO.Compression</code>・<code>System.Linq</code>・<code>System.Text</code>・<code>System.Text.RegularExpressions</code>・<code>System.Xml</code>。<code>System.Xml</code> は Word・PowerPoint の読み手が XML を読むため。DTD は禁じ、外の資源は読まない）だけで、型は必ずそこを通して書く（完全修飾名 <code>System.</code>・<code>Microsoft.</code> と <code>global::</code> を使わない）。上の表の禁止の語と、<code>extern</code>・<code>unsafe</code>・プロセス・<code>Activator</code>・<code>AppDomain</code>・<code>dynamic</code>・並列（<code>Parallel</code>・<code>AsParallel</code>）・<code>FileSystemWatcher</code>・リフレクション（<code>GetMethod</code>・<code>Invoke</code>・<code>.Assembly</code> など）・識別子の <code>\u</code> エスケープ・<code>Marshal</code>・<code>Environment</code>・スレッド・静的な状態（フィールド・自動プロパティ・<code>static readonly</code> のコレクション）が無い。XML は、DTD を処理する・外の資源を読む書き方（<code>XmlTextReader</code>・<code>XmlUrlResolver</code>・<code>LoadXml</code>・<code>DtdProcessing.Parse</code>/<code>Ignore</code>・<code>XmlSchema</code>）を使わず、<code>XmlReaderSettings</code> は必ず DTD を禁じ外の資源を読まない形で作り、<code>XmlDocument</code> を作るのは 1 か所（<code>OfficeXml.Load</code>）だけ。コメントと文字列の中身は除いて調べる</td>
 </tr>
 <tr>
 <td>配布物</td>

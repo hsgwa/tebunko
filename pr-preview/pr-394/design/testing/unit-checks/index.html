@@ -1084,7 +1084,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -4548,7 +4548,7 @@
 </tr>
 <tr>
 <td><code>name_compare</code></td>
-<td>名前（ファイル名・フォルダのパス・インデックス名・シート名など）を、カルチャの比べ（ソフトハイフンなどの文字だけが違う名前を同じとみなす）で比べる形が無いこと。見るのは、<code>Sort-Object</code>・<code>Select-Object</code> の <code>-Unique</code>、両辺が決まった値（文字列・数・<code>${名前}</code> の定数など）でなく名前らしい書き方の辺がある <code>-eq</code>・<code>-ne</code>・<code>-contains</code>・<code>-in</code>（<code>-i</code>・<code>-c</code> 付きも）、空の <code>@{}</code>・<code>[ordered]@{}</code> を入れた変数を名前らしい鍵で引くもの。名前でないもの（画面の部品の名前・プロセス名など）は、許可の一覧（規則・ファイル・書き方の先頭・理由）にあること。今のコードに当たらない項目は失敗にする</td>
+<td>名前（ファイル名・フォルダのパス・インデックス名・シート名など）を、カルチャの比べ（ソフトハイフンなどの文字だけが違う名前を同じとみなす）で比べる形が無いこと。見るのは、<code>Sort-Object</code>・<code>Select-Object</code> の <code>-Unique</code>（別名・引数の省略も）・<code>Get-Unique</code>・<code>Group-Object</code>、両辺が決まった値（文字列・変数の入らない <code>"…"</code>・数・<code>${名前}</code> の定数など）でなく名前らしい書き方の辺がある <code>-eq</code>・<code>-ne</code>・<code>-contains</code>・<code>-in</code>（<code>-i</code>・<code>-c</code> 付きも）、空の <code>@{}</code>・<code>[ordered]@{}</code>（型付き・引数の既定値・クラスの項目の初期値・入れ子も）を入れた変数を名前らしい鍵で引くもの（<code>Add</code> も）。決まった文字列との比べは見ない。名前でないもの（画面の部品の名前・プロセス名など）は、許可の一覧（規則・ファイル・書き方そのもの・理由）にあること。今のコードに当たらない項目は失敗にする</td>
 <td><code>scripts/shared/core/text.ps1</code> の序数の比べの関数（<code>testSameName</code>・<code>testSameNameExactly</code>・<code>testNameInList</code>・<code>newNameTable</code>・<code>newOrderedNameTable</code>・<code>getUniqueNames</code>・<code>getSortedNames</code>）にする。名前でないときだけ一覧に理由を書いて足す</td>
 </tr>
 </tbody>
