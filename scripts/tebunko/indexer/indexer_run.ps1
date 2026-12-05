@@ -962,12 +962,13 @@ function invokeIndexerBody {
 
     $script:ingestTiming = [IngestTiming]::new()
     $script:ingestTiming.Start()
+    resetContentIndexFallbackLog
     $ledger = [StatusLedger]::new($workspace)
     $pending = [PendingPublish]::new()
     $reporter = [IndexingReporter]::new($channel)
 
     function updateGramIndexesOfRound {
-        # gram 索引（検索語を含まないファイルを読まずに外すための索引）を、本文インデックスのファイルの今の状態に合わせる。
+        # gram 索引（検索語を含まないファイルを読まずに外すための索引）を、本文インデックスのファイルの今の状態に合わせる（画面の裏の仕事が書いていれば、その鍵が空くのを待つ）。
         # 作れなくても検索は安全側（全部照合）に倒れるため、インデックス作成は失敗にしない（ログに黄色で出して、次の回に作り直す）
         param (
             [scriptblock]$shouldStop
@@ -975,7 +976,7 @@ function invokeIndexerBody {
 
         $gramWatch = [System.Diagnostics.Stopwatch]::StartNew()
         try {
-            $summary = updateGramIndexes -shouldStop $shouldStop
+            $summary = updateGramIndexesUnderLock $workspace.Dir $shouldStop
             foreach ($failed in $summary.Failed) {
                 writeIndexerLog "gram 索引を作れませんでした（$($failed.Name)。次のインデックス作成で作り直します）: $($failed.Reason)" "Yellow"
             }

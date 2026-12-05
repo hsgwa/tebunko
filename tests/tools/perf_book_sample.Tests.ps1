@@ -231,6 +231,13 @@ Describe "newBookSampleEstimate・getBookSampleSpread・formatBookEstimateMarkdo
         [Math]::Round($e.PerMBSeconds.CpuSeconds, 6) | Should -Be 1.01
     }
 
+    It "司令のスレッドの CPU（CommanderCpuSeconds）を 1 件あたりにする。無い版では空" {
+        $run = newRun 200 300 250
+        $run | Add-Member -NotePropertyName CommanderCpuSeconds -NotePropertyValue 4.0
+        (newBookSampleEstimate (newSample 200) $run 54000).PerFileMs.CommanderCpuMs | Should -Be 20
+        (newBookSampleEstimate (newSample 200) (newRun 200 300 250) 54000).PerFileMs.CommanderCpuMs | Should -BeNullOrEmpty
+    }
+
     It "結果待ち（IngestWait）の無い版では、司令の値だけを空にする" {
         $run = newRun 200 300 250
         $run.Stages.PSObject.Properties.Remove("IngestWait")

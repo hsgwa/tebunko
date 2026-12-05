@@ -171,9 +171,10 @@ BeforeAll {
     }
 
     function getStartJobExcludedRanges {
-        # startJob（と、それを包む startIndexArchiveJob）の、裏で動く仕事のスクリプトブロックの範囲を返す。この中は見ない。
+        # startJob（と、それを包む startIndexArchiveJob・gram 索引を作る裏の仕事の postGramBuildJob）の、裏で動く仕事のスクリプトブロックの範囲を返す。この中は見ない。
         #   startJob            : 1 つ目の引数（CommandElements[1]）
         #   startIndexArchiveJob: 2 つ目の引数（CommandElements[2]。1 つ目は表示用の operation の文字列）
+        #   postGramBuildJob    : 1 つ目の引数（CommandElements[1]）
         param ($fileAst)
 
         $ranges = New-Object System.Collections.Generic.List[object]
@@ -183,6 +184,7 @@ BeforeAll {
             $index = switch ($name) {
                 "startJob" { 1 }
                 "startIndexArchiveJob" { 2 }
+                "postGramBuildJob" { 1 }
                 default { -1 }
             }
             if ($index -lt 0) {

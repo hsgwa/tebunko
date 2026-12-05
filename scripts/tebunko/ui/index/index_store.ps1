@@ -296,6 +296,8 @@ function startIndexStoreJob {
                 if ($sourceFolderError -ne "") {
                     setStatus (getSourceFolderFileFailedStatus $sourceFolderError)
                 }
+                # 改名で古い名前の gram 索引を消したので、新しい名前の分を裏で作る（目録の無いインデックスだけを作る）
+                requestGramBuild "open"
             }
         } finally {
             # 後始末が例外になっても、待っていた閉じる操作は必ず進める

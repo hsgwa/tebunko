@@ -196,25 +196,13 @@ function enterIndexerLock {
 }
 
 function exitIndexerLock {
-    # enterIndexerLock で取った鍵を、取った順の逆（鍵のファイル → ミューテックス）に放す。
-    # 逆にすると、同じセッションの次の起動がミューテックスだけ取れて鍵のファイルで断られることがある。
-    # 片方だけ持っているときも、もう一度呼ばれたときも例外にしない
+    # enterIndexerLock で取った鍵を、取った順の逆（鍵のファイル → ミューテックス）に放す（closeAppLock。片方だけ持っているときも、
+    # もう一度呼ばれたときも例外にしない）
     param (
         $lock
     )
 
-    if ($null -eq $lock) {
-        return
-    }
-    if ($null -ne $lock.Stream) {
-        try { $lock.Stream.Dispose() } catch { <# 放すのは例外にしない決まり（片付けの失敗で、作成の結果を変えない） #> }
-        $lock.Stream = $null
-    }
-    if ($null -ne $lock.Mutex) {
-        try { $lock.Mutex.ReleaseMutex() } catch { <# 取っていない・ほかのスレッドが取った場合も例外にしない #> }
-        try { $lock.Mutex.Dispose() } catch { <# 同上 #> }
-        $lock.Mutex = $null
-    }
+    closeAppLock $lock
 }
 
 function testIndexerRunning {

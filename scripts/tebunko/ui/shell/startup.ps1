@@ -34,6 +34,9 @@
         updateSearchButton
         refreshIndexSummary
         updateIndexLocationView
+        # gram 索引の目録が無い・読めないインデックス（取り込んだだけ・検索だけ・前の版）の索引を、裏で作る（ui\gram_build.ps1）。
+        # 裏のスレッドを用意する分で起動を待たせないよう、画面が落ち着いてから頼む
+        $window.Dispatcher.BeginInvoke([action]{ safe { requestGramBuild "open" } }, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle) | Out-Null
     }
 
     function ensureNetworkDriveCache {

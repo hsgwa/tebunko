@@ -14,7 +14,7 @@
 
 ## 今の形
 
-C# の部品に切り替えたのは、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）だけ。検索・画面の処理は、まだ C# を使わない。検索・本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、ほかにインストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）で使う。
+C# の部品に切り替えたのは、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）と、本文の組み立て（T2。下の [本文の組み立て（T2）](#本文の組み立てt2)）だけ。検索・画面の処理は、まだ C# を使わない。検索・本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、ほかにインストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）で使う。
 
 遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（[検索を速くする仕組み](../search/speed.md)・[取り込みの並列化](../indexing/parallel.md)）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）が入っている。
 
@@ -46,7 +46,7 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 
 ### ビルドと版の印
 
-中身は、口の版を返す `NativeInfo.Contract`、照合の口 `Matcher.Run` の空の形、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）。
+中身は、口の版を返す `NativeInfo.Contract`、照合の口 `Matcher.Run` の空の形、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）。
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
@@ -98,8 +98,8 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 - 読み込み: `[Reflection.Assembly]::LoadFrom`。`native.ps1` の 1 か所だけ。読めないときに `Assembly.Load(byte[])` で読み直さない（AMSI と EDR に咎められる形のため）。
 - `getNativeCore` は、最初に言語モード（`$ExecutionContext.SessionState.LanguageMode`）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは `LoadFrom` が失敗し、`try`/`catch` の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（試作で確かめた）。
 - 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・WDAC（App Control for Business）の方針に止められた（`policy-blocked`。0x800711C7。画面の短い理由は `blocked` と同じ）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。DLL が置いてあるのに使えないときは、画面の起動のときに理由を `gui_error_log.txt` に書く（下のステータスバーと同じ時機）。
-- 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。司令が `exportNativeCoreState` で渡す形にし、取り込みのワーカーはスレッドの始めに `importNativeCoreState` で受け取る（決め直さない。PowerShell の経路に倒す切り替えも一緒に渡る）。`tests/meta/safety.Tests.ps1` が、取り込みのワーカーに渡していることを確かめる。
-- どの経路を通ったかを、ログと perf の結果に出す。インデックス作成のログには、取り込みの始めに 1 行（C# の部品で読むか、使わないときは理由）を書く。perf の取り込みの結果（`tools/perf/measure_ingest.ps1` の JSON の `Native`）には理由を出す。
+- 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。司令が `exportNativeCoreState` で渡す形にし、取り込みのワーカーはスレッドの始めに `importNativeCoreState` で受け取る（決め直さない。PowerShell の経路に倒す切り替えも一緒に渡る）。`tests/meta/safety.Tests.ps1` が、取り込みのワーカーに渡していることを確かめる。本文の組み立て（T2）はインデクサの司令のスレッドが自分で `getNativeCore` を呼ぶので、渡すものは無い。
+- どの経路を通ったかを、ログと perf の結果に出す。インデックス作成のログには、取り込みの始めに 1 行（C# の部品で読むか、使わないときは理由）を書く。perf の取り込みの結果（`tools/perf/measure_ingest.ps1` の JSON の `Native`）には理由を出す。本文の組み立て（T2）は、C# が組み立てずに PowerShell の道でやり直したフォルダを、理由つきでインデックス作成のログに 1 行（色なし。`高速化モジュールを使わずにまとめました（<フォルダ>）: <理由>`。1 回の作成で同じフォルダ・理由は 1 行）出す（`publishIndexFolders`）。フォルダごとの経路は `convertFolderToContentIndex` の戻り値の `Native`（`built`・`fallback`・空）と `NativeReason`。
 - **PowerShell の経路に切り替える仕組み**（`setNativeCoreEnabled $false`）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで `getNativeCore` に「使わない」と言わせる。
 - **ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ**（理由つき: ビルドが古い・ブロックされている（0x80131515）・方針に止められた（0x800711C7）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。
   - 画面の起動のとき（`loadStartupData` の終わり）に、裏の仕事で `getNativeCoreStatus` を 1 回だけ呼んで決める（`ui/shell/status_bar.ps1` の `startNativeStatusCheck`。ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。結果は、ステータスバーとバージョン情報の両方へ渡す。出すかと文言は判断層の `getNativeStatusView`（`ui/shell/status_bar_view.ps1`）、出す先はステータスバーの右の `NativeStatusText`（`ui/shell/status_bar.ps1` の `showNativeStatus`）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。使えない理由の短い文は、ステータスバーとバージョン情報で同じ関数（`getNativeShortReason`）から取る。理由ごとの文言は [画面に出すメッセージの一覧](../gui/messages.md#画面全体)、利用者と管理者向けの説明は [高速化モジュールの導入](../../guide/native.md#ステータスバーの知らせ)。
@@ -126,7 +126,26 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 - 冷えた状態の `LoadFrom` は平均 30 ms（13〜53 ms。2 回目 20 ms）。ARM64 の VM（Defender 以外のウイルス対策）で測った値。
 - x64・Defender ありでも、冷えた `LoadFrom` は約 20 ms（保護なし 20.0 ms・保護あり 20.2 ms・DLL のフォルダを除外 19.8 ms。温まった 2 回目は 8.2〜8.7 ms）で、保護の有無で差は無かった。型を引いてメソッドを 1 回呼ぶまでで約 33 ms、ビルドは約 250 ms（PoC #368。run 46910673433。Xeon 8370C・4 論理コア。EPYC 7763 ではないので時間は参考）。検索の 1 回目の時間には効かない。Defender が `LoadFrom` の時点で検査したか（書き込みの時点で済んでいたか）は見分けられない。
 - 制限言語モード（マシンの環境変数 `__PSLockdownPolicy=4` で再現。プロセスの環境変数では効かない）で、言語モードを先に見る形は `$null` を返し、例外もエラーも出なかった（PoC #368）。
-- 未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・AppLocker・WDAC で強制された制限言語モードで PowerShell の経路に切り替わるか。
+- AppLocker・WDAC の方針の下では、AppLocker で強制した制限言語モードは `language-mode`、AppLocker の DLL の規則の下は `loaded`、WDAC で DLL を拒むと 0x800711C7 で `policy-blocked`（画面の短い理由は `blocked` と同じ「Windows がブロック」）になる（理由と確かめた範囲は [制限のある環境](../../guide/native.md#制限のある環境applockerwdac)）。
+- 未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・WDAC で強制された制限言語モード。
+
+### 本文の組み立て（T2）
+
+**決定:** インデックス作成の司令が、置き場のフォルダ 1 つを本文インデックスにまとめるとき（`convertFolderToContentIndex`。[入れ替えと書き出し](../index-data/publish.md#本文インデックスへの書き出しpublishindexfolders)）、DLL があれば中身の組み立てを C# の部品（`scripts/native/ContentIndexBuilder.cs`）で行う。読むのは置き場の TSV と前の本文インデックスのファイルだけで、C# はファイルを書かない・消さない。書く・消す（一時ファイルからの置き換え・元のファイルが無くなったファイルの削除・TSV のフォルダの削除・リンクの確かめ）は、DLL の有無にかかわらず PowerShell（`saveBuiltContentIndex`）が行う。
+
+**意図:** まとめは司令の 1 本の線に乗る（[取り込みの並列化 の「これからの形」](../indexing/parallel.md#インデックスを一から作る目標から出る2-つの線)）。PowerShell では、場所 1 つごとの関数の呼び出し（メタ情報の行・名前の符号化）と並べ替えが重い。
+
+**具体的な形:**
+
+| 項目 | 中身 |
+|---|---|
+| 呼ぶ所 | `convertFolderToContentIndex`（状態層）→ `invokeNativeContentIndex` が `getNativeCore` を見て、頼みの項目（`newContentIndexRequestFields`）を作り、`buildNativeContentIndex`（`native.ps1`。型名を書くのはここだけ）を呼び、組み立てたら `saveBuiltContentIndex` で書く・消す |
+| 頼み・答え | `ContentIndexRequest`（フォルダ・前の本文インデックスのフォルダ・外す元のファイル名・大きさの上限・形式の定数）→ `ContentIndexResult`（ファイルごとの名前・消すか・書き直すか・中身、TSV のフォルダ、元のファイルの数、TSV の数） |
+| 形式の定数 | 区切りの印・版・ファイル名のパターン・元のファイルのフォルダのパターン・場所の種類・拡張子と種類は、判断層（`content_index_format.ps1`・`index_name.ps1` など）の値を頼みで渡す。2 つの実装（C# と PowerShell）にあるのは計算の規則: メタ情報のキー（ファイル名・種類・シート・ページ・スライド・部分・対象・非表示・埋め込み）と「本文」「ノート」「はい」の値、決まった場所の固定名（`page_`・`slide_` など）とページ・スライドの番号の形、値と場所の名前の符号化（`%XX`）、本文の改行と区切りの文字のそろえ方、並べ方 |
+| DLL が無いとき | 今の PowerShell の道（`getIndexFolderBooks` から `planContentIndexParts`・`writeContentIndexPart`） |
+| C# が組み立てないとき | 新しく入れる元のファイルが 1 つで検索の上限を超える・TSV の合計が上限の半分を超える（塊に分けるかもしれない・入れずに取り込み直しにする）・前の本文インデックスのファイルが検索の上限を超える・版が違う・形が崩れている・同じ番号のファイルが 2 つある・場所の番号が整数にできない・ファイルの番号が整数の上限に届いている・並べ替えの鍵が序数の比べでも同じになる（並べ方の安定さで順が決まる）・C# が例外を出した。どれも PowerShell の道でやり直す（例外の文言・取り込み直し・外した上限超えのファイルは、PowerShell の道が作る） |
+| 並べ方 | PowerShell と同じ（`sortByCultureThenOrdinal`）。現在のカルチャ・大文字と小文字を区別しない比べで並べ、それで同じになる鍵（ソフトハイフン・ß と ss・NFC と NFD など）は序数の比べで並べる。元のファイルはフォルダごとに分けてから、中の場所は鍵の順、元のファイルは最初の場所の鍵の順に並べる（`getIndexFolderBooks`）。新しく足す元のファイルは元のファイル名の順（`planContentIndexParts`）、前のファイルにもうある元のファイルは前のファイルの中の順のまま。名前の比べ・名前を鍵にする表は、大文字と小文字だけを区別しない序数の比べ（`testSameName`・`newNameTable` と同じ） |
+| 同じ結果の確かめ | `tests/tebunko/index/content_index_native.Tests.ps1`（DLL のある run だけ）。同じ置き場を 2 つ写して両方の道でまとめ、本文インデックスと TSV のフォルダをバイト単位で、戻り値を項目ごとに比べる（文字列は序数で比べる）。種類ごと・場所の名前ごとの表（全角と半角・かなだけが違う名前、無視される文字で終わる中身を含む）、前の本文インデックスとまぜる・外す・版 3 の入れ替え、組み立てないときの表（版の違い・上限超え・番号の桁あふれ・同じ番号が 2 つ・形の崩れ・番号の上限・序数でも同じになる並べ替えの鍵（同じ元のファイルに、同じ場所に戻る TSV が 2 つ）・読めない TSV）、名前がハイフン・ソフトハイフン・全角半角・かな・アクセント・ß と ss・NFD と NFC だけ違う 2 つの元のファイル（作りたてと、前のファイルへの入れ替え・足す）、地域の設定（en-US・tr-TR・de-DE・sv-SE）、足す・入れ替える・外すを乱数で 8 回続ける表（種 3 つ）。PR の CI は「DLL あり」の 2 回目で、この表とまとめのテスト（`content_index_store.Tests.ps1`）を流す。呼び出しの CI（毎日・リリース）は、既定のテスト全部が「DLL あり」で C# の道を通る |
 
 ### Word・PowerPoint の読み手（T1 抽出の一部）
 
@@ -158,7 +177,7 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 
 ## これからの形（検討中）
 
-ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。C# に置くもの・ビルドと版の印・読み込みと経路の切り替えは、土台として上の「今の形」に移した。部品のうち T1 抽出の .docx・.pptx は、上の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部) に移した。ほかの部品を C# にするのは、これから。
+ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。C# に置くもの・ビルドと版の印・読み込みと経路の切り替えは、土台として上の「今の形」に移した。部品のうち T1 抽出の .docx・.pptx は上の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部) に、T2（本文の組み立て）は上の [本文の組み立て（T2）](#本文の組み立てt2) に移した。ほかの部品を C# にするのは、これから。
 
 ### 前提
 
@@ -185,7 +204,7 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 |---|---|---|---|---|
 | T1 抽出（.docx・.pptx・図形など） | 元のファイル 1 つ → 場所ごとの行（TSV） | `ingestFile` の中 | 今の PowerShell の読み手 | TSV がバイト単位で同じ。.docx・.pptx は C# の読み手に切り替えた（上の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）。.xlsx の図形・コメント・ヘッダー/フッター（`readXlsxObjectUnits`）は、まだ PowerShell |
 | T1 抽出（.xlsx のセル） | 元のファイル 1 つ → TSV、または「Excel に回す」 | `extractWorkbook` の手前 | Excel（COM）。形式と定数の正本の例外（下） | 試験ブックと Excel の答え（[Excel の「これからの形」](../indexing/excel.md#これからの形検討中)） |
-| T2 本文の組み立て | 場所ごとの行・前の本文 → 本文インデックスのファイルの中身 | `convertFolderToContentIndex` | 今の実装 | 本文インデックスがバイト単位で同じ |
+| T2 本文の組み立て | 場所ごとの行・前の本文 → 本文インデックスのファイルの中身 | `convertFolderToContentIndex` | 今の実装 | 本文インデックスがバイト単位で同じ（入った。上の [本文の組み立て（T2）](#本文の組み立てt2)） |
 | T3 索引の作成 | 本文インデックスの並び → 索引の区画 | `updateGramIndexOf` | PowerShell が「文書まで」の区画を作る | 文書の一覧が同じ |
 | T4 索引の問い合わせ | 絞りの条件 → 候補（ファイルと記録の範囲） | `getGramContentIndexFiles` | PowerShell が文書まで絞る | 最後は照合を通るので結果は同じ |
 | T5 照合 | 本文・候補・照合の条件 → ヒットの並び | `searchContentIndex` の作業 1 つ分 | 今の実装 | ヒットの並びが同じ |
@@ -197,7 +216,7 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 | 部品 | 読むファイル | 書くファイル |
 |---|---|---|
 | T1 抽出 | 元のファイルのコピー | 作業のフォルダの TSV（今と同じ形） |
-| T2 本文の組み立て | 置き場の TSV・前の本文インデックス | 無し（中身を返す。書くのは PowerShell） |
+| T2 本文の組み立て | 置き場の TSV・前の本文インデックス | 無し（中身を返す。書くのは PowerShell。入った） |
 | T3 索引の作成 | 本文インデックス | 渡された一時のパスの区画 |
 | T4 索引の問い合わせ | 区画 | 無し |
 | T5 照合 | 本文インデックス | 無し |

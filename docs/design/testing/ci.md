@@ -1,6 +1,6 @@
 ﻿# CI
 
-扱うこと: GitHub Actions のワークフロー一覧（test・title・docs・codeql・scorecard・gui・nightly・perf-check・release）と、それぞれの必須チェックの内容。扱わないこと: 性能の計測（[性能とリソースの計測のしかた](perf.md)）、速さの回帰テスト（[速さの回帰テストと上限の決め方](perf-check.md)）、コミット前のフック（[コミット前に動く検査](pre-commit.md)）。先に読むページ: [テストの実行](run.md)。
+扱うこと: GitHub Actions のワークフロー一覧（test・title・docs・codeql・scorecard・gui・nightly・perf-check・release・restricted）と、それぞれの必須チェックの内容。扱わないこと: 性能の計測（[性能とリソースの計測のしかた](perf.md)）、速さの回帰テスト（[速さの回帰テストと上限の決め方](perf-check.md)）、コミット前のフック（[コミット前に動く検査](pre-commit.md)）。先に読むページ: [テストの実行](run.md)。
 
 ```mermaid
 flowchart TD
@@ -27,6 +27,7 @@ GitHub Actions のワークフローは次のとおり。使うアクション�
 | `gui.yml` | `gui-smoke`（ほか手動の `gui-repeat`） | `nightly.yml` からの呼び出し、手動 | 本物の画面を windows ランナーで開き、画面遷移（[画面のスモークテスト](gui-smoke.md)）を UI オートメーションで確かめる | – |
 | `nightly.yml` | `check`・`test`・`gui`・`notify` | 毎日 1 回（日本時間の 3:00）、手動 | main で `test.yml`（全部のテスト）と `gui.yml` を呼び、失敗したら Discord に知らせる | – |
 | `perf.yml` | `perf` | 手動（`workflow_dispatch`） | Office からの取り込み（.docx・.pptx）・本文インデックスの作成・検索の速さとリソースの推移を測る | – |
+| `restricted.yml` | `restricted`（実行機の OS と場面の matrix） | 手動（`workflow_dispatch`） | AppLocker・WDAC の方針を実行機に入れ、C# の部品（DLL）の読み込みと倒れ方、`tebunko.bat` の起動を確かめる | – |
 | `gram.yml` | `gram`（perfdata・zipf の 2 つ） | 手動（`workflow_dispatch`） | 2-gram 索引の形ごとの大きさ・作成と検索の時間・最大メモリを測る（`tools/measure_gram.ps1`） | – |
 | `perf-check.yml` | `search`・`ingest`（ほか `pr-comment`） | PR にラベル `perf-check` を付けたとき（付けたあとの push でも）、main への push（速さに効くファイルが変わったとき）、手動 | 検索・本文インデックスの作成・取り込み（.docx・.pptx）の速さを上限と比べる（回帰テスト） | –（流した PR で落ちていればマージしない） |
 
@@ -38,7 +39,7 @@ windows ランナーで実行する。流し方は 2 つある。
 
 - **PR（`pull_request`）では、PR で変えたファイルに対応するテストだけを流す。** `tools/run_commit_tests.ps1 -Base HEAD^1` が、PR をマージした形のコミットの 1 つ目の親（main）から HEAD までの変更で、コミット前のフックと同じ選び方（[コミット前に動く検査](pre-commit.md)）でテストを選び、変えた `scripts/`・`tools/`・`tests/` の `.ps1` だけに静的解析をかける。どこに効くか分からない変更のときは、既定のテスト（`Unit`・`Io`・`Meta`）を全部流す。カバレッジは測らず、Codecov にも送らない。必須チェックなので、文書だけの PR でも動く（テストを選ばなければ数十秒で終わる）
 - **呼び出し（`workflow_call`）では、全部を流す。** `nightly.yml`（毎日 1 回、main）と `release.yml`（タグの push）から呼ぶ。全部のテスト（`run.ps1 -Ci`。カバレッジの下限を含む）、Codecov への送信、全体の静的解析を行う
-- **C# の部品（DLL）について 2 通りで流す。** 1 つのジョブ（必須チェック `test`）の中で、先に「DLL なし」（公式の配布物と同じ）、次に `scripts/native/build.ps1` で DLL をビルドして置いた「DLL あり」の順に流す（ジョブを分けると、必須チェックの名前が増えるため）。呼び出しでは全部のテストを 2 回流し（時間は約 2 倍。「DLL なし」の結果は `work/test/results-nodll.xml`）、カバレッジは「DLL あり」の run で測る（仮。下の「これからの形」）。PR の 2 回目は、DLL の読み込みのテスト（`tests/tebunko/core/native.Tests.ps1`）と `safety.Tests.ps1` と、C# に切り替えた道具のテストだけにする。今 C# に切り替えた道具は Word・PowerPoint の読み手で、2 つの読み手が同じ結果を出す表（`tests/tebunko/core/native_office.Tests.ps1`）と 1 ファイルの抽出（`tests/tebunko/indexer/extract_office.Tests.ps1`）を流す。ほかのテストは DLL の有無で通る道が変わらないため。道具を C# に切り替えたら、その道具のテストを 2 回目に足す（[C# の部品（DLL）](../structure/native.md)）
+- **C# の部品（DLL）について 2 通りで流す。** 1 つのジョブ（必須チェック `test`）の中で、先に「DLL なし」（公式の配布物と同じ）、次に `scripts/native/build.ps1` で DLL をビルドして置いた「DLL あり」の順に流す（ジョブを分けると、必須チェックの名前が増えるため）。呼び出しでは全部のテストを 2 回流し（時間は約 2 倍。「DLL なし」の結果は `work/test/results-nodll.xml`）、カバレッジは「DLL あり」の run で測る（仮。下の「これからの形」）。PR の 2 回目は、DLL の読み込みのテスト（`tests/tebunko/core/native.Tests.ps1`）と `safety.Tests.ps1` と、C# に切り替えた道具のテストだけにする。今 C# に切り替えた道具は 2 つ。Word・PowerPoint の読み手は、2 つの読み手が同じ結果を出す表（`tests/tebunko/core/native_office.Tests.ps1`）と 1 ファイルの抽出（`tests/tebunko/indexer/extract_office.Tests.ps1`）を流す。本文の組み立て（T2）は、2 つの道が同じ本文インデックスを作る表（`tests/tebunko/index/content_index_native.Tests.ps1`）とまとめのテスト（`tests/tebunko/index/content_index_store.Tests.ps1`）を流す（取り込みの通しの `indexer.Tests.ps1` は時間がかかるので流さず、呼び出しの全部のテストで見る）。ほかのテストは DLL の有無で通る道が変わらないため。道具を C# に切り替えたら、その道具のテストを 2 回目に足す（[C# の部品（DLL）](../structure/native.md)）
 - main への push・作業ブランチへの push では動かさない。main は毎日の `nightly.yml` が確かめる。PR を出す前に CI で確かめたいときは、下書き（draft）の PR を出す
 - PR で選ばれなかったテストの失敗とカバレッジの下限割れは、次の日の `nightly.yml` で見つかる。見つかったら、テストか実装を直す PR を出す
 
@@ -94,6 +95,19 @@ PR と Issue のタイトルを `tools/check_commit_message.ps1 -Title` で確�
 - `gui` … `gui.yml` を呼ぶ（画面のスモークテスト）。`test` と並んで動く
 - `notify` … `test`・`gui` のどちらかが失敗したら、Discord に、どれが失敗したかと実行へのリンクを知らせる。Webhook の URL はリポジトリの Secrets の `DISCORD_WEBHOOK_URL` に置き、式で `run` に埋め込まず環境変数で渡す。無ければ知らせずに Summary に書く
 - 同じ時に 2 つは動かさない（`concurrency`。取り消さずに待つ）
+
+**`restricted.yml`（制限のある環境）**
+
+AppLocker・WDAC の方針を入れた実行機で、C# の部品（DLL）を使うかの決め方（`resolveNativeCore` の理由）・照合の口を 1 回呼べるか・ステータスバーに出す文と、`tebunko.bat` の起動を確かめる（`tools/restricted_run.ps1`。確かめそのものは tebunko のフォルダから動かす `tools/restricted_probe.ps1`。AppLocker の方針の形は `tools/restricted_policy.ps1`）。結果は [高速化モジュールの導入](../../guide/native.md#制限のある環境applockerwdac) に書いた。
+
+- **手で動かすだけ。必須チェックにしない。** 実行機の PC の方針を書き換えて戻さない。GitHub が用意する実行機はジョブごとに新しい VM で、終われば捨てられるので、後片付けは要らない。手元の PC では動かさない（作った利用者・AppLocker の強制・WDAC の方針が残るため。`tools/restricted_run.ps1`・`tools/restricted_mdm.ps1` は、`GITHUB_ACTIONS` が `true` でなければ止まる）
+- **場面ごとに 1 ジョブ**（`matrix` の `scenario`）。AppLocker の場面（DLL の規則で止める・スクリプトの規則で制限言語モード・パスで許可・ハッシュで許可）は Windows Server 2022 と 2025 の両方、WDAC の場面（DLL のフォルダを拒む・tebunko を拒まない）は 2025 だけで流す（再起動せずに方針を入れる `CiTool.exe` が 2025 から）
+- **方針の外は全部許す。** 確かめに使う置き場（`C:\restricted`）と、スクリプトでは利用者のフォルダ（`C:\Users`。`%TEMP%` を含む）だけを許可から外す。実行機そのもの（エージェント・手順のスクリプト）を止めないため。`%TEMP%` を外すので、`-Command` で起動した PowerShell はふつうの PC と同じく制限言語モードになる
+- **AppLocker は MDM の WMI ブリッジからも入れる。** `Set-AppLockerPolicy` だけでは、実行機で方針が強制されなかった（Application Identity サービスと AppLocker のフィルタを起こしても、変換された方針のファイルが `System32\AppLocker` にできない）。同じ方針を AppLocker CSP の WMI ブリッジ（`root\cimv2\mdm\dmmap`）から SYSTEM のタスクで入れると強制された（`tools/restricted_mdm.ps1`）
+- **確かめは新しい利用者で動かす。** 方針を入れた後に、作った利用者（Administrators に入れるが、タスクは昇格しない）のタスクとして、新しいログオンで動かす。手順は `shell: cmd` から `-File` で起動する（`shell: powershell` は run を `-Command` で読み込むので、制限言語モードで止まる）
+- **効いたかを先に確かめる。** `-Command` の PowerShell が制限言語モードになるか、許可していない置き場に写した Windows の DLL を `rundll32.exe` が読めないか（イベント 8004・3077）を見てから、場面の見込みと比べる。見込みと違えば失敗にする
+- 確かめの PowerShell は `-Command` の `&` で呼ぶ。`-Command` の PowerShell が制限言語モードのとき、`-File` で許可したスクリプトを起動すると「別の言語モードで定義された」として止まるため
+- 結果は Summary と成果物 `restricted-<OS>-<場面>`（`result.md`・確かめの JSON・入れた方針・`CiTool` の一覧）に残す
 
 **結果を PR のコメントに書く（`pr-comment` ジョブ）**
 
