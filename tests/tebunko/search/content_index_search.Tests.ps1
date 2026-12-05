@@ -652,6 +652,12 @@ Describe "searchContentIndex（場所の一覧に無い行。開いてよい名�
                     "$rs ファイル名=x.docx", "$rs ページ=1", "hit-x",
                     "$rs ファイル名=y.hta", "$rs ページ=1", "hit-y", "hit-y2",
                     "$rs ファイル名=z.docx", "$rs ページ=1", "hit-z") -join "`n") + "`n")
+        # 場所の名前の行が改行なしで末尾にある（その場所の Start は文字列の長さより 1 大きい）
+        $endRoot = Join-Path $TestDrive "gap_end_index"
+        [void][System.IO.Directory]::CreateDirectory("$endRoot\g")
+        writeContentIndexFile "$endRoot\g\content_index.xlsx.001.tsv" ((@(
+                    "$rs 版=2", "$rs ファイル名=a.xlsx", "$rs シート=S1", "l1", "hit-a", "hit-a2", "$rs ファイル名=b.xlsx", "$rs シート=S2") -join "`n"))
+        $script:gapEndFiles = (getContentIndexFiles @($endRoot)).ContentIndexFiles
         $script:gapFiles = (getContentIndexFiles @($gapRoot)).ContentIndexFiles
         $script:gapPool = newContentIndexWorkerPool 2
         $script:gapExpected = @("g|a.xlsx|S1|2|hit-a", "g|b.xlsx|S2|3|hit-b", "g|d.xlsx|S3|2|hit-d", "g|x.docx|ページ001|1|hit-x", "g|z.docx|ページ001|1|hit-z")
@@ -692,6 +698,43 @@ Describe "searchContentIndex（場所の一覧に無い行。開いてよい名�
             } else {
                 $keys.Count | Should -Be $Limit -Because $because
                 foreach ($key in $keys) { $expected | Should -Contain $key -Because $because }
+            }
+        }
+    }
+
+    It "<Name>（上限 <Limit>・並列 <Parallel>）: 2 つの道で同じ期待値" -ForEach @(
+        foreach ($limit in 0, 1) {
+            foreach ($parallel in $false, $true) {
+                # 対象ファイル・図形を除く指定があると、場所ごとに 1 件ずつ照合する（場所の外の行と、除く場所の飛ばし方の組み合わせ）
+                @{ Name = "対象ファイル *.xlsx"; Files = "gap"; Filter = "*.xlsx"; Shapes = $true; Limit = $limit; Parallel = $parallel; Expected = @("g|a.xlsx|S1|2|hit-a", "g|b.xlsx|S2|3|hit-b", "g|d.xlsx|S3|2|hit-d") }
+                @{ Name = "対象ファイル !*.xlsx"; Files = "gap"; Filter = "!*.xlsx"; Shapes = $true; Limit = $limit; Parallel = $parallel; Expected = @("g|x.docx|ページ001|1|hit-x", "g|z.docx|ページ001|1|hit-z") }
+                @{ Name = "図形を除く"; Files = "gap"; Filter = ""; Shapes = $false; Limit = $limit; Parallel = $parallel; Expected = @("g|a.xlsx|S1|2|hit-a", "g|b.xlsx|S2|3|hit-b", "g|d.xlsx|S3|2|hit-d", "g|x.docx|ページ001|1|hit-x", "g|z.docx|ページ001|1|hit-z") }
+                # 上限 1 で数えるだけに入り、場所の外の確かめが末尾の場所（Start が長さより大きい）を見る
+                @{ Name = "場所の名前の行が改行なしで末尾にある"; Files = "end"; Filter = ""; Shapes = $true; Limit = $limit; Parallel = $parallel; Expected = @("g|a.xlsx|S1|2|hit-a", "g|a.xlsx|S1|3|hit-a2") }
+            }
+        }
+    ) {
+        # if の値にすると 1 件の配列がほどけるので、代入で選ぶ
+        $indexFiles = $script:gapFiles
+        if ($Files -eq "end") { $indexFiles = $script:gapEndFiles }
+        foreach ($native in $script:gapRoutes) {
+            setNativeCoreEnabled $native
+            try {
+                $arguments = @{ word = "hit"; contentIndexFiles = $indexFiles; simpleMatch = $true; limit = $Limit; checkEvery = 1; fileFilter = $Filter; includeShapes = $Shapes }
+                if ($Parallel) { $arguments.pool = $script:gapPool; $arguments.taskBytes = 1 } else { $arguments.workerCount = 1 }
+                $result = searchContentIndex @arguments
+            } finally {
+                setNativeCoreEnabled $true
+            }
+            $because = "C# の道=$native"
+            @($result.Skipped).Count | Should -Be 0 -Because $because
+            $result.HitTotal | Should -Be $Expected.Count -Because $because
+            $keys = @(toKeys $result.Hits)
+            if ($Limit -eq 0) {
+                (($keys | Sort-Object) -join "`n") | Should -BeExactly ((@($Expected) | Sort-Object) -join "`n") -Because $because
+            } else {
+                $keys.Count | Should -Be $Limit -Because $because
+                foreach ($key in $keys) { $Expected | Should -Contain $key -Because $because }
             }
         }
     }
@@ -1508,7 +1551,8 @@ Describe "searchContentIndexFiles（数えるだけの照合の件数は、行�
 
     It "testContentIndexCountable: <Name>" -ForEach @(
         @{ Name = "ふつうの場所だけ"; Text = "{RS} 版=2{LF}{RS} ファイル名=a.xlsx{LF}{RS} シート=S{LF}x{LF}{RS} シート=T{LF}{RS} 開始行=3{LF}y{LF}"; Include = $null; Expected = $true }
-        @{ Name = "末尾に改行が無い"; Text = "{RS} 版=2{LF}{RS} ファイル名=a.xlsx{LF}{RS} シート=S{LF}x"; Include = $null; Expected = $true }
+        @{ Name = "場所の名前の行で終わり、改行が無い"; Text = "{RS} 版=2{LF}{RS} ファイル名=a.xlsx{LF}{RS} シート=S{LF}x{LF}{RS} シート=T"; Include = $null; Expected = $true }
+        @{ Name = "末尾に改行が無い";Text = "{RS} 版=2{LF}{RS} ファイル名=a.xlsx{LF}{RS} シート=S{LF}x"; Include = $null; Expected = $true }
         @{ Name = "最後の元のファイルに場所が無い（後ろはメタ情報の行だけ）"; Text = "{RS} 版=2{LF}{RS} ファイル名=a.xlsx{LF}{RS} シート=S{LF}x{LF}{RS} ファイル名=b.xlsx"; Include = $null; Expected = $true }
         @{ Name = "セル番地の行の場所がある"; Text = "{RS} 版=2{LF}{RS} ファイル名=a.xlsx{LF}{RS} シート=S{LF}{RS} 対象=図形{LF}A1{TAB}x{LF}"; Include = $null; Expected = $false }
         @{ Name = "元のファイル名の条件がある"; Text = "{RS} 版=2{LF}{RS} ファイル名=a.xlsx{LF}{RS} シート=S{LF}x{LF}"; Include = [regex]"a"; Expected = $false }

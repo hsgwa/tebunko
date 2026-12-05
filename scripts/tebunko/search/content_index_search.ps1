@@ -36,7 +36,8 @@ function testContentIndexCountable {
     $mark = [char]0x1E
     $from = 0
     for ($i = 0; $i -le $places.Count; $i++) {
-        $to = if ($i -lt $places.Count) { $places[$i].Start } else { $text.Length }
+        # 場所の名前の行が改行なしで末尾にあると、Start は文字列の長さより 1 大きい（抑えないと IndexOf が範囲外で投げる）
+        $to = if ($i -lt $places.Count) { [Math]::Min($places[$i].Start, $text.Length) } else { $text.Length }
         $pos = $from
         while ($pos -lt $to) {
             if ($text[$pos] -ne $mark) { return $false }

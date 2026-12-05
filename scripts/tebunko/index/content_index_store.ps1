@@ -866,7 +866,7 @@ function readContentIndexHeadPlace {
         # 最初の場所より前に場所の名前の行がほかにもあれば（頭の場所が一覧に無い）、最初の場所は無いものにする
         $place = $null
         if ($places.Count -gt 0) {
-            $heads = [regex]::Matches($head.Substring(0, $places[0].Start), "(?m)^$([regex]::Escape(${contentIndexMark})) (?:$((${contentIndexPlaceKeys} | ForEach-Object { [regex]::Escape($_) }) -join '|'))=").Count
+            $heads = [regex]::Matches($head.Substring(0, [Math]::Min($places[0].Start, $head.Length)), "(?m)^$([regex]::Escape(${contentIndexMark})) (?:$((${contentIndexPlaceKeys} | ForEach-Object { [regex]::Escape($_) }) -join '|'))=").Count
             if ($heads -eq 1) { $place = $places[0] }
         }
         return @{ Split = $true; Place = $place }

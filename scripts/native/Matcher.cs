@@ -380,7 +380,8 @@ namespace Tebunko.Native
             int from = 0;
             for (int i = 0; i <= places.Count; i++)
             {
-                int to = i < places.Count ? places[i].Start : text.Length;
+                // 場所の名前の行が改行なしで末尾にあると、Start は文字列の長さより 1 大きい（抑えないと IndexOf が範囲外で投げる）
+                int to = i < places.Count ? Math.Min(places[i].Start, text.Length) : text.Length;
                 if (!IsMetaOnly(from, to))
                 {
                     return false;

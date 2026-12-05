@@ -539,6 +539,19 @@ Describe "分けた塊のファイルの部品（writeContentIndexPart・readCon
         if ($null -eq $Expected) { $result.Place | Should -BeNullOrEmpty } else { $result.Place.Book | Should -Be $Expected; $result.Place.FirstLine | Should -Be 5 }
     }
 
+    It "readContentIndexHeadPlace: 頭の場所の名前の行が改行なしで末尾にあっても、その場所を返す" {
+        $dir = Join-Path $TestDrive "head_place_end"
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        $rs = [string][char]0x1E
+        $path = Join-Path $dir "content_index.csv.002.tsv"
+        writeContentIndexFile $path ((@("$rs 版=3", "$rs ファイル名=B.csv", "$rs 部分=本文") -join "`n"))
+
+        $result = readContentIndexHeadPlace $path
+
+        $result.Split | Should -Be $true
+        $result.Place.Book | Should -Be "B.csv"
+    }
+
     It "getContentIndexSplitChain: 同じ場所の塊のファイルを、場所の中の位置の順に返す。先頭の場所が違うときは、そのファイルだけ" {
         $dir = newSplitFolder "split_chain"
         $files = @(Get-ChildItem -LiteralPath $dir -Filter "content_index.csv.*.tsv" | Sort-Object Name)
