@@ -17,6 +17,8 @@
 #   blocked        読み込みを断られた。.NET Framework が「ネットワーク上の場所から来たアセンブリ」として断るときの HRESULT 0x80131515
 #                  （COR_E_NOTSUPPORTED。Mark-of-the-Web が付いた DLL・IP アドレスの UNC など。docs/design/structure/native.md）。
 #                  同じ HRESULT はほかの「使えない操作」でも出うるが、LoadFrom の失敗としては置き場の理由として扱う
+#   policy-blocked アプリケーション制御（WDAC・App Control for Business）の方針に読み込みを止められた。HRESULT 0x800711C7
+#                  （ERROR_SYSTEM_INTEGRITY_POLICY。CodeIntegrity のイベント 3077・3033 が残る）。画面の短い文は blocked と同じ
 #   load-failed    そのほかの理由で読み込めなかった
 #   contract       DLL の口の版が、このスクリプトと違う
 #   loaded         使う
@@ -103,20 +105,23 @@ function readNativeMark {
     return [string]$mark
 }
 
-function testNativeBlocked {
-    # 読み込みの失敗が「ブロックされている」（HRESULT 0x80131515）か。PowerShell が包んだ例外の内側まで見る
+function getNativeLoadFailureReason {
+    # 読み込みの失敗の例外から理由を決める（blocked・policy-blocked・load-failed）。PowerShell が包んだ例外の内側まで見る
     param (
         [System.Exception]$exception
     )
 
     $current = $exception
     while ($null -ne $current) {
-        if ($current.HResult -eq -2146233067) {
-            return $true
+        switch ($current.HResult) {
+            # 0x80131515（COR_E_NOTSUPPORTED）: ネットワーク上の場所から来たアセンブリとして断られた
+            -2146233067 { return "blocked" }
+            # 0x800711C7（ERROR_SYSTEM_INTEGRITY_POLICY）: アプリケーション制御（WDAC）の方針に止められた
+            -2147020345 { return "policy-blocked" }
         }
         $current = $current.InnerException
     }
-    return $false
+    return "load-failed"
 }
 
 function newNativeCoreState {
@@ -180,8 +185,7 @@ function resolveNativeCore {
         [void][System.Reflection.Assembly]::LoadFrom($dllPath)
         $contract = [int][Tebunko.Native.NativeInfo]::Contract
     } catch {
-        $reason = if (testNativeBlocked $_.Exception) { "blocked" } else { "load-failed" }
-        return newNativeCoreState $reason $_.Exception.Message
+        return newNativeCoreState (getNativeLoadFailureReason $_.Exception) $_.Exception.Message
     }
     if ($contract -ne $script:nativeContract) {
         return newNativeCoreState "contract" "$contract"

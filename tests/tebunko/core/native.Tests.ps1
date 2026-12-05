@@ -124,11 +124,26 @@ Describe "resolveNativeCore（DLL を読み込む前に決まる理由）" -Tag 
     }
 }
 
-Describe "testNativeBlocked" -Tag Unit {
-    It "ブロック（0x80131515）は内側の例外まで見て見つける" {
-        $inner = New-Object System.Runtime.InteropServices.COMException "blocked", -2146233067
-        testNativeBlocked (New-Object System.IO.FileLoadException "outer", $inner) | Should -Be $true
-        testNativeBlocked (New-Object System.IO.FileNotFoundException "x") | Should -Be $false
+Describe "getNativeLoadFailureReason" -Tag Unit {
+    It "読み込みの失敗の理由（<case>）" -TestCases @(
+        # 0x80131515（ネットワーク上の場所から来たアセンブリ）= -2146233067、0x800711C7（アプリケーション制御の方針）= -2147020345
+        @{ case = "0x80131515 が外の例外"; hresult = -2146233067; inner = $false; expected = "blocked" }
+        @{ case = "0x80131515 が内側の例外"; hresult = -2146233067; inner = $true; expected = "blocked" }
+        @{ case = "0x800711C7 が外の例外"; hresult = -2147020345; inner = $false; expected = "policy-blocked" }
+        @{ case = "0x800711C7 が内側の例外"; hresult = -2147020345; inner = $true; expected = "policy-blocked" }
+        @{ case = "そのほかの HRESULT"; hresult = -2147024894; inner = $true; expected = "load-failed" }
+    ) {
+        param ($case, $hresult, $inner, $expected)
+        $exception = New-Object System.Runtime.InteropServices.COMException "x", $hresult
+        if ($inner) {
+            $exception = New-Object System.IO.FileLoadException "outer", $exception
+        }
+        getNativeLoadFailureReason $exception | Should -Be $expected
+    }
+
+    It "HRESULT の無い例外・例外が無いときは load-failed" {
+        getNativeLoadFailureReason (New-Object System.IO.FileNotFoundException "x") | Should -Be "load-failed"
+        getNativeLoadFailureReason $null | Should -Be "load-failed"
     }
 }
 
@@ -150,6 +165,7 @@ Describe "getNativeCore・getNativeCoreStatus・setNativeCoreEnabled" -Tag Io {
     It "置いてあるのに使えない理由（<reason>）は Placed が真" -TestCases @(
         @{ reason = "stale" }
         @{ reason = "blocked" }
+        @{ reason = "policy-blocked" }
         @{ reason = "load-failed" }
         @{ reason = "contract" }
         @{ reason = "no-source" }
