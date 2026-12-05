@@ -628,7 +628,7 @@ function testSameDriveRoot {
         [string]$second
     )
 
-    return [System.IO.Path]::GetPathRoot($first) -eq [System.IO.Path]::GetPathRoot($second)
+    return (testSameName ([System.IO.Path]::GetPathRoot($first)) ([System.IO.Path]::GetPathRoot($second)))
 }
 
 function testRemovablePath {

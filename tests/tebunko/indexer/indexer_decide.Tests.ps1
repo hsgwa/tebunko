@@ -211,6 +211,27 @@ Describe "splitCloudItems" -Tag Unit {
     }
 }
 
+Describe "getCloudSkippedCounts" -Tag Unit {
+    It "インデックス名ごとに出てきた順で数え、大文字と小文字だけ違う名前はまとめ、<case>だけ違う名前は分ける" -TestCases @(
+        @{ case = "ソフトハイフン"; other = "a$([char]0xAD)b" },
+        @{ case = "ゼロ幅接合子"; other = "a$([char]0x200D)b" }
+    ) {
+        param ($case, $other)
+        $items = @(
+            @{ RelPath = "ab\1.xlsx" }, @{ RelPath = "$other\2.xlsx" }, @{ RelPath = "AB\sub\3.xlsx" }, @{ RelPath = "$other\4.xlsx" }, @{ RelPath = "$other\5.xlsx" }
+        )
+
+        $counts = getCloudSkippedCounts $items
+
+        convertToCharCodes @($counts.Keys) | Should -Be (convertToCharCodes @("ab", $other))
+        @($counts.Values) | Should -Be @(2, 3)
+    }
+
+    It "空なら空" {
+        (getCloudSkippedCounts @()).Count | Should -Be 0
+    }
+}
+
 Describe "convertToPendingRemoveLines / convertFromPendingRemoveLines" -Tag Unit {
     It "記録の行は、組み立てて読み戻すと同じ（重なりは 1 行にまとめ、空の項目は書かない）" {
         $lines = convertToPendingRemoveLines @(
@@ -240,6 +261,27 @@ Describe "convertToPendingRemoveLines / convertFromPendingRemoveLines" -Tag Unit
         @(convertFromPendingRemoveLines @($line, "営業`tok.xlsx")).Count | Should -Be 1
     }
 
+    It "フォルダ・名前が<case>だけ違う行は別の行のまま残し、大文字と小文字だけ違う行は 1 行にまとめる" -TestCases @(
+        @{ case = "ソフトハイフン"; other = "a$([char]0xAD)b" },
+        @{ case = "ゼロ幅接合子"; other = "a$([char]0x200D)b" }
+    ) {
+        param ($case, $other)
+        $lines = convertToPendingRemoveLines @(
+            @{ Folder = "ab"; Name = "x.xlsx" },
+            @{ Folder = $other; Name = "x.xlsx" },
+            @{ Folder = "営業"; Name = "ab.xlsx" },
+            @{ Folder = "営業"; Name = "$other.xlsx" },
+            @{ Folder = "AB"; Name = "X.xlsx" }
+        )
+
+        # -Be・-Contain はカルチャの比べなので、文字コードの並びで比べる
+        $codes = @($lines | ForEach-Object { convertToCharCodes @($_) })
+        $codes.Count | Should -Be 4
+        foreach ($expected in @("ab`tx.xlsx", "$other`tx.xlsx", "営業`tab.xlsx", "営業`t$other.xlsx")) {
+            $codes -ccontains (convertToCharCodes @($expected)) | Should -BeTrue
+        }
+    }
+
     It "行が無ければ空" {
         @(convertToPendingRemoveLines @()).Count | Should -Be 0
         @(convertFromPendingRemoveLines @()).Count | Should -Be 0
@@ -259,9 +301,14 @@ Describe "getFullyIngestedIndexNames" -Tag Unit {
         @{ name = "パスの大文字・小文字は区別しない"; ran = @("c:\A"); folders = @(
             [pscustomobject]@{ Name = "営業"; Path = "C:\a"; Enabled = $true }); expected = @("営業") }
         @{ name = "回したフォルダが無ければ空"; ran = @(); folders = @([pscustomobject]@{ Name = "営業"; Path = "C:\a"; Enabled = $true }); expected = @() }
+        @{ name = "パスがソフトハイフンだけ違うフォルダは、回していなければ回したとみなさない"; ran = @("C:\ab"); folders = @(
+            [pscustomobject]@{ Name = "営業"; Path = "C:\ab"; Enabled = $true }, [pscustomobject]@{ Name = "営業"; Path = "C:\a$([char]0xAD)b"; Enabled = $true }); expected = @() }
+        @{ name = "名前がソフトハイフンだけ違うインデックスは、別の名前として数える"; ran = @("C:\a"); folders = @(
+            [pscustomobject]@{ Name = "ab"; Path = "C:\a"; Enabled = $true }, [pscustomobject]@{ Name = "a$([char]0xAD)b"; Path = "C:\b"; Enabled = $true }); expected = @("ab") }
     ) {
         param ($name, $ran, $folders, $expected)
-        @(getFullyIngestedIndexNames $ran $folders) | Should -Be $expected
+        # -Be はカルチャの比べなので、文字コードの並びで比べる
+        convertToCharCodes @(getFullyIngestedIndexNames $ran $folders) | Should -Be (convertToCharCodes $expected)
     }
 }
 

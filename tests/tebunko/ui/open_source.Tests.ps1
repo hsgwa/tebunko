@@ -1356,6 +1356,47 @@ Describe "setExcelAutomationSecurity" -Tag Unit {
     }
 }
 
+Describe "findOpenWorkbook・findExcelSheet（Excel で開くブック・シートの選び方）" -Tag Unit {
+    BeforeAll {
+        $shy = [string][char]0xAD
+    }
+
+    It "開いているブックは、パスが同じもの（大文字と小文字は区別しない）を選び、ソフトハイフンだけ違うパスのブックは選ばない" {
+        $books = @([pscustomobject]@{ FullName = "C:\data\a${shy}b.xlsx" }, [pscustomobject]@{ FullName = "C:\DATA\AB.xlsx" })
+
+        (findOpenWorkbook $books "C:\data\ab.xlsx").FullName | Should -BeExactly "C:\DATA\AB.xlsx"
+        findOpenWorkbook @($books[0]) "C:\data\ab.xlsx" | Should -BeNullOrEmpty
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "名前が同じシートを選ぶ"; sheets = @("売上", "ab"); location = "ab"; expected = 1 }
+        @{ name = "名前の無いシートは選ばない"; sheets = @("売上", "経理"); location = "ab"; expected = -1 }
+        # Excel はソフトハイフンだけ違うシート名を同じ名前とみなし、1 つのブックに並べられない。取り込んだ後に足したシートも選ぶ
+        @{ name = "ソフトハイフンだけ違うシートも選ぶ（Excel では同じ名前）"; sheets = @("売上", "a$([char]0xAD)b"); location = "ab"; expected = 1 }
+        @{ name = "大文字と小文字だけ違うシートは選ぶ"; sheets = @("売上", "Sheet1"); location = "SHEET1"; expected = 1 }
+        @{ name = "同じ名前が無ければ、全角に置き換えて一致するシートを選ぶ（以前の版のインデックス）"; sheets = @("売上", "a:b"); location = "a：b"; expected = 1 }
+        @{ name = "全角に置き換えた一致より、同じ名前を優先する"; sheets = @('衝突"', '衝突”'); location = '衝突”'; expected = 1 }
+    ) {
+        param ($name, $sheets, $location, $expected)
+        $sheetObjects = @($sheets | ForEach-Object { [pscustomobject]@{ Name = $_ } })
+
+        $found = findExcelSheet $sheetObjects @() $location
+
+        if ($expected -lt 0) {
+            $found | Should -BeNullOrEmpty
+        } else {
+            [object]::ReferenceEquals($found.Sheet, $sheetObjects[$expected]) | Should -BeTrue
+            $found.IsChart | Should -BeFalse
+        }
+    }
+
+    It "グラフシートは、Charts の名前で見分ける" {
+        $sheetObjects = @([pscustomobject]@{ Name = "グラフ1" })
+
+        (findExcelSheet $sheetObjects @([pscustomobject]@{ Name = "グラフ1" }) "グラフ1").IsChart | Should -BeTrue
+    }
+}
+
 Describe "openSourceFolder" -Tag Unit {
     It "行を選んでいない・元のファイルが見つからなければ開かない" {
         Mock Start-Process { }
