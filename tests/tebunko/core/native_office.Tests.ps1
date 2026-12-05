@@ -259,28 +259,33 @@ Describe "入れ子の深い XML の文書（PowerShell の読み手。DLL が�
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         { readDocumentUnits $true $path $null $null } | Should -Throw -ExpectedMessage ${xmlTooDeepMessage}
         $watch.Stop()
-        $watch.Elapsed.TotalSeconds | Should -BeLessThan 20
+        $watch.Elapsed.TotalSeconds | Should -BeLessThan 60  # 直す前は 156 秒。混んだ CI でも落ちないよう余裕を取る
     }
 
-    It "グラフの値を 150 万段の入れ子にした文書でも、プロセスが落ちずに読めない文書にする（子のプロセスで読む。DLL があれば C# の読み手も通る）" {
-        # 直す前は、要素の文字（InnerText）の再帰でスタックオーバーフローになり、プロセスごと落ちた（テストの流しも止まるので子のプロセスで読む）
-        $path = Join-Path $TestDrive "深いグラフ.docx"
-        newZip $path (deepEntries "Word のグラフ" 1500000)
+    It "150 万段の入れ子にした文書でも、プロセスが落ちずに読めない文書にする（子のプロセスで読む。DLL があれば C# の読み手も通る）" {
+        # 直す前は、要素の文字（InnerText）の再帰でスタックオーバーフローになり、プロセスごと落ちた（テストの流しも止まるので子のプロセスで読む）。
+        # グラフの値（段落を流して読む所で先に止まる）と、PowerPoint のコメントの文字（XmlDocument に読み込んでから深さを確かめる所を通る）の 2 つ
+        $chart = Join-Path $TestDrive "深いグラフ.docx"
+        newZip $chart (deepEntries "Word のグラフ" 1500000)
+        $comment = Join-Path $TestDrive "深いコメント.pptx"
+        newZip $comment (deepEntries "PowerPoint のコメント" 1500000)
         $probe = Join-Path $TestDrive "deep_probe.ps1"
         Set-Content -LiteralPath $probe -Encoding UTF8 -Value @'
-param ([string]$tests, [string]$path, [string]$result)
+param ([string]$tests, [string]$chart, [string]$comment, [string]$result)
 . "$tests\helpers\load.ps1"
 . "${scriptsDir}\shared\office\office_reader.ps1"
 . "${scriptsDir}\shared\office\office_embedded.ps1"
 . "${scriptsDir}\shared\office\office_app.ps1"
 . "${scriptsDir}\tebunko\indexer\extract_office.ps1"
-$message = try { [void](readDocumentUnits $true $path $null $null); "読めた" } catch { "例外: $($_.Exception.Message)" }
-[System.IO.File]::WriteAllText($result, $message, (New-Object System.Text.UTF8Encoding($false)))
+$messages = foreach ($item in @(@($true, $chart), @($false, $comment))) {
+    try { [void](readDocumentUnits $item[0] $item[1] $null $null); "読めた" } catch { "例外: $($_.Exception.Message)" }
+}
+[System.IO.File]::WriteAllText($result, ($messages -join "|"), (New-Object System.Text.UTF8Encoding($false)))
 '@
         $result = Join-Path $TestDrive "deep_probe.txt"
-        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probe -tests (Resolve-Path "$PSScriptRoot\..\..").Path -path $path -result $result 2>&1
+        $output = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $probe -tests (Resolve-Path "$PSScriptRoot\..\..").Path -chart $chart -comment $comment -result $result 2>&1
         $LASTEXITCODE | Should -Be 0 -Because ($output -join "`n")
-        [System.IO.File]::ReadAllText($result) | Should -BeExactly "例外: ${xmlTooDeepMessage}"
+        [System.IO.File]::ReadAllText($result) | Should -BeExactly "例外: ${xmlTooDeepMessage}|例外: ${xmlTooDeepMessage}"
     }
 }
 
@@ -386,6 +391,21 @@ Describe "C# の読み手と PowerShell の読み手が同じ結果を出す（D
             "word/endnotes.xml"            = "<w:endnotes ${wNs}></w:endnotes>"
         })
         assertSame $path
+    }
+
+    It "グラフの値の名前空間にソフトハイフンが入っていても同じ（名前は序数で比べ、別の名前空間として読まない）" {
+        # カルチャの比べ（-ceq）では、ソフトハイフン（U+00AD）入りの名前空間を同じと見てしまい、C# の読み手（序数）と結果が分かれた
+        $chart = "<c:chartSpace ${wNs}><c:chart><c:plotArea><c:barChart>" +
+            "<c:ser><c:tx><c:strRef><c:strCache><c:pt idx=`"0`"><c2:v xmlns:c2=`"http://schemas.openxmlformats.org/drawingml/2006/ch&#173;art`">偽の系列</c2:v></c:pt></c:strCache></c:strRef></c:tx></c:ser>" +
+            "<c:ser><c:tx><c:v>本物の系列</c:v></c:tx></c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>"
+        $path = Join-Path $TestDrive "ソフトハイフン.docx"
+        newZip $path ([ordered]@{
+            "word/document.xml"            = "<w:document ${wNs}><w:body>$(wPara '本文')<w:p><w:r><w:drawing><a:graphic><a:graphicData><c:chart r:id=`"rId5`"/></a:graphicData></a:graphic></w:drawing></w:r></w:p></w:body></w:document>"
+            "word/_rels/document.xml.rels" = (rels @(, @("rId5", "chart", "charts/chart1.xml")))
+            "word/charts/chart1.xml"       = $chart
+        })
+        assertSame $path
+        @((readDocxUnits $path)["ページ001[図形]"]) -join "|" | Should -Be "本物の系列"
     }
 
     It "PowerPoint の細かい形も同じ（表示順・非表示・プレースホルダー・表・グループ・ノート・フッター・コメント・図形・マスター）" {

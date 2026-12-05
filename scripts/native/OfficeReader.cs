@@ -980,7 +980,8 @@ namespace Tebunko.Native
                 XmlElement element = child as XmlElement;
                 if (element == null)
                 {
-                    // 名前が tx で要素でないもの（処理命令など）。PowerShell の読み手の動き（GetElementsByTagName を呼べない）に任せる
+                    // 名前が tx で要素でないもの（処理命令など。正しいグラフには無い）。PowerShell の読み手で読み直す
+                    // （readXmlElementTexts が中に要素の無い節として読み、文字を出さずに次の系列・タイトルへ進む）
                     throw new OfficeFallbackException("chart tx");
                 }
                 foreach (string value in ElementTexts(element, "v", NsChart, null))

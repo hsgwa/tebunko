@@ -403,7 +403,8 @@ function readXmlNodeText {
 }
 
 function readXmlElementTexts {
-    # $node の中（$node 自身は除く）の、名前が $localName・名前空間が $ns の要素（GetElementsByTagName と同じく大文字と小文字を区別する）
+    # $node の中（$node 自身は除く）の、名前が $localName・名前空間が $ns の要素（GetElementsByTagName と同じく序数で比べる。-ceq は
+    # カルチャの比べでソフトハイフンなどを無視するため使わない）
     # ごとに、中の文字（readXmlNodeText と同じ）を文書の順に返す。見つけた要素の中にある同じ名前の要素は、別に返さない
     # （外の要素の文字に含まれる。入れ子の要素ごとに読み直すと、時間が入れ子の深さの 2 乗で伸びるため）。
     # 名前が $skipName の要素（見つけた要素の外にあるもの）の中は読まない
@@ -429,7 +430,8 @@ function readXmlElementTexts {
                 $text = $null
             } elseif ($null -ne $text) {
                 if (testXmlTextNode $type) { [void]$text.Append($reader.Value) }
-            } elseif ($inner -and $reader.LocalName -ceq $localName -and $reader.NamespaceURI -ceq $ns) {
+            } elseif ($inner -and [string]::Equals($reader.LocalName, $localName, [StringComparison]::Ordinal) -and
+                [string]::Equals($reader.NamespaceURI, $ns, [StringComparison]::Ordinal)) {
                 $text = New-Object System.Text.StringBuilder
                 $openDepth = $reader.Depth
                 if ($reader.IsEmptyElement) {
