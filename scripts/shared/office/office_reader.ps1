@@ -51,7 +51,7 @@ $script:zipTotalReadBytes = 0
 # 実在の文書の入れ子は深くても数十段（試験の文書で 16 段）で、値は libxml2 の既定の上限（256）にそろえる。
 # setting.config には出さない定数（C# の読み手には頼みで渡す。テストから一時的に値を変えるときは、この $script: を直接上書きする）
 $script:xmlMaxDepth = 256
-${xmlTooDeepMessage} = "Officeファイルの中身の入れ子が深すぎるため読めません。"
+${xmlTooDeepMessage} = "Excel・PowerPoint・Word のファイルの中身の入れ子が深すぎるため読めません。"
 
 # サイズの上限を超えた（ZIP爆弾・巨大なXML等の見込み）ときに投げる、利用者向けの短い文言。
 # 画面には部品ごとか合計かの区別・部品名・大きさを出さない（分かると悪用のヒントになるため）。
