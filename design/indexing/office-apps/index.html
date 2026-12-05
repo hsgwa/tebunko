@@ -2388,6 +2388,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Word・PowerPoint のテキスト読み取り（scripts/shared/office/office_reader.ps1）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#入れ子の深い-xml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        入れ子の深い XML
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4461,6 +4478,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Word・PowerPoint のテキスト読み取り（scripts/shared/office/office_reader.ps1）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#入れ子の深い-xml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        入れ子の深い XML
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4702,6 +4736,14 @@
 <ul>
 <li>Word・PowerPoint の TSV は、空行を除いて 1 行 = 段落 1 つ、または表の 1 行（セルをタブ区切り）。</li>
 <li>どの XML をどの場所（TSV）として読むかは、<a href="../word/#word-のテキスト読み取りと-tsv-の場所readdocxunits">Word のテキスト読み取りと TSV の場所</a>（Word）・<a href="../powerpoint/#powerpoint-のテキスト読み取りと-tsv-の場所readpptxunits">PowerPoint のテキスト読み取りと TSV の場所</a>（PowerPoint）を参照。</li>
+</ul>
+<h3 id="入れ子の深い-xml">入れ子の深い XML<a class="headerlink" href="#入れ子の深い-xml" title="Permanent link">&para;</a></h3>
+<p>外から来たファイルの XML は、要素の入れ子を細工できる。入れ子の深さだけ再帰する読み方（<code>XmlNode</code> の <code>InnerText</code>・<code>OuterXml</code>）では、深い入れ子でスタックオーバーフローになり、取り込みのプロセスごと落ちる（例外で受け止められない）。入れ子の要素ごとに <code>OuterXml</code> を読み直すと、時間も入れ子の深さの 2 乗で伸びる（コメントを 20 万段の入れ子にした文書で 156 秒）。Word・PowerPoint の読み手（C# と PowerShell）と Excel の図形・コメントの読み手（<code>readXlsxObjectUnits</code>）は、次のように読む。</p>
+<ul>
+<li><strong>入れ子の上限</strong>: 要素の入れ子は 256 段まで（根の要素を 1 段と数える。<code>office_reader.ps1</code> の <code>$script:xmlMaxDepth</code>。C# の読み手には頼みで渡す）。<code>XmlDocument</code> にする部品（<code>newXmlDocument</code>。読み込んだ後に、上限より 1 段深い要素を XPath で探す）と、段落を流して読む部品（<code>readXmlLines</code>）の両方で確かめ、超えた部品があれば <code>Officeファイルの中身の入れ子が深すぎるため読めません。</code> の例外にする。その先の扱いは、ほかの読めない部品と同じく呼び出し元の決まりに従う: Word・PowerPoint の文書の部品は取り込みの失敗。Excel の図形の部品・コメントの部品は、セルの値を取り込み、図形・コメント・ヘッダー/フッターを読めなかったことにする（ログに <code>図形・コメントを読み取れませんでした</code>）。Excel の図形の中のグラフ・SmartArt の部品は、その図形の文字だけを空にして続け、部品の名前をログに書く。埋め込んだファイルの部品は、その埋め込みだけを読まない（ログに <code>埋め込みを読み取れませんでした</code>）。C# の読み手は読まずに返し（理由 <code>xml depth</code>）、PowerShell の読み手が同じ例外にする。実在の文書の入れ子は深くても数十段（<code>tests/testdata</code> の文書で 16 段）で、値は libxml2 の既定の上限（256）にそろえた。</li>
+<li><strong>再帰しない</strong>: 要素の文字は <code>XmlNodeReader</code> で流して集め（<code>readXmlNodeText</code>・<code>readXmlElementTexts</code>）、読み込み済みの要素の中の段落は、<code>OuterXml</code> で文字列にし直さずに <code>readXmlLines</code> へ要素のまま渡す。</li>
+<li><strong>入れ子ごとに読み直さない</strong>: 同じ名前の要素の中にある要素（コメントの中のコメント・グラフのタイトルの中のタイトル・<code>c:v</code> の中の <code>c:v</code>・図形の位置の中の位置など。正しい文書には無い）は、外の要素の文字に含めて、別には読まない（<code>testInsideElement</code>）。どの要素も 1 回だけ読むので、時間は部品の大きさに比例する。</li>
+<li>流して読む部品（<code>readXmlLines</code> が読み飛ばす書式・代替表示の中、Excel のシートのヘッダー・フッター、埋め込みのブックのシート）は、深い入れ子でも再帰せずに読み飛ばすか読み進めるので、上限を置かない。</li>
 </ul>
 <blockquote>
 <p><strong><a href="../word/#word-のテキスト読み取りと-tsv-の場所readdocxunits">Word のテキスト読み取りと TSV の場所</a> Word のテキスト読み取りと TSV の場所（<code>readDocxUnits</code>）</strong> → <a href="../word/#word-のテキスト読み取りと-tsv-の場所readdocxunits">Word のテキスト読み取りと TSV の場所</a></p>
