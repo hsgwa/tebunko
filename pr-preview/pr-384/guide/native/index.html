@@ -27,7 +27,7 @@
     
     
       
-        <title>速くする部品（DLL）の導入 - tebunko</title>
+        <title>高速化モジュールの導入 - tebunko</title>
       
     
     
@@ -74,7 +74,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#速くする部品dllの導入" class="md-skip">
+        <a href="#高速化モジュールの導入" class="md-skip">
           コンテンツにスキップ
         </a>
       
@@ -107,7 +107,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              速くする部品（DLL）の導入
+              高速化モジュールの導入
             
           </span>
         </div>
@@ -1109,7 +1109,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -1127,7 +1127,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -1237,6 +1237,23 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="ステータスバーの知らせ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#バージョン情報で確かめる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バージョン情報で確かめる
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -4553,6 +4570,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="ステータスバーの知らせ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#バージョン情報で確かめる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バージョン情報で確かめる
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4619,12 +4653,12 @@
   
 
 
-<h1 id="速くする部品dllの導入">速くする部品（DLL）の導入<a class="headerlink" href="#速くする部品dllの導入" title="Permanent link">&para;</a></h1>
+<h1 id="高速化モジュールの導入">高速化モジュールの導入<a class="headerlink" href="#高速化モジュールの導入" title="Permanent link">&para;</a></h1>
 <p>社内で tebunko を配る管理者向けの手順です。利用者は何もする必要がありません。</p>
 <p>tebunko は、件数ぶん回る計算を C# の部品（<code>tebunko.core.dll</code>。以下 DLL）で速くできます。DLL は公式の配布物に入っていません。配布物に入っている C# のソースを、管理者が Windows に入っている <code>csc.exe</code> で 1 回ビルドし、DLL を入れた形で社内に配ります（<a href="../../safety/">安全性の要約</a>・<a href="../../safety/disclosure/#c-の部品dll">開示事項</a>）。</p>
 <div class="admonition note">
 <p class="admonition-title">今の版で速くなるもの</p>
-<p>今の版で DLL に切り替えているのは、検索の照合（本文インデックスの中の、当たる行を探して結果の行を作る所）だけです。当たりの多い語・索引で絞れない語の検索が速くなります。全件の出力の書き込み・インデックスの作成は、まだ速くなりません。切り替えを足した版を出したときは、リリースノートで知らせます。</p>
+<p>今の版で DLL に切り替えているのは、検索の照合（本文インデックスの中の、当たる行を探して結果の行を作る所）と、インデックスの作成での Word・PowerPoint の文書（.docx・.pptx など）の読み取りです。当たりの多い語・索引で絞れない語の検索と、Word・PowerPoint の文書の取り込みが速くなります。全件の出力の書き込み・Excel のブックの取り込みは、まだ速くなりません。切り替えを足した版を出したときは、リリースノートで知らせます。</p>
 </div>
 <p>DLL が無い・使えないときは、PowerShell だけで動きます。検索の結果は同じで、遅くなるだけです。</p>
 <h2 id="用意するもの">用意するもの<a class="headerlink" href="#用意するもの" title="Permanent link">&para;</a></h2>
@@ -4684,7 +4718,7 @@
 DLL の SHA-256: &lt;64 文字&gt;
 </code></pre></div>
 <p>同じソースからビルドしても、DLL のバイト列は毎回少し違います（この <code>csc.exe</code> には、同じバイト列を作る指定が無いため）。DLL には、ソースのハッシュを版の印として書き込みます。tebunko は読み込む前にこの印を読み、今のソースと同じときだけ使います。印は「古い DLL と組み合わさらない」ための印で、改ざんの確かめではありません。</p>
-<p>ビルドしたら、起動して確かめます。起動すると、そのフォルダに設定ファイル（<code>setting.config</code>）などが作られるので、確かめはフォルダの写しで行います（写しを別のフォルダに作り、その <code>tebunko.bat</code> で起動する）。ステータスバーの右に知らせが出なければ、DLL を読み込めています（制限言語モードの PC では、DLL を使わず、知らせも出ません）。</p>
+<p>ビルドしたら、起動して確かめます。起動すると、そのフォルダに設定ファイル（<code>setting.config</code>）などが作られるので、確かめはフォルダの写しで行います（写しを別のフォルダに作り、その <code>tebunko.bat</code> で起動する）。ステータスバーの右に知らせが出なければ、DLL を読み込めています（制限言語モードの PC では、DLL を使わず、知らせも出ません）。はっきり確かめるには、画面左下の［バージョン情報］を開きます。「高速化モジュール：」の行に <code>有効（版 &lt;12 文字&gt;）</code> と出れば使えています。版の 12 文字は、<code>build.ps1</code> が出す版の印（ソースの SHA-256）の先頭と同じです。</p>
 <h2 id="3-zip-版として配る">3. zip 版として配る<a class="headerlink" href="#3-zip-版として配る" title="Permanent link">&para;</a></h2>
 <p>DLL を置いたフォルダ（<code>tebunko.bat</code>・<code>scripts\</code>・<code>README.md</code>・<code>LICENSE</code>・<code>VERSION.txt</code>）を、そのまま社内に配ります。zip にまとめて配るか、共有フォルダに置きます。</p>
 <p>配る前に、フォルダに <code>setting.config</code>・<code>startup_error.txt</code>・<code>startup_error_previous.txt</code>・<code>startup_error_moving.txt</code> が無いことを確かめます。このフォルダで tebunko を起動するとできるファイルで、管理者の設定や記録が利用者に渡ってしまいます。</p>
@@ -4723,7 +4757,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 <ul>
 <li><strong>zip 版</strong>: 新しい zip を別のフォルダに展開し、ビルドし直して配ります（<a href="../update-uninstall/#zip-版">更新とアンインストール</a>）。前の版の DLL を新しいフォルダに写しても、版の印が合わないので使われません。</li>
 <li><strong>インストーラー版</strong>: 新しい版で DLL 入りのインストーラーを作り直して配ります。</li>
-<li>ビルドし直す前に新しい版を配ると、DLL が置いてあるのに古いので、ステータスバーに「ビルドし直しが要ります」と出ます（PowerShell だけで動きます）。</li>
+<li>ビルドし直す前に新しい版を配ると、DLL が置いてあるのに古いので、ステータスバーに「高速化モジュール: 無効（再ビルドが必要）」と出ます（PowerShell だけで動きます）。</li>
 </ul>
 <h2 id="配った-dll-を確かめる">配った DLL を確かめる<a class="headerlink" href="#配った-dll-を確かめる" title="Permanent link">&para;</a></h2>
 <p>社内に配った DLL が、管理者がビルドしたものと同じかは、ビルドのときに控えた <code>DLL の SHA-256</code> と比べて確かめます。たとえば、インストーラー版で入れた PC（既定のインストール先）では次のようにします。</p>
@@ -4731,44 +4765,80 @@ DLL の SHA-256: &lt;64 文字&gt;
 </code></pre></div>
 <p>出た値が、控えた値と同じなら同じ DLL です。zip 版・共有フォルダでは、そのフォルダの <code>scripts\native\tebunko.core.dll</code> で同じように比べます。</p>
 <h2 id="ステータスバーの知らせ">ステータスバーの知らせ<a class="headerlink" href="#ステータスバーの知らせ" title="Permanent link">&para;</a></h2>
-<p>DLL が置いてあるのに使えないときだけ、ステータスバーの右に <code>速くする部品（DLL）を使えません: &lt;理由&gt;</code> と出ます。マウスを当てると、原因と直し方が出ます。同じ理由を、ワークスペースの <code>gui_error_log.txt</code> に「速くする部品（DLL）を使えません（起動時）」の見出しで書きます。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出しません。</p>
+<p>DLL が置いてあるのに使えないときだけ、ステータスバーの右に <code>高速化モジュール: 無効（&lt;理由&gt;）</code> と出ます。マウスを当てると、原因と直し方が出ます。同じ理由を、ワークスペースの <code>gui_error_log.txt</code> に「高速化モジュールが無効です（起動時）」の見出しで書きます。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出しません。</p>
 <table>
 <thead>
 <tr>
-<th>出る文</th>
+<th>理由（<code>無効（…）</code> の中）</th>
 <th>原因（記録の「理由」）</th>
 <th>直し方</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>ビルドし直しが要ります</code></td>
+<td><code>再ビルドが必要</code></td>
 <td>版を上げた後に、DLL をビルドし直していない（<code>stale</code>）。DLL の口の版がツールと合わない（<code>contract</code>）</td>
 <td>tebunko をすべて閉じて、<code>build.ps1</code> でビルドし直します</td>
 </tr>
 <tr>
-<td><code>読み込みを止められています</code></td>
+<td><code>Windows がブロック</code></td>
 <td>Windows が読み込みを断った（<code>blocked</code>。0x80131515）。DLL にダウンロードしたことを示す印が付いている、または IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いている</td>
 <td>下の「共有フォルダに置くとき」と「注意」を見てください</td>
 </tr>
 <tr>
-<td><code>読み込めません</code></td>
+<td><code>読み込みエラー</code></td>
 <td>そのほかの理由で読み込めない（<code>load-failed</code>）。DLL が壊れている、<code>\\localhost\共有</code> に置いている、など</td>
-<td>ビルドし直します。直らなければ、記録の「詳しく」を添えて報告してください</td>
+<td>ビルドし直します。直らなければ、記録の「詳細」を添えて報告してください</td>
 </tr>
 <tr>
-<td><code>ソースがありません</code></td>
+<td><code>ソースファイルなし</code></td>
 <td>版を確かめる C# のソース（<code>scripts\native\*.cs</code>）が無い（<code>no-source</code>）</td>
 <td>配布物を展開し直してからビルドします</td>
 </tr>
 <tr>
-<td><code>ソースを読めません</code></td>
+<td><code>ソースファイル読み取り不可</code></td>
 <td>ソースを読めない（<code>source-unreadable</code>。権限・ロック）</td>
 <td>フォルダの読み取りの権限を確かめます</td>
 </tr>
 </tbody>
 </table>
-<p>制限言語モード（AppLocker・WDAC が強制する場合）では、DLL を使わずに PowerShell だけで動きます。このときは知らせを出しません。DLL を使えるかを決める処理そのものが失敗したときも知らせは出さず、<code>gui_error_log.txt</code> に「速くする部品（DLL）を使えるかを決められませんでした（起動時）」の見出しで書きます。</p>
+<p>制限言語モード（AppLocker・WDAC が強制する場合）では、DLL を使わずに PowerShell だけで動きます。このときは知らせを出しません。DLL を使えるかを決める処理そのものが失敗したときも知らせは出さず、<code>gui_error_log.txt</code> に「高速化モジュールの状態を確認できませんでした（起動時）」の見出しで書きます。</p>
+<h3 id="バージョン情報で確かめる">バージョン情報で確かめる<a class="headerlink" href="#バージョン情報で確かめる" title="Permanent link">&para;</a></h3>
+<p>画面左下の［バージョン情報］の「高速化モジュール：」の行には、知らせを出さない場合も含めて、いつも今の状態が出ます。</p>
+<table>
+<thead>
+<tr>
+<th>出る文</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>有効（版 &lt;12 文字&gt;）</code></td>
+<td>DLL を使っています。版は、ビルドしたソースの SHA-256 の先頭 12 文字です</td>
+</tr>
+<tr>
+<td><code>未導入</code></td>
+<td>DLL を置いていません（公式の zip 版・インストーラー版のままなら、これが普通です）</td>
+</tr>
+<tr>
+<td><code>無効（&lt;理由&gt;）</code></td>
+<td>DLL が置いてあるのに使えません。理由は上の表と同じです</td>
+</tr>
+<tr>
+<td><code>無効（単一 .ps1 版では使用不可）</code>・<code>無効（制限言語モード）</code></td>
+<td>単一 .ps1 版と制限言語モードの PC では、DLL の有無にかかわらず DLL を使いません（PowerShell だけで動きます）。異常ではありません</td>
+</tr>
+<tr>
+<td><code>確認中…</code></td>
+<td>起動の直後で、まだ決まっていません。決まると、開いたままの画面で書き換わります</td>
+</tr>
+<tr>
+<td><code>不明（確認に失敗）</code></td>
+<td>確認の処理そのものが失敗しました。<code>gui_error_log.txt</code> を見てください</td>
+</tr>
+</tbody>
+</table>
 <h2 id="ビルドに失敗したとき">ビルドに失敗したとき<a class="headerlink" href="#ビルドに失敗したとき" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -4836,7 +4906,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 </tr>
 <tr>
 <td><code>\\localhost\共有</code></td>
-<td>使えない（ステータスバーに「読み込めません」と出る）</td>
+<td>使えない（ステータスバーに「高速化モジュール: 無効（読み込みエラー）」と出る）</td>
 </tr>
 <tr>
 <td>FQDN で指した共有（<code>\\&lt;ホスト名&gt;.example.com\共有</code>）</td>
@@ -4852,7 +4922,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 </ul>
 <h2 id="注意">注意<a class="headerlink" href="#注意" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>ダウンロードしたことを示す印（Mark-of-the-Web）が付いた DLL は、読み込めません。</strong> 印が付いたまま置くと、ステータスバーに「読み込みを止められています」と出ます。DLL はその PC でビルドするので、ふつうは印が付きませんが、ビルドした DLL をメールやブラウザで受け渡すと付きます。フォルダごと zip にまとめて、受け取った側が［ブロックの解除］をしてから展開してください。</li>
+<li><strong>ダウンロードしたことを示す印（Mark-of-the-Web）が付いた DLL は、読み込めません。</strong> 印が付いたまま置くと、ステータスバーに「高速化モジュール: 無効（Windows がブロック）」と出ます。DLL はその PC でビルドするので、ふつうは印が付きませんが、ビルドした DLL をメールやブラウザで受け渡すと付きます。フォルダごと zip にまとめて、受け取った側が［ブロックの解除］をしてから展開してください。</li>
 <li><strong>書き込めない置き場では、印の解除が黙って失敗します。</strong> tebunko は起動のたびに <code>scripts\</code> の印を外しますが（<code>Unblock-File</code>）、読み取り専用の共有などでは、エラーを出さずに印が残り、DLL を読み込めません。印は、書き込める場所で外してから置いてください。</li>
 <li><strong>読み込みを断られた DLL も、tebunko を閉じるまでロックされます。</strong> 消す・置き換えるときは、その DLL を読もうとした tebunko をすべて閉じてください。</li>
 <li>アプリケーション制御（AppLocker・WDAC）や EDR からは、「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見えます。DLL には署名がありません（<a href="../../safety/disclosure/#c-の部品dll">開示事項</a>）。制限のある環境での動きは、これから確かめます。</li>
