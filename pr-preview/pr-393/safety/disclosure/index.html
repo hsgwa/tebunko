@@ -1298,7 +1298,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -4908,12 +4908,12 @@
 <ul>
 <li><strong>署名が無い</strong>: DLL は使う会社の中でソースからビルドするため、署名されていない。アプリケーション制御や EDR からは「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見える。</li>
 <li><strong>読み込む所は 1 か所</strong>: <code>scripts/tebunko/core/native.ps1</code> の <code>LoadFrom</code> だけ。読み込む前に、DLL の版の情報に書いた版の印（ソースの SHA-256）が今のソースと同じかを読み込まずに確かめる。違えば読み込まない（版を上げた後にビルドし直していない DLL）。版の印は改ざんの確かめではない。</li>
-<li><strong>読み込まれないとき</strong>: Mark-of-the-Web が付いたままの DLL や、IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いた DLL は、.NET が 0x80131515 で読み込みを断る。そのときも PowerShell の道で動く。書き込めない置き場では起動時の <code>Unblock-File</code> が効かない。制限言語モードでは DLL を使わない。WDAC で DLL を拒むと、読み込みに失敗して PowerShell の道で動く。AppLocker の DLL の規則は .NET のアセンブリの読み込み（<code>LoadFrom</code>）を見ないので、許可していない置き場の DLL も読み込まれる。tebunko が回避しているのではなく、AppLocker の DLL の規則の範囲の外である。FullLanguage で許可したスクリプトは任意の .NET のコードを読み込めるので、信頼の判断はスクリプトの許可の規則で行う。DLL を止めたいなら、WDAC を使うか、DLL を置かずに配る。確かめた範囲は Windows Server 2022・2025・.NET Framework 4.8・Windows PowerShell 5.1（<a href="../../guide/native/#制限のある環境applockerwdac">制限のある環境</a>）。</li>
+<li><strong>読み込まれないとき</strong>: Mark-of-the-Web が付いたままの DLL や、IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いた DLL は、.NET が 0x80131515 で読み込みを断る。そのときも PowerShell の道で動く。書き込めない置き場では起動時の <code>Unblock-File</code> が効かない。制限言語モードでは DLL を使わない。AppLocker・WDAC の方針の下での読み込み（AppLocker の DLL の規則では止まらず、WDAC では止まって PowerShell の道で動く）と、その理由・確かめた範囲は <a href="../../guide/native/#制限のある環境applockerwdac">制限のある環境</a> にまとめた。</li>
 <li><strong>ロック</strong>: 一度読み込んだ DLL（読み込みを断られた DLL も）は、tebunko を閉じるまで上書き・削除できない。ビルドし直すときは tebunko をすべて閉じる（<code>build.ps1</code> は使用中なら止まる）。</li>
 <li><strong>カタログとハッシュの一覧</strong>: リリースに載せるカタログ（<code>tebunko.cat</code>）とハッシュの一覧は、公式の配布物の中身から作る。管理者が DLL を置くと、<code>Test-FileCatalog -Path .\scripts</code> はカタログに無い DLL があるため失敗する。<strong>DLL はカタログの確かめの対象の外とする</strong>（カタログ・ハッシュの一覧は作り直さない）。公式の zip は、ビルドの前に展開したフォルダをカタログで確かめ、DLL は <code>build.ps1</code> が出す DLL の SHA-256 で確かめる。</li>
 <li><strong>共有フォルダに置いたとき</strong>: DLL を手元に写さず、共有から直接読む。読めない置き場（IP アドレスで指した共有・Mark-of-the-Web 付きなど）では PowerShell の道で動き、ステータスバーに知らせを出す。中身だけを手元に写して読む形（Mark-of-the-Web を外して署名の無い DLL を読む形になる）は採らない。</li>
 <li><strong>使えないときの知らせ</strong>: DLL が置いてあるのに使えない（ビルドが古い・ブロックされている・読み込めない）ときだけ、画面のステータスバーの右に知らせを出し、理由をワークスペースの <code>gui_error_log.txt</code> に書く。DLL を置いていなければ何も出さない。</li>
-<li><strong>配り方</strong>: 管理者が DLL を置いたフォルダを zip 版として配るか、<code>tools/new_installer.ps1 -PackageDir</code> で DLL 入りのインストーラーを作る。公式のインストーラーには DLL を入れない。手順は <a href="../../guide/native/">速くする部品（DLL）の導入</a>。</li>
+<li><strong>配り方</strong>: 管理者が DLL を置いたフォルダを zip 版として配るか、<code>tools/new_installer.ps1 -PackageDir</code> で DLL 入りのインストーラーを作る。公式のインストーラーには DLL を入れない。手順は <a href="../../guide/native/">高速化モジュールの導入</a>。</li>
 </ul>
 <h2 id="単一-ps1-版試験版">単一 .ps1 版（試験版）<a class="headerlink" href="#単一-ps1-版試験版" title="Permanent link">&para;</a></h2>
 <p>zip・インストーラーに加えて、展開せずに 1 本の <code>.ps1</code>（<code>tebunko-&lt;タグ&gt;.ps1</code>）だけで動く試験版を並べて配る（<a href="../../design/structure/single-script/">単一 PowerShell のビルド</a>）。中身のスクリプトは同じ <code>scripts/</code> から機械的に結合したものである。</p>
