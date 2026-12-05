@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../images/logo.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -4844,7 +4844,7 @@
 <li>アプリケーション制御や EDR から見ると「powershell.exe が署名の無い DLL を読み込む」形になる。</li>
 </ul>
 <h3 id="ビルドと版の印">ビルドと版の印<a class="headerlink" href="#ビルドと版の印" title="Permanent link">&para;</a></h3>
-<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（2）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）。</p>
+<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（3）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）。</p>
 <p><strong>決定:</strong> ソースは配布物に入れ、導入のときに <code>build.ps1</code> でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
 <p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
 <p><strong>具体的な形:</strong></p>
@@ -5016,7 +5016,7 @@
 <li>C# に写した規則: <code>readContentIndexPlaces</code>（場所の名前の組み立て <code>convertContentIndexMetaToPlace</code>・値の戻し <code>decodeContentIndexValue</code>・開いてよい名前 <code>testSourceBookName</code>・種類 <code>getContentIndexFileKind</code>・セル番地の行 <code>testCellPrefixedPlace</code>・開始行）・<code>testCellPrefixedHit</code>・<code>truncateHitLine</code>・<code>testContentIndexCountable</code>・<code>countContentIndexLineHits</code>。文字列の比べは PowerShell に合わせる: <code>-eq</code>・<code>-contains</code> は InvariantCulture の、<code>[ordered]</code>・hashtable のキー（Office の拡張子の表・メタ情報のキー）は CurrentCulture の、大文字と小文字を区別しない比べ（どちらもソフトハイフンのような無視される文字を無視する。序数の比べにすると、こうした文字を含む名前で結果が変わる）。</li>
 <li>中止: C# は、ファイルの途中では件数の合図の止める印（<code>Gate[0]</code>）だけを見る。見る所は PowerShell の道と同じで、ヒット（数えるだけの間は数えた 1 件）が合図を見る間隔（<code>checkEvery</code>）に達するごとと、数えるだけの 1 行ずつの照合（<code>filter</code>・<code>scan</code>）の 1,024 行ごと。数えるだけの <code>lines</code> の照合でファイルの残りをまとめて数える所（<code>countContentIndexLineHits</code>）は、途中で見ない。PowerShell の道はこれらの所で要求の <code>Stop</code> も見るが、C# の道は要求の <code>Stop</code> をファイル 1 件ごとにだけ見る（ファイルを読む前。PowerShell の道と同じ所）。合図は上限のある検索にだけあるので、上限の無い検索（全件の出力の照合し直しなど）は、C# の道ではファイル 1 つの照合の途中で止まらない（ファイル 1 つは C# なら数十ミリ秒）。</li>
 <li>読んだ内容の使い回し: C# の道は、キャッシュに中身と、C# が読んだ場所の一覧（<code>ContentPlace[]</code>。<code>readContentIndexPlaces</code> の要素と同じ項目の名前）を入れる（入れる前に、一致しなくても場所の一覧を読んで形を確かめる。崩れたファイルは今と同じく飛ばし、キャッシュに入れない）。PowerShell の道と前後の行の読み（<code>readContentIndexLines</code>）は、同じ項目の名前で読んで使い回す。場所の一覧が無いもの（キャッシュにあって一致しなかったもの）は、使うときに読んで入れる（<code>getCachedContentIndexPlaces</code>）。</li>
-<li>口の版（<code>NativeInfo.Contract</code>・<code>$script:nativeContract</code>）は 2（照合の口の項目を決めたため。土台の空の形は 1）。</li>
+<li>口の版（<code>NativeInfo.Contract</code>・<code>$script:nativeContract</code>）は 3（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 <code>XmlMaxDepth</code> を足したときに 3。土台の空の形は 1）。</li>
 <li>C# の部品の誤り（形の崩れ <code>InvalidDataException</code> のほかの例外）は、ファイルを飛ばして隠さず、検索の失敗にする（<code>matchNativeContentIndexFile</code> が例外に印を付け、<code>searchContentIndexFiles</code> の catch が投げ直す）。形の崩れ・読めない・大きすぎるファイルは、PowerShell の道と同じく飛ばして <code>Skipped</code> に入れる。</li>
 </ul>
 <p><strong>ヒットの型:</strong> C# の道のヒットは <code>Tebunko.Native.Hit</code>（<code>Root</code>・<code>RelPath</code>・<code>RelDir</code>・<code>FileName</code>・<code>Book</code>・<code>Location</code>・<code>LineNumber</code>・<code>Line</code>）。PowerShell の道は今の <code>pscustomobject</code> のまま。</p>
@@ -5619,7 +5619,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
     
     
-      <script src="../../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
       
