@@ -94,7 +94,7 @@ function getNativeStatusView {
             $cause = "Windows が高速化モジュールの読み込みをブロックしました（0x80131515）。インターネットから取得した印（Mark-of-the-Web）が付いているか、IP アドレスで指定した共有フォルダに置かれている可能性があります。"
         }
         "policy-blocked" {
-            $cause = "Windows のアプリケーション制御（App Control for Business・WDAC）の方針が、高速化モジュールの読み込みをブロックしました（0x800711C7）。使うには、方針で scripts\native のフォルダか DLL を許可する必要があります。"
+            $cause = "Windows の WDAC（App Control for Business）の方針が、高速化モジュールの読み込みをブロックしました（0x800711C7）。使うには、方針で scripts\native のフォルダか DLL を許可する必要があります。"
         }
         "load-failed" { $cause = "高速化モジュールを読み込めませんでした。ファイルの破損、または別の環境向けのビルドの可能性があります。$rebuild" }
         "no-source" { $cause = "高速化モジュールの版の確認に使う C# のソースファイル（scripts\native\*.cs）が見つかりません。配布物を展開し直してください。" }

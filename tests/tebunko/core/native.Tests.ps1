@@ -126,22 +126,33 @@ Describe "resolveNativeCore（DLL を読み込む前に決まる理由）" -Tag 
 
 Describe "getNativeLoadFailureReason" -Tag Unit {
     It "読み込みの失敗の理由（<case>）" -TestCases @(
-        # 0x80131515（ネットワーク上の場所から来たアセンブリ）= -2146233067、0x800711C7（アプリケーション制御の方針）= -2147020345
-        @{ case = "0x80131515 が外の例外"; hresult = -2146233067; inner = $false; expected = "blocked" }
-        @{ case = "0x80131515 が内側の例外"; hresult = -2146233067; inner = $true; expected = "blocked" }
-        @{ case = "0x800711C7 が外の例外"; hresult = -2147020345; inner = $false; expected = "policy-blocked" }
-        @{ case = "0x800711C7 が内側の例外"; hresult = -2147020345; inner = $true; expected = "policy-blocked" }
-        @{ case = "そのほかの HRESULT"; hresult = -2147024894; inner = $true; expected = "load-failed" }
+        # 0x80131515（ネットワーク上の場所から来たアセンブリ）= -2146233067、0x800711C7（WDAC の方針）= -2147020345
+        @{ case = "0x80131515 が外の例外"; hresult = -2146233067; shape = "outer"; expected = "blocked" }
+        @{ case = "0x80131515 が内側の例外"; hresult = -2146233067; shape = "inner"; expected = "blocked" }
+        @{ case = "0x800711C7 が外の例外"; hresult = -2147020345; shape = "outer"; expected = "policy-blocked" }
+        @{ case = "0x800711C7 が内側の例外"; hresult = -2147020345; shape = "inner"; expected = "policy-blocked" }
+        # PowerShell からメソッドを呼んだときの形: MethodInvocationException → TargetInvocationException → FileLoadException
+        @{ case = "0x800711C7 が 3 段の鎖の奥"; hresult = -2147020345; shape = "chain"; expected = "policy-blocked" }
+        @{ case = "そのほかの HRESULT"; hresult = -2147024894; shape = "inner"; expected = "load-failed" }
     ) {
-        param ($case, $hresult, $inner, $expected)
-        $exception = New-Object System.Runtime.InteropServices.COMException "x", $hresult
-        if ($inner) {
-            $exception = New-Object System.IO.FileLoadException "outer", $exception
+        param ($case, $hresult, $shape, $expected)
+        switch ($shape) {
+            "outer" { $exception = New-Object System.Runtime.InteropServices.COMException "x", $hresult }
+            "inner" {
+                $exception = New-Object System.IO.FileLoadException "outer", (New-Object System.Runtime.InteropServices.COMException "x", $hresult)
+            }
+            "chain" {
+                $load = New-Object System.IO.FileLoadException "load"
+                # HResult の setter は protected なので、リフレクションで決める
+                [System.Exception].GetProperty("HResult").GetSetMethod($true).Invoke($load, @($hresult))
+                $target = New-Object System.Reflection.TargetInvocationException $load
+                $exception = New-Object System.Management.Automation.MethodInvocationException "invoke", $target
+            }
         }
         getNativeLoadFailureReason $exception | Should -Be $expected
     }
 
-    It "HRESULT の無い例外・例外が無いときは load-failed" {
+    It "そのほかの例外・例外が無いときは load-failed" {
         getNativeLoadFailureReason (New-Object System.IO.FileNotFoundException "x") | Should -Be "load-failed"
         getNativeLoadFailureReason $null | Should -Be "load-failed"
     }

@@ -97,11 +97,11 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 - C# の型名を書くのは `native.ps1` だけ。ほかのファイルは `getNativeCore` が返す値で呼ぶ。
 - 読み込み: `[Reflection.Assembly]::LoadFrom`。`native.ps1` の 1 か所だけ。読めないときに `Assembly.Load(byte[])` で読み直さない（AMSI と EDR に咎められる形のため）。
 - `getNativeCore` は、最初に言語モード（`$ExecutionContext.SessionState.LanguageMode`）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは `LoadFrom` が失敗し、`try`/`catch` の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（試作で確かめた）。
-- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・アプリケーション制御（WDAC）の方針に止められた（`policy-blocked`。0x800711C7。画面の短い理由は `blocked` と同じ）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。DLL が置いてあるのに使えないときは、画面の起動のときに理由を `gui_error_log.txt` に書く（下のステータスバーと同じ時機）。
+- 「DLL なし」の経路に切り替える条件と、そのときの理由（`getNativeCoreStatus` の `Reason`）: PowerShell の経路に倒す切り替え（`disabled`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・DLL が無い（`no-dll`）・ソースが無い（`no-source`）・ソースを読めない（`source-unreadable`。ロック・権限）・版の印が違う（`stale`）・ブロックされている（`blocked`。0x80131515）・WDAC（App Control for Business）の方針に止められた（`policy-blocked`。0x800711C7。画面の短い理由は `blocked` と同じ）・そのほかの読み込みの失敗（`load-failed`）・口の版が違う（`contract`）。使えるときは `loaded`。`Placed` は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。DLL が置いてあるのに使えないときは、画面の起動のときに理由を `gui_error_log.txt` に書く（下のステータスバーと同じ時機）。
 - 作業スレッドには `getNativeCore` の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。司令が `exportNativeCoreState` で渡す形にし、取り込みのワーカーはスレッドの始めに `importNativeCoreState` で受け取る（決め直さない。PowerShell の経路に倒す切り替えも一緒に渡る）。`tests/meta/safety.Tests.ps1` が、取り込みのワーカーに渡していることを確かめる。
 - どの経路を通ったかを、ログと perf の結果に出す。インデックス作成のログには、取り込みの始めに 1 行（C# の部品で読むか、使わないときは理由）を書く。perf の取り込みの結果（`tools/perf/measure_ingest.ps1` の JSON の `Native`）には理由を出す。
 - **PowerShell の経路に切り替える仕組み**（`setNativeCoreEnabled $false`）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで `getNativeCore` に「使わない」と言わせる。
-- **ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ**（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。
+- **ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ**（理由つき: ビルドが古い・ブロックされている（0x80131515）・方針に止められた（0x800711C7）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。
   - 画面の起動のとき（`loadStartupData` の終わり）に、裏の仕事で `getNativeCoreStatus` を 1 回だけ呼んで決める（`ui/shell/status_bar.ps1` の `startNativeStatusCheck`。ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。結果は、ステータスバーとバージョン情報の両方へ渡す。出すかと文言は判断層の `getNativeStatusView`（`ui/shell/status_bar_view.ps1`）、出す先はステータスバーの右の `NativeStatusText`（`ui/shell/status_bar.ps1` の `showNativeStatus`）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。使えない理由の短い文は、ステータスバーとバージョン情報で同じ関数（`getNativeShortReason`）から取る。理由ごとの文言は [画面に出すメッセージの一覧](../gui/messages.md#画面全体)、利用者と管理者向けの説明は [高速化モジュールの導入](../../guide/native.md#ステータスバーの知らせ)。
   - 出さない理由: 使っている（`loaded`）・DLL が無い（`no-dll`）・制限言語モード（`language-mode`）・単一 .ps1 版（`single-script`）・PowerShell の道に倒す切り替え（`disabled`）。
   - **バージョン情報**の「高速化モジュール：」の行には、いつも出す。使っている（版 = ソースの SHA-256 の先頭 12 文字。`getNativeCoreStatus` の `Mark`）・置いていない・使えない（理由つき。制限言語モード・単一 .ps1 版も理由として出す）。ダイアログは、上の裏の仕事の結果（`ui/about_dialog.ps1` の `setAboutNativeStatus` で覚えたもの）を文にして出すだけ。文は判断層の `getAboutNativeText`（`ui/about_view.ps1`）。
@@ -118,6 +118,7 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 | `\\localhost\共有` | — | 読めない（0x80070002。ローカルのパスとして探される） |
 | 読み取り専用・MOTW なし | MyComputer | 読める |
 | 読み取り専用＋MOTW に `Unblock-File` | — | `Unblock-File` はエラー無しで返るが印が残り、読めない |
+| WDAC（App Control for Business）でフォルダを拒む方針（2026-12-05。GitHub Actions の Windows Server 2025 の実行機。#393 の run 47385632909） | — | 読めない（0x800711C7。CodeIntegrity のイベント 3077・3033 が残る） |
 
 - 起動のときに `scripts\` 全体へ `Unblock-File` をかけている（`gui.ps1`・`tebunko.bat`）。DLL も含まれるので、EDR からは「Mark-of-the-Web を外して、署名の無い DLL を読み込む」形に見える（[開示事項](../../safety/disclosure.md#c-の部品dll)）。
 - 書けない置き場では起動時の `Unblock-File` が黙って効かないので、読み込みの失敗の理由（ブロックされている）をステータスバーとログに出す。

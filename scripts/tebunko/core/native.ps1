@@ -17,7 +17,7 @@
 #   blocked        読み込みを断られた。.NET Framework が「ネットワーク上の場所から来たアセンブリ」として断るときの HRESULT 0x80131515
 #                  （COR_E_NOTSUPPORTED。Mark-of-the-Web が付いた DLL・IP アドレスの UNC など。docs/design/structure/native.md）。
 #                  同じ HRESULT はほかの「使えない操作」でも出うるが、LoadFrom の失敗としては置き場の理由として扱う
-#   policy-blocked アプリケーション制御（WDAC・App Control for Business）の方針に読み込みを止められた。HRESULT 0x800711C7
+#   policy-blocked WDAC（App Control for Business）の方針に読み込みを止められた。HRESULT 0x800711C7
 #                  （ERROR_SYSTEM_INTEGRITY_POLICY。CodeIntegrity のイベント 3077・3033 が残る）。画面の短い文は blocked と同じ
 #   load-failed    そのほかの理由で読み込めなかった
 #   contract       DLL の口の版が、このスクリプトと違う
@@ -116,7 +116,7 @@ function getNativeLoadFailureReason {
         switch ($current.HResult) {
             # 0x80131515（COR_E_NOTSUPPORTED）: ネットワーク上の場所から来たアセンブリとして断られた
             -2146233067 { return "blocked" }
-            # 0x800711C7（ERROR_SYSTEM_INTEGRITY_POLICY）: アプリケーション制御（WDAC）の方針に止められた
+            # 0x800711C7（ERROR_SYSTEM_INTEGRITY_POLICY）: WDAC（App Control for Business）の方針に止められた
             -2147020345 { return "policy-blocked" }
         }
         $current = $current.InnerException
