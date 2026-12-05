@@ -4889,11 +4889,11 @@
 <li>C# の型名を書くのは <code>native.ps1</code> だけ。ほかのファイルは <code>getNativeCore</code> が返す値で呼ぶ。</li>
 <li>読み込み: <code>[Reflection.Assembly]::LoadFrom</code>。<code>native.ps1</code> の 1 か所だけ。読めないときに <code>Assembly.Load(byte[])</code> で読み直さない（AMSI と EDR に咎められる形のため）。</li>
 <li><code>getNativeCore</code> は、最初に言語モード（<code>$ExecutionContext.SessionState.LanguageMode</code>）を見て、FullLanguage でなければ、DLL のメソッドを 1 つも呼ばずに「使わない」と決める。catch に頼らない。制限言語モードでは <code>LoadFrom</code> が失敗し、<code>try</code>/<code>catch</code> の中でもメソッドを呼ぶと例外が呼んだ側へ出るため（試作で確かめた）。</li>
-<li>「DLL なし」の経路に切り替える条件と、そのときの理由（<code>getNativeCoreStatus</code> の <code>Reason</code>）: PowerShell の経路に倒す切り替え（<code>disabled</code>）・制限言語モード（<code>language-mode</code>）・単一 .ps1 版（<code>single-script</code>）・DLL が無い（<code>no-dll</code>）・ソースが無い（<code>no-source</code>）・ソースを読めない（<code>source-unreadable</code>。ロック・権限）・版の印が違う（<code>stale</code>）・ブロックされている（<code>blocked</code>。0x80131515）・そのほかの読み込みの失敗（<code>load-failed</code>）・口の版が違う（<code>contract</code>）。使えるときは <code>loaded</code>。<code>Placed</code> は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。DLL が置いてあるのに使えないときは、画面の起動のときに理由を <code>gui_error_log.txt</code> に書く（下のステータスバーと同じ時機）。</li>
+<li>「DLL なし」の経路に切り替える条件と、そのときの理由（<code>getNativeCoreStatus</code> の <code>Reason</code>）: PowerShell の経路に倒す切り替え（<code>disabled</code>）・制限言語モード（<code>language-mode</code>）・単一 .ps1 版（<code>single-script</code>）・DLL が無い（<code>no-dll</code>）・ソースが無い（<code>no-source</code>）・ソースを読めない（<code>source-unreadable</code>。ロック・権限）・版の印が違う（<code>stale</code>）・ブロックされている（<code>blocked</code>。0x80131515）・WDAC（App Control for Business）の方針に止められた（<code>policy-blocked</code>。0x800711C7。画面の短い理由は <code>blocked</code> と同じ）・そのほかの読み込みの失敗（<code>load-failed</code>）・口の版が違う（<code>contract</code>）。使えるときは <code>loaded</code>。<code>Placed</code> は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。DLL が置いてあるのに使えないときは、画面の起動のときに理由を <code>gui_error_log.txt</code> に書く（下のステータスバーと同じ時機）。</li>
 <li>作業スレッドには <code>getNativeCore</code> の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。司令が <code>exportNativeCoreState</code> で渡す形にし、取り込みのワーカーはスレッドの始めに <code>importNativeCoreState</code> で受け取る（決め直さない。PowerShell の経路に倒す切り替えも一緒に渡る）。<code>tests/meta/safety.Tests.ps1</code> が、取り込みのワーカーに渡していることを確かめる。本文の組み立て（T2）はインデクサの司令のスレッドが自分で <code>getNativeCore</code> を呼ぶので、渡すものは無い。照合のプールには、検索の司令が <code>searchContentIndex</code> で決めた結果を引数で渡す（照合のプールが <code>getNativeCore</code> を読み込まないことは、<code>tests/tebunko/search/native_match.Tests.ps1</code>（タグ <code>Meta</code>）が確かめる）。</li>
 <li>どの経路を通ったかを、ログと perf の結果に出す。インデックス作成のログには、取り込みの始めに 1 行（C# の部品で読むか、使わないときは理由）を書く。perf の取り込みの結果（<code>tools/perf/measure_ingest.ps1</code> の JSON の <code>Native</code>）には理由を出す。本文の組み立て（T2）は、C# が組み立てずに PowerShell の道でやり直したフォルダを、理由つきでインデックス作成のログに 1 行（色なし。<code>高速化モジュールを使わずにまとめました（&lt;フォルダ&gt;）: &lt;理由&gt;</code>。1 回の作成で同じフォルダ・理由は 1 行）出す（<code>publishIndexFolders</code>）。フォルダごとの経路は <code>convertFolderToContentIndex</code> の戻り値の <code>Native</code>（<code>built</code>・<code>fallback</code>・空）と <code>NativeReason</code>。perf の検索の結果（result.json の検索の <code>Native</code>）にも理由を出す。perf の入力 <code>native</code> が 1 のときは、置いた DLL を別のプロセスで読み込めること（<code>loaded</code>）を確かめてから測る（読み込めなければ失敗にする）。</li>
 <li><strong>PowerShell の経路に切り替える仕組み</strong>（<code>setNativeCoreEnabled $false</code>）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで <code>getNativeCore</code> に「使わない」と言わせる。</li>
-<li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。</li>
+<li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・ブロックされている（0x80131515）・方針に止められた（0x800711C7）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。</li>
 <li>画面の起動のとき（<code>loadStartupData</code> の終わり）に、裏の仕事で <code>getNativeCoreStatus</code> を 1 回だけ呼んで決める（<code>ui/shell/status_bar.ps1</code> の <code>startNativeStatusCheck</code>。ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。結果は、ステータスバーとバージョン情報の両方へ渡す。出すかと文言は判断層の <code>getNativeStatusView</code>（<code>ui/shell/status_bar_view.ps1</code>）、出す先はステータスバーの右の <code>NativeStatusText</code>（<code>ui/shell/status_bar.ps1</code> の <code>showNativeStatus</code>）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。使えない理由の短い文は、ステータスバーとバージョン情報で同じ関数（<code>getNativeShortReason</code>）から取る。理由ごとの文言は <a href="../../gui/messages/#画面全体">画面に出すメッセージの一覧</a>、利用者と管理者向けの説明は <a href="../../../guide/native/#ステータスバーの知らせ">高速化モジュールの導入</a>。</li>
 <li>出さない理由: 使っている（<code>loaded</code>）・DLL が無い（<code>no-dll</code>）・制限言語モード（<code>language-mode</code>）・単一 .ps1 版（<code>single-script</code>）・PowerShell の道に倒す切り替え（<code>disabled</code>）。</li>
 <li><strong>バージョン情報</strong>の「高速化モジュール：」の行には、いつも出す。使っている（版 = ソースの SHA-256 の先頭 12 文字。<code>getNativeCoreStatus</code> の <code>Mark</code>）・置いていない・使えない（理由つき。制限言語モード・単一 .ps1 版も理由として出す）。ダイアログは、上の裏の仕事の結果（<code>ui/about_dialog.ps1</code> の <code>setAboutNativeStatus</code> で覚えたもの）を文にして出すだけ。文は判断層の <code>getAboutNativeText</code>（<code>ui/about_view.ps1</code>）。</li>
@@ -4948,6 +4948,11 @@
 <td>—</td>
 <td><code>Unblock-File</code> はエラー無しで返るが印が残り、読めない</td>
 </tr>
+<tr>
+<td>WDAC（App Control for Business）でフォルダを拒む方針（2026-12-05。GitHub Actions の Windows Server 2025 の実行機。#393 の run 47385632909）</td>
+<td>—</td>
+<td>読めない（0x800711C7。CodeIntegrity のイベント 3077・3033 が残る）</td>
+</tr>
 </tbody>
 </table>
 <ul>
@@ -4957,7 +4962,7 @@
 <li>冷えた状態の <code>LoadFrom</code> は平均 30 ms（13〜53 ms。2 回目 20 ms）。ARM64 の VM（Defender 以外のウイルス対策）で測った値。</li>
 <li>x64・Defender ありでも、冷えた <code>LoadFrom</code> は約 20 ms（保護なし 20.0 ms・保護あり 20.2 ms・DLL のフォルダを除外 19.8 ms。温まった 2 回目は 8.2〜8.7 ms）で、保護の有無で差は無かった。型を引いてメソッドを 1 回呼ぶまでで約 33 ms、ビルドは約 250 ms（PoC #368。run 46910673433。Xeon 8370C・4 論理コア。EPYC 7763 ではないので時間は参考）。検索の 1 回目の時間には効かない。Defender が <code>LoadFrom</code> の時点で検査したか（書き込みの時点で済んでいたか）は見分けられない。</li>
 <li>制限言語モード（マシンの環境変数 <code>__PSLockdownPolicy=4</code> で再現。プロセスの環境変数では効かない）で、言語モードを先に見る形は <code>$null</code> を返し、例外もエラーも出なかった（PoC #368）。</li>
-<li>AppLocker・WDAC の方針の下では、AppLocker で強制した制限言語モードは <code>language-mode</code>、AppLocker の DLL の規則の下は <code>loaded</code>、WDAC で DLL を拒むと 0x800711C7 で <code>load-failed</code>（<code>blocked</code> にはならない）になる（理由と確かめた範囲は <a href="../../../guide/native/#制限のある環境applockerwdac">制限のある環境</a>）。</li>
+<li>AppLocker・WDAC の方針の下では、AppLocker で強制した制限言語モードは <code>language-mode</code>、AppLocker の DLL の規則の下は <code>loaded</code>、WDAC で DLL を拒むと 0x800711C7 で <code>policy-blocked</code>（画面の短い理由は <code>blocked</code> と同じ「Windows がブロック」）になる（理由と確かめた範囲は <a href="../../../guide/native/#制限のある環境applockerwdac">制限のある環境</a>）。</li>
 <li>未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・WDAC で強制された制限言語モード。</li>
 </ul>
 <h3 id="本文の組み立てt2">本文の組み立て（T2）<a class="headerlink" href="#本文の組み立てt2" title="Permanent link">&para;</a></h3>

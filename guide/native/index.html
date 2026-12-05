@@ -4804,13 +4804,13 @@ DLL の SHA-256: &lt;64 文字&gt;
 </tr>
 <tr>
 <td><code>Windows がブロック</code></td>
-<td>Windows が読み込みを断った（<code>blocked</code>。0x80131515）。DLL にダウンロードしたことを示す印が付いている、または IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いている</td>
-<td>下の「共有フォルダに置くとき」と「注意」を見てください</td>
+<td>Windows が読み込みを断った。理由は 2 つあります。(1) <code>blocked</code>（0x80131515）: DLL にダウンロードしたことを示す印が付いている、または IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いている。(2) <code>policy-blocked</code>（0x800711C7）: WDAC（App Control for Business）の方針が DLL を止めた（イベントログの CodeIntegrity に 3077・3033 が残る）</td>
+<td>(1) は下の「共有フォルダに置くとき」と「注意」を見てください。(2) は情報システム部門に、方針で <code>scripts\native</code> のフォルダか DLL を許可するよう相談してください（許可しなくても PowerShell だけで動きます）</td>
 </tr>
 <tr>
 <td><code>読み込みエラー</code></td>
-<td>そのほかの理由で読み込めない（<code>load-failed</code>）。DLL が壊れている、<code>\\localhost\共有</code> に置いている、WDAC が DLL を止めた（記録の「詳細」に <code>An Application Control policy has blocked this file</code>・<code>0x800711C7</code>）、など</td>
-<td>WDAC で止められたときは、下の「制限のある環境」を見てください。そのほかはビルドし直します。直らなければ、記録の「詳細」を添えて報告してください</td>
+<td>そのほかの理由で読み込めない（<code>load-failed</code>）。DLL が壊れている、<code>\\localhost\共有</code> に置いている、など</td>
+<td>ビルドし直します。直らなければ、記録の「詳細」を添えて報告してください</td>
 </tr>
 <tr>
 <td><code>ソースファイルなし</code></td>
@@ -4978,7 +4978,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 <tr>
 <td>WDAC（App Control for Business）の、すべてを許す方針に DLL のフォルダを拒むパスの規則を 1 つ足した形</td>
 <td>起動します</td>
-<td>使わない（PowerShell だけで動く）。ステータスバーに <code>高速化モジュール: 無効（読み込みエラー）</code> と出ます（記録の「詳細」に <code>0x800711C7</code>）</td>
+<td>使わない（PowerShell だけで動く）。ステータスバーに <code>高速化モジュール: 無効（Windows がブロック）</code> と出ます（記録の「理由」は <code>policy-blocked</code>、「詳細」に <code>0x800711C7</code>）</td>
 </tr>
 <tr>
 <td>WDAC の、すべてを許す方針に別の置き場を拒む規則を足した形（tebunko は拒まない）</td>
