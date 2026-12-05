@@ -194,12 +194,38 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         ($summary.Unexpected | Select-Object -First 5) -join "`n" | Should -Be ""
     }
 
+    It "地域の設定が <culture> でも、色の [] の部品は大文字と小文字を区別せずに捨てる（[WHITE]・[White]）" -TestCases @(
+        @{ culture = "en-US" }
+        @{ culture = "tr-TR" }
+    ) {
+        param ($culture)
+        $core = $script:core
+        $request = New-Object ($core.XlsxFormatter.Assembly.GetType("Tebunko.Native.XlsxFormatRequest"))
+        $request.Contract = $core.Contract
+        $request.Values = [string[]]@("1", "2", "-3")
+        $request.IsText = [bool[]]@($false, $false, $false)
+        $request.FormatIds = [int[]]@(164, 165, 166)
+        $request.FormatCodes = [string[]]@('[WHITE]0', '[White]0.0', '0;[MAGENTA]-0')
+        $formatter = $core.XlsxFormatter
+        $thread = [System.Threading.Thread]::CurrentThread
+        $saved = $thread.CurrentCulture
+        try {
+            $thread.CurrentCulture = [System.Globalization.CultureInfo]::new($culture)
+            $result = $formatter::Format($request)
+        } finally {
+            $thread.CurrentCulture = $saved
+        }
+        ($result.Reasons | Where-Object { $_ }) -join "|" | Should -Be ""
+        ($result.Texts -join "|") | Should -Be "1|2.0|-3"
+    }
+
     It "確かめていない部品に当たったら、字を作らずに読めないを返す（<label>）" -TestCases @(
         @{ label = "表に無い組み込みの書式"; id = 23; code = $null; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: builtin:23" }
         @{ label = "知らない [] の部品"; id = 164; code = '[foo]0'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: bracket" }
         @{ label = "システムの長い日付の形を受け取っていない"; id = 164; code = '[$-F800]dddd'; value = "1"; isText = $false; longDate = ""; reason = "unsupported-format: system:F800" }
         @{ label = "[DBNum4]"; id = 164; code = '[DBNum4]0'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnum" }
         @{ label = "@ が 4 つ目以外の区切りにある文字"; id = 164; code = '0;@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
+        @{ label = "日付の書式の確かめていない言語"; id = 164; code = '[$-407]dddd'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:407" }
         @{ label = "数でない値"; id = 0; code = $null; value = "abc"; isText = $false; longDate = "x"; reason = "FormatException:*" }
     ) {
         param ($id, $code, $value, $isText, $longDate, $reason)

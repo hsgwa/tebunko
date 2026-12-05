@@ -171,6 +171,7 @@ namespace Tebunko.Native
         const string EraShort = "令平昭大明";
         const string EraLong = "令和平成昭和大正明治";
         const string CondPattern = @"^(<=|>=|<>|<|>|=)\s*(-?[0-9.]+(?:[eE][+-]?\d+)?)$";
+        // (?i) の大文字と小文字の比べは、地域の設定に依らない形（RegexOptions.CultureInvariant）で使う（tr-TR では I と i が対にならない）
         const string ColorPattern = @"^(?i)(black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)$";
         const string DbNumPattern = @"^(?i)dbnum\d$";
 
@@ -459,11 +460,11 @@ namespace Tebunko.Native
                 tokens.Add(new FormatToken(FormatTokenKind.Locale, lcid.ToUpperInvariant()));
                 return j + 1;
             }
-            if (Regex.IsMatch(inner, ColorPattern, RegexOptions.None, RegexTimeout))
+            if (Regex.IsMatch(inner, ColorPattern, RegexOptions.CultureInvariant, RegexTimeout))
             {
                 return j + 1;
             }
-            if (Regex.IsMatch(inner, DbNumPattern, RegexOptions.None, RegexTimeout))
+            if (Regex.IsMatch(inner, DbNumPattern, RegexOptions.CultureInvariant, RegexTimeout))
             {
                 tokens.Add(new FormatToken(FormatTokenKind.DbNum, inner));
                 return j + 1;
@@ -593,11 +594,28 @@ namespace Tebunko.Native
                         section.IsDate = true;
                     }
                 }
+                if (section.IsDate)
+                {
+                    CheckDateLocale(tokens);
+                }
                 list.Add(section);
             }
             FormatSection[] sections = list.ToArray();
             parsed[code] = sections;
             return sections;
+        }
+
+        // 日付の部品がある区切りの [$-xxx] の言語は、日本語（411）・英語（米国）（409）・指定なしだけを読む。
+        // ほかの言語（例 [$-407] のドイツ語）は曜日・月の名前がその言語で出るので、英語の名前を返さずに読めないにする
+        static void CheckDateLocale(List<FormatToken> tokens)
+        {
+            foreach (FormatToken t in tokens)
+            {
+                if (t.Kind == FormatTokenKind.Locale && t.Text != "411" && t.Text != "409" && t.Text != "")
+                {
+                    throw new XlsxFormatUnsupportedException("locale:" + t.Text, "日付の書式の言語 " + t.Text + " は確かめていない");
+                }
+            }
         }
 
         // システムの長い日付（[$-F800]）・時刻（[$-F400]）の区切りは、区切りごと頼みの形に置き換える
