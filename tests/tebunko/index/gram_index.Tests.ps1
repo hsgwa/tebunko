@@ -139,6 +139,8 @@ Describe "区画の見出しと部分の一覧" -Tag Unit {
         @{ name = "部分の長さが負"; edit = { param ($b) setInt $b ($b.Length - 3 * 24 + 16) -1 8 } }
         @{ name = "同じ種類の部分が 2 つ"; edit = { param ($b) [System.Array]::Copy($b, $b.Length - 3 * 24, $b, $b.Length - 2 * 24, 4) } }
         @{ name = "辞書が無い（種類が違う）"; edit = { param ($b) $b[$b.Length - 2 * 24] = [byte][char]'X' } }
+        @{ name = "文書の一覧の場所が辞書を指す（場所だけが化けた）"; edit = { param ($b) setInt $b ($b.Length - 24 + 8) ([System.BitConverter]::ToInt64($b, $b.Length - 2 * 24 + 8)) 8 } }
+        @{ name = "辞書の場所が文書の表に重なる"; edit = { param ($b) setInt $b ($b.Length - 2 * 24 + 8) ([System.BitConverter]::ToInt64($b, $b.Length - 3 * 24 + 8) + 1) 8 } }
     ) {
         convertFromGramSegmentHeader (newHeaderBytes $edit) | Should -BeNullOrEmpty
     }
