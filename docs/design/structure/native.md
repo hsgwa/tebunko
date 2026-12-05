@@ -125,7 +125,8 @@ C# の部品に切り替えたのは、インデックス作成の Word・PowerP
 - 冷えた状態の `LoadFrom` は平均 30 ms（13〜53 ms。2 回目 20 ms）。ARM64 の VM（Defender 以外のウイルス対策）で測った値。
 - x64・Defender ありでも、冷えた `LoadFrom` は約 20 ms（保護なし 20.0 ms・保護あり 20.2 ms・DLL のフォルダを除外 19.8 ms。温まった 2 回目は 8.2〜8.7 ms）で、保護の有無で差は無かった。型を引いてメソッドを 1 回呼ぶまでで約 33 ms、ビルドは約 250 ms（PoC #368。run 46910673433。Xeon 8370C・4 論理コア。EPYC 7763 ではないので時間は参考）。検索の 1 回目の時間には効かない。Defender が `LoadFrom` の時点で検査したか（書き込みの時点で済んでいたか）は見分けられない。
 - 制限言語モード（マシンの環境変数 `__PSLockdownPolicy=4` で再現。プロセスの環境変数では効かない）で、言語モードを先に見る形は `$null` を返し、例外もエラーも出なかった（PoC #368）。
-- 未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・AppLocker・WDAC で強制された制限言語モードで PowerShell の経路に切り替わるか。
+- AppLocker・WDAC の方針の下では、AppLocker で強制した制限言語モードは `language-mode`、AppLocker の DLL の規則の下は `loaded`、WDAC で DLL を拒むと 0x800711C7 で `load-failed`（`blocked` にはならない）になる（理由と確かめた範囲は [制限のある環境](../../guide/native.md#制限のある環境applockerwdac)）。
+- 未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・WDAC で強制された制限言語モード。
 
 ### Word・PowerPoint の読み手（T1 抽出の一部）
 
