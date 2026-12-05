@@ -61,7 +61,8 @@ function testGramFilterUsable {
     # 絞りの条件（search/search_gram.ps1 の newSearchFilter）で、今の gram 索引が絞れるか。
     # 今の索引は本文の欄だけを持ち、lower-invariant-v1 でそろえ、「集まりを全部含む」文書だけを引ける（いくつ以上を数える読み方は無い）。
     # これに合わない条件・節の無い条件は $false（絞らず、全部を照合する）。
-    # 今はどの区画も読み方が同じなので条件だけで決まる。行まで絞る区画が入ると、引けるかが区画ごとに変わるので、区画も引数に取る形になる
+    # 文書まで で引けるかは条件だけで決まる（どの区画も文書の一覧を持つ）。行まで（記録まで の区画を C# の部品で）引けるかは、
+    # 区画ごとに getGramRecordQueryLayout が決める（引けない区画は文書まで で引く）
     param (
         $filter
     )
@@ -76,6 +77,30 @@ function testGramFilterUsable {
         }
     }
     return $true
+}
+
+function getGramRecordQueryLayout {
+    # 区画（見出し header。convertFromGramSegmentHeader の結果）を、行まで（同じ記録が全部の節を満たす文書だけ）引けるときに、
+    # C# の部品（queryNativeGramSegment）に渡す部分の場所を返す。引けないとき（細かさが 記録まで でない・記録の一覧が無いか、
+    # 文書の一覧より前にある・長さが塊の始まりの表より短い）は $null（その区画は文書の一覧だけで、ファイルまで絞る）。
+    # 記録の一覧の中身が決まりに合うか（塊の始まり・項目・記録の番号）は、引くときに C# が確かめ、合わなければ文書まで に倒す
+    param (
+        $header
+    )
+
+    if ($null -eq $header -or $header.Granularity -cne ${gramGranularityRecord}) {
+        return $null
+    }
+    $list = $header.Parts[${gramPartRecordList}]
+    $layout = $header.Layout
+    if ($null -eq $list -or $list.Offset -lt $layout.PostingsPos + 4L * $header.PostingCount -or $list.Length -lt 16L + 8L * $header.GramCount) {
+        return $null
+    }
+    return @{
+        FileCount = [int]$header.FileCount; GramCount = [int]$header.GramCount; RecordsPos = [long]$layout.RecordsPos
+        GramsPos = [long]$layout.GramsPos; OffsetsPos = [long]$layout.OffsetsPos; PostingsPos = [long]$layout.PostingsPos
+        RecordListPos = [long]$list.Offset; RecordListLength = [long]$list.Length
+    }
 }
 
 function convertToGramPartTag {

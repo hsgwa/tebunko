@@ -63,6 +63,45 @@ Describe "testGramFilterUsable" -Tag Unit {
     }
 }
 
+Describe "getGramRecordQueryLayout（行まで引ける区画か）" -Tag Unit {
+    It "記録まで の区画は、C# の部品に渡す部分の場所を返す" {
+        # 文書 2・名前 10 バイト・2-gram 3・組 4。記録の一覧は 16 + 8 × 3 + 塊 5 バイト
+        $layout = newGramSegmentLayout 2 10 3 4 "record" @(@{ Tag = "RECL"; Length = 45 })
+        $header = convertFromGramSegmentHeader (convertToGramSegmentHeader $layout)
+        $got = getGramRecordQueryLayout $header
+        $docs = $layout.Parts[0].Offset
+        $got.FileCount | Should -Be 2
+        $got.GramCount | Should -Be 3
+        $got.RecordsPos | Should -Be ($docs + 32)
+        $got.GramsPos | Should -Be $layout.Parts[1].Offset
+        $got.OffsetsPos | Should -Be ($layout.Parts[1].Offset + 12)
+        $got.PostingsPos | Should -Be $layout.Parts[2].Offset
+        $got.RecordListPos | Should -Be $layout.Parts[3].Offset
+        $got.RecordListLength | Should -Be 45
+    }
+
+    It "行まで引けない区画は null: <name>" -TestCases @(
+        @{ name = "見出しが無い"; granularity = ""; parts = @() }
+        @{ name = "文書まで の区画"; granularity = "document"; parts = @() }
+        @{ name = "文書まで の区画が記録の一覧を持つ"; granularity = "document"; parts = @(@{ Tag = "RECL"; Length = 45 }) }
+        @{ name = "記録まで なのに記録の一覧が無い"; granularity = "record"; parts = @(@{ Tag = "RECT"; Length = 8 }) }
+        @{ name = "記録の一覧が塊の始まりの表より短い"; granularity = "record"; parts = @(@{ Tag = "RECL"; Length = 39 }) }
+    ) {
+        param ($name, $granularity, $parts)
+        $header = $null
+        if ($granularity) {
+            $header = convertFromGramSegmentHeader (convertToGramSegmentHeader (newGramSegmentLayout 2 10 3 4 $granularity $parts))
+        }
+        getGramRecordQueryLayout $header | Should -BeNullOrEmpty
+    }
+
+    It "記録の一覧が文書の一覧より前を指す区画は null" {
+        $header = convertFromGramSegmentHeader (convertToGramSegmentHeader (newGramSegmentLayout 2 10 3 4 "record" @(@{ Tag = "RECL"; Length = 45 })))
+        $header.Parts["RECL"].Offset = $header.Layout.PostingsPos
+        getGramRecordQueryLayout $header | Should -BeNullOrEmpty
+    }
+}
+
 Describe "区画の見出しと部分の一覧" -Tag Unit {
     BeforeAll {
         function script:newHeaderBytes {

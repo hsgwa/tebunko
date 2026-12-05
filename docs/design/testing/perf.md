@@ -70,6 +70,7 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
       - `Route`（経路）… `gram`（gram 索引で pack を絞って照合した）・`all`（絞らずに全部を照合した）・`narrow`（前の検索のヒットだけを照合し直した）。`Search[].RouteCounts` は経路ごとの回数（表の「経路（回数）」）
       - `PacksBeforeNarrow`（絞る前）… 置き場の全部の pack の数（ループの前に 1 回数える。前の `AllPacks`）
       - `PacksAfterNarrow`（絞った後）… 照合した pack の数（経路が `all` なら全部と同じ。前の `Packs`）
+      - `GramRecords` … 経路が `gram` で、C# の部品が 記録まで の区画を行まで引いた回の、候補の記録（行）の数（[gram 索引 の「使う条件と順序」](../index-data/gram-index.md#使う条件と順序)）。行まで引かなかった回は空。表の経路の列に「gram（行まで N 行）」と添える
       - `HitPacks` … ヒットのあった pack の数（ヒットの `Root`・`RelPath` の重なりを除いた数。上限で打ち切った回は打ち切るまでの数）
       - `ProcessReadBytes`・`VolumeReadBytes` … その検索の間にプロセスが読んだバイト数（キャッシュから返した分も入る）・置き場のボリュームが物理的に読んだバイト数。`Search[].FirstProcessReadBytes` が 1 回目、`Search[].ProcessReadBytes` が統計
       - 入力しながらの検索（`typing.csv`）の `Packs`・`GramUsed` は、今の名前のまま（検索の計測だけを改めた）

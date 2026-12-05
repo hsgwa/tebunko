@@ -4,7 +4,7 @@
 #   索引が無い・読めない・壊れている、ファイルが索引より新しい（更新日時か大きさが違う）・索引に載っていないものは、必ず照合する。
 
 function getGramContentIndexFiles {
-    # 照合する本文インデックスのファイルを、getContentIndexFiles と同じ形（@{ Folders; ContentIndexFiles }）に Gram（@{ Total; Candidates }）と All（gram 索引で絞る前の、列挙したすべての本文インデックスのファイル。前の結果の使い回しが、インデックスが変わっていないことを確かめるのに使う）を足して返す。
+    # 照合する本文インデックスのファイルを、getContentIndexFiles と同じ形（@{ Folders; ContentIndexFiles }）に Gram（@{ Total; Candidates; Records（行まで引いた区画の候補の記録の数の合計。どの区画も行まで引かなければ $null） }）と All（gram 索引で絞る前の、列挙したすべての本文インデックスのファイル。前の結果の使い回しが、インデックスが変わっていないことを確かめるのに使う）を足して返す。
     # 絞り込みを使えないとき（検索語から作った絞りの条件（newSearchFilter）で今の索引が絞れない。2-gram を作れない語など・gram 索引の置き場が無い）と、1 つも外せなかったときは $null
     # （呼び出し側が getContentIndexFiles ですべての本文インデックスのファイルを集める）。
     #   simpleMatch: 文字どおりに探すか（正規表現のときは、式から必ず含まれる文字を取り出して絞る）
@@ -38,7 +38,41 @@ function getGramContentIndexFiles {
     $indexRootPath = resolveContentIndexRoot $indexRoot
     if ($null -eq $indexRootPath) { $indexRootPath = $indexRoot.TrimEnd("\") }
 
-    # インデックス名ごとに分ける（別の場所のインデックスは絞らない）
+    $groups = groupGramContentIndexFiles $all $indexRootPath
+    $dropped = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    # 行まで引く C# の部品（無ければ文書まで。区画ごとに決める）と、行まで引いた区画の候補の記録の数の合計（どの区画も行まで引かなければ $null）
+    $core = getNativeCore
+    $records = $null
+    foreach ($name in $groups.Keys) {
+        if ($null -ne $stopSignal -and $stopSignal.Stop) { return $null }
+        $narrowed = dropGramIndexFiles "$($gramRoot.TrimEnd('\'))\$name" $groups[$name] $filter $segmentCache $core $dropped
+        if ($null -ne $narrowed) { $records = [long]$records + $narrowed }
+    }
+
+    if ($null -ne $stopSignal -and $stopSignal.Stop) { return $null }
+    $files = New-Object System.Collections.Generic.List[hashtable]
+    foreach ($item in $all) {
+        if (!$dropped.Contains([string]$item.Path)) {
+            $files.Add($item)
+        }
+    }
+    if ($dropped.Count -eq 0) {
+        # 1 つも外せなかった（索引が無い・古い・どのファイルも語を含みうる）。絞れていないので、$null を返し、呼び出し側が全部のファイルを照合する
+        return $null
+    }
+    $index.ContentIndexFiles = $files.ToArray()
+    $index.Gram = @{ Total = $all.Count; Candidates = $files.Count; Records = $records }; $index.All = $all
+    return $index
+}
+
+function groupGramContentIndexFiles {
+    # 列挙した本文インデックスのファイル（all）のうち、本文インデックスの置き場 indexRootPath の中のものを、インデックス名ごとに分ける
+    # （インデックス名 → List。別の場所のインデックスは絞らないので入れない）
+    param (
+        [object[]]$all,
+        [string]$indexRootPath
+    )
+
     $groups = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[object]]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($item in $all) {
         if (!([string]$item.Root).Equals($indexRootPath, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -54,50 +88,51 @@ function getGramContentIndexFiles {
         }
         $groups[$name].Add($item)
     }
+    return , $groups
+}
 
-    $dropped = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($name in $groups.Keys) {
-        if ($null -ne $stopSignal -and $stopSignal.Stop) { return $null }
-        $segments = New-Object System.Collections.Generic.List[object]
-        try {
-            if (!(openGramIndexSegments "$($gramRoot.TrimEnd('\'))\$name" $segments $segmentCache)) {
-                continue
-            }
-            foreach ($segment in $segments) {
-                $segment.Candidates = getGramFilterCandidates $segment $filter
-            }
-            $selected = selectGramFiles $groups[$name].ToArray() $segments.ToArray()
-            $keptPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-            foreach ($item in $selected.Files) {
-                [void]$keptPaths.Add([string]$item.Path)
-            }
-            foreach ($item in $groups[$name]) {
-                if (!$keptPaths.Contains([string]$item.Path)) {
-                    [void]$dropped.Add([string]$item.Path)
-                }
-            }
-        } catch {
-            # 読めなかったインデックスは絞らない（すべて照合する）
-        } finally {
-            # 入れ物に入れた区画も、ファイルは検索ごとに閉じる（開いたままにすると、ワークスペースの移動・インデックスの削除・まとめ直しで消す区画を妨げる）
-            closeGramSegments $segments.ToArray()
-        }
-    }
+function dropGramIndexFiles {
+    # インデックス名のフォルダ dir の gram 索引で、そのインデックスのファイル（items）のうち絞りの条件 filter を満たさないもののパスを dropped に足す。
+    # 区画ごとに、C# の部品 core があり行まで引ける区画は同じ記録が全部の節を満たす文書だけを、ほかは文書の一覧で全部の節を満たす文書だけを候補にする
+    # （getGramQueryCandidates）。索引が無い・読めないときは何も足さない（すべて照合する）。
+    # 行まで引いた区画の候補の記録の数の合計を返す（どの区画も行まで引かなかったときは $null。古い区画に残った文書も数える目安）
+    param (
+        [string]$dir,
+        $items,
+        $filter,
+        $segmentCache,
+        $core,
+        $dropped
+    )
 
-    if ($null -ne $stopSignal -and $stopSignal.Stop) { return $null }
-    $files = New-Object System.Collections.Generic.List[hashtable]
-    foreach ($item in $all) {
-        if (!$dropped.Contains([string]$item.Path)) {
-            $files.Add($item)
+    $segments = New-Object System.Collections.Generic.List[object]
+    $records = $null
+    try {
+        if (!(openGramIndexSegments $dir $segments $segmentCache)) {
+            return $null
         }
-    }
-    if ($dropped.Count -eq 0) {
-        # 1 つも外せなかった（索引が無い・古い・どのファイルも語を含みうる）。絞れていないので、$null を返し、呼び出し側が全部のファイルを照合する
+        foreach ($segment in $segments) {
+            $segment.Candidates = getGramQueryCandidates $segment $filter $core
+            if ($null -ne $segment.Records) { $records = [long]$records + $segment.Records }
+        }
+        $selected = selectGramFiles $items.ToArray() $segments.ToArray()
+        $keptPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($item in $selected.Files) {
+            [void]$keptPaths.Add([string]$item.Path)
+        }
+        foreach ($item in $items) {
+            if (!$keptPaths.Contains([string]$item.Path)) {
+                [void]$dropped.Add([string]$item.Path)
+            }
+        }
+        return $records
+    } catch {
+        # 読めなかったインデックスは絞らない（すべて照合する）。途中まで足したものは無い（足すのは最後）
         return $null
+    } finally {
+        # 入れ物に入れた区画も、ファイルは検索ごとに閉じる（開いたままにすると、ワークスペースの移動・インデックスの削除・まとめ直しで消す区画を妨げる）
+        closeGramSegments $segments.ToArray()
     }
-    $index.ContentIndexFiles = $files.ToArray()
-    $index.Gram = @{ Total = $all.Count; Candidates = $files.Count }; $index.All = $all
-    return $index
 }
 
 function openGramIndexSegments {

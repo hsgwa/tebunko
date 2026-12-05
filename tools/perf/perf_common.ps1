@@ -234,6 +234,14 @@ function getRouteCounts {
     return $counts
 }
 
+function formatPerfRoute {
+    # 検索の表の「経路（1 回目）」。gram 索引を行まで引いた回は、候補の記録（行）の数を添える（例 gram（行まで 814 行））。経路が無ければ –
+    param ($search)
+    if (!$search.Route) { return "–" }
+    if ($null -ne $search.GramRecords -and "$($search.GramRecords)" -ne "") { return ("{0}（行まで {1:N0} 行）" -f $search.Route, [long]$search.GramRecords) }
+    return [string]$search.Route
+}
+
 function formatPerfRoutes {
     # 検索の表の「経路（回数）」。例 gram 3・all 1
     param ($routeCounts)

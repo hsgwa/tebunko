@@ -198,6 +198,7 @@ function resolveNativeCore {
         ContentIndexBuilder = [Tebunko.Native.ContentIndexBuilder]
         OfficeReader = [Tebunko.Native.OfficeReader]
         GramBuilder = [Tebunko.Native.GramBuilder]
+        GramQuery = [Tebunko.Native.GramQuery]
     }
     return newNativeCoreState "loaded" "" $core
 }
@@ -281,6 +282,38 @@ function writeNativeGramParts {
     }
     $builder = $core.GramBuilder
     return $builder::Write($request)
+}
+
+function queryNativeGramSegment {
+    # C# の部品で、gram 索引の 記録まで の区画 1 つを引き、同じ記録（行）が絞りの条件の全部の節を満たす文書と、その記録の番号を求める
+    # （scripts\native\GramQuery.cs の Query。T4 索引の問い合わせ）。C# は、呼ぶ側が開いて渡したストリーム stream を読むだけ。
+    #   core    : getNativeCore の結果
+    #   layout  : 区画の中の部分の場所（gram_index.ps1 の getGramRecordQueryLayout の結果）
+    #   clauses : 節ごとの 2-gram（uint32[] の並び）
+    #   checkStarts: 記録の一覧の塊の始まりを全部確かめるか（区画を初めて引くとき）
+    # C# の答え（GramQueryResult。Done・Reason・Documents・Records・RecordCount）を返す
+    param (
+        $core,
+        [System.IO.Stream]$stream,
+        [hashtable]$layout,
+        [object[]]$clauses,
+        [bool]$checkStarts
+    )
+
+    $request = New-Object Tebunko.Native.GramQueryRequest
+    $request.Contract = $core.Contract
+    $request.Segment = $stream
+    foreach ($name in $layout.Keys) {
+        $request.$name = $layout[$name]
+    }
+    $grams = New-Object 'uint32[][]' $clauses.Count
+    for ($i = 0; $i -lt $clauses.Count; $i++) {
+        $grams[$i] = [uint32[]]$clauses[$i]
+    }
+    $request.Clauses = $grams
+    $request.CheckStarts = $checkStarts
+    $query = $core.GramQuery
+    return $query::Query($request)
 }
 
 function getNativeCore {
