@@ -1,6 +1,7 @@
 scripts/shared/core/close_trace.ps1	PSAvoidUsingEmptyCatchBlock	1
 scripts/shared/core/diagnostics.ps1	PSAvoidUsingEmptyCatchBlock	8
 scripts/shared/core/folder.ps1	PSAvoidUsingEmptyCatchBlock	2
+scripts/shared/core/fs.ps1	PSAvoidUsingEmptyCatchBlock	3
 scripts/shared/core/pdf_file.ps1	PSPlaceOpenBrace	4
 scripts/shared/core/pdf_file.ps1	PSUseLiteralInitializerForHashtable	1
 scripts/shared/core/worker_pool.ps1	PSAvoidUsingEmptyCatchBlock	3
@@ -22,7 +23,6 @@ scripts/tebunko/index/index_format_store.ps1	PSAvoidUsingEmptyCatchBlock	1
 scripts/tebunko/index/index_store.ps1	PSAvoidUsingEmptyCatchBlock	1
 scripts/tebunko/indexer/index_migrate.ps1	PSAvoidUsingEmptyCatchBlock	2
 scripts/tebunko/indexer/indexer_run.ps1	PSAvoidUsingEmptyCatchBlock	4
-scripts/tebunko/indexer/indexer_state.ps1	PSAvoidUsingEmptyCatchBlock	3
 scripts/tebunko/indexer/indexing_session.ps1	PSAvoidUsingEmptyCatchBlock	2
 scripts/tebunko/indexer/ingest_dispatcher.ps1	PSAvoidUsingEmptyCatchBlock	2
 scripts/tebunko/indexer/ingest_journal.ps1	PSAvoidUsingEmptyCatchBlock	1

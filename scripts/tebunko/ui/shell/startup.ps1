@@ -34,6 +34,9 @@
         updateSearchButton
         refreshIndexSummary
         updateIndexLocationView
+        # gram 索引の目録が無い・読めないインデックス（取り込んだだけ・検索だけ・前の版）の索引を、裏で作る（ui\gram_build.ps1）。
+        # 裏のスレッドを用意する分で起動を待たせないよう、画面が落ち着いてから頼む
+        $window.Dispatcher.BeginInvoke([action]{ safe { requestGramBuild "open" } }, [System.Windows.Threading.DispatcherPriority]::ApplicationIdle) | Out-Null
     }
 
     function ensureNetworkDriveCache {
@@ -84,7 +87,7 @@
         startLeftoverCheck
         # 前の版が作った検索用のファイル（system_index\）を裏で消す
         startOldSystemIndexRemoval
-        # 速くする部品（DLL）が置いてあるのに使えないときだけ、ステータスバーに出して記録に残す（決めるのは裏の仕事）
+        # 高速化モジュールが置いてあるのに使えないときだけ、ステータスバーに出して記録に残す（決めるのは裏の仕事）
         startNativeStatusCheck
         # ［新規で開く］のために作ったコピー（open_copy）のうち、1 日より古いものを裏で片付ける（起動時の 1 回だけ。開いているコピーは残る）
         startJob {

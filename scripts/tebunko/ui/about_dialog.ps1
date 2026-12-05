@@ -1,6 +1,8 @@
 ﻿# ナビ下の「バージョン情報」と、そのダイアログ（画面層）。gui.ps1 が読み込む。
 # 版・コミットの文字列は起動時に 1 回だけ組み立てる（gui.ps1 の $script:aboutView。ui/about_view.ps1 の getAboutView）。
 # ダイアログを開くたびに VERSION.txt を読み直さない。
+# 高速化モジュールの状態も、起動時の裏の仕事（ui/shell/status_bar.ps1 の startNativeStatusCheck）が決めた結果を
+# setAboutNativeStatus で覚えて出すだけにする。
 
 # ナビ下のリンク（Button の Click は、左クリックとキーボード（Enter・Space）の両方で発生する）
 $ui.AboutLink.Add_Click({
@@ -24,7 +26,7 @@ function showAboutDialog {
     $dialog = loadWindow "${xamlDir}\dialog_about.xaml"
     $dialog.Owner = $window
     $ctrl = @{}
-    foreach ($name in @("AppIcon", "VersionText", "CommitText", "LicenseText", "GitHubLink", "ReleasesLink")) {
+    foreach ($name in @("AppIcon", "VersionText", "CommitText", "NativeText", "LicenseText", "GitHubLink", "ReleasesLink")) {
         $ctrl[$name] = $dialog.FindName($name)
     }
     # リンクは、アドレスをボタンの Tag に持たせる。開くのは getAboutLinks に載せたアドレスだけ（openAboutLink）
@@ -50,5 +52,33 @@ function showAboutDialog {
     } else {
         $ctrl.CommitText.Text = "|　コミット $($script:aboutView.Commit)"
     }
-    [void](showOwnedDialog $dialog)
+    # 高速化モジュールの状態は、起動時の裏の仕事が決めた結果を出すだけ（ここでは決めない。setAboutNativeStatus）
+    $ctrl.NativeText.Text = getAboutNativeText $script:aboutNativeStatus $script:aboutNativeFailed
+    # 開いている間に結果が届いたら、その場で書き換える（setAboutNativeStatus）
+    $script:aboutNativeTextBlock = $ctrl.NativeText
+    try {
+        [void](showOwnedDialog $dialog)
+    } finally {
+        $script:aboutNativeTextBlock = $null
+    }
+}
+
+$script:aboutNativeStatus = $null
+$script:aboutNativeFailed = $false
+# 開いているダイアログの DLL の行（閉じている間は $null）
+$script:aboutNativeTextBlock = $null
+
+function setAboutNativeStatus {
+    # 起動時の裏の仕事（ui/shell/status_bar.ps1 の startNativeStatusCheck）が決めた、高速化モジュールの状態を覚える。
+    #   status: getNativeCoreStatus の結果。failed: 決める仕事そのものが失敗した
+    param (
+        $status,
+        [bool]$failed = $false
+    )
+
+    $script:aboutNativeStatus = $status
+    $script:aboutNativeFailed = $failed
+    if ($null -ne $script:aboutNativeTextBlock) {
+        $script:aboutNativeTextBlock.Text = getAboutNativeText $status $failed
+    }
 }

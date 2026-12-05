@@ -594,10 +594,10 @@ Describe "perf.yml の比べと散らばる語の入力" -Tag Unit {
         $compare = stepNamed "前と後を比べて測る"
         $compare | Should -Match '(?s)\$env:BASE_REF -ne "".*\$sides\.FullExport = \[int\]\$env:FULL_EXPORT.*elseif'
         $compare | Should -Not -Match '"FULL_EXPORT", "TYPING"' -Because "全件の出力は、比べの段で測るので、無視する入力の一覧に入れない"
-        (inputBlock "native") | Should -Match '(?m)^        options: \["0", "1", "both"\]$'
+        (inputBlock "native") | Should -Match '(?m)^        options: \["0", "1", "both", "compare"\]$'
         (inputBlock "native") | Should -Match '(?m)^        default: "0"$'
         $build = stepNamed "C# の部品（DLL）をビルドする（計測対象のコード。both なら前の ref にも）"
-        $build | Should -Match "(?m)^        if: \$\{\{ inputs\.native != '0' \}\}$"
+        $build | Should -Match "(?m)^        if: \$\{\{ inputs\.native == '1' \|\| inputs\.native == 'both' \}\}$"
         $build | Should -Match '\$env:NATIVE -eq "both"'
         $build | Should -Match '\$folders \+= "base"'
     }

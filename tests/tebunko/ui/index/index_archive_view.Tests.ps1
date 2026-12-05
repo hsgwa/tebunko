@@ -305,41 +305,23 @@ Describe "getImportProgressView" -Tag Unit {
     }
 }
 
-Describe "getImportIndexingConfirm" -Tag Unit {
-    It "元のフォルダがあれば、importIndex が返した名前で、確認ダイアログに渡す文言を返す" {
-        $confirm = getImportIndexingConfirm @{ Name = "営業(2)"; Files = 3; Warnings = @(); Enabled = $true }
-        $confirm.Name | Should -Be "営業(2)"
-        $confirm.Title | Should -Be "営業(2) をインポートしました"
-        $confirm.Heading | Should -Be "高速化のためのインデックスを作成しますか？"
-        $confirm.Hint | Should -Be "高速化のためのインデックスを作成します。作成しなくても検索はできます（結果は同じ）。"
-        $confirm.StartText | Should -Be "作成する（更新を開始）"
-        $confirm.CancelText | Should -Be "あとで"
-        $confirm.RowStatus | Should -Be "要更新"
-        $confirm.SkippedStatus | Should -Be "インデックス [営業(2)] をインポートしました（3 ファイル）。 次の更新までは、検索が遅くなることがあります。"
-    }
-
-    It "元のフォルダがこの PC に無ければ尋ねない" {
-        getImportIndexingConfirm @{ Name = "営業"; Enabled = $false } | Should -BeNullOrEmpty
-    }
-}
-
-Describe "getImportSkippedIndexingStatus" -Tag Unit {
+Describe "getImportDoneStatus" -Tag Unit {
     It "<label>" -TestCases @(
-        @{ label = "Warnings が無い"; warnings = @(); expected = "インデックス [営業] をインポートしました（3 ファイル）。 次の更新までは、検索が遅くなることがあります。" }
-        @{ label = "Warnings があれば間に入る"; warnings = @("注意です。"); expected = "インデックス [営業] をインポートしました（3 ファイル）。 注意です。 次の更新までは、検索が遅くなることがあります。" }
+        @{ label = "裏で索引を作る・Warnings が無い"; warnings = @(); build = $true; expected = "インデックス [営業] をインポートしました（3 ファイル）。 検索を速くする準備を裏で進めています（検索はすぐ使えます）。" }
+        @{ label = "裏で索引を作る・Warnings があれば間に入る"; warnings = @("注意です。"); build = $true; expected = "インデックス [営業] をインポートしました（3 ファイル）。 注意です。 検索を速くする準備を裏で進めています（検索はすぐ使えます）。" }
+        @{ label = "裏で作らない（ネットワークのワークスペース）"; warnings = @(); build = $false; expected = "インデックス [営業] をインポートしました（3 ファイル）。 次の更新までは、検索が遅くなることがあります。" }
     ) {
-        param ($label, $warnings, $expected)
-        getImportSkippedIndexingStatus @{ Name = "営業"; Files = 3; Warnings = $warnings } | Should -Be $expected
+        param ($label, $warnings, $build, $expected)
+        getImportDoneStatus @{ Name = "営業"; Files = 3; Warnings = $warnings } $build | Should -Be $expected
     }
 }
 
 Describe "インポート後の画面に出す文言" -Tag Unit {
     It "内部の言葉（2-gram・索引）と、前の言い方（更新しますか・更新する）を画面に出さない" {
         $result = @{ Name = "営業"; Files = 1; Warnings = @(); Enabled = $true }
-        $confirm = getImportIndexingConfirm $result
         $texts = @(
             (getImportProgressView 1MB 4MB).Text, (getImportProgressView 1MB 4MB).Detail, (getImportProgressView 4MB 4MB).Text,
-            $confirm.Title, $confirm.Heading, $confirm.Hint, $confirm.StartText, $confirm.CancelText, $confirm.RowStatus, $confirm.SkippedStatus, (getImportSkippedIndexingStatus $result)
+            (getImportDoneStatus $result $true), (getImportDoneStatus $result $false)
         )
         foreach ($text in $texts) {
             $text | Should -Not -Match "2-gram|索引|更新しますか|更新する"
