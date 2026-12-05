@@ -1,0 +1,238 @@
+﻿# C# の部品の .xlsx のセルの書式の再現（scripts\native\XlsxFormat.cs）が、今の取り込みの字（Excel のテキスト保存 → formatTsv）と
+# 同じ字を作ることを、試験ブックと Excel の答え（tests\testdata\xlsx_answers の books\ と save\）で確かめる。
+# 書式の規則の正本は C# にだけある（docs/design/structure/native.md「形式と定数の正本」の例外）。DLL が無いときの代わりは Excel なので、
+# 2 つの道の字が同じことは、この表で守る。
+#   matrix_number・matrix_number_1904 … 書式の総当たり（組み込み 55・ユーザー定義 147）× 数値 24（1900 年起点と 1904 年起点）
+#   matrix_text … 同じ書式 × 文字 5
+#   precision … 丸めの境目の値 × 書式 9
+# 入力（生の値・numFmtId・formatCode・1904 年起点か）は試験ブックの ZIP から読み、答えは save\ の同じ位置のセルを使う。
+# 置き場（scripts\native）に DLL を置いた run（CI の「DLL あり」・手元でビルドしたとき）だけ流れる。
+BeforeDiscovery {
+    $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\..\scripts\native\tebunko.core.dll")
+    $bookCases = @(@("matrix_number", "matrix_number_1904", "matrix_text", "precision") | ForEach-Object { @{ book = $_ } })
+    $cultureCases = @(foreach ($culture in @("en-US", "tr-TR", "de-DE")) {
+            foreach ($case in $bookCases) { @{ book = $case.book; culture = $culture } }
+        })
+}
+
+BeforeAll {
+    . "$PSScriptRoot\..\..\helpers\load.ps1"
+
+    $script:answersDir = "${testDataDir}\xlsx_answers"
+    # 答えを作った PC の、システムの長い日付（[$-F800]）・時刻（[$-F400]）の形（tests\testdata\README.md の「Excel の答え」）
+    $script:longDateCode = 'yyyy"年"m"月"d"日"'
+    $script:longTimeCode = 'h:mm:ss'
+
+    # 今の字と同じにならない（Excel に回す）と決めている書式と値。C# は字を作らず、読めない（unsupported-format: と部品の名前）を返す。
+    # 書式コード → @{ Part = 部品の名前; Values = 読めない値（空なら、その書式のすべての数値） }。
+    # 読めないを返してよいのは、ここに挙げたセルだけ。挙げたセルでも、字を作ったら答えと比べる（日付にできない値の # など）
+    $script:outOfRange = @{
+        # [DBNum1]・[DBNum2] の日付・時刻は、部品ごとに位取りと 1 文字ずつが混ざる（規則を詰めていない）
+        '[DBNum1]ggge"年"m"月"d"日"' = @{ Part = "dbnumdate"; Values = @() }
+        '[DBNum1][$-411]ggge"年"m"月"d"日"' = @{ Part = "dbnumdate"; Values = @() }
+        '[DBNum1]h:mm' = @{ Part = "dbnumdate"; Values = @() }
+        '[DBNum2]yyyy"年"m"月"d"日"' = @{ Part = "dbnumdate"; Values = @() }
+        # 分子の大きい仮分数（Excel は # で埋める。境目を詰めていない）
+        '?/4' = @{ Part = "fractionlarge"; Values = @("45658.75", "2.5E+15", "1234567.891", "12345678901", "123456789012") }
+        # 1E+28 を超える値の分数（整数の部分の桁が多すぎる）
+        '# ?/?' = @{ Part = "fractionlarge"; Values = @("1E+100") }
+    }
+
+    # 置き場の DLL を、このランスペースで使う（DLL が無ければ $null）
+    function script:useProductCore {
+        $script:nativeCoreState = $null
+        $script:nativeCoreDisabled = $false
+        return (getNativeCore)
+    }
+
+    function script:readZipText([System.IO.Compression.ZipArchive]$zip, [string]$name) {
+        $reader = New-Object System.IO.StreamReader($zip.GetEntry($name).Open(), [System.Text.Encoding]::UTF8)
+        try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+    }
+
+    # 試験ブックのセル（1 枚目のシート）と、1904 年起点か。セルは @{ Row; Col; Value; IsText; Id; Code }
+    function script:readBookCells([string]$book) {
+        $stream = [System.IO.File]::OpenRead((Join-Path $answersDir "books\$book.xlsx"))
+        $zip = New-Object System.IO.Compression.ZipArchive($stream, [System.IO.Compression.ZipArchiveMode]::Read)
+        try {
+            $workbook = [xml](readZipText $zip "xl/workbook.xml")
+            $styles = [xml](readZipText $zip "xl/styles.xml")
+            $sheet = [xml](readZipText $zip "xl/worksheets/sheet1.xml")
+        } finally {
+            $zip.Dispose()
+            $stream.Dispose()
+        }
+        $pr = $workbook.workbook.SelectSingleNode("*[local-name()='workbookPr']")
+        $date1904 = $null -ne $pr -and @("1", "true") -contains $pr.GetAttribute("date1904")
+        $codes = @{}
+        foreach ($fmt in @($styles.styleSheet.SelectNodes("*[local-name()='numFmts']/*[local-name()='numFmt']"))) {
+            $codes[[int]$fmt.GetAttribute("numFmtId")] = $fmt.GetAttribute("formatCode")
+        }
+        $xfIds = @($styles.styleSheet.SelectNodes("*[local-name()='cellXfs']/*[local-name()='xf']") | ForEach-Object { [int]$_.GetAttribute("numFmtId") })
+        $cells = New-Object System.Collections.Generic.List[object]
+        foreach ($c in @($sheet.SelectNodes("//*[local-name()='c']"))) {
+            if ($c.GetAttribute("r") -notmatch '^([A-Z]+)(\d+)$') { throw "セルの位置が読めない: $($c.GetAttribute('r'))" }
+            $col = 0
+            foreach ($ch in $Matches[1].ToCharArray()) { $col = $col * 26 + ([int]$ch - 64) }
+            $styleIndex = $(if ($c.GetAttribute("s")) { [int]$c.GetAttribute("s") } else { 0 })
+            $id = $xfIds[$styleIndex]
+            $isText = $c.GetAttribute("t") -eq "inlineStr"
+            $value = $(if ($isText) { $c.SelectSingleNode("*[local-name()='is']/*[local-name()='t']").InnerText } else { $c.SelectSingleNode("*[local-name()='v']").InnerText })
+            $cells.Add(@{ Row = [int]$Matches[2]; Col = $col; Value = $value; IsText = $isText; Id = $id; Code = $(if ($codes.ContainsKey($id)) { $codes[$id] } else { $null }) })
+        }
+        return @{ Date1904 = $date1904; Cells = $cells.ToArray() }
+    }
+
+    # 答え（save\<ブック>\ の 1 つだけの TSV）を、行ごとのセルの並びにする
+    function script:readAnswerRows([string]$book) {
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $answersDir "save\$book") -Filter *.tsv)
+        $files.Count | Should -Be 1
+        $text = [System.IO.File]::ReadAllText($files[0].FullName, [System.Text.Encoding]::UTF8)
+        return , @($text -split "`r`n" | ForEach-Object { , ($_ -split "`t") })
+    }
+
+    # テキスト保存の囲み: ,・"・タブ・改行を含むセルは " で囲み、中の " は "" にする
+    function script:quoteField([string]$text) {
+        if ($text.IndexOfAny([char[]]@('"', "`t", "`r", "`n", ',')) -ge 0) { return '"' + $text.Replace('"', '""') + '"' }
+        return $text
+    }
+
+    # 試験ブックの全セルを C# の書式の再現に通し、答えと比べる。
+    # @{ Count（セルの数）; Matched（答えと同じ字の数）; Mismatches（違った「位置: 書式 / 値 → 答え／C#」の並び）;
+    #    Expected（範囲の外と決めたセルで、決めた理由で読めないにした数）; Unexpected（範囲の外と決めたもの以外の「読めない」の並び） }
+    function script:compareBook([string]$book) {
+        $data = readBookCells $book
+        $rows = readAnswerRows $book
+        $core = $script:core
+        $request = New-Object ($core.XlsxFormatter.Assembly.GetType("Tebunko.Native.XlsxFormatRequest"))
+        $request.Contract = $core.Contract
+        $request.Date1904 = $data.Date1904
+        $request.LongDateCode = $longDateCode
+        $request.LongTimeCode = $longTimeCode
+        $request.Values = [string[]]@($data.Cells | ForEach-Object { $_.Value })
+        $request.IsText = [bool[]]@($data.Cells | ForEach-Object { $_.IsText })
+        $request.FormatIds = [int[]]@($data.Cells | ForEach-Object { $_.Id })
+        $request.FormatCodes = [string[]]@($data.Cells | ForEach-Object { $_.Code })
+        $formatter = $core.XlsxFormatter
+        $result = $formatter::Format($request)
+
+        $summary = @{ Count = $data.Cells.Count; Matched = 0; Expected = 0; Mismatches = New-Object System.Collections.Generic.List[string]; Unexpected = New-Object System.Collections.Generic.List[string] }
+        for ($i = 0; $i -lt $data.Cells.Count; $i++) {
+            $cell = $data.Cells[$i]
+            $label = "R$($cell.Row)C$($cell.Col): 書式「$(if ($null -ne $cell.Code) { $cell.Code } else { "builtin:$($cell.Id)" })」/ 値「$($cell.Value)」"
+            $range = $(if ($null -ne $cell.Code -and !$cell.IsText) { $outOfRange[$cell.Code] } else { $null })
+            $out = $null -ne $range -and ($range.Values.Count -eq 0 -or $range.Values -contains $cell.Value)
+            if ($null -ne $result.Reasons[$i]) {
+                if ($out -and $result.Reasons[$i] -eq "unsupported-format: $($range.Part)") { $summary.Expected++ } else { $summary.Unexpected.Add("$label → 読めない（$($result.Reasons[$i])）") }
+                continue
+            }
+            # 行末の空のセルは答えに無い（formatTsv が落とす）。1 つだけのセルの行も配列のまま扱う（$() で包むと文字列に開かれる）
+            [string[]]$line = @()
+            if ($cell.Row -le $rows.Count) { $line = $rows[$cell.Row - 1] }
+            $expected = ""
+            if ($cell.Col -le $line.Count) { $expected = $line[$cell.Col - 1] }
+            $actual = quoteField $result.Texts[$i]
+            if ($actual -ceq $expected) { $summary.Matched++ } else { $summary.Mismatches.Add("$label → 答え「$expected」／C#「$actual」") }
+        }
+        return $summary
+    }
+}
+
+Describe "C# の書式の再現が、今の取り込みの字（試験ブックと Excel の答え）と同じ字を作る（DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
+    BeforeAll {
+        $script:savedState = $script:nativeCoreState
+        $script:savedDisabled = $script:nativeCoreDisabled
+        $script:core = useProductCore
+        # 試験ブックごとの比べた結果（地域の設定を変えないとき）
+        $script:summaries = @{}
+    }
+    AfterAll {
+        $script:nativeCoreState = $script:savedState
+        $script:nativeCoreDisabled = $script:savedDisabled
+    }
+
+    It "置き場の DLL を使い、書式の再現の口がある" {
+        (getNativeCoreStatus).Reason | Should -Be "loaded"
+        $script:core.XlsxFormatter | Should -Not -BeNullOrEmpty
+    }
+
+    It "試験ブック <book>: 全部のセルが答えと同じ字で、読めないのは範囲の外と決めたものだけ" -TestCases $bookCases {
+        param ($book)
+        $summary = compareBook $book
+        $script:summaries[$book] = $summary
+        $summary.Count | Should -BeGreaterThan 0
+        ($summary.Mismatches | Select-Object -First 20) -join "`n" | Should -Be "" -Because "$($summary.Mismatches.Count) 件違う"
+        ($summary.Unexpected | Select-Object -First 20) -join "`n" | Should -Be "" -Because "$($summary.Unexpected.Count) 件"
+        ($summary.Matched + $summary.Expected) | Should -Be $summary.Count
+    }
+
+    It "範囲の外と決めた書式と値は、試験ブックにあって読めないを返す（読む範囲が黙って広がらない）" {
+        $counts = @{}
+        foreach ($book in @("matrix_number", "matrix_number_1904", "matrix_text", "precision")) {
+            if (!$script:summaries.ContainsKey($book)) { $script:summaries[$book] = compareBook $book }
+            $counts[$book] = $script:summaries[$book].Expected
+        }
+        # [DBNum1]・[DBNum2] の日付の 4 書式は、日付にできる値だけ（1900 年起点は負の 4 値と 9999 年を超える 3 値が # になるので 17 値、
+        # 1904 年起点は負の値も日付になるので 21 値）。?/4 は分子が 10 万以上になる 5 値。丸めの境目は # ?/? の 1E+100 だけ
+        $counts["matrix_number"] | Should -Be (4 * 17 + 5)
+        $counts["matrix_number_1904"] | Should -Be (4 * 21 + 5)
+        $counts["matrix_text"] | Should -Be 0
+        $counts["precision"] | Should -Be 1
+    }
+
+    It "地域の設定が <culture> でも、試験ブック <book> の字は同じ" -TestCases $cultureCases {
+        param ($book, $culture)
+        $thread = [System.Threading.Thread]::CurrentThread
+        $saved = $thread.CurrentCulture
+        try {
+            $thread.CurrentCulture = [System.Globalization.CultureInfo]::new($culture)
+            $summary = compareBook $book
+        } finally {
+            $thread.CurrentCulture = $saved
+        }
+        ($summary.Mismatches | Select-Object -First 5) -join "`n" | Should -Be ""
+        ($summary.Unexpected | Select-Object -First 5) -join "`n" | Should -Be ""
+    }
+
+    It "確かめていない部品に当たったら、字を作らずに読めないを返す（<label>）" -TestCases @(
+        @{ label = "表に無い組み込みの書式"; id = 23; code = $null; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: builtin:23" }
+        @{ label = "知らない [] の部品"; id = 164; code = '[foo]0'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: bracket" }
+        @{ label = "システムの長い日付の形を受け取っていない"; id = 164; code = '[$-F800]dddd'; value = "1"; isText = $false; longDate = ""; reason = "unsupported-format: system:F800" }
+        @{ label = "[DBNum4]"; id = 164; code = '[DBNum4]0'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnum" }
+        @{ label = "@ が 4 つ目以外の区切りにある文字"; id = 164; code = '0;@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
+        @{ label = "数でない値"; id = 0; code = $null; value = "abc"; isText = $false; longDate = "x"; reason = "FormatException:*" }
+    ) {
+        param ($id, $code, $value, $isText, $longDate, $reason)
+        $core = $script:core
+        $request = New-Object ($core.XlsxFormatter.Assembly.GetType("Tebunko.Native.XlsxFormatRequest"))
+        $request.Contract = $core.Contract
+        $request.LongDateCode = $longDate
+        $request.LongTimeCode = $longDate
+        $request.Values = [string[]]@($value, "1")
+        $request.IsText = [bool[]]@($isText, $false)
+        $request.FormatIds = [int[]]@($id, 0)
+        $request.FormatCodes = [string[]]@($code, $null)
+        $formatter = $core.XlsxFormatter
+        $result = $formatter::Format($request)
+        $result.Texts[0] | Should -BeNullOrEmpty
+        $result.Reasons[0] | Should -BeLike $reason
+        # ほかのセルは続けて読む
+        $result.Texts[1] | Should -Be "1"
+        $result.Reasons[1] | Should -BeNullOrEmpty
+    }
+
+    It "頼みの口の版が違う・並びの数がそろっていないときは例外にする" {
+        $core = $script:core
+        $formatter = $core.XlsxFormatter
+        $request = New-Object ($core.XlsxFormatter.Assembly.GetType("Tebunko.Native.XlsxFormatRequest"))
+        $request.Contract = $core.Contract + 1
+        $request.Values = [string[]]@("1")
+        $request.IsText = [bool[]]@($false)
+        $request.FormatIds = [int[]]@(0)
+        $request.FormatCodes = [string[]]@($null)
+        { $formatter::Format($request) } | Should -Throw "*口の版が違います*"
+        $request.Contract = $core.Contract
+        $request.IsText = [bool[]]@($false, $false)
+        { $formatter::Format($request) } | Should -Throw "*数がそろっていません*"
+    }
+}
