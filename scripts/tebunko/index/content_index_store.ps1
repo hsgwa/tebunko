@@ -723,6 +723,20 @@ function getCachedContentIndexPlaces {
 }
 
 
+function getCachedContentIndexPlaces {
+    # 検索のキャッシュ（newTsvTextCache）の 1 件の、場所の一覧を返す。C# の部品で照合したときは場所の一覧を入れない（形は入れる前に確かめてある）ので、
+    # 無ければここで読み、キャッシュに入れて次から使い回す
+    param (
+        [object[]]$entry
+    )
+
+    if ($null -eq $entry[3]) {
+        $entry[3] = readContentIndexPlaces $entry[2]
+    }
+    return , $entry[3]
+}
+
+
 function readContentIndexLines {
     # 本文インデックスのファイルの中の、元のファイル book・場所 location の firstLine 行目から count 行を返す（画面の選択行のプレビュー。
     # 行の数え方は検索と同じ）。戻り値は @{ Rows = @{ LineNumber; Line } の配列; End = 頼んだ数より少なく返ったか（場所の終わりまで読んだ）; Marks = 更新した控え }。
