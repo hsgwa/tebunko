@@ -160,8 +160,8 @@ Describe "gram 索引を作って絞る" -Tag Io {
     }
 
     It "<name>ときは絞らず、次の回に作り直す" -TestCases @(
-        @{ name = "区画を壊した"; action = { param($dir) [System.IO.File]::WriteAllBytes((Get-ChildItem $dir -Filter "g*.seg" | Select-Object -First 1).FullName, [byte[]](1, 2, 3)) } }
-        @{ name = "区画を消した"; action = { param($dir) Remove-Item (Get-ChildItem $dir -Filter "g*.seg" | Select-Object -First 1).FullName } }
+        @{ name = "区画を壊した"; action = { param($dir) [System.IO.File]::WriteAllBytes((Get-ChildItem $dir -Filter "c*.seg" | Select-Object -First 1).FullName, [byte[]](1, 2, 3)) } }
+        @{ name = "区画を消した"; action = { param($dir) Remove-Item (Get-ChildItem $dir -Filter "c*.seg" | Select-Object -First 1).FullName } }
         @{ name = "目録を壊した"; action = { param($dir) [System.IO.File]::WriteAllText("$dir\toc.tsv", "壊れた") } }
         @{ name = "目録を消した"; action = { param($dir) Remove-Item "$dir\toc.tsv" } }
     ) {
@@ -180,11 +180,11 @@ Describe "gram 索引を作って絞る" -Tag Io {
         $tree = newGramTree "$TestDrive\s7"
         [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
         $dir = "$($tree.Gram)\営業"
-        [System.IO.File]::WriteAllText("$dir\g0000000099.seg", "x")
-        [System.IO.File]::WriteAllText("$dir\g0000000098.seg.tmp", "x")
+        [System.IO.File]::WriteAllText("$dir\c0000000099.seg", "x")
+        [System.IO.File]::WriteAllText("$dir\c0000000098.seg.tmp", "x")
         [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
-        [System.IO.File]::Exists("$dir\g0000000099.seg") | Should -BeFalse
-        [System.IO.File]::Exists("$dir\g0000000098.seg.tmp") | Should -BeFalse
+        [System.IO.File]::Exists("$dir\c0000000099.seg") | Should -BeFalse
+        [System.IO.File]::Exists("$dir\c0000000098.seg.tmp") | Should -BeFalse
         [System.IO.File]::Exists("$dir\toc.tsv") | Should -BeTrue
     }
 
@@ -591,14 +591,14 @@ Describe "検索のあいだに索引が書き換わっても、結果は漏れ�
         assertNoMiss $tree
     }
 }
-Describe "前の版の gram 索引（tests\testdata\compat\gram\v1）が今のコードで読める" -Tag Io {
+Describe "今の版の gram 索引（tests\testdata\compat\gram\v2）が今のコードで読める" -Tag Io {
     It "目録と区画を読み、検索語の候補を求められる（この見本は変えない・消さない。形を変えるなら新しい見本を足す）" -TestCases @(
         @{ word = "モニター"; expected = "営業\a\content_index.xlsx.001.tsv" }
         @{ word = "千代田区"; expected = "営業\b\content_index.xlsx.001.tsv" }
         @{ word = "world"; expected = "営業\c\content_index.xlsx.001.tsv" }
         @{ word = "存在しない"; expected = "" }
     ) {
-        $dir = "${testDataDir}\compat\gram\v1"
+        $dir = "${testDataDir}\compat\gram\v2"
         $toc = readGramToc $dir
         $toc.Segments.Count | Should -Be 1
         $segment = openGramSegment "$dir\$($toc.Segments[0].Name)" $toc.Segments[0].Length
@@ -608,9 +608,88 @@ Describe "前の版の gram 索引（tests\testdata\compat\gram\v1）が今の�
             (@($candidates | Sort-Object | ForEach-Object { $segment.Names[$_] }) -join ";") | Should -Be $expected
             $segment.Ticks[0] | Should -Be 638000000000000001
             $segment.Sizes[2] | Should -Be 300
+            $segment.Header.Granularity | Should -BeExactly "document"
+            $segment.Header.Fold | Should -BeExactly "lower-invariant-v1"
         } finally {
             closeGramSegments @($segment)
         }
+    }
+}
+
+Describe "前の版の gram 索引（tests\testdata\compat\gram\v1）は読まずに作り直される" -Tag Io {
+    BeforeEach {
+        # 前の版の見本（この見本は変えない・消さない）を、同じ 3 つのファイルを持つインデックス「営業」の索引の置き場に写す
+        $script:oldTree = newGramTree "$TestDrive\old$([guid]::NewGuid().ToString('N'))"
+        $script:oldDir = "$($script:oldTree.Gram)\営業"
+        [System.IO.Directory]::CreateDirectory($script:oldDir) | Out-Null
+        foreach ($file in [System.IO.Directory]::GetFiles("${testDataDir}\compat\gram\v1")) {
+            [System.IO.File]::Copy($file, "$($script:oldDir)\$([System.IO.Path]::GetFileName($file))")
+        }
+    }
+
+    It "目録も区画も読まず、検索は絞らずに全部を照合する（目録はあるので、検索では見つけない）" {
+        readGramToc $script:oldDir | Should -BeNullOrEmpty
+        $segment = openGramSegment "$($script:oldDir)\g0000000001.seg" 499
+        $segment | Should -BeNullOrEmpty
+        ($null -eq (candidateRels "モニター" $script:oldTree)) | Should -BeTrue
+        $files = (getContentIndexFiles @($script:oldTree.Index)).ContentIndexFiles
+        testGramTocMissing $files $script:oldTree.Index $script:oldTree.Gram (New-Object 'System.Collections.Generic.HashSet[string]') | Should -BeFalse
+    }
+
+    It "画面を開いたときの裏の仕事（目録が読めないものだけを作る）が作り直し、前の版の区画を消す" {
+        $summary = updateGramIndexes $script:oldTree.Index $script:oldTree.Gram $null 1 $true
+        $summary.Files | Should -Be 3
+        $toc = readGramToc $script:oldDir
+        $toc | Should -Not -BeNullOrEmpty
+        @($toc.Segments | ForEach-Object { $_.Name }) -join ";" | Should -Be "c0000000001.seg"
+        [System.IO.File]::Exists("$($script:oldDir)\g0000000001.seg") | Should -BeFalse
+        candidateRels "モニター" $script:oldTree | Should -Be "営業\a\content_index.xlsx.001.tsv"
+        candidateRels "world" $script:oldTree | Should -Be "営業\c\content_index.xlsx.001.tsv"
+        # 作り直した後は、裏の仕事が開くたびに数え直さない
+        (updateGramIndexes $script:oldTree.Index $script:oldTree.Gram $null 1 $true).Files | Should -Be 0
+    }
+}
+
+Describe "記録まで の区画（文書の一覧の後ろに、PowerShell の知らない部分を持つ）" -Tag Io {
+    It "PowerShell は文書までの部分だけを読み、今と同じに絞る。作る側は作り直さない" {
+        $tree = newGramTree "$TestDrive\rec1"
+        $dir = "$($tree.Gram)\営業"
+        [System.IO.Directory]::CreateDirectory($dir) | Out-Null
+        $items = sortGramItemsByName ([object[]](findContentIndexFiles $tree.Index "営業" $true))
+        $values = @($items | ForEach-Object { , (getFileGramValues $_.Path $_.Ticks $_.Size) })
+        $extra = @(@{ Tag = "RECL"; Bytes = [byte[]](1, 2, 3, 4, 5) }, @{ Tag = "RECT"; Bytes = [byte[]](9) })
+        $name = getGramSegmentName 1
+        $written = writeGramSegment "$dir\$name" $items $values $extra ${gramGranularityRecord}
+        writeGramToc $dir @{ Segments = @(@{ Name = $name; Length = $written.Length }); Old = @(); Next = 2 }
+
+        $segment = openGramSegment "$dir\$name" $written.Length
+        try {
+            $segment.Header.Granularity | Should -BeExactly "record"
+            $segment.Header.Parts["RECL"].Length | Should -Be 5
+        } finally {
+            closeGramSegments @($segment)
+        }
+        candidateRels "モニター" $tree | Should -Be "営業\a\content_index.xlsx.001.tsv"
+        (updateGramIndexOf $tree.Index $tree.Gram "営業").Files | Should -Be 0
+        (readGramToc $dir).Segments[0].Name | Should -Be $name
+    }
+
+    It "文字のそろえ方の名前が違う区画は読まず、次の回に作り直す" {
+        $tree = newGramTree "$TestDrive\fold1"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        $dir = "$($tree.Gram)\営業"
+        $toc = readGramToc $dir
+        $path = "$dir\$($toc.Segments[0].Name)"
+        $bytes = [System.IO.File]::ReadAllBytes($path)
+        $text = [System.Text.Encoding]::ASCII.GetString($bytes, 0, 200)
+        $at = $text.IndexOf("lower-invariant-v1")
+        $at | Should -BeGreaterThan 0
+        $bytes[$at + "lower-invariant-v".Length] = [byte][char]'9'
+        [System.IO.File]::WriteAllBytes($path, $bytes)
+        openGramSegment $path $toc.Segments[0].Length | Should -BeNullOrEmpty
+        ($null -eq (candidateRels "モニター" $tree)) | Should -BeTrue
+        (updateGramIndexOf $tree.Index $tree.Gram "営業").Files | Should -Be 3
+        candidateRels "モニター" $tree | Should -Be "営業\a\content_index.xlsx.001.tsv"
     }
 }
 
