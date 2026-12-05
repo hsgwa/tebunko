@@ -1,0 +1,91 @@
+# PoC: C# の DLL のビルドと読み込みを x64 の実行機で確かめる。Draft PR のブランチでだけ動く。main には入れない。
+# このブランチに push すると動く（workflow_dispatch は main に無いワークフローでは使えないため）。
+# 手順: 実行機の情報とビルド（csc.exe・-warnaserror+ など・版の印）を確かめる → 実行機の初期設定のまま冷えた LoadFrom を測る →
+#   Defender を利用者の PC の既定に近づける → 除外なしと除外ありを交互に、冷えた LoadFrom を測る → 制限言語モードで読み込む関数の形を確かめる。
+# 結果は Summary と artifact（native-load.md・build.json・load-*.json・clm.json）。
+# run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため）。
+name: poc-native-load
+
+on:
+  push:
+    branches: [poc/native-load]
+    paths:
+      - "tools/poc/native-load/**"
+      - ".github/workflows/poc-native-load.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: poc-native-load-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  ROUNDS: "7"
+
+jobs:
+  load:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tool
+          persist-credentials: false
+
+      - name: Check the build
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          & .\tool\tools\poc\native-load\build_check.ps1 -Work (Join-Path $work "check") -Out (Join-Path $work "result")
+
+      - name: Measure LoadFrom (runner defaults)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          & .\tool\tools\poc\native-load\measure_load.ps1 -Work (Join-Path $work "load") -Out (Join-Path $work "result") -Phase initial -Rounds ([int]$env:ROUNDS)
+
+      - name: Enable Defender like a user PC
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          $out = Join-Path $work "result"
+          & .\tool\tools\perf\enable_defender.ps1 -Work $work -Out $out
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "defender.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Measure LoadFrom (Defender on and excluded, alternating)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          & .\tool\tools\poc\native-load\measure_load.ps1 -Work (Join-Path $work "load") -Out (Join-Path $work "result") -Phase defender -Rounds ([int]$env:ROUNDS)
+
+      - name: Check the constrained language mode
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          & .\tool\tools\poc\native-load\check_clm.ps1 -Dll (Join-Path $work "check\build\core.dll") -Out (Join-Path $work "result")
+
+      - name: Write the summary
+        if: always()
+        shell: powershell
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "poc\result"
+          & .\tool\tools\poc\native-load\report.ps1 -Out $out -RunId $env:GITHUB_RUN_ID
+          $md = Join-Path $out "native-load.md"
+          if (Test-Path -LiteralPath $md) {
+            [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText($md, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: poc-native-load-${{ github.run_id }}
+          path: ${{ runner.temp }}/poc/result
+          retention-days: 90
+          if-no-files-found: ignore
