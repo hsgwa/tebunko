@@ -63,37 +63,111 @@ Describe "testGramFilterUsable" -Tag Unit {
     }
 }
 
-Describe "区画の先頭と置き場所" -Tag Unit {
-    It "先頭を作って読み戻せる" {
-        $bytes = convertToGramSegmentHeader 3 20 5 9
-        $bytes.Length | Should -Be ${gramSegmentHeaderBytes}
+Describe "区画の見出しと部分の一覧" -Tag Unit {
+    BeforeAll {
+        function script:newHeaderBytes {
+            # 見出しのバイト列を作り、edit（scriptblock。バイト列を受け取る）で書き換えて返す
+            param ([scriptblock]$edit = $null, [object[]]$extraParts = @(), [string]$granularity = ${gramGranularityDocument})
+            $bytes = convertToGramSegmentHeader (newGramSegmentLayout 3 20 5 9 $granularity $extraParts)
+            if ($edit) { & $edit $bytes }
+            return , $bytes
+        }
+        function script:setInt {
+            param ([byte[]]$bytes, [int]$position, [long]$value, [int]$size = 4)
+            $source = if ($size -eq 8) { [System.BitConverter]::GetBytes([long]$value) } else { [System.BitConverter]::GetBytes([int]$value) }
+            [System.Array]::Copy($source, 0, $bytes, $position, $size)
+        }
+    }
+
+    It "見出しを作って読み戻せる（欄・細かさ・文字のそろえ方の名前と、部分の場所）" {
+        $layout = newGramSegmentLayout 3 20 5 9
+        $bytes = convertToGramSegmentHeader $layout
+        $bytes.Length | Should -Be $layout.HeaderBytes
+        getGramSegmentHeaderLength $bytes | Should -Be $layout.HeaderBytes
         $header = convertFromGramSegmentHeader $bytes
         $header.FileCount | Should -Be 3
         $header.NameBytes | Should -Be 20
         $header.GramCount | Should -Be 5
         $header.PostingCount | Should -Be 9
-        $header.Layout.Length | Should -Be (24 + 16 * 3 + 20 + 4 * 5 + 4 * 6 + 4 * 9 + 4)
+        $header.Field | Should -BeExactly "content"
+        $header.Granularity | Should -BeExactly "document"
+        $header.Fold | Should -BeExactly ${gramFoldName}
+        @($header.Parts.Keys | Sort-Object) -join "," | Should -Be "DICT,DOCL,DOCS"
+        $start = $layout.HeaderBytes
+        $header.Layout.TicksPos | Should -Be $start
+        $header.Layout.SizesPos | Should -Be ($start + 8 * 3)
+        $header.Layout.RecordsPos | Should -Be ($start + 16 * 3)
+        $header.Layout.NamesPos | Should -Be ($start + 20 * 3)
+        $header.Layout.GramsPos | Should -Be ($start + 20 * 3 + 20)
+        $header.Layout.OffsetsPos | Should -Be ($start + 20 * 3 + 20 + 4 * 5)
+        $header.Layout.PostingsPos | Should -Be ($start + 20 * 3 + 20 + 4 * 5 + 4 * 6)
+        $header.Layout.End + 4 | Should -Be $layout.Length
+        $layout.Length | Should -Be ($start + 20 * 3 + 20 + 4 * 5 + 4 * 6 + 4 * 9 + 4)
     }
 
-    It "印・版が違う、短い、数が負の先頭は読めない" {
+    It "部分の種類は ASCII の 4 文字で、書いて読み戻せる" {
+        convertToGramPartTag "DOCS" | Should -Be ([uint32](0x53434F44))
+        convertFromGramPartTag (convertToGramPartTag "RECL") | Should -BeExactly "RECL"
+    }
+
+    It "知らない種類の部分は飛ばし、記録まで の区画も文書までの部分を読める" {
+        $bytes = newHeaderBytes -extraParts @(@{ Tag = "RECL"; Length = 100 }, @{ Tag = "ZZZZ"; Length = 7 }) -granularity ${gramGranularityRecord}
+        $header = convertFromGramSegmentHeader $bytes
+        $header | Should -Not -BeNullOrEmpty
+        $header.Granularity | Should -BeExactly "record"
+        $header.Parts["RECL"].Length | Should -Be 100
+        $header.Layout.End | Should -Be ($header.Parts["ZZZZ"].Offset + 7)
+        $header.Layout.TicksPos | Should -Be $header.HeaderBytes
+    }
+
+    It "<name>見出しは読めない" -TestCases @(
+        @{ name = "印が違う"; edit = { param ($b) $b[0] = 0 } }
+        @{ name = "版が違う（前の版の形）"; edit = { param ($b) setInt $b 4 1 } }
+        @{ name = "見出しの長さが短すぎる"; edit = { param ($b) setInt $b 8 31 } }
+        @{ name = "見出しの長さが上限を超える"; edit = { param ($b) setInt $b 8 (${gramSegmentHeaderMax} + 1) } }
+        @{ name = "見出しの長さが中身に合わない"; edit = { param ($b) setInt $b 8 ($b.Length - 1) } }
+        @{ name = "部分の数が負"; edit = { param ($b) setInt $b 12 -1 } }
+        @{ name = "文書の数が負"; edit = { param ($b) setInt $b 16 -1 } }
+        @{ name = "2-gram の数が負"; edit = { param ($b) setInt $b 20 -1 } }
+        @{ name = "組の数が負"; edit = { param ($b) setInt $b 24 -1 } }
+        @{ name = "欄が違う"; edit = { param ($b) $b[32] = [byte][char]'C' } }
+        @{ name = "文字のそろえ方の名前が違う"; edit = { param ($b) $b[$b.Length - 3 * 24 - 1] = [byte][char]'2' } }
+        @{ name = "辞書の長さが 2-gram の数に合わない"; edit = { param ($b) setInt $b 20 6 } }
+        @{ name = "文書の一覧の長さが組の数に合わない"; edit = { param ($b) setInt $b 24 10 } }
+        @{ name = "文書の表が文書の数より短い"; edit = { param ($b) setInt $b 16 5 } }
+        @{ name = "部分の場所が見出しの中"; edit = { param ($b) setInt $b ($b.Length - 3 * 24 + 8) 0 8 } }
+        @{ name = "部分の長さが負"; edit = { param ($b) setInt $b ($b.Length - 3 * 24 + 16) -1 8 } }
+        @{ name = "同じ種類の部分が 2 つ"; edit = { param ($b) [System.Array]::Copy($b, $b.Length - 3 * 24, $b, $b.Length - 2 * 24, 4) } }
+        @{ name = "辞書が無い（種類が違う）"; edit = { param ($b) $b[$b.Length - 2 * 24] = [byte][char]'X' } }
+        @{ name = "文書の一覧の場所が辞書を指す（場所だけが化けた）"; edit = { param ($b) setInt $b ($b.Length - 24 + 8) ([System.BitConverter]::ToInt64($b, $b.Length - 2 * 24 + 8)) 8 } }
+        @{ name = "辞書の場所が文書の表に重なる"; edit = { param ($b) setInt $b ($b.Length - 2 * 24 + 8) ([System.BitConverter]::ToInt64($b, $b.Length - 3 * 24 + 8) + 1) 8 } }
+    ) {
+        convertFromGramSegmentHeader (newHeaderBytes $edit) | Should -BeNullOrEmpty
+    }
+
+    It "細かさを知らない・文書が 0 なのに文書の表が空でない見出しは読めない" {
+        $layout = newGramSegmentLayout 1 4 1 1 "position"
+        convertFromGramSegmentHeader (convertToGramSegmentHeader $layout) | Should -BeNullOrEmpty
+        $empty = newGramSegmentLayout 0 4 1 1
+        convertFromGramSegmentHeader (convertToGramSegmentHeader $empty) | Should -BeNullOrEmpty
+    }
+
+    It "空・短いバイト列は読めない" {
         convertFromGramSegmentHeader $null | Should -BeNullOrEmpty
         convertFromGramSegmentHeader ([byte[]]@(1, 2, 3)) | Should -BeNullOrEmpty
-        $badMagic = convertToGramSegmentHeader 1 1 1 1
-        $badMagic[0] = 0
-        convertFromGramSegmentHeader $badMagic | Should -BeNullOrEmpty
-        $badVersion = convertToGramSegmentHeader 1 1 1 1
-        $badVersion[4] = 9
-        convertFromGramSegmentHeader $badVersion | Should -BeNullOrEmpty
-        $negative = convertToGramSegmentHeader -1 1 1 1
-        convertFromGramSegmentHeader $negative | Should -BeNullOrEmpty
+        getGramSegmentHeaderLength ([byte[]]@(1, 2, 3)) | Should -Be -1
+        $bytes = newHeaderBytes
+        convertFromGramSegmentHeader ([byte[]]$bytes[0..($bytes.Length - 2)]) | Should -BeNullOrEmpty
     }
 
     It "壊れていないかを長さ・目録の長さ・末尾の印で確かめる" {
-        $header = convertFromGramSegmentHeader (convertToGramSegmentHeader 1 4 1 1)
-        $length = $header.Layout.Length
+        $layout = newGramSegmentLayout 1 4 1 1
+        $header = convertFromGramSegmentHeader (convertToGramSegmentHeader $layout)
+        $length = $layout.Length
         $footer = [int]${gramSegmentFooter}
         testGramSegmentIntact $header $length $length $footer | Should -BeTrue
         testGramSegmentIntact $header ($length - 1) ($length - 1) $footer | Should -BeFalse
+        testGramSegmentIntact $header ($length + 1) ($length + 1) $footer | Should -BeFalse
         testGramSegmentIntact $header $length ($length + 1) $footer | Should -BeFalse
         testGramSegmentIntact $header $length $length 0 | Should -BeFalse
         testGramSegmentIntact $null $length $length $footer | Should -BeFalse
@@ -110,31 +184,35 @@ Describe "目録" -Tag Unit {
         $back = convertFromGramToc (convertToGramToc $toc)
         $back.Next | Should -Be 4
         $back.Segments.Count | Should -Be 2
-        $back.Segments[1].Name | Should -Be "g0000000003.seg"
+        $back.Segments[1].Name | Should -Be "c0000000003.seg"
         $back.Segments[1].Length | Should -Be 200
-        $back.Old[0] | Should -Be "g0000000002.seg"
+        $back.Old[0] | Should -Be "c0000000002.seg"
+        (convertToGramToc $toc)[0] | Should -BeExactly "tebunko-gram`t2"
     }
 
     It "<name>は読めない" -TestCases @(
         @{ name = "空"; lines = @() }
-        @{ name = "印が違う"; lines = @("other`t1") }
-        @{ name = "版が違う"; lines = @("tebunko-gram`t2") }
-        @{ name = "区画の名前が使えない"; lines = @("tebunko-gram`t1", "seg`t..\x.seg`t1") }
-        @{ name = "長さが数でない"; lines = @("tebunko-gram`t1", "seg`tg0000000001.seg`tx") }
-        @{ name = "長さが負"; lines = @("tebunko-gram`t1", "seg`tg0000000001.seg`t-1") }
-        @{ name = "知らない行"; lines = @("tebunko-gram`t1", "foo`t1") }
-        @{ name = "番号が 0"; lines = @("tebunko-gram`t1", "next`t0") }
-        @{ name = "列が足りない"; lines = @("tebunko-gram`t1", "seg`tg0000000001.seg") }
+        @{ name = "印が違う"; lines = @("other`t2") }
+        @{ name = "版が違う"; lines = @("tebunko-gram`t3") }
+        @{ name = "前の版の形"; lines = @("tebunko-gram`t1", "next`t2", "seg`tg0000000001.seg`t499") }
+        @{ name = "前の版の区画の名前"; lines = @("tebunko-gram`t2", "seg`tg0000000001.seg`t1") }
+        @{ name = "区画の名前が使えない"; lines = @("tebunko-gram`t2", "seg`t..\x.seg`t1") }
+        @{ name = "長さが数でない"; lines = @("tebunko-gram`t2", "seg`tc0000000001.seg`tx") }
+        @{ name = "長さが負"; lines = @("tebunko-gram`t2", "seg`tc0000000001.seg`t-1") }
+        @{ name = "知らない行"; lines = @("tebunko-gram`t2", "foo`t1") }
+        @{ name = "番号が 0"; lines = @("tebunko-gram`t2", "next`t0") }
+        @{ name = "列が足りない"; lines = @("tebunko-gram`t2", "seg`tc0000000001.seg") }
     ) {
         convertFromGramToc $lines | Should -BeNullOrEmpty
     }
 
-    It "区画の名前は g と 10 桁の数字と .seg だけ" -TestCases @(
-        @{ name = "g0000000001.seg"; expected = $true }
-        @{ name = "g000000001.seg"; expected = $false }
-        @{ name = "G0000000001.seg"; expected = $false }
-        @{ name = "g0000000001.seg.tmp"; expected = $false }
-        @{ name = "..\g0000000001.seg"; expected = $false }
+    It "区画の名前は c（本文の欄）と 10 桁の数字と .seg だけ" -TestCases @(
+        @{ name = "c0000000001.seg"; expected = $true }
+        @{ name = "g0000000001.seg"; expected = $false }
+        @{ name = "c000000001.seg"; expected = $false }
+        @{ name = "C0000000001.seg"; expected = $false }
+        @{ name = "c0000000001.seg.tmp"; expected = $false }
+        @{ name = "..\c0000000001.seg"; expected = $false }
         @{ name = ""; expected = $false }
     ) {
         testGramSegmentName $name | Should -Be $expected
