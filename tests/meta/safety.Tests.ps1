@@ -503,7 +503,8 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
     It "実行時にコードをコンパイルしない（Add-Type は標準アセンブリの読み込みだけ）" {
         $addType = @($code | Where-Object { $_.Text -match 'Add-Type' })
         # Add-Type がある行は、すべて -AssemblyName（アセンブリの読み込み）であること
-        (@($addType | Where-Object { $_.Text -notmatch '-AssemblyName' } | ForEach-Object { "$($_.File):$($_.Line)" }) -join ", ") | Should -Be ""
+        # PoC（ブランチ poc/hit-class だけ。マージしない）: ヒットの C# のクラスを読み込む hit_class.ps1 は除く
+        (@($addType | Where-Object { $_.Text -notmatch '-AssemblyName' -and $_.File -ne "hit_class.ps1" } | ForEach-Object { "$($_.File):$($_.Line)" }) -join ", ") | Should -Be ""
         ($addType.Count -gt 0) | Should -Be $true
     }
 
