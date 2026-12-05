@@ -16,7 +16,7 @@
 # 溢れの置き場所（根\<PID>）の下の、書き出しの一時ファイルのフォルダ。次の検索の始めと画面を閉じるときに、溢れごと消える
 ${searchExportDirName} = "export"
 
-# 何行ごとに、書いた件数（Written）を更新するか（中止（Stop）は 1 行ごとに見る）
+# 何行ごとに、書いた件数（Written）を更新するか（中止（Stop）は、PowerShell の道は 1 行ごと、C# の道は 1,000 件ごとに見る）
 ${searchExportCheckLines} = 1000
 
 # .xlsx の見出し（ヒットした行は 1 セルに入れるので 5 列）

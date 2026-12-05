@@ -180,6 +180,50 @@ Describe "出力の 2 つの道（C# の部品・PowerShell）が同じファイ
         if ($Limit -lt 100) { $result | Should -Match " Scope=Overflow " }
     }
 
+    It "溢れの照合し直しがプール（作業 2 つ以上）を通る: <Format>・<Route>" -ForEach @(
+        @{ Format = "csv"; Route = "NativeHits" }
+        @{ Format = "xlsx"; Route = "NativeHits" }
+        @{ Format = "tsv"; Route = "as" }
+        @{ Format = "xlsx"; Route = "as" }
+    ) {
+        # 出力の中の照合し直しは既定の作業の大きさ（1 作業）で動くので、作業を 1 バイトごとに分け、スレッドを 2 つにして、プールの道を通す。
+        # Route が as のときは、照合が渡す包まない一覧を捨てて、書く側の -as の道を通す
+        $files = $script:nxFiles
+        $format = $Format; $route = $Route
+        $script:nxRoute = $route
+        $script:nxPoolCalls = 0
+        $script:nxProgressCalls = 0
+        $script:nxProgressTyped = 0
+        $script:nxOriginalPool = Get-Command newContentIndexWorkerPool -CommandType Function
+        $script:nxOriginalProgress = Get-Command getNativeProgressHits -CommandType Function
+        Mock getWorkerCount { 2 }
+        Mock newContentIndexWorkerPool { $script:nxPoolCalls++; & $script:nxOriginalPool @PesterBoundParameters }
+        Mock getNativeProgressHits {
+            $script:nxProgressCalls++
+            $typed = & $script:nxOriginalProgress @PesterBoundParameters
+            if ($script:nxRoute -eq "as") { return $null }
+            if ($null -ne $typed) { $script:nxProgressTyped++ }
+            return , $typed
+        }
+        $savedTaskBytes = ${contentIndexTaskBytes}
+        ${contentIndexTaskBytes} = 1
+        try {
+            $result = assertSameExport "pool-$format-$route" $format {
+                param ($own, $out)
+                $found = searchContentIndex "見積" $files $true 3 -workerCount 1
+                return newExportRequest (newSource $own $files "見積" 3 ([bool]$found.Truncated)) $out @($found.Hits) "" "見積" $format
+            }
+        } finally {
+            ${contentIndexTaskBytes} = $savedTaskBytes
+        }
+        $result | Should -Match "^Outcome=Done "
+        $result | Should -Match " Scope=Overflow "
+        # 2 つの道のそれぞれでプールを作り、照合の進み具合を受け取った（PowerShell の道は包まない一覧が無いので、C# の部品の道の分だけ数える）
+        Should -Invoke newContentIndexWorkerPool -Times 2 -Exactly
+        $script:nxProgressCalls | Should -BeGreaterThan 1
+        if ($route -eq "NativeHits") { $script:nxProgressTyped | Should -BeGreaterThan 0 } else { $script:nxProgressTyped | Should -Be 0 }
+    }
+
     It "表の分のいろいろな値: <Format>・<Form>" -ForEach @(
         @{ Format = "csv"; Form = "hit" }
         @{ Format = "tsv"; Form = "hit" }
