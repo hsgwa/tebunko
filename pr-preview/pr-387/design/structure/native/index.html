@@ -1084,7 +1084,7 @@
   <span class="md-ellipsis">
     
   
-    速くする部品（DLL）の導入
+    高速化モジュールの導入
   
 
     
@@ -4817,7 +4817,7 @@
 <ul>
 <li><strong>ビルドするのは社内の管理者。</strong> 1 回ビルドして、DLL を入れた形で社内に配る。利用者は何もしない。</li>
 <li><strong>zip 版:</strong> 管理者が、配布物の中の決まった場所に DLL を置いて配る。<code>getNativeCore</code> はその場所だけを見る。公式の zip・インストーラー・単一 .ps1 版は DLL を含まない（署名した DLL は配らない）。</li>
-<li><strong>インストーラー版:</strong> 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。インストーラーは更新のときに前の <code>scripts\</code> を消してから入れる（<a href="../../../safety/disclosure/">開示事項</a>）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。公式のインストーラーで上書きしても DLL が消える（DLL が無い形なので、ステータスバーにも出ない）。手順は <a href="../../../guide/native/">速くする部品（DLL）の導入</a>。</li>
+<li><strong>インストーラー版:</strong> 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。インストーラーは更新のときに前の <code>scripts\</code> を消してから入れる（<a href="../../../safety/disclosure/">開示事項</a>）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。公式のインストーラーで上書きしても DLL が消える（DLL が無い形なので、ステータスバーにも出ない）。手順は <a href="../../../guide/native/">高速化モジュールの導入</a>。</li>
 <li><strong><code>tools/new_installer.ps1 -PackageDir &lt;フォルダ&gt;</code>（git が要らない形）。</strong> 管理者は、公式の zip を展開して <code>build.ps1</code> で DLL をビルドしたフォルダを渡す。<code>new_installer.ps1</code> は、そのフォルダの <code>scripts\</code>（DLL を含む）・<code>LICENSE</code>・<code>VERSION.txt</code> をそのまま入れ、版は <code>VERSION.txt</code> から取る。DLL が無い・版の印がそのフォルダのソースと合わないときは止まる。<code>new_installer.ps1</code> と <code>installer\</code> は、同じタグの「Source code (zip)」（GitHub がリリースに付けるソースの zip）を展開したものを使う。ソースの zip はカタログ・来歴の署名の対象の外なので、配布物の <code>scripts\</code> とソースの <code>scripts\</code> が同じ中身か（改行の決まりの無いテキストだけ、CRLF と LF の違いは見ない。そのファイルの改行が 2 つの zip で違いうるため。行の途中の単独の CR は違いとみなす。ほかはバイト単位で比べる）、DLL のほかに余分なファイルが無いかを比べ、違えば止まる。<code>-OutDir</code> にソースの根を指すと止まる（出力先の <code>installer\</code> を消して作り直すため）。</li>
 <li>「管理者はタグを clone する」形は採らない。決定は「ビルドの道具は Windows の <code>csc.exe</code> だけ（インストーラーには Inno Setup も）」で、社内の PC に git を入れることを前提にできないため。また、zip 版のためにビルドした同じフォルダから作れるので、1 回のビルドで zip 版とインストーラー版の両方を配れ、<code>VERSION.txt</code>（タグとコミットの SHA）も公式の zip のものがそのまま入る。</li>
 <li>公式のインストーラー（<code>-Version</code> だけ。<code>release.yml</code>）は、<code>scripts\</code> のうち git で追跡しているものだけを入れる（zip と同じ。手元でビルドした DLL を入れない）。</li>
@@ -4849,9 +4849,10 @@
 <li>作業スレッドには <code>getNativeCore</code> の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。司令が <code>exportNativeCoreState</code> で渡す形にし、取り込みのワーカーはスレッドの始めに <code>importNativeCoreState</code> で受け取る（決め直さない。PowerShell の経路に倒す切り替えも一緒に渡る）。<code>tests/meta/safety.Tests.ps1</code> が、取り込みのワーカーに渡していることを確かめる。</li>
 <li>どの経路を通ったかを、ログと perf の結果に出す。インデックス作成のログには、取り込みの始めに 1 行（C# の部品で読むか、使わないときは理由）を書く。perf の取り込みの結果（<code>tools/perf/measure_ingest.ps1</code> の JSON の <code>Native</code>）には理由を出す。</li>
 <li><strong>PowerShell の経路に切り替える仕組み</strong>（<code>setNativeCoreEnabled $false</code>）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで <code>getNativeCore</code> に「使わない」と言わせる。</li>
-<li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す（バージョン情報への表示は、まだ入っていない）。</li>
-<li>画面の起動のとき（<code>loadStartupData</code> の終わり）に、裏の仕事で <code>getNativeCoreStatus</code> を呼んで決める（ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。出すかと文言は判断層の <code>getNativeStatusView</code>（<code>ui/shell/status_bar_view.ps1</code>）、出す先はステータスバーの右の <code>NativeStatusText</code>（<code>ui/shell/status_bar.ps1</code> の <code>showNativeStatus</code>）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。理由ごとの文言は <a href="../../gui/messages/#画面全体">画面に出すメッセージの一覧</a>、利用者と管理者向けの説明は <a href="../../../guide/native/#ステータスバーの知らせ">速くする部品（DLL）の導入</a>。</li>
+<li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・ブロックされている（0x80131515）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。</li>
+<li>画面の起動のとき（<code>loadStartupData</code> の終わり）に、裏の仕事で <code>getNativeCoreStatus</code> を 1 回だけ呼んで決める（<code>ui/shell/status_bar.ps1</code> の <code>startNativeStatusCheck</code>。ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。結果は、ステータスバーとバージョン情報の両方へ渡す。出すかと文言は判断層の <code>getNativeStatusView</code>（<code>ui/shell/status_bar_view.ps1</code>）、出す先はステータスバーの右の <code>NativeStatusText</code>（<code>ui/shell/status_bar.ps1</code> の <code>showNativeStatus</code>）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。使えない理由の短い文は、ステータスバーとバージョン情報で同じ関数（<code>getNativeShortReason</code>）から取る。理由ごとの文言は <a href="../../gui/messages/#画面全体">画面に出すメッセージの一覧</a>、利用者と管理者向けの説明は <a href="../../../guide/native/#ステータスバーの知らせ">高速化モジュールの導入</a>。</li>
 <li>出さない理由: 使っている（<code>loaded</code>）・DLL が無い（<code>no-dll</code>）・制限言語モード（<code>language-mode</code>）・単一 .ps1 版（<code>single-script</code>）・PowerShell の道に倒す切り替え（<code>disabled</code>）。</li>
+<li><strong>バージョン情報</strong>の「高速化モジュール：」の行には、いつも出す。使っている（版 = ソースの SHA-256 の先頭 12 文字。<code>getNativeCoreStatus</code> の <code>Mark</code>）・置いていない・使えない（理由つき。制限言語モード・単一 .ps1 版も理由として出す）。ダイアログは、上の裏の仕事の結果（<code>ui/about_dialog.ps1</code> の <code>setAboutNativeStatus</code> で覚えたもの）を文にして出すだけ。文は判断層の <code>getAboutNativeText</code>（<code>ui/about_view.ps1</code>）。</li>
 </ul>
 <p>置き場ごとの読み込み（試作で確かめた。2026-12-01。新しい <code>powershell.exe</code> から <code>LoadFrom</code>）:</p>
 <table>
