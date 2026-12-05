@@ -224,6 +224,36 @@ Describe "出力の 2 つの道（C# の部品・PowerShell）が同じファイ
         if ($route -eq "NativeHits") { $script:nxProgressTyped | Should -BeGreaterThan 0 } else { $script:nxProgressTyped | Should -Be 0 }
     }
 
+    It "出力のための照合し直し（keepHits が偽）では、C# の部品の道のヒットを PSObject に包まない" {
+        # 包むか（画面の検索）と包まないか（出力）で、同じヒットが同じ順に来る。包まないときは newHits が nativeHits と同じ C# の型の一覧
+        $files = $script:nxFiles
+        $listType = [System.Collections.Generic.List`1].MakeGenericType((getNativeCore).Hit)
+        $collect = {
+            param ([bool]$keep)
+            $script:nxGot = New-Object System.Collections.Generic.List[object]
+            $script:nxTypes = New-Object System.Collections.Generic.List[string]
+            [void](searchContentIndex "見積" $files $true 0 -workerCount 2 -taskBytes 1 -keepHits $keep -onProgress {
+                    param ($done, $total, $newHits, $hitTotal, $nativeHits)
+                    $script:nxTypes.Add("$($newHits -is [System.Collections.Generic.List[psobject]]) $($newHits.GetType() -eq $listType) $([object]::ReferenceEquals($newHits, $nativeHits))")
+                    foreach ($hit in $newHits) { $script:nxGot.Add("$($hit.RelDir)|$($hit.Book)|$($hit.Location)|$($hit.LineNumber)|$($hit.Line)") }
+                })
+            return @{ Got = $script:nxGot.ToArray(); Types = @($script:nxTypes | Select-Object -Unique) }
+        }
+        $wrapped = & $collect $true
+        $bare = & $collect $false
+        $bare.Got.Count | Should -BeGreaterThan 0
+        $bare.Got | Should -Be $wrapped.Got
+        $wrapped.Types | Should -Be @("True False False")
+        $bare.Types | Should -Be @("False True True")
+        # 作業のスレッドの道（プール）でも包まない（searchContentIndexFiles の wrapHits）
+        $direct = searchContentIndexFiles $files 0 $files.Count ([regex]"見積") -1 $null "scan" $null $null $null $null $null $null 0 64 (getNativeCore) $false
+        $direct.Hits.GetType() | Should -Be $listType
+        [object]::ReferenceEquals($direct.Hits, $direct.NativeHits) | Should -BeTrue
+        # PowerShell の道では wrapHits を見ない（今までどおり List[psobject]）
+        (searchContentIndexFiles $files 0 $files.Count ([regex]"見積") -1 $null "scan" $null $null $null $null $null $null 0 64 $null $false).Hits.GetType() |
+            Should -Be ([System.Collections.Generic.List[psobject]])
+    }
+
     It "表の分のいろいろな値: <Format>・<Form>" -ForEach @(
         @{ Format = "csv"; Form = "hit" }
         @{ Format = "tsv"; Form = "hit" }
