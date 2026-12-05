@@ -2,7 +2,7 @@
 #
 #   .\tools\new_installer.ps1 -Version v1.0.0                       公式のインストーラー。work\release\ に tebunko-setup-v1.0.0.exe を作る
 #   .\tools\new_installer.ps1 -Version v1.0.0 -Iscc <ISCC.exe のパス>
-#   .\tools\new_installer.ps1 -PackageDir <DLL を置いた配布物のフォルダ>  社内の管理者が、速くする部品（DLL）入りのインストーラーを作る
+#   .\tools\new_installer.ps1 -PackageDir <DLL を置いた配布物のフォルダ>  社内の管理者が、高速化モジュール入りのインストーラーを作る
 #
 # 2 つの作り方:
 #   公式（-Version だけ）: git のチェックアウトで動かす。scripts\ は git で追跡しているものだけを入れ（zip と同じ。手元でビルドした
@@ -72,14 +72,14 @@ function assertPackageNative {
     $dll = Join-Path $nativeDir $script:nativeDllName
     $build = "powershell -NoProfile -ExecutionPolicy RemoteSigned -File `"$(Join-Path $nativeDir "build.ps1")`""
     if (!(Test-Path -LiteralPath $dll -PathType Leaf)) {
-        throw "速くする部品（$($script:nativeDllName)）がありません。先にビルドしてください: $build"
+        throw "高速化モジュール（$($script:nativeDllName)）がありません。先にビルドしてください: $build"
     }
     $hash = getNativeSourceHash $nativeDir
     if (!$hash) {
         throw "C# のソース（scripts\native\*.cs）がありません。公式の zip を展開し直してください: $nativeDir"
     }
     if ((readNativeMark $dll) -ne $hash) {
-        throw "速くする部品（$($script:nativeDllName)）が、このフォルダのソースからビルドしたものではありません（版の印が違います）。ビルドし直してください: $build"
+        throw "高速化モジュール（$($script:nativeDllName)）が、このフォルダのソースからビルドしたものではありません（版の印が違います）。ビルドし直してください: $build"
     }
 }
 
@@ -239,7 +239,7 @@ if ($PackageDir) {
     assertPackageMatchesSource $PackageDir
 } else {
     if (!$Version) {
-        throw "-Version（公式のインストーラー）か -PackageDir（速くする部品入りのインストーラー）を指定してください。"
+        throw "-Version（公式のインストーラー）か -PackageDir（高速化モジュール入りのインストーラー）を指定してください。"
     }
     if ($Version -notmatch '^[A-Za-z0-9._-]+$') {
         throw "バージョンに使えない文字が含まれています: $Version"

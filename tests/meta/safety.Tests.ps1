@@ -373,7 +373,8 @@ BeforeAll {
             [string]$source
         )
 
-        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions")
+        # System.Xml は、Word・PowerPoint の文書の読み手（OfficeReader.cs）が XML を読むため（XmlReader・XmlDocument。DTD は禁じ、外の資源は読まない）
+        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions", "System.Xml")
         $problems = New-Object System.Collections.Generic.List[string]
         $lines = @(getCSharpCodeLines $source)
         $body = New-Object System.Collections.Generic.List[string]
@@ -408,6 +409,23 @@ BeforeAll {
                 $problems.Add("${name}: $($match.Value)")
             }
         }
+        # XML は、外の資源を読む・DTD を処理する書き方を使わない（XmlReader は必ず XmlReaderSettings で DTD を禁じ、外の資源を読まない形で作る）
+        foreach ($match in [regex]::Matches($text, '\bXmlTextReader\b|\bXmlUrlResolver\b|\bXmlSecureResolver\b|\.LoadXml\s*\(|DtdProcessing\.(Parse|Ignore)\b|\bXmlSchema\w*')) {
+            $problems.Add("XmlUnsafe: $($match.Value)")
+        }
+        $settings = [regex]::Matches($text, '\bnew\s+XmlReaderSettings\s*\(').Count
+        if ($settings -ne [regex]::Matches($text, 'DtdProcessing\s*=\s*DtdProcessing\.Prohibit\b').Count -or $settings -ne [regex]::Matches($text, 'XmlResolver\s*=\s*null\b').Count) {
+            $problems.Add("XmlSettings: new XmlReaderSettings $settings 個と、DtdProcessing.Prohibit・XmlResolver = null の数が合わない")
+        }
+        # XmlDocument を作るのは、DTD を禁じた XmlReader から読む 1 か所（OfficeXml.Load）だけ
+        foreach ($match in [regex]::Matches($text, '\bnew\s+XmlDocument\s*\(')) {
+            $head = $text.Substring(0, $match.Index)
+            $owner = [regex]::Matches($head, '\b(?:public|private|internal|protected)\s+static\s+[\w<>\[\],]+\s+(\w+)\s*\(')
+            $ownerName = if ($owner.Count -gt 0) { $owner[$owner.Count - 1].Groups[1].Value } else { "" }
+            if ($ownerName -ne "Load") {
+                $problems.Add("XmlDocument: Load の外の new XmlDocument（$ownerName）")
+            }
+        }
         return $problems.ToArray()
     }
 
@@ -418,7 +436,7 @@ BeforeAll {
         )
 
         $text = (@(getCSharpCodeLines $source) | ForEach-Object { $_.Trim() }) -join " "
-        $pattern = '\b(File|Directory)\.(Write\w*|Append\w*|Delete|Move|Copy|Replace|Create\w*|Set\w*|Encrypt|Decrypt|OpenWrite)\s*\(|\bFileMode\.(Create\w*|Append|OpenOrCreate|Truncate)\b|\bFileAccess\.(Write|ReadWrite)\b|\bFileOptions\.DeleteOnClose\b|\bnew\s+StreamWriter\b|\.(Delete|MoveTo|ExtractToFile|ExtractToDirectory|CreateFromDirectory|Save|Create\w*|OpenWrite|AppendText)\s*\(|\bZipArchiveMode\.(Create|Update)\b'
+        $pattern = '\b(File|Directory)\.(Write\w*|Append\w*|Delete|Move|Copy|Replace|Create\w*|Set\w*|Encrypt|Decrypt|OpenWrite)\s*\(|\bFileMode\.(Create\w*|Append|OpenOrCreate|Truncate)\b|\bFileAccess\.(Write|ReadWrite)\b|\bFileOptions\.DeleteOnClose\b|\bnew\s+StreamWriter\b|(?<!\bXmlReader)\.(Delete|MoveTo|ExtractToFile|ExtractToDirectory|CreateFromDirectory|Save|Create\w*|OpenWrite|AppendText)\s*\(|\bZipArchiveMode\.(Create|Update)\b'
         $found = New-Object System.Collections.Generic.List[string]
         foreach ($match in [regex]::Matches($text, $pattern)) { $found.Add($match.Value) }
         # ファイルを開くとき（new FileStream・File.Open）は、読むだけ（FileAccess.Read）を書いて開く（既定の開き方は書ける形を含むため）
@@ -540,15 +558,34 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @($code | Where-Object { $_.Text -match 'Tebunko\.Native' -and $_.File -eq "native.ps1" }).Count | Should -BeGreaterThan 0 -Because "検査が効いていること"
     }
 
+    It "取り込みの作業スレッドは、C# の部品を使うかを司令から受け取る（設定に Native を入れ、スレッドの始めに受け取る）" {
+        # 作業スレッドのプールには、名前を挙げた関数と変数しか入らない。受け取らないと、スレッドごとに決め直してしまう（docs/design/structure/native.md）
+        $source = [System.IO.File]::ReadAllText("$scriptsDir\tebunko\indexer\indexer_run.ps1")
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$null, [ref]$null)
+        $worker = $ast.Find({ param ($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '${ingestWorkerScript}' }, $true)
+        $worker | Should -Not -BeNullOrEmpty
+        $worker.Right.Extent.Text | Should -Match 'importNativeCoreState \$settings\.Native'
+        $starts = @($ast.FindAll({ param ($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] -and $n.Member.Extent.Text -eq "Start" -and $n.Expression.Extent.Text -eq '$dispatcher' }, $true))
+        $starts.Count | Should -BeGreaterThan 0
+        foreach ($start in $starts) {
+            $start.Extent.Text | Should -Match 'Native = \(exportNativeCoreState\)'
+        }
+    }
+
     It "C# のソース（scripts\native\*.cs）は、許した using だけを使い、完全修飾名・禁止の語・プロセス・リフレクション・スレッド・静的な状態が無い" {
         # C# の部品は計算だけを受け持つ（docs/design/structure/native.md「C# に置くもの」）。コメントと文字列の中身は C# の書き方で落とす
         $sources = @(Get-ChildItem -LiteralPath "$scriptsDir\native" -Filter "*.cs" -File)
         $sources.Count | Should -BeGreaterThan 0
         $hits = New-Object System.Collections.Generic.List[string]
+        $documents = 0
         foreach ($file in $sources) {
-            foreach ($problem in @(findCSharpProblems ([System.IO.File]::ReadAllText($file.FullName)))) { $hits.Add("$($file.Name): $problem") }
+            $source = [System.IO.File]::ReadAllText($file.FullName)
+            foreach ($problem in @(findCSharpProblems $source)) { $hits.Add("$($file.Name): $problem") }
+            $documents += [regex]::Matches((@(getCSharpCodeLines $source) -join " "), '\bnew\s+XmlDocument\s*\(').Count
         }
         ($hits -join ", ") | Should -Be ""
+        # XmlDocument を作るのは、全部のソースで OfficeXml.Load の 1 か所だけ
+        $documents | Should -Be 1
     }
 
     It "C# のソース（scripts\native\*.cs）は、ファイルを書かない・消さない（書く・消すのは PowerShell。docs/design/structure/native.md「C# に置くもの」）" {
@@ -591,6 +628,7 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "コメントの中の語"; source = "// File.Delete はしない" }
         @{ label = "読むだけの File.Open と File.OpenRead"; source = "var s = File.Open(p, FileMode.Open, FileAccess.Read); var r = File.OpenRead(p);" }
         @{ label = "ストリームの CopyTo"; source = "input.CopyTo(output);" }
+        @{ label = "文字列から読む XmlReader.Create"; source = "using (XmlReader reader = XmlReader.Create(new StringReader(xml), settings)) { }" }
     ) {
         param ($label, $source)
         @(findCSharpFileWrites $source) -join ", " | Should -Be ""
@@ -628,6 +666,14 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "static readonly のコレクション"; source = "static readonly List<string> Cache = new List<string>();" }
         @{ label = "ThreadStatic"; source = "[ThreadStatic] int x;" }
         @{ label = "文字列の後ろの、本物のコード"; source = "var s = `"a//b`"; var n = System.Net.Dns.GetHostName();" }
+        @{ label = "XmlTextReader"; source = "var r = new XmlTextReader(s);" }
+        @{ label = "XmlUrlResolver"; source = "s.XmlResolver = new XmlUrlResolver();" }
+        @{ label = "LoadXml"; source = "doc.LoadXml(xml);" }
+        @{ label = "DTD を処理する"; source = "s.DtdProcessing = DtdProcessing.Parse;" }
+        @{ label = "XmlSchema"; source = "var x = new XmlSchemaSet();" }
+        @{ label = "DTD を禁じない XmlReaderSettings"; source = "XmlReaderSettings s = new XmlReaderSettings(); s.XmlResolver = null;" }
+        @{ label = "外の資源を止めない XmlReaderSettings"; source = "XmlReaderSettings s = new XmlReaderSettings(); s.DtdProcessing = DtdProcessing.Prohibit;" }
+        @{ label = "Load の外の XmlDocument"; source = "public static XmlDocument Parse(string x) { XmlDocument d = new XmlDocument(); return d; }" }
     ) {
         param ($label, $source)
         @(findCSharpProblems $source).Count | Should -BeGreaterThan 0
@@ -645,6 +691,7 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "文字列の中の //"; source = "var s = `"http://x`";" }
         @{ label = "文字列の中の語"; source = "throw new NotSupportedException(`"Process は使えません`");" }
         @{ label = "小文字の変数名"; source = "var task = 1; var process = 2; var thread = 3; var environment = 4;" }
+        @{ label = "DTD を禁じ外の資源を読まない XmlReaderSettings と、Load の中の XmlDocument"; source = "public static XmlDocument Load(string x) { XmlReaderSettings s = new XmlReaderSettings(); s.DtdProcessing = DtdProcessing.Prohibit; s.XmlResolver = null; XmlDocument d = new XmlDocument(); return d; }" }
     ) {
         param ($label, $source)
         @(findCSharpProblems $source) -join ", " | Should -Be ""

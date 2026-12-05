@@ -647,7 +647,7 @@ function publishIndexFolders {
     #   2. 元のファイルごとのフォルダの TSV を消す
     # @{ Count（書き出したフォルダの数）; Skipped（飛ばしたフォルダの @{ Rel; Stage; Reason } の配列）; Published（本文インデックスのファイルを書き終えたフォルダ。引数のキーのまま。リンクで飛ばしたものは含まない）;
     #    Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）} を返す。
-    # 速くする部品（DLL）が組み立てず PowerShell の道でやり直したフォルダは、理由をログに 1 行（色なし。1 回のインデックス作成で同じフォルダ・理由は 1 行）出す。
+    # 高速化モジュール（DLL）が組み立てず PowerShell の道でやり直したフォルダは、理由をログに 1 行（色なし。1 回のインデックス作成で同じフォルダ・理由は 1 行）出す。
     #   pending: フォルダ（フルパス）→ 無くなった元のファイル名の集まり
     # 例外はフォルダごとに受け止め、失敗したフォルダは飛ばして残りを続ける（飛ばしたことはログに黄色で出す）:
     #   ・前の本文インデックスのファイルを読む所（書く前。壊れている・読めないなど）で落ちたら、何も消さず・書き換えない
@@ -678,12 +678,12 @@ function publishIndexFolders {
             $result = updateFolderContentIndex $folder ([string[]]@($pending[$folder]))
             # 本文インデックスのファイルを書き終えたフォルダ
             $published.Add($folder)
-            # 速くする部品（DLL）が組み立てず、PowerShell の道でやり直したときは、理由をログに 1 行出す（色なしの記録）。
+            # 高速化モジュール（DLL）が組み立てず、PowerShell の道でやり直したときは、理由をログに 1 行出す（色なしの記録）。
             # 同じフォルダ・同じ理由は、1 回のインデックス作成で 1 行だけ（ずっとやり直しになるフォルダで、まとめのたびに出さない）
             if ($result.Native -eq "fallback") {
                 $shown = if ($rel) { $rel } else { "." }
                 if ($script:contentIndexFallbackLogged.Add("$shown`t$($result.NativeReason)")) {
-                    writeIndexerLog "    速くする部品（DLL）を使わずにまとめました（${shown}）: $($result.NativeReason)"
+                    writeIndexerLog "    高速化モジュールを使わずにまとめました（${shown}）: $($result.NativeReason)"
                 }
             }
             foreach ($name in $result.Requeued) { $requeued.Add($(if ($rel) { "${rel}\$name" } else { $name })) }
@@ -699,12 +699,12 @@ function publishIndexFolders {
     return @{ Count = $published.Count; Skipped = $skipped.ToArray(); Published = $published.ToArray(); Requeued = $requeued.ToArray() }
 }
 
-# 速くする部品（DLL）を使わずにまとめたことをログに出したフォルダと理由（publishIndexFolders。1 回のインデックス作成で同じものを 1 行だけ出すため）。
+# 高速化モジュール（DLL）を使わずにまとめたことをログに出したフォルダと理由（publishIndexFolders。1 回のインデックス作成で同じものを 1 行だけ出すため）。
 # インデックス作成の始めに resetContentIndexFallbackLog で空にする
 $script:contentIndexFallbackLogged = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
 
 function resetContentIndexFallbackLog {
-    # 速くする部品（DLL）を使わずにまとめたことの記録を空にする（インデックス作成の始めに呼ぶ）
+    # 高速化モジュール（DLL）を使わずにまとめたことの記録を空にする（インデックス作成の始めに呼ぶ）
     $script:contentIndexFallbackLogged.Clear()
 }
 

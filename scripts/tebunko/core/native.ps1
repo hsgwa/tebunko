@@ -188,8 +188,11 @@ function resolveNativeCore {
     }
     $core = [pscustomobject]@{
         Contract = $contract
+        # 読み込んだ DLL の版の印（ソースの SHA-256。バージョン情報に出す）
+        Mark = $hash
         Matcher = [Tebunko.Native.Matcher]
         ContentIndexBuilder = [Tebunko.Native.ContentIndexBuilder]
+        OfficeReader = [Tebunko.Native.OfficeReader]
     }
     return newNativeCoreState "loaded" "" $core
 }
@@ -239,16 +242,70 @@ function getNativeCore {
     return $script:nativeCoreState.Core
 }
 
+function exportNativeCoreState {
+    # 司令が決めた結果を、作業スレッドへ渡す形にする（作業スレッドは importNativeCoreState で受け取り、決め直さない）。まだ決めていなければ、ここで決める
+    [void](getNativeCore)
+    return @{ State = $script:nativeCoreState; Disabled = $script:nativeCoreDisabled }
+}
+
+function importNativeCoreState {
+    # 司令が決めた結果（exportNativeCoreState）を、このランスペースの結果にする。$null なら何もしない（このランスペースで決める）
+    param (
+        [hashtable]$exported
+    )
+
+    if ($null -eq $exported -or $null -eq $exported.State) {
+        return
+    }
+    $script:nativeCoreState = $exported.State
+    $script:nativeCoreDisabled = [bool]$exported.Disabled
+}
+
+function readNativeOfficeUnits {
+    # C# の部品で Word・PowerPoint の文書を読み、readDocxUnits・readPptxUnits（scripts\shared\office\office_reader.ps1）と同じユニット
+    # （場所の名前 → 行の並びの順序付き辞書）を @{ Units; Reason } の Units で返す。C# が読まなかったとき（埋め込みがある・壊れている・
+    # 大きさの上限を超えたなど。scripts\native\OfficeReader.cs）は Units が $null で、Reason に理由の種類が入る。
+    # 呼ぶ側は PowerShell の読み手で読み直す（例外とログは PowerShell の読み手が作る）。
+    #   core: getNativeCore の結果。kind: "docx" か "pptx"。partMaxBytes・totalMaxBytes: 読む量の上限（office_reader.ps1 の値を渡す）
+    param (
+        $core,
+        [string]$path,
+        [string]$kind,
+        [long]$partMaxBytes,
+        [long]$totalMaxBytes
+    )
+
+    $request = New-Object Tebunko.Native.OfficeReadRequest
+    $request.Contract = $core.Contract
+    $request.Path = $path
+    $request.Kind = $kind
+    $request.PartMaxBytes = $partMaxBytes
+    $request.TotalMaxBytes = $totalMaxBytes
+    $reader = $core.OfficeReader
+    $result = $reader::Read($request)
+    if (!$result.Done) {
+        # 読み直しの理由の種類（C# の理由の ":" より前。例 embed・size・XmlException）
+        return @{ Units = $null; Reason = ([string]$result.Reason -split ":")[0].Trim() }
+    }
+    $units = New-Object System.Collections.Specialized.OrderedDictionary
+    for ($i = 0; $i -lt $result.Places.Length; $i++) {
+        $units[$result.Places[$i]] = $result.Lines[$i]
+    }
+    return @{ Units = $units; Reason = "" }
+}
+
 function getNativeCoreStatus {
-    # どの道を通るかと、その理由（ログ・perf の結果・バージョン情報に出す）。@{ Used; Reason; Detail; Placed }。
-    # Placed は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）
+    # どの道を通るかと、その理由（ログ・perf の結果・バージョン情報に出す）。@{ Used; Reason; Detail; Placed; Mark }。
+    # Placed は DLL が置いてあるか（置いてあるのに使えないときだけ利用者に知らせるため）。
+    # Mark は使っている DLL の版の印（ソースの SHA-256。使っていないときは空）
     [void](getNativeCore)
     $state = $script:nativeCoreState
     $placed = testNativePlaced $state.Reason
     if ($script:nativeCoreDisabled) {
-        return @{ Used = $false; Reason = "disabled"; Detail = ""; Placed = $placed }
+        return @{ Used = $false; Reason = "disabled"; Detail = ""; Placed = $placed; Mark = "" }
     }
-    return @{ Used = $null -ne $state.Core; Reason = $state.Reason; Detail = $state.Detail; Placed = $placed }
+    $mark = if ($null -ne $state.Core -and $null -ne $state.Core.PSObject.Properties["Mark"]) { [string]$state.Core.Mark } else { "" }
+    return @{ Used = $null -ne $state.Core; Reason = $state.Reason; Detail = $state.Detail; Placed = $placed; Mark = $mark }
 }
 
 function testNativePlaced {

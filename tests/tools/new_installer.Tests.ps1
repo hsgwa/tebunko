@@ -1,5 +1,5 @@
 ﻿# インストーラーのステージ（tools\new_installer.ps1 の -StageOnly）のテスト。Inno Setup（ISCC.exe）は使わない（release.yml が作る）。
-# 公式（git で追跡している scripts\ だけを入れる）と、管理者の速くする部品（DLL）入り（-PackageDir。git が要らない）を確かめる
+# 公式（git で追跡している scripts\ だけを入れる）と、管理者の高速化モジュール入り（-PackageDir。git が要らない）を確かめる
 BeforeAll {
     $rootDir = (Resolve-Path "$PSScriptRoot\..\..").Path
     $newInstaller = "$rootDir\tools\new_installer.ps1"
@@ -36,7 +36,7 @@ BeforeAll {
     }
 }
 
-Describe "new_installer.ps1 -PackageDir（速くする部品入り）" -Tag Io {
+Describe "new_installer.ps1 -PackageDir（高速化モジュール入り）" -Tag Io {
     It "DLL を置いた配布物の scripts\・LICENSE・VERSION.txt をそのまま並べ、版は VERSION.txt から取る" {
         $package = newPackageDir "ok"
         buildPackageDll $package

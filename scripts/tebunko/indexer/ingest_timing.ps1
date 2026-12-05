@@ -14,6 +14,8 @@ class IngestTiming {
     hidden [hashtable]$Stages
     # 種類（拡張子。小文字）→ @{ Ok; Failed; Reroute; Postponed; ExtractMs; CopyMs; PublishMs; OkMs }
     hidden [hashtable]$Kinds
+    # Word・PowerPoint の文書を C# の部品で読んだ件数（"C#"）と、PowerShell の読み手で読み直した理由の種類ごとの件数（C# の部品を使うときだけ増える）
+    hidden [hashtable]$Native
     hidden [System.Diagnostics.Stopwatch]$Watch
     hidden [double]$LapStartMs = 0
     hidden [double]$TotalMs = -1
@@ -21,6 +23,7 @@ class IngestTiming {
     IngestTiming() {
         $this.Stages = @{}
         $this.Kinds = @{}
+        $this.Native = @{}
         $this.Watch = [System.Diagnostics.Stopwatch]::new()
     }
 
@@ -83,6 +86,15 @@ class IngestTiming {
         }
     }
 
+    [void] AddNative([string]$reason) {
+        # Word・PowerPoint の文書 1 件を、C# で読んだ（"C#"）か、読み直しの理由の種類（readDocumentUnits の timing['Native']）で数える
+        $current = 0
+        if ($this.Native.ContainsKey($reason)) {
+            $current = [int]$this.Native[$reason]
+        }
+        $this.Native[$reason] = $current + 1
+    }
+
     [void] AddPostponed([string]$kind) {
         # 結果を受け取らずに後回しにした分（諦めたワーカー・渡さずに残した分）。件数だけ足し、時間は足さない
         $entry = $this.KindEntry($kind)
@@ -134,7 +146,12 @@ class IngestTiming {
                 PublishSeconds = [Math]::Round([double]$entry.PublishMs / 1000, 3); AvgMs = $avg
             }
         }
-        return @{ Stages = $stageTable; Kinds = $kindTable }
+        # Native: C# で読んだ件数（"C#"）と読み直しの理由の種類ごとの件数（理由の名前の順）。C# の部品を使わなかった回は空
+        $nativeTable = [ordered]@{}
+        foreach ($reason in @($this.Native.Keys | Sort-Object @{ Expression = { $_ -ne "C#" } }, @{ Expression = { $_ } })) {
+            $nativeTable[$reason] = [int]$this.Native[$reason]
+        }
+        return @{ Stages = $stageTable; Kinds = $kindTable; Native = $nativeTable }
     }
 
     hidden [string] Sec([double]$seconds) {
@@ -165,6 +182,22 @@ class IngestTiming {
             }
             $extract = $this.Sec($k.ExtractSeconds); $copy = $this.Sec($k.CopySeconds); $publish = $this.Sec($k.PublishSeconds)
             $lines.Add("  $kind $($k.Count) 件: 抽出 $extract / コピー $copy / 置き場への移し $publish / 1 件 $avg（失敗 $($k.Failed)・回し直し $($k.Reroute)・後回し $($k.Postponed)）")
+        }
+        if ($table.Native.Count -gt 0) {
+            # C# の部品で読んだ件数と、PowerShell の読み手で読み直した件数（理由の種類ごと）
+            $done = 0
+            if ($table.Native.Contains("C#")) {
+                $done = [int]$table.Native["C#"]
+            }
+            $reasons = @($table.Native.Keys | Where-Object { $_ -ne "C#" } | ForEach-Object { "$_ $($table.Native[$_])" })
+            $again = 0
+            foreach ($reason in $table.Native.Keys) {
+                if ($reason -ne "C#") {
+                    $again += [int]$table.Native[$reason]
+                }
+            }
+            $detail = $(if ($reasons.Count -gt 0) { "（$($reasons -join '・')）" } else { "" })
+            $lines.Add("Word・PowerPoint の文書: C# の部品で読んだ $done 件 / PowerShell の読み手で読み直した $again 件$detail")
         }
         return $lines.ToArray()
     }

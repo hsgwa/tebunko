@@ -43,6 +43,8 @@ ${ingestWorkerScript} = {
     $script:onOfficeHandOver = ${officeHandOverNotice}
     # ファイルごとに、Office が要るか（task.Office）で決め直す。始めは Office を使わない
     $script:officeUnavailable = $true
+    # C# の部品（DLL）を使うかは、司令が決めた結果を受け取る（このスレッドで決め直さない。docs/design/structure/native.md）
+    importNativeCoreState $settings.Native
     [System.Threading.Thread]::CurrentThread.Priority = [System.Threading.ThreadPriority]::BelowNormal
 
     # ワーカーの状態（制限時間を過ぎても利用者が使っている PowerPoint を止めずに諦めたか）。司令と共有する
@@ -66,6 +68,14 @@ ${ingestWorkerScript} = {
             waitKeptApps ({ [bool]$settings.Channel.Stop }.GetNewClosure())
         }
     }
+}
+
+function writeIngestStartLog {
+    # 取り込みの始めの区切りの空行と、どの経路で読むか（C# の部品を使うか）・使わないときの理由の 1 行をログに書く
+    # （docs/design/structure/native.md「読み込みと経路の切り替え」）
+    writeIndexerLog ""
+    $nativeStatus = getNativeCoreStatus
+    writeIndexerLog $(if ($nativeStatus.Used) { "Word・PowerPoint の文書は、C# の部品（DLL）で読みます。" } else { "C# の部品（DLL）は使いません（理由: $($nativeStatus.Reason)）。" })
 }
 
 # 司令が並びの先を見る件数（空いているワーカー向けのファイルを先に渡すため）。大きくすると、本文インデックスのファイルの書き出しが遅れるフォルダが増える
@@ -149,7 +159,8 @@ function invokeTimedIngest {
     } finally {
         $watch.Stop()
         $copyMs = [double]$timing.CopyMs
-        $result.Timing = @{ CopyMs = $copyMs; ExtractMs = [Math]::Max(0.0, $watch.Elapsed.TotalMilliseconds - $copyMs); PublishMs = 0.0 }
+        # Native は Word・PowerPoint の文書を C# の部品で読んだか（"C#"）・読み直しの理由の種類（readDocumentUnits。使わないときは無い）
+        $result.Timing = @{ CopyMs = $copyMs; ExtractMs = [Math]::Max(0.0, $watch.Elapsed.TotalMilliseconds - $copyMs); PublishMs = 0.0; Native = $timing['Native'] }
     }
 }
 
@@ -391,6 +402,9 @@ function addIngestResultTiming {
         $time = @{ CopyMs = 0.0; ExtractMs = 0.0; PublishMs = 0.0 }
     }
     $script:ingestTiming.AddFile((getIngestKind ([string]$result.RelPath)), (getIngestOutcome $result), [double]$time.CopyMs, [double]$time.ExtractMs, [double]$time.PublishMs)
+    if ($time.Native) {
+        $script:ingestTiming.AddNative([string]$time.Native)
+    }
 }
 
 function addPostponedTiming {
@@ -1261,7 +1275,7 @@ function invokeIndexerBody {
     }
     $readers = getIngestWorkerCount $channel.Workers $total ([int](readSettings).ingestThreads)
     $workerCount = if ($readers -gt 0) { $readers + $appNames.Count } else { 0 }
-    writeIndexerLog ""
+    writeIngestStartLog
     if ($workerCount -gt 0) {
         writeIndexerLog "$total 件のファイルを取り込みます。（Office を使わずに読むファイルは $readers 個のスレッド、Excel・Word・PowerPoint のファイルはそれぞれ 1 つのスレッド（Office も 1 つ）で並べて取り込みます。1ファイルの取り込みに ${fileTimeoutMinutes} 分以上かかった場合は、そのファイルを失敗として次のファイルへ進みます）"
     } else {
@@ -1292,7 +1306,7 @@ function invokeIndexerBody {
                 WorkDir = $workspace.Dir; TmpDir = ${tmpDir}; TmpDirReason = ${tmpDirReason}; PublishDir = $workspace.PublishDir
                 FileTimeoutMinutes = $fileTimeoutMinutes; RestartInterval = $restartInterval; OfficePids = $channel.OfficePids
                 UserOfficePids = $channel.UserOfficePids
-                OfficeRecordDir = $officeRecordDir; Channel = $channel
+                OfficeRecordDir = $officeRecordDir; Channel = $channel; Native = (exportNativeCoreState)
             })
         } else {
             $script:officePidSink = $channel.OfficePids

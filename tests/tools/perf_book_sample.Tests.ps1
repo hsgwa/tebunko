@@ -133,15 +133,26 @@ Describe "perf.yml の本物のブックの入力と段" -Tag Unit {
         $books | Should -Match '(?m)^        options: \["0", '
     }
 
-    It "段「<step>」は books が 0 でなく、base_ref が空のときだけ動く" -TestCases @(
-        @{ step = "本物のブックの標本を作る" }
-        @{ step = "本物のブックの取り込みを測る" }
+    It "段「<step>」は books が 0 でないときだけ、base_ref の条件 <condition> で動く" -TestCases @(
+        @{ step = "本物のブックの標本を作る"; condition = "&& (inputs.base_ref == '' || inputs.native == 'compare')" }
+        @{ step = "本物のブックの取り込みを測る"; condition = "&& inputs.base_ref == ''" }
+        @{ step = "本物のブックの取り込みを、前の版・DLL なし・DLL ありで交互に測る（入力 native が compare のとき）"; condition = "&& inputs.base_ref != '' && inputs.native == 'compare'" }
     ) {
-        param ($step)
+        param ($step, $condition)
         $if = [regex]::Match((stepNamed $step), "(?m)^        if: (.*)$")
         $if.Success | Should -BeTrue
         $if.Groups[1].Value | Should -Match "inputs\.books != '0'"
-        $if.Groups[1].Value | Should -Match "&& inputs\.base_ref == ''"
+        $if.Groups[1].Value.Contains($condition) | Should -BeTrue -Because $if.Groups[1].Value
+    }
+
+    It "入力 native が compare のときは、前の版・ref の DLL なし・DLL ありの 3 つを book_compare.ps1 で交互に取り込み、検索の前と後の比べはしない" {
+        (inputBlock "native") | Should -Match '(?m)^        options: \["0", "1", "compare"\]$'
+        $compare = stepNamed "本物のブックの取り込みを、前の版・DLL なし・DLL ありで交互に測る（入力 native が compare のとき）"
+        $compare | Should -Match ([regex]::Escape('& ".\target-dll\scripts\native\build.ps1"'))
+        $compare | Should -Match 'book_compare\.ps1 -Sample'
+        $compare | Should -Match '"base="'
+        $before = [regex]::Match((stepNamed "前と後を比べて測る"), "(?m)^        if: (.*)$").Groups[1].Value
+        $before.Contains("inputs.native != 'compare'") | Should -BeTrue
     }
 
     It "標本は scale 1 のデータから作り、.xlsx は 1 フォルダだけ作る" {
@@ -316,5 +327,16 @@ Describe "book_estimate.ps1" -Tag Io {
 
     It "= の無い -Runs は止める" {
         { & $script:estimate -Runs @("only-one-path") -Out (Join-Path $TestDrive "bad") } | Should -Throw "*sample.json のパス*"
+    }
+}
+
+Describe "formatNativeReads（どの経路で読んだか）" -Tag Unit {
+    It "<name>" -TestCases @(
+        @{ name = "辞書の件数を並べる"; native = "loaded"; reads = ([ordered]@{ "C#" = 525; embed = 2 }); expected = "C# の部品: loaded（Word・PowerPoint の文書: C# 525・embed 2。C# は C# の部品で読んだ件数、ほかは読み直しの理由）" }
+        @{ name = "JSON を読んだもの（PSCustomObject）も同じ"; native = "loaded"; reads = ([pscustomobject]@{ "C#" = 3 }); expected = "C# の部品: loaded（Word・PowerPoint の文書: C# 3。C# は C# の部品で読んだ件数、ほかは読み直しの理由）" }
+        @{ name = "件数が無ければ理由だけ"; native = "no-dll"; reads = $null; expected = "C# の部品: no-dll" }
+    ) {
+        param ($name, $native, $reads, $expected)
+        formatNativeReads $native $reads | Should -Be $expected
     }
 }

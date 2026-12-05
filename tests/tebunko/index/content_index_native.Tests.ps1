@@ -316,7 +316,7 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         }
     }
 
-    It "publishIndexFolders は、速くする部品を使わずにまとめたフォルダの理由をログに 1 行（色なし）出し、同じフォルダ・理由は 1 回の作成で 1 行だけ" {
+    It "publishIndexFolders は、高速化モジュールを使わずにまとめたフォルダの理由をログに 1 行（色なし）出し、同じフォルダ・理由は 1 回の作成で 1 行だけ" {
         Mock writeIndexerLog {}
         $root = Join-Path $TestDrive "publish-log"
         $index = "$root\index"
@@ -335,7 +335,7 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         $result = publishIndexFolders (& $put) $index
         $result.Count | Should -Be 2
         Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It
-        Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It -ParameterFilter { $text -like "*速くする部品（DLL）を使わずにまとめました（B）: *" -and !$color -and $text -notmatch 'C#|PowerShell' }
+        Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It -ParameterFilter { $text -like "*高速化モジュールを使わずにまとめました（B）: *" -and !$color -and $text -notmatch 'C#|PowerShell' }
         # 同じ作成の中で、もう一度まとめても出さない。作成の始めに空にすると、また出す
         [void](publishIndexFolders (& $put) $index)
         Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It
