@@ -915,6 +915,16 @@ Describe "取り込みの計測の部品（ingest_common.ps1）" -Tag Unit {
         $r.ResourceRun | Should -Be 3
         $r.Resources[0].Marker | Should -Be 4
         $r.PeakWorkingSetMB | Should -Be 50
+        # Native（DLL が使える状態か）の無い版の結果は空
+        $r.Native | Should -Be ""
+    }
+
+    It "結果の Native（DLL が使える状態か）を、最初に値のある回から取る" {
+        $run = { param ($native) $o = [pscustomobject]@{ Files = [pscustomobject]@{ docx = 1 }; Total = 1; Done = 1; Failed = 0; Threads = 2; Lanes = "なし"; Seconds = 1; Phases = @(); PerFileMs = 1; Resources = @(); PeakWorkingSetMB = 1 }
+            if ($null -ne $native) { $o | Add-Member -NotePropertyName Native -NotePropertyValue $native }
+            $o }
+        (newIngestResult @((& $run $null), (& $run "loaded"))).Native | Should -Be "loaded"
+        (newIngestResult @((& $run "no-dll"))).Native | Should -Be "no-dll"
     }
 }
 

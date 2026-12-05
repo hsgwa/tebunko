@@ -66,12 +66,15 @@ $monitor = startResourceMonitor $SampleMs $channel
 for ($i = 0; $i -lt 600 -and $monitor.Samples.Count -eq 0; $i++) { Start-Sleep -Milliseconds 50 }
 if ($monitor.Samples.Count -eq 0) { throw "リソースを記録するスレッドが 30 秒たっても始まりませんでした。" }
 $exitCode = -1
+# 起動口はこのスレッドで動く（司令）。司令のスレッドの CPU 時間を前後で測る（司令の 1 本の線に乗る分）
+$commanderCpu0 = getCurrentThreadCpuSeconds
 $watch = [System.Diagnostics.Stopwatch]::StartNew()
 try {
     $null = & ([WildcardPattern]::Escape((Join-Path $toolCopy "scripts\tebunko\indexer.ps1").Replace('`', '``'))) -Channel $channel
     $exitCode = $LASTEXITCODE
 } finally {
     $seconds = $watch.Elapsed.TotalSeconds
+    $commanderCpu1 = getCurrentThreadCpuSeconds
     $samples = stopResourceMonitor $monitor
 }
 if ($exitCode -ne 0) { throw "取り込みが終了コード $exitCode で終わりました。$($channel.Error)" }
@@ -90,6 +93,7 @@ $result = [ordered]@{
     Phases = @($phaseSeconds.Keys | ForEach-Object { [ordered]@{ Phase = $_; Seconds = [Math]::Round($phaseSeconds[$_], 2) } })
     IngestSeconds = [Math]::Round($ingestSeconds, 2)
     PerFileMs = $(if ($null -ne $perFileMs) { [Math]::Round($perFileMs, 1) } else { $null })
+    CommanderCpuSeconds = $(if ($null -ne $commanderCpu0 -and $null -ne $commanderCpu1) { [Math]::Round($commanderCpu1 - $commanderCpu0, 3) } else { $null })
     Stages = $(if ($null -ne $stageTimings) { $stageTimings.Stages } else { $null })
     Kinds = $(if ($null -ne $stageTimings) { $stageTimings.Kinds } else { $null })
     # Word・PowerPoint の文書を C# の部品で読んだ件数（"C#"）と、読み直しの理由の種類ごとの件数（無い版・C# の部品を使わない回は $null か空）

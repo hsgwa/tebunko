@@ -441,6 +441,23 @@ BeforeAll {
         return $problems.ToArray()
     }
 
+    function findCSharpFileWrites {
+        # C# のソース（全体）から、ファイル・フォルダを書く・作る・消す・移す書き方を "当たった文字列" の一覧で返す（コメントと文字列の中身は先に空白にする）
+        param (
+            [string]$source
+        )
+
+        $text = (@(getCSharpCodeLines $source) | ForEach-Object { $_.Trim() }) -join " "
+        $pattern = '\b(File|Directory)\.(Write\w*|Append\w*|Delete|Move|Copy|Replace|Create\w*|Set\w*|Encrypt|Decrypt|OpenWrite)\s*\(|\bFileMode\.(Create\w*|Append|OpenOrCreate|Truncate)\b|\bFileAccess\.(Write|ReadWrite)\b|\bFileOptions\.DeleteOnClose\b|\bnew\s+StreamWriter\b|(?<!\bXmlReader)\.(Delete|MoveTo|ExtractToFile|ExtractToDirectory|CreateFromDirectory|Save|Create\w*|OpenWrite|AppendText)\s*\(|\bZipArchiveMode\.(Create|Update)\b'
+        $found = New-Object System.Collections.Generic.List[string]
+        foreach ($match in [regex]::Matches($text, $pattern)) { $found.Add($match.Value) }
+        # ファイルを開くとき（new FileStream・File.Open）は、読むだけ（FileAccess.Read）を書いて開く（既定の開き方は書ける形を含むため）
+        foreach ($match in [regex]::Matches($text, '\b(new\s+FileStream|File\.Open)\s*\([^;]*')) {
+            if ($match.Value -notmatch '\bFileAccess\.Read\b(?!Write)') { $found.Add($match.Value) }
+        }
+        return $found.ToArray()
+    }
+
     # アセンブリを読み込む書き方（本物の検査と、検査が見つけることを確かめる表で同じものを使う）
     $script:assemblyLoadPattern = '(?i)Assembly\]::(Load|LoadFrom|LoadFile|UnsafeLoadFrom|LoadWithPartialName|ReflectionOnlyLoad\w*)\b|\.Load(From|File)?\(\s*\[byte|AppDomain\b[^#]*\.(Load|CreateInstance\w*|ExecuteAssembly\w*)\(|\.CreateInstanceFrom\w*\(|Activator\]::CreateInstanceFrom|Add-Type\b[^#]*-(Path|LiteralPath)\b'
 
@@ -581,6 +598,52 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         ($hits -join ", ") | Should -Be ""
         # XmlDocument を作るのは、全部のソースで OfficeXml.Load の 1 か所だけ
         $documents | Should -Be 1
+    }
+
+    It "C# のソース（scripts\native\*.cs）は、ファイルを書かない・消さない（書く・消すのは PowerShell。docs/design/structure/native.md「C# に置くもの」）" {
+        # 一時ファイルに書く部品を足すときは、ファイルと理由をこの一覧に足す（引数でパスを受け取った一時ファイルへの書き込みだけを許す）
+        $allowed = @()
+        $hits = New-Object System.Collections.Generic.List[string]
+        foreach ($file in @(Get-ChildItem -LiteralPath "$scriptsDir\native" -Filter "*.cs" -File)) {
+            if ($allowed -contains $file.Name) { continue }
+            foreach ($problem in @(findCSharpFileWrites ([System.IO.File]::ReadAllText($file.FullName)))) { $hits.Add("$($file.Name): $problem") }
+        }
+        ($hits -join ", ") | Should -Be ""
+    }
+
+    It "C# の書く・消すの検査は <label> を見つける" -TestCases @(
+        @{ label = "File.WriteAllText"; source = "File.WriteAllText(p, s);" }
+        @{ label = "File.Delete"; source = "File.Delete(p);" }
+        @{ label = "Directory.Delete"; source = "Directory.Delete(d, true);" }
+        @{ label = "File.Replace"; source = "File.Replace(a, b, null);" }
+        @{ label = "Directory.CreateDirectory"; source = "Directory.CreateDirectory(d);" }
+        @{ label = "FileMode.Create"; source = "var s = new FileStream(p, FileMode.Create);" }
+        @{ label = "FileAccess.Write"; source = "var s = new FileStream(p, FileMode.Open, FileAccess.Write);" }
+        @{ label = "StreamWriter"; source = "var w = new StreamWriter(p);" }
+        @{ label = "FileInfo の Delete"; source = "info.Delete();" }
+        @{ label = "ZIP の展開"; source = "entry.ExtractToFile(p);" }
+        @{ label = "File.OpenWrite"; source = "var s = File.OpenWrite(p);" }
+        @{ label = "FileInfo の Create・AppendText・OpenWrite"; source = "info.Create(); info.AppendText(); info.OpenWrite();" }
+        @{ label = "閉じると消すファイル"; source = "var s = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.DeleteOnClose);" }
+        @{ label = "開き方を書かない FileStream"; source = "var s = new FileStream(p, FileMode.Open);" }
+        @{ label = "開き方を書かない File.Open"; source = "var s = File.Open(p, FileMode.Open);" }
+    ) {
+        param ($label, $source)
+        @(findCSharpFileWrites $source).Count | Should -BeGreaterThan 0
+    }
+
+    It "C# の書く・消すの検査は <label> を止めない" -TestCases @(
+        @{ label = "読むだけのストリーム"; source = "var s = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);" }
+        @{ label = "File.ReadAllText と列挙"; source = "var t = File.ReadAllText(p); var d = Directory.GetFiles(x, `"*.tsv`");" }
+        @{ label = "共有モードの Delete"; source = "FileShare.Delete" }
+        @{ label = "文字列の Replace と List の Remove"; source = "var b = s.Replace(`"a`", `"b`"); list.RemoveAt(0);" }
+        @{ label = "コメントの中の語"; source = "// File.Delete はしない" }
+        @{ label = "読むだけの File.Open と File.OpenRead"; source = "var s = File.Open(p, FileMode.Open, FileAccess.Read); var r = File.OpenRead(p);" }
+        @{ label = "ストリームの CopyTo"; source = "input.CopyTo(output);" }
+        @{ label = "文字列から読む XmlReader.Create"; source = "using (XmlReader reader = XmlReader.Create(new StringReader(xml), settings)) { }" }
+    ) {
+        param ($label, $source)
+        @(findCSharpFileWrites $source) -join ", " | Should -Be ""
     }
 
     It "C# の検査は <label> を見つける" -TestCases @(

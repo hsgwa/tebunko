@@ -5,9 +5,9 @@ BeforeAll {
 }
 
 Describe "captureIds" -Tag Unit {
-    It "50 件あり、重複が無い" {
-        ${captureIds}.Count | Should -Be 50
-        (${captureIds} | Select-Object -Unique).Count | Should -Be 50
+    It "49 件あり、重複が無い" {
+        ${captureIds}.Count | Should -Be 49
+        (${captureIds} | Select-Object -Unique).Count | Should -Be 49
     }
 
     It "すべて <画面>/<状態> の形" {
@@ -134,7 +134,6 @@ Describe "撮る場面（capture_screens.ps1）" -Tag Unit {
         $scenes = @([regex]::Matches($script:captureScript, '(?m)^function (capture\w+Scene) \{') | ForEach-Object { $_.Groups[1].Value })
         $scenes | Should -Contain "captureTopOnlyScene"
         $scenes | Should -Contain "captureTextExtensionsScene"
-        $scenes | Should -Contain "captureImportConfirmScene"
         foreach ($scene in $scenes) {
             [regex]::Matches($script:captureScript, "(?m)^\s+$scene\s+\`$ids ").Count | Should -Be 1 -Because "$scene を本体から 1 回呼ぶ"
         }
@@ -143,7 +142,6 @@ Describe "撮る場面（capture_screens.ps1）" -Tag Unit {
     It "状態の ID <id> は、場面の中で撮っている（一覧に足して撮り忘れない）" -TestCases @(
         @{ id = "index-tab/top-only" }
         @{ id = "index-tab/start-confirm-top-only" }
-        @{ id = "index-tab/import-confirm" }
     ) {
         param ($id)
         $script:captureScript | Should -Match ('captureGuiState -S \$S -Id "' + [regex]::Escape($id) + '"')

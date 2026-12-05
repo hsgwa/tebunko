@@ -39,6 +39,8 @@ class Workspace {
     # インデックス作成の記録。画面とインデクサの受け渡しはメモリ上で行う（indexer_state.ps1 の newIndexerChannel）
     # インデックス作成の間だけ開いておく鍵のファイル（空。別のセッション・PC・パスの書き方からの同時のインデックス作成を防ぐ。openLockFile）
     [string]$LockFile
+    # gram 索引を書く間だけ開いておく鍵のファイル（空。インデックス作成の回の終わりと画面の裏の仕事が、同じ索引を同時に書かないため。gram_build.ps1 の enterGramLock）
+    [string]$GramLockFile
     [string]$IndexingLogFile  # インデクサの表示内容の記録（実行ごとに上書き）
     [string]$GuiErrorLogFile  # 画面で起きた予期しないエラーの記録（追記。原因を後から追えるようにする。1 MB で下の前回の分に回す）
     [string]$IndexingLogPreviousFile  # 前回のインデックス作成の記録（インデックス作成を始めるとき、今の記録をここへ移す）
@@ -70,6 +72,7 @@ class Workspace {
         $this.TextExtCountsFile = "$dir\store\text_ext_counts.json"
         # ドライブの直下（Y: の根）でも区切りを二重にしない（長いパスの形にしたとき、区切りが二重のパスは開けない）
         $this.LockFile = $dir.TrimEnd("\") + "\indexing.lock"
+        $this.GramLockFile = $dir.TrimEnd("\") + "\gram.lock"
         $this.IndexingLogFile = "$dir\indexing_log.txt"
         $this.GuiErrorLogFile = "$dir\gui_error_log.txt"
         $this.IndexingLogPreviousFile = "$dir\indexing_log_previous.txt"
@@ -92,7 +95,7 @@ class Workspace {
 
     [string[]] Entries() {
         return @($this.StoreDir, $this.OldIndexDir, $this.OldStatusFile, $this.LegacyIndexDir,
-            $this.LockFile, $this.IndexingLogFile, $this.GuiErrorLogFile,
+            $this.LockFile, $this.GramLockFile, $this.IndexingLogFile, $this.GuiErrorLogFile,
             $this.IndexingLogPreviousFile, $this.GuiErrorLogPreviousFile, [System.IO.Path]::GetDirectoryName($this.PublishDir), $this.TmpRoot, $this.OfficePidRoot)
     }
 }

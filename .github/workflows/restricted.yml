@@ -1,0 +1,54 @@
+# 制限のある環境（AppLocker・WDAC）で、C# の部品（DLL）の読み込みと倒れ方を確かめる（docs/design/testing/ci.md「restricted.yml」）。
+#
+# 場面ごとに 1 ジョブで、実行機に方針を入れてから、製品と同じ関数で DLL を使うかを決める（tools\restricted_run.ps1）。
+#   dll-blocked         AppLocker の DLL の規則で、tebunko のフォルダを許可していない（スクリプトは許可）。DLL は止まらずに読まれる
+#   script-constrained  AppLocker のスクリプトの規則で、tebunko のフォルダを許可していない（制限言語モード）。tebunko.bat の起動も試す
+#   allowed-path        AppLocker で、tebunko のフォルダをパスの規則で許可した。tebunko.bat の起動も試す
+#   allowed-hash        AppLocker で、DLL をハッシュの規則で許可した（DLL には署名が無いので、発行元の規則は使えない）
+#   wdac-dll            WDAC（App Control for Business）で、DLL のフォルダを拒む方針を再起動せずに入れる
+#   wdac-allowed        WDAC で、別の置き場だけを拒む（tebunko は許可している）
+# 方針は実行機の PC に入れたまま戻さない。GitHub が用意する実行機は、ジョブごとに新しい VM で、終われば捨てられるため。
+# 必須のチェックにはしない。手で動かす（workflow_dispatch）だけ。
+name: restricted
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restricted:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        scenario: [dll-blocked, script-constrained, allowed-path, allowed-hash, wdac-dll, wdac-allowed]
+        exclude:
+          # CiTool（再起動せずに WDAC の方針を入れる道具）は Windows Server 2025 から
+          - os: windows-2022
+            scenario: wdac-dll
+          - os: windows-2022
+            scenario: wdac-allowed
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 方針を入れた後は、-Command で起動した PowerShell が制限言語モードになる。shell: powershell は run を
+      # -Command で読み込むので使わず、cmd から -File で起動する（作業フォルダのスクリプトは方針で許可している）
+      - name: Check the scenario
+        shell: cmd
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\restricted_run.ps1 -Scenario %SCENARIO% -Out work\restricted
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: restricted-${{ matrix.os }}-${{ matrix.scenario }}
+          path: work/restricted/
+          if-no-files-found: ignore
