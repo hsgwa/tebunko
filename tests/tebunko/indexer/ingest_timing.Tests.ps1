@@ -158,3 +158,23 @@ Describe "IngestTiming（ログの行）" -Tag Unit {
         $lines[1] | Should -BeLike "*1 件 -（失敗 1・*"
     }
 }
+
+Describe "IngestTiming（C# の部品で読んだ件数と読み直しの理由）" -Tag Unit {
+    It "C# で読んだ件数と、読み直しの理由の種類ごとの件数を数え、ログに 1 行書く" {
+        $t = [IngestTiming]::new()
+        foreach ($reason in @("C#", "C#", "embed", "XmlException", "embed")) { $t.AddNative($reason) }
+        $t.Finish(1000)
+        $native = $t.ToHashtable().Native
+        @($native.Keys) -join "|" | Should -Be "C#|embed|XmlException"
+        $native["C#"] | Should -Be 2
+        $native["embed"] | Should -Be 2
+        @($t.FormatLogLines())[-1] | Should -Be "Word・PowerPoint の文書: C# の部品で読んだ 2 件 / PowerShell の読み手で読み直した 3 件（embed 2・XmlException 1）"
+    }
+
+    It "C# の部品を使わなかった回は、数えず、ログにも書かない" {
+        $t = [IngestTiming]::new()
+        $t.Finish(1000)
+        $t.ToHashtable().Native.Count | Should -Be 0
+        @($t.FormatLogLines()) | Where-Object { $_ -like "Word・PowerPoint の文書*" } | Should -BeNullOrEmpty
+    }
+}

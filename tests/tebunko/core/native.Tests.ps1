@@ -144,6 +144,7 @@ Describe "getNativeCore・getNativeCoreStatus・setNativeCoreEnabled" -Tag Io {
         $status.Used | Should -Be $false
         $status.Reason | Should -Be "no-dll"
         $status.Placed | Should -Be $false
+        $status.Mark | Should -Be ""
     }
 
     It "置いてあるのに使えない理由（<reason>）は Placed が真" -TestCases @(
@@ -164,15 +165,18 @@ Describe "getNativeCore・getNativeCoreStatus・setNativeCoreEnabled" -Tag Io {
     }
 
     It "切り替えで PowerShell の道に倒すと、使える DLL があっても `$null を返し、戻すとまた返す" {
-        $core = [pscustomobject]@{ Contract = 1 }
+        $core = [pscustomobject]@{ Contract = 1; Mark = "0123456789abcdef" }
         $script:nativeCoreState = @{ Core = $core; Reason = "loaded"; Detail = "" }
         setNativeCoreEnabled $false
         getNativeCore | Should -BeNullOrEmpty
         (getNativeCoreStatus).Reason | Should -Be "disabled"
         (getNativeCoreStatus).Placed | Should -Be $true
+        (getNativeCoreStatus).Mark | Should -Be ""
         setNativeCoreEnabled $true
         getNativeCore | Should -Be $core
         (getNativeCoreStatus).Used | Should -Be $true
+        # 使っているときは、読み込んだ DLL の版の印を返す（バージョン情報に出す）
+        (getNativeCoreStatus).Mark | Should -Be "0123456789abcdef"
     }
 
     It "まだ決めていなければ、置き場の DLL を見て決める（DLL を置いていない run は no-dll）" -Skip:$dllPlaced {
@@ -218,10 +222,10 @@ if ($state.Core) {
         Test-Path -LiteralPath (Join-Path $script:buildDir "obj") | Should -Be $false
     }
 
-    It "今のソースと同じ印の DLL は読み込み、照合の口を呼べる（中身はまだ無い）" {
+    It "今のソースと同じ印の DLL は読み込み、照合の口を呼べる（中身の無い頼みは断る）" {
         $lines = invokeProbe $script:builtDll
         $lines[0] | Should -Be "loaded"
-        $lines[1] | Should -Be "NotSupportedException"
+        $lines[1] | Should -Be "ArgumentException"
     }
 
     It "ソースが変わった後の DLL（版の印が違う）は読み込まない" {
@@ -261,9 +265,10 @@ Describe "置き場の DLL を読み込む（DLL あり）" -Tag Io -Skip:(!$dll
         $script:nativeCoreDisabled = $false
         $core = getNativeCore
         (getNativeCoreStatus).Reason | Should -Be "loaded"
+        (getNativeCoreStatus).Mark | Should -Be (getNativeSourceHash (getNativeDir))
         $core.Contract | Should -Be $script:nativeContract
         $request = New-Object ($core.Matcher.Assembly.GetType("Tebunko.Native.MatchRequest"))
         $request.Contract = $core.Contract
-        { $core.Matcher::Run($request) } | Should -Throw "*まだ C# の部品に入っていません*"
+        { $core.Matcher::Run($request) } | Should -Throw "*本文・照合の条件・規則のどれかがありません*"
     }
 }

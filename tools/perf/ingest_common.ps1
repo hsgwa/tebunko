@@ -26,6 +26,15 @@ function getIngestKindCounts {
     return $counts
 }
 
+function getCurrentThreadCpuSeconds {
+    # このスレッド（OS のスレッド）の CPU 時間（秒）。見つからなければ $null
+    $id = [AppDomain]::GetCurrentThreadId()
+    foreach ($thread in [System.Diagnostics.Process]::GetCurrentProcess().Threads) {
+        if ($thread.Id -eq $id) { return $thread.TotalProcessorTime.TotalSeconds }
+    }
+    return $null
+}
+
 function getIngestLanes {
     # データにある種類から、使う Office のレーンを決める（Excel・Word・PowerPoint は種類ごとに 1 つ。.docx・.pptx は Office を使わない）
     param (
@@ -150,6 +159,10 @@ function newIngestResult {
         Done = ($runs | ForEach-Object { $_.Done } | Measure-Object -Minimum).Minimum
         Failed = ($runs | ForEach-Object { $_.Failed } | Measure-Object -Maximum).Maximum
         Threads = $first.Threads; Lanes = $first.Lanes; Repeat = $runs.Count
+        # C# の部品を使ったか（getNativeCoreStatus の理由。最初に値のある回。無い版は空）と、
+        # Word・PowerPoint の文書を C# で読んだ件数・読み直しの理由の種類ごとの件数（1 回目の分）
+        Native = [string]@($runs | ForEach-Object { $_.PSObject.Properties["Native"] } | Where-Object { $null -ne $_ } | ForEach-Object { $_.Value } | Select-Object -First 1)
+        NativeReads = $first.NativeReads
         Seconds = (getStats ([double[]]@($runs | ForEach-Object { $_.Seconds })))
         PhaseSeconds = $phases.ToArray()
         PerFileMs = (getStats ([double[]]@($runs | Where-Object { $null -ne $_.PerFileMs } | ForEach-Object { $_.PerFileMs })))
@@ -200,6 +213,7 @@ $bookEstimateMetrics = [ordered]@{
     FlushMs       = "まとめ（司令）"
     PublishMs     = "置き場への移し（ワーカー）"
     CommanderMs   = "司令（取り込みの段 - 結果待ち）"
+    CommanderCpuMs = "司令のスレッドの CPU"
     CrawlMs       = "クロール"
     FinishFlushMs = "仕上げのまとめ"
     GramMs        = "gram 索引"
@@ -226,6 +240,8 @@ function newBookSampleEstimate {
     #   FlushMs  … まとめ（StageTimings の StartupFlush・IngestFlush・FinishFlush。司令の 1 本の線に乗る）
     #   PublishMs … ワーカーの置き場への移し（StageTimings の Kinds の PublishSeconds。WorkerMs の内訳）
     #   CommanderMs … 取り込みの段のうち、司令が結果を待たずに動いた時間（StageTimings の Ingest - IngestWait。司令は 1 本なので、1 件あたりの直列の線と比べる）。IngestWait の無い版では $null
+    #   CommanderCpuMs … 司令のスレッド（起動口を呼んだスレッド）の CPU 時間（measure_ingest.ps1 の CommanderCpuSeconds。無い版は $null）。
+    #                    G3 の司令の線（1 件約 55 ms）と比べる。起動・クロール・仕上げの分も入る
     #   CrawlMs・FinishFlushMs・GramMs … StageTimings の Crawl・FinishFlush・Gram
     # StageTimings の無い版では、StageTimings から出す値を $null にする。
     # 中身の 1 MB あたり（PerMBSeconds。÷ 標本の TSV のバイト数（MB））: WallSeconds・CpuSeconds。sample.json に TsvBytes が無ければ $null。
@@ -247,6 +263,8 @@ function newBookSampleEstimate {
     $cpu = 0.0
     foreach ($r in @($run.Resources)) { if ($null -ne $r.CpuSeconds) { $cpu += [double]$r.CpuSeconds } }
     $perFile.CpuMs = $cpu * 1000 / $files
+    $commander = $run.PSObject.Properties["CommanderCpuSeconds"]
+    if ($null -ne $commander -and $null -ne $commander.Value) { $perFile.CommanderCpuMs = [double]$commander.Value * 1000 / $files }
     if ($null -ne $run.Kinds -and $null -ne $run.Stages) {
         $worker = 0.0
         foreach ($k in @($run.Kinds.PSObject.Properties)) {
@@ -281,6 +299,7 @@ function newBookSampleEstimate {
         PerMBSeconds = $perMB
         PeakWorkingSetMB = $(if ($null -ne $run.PeakWorkingSetMB) { [double]$run.PeakWorkingSetMB } else { $null })
         Population = $population
+        Native = $run.Native; NativeReads = $run.NativeReads
         EstimateHours = $perFile.WallMs * $population / 1000 / 3600
     }
 }
@@ -317,6 +336,27 @@ function getBookSampleSpread {
     return $spread
 }
 
+function formatNativeReads {
+    # C# の部品を使ったか（getNativeCoreStatus の理由。無い版は "none"）と、Word・PowerPoint の文書を C# で読んだ件数・
+    # PowerShell の読み手で読み直した理由の種類ごとの件数を、1 行の文字列にする。reads は JSON を読んだもの（PSCustomObject）か辞書
+    param (
+        $native,
+        $reads
+    )
+
+    $text = "C# の部品: $(if ($native) { $native } else { '—' })"
+    $pairs = New-Object System.Collections.Generic.List[string]
+    if ($reads -is [System.Collections.IDictionary]) {
+        foreach ($key in $reads.Keys) { $pairs.Add("$key $($reads[$key])") }
+    } elseif ($null -ne $reads) {
+        foreach ($p in @($reads.PSObject.Properties)) { $pairs.Add("$($p.Name) $($p.Value)") }
+    }
+    if ($pairs.Count -gt 0) {
+        $text += "（Word・PowerPoint の文書: $($pairs -join '・')。C# は C# の部品で読んだ件数、ほかは読み直しの理由）"
+    }
+    return $text
+}
+
 function formatBookEstimateMarkdown {
     # 標本ごとの 1 件あたりの値・中身の 1 MB あたりの値・全体に伸ばした時間と、標本の件数による揺れを、Summary の節（Markdown）にする。
     # 1 件あたり 10 ms 未満の値は小数 2 桁で出す
@@ -345,5 +385,13 @@ function formatBookEstimateMarkdown {
     $spreadCells = foreach ($name in $bookEstimateMetrics.Keys) { if ($bookEstimateFixedMetrics -contains $name) { "（出さない）" } else { & $fmt $spread[$name] "{0:P1}" } }
     $spreadMB = foreach ($name in $bookEstimatePerMB.Keys) { & $fmt $spread["PerMB.$name"] "{0:P1}" }
     [void]$sb.AppendLine("| 揺れ（(最大 - 最小) ÷ 中央値） | | | | | | $($spreadCells -join ' | ') | $($spreadMB -join ' | ') | $(& $fmt $spread['PeakWorkingSetMB'] '{0:P1}') | |")
+    # どの経路で読んだか（標本ごと。C# の部品の情報の無い版の結果では出さない）
+    $withNative = @($estimates | Where-Object { $_.Native })
+    if ($withNative.Count -gt 0) {
+        [void]$sb.AppendLine()
+        foreach ($e in $withNative) {
+            [void]$sb.AppendLine([string]::Format($inv, "- {0:N0} 冊: {1}", $e.Books, (formatNativeReads $e.Native $e.NativeReads)))
+        }
+    }
     return $sb.ToString()
 }

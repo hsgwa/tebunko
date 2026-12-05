@@ -256,6 +256,10 @@ function finishSearch {
         return
     }
 
+    # gram 索引の目録が無いインデックスを全部照合した。次の検索から絞れるよう、gram 索引を裏で作る
+    if ($shared.GramStale) {
+        requestGramBuild "stale"
+    }
     $count = $script:hitCount
     $files = $script:fileGroups
     # gram 索引では、候補の無いファイルを集めないため、集めた数が 0 でも「インデックスが無い」とは限らない（0 件は下の「一致する結果はありません」）

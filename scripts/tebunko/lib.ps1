@@ -24,6 +24,7 @@
 . ([WildcardPattern]::Escape("$PSScriptRoot\index\content_index_store.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\index\gram_index.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\index\gram_index_store.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\index\gram_build.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\indexer\indexer_state.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\index\index_catalog.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\indexer\indexer_decide.ps1".Replace('`', '``')))

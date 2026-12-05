@@ -323,7 +323,7 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
     $res = @(getPhaseResources @($r.Samples) $cores | Where-Object { $_.Phase -eq "検索" })
     $search.Add([ordered]@{
         Name = $r.Name; Regex = [bool]$r.Regex; Mode = [string]$r.Mode; Hits = $rows[0].Hits; Truncated = [bool]$rows[0].Truncated
-        Route = [string]$rows[0].Route; RouteCounts = (getRouteCounts $rows); PacksBeforeNarrow = $rows[0].PacksBeforeNarrow; PacksAfterNarrow = $rows[0].PacksAfterNarrow; HitPacks = $rows[0].HitPacks
+        Route = [string]$rows[0].Route; RouteCounts = (getRouteCounts $rows); Native = [string]$r.Native; PacksBeforeNarrow = $rows[0].PacksBeforeNarrow; PacksAfterNarrow = $rows[0].PacksAfterNarrow; HitPacks = $rows[0].HitPacks
         FirstProcessReadBytes = $rows[0].ProcessReadBytes; ProcessReadBytes = getStats (valuesOf $statRows "ProcessReadBytes")
         Expected = [string]$spec.Expected; ExpectationProblems = @(getSearchExpectationProblems ([string]$r.Name) ([string]$spec.Expected) $rows $SearchLimit)
         ExpectationWarnings = @(getSearchExpectationWarnings ([string]$r.Name) $rows ([string]$spec.Expected)); NarrowRatio = (getSearchNarrowRatio $rows[0])
@@ -768,6 +768,11 @@ if ($ingestResult) {
     add "| xlsx | docx | pptx | doc | ppt | 合計 | 成功 | 失敗 | 読み取りのスレッド | 使った Office のレーン | 回数 |"
     add "|---|---|---|---|---|---|---|---|---|---|---|"
     add ("| {0:N0} | {1:N0} | {2:N0} | {3:N0} | {4:N0} | {5:N0} | {6:N0} | {7:N0} | {8} | {9} | {10} |" -f $ig.Files.xlsx, $ig.Files.docx, $ig.Files.pptx, $ig.Files.doc, $ig.Files.ppt, $ig.Total, $ig.Done, $ig.Failed, $ig.Threads, $ig.Lanes, $ig.Repeat)
+    if ($ig.Native) {
+        # どの経路で読んだか（C# の部品の情報の無い版の結果では出さない）
+        add
+        add (formatNativeReads $ig.Native $ig.NativeReads)
+    }
     if ($ig.Failed -gt 0) {
         add
         add "**取り込みに失敗したファイルがある（最大 $($ig.Failed) 件）。時間は失敗を含む。**"

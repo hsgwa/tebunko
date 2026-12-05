@@ -578,7 +578,7 @@ Describe "extractDocument（偽の Word・PowerPoint）" -Tag Io {
         Mock getApp { throw "Word を起動してはいけない" }
         $copy = Join-Path $tmpDir "source.docx"
         $script:holdCopy = $null
-        Mock readDocxUnits {
+        Mock readDocumentUnits {
             $script:holdCopy = [System.IO.File]::Open($copy, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
             return (New-Object System.Collections.Specialized.OrderedDictionary)
         }

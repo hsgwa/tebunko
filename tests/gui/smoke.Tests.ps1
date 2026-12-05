@@ -67,6 +67,16 @@ Describe "S1 起動・検索・閉じる" -Tag Gui {
                 $link.Current.IsOffscreen | Should -BeFalse
             }
             (getGuiText (findGui $about -Id "LicenseText")) | Should -BeLike "*MIT*ISC*"
+            # 高速化モジュールの状態は、起動時の裏の仕事が決めた結果。まだ決まっていなければ「確認中…」で、
+            # 届いたら開いたままのダイアログが書き換わるので、それを待つ。
+            # 写したツールに DLL を置いていなければ「未導入」、置いた run なら版つきの「有効」。
+            # 単一 .ps1 版で流すとき（TEBUNKO_GUI_SINGLE=1）は、単一 .ps1 版では使えないので「無効」と出る
+            $nativeText = waitGui $S "「バージョン情報」の高速化モジュールの行が決まる" ${guiDefaultTimeout} {
+                $text = getGuiText (findGui $about -Id "NativeText")
+                if ($text -and $text -ne "確認中…") { $text }
+            }
+            $nativePattern = if ($env:TEBUNKO_GUI_SINGLE -eq "1") { "^無効（単一 \.ps1 版では使用不可）$" } else { "^(未導入|有効（版 [0-9a-f]{12}）)$" }
+            $nativeText | Should -Match $nativePattern
             clickGui $S $about "CloseButton" "［OK］"
             waitGuiWindowClosed $S $about "「バージョン情報」"
 

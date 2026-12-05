@@ -75,7 +75,7 @@ class IndexCatalog {
         # 古い置き場（作り直す前の形式）の同じ名前のフォルダと、目録の行も改名に合わせる。目録を書き換えられない（新しい版）ときは行を残す
         renameOldIndexFolder $oldName $newName $this.Workspace
         [void](renameIndexFormatRow $oldName $newName $this.Workspace.FormatFile)
-        # 検索用の索引（gram 索引）は古い名前の分を消す。次のインデックス作成で作り直す
+        # 検索用の索引（gram 索引）は古い名前の分を消す。新しい名前の分は、画面の裏の仕事か次のインデックス作成が作る
         removeGramIndexOfWorkspace $oldName $dir
         # 外したフォルダの記録（searchExcludes）は旧名・新名の下のものを消す（付け替えず、検索対象に戻す）
         removeSearchExcludesUnder $from $this.SettingsPath

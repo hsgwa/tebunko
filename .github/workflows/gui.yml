@@ -18,6 +18,11 @@ on:
       repeat:
         description: "流す回数の合計（5 本の shard に分ける。1〜50）"
         default: "50"
+      native:
+        description: "gui-smoke を C# の部品（DLL）を置いて流す（1 で scripts/native/build.ps1 でビルドして置く。既定 0 は DLL なし）"
+        type: choice
+        options: ["0", "1"]
+        default: "0"
       paths:
         description: "流すテストのファイル（カンマ区切り）"
         default: 'tests\gui\smoke.Tests.ps1,tests\gui\index.Tests.ps1,tests\gui\index_archive.Tests.ps1,tests\tebunko\ui\startup_error.Tests.ps1'
@@ -49,6 +54,17 @@ jobs:
             Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -SkipPublisherCheck
           }
           Get-Module Pester -ListAvailable | Format-Table Name, Version, ModuleBase -AutoSize | Out-String | Write-Host
+
+      # 手で呼んで入力 native が 1 のときは、管理者と同じ手順で DLL をビルドして置き、「DLL あり」の画面を流す（照合を C# の部品で行う）
+      - name: C# の部品（DLL）をビルドする（入力 native が 1 のとき）
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.native == '1' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\scripts\native\build.ps1
+          $reason = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$PWD\scripts\tebunko\core\native.ps1'; (resolveNativeCore -dllPath '$PWD\scripts\native\tebunko.core.dll' -singleScript `$false -disabled `$false).Reason"
+          Write-Host "native: $reason"
+          if ("$reason".Trim() -ne "loaded") { throw "The DLL is not used: $reason" }
 
       - name: 画面のスモークテスト
         shell: powershell

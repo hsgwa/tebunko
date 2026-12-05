@@ -35,6 +35,26 @@ Describe "getStatusBarView" -Tag Unit {
     }
 }
 
+Describe "getNativeShortReason" -Tag Unit {
+    It "使えない理由の短い文（<reason>）" -TestCases @(
+        @{ reason = "disabled"; expected = "切り替えで無効" }
+        @{ reason = "language-mode"; expected = "制限言語モード" }
+        @{ reason = "single-script"; expected = "単一 .ps1 版では使用不可" }
+        @{ reason = "stale"; expected = "再ビルドが必要" }
+        @{ reason = "contract"; expected = "再ビルドが必要" }
+        @{ reason = "blocked"; expected = "Windows がブロック" }
+        @{ reason = "load-failed"; expected = "読み込みエラー" }
+        @{ reason = "no-source"; expected = "ソースファイルなし" }
+        @{ reason = "source-unreadable"; expected = "ソースファイル読み取り不可" }
+        @{ reason = "loaded"; expected = "" }
+        @{ reason = "no-dll"; expected = "" }
+        @{ reason = "unknown"; expected = "" }
+    ) {
+        param ($reason, $expected)
+        getNativeShortReason $reason | Should -Be $expected
+    }
+}
+
 Describe "getNativeStatusView" -Tag Unit {
     It "DLL が置いてあるのに使えないときだけ出す（<case>）" -TestCases @(
         @{ case = "使っている"; used = $true; reason = "loaded"; placed = $true; show = $false }
@@ -60,36 +80,36 @@ Describe "getNativeStatusView" -Tag Unit {
     }
 
     It "理由ごとの短い文（<reason>）" -TestCases @(
-        @{ reason = "stale"; short = "ビルドし直しが要ります"; cause = "*版が変わった後に*build.ps1*"; detailShown = $false }
-        @{ reason = "contract"; short = "ビルドし直しが要ります"; cause = "*版が、この tebunko と合いません*"; detailShown = $false }
-        @{ reason = "blocked"; short = "読み込みを止められています"; cause = "*0x80131515*Mark-of-the-Web*IP アドレス*"; detailShown = $true }
-        @{ reason = "load-failed"; short = "読み込めません"; cause = "*読み込めませんでした*"; detailShown = $true }
-        @{ reason = "no-source"; short = "ソースがありません"; cause = "*scripts\native\*.cs*ありません*"; detailShown = $false }
-        @{ reason = "source-unreadable"; short = "ソースを読めません"; cause = "*読めません（権限・ロック）*"; detailShown = $true }
+        @{ reason = "stale"; short = "再ビルドが必要"; cause = "*更新後に*再ビルドされていません*build.ps1*"; detailShown = $false }
+        @{ reason = "contract"; short = "再ビルドが必要"; cause = "*版が、この tebunko と一致しません*"; detailShown = $false }
+        @{ reason = "blocked"; short = "Windows がブロック"; cause = "*ブロックしました（0x80131515）*Mark-of-the-Web*IP アドレス*"; detailShown = $true }
+        @{ reason = "load-failed"; short = "読み込みエラー"; cause = "*読み込めませんでした*"; detailShown = $true }
+        @{ reason = "no-source"; short = "ソースファイルなし"; cause = "*scripts\native\*.cs*見つかりません*"; detailShown = $false }
+        @{ reason = "source-unreadable"; short = "ソースファイル読み取り不可"; cause = "*読み取れません（権限・ロック）*"; detailShown = $true }
     ) {
         param ($reason, $short, $cause, $detailShown)
         $view = getNativeStatusView @{ Used = $false; Reason = $reason; Detail = "例外の文"; Placed = $true }
-        $view.Text | Should -Be "速くする部品（DLL）を使えません: $short"
+        $view.Text | Should -Be "高速化モジュール: 無効（$short）"
         $lines = @($view.ToolTip -split "`n")
         $lines[0] | Should -BeLike $cause
-        $lines[1] | Should -Be "今は PowerShell だけで動いています（検索の結果は同じで、遅くなります）。"
-        $lines[2] | Should -Be "管理者に知らせてください。"
+        $lines[1] | Should -Be "現在は PowerShell のみで動作しています（検索結果は同じで、速度が低下します）。"
+        $lines[2] | Should -Be "管理者に連絡してください。"
         # 例外の文は読み込み・ソースの読み取りの失敗のときだけツールチップに出し、記録にはいつも書く
         if ($detailShown) {
-            $lines[3] | Should -Be "詳しく: 例外の文"
+            $lines[3] | Should -Be "詳細: 例外の文"
         } else {
             $lines.Count | Should -Be 3
         }
         $view.LogLines[0] | Should -Be "理由: $reason"
-        $view.LogLines[1] | Should -Be "詳しく: 例外の文"
+        $view.LogLines[1] | Should -Be "詳細: 例外の文"
         $view.LogLines[2] | Should -Be $lines[0]
     }
 
-    It "詳しく（例外の文）が無ければ、ツールチップにも記録にも詳しくの行を出さない" {
+    It "詳細（例外の文）が無ければ、ツールチップにも記録にも詳細の行を出さない" {
         $view = getNativeStatusView @{ Used = $false; Reason = "load-failed"; Detail = ""; Placed = $true }
         @($view.ToolTip -split "`n").Count | Should -Be 3
         @($view.LogLines).Count | Should -Be 3
         $view.LogLines[0] | Should -Be "理由: load-failed"
-        @($view.LogLines | Where-Object { $_ -like "詳しく*" }).Count | Should -Be 0
+        @($view.LogLines | Where-Object { $_ -like "詳細*" }).Count | Should -Be 0
     }
 }

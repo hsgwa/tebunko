@@ -34,7 +34,7 @@ tebunko は、Excel・Word・PowerPoint のファイルとテキストファイ�
 
 - **実行ポリシー**：`RemoteSigned` を、tebunko を起動する PowerShell のプロセスにだけ指定して起動します。PC の設定は変えません（[`RemoteSigned` で起動する理由](../safety/disclosure.md#remotesigned-で起動する理由)）。実行ポリシーが `AllSigned` の PC では、スクリプトに署名するまで起動できません。
 - **`.bat` が禁止されている PC**：`.exe` の実行が許可されていれば、インストーラー版を使うか、[`tebunko.bat` を使わずに起動する](#tebunkobat-を使わずに起動するzip-版)方法を使います。AppLocker の実行ファイルの規則によって、インストーラーや `tebunko.exe` が止められることもあります。その場合は情報システム部門に相談してください。
-- **制限言語モード**（AppLocker・WDAC が強制する場合）：tebunko のフォルダが許可の規則（パス・ハッシュ・発行元）で許可されていないと、起動しません（Excel などの COM と画面の部品が使えないためです。理由はメモ帳に表示されます。[起動に失敗したときの知らせ](../safety/disclosure.md#起動に失敗したときの知らせtebunkobat)）。情報システム部門が tebunko のフォルダを許可の規則で許可すれば、動きます。許可されているかどうかは、tebunko と同じ条件の PowerShell で `$ExecutionContext.SessionState.LanguageMode` が `FullLanguage` になるかで確かめられます。相談には、[安全性](../safety/index.md)の資料を添えてください。
+- **制限言語モード**（AppLocker・WDAC が強制する場合）：tebunko のフォルダが許可の規則（パス・ハッシュ・発行元）で許可されていないと、起動しません（Excel などの COM と画面の部品が使えないためです）。AppLocker のスクリプトの規則は `tebunko.bat` も対象なので、フォルダごと許可されていないと `tebunko.bat` そのものが止められ、tebunko からは何も知らせられません。`tebunko.bat` が動けて `.ps1` が許可されていないときは、理由がメモ帳に表示されます（AppLocker の下で確かめたのは、起動の失敗の記録に理由が書かれるところまで。[起動に失敗したときの知らせ](../safety/disclosure.md#起動に失敗したときの知らせtebunkobat)）。情報システム部門が tebunko のフォルダを許可の規則で許可すれば、動きます（AppLocker で確かめた結果は [高速化モジュールの導入](native.md#制限のある環境applockerwdac)）。許可されているかどうかは、tebunko のフォルダに置いたスクリプトの中で `$ExecutionContext.SessionState.LanguageMode` が `FullLanguage` になるかで確かめられます（PowerShell の画面に直接打つと、フォルダを許可していても `ConstrainedLanguage` のことがあります）。相談には、[安全性](../safety/index.md)の資料を添えてください。
 - **FIPS モード**：動きます。
 - **読み取り専用の場所に置いた場合**：動きます。設定（`setting.config`）は既定のワークスペース（`%USERPROFILE%\Documents\tebunko_ws`）の直下に置かれます。
 
@@ -47,7 +47,7 @@ tebunko は、Excel・Word・PowerPoint のファイルとテキストファイ�
 - VDI・RDS（仮想デスクトップ・リモートデスクトップサービス）
 - Windows Server
 - Arm 版の Windows
-- 本物の WDAC・AppLocker の規則の下での動作
+- Windows 10・11 の PC で、ドメインのグループポリシーで配った WDAC・AppLocker の規則の下での動作（Windows Server の上で、ローカルに入れた方針の下で起動と DLL の読み込みを確かめた。[制限のある環境](native.md#制限のある環境applockerwdac)）
 - Microsoft Office の特定の版・形態（バージョン、32 ビット・64 ビット、クイック実行版・MSI 版・Microsoft Store 版）
 
 ### 対応するファイル形式
@@ -78,7 +78,7 @@ tebunko は、Excel・Word・PowerPoint のファイルとテキストファイ�
 2. **導入できない場合は、zip 版の `tebunko.bat`。**
 3. **`.bat` が届かない・止められる場合は、ショートカットから起動します**（[`tebunko.bat` を使わずに起動する](#tebunkobat-を使わずに起動するzip-版)）。単一 .ps1 版（試験版）でも、1 本のファイルで起動できます。
 
-社内で配る管理者は、速くする部品（DLL）をビルドして入れた zip 版・インストーラー版を作れます（[速くする部品（DLL）の導入](native.md)）。
+社内で配る管理者は、高速化モジュールをビルドして入れた zip 版・インストーラー版を作れます（[高速化モジュールの導入](native.md)）。
 
 ### インストーラーによるインストール
 
@@ -144,7 +144,7 @@ tebunko は、Excel・Word・PowerPoint のファイルとテキストファイ�
 
 起動時には、インデックスが未作成の場合、または前回のインデックス作成が中断されている場合は［インデックス管理］を、それ以外の場合は［検索］を表示します。tebunko の起動中に再度起動すると、既存のウィンドウが前面に表示されます。
 
-画面左下の［バージョン情報］を押すと、使用中の版・コミット・ライセンスを確認できるダイアログが開きます。
+画面左下の［バージョン情報］を押すと、使用中の版・コミット・ライセンスを確認できるダイアログが開きます。社内の管理者が高速化モジュールを置いている場合は、「高速化モジュール：」の行で、有効か（`有効（版 …）`）、無効ならその理由（`無効（再ビルドが必要）` など）を確認できます。公式の配布物のままなら、zip 版・インストーラー版は `未導入`、単一 .ps1 版は `無効（単一 .ps1 版では使用不可）` と出ます。制限言語モードの PC では、DLL の有無にかかわらず `無効（制限言語モード）` と出ます。どれも異常ではありません（[バージョン情報で確かめる](native.md#バージョン情報で確かめる)）。
 
 ## 関連項目
 

@@ -205,8 +205,10 @@ try {
     if ($service) { $service.Close() }
     $samples = stopResourceMonitor $monitor
 }
+# 照合がどの道を通ったか（C# の部品を使うかの理由。getNativeCoreStatus の Reason。loaded なら C# の部品。関数の無い前の版は空）
+$nativeReason = $(if (Get-Command getNativeCoreStatus -ErrorAction SilentlyContinue) { [string](getNativeCoreStatus).Reason } else { "" })
 $result = [ordered]@{
-    Name = $Name; Word = $Word; Regex = $Regex; Mode = $mode; PageHits = $PageHits; ColdCache = [bool]$ColdCache; ClearCacheSeconds = $clearSeconds; Volume = $volume; Searches = $searches.ToArray(); Samples = $samples
+    Name = $Name; Word = $Word; Regex = $Regex; Mode = $mode; PageHits = $PageHits; ColdCache = [bool]$ColdCache; ClearCacheSeconds = $clearSeconds; Volume = $volume; Searches = $searches.ToArray(); Samples = $samples; Native = $nativeReason
     PeakWorkingSetMB = [Math]::Round([System.Diagnostics.Process]::GetCurrentProcess().PeakWorkingSet64 / 1MB, 1)
 }
 [System.IO.File]::WriteAllText($Out, ($result | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
