@@ -46,7 +46,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 
 ### ビルドと版の印
 
-中身は、口の版を返す `NativeInfo.Contract`（3）、照合 `Matcher.Run`（`Matcher.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）、検索結果の出力 `ExportWriter`（`ExportWriter.cs`。[出力（T6）](#出力t6)）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）、.xlsx のセルの書式の再現 `XlsxFormatter.Format`（`XlsxFormat.cs`。まだ呼ばない。下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)）、.xlsx のブックの読み手 `XlsxReader.Read`（`XlsxReader.cs`。まだ呼ばない。下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)）。
+中身は、口の版を返す `NativeInfo.Contract`（4）、照合 `Matcher.Run`（`Matcher.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）、検索結果の出力 `ExportWriter`（`ExportWriter.cs`。[出力（T6）](#出力t6)）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）、.xlsx のセルの書式の再現 `XlsxFormatter.Format`（`XlsxFormat.cs`。まだ呼ばない。下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)）、.xlsx のブックの読み手 `XlsxReader.Read`（`XlsxReader.cs`。まだ呼ばない。下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)）。
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
@@ -158,12 +158,12 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 | 項目 | 中身 |
 |---|---|
 | 呼ぶ所 | `updateGramIndexOf`（状態層）→ `newGramSegmentsOf` が `getNativeCore` を見て、数える作業（`countGramTask`。最大 4 スレッド）と区画の書き出し（`writeNativeGramSegment`）を C# の道で行う。型名を書くのは `native.ps1` の `scanNativeGramFiles`・`writeNativeGramParts` だけ |
-| 頼み・答え | 数える: `GramScanRequest`（ファイルの並び・数えたときの更新日時と大きさ・大きさの上限・メタ情報の行の印・記録の番号の並びを書くストリーム）→ `GramScanResult`（ファイルごとの数えたか・2-gram・2-gram ごとの記録の数・記録の数・ストリームの中の場所と長さ）。書く: `GramWriteRequest`（区画の一時ファイルのストリーム・文書の表の値・数えた答え・一時ファイルのパス・よく出る 2-gram の千分率）→ `GramWriteResult`（2-gram の数・組の数・部分ごとの長さ・よく出る 2-gram の数） |
+| 頼み・答え | 数える: `GramScanRequest`（ファイルの並び・数えたときの更新日時と大きさ・大きさの上限・メタ情報の行の印・場所を始めるキー・記録の表の点の間隔・記録の番号の並びを書くストリーム）→ `GramScanResult`（ファイルごとの数えたか・2-gram・2-gram ごとの記録の数・記録の数・ストリームの中の場所と長さ・記録の表の点・場所の表の材料）。書く: `GramWriteRequest`（区画の一時ファイルのストリーム・文書の表の値・数えた答え・一時ファイルのパス・よく出る 2-gram の千分率・記録の表の点の間隔と点・場所の表の材料）→ `GramWriteResult`（2-gram の数・組の数・部分ごとの長さ・よく出る 2-gram の数） |
 | C# が書くもの | PowerShell が開いて渡したストリームだけ（記録の番号の並びの一時ファイル `gram-run.<作業の番号>.tmp` と、区画の一時ファイル）。一時ファイルを作る・消す・区画に名前を付ける・目録を書くのは PowerShell |
-| 形式の定数 | 区画の見出し・部分の種類・細かさ・文字のそろえ方の名前は、PowerShell（`gram_index.ps1`）が見出しを書く。C# は見出しの後ろの部分だけを書き、PowerShell が部分の長さを自分の計算と比べる（`testGramPartsWritten`）。よく出る 2-gram の千分率（`gramFrequentPermille`）・メタ情報の行の印（`contentIndexMark`）・読むファイルの大きさの上限（`contentIndexSearchMaxBytes`）は頼みで渡す。2 つの実装にあるのは計算の規則: 文字のそろえ方（`lower-invariant-v1`。読み方は `readContentIndexText` と同じ `StreamReader`）・メタ情報の行の除き方・辞書と文書の一覧の並べ方（同じ `Array.Sort`） |
+| 形式の定数 | 区画の見出し・部分の種類・細かさ・文字のそろえ方の名前は、PowerShell（`gram_index.ps1`）が見出しを書く。C# は見出しの後ろの部分だけを書き、PowerShell が部分の長さを自分の計算と比べる（`testGramPartsWritten`）。よく出る 2-gram の千分率（`gramFrequentPermille`）・記録の表の点の間隔（`gramRecordPointInterval`）・メタ情報の行の印（`contentIndexMark`）・場所を始めるキー（`contentIndexPlaceKeys`）・読むファイルの大きさの上限（`contentIndexSearchMaxBytes`）は頼みで渡す。2 つの実装にあるのは計算の規則: 場所の区切り方（照合と同じ `ContentPlaces.cs`。`readContentIndexPlaces` の写し）・文字のそろえ方（`lower-invariant-v1`。読み方は `readContentIndexText` と同じ `StreamReader`）・メタ情報の行の除き方・辞書と文書の一覧の並べ方（同じ `Array.Sort`） |
 | メモリ | 記録の番号の並びは作業ごとに一時ファイルへ書き、区画を書くときに 2-gram の順に読みながら記録の一覧の塊を 1 つずつ書く。区画 1 つ分の記録の一覧をメモリに持たない（作るときのメモリのピークは 800 MB 以下にする。メンテナの決定 2026-12-05。perf の `gram_peak_working_set_mb`） |
 | C# が例外を出したとき | 書きかけの区画と一時ファイルを消し、PowerShell の道で 文書まで の区画を作る |
-| 同じ結果の確かめ | `tests/tebunko/index/gram_native.Tests.ps1`（DLL のある run だけ）。同じ本文インデックスのファイルから両方の道で区画を作り、見出しの数・文書の表（記録の数を除く）・辞書・文書の一覧をバイト単位で比べる。記録の一覧は、テストの中の PowerShell の読み手で戻し、本文を 1 行ずつ数えた答えと比べる（よく出る 2-gram は塊が空で K 個ちょうど）。表は文字のそろえ方（大文字・トルコ語の İ・デザレット文字など）・区切り（タブ・U+2028・行頭でない RS・CR・空の行・最後に改行が無い）・不正なサロゲート・BOM が無い・奇数の長さ・同じ 2-gram を多くの文書が持つ（並べ替えで文書の順が入れ替わる）・区画が複数・大きすぎる・読めないファイル。PR の CI は「DLL あり」の 2 回目で、この表と gram 索引のテスト（`gram_index_store.Tests.ps1`・`gram_build.Tests.ps1`）を流す |
+| 同じ結果の確かめ | `tests/tebunko/index/gram_native.Tests.ps1`（DLL のある run だけ）。同じ本文インデックスのファイルから両方の道で区画を作り、見出しの数・文書の表（記録の数を除く）・辞書・文書の一覧をバイト単位で比べる。記録の一覧は、テストの中の PowerShell の読み手で戻し、本文を 1 行ずつ数えた答えと比べる（よく出る 2-gram は塊が空で K 個ちょうど）。記録の表は、点の文字の位置へ飛んで読んだ行が頭から数えた同じ記録の行と同じことを、場所の表は、開いてよい名前でない元のファイルの場所も含めて `readContentIndexPlaces` が開いた順と記録の範囲が同じで、場所の文字だけから同じ場所の名前・セル番地の行か・開始行が求まることを確かめる。表は文字のそろえ方（大文字・トルコ語の İ・デザレット文字など）・区切り（タブ・U+2028・行頭でない RS・CR・空の行・最後に改行が無い）・不正なサロゲート（2 つ目の点より前にあるものも）・BOM が無い・頭が `FF FE 00 00`（UTF-16LE として読み、表を作る）・場所の中の行の途中の RS（表なし）・奇数の長さ・同じ 2-gram を多くの文書が持つ（並べ替えで文書の順が入れ替わる）・区画が複数・大きすぎる・読めないファイル。PR の CI は「DLL あり」の 2 回目で、この表と gram 索引のテスト（`gram_index_store.Tests.ps1`・`gram_build.Tests.ps1`）を流す |
 
 ### 索引の問い合わせ（T4）
 
@@ -201,7 +201,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 - C# に写した規則: `readContentIndexPlaces`（場所の名前の組み立て `convertContentIndexMetaToPlace`・値の戻し `decodeContentIndexValue`・開いてよい名前 `testSourceBookName`・種類 `getContentIndexFileKind`・セル番地の行 `testCellPrefixedPlace`・開始行）・`testCellPrefixedHit`・`truncateHitLine`・`testContentIndexCountable`・`countContentIndexLineHits`。文字列の比べは PowerShell に合わせる: `-eq`・`-contains` は InvariantCulture の、`[ordered]`・hashtable のキー（Office の拡張子の表・メタ情報のキー）は CurrentCulture の、大文字と小文字を区別しない比べ（どちらもソフトハイフンのような無視される文字を無視する。序数の比べにすると、こうした文字を含む名前で結果が変わる）。
 - 中止: C# は、ファイルの途中では件数の合図の止める印（`Gate[0]`）だけを見る。見る所は PowerShell の道と同じで、ヒット（数えるだけの間は数えた 1 件）が合図を見る間隔（`checkEvery`）に達するごとと、数えるだけの 1 行ずつの照合（`filter`・`scan`）の 1,024 行ごと。数えるだけの `lines` の照合でファイルの残りをまとめて数える所（`countContentIndexLineHits`）は、途中で見ない。PowerShell の道はこれらの所で要求の `Stop` も見るが、C# の道は要求の `Stop` をファイル 1 件ごとにだけ見る（ファイルを読む前。PowerShell の道と同じ所）。合図は上限のある検索にだけあるので、上限の無い検索（全件の出力の照合し直しなど）は、C# の道ではファイル 1 つの照合の途中で止まらない（ファイル 1 つは C# なら数十ミリ秒）。
 - 読んだ内容の使い回し: C# の道は、キャッシュに中身と、C# が読んだ場所の一覧（`ContentPlace[]`。`readContentIndexPlaces` の要素と同じ項目の名前）を入れる（入れる前に、一致しなくても場所の一覧を読んで形を確かめる。崩れたファイルは今と同じく飛ばし、キャッシュに入れない）。PowerShell の道と前後の行の読み（`readContentIndexLines`）は、同じ項目の名前で読んで使い回す。場所の一覧が無いもの（キャッシュにあって一致しなかったもの）は、使うときに読んで入れる（`getCachedContentIndexPlaces`）。
-- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 3（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 `XmlMaxDepth` を足したときに 3。土台の空の形は 1）。
+- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 4（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 `XmlMaxDepth` を足したときに 3、gram 索引を数える頼み `GramScanRequest` に場所を始めるキー `PlaceKeys` と記録の表の点の間隔 `Interval` を足したとき（無いと例外にする）に 4。土台の空の形は 1）。
 - C# の部品の誤り（形の崩れ `InvalidDataException` のほかの例外）は、ファイルを飛ばして隠さず、検索の失敗にする（`matchNativeContentIndexFile` が例外に印を付け、`searchContentIndexFiles` の catch が投げ直す）。形の崩れ・読めない・大きすぎるファイルは、PowerShell の道と同じく飛ばして `Skipped` に入れる。
 
 **ヒットの型:** C# の道のヒットは `Tebunko.Native.Hit`（`Root`・`RelPath`・`RelDir`・`FileName`・`Book`・`Location`・`LineNumber`・`Line`）。PowerShell の道は今の `pscustomobject` のまま。
@@ -279,7 +279,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 | 読めないもの | 確かめていない部品（知らない `[]` の部品・表に無い組み込みの番号・`[DBNum1]`・`[DBNum2]` の日付・分子の大きい仮分数・1E+28 を超える値の分数・日付の書式の `[$-xxx]` の言語が日本語（411）・英語（米国）（409）・指定なし以外・頼みにシステムの長い日付と時刻の形が無いなど）に当たったセルは、字を作らずに読めないにする（ほかのセルは続けて読む）。読めない理由（`Reasons`）は 2 種類: 確かめていない部品は `unsupported-format: <部品の名前>`（例 `unsupported-format: locale:407`）、計算の中の例外（数でない値など）は `<例外の型名>: <文言>`（例 `FormatException: …`）。どちらでも、呼ぶ側はそのブックを Excel に回す |
 | 地域の設定 | OS の地域の設定は読まない。現在のカルチャにも依らない（大文字と小文字を区別しない比べは `CultureInvariant`）。システムの長い日付（`[$-F800]`）と時刻（`[$-F400]`）は、Excel の書式コードの形で頼みに入れて渡す（ブックの読み手は、PC の地域の設定の .NET の形を受け取り、C# が Excel の書式コードに直してから使う。下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)） |
 | 状態 | 解析した書式コードは、呼び出しごとに作る覚えにだけ持つ（静的な変数に書かない） |
-| 口の版 | 公開の口を足しただけで、前の口は変えていないので、`NativeInfo.Contract`・`$script:nativeContract` は上げない（今の 3 のまま。版の印で古い DLL とは組み合わさらない） |
+| 口の版 | 公開の口を足しただけで、前の口は変えていないので、`NativeInfo.Contract`・`$script:nativeContract` は上げない（版の印で古い DLL とは組み合わさらない） |
 | 同じ結果の確かめ | `tests/tebunko/core/native_xlsx_format.Tests.ps1`（DLL のある run だけ）。試験ブックの ZIP（`tests/testdata/xlsx_answers/books/` の `matrix_number`・`matrix_number_1904`・`matrix_text`・`precision`）からセルの生の値と書式を読み、Excel の答え（`save/`）の同じ位置の字と比べる。書式の総当たり（組み込み 55・ユーザー定義 147）× 数値 24（1900 年起点と 1904 年起点）・文字 5、丸めの境目 375 値 × 書式 9 で、字の不一致は 0。読めないを返してよいのは、テストの表に挙げた範囲の外の書式と値だけで、その数も表で決める（読む範囲が黙って広がらない）。地域の設定（en-US・tr-TR・de-DE）を変えても同じ字。PR の CI は「DLL あり」の 2 回目で、この表を流す |
 
 **課題:**
@@ -304,7 +304,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 | システムの長い日付・時刻 | `[$-F800]`・`[$-F400]` の字は PC の地域の設定で変わる。PowerShell（`readNativeXlsx`）は今のカルチャの `LongDatePattern`・`LongTimePattern`（.NET の形）をそのまま頼みに入れ、C# が Excel の書式コードに直す（`XlsxNumberFormat.SystemCode`）。直すのは、年（`yy`・`yyyy`）・月（`M`・`MM`）・日（`d`・`dd`）・24 時間の時（`H`・`HH`）・分（`m`・`mm`）・秒（`s`・`ss`）と、`'…'`・`"…"`・`\` で書いた文字・英字でない記号だけ。曜日・月名・午前午後・12 時間の時・年号などがあれば直さず、その書式のセルのあるブックは Excel に回す（`unsupported-format: system:F800` など）。Excel の `m` は前後の部品で月か分かが決まるので、直した形を同じ決め方で読み、元の形と違えば回す。C# は OS の地域の設定を読まない |
 | 図形などの読み手が要るか | 表示しているシートに図形・コメント・スレッドのコメントのリレーションシップ、ヘッダー/フッターの文字があるか、表示しているグラフシートがあれば真（取り込みにつなぐときは、真のときだけ PowerShell の `readXlsxObjectUnits` を呼ぶ） |
 | 上限 | Word・PowerPoint の読み手と同じ（部品 100 MB・合計 300 MB・入れ子 256 段を頼みで受け取る。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める。DTD を禁じ、外の資源を読まない。シートと共有文字列は `XmlReader` で流して読む） |
-| 口の版 | 公開の口を足しただけで、前の口は変えていないので、`NativeInfo.Contract`・`$script:nativeContract` は上げない（今の 3 のまま） |
+| 口の版 | 公開の口を足しただけで、前の口は変えていないので、`NativeInfo.Contract`・`$script:nativeContract` は上げない |
 | 確かめ | `tests/tebunko/core/native_xlsx.Tests.ps1`（DLL のある run だけ。PR の CI は「DLL あり」の 2 回目）。試験ブック（`tests/testdata/xlsx_answers/books/`）は、読んだシートが Excel の答え（`save/`）と 1 文字も違わないか、決めた理由で回る（書式の総当たりと丸めの境目のブックは、範囲の外の書式をわざと含むので回る。そのセルを外した写しでも読み、残りの全部のセルが答えと同じ）。Excel 以外の道具を模したブック（`calc_*`）は保存された値で読み、印が付く。回す理由ごとの試験ブック（`tests/testdata/xlsx_answers/reroute/`）は、決めた理由が返る。ほかに、ZIP でないもの・上限・偽りの大きさ・入れ子の深さ・システムの長い日付と時刻の形・同時に複数のスレッドから読んでも同じ結果。`Office` タグでは、`tests/testdata/office/Excel` のブックを今の製品の経路（Excel）と比べる（Excel の入った機械で流す） |
 
 **課題:**
@@ -381,7 +381,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 | T1 抽出（.docx・.pptx・図形など） | 元のファイル 1 つ → 場所ごとの行（TSV） | `ingestFile` の中 | 今の PowerShell の読み手 | TSV がバイト単位で同じ。.docx・.pptx は C# の読み手に切り替えた（上の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）。.xlsx の図形・コメント・ヘッダー/フッター（`readXlsxObjectUnits`）は、まだ PowerShell |
 | T1 抽出（.xlsx のセル） | 元のファイル 1 つ → TSV、または「Excel に回す」 | `extractWorkbook` の手前 | Excel（COM）。形式と定数の正本の例外（下） | 試験ブックと Excel の答え（[Excel の「これからの形」](../indexing/excel.md#これからの形検討中)）。書式の再現とブックの読み手の部品は入った（上の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)・[.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)。まだ呼ばない）。呼ぶ所はこれから |
 | T2 本文の組み立て | 場所ごとの行・前の本文 → 本文インデックスのファイルの中身 | `convertFolderToContentIndex` | 今の実装 | 本文インデックスがバイト単位で同じ（入った。上の [本文の組み立て（T2）](#本文の組み立てt2)） |
-| T3 索引の作成 | 本文インデックスの並び → 索引の区画 | `updateGramIndexOf`（入った。上の [索引の作成（T3）](#索引の作成t3)。記録の表と場所の表は、途中から読む変更で足す） | PowerShell が「文書まで」の区画を作る | 文書の一覧が同じ |
+| T3 索引の作成 | 本文インデックスの並び → 索引の区画 | `updateGramIndexOf`（入った。上の [索引の作成（T3）](#索引の作成t3)。記録の表と場所の表も作る。使うのは途中から読む変更） | PowerShell が「文書まで」の区画を作る | 文書の一覧が同じ |
 | T4 索引の問い合わせ | 絞りの条件 → 候補（ファイルと記録の範囲） | `getGramContentIndexFiles`（入った。上の [索引の問い合わせ（T4）](#索引の問い合わせt4)。候補の記録の番号を照合に渡すのは、途中から読む変更で足す） | PowerShell が文書まで絞る | 最後は照合を通るので結果は同じ（`gram_query_native.Tests.ps1`） |
 | T5 照合 | 本文・候補・照合の条件 → ヒットの並び | `searchContentIndexFiles` のファイル 1 つ分（入った。[照合（T5）](#照合t5)。候補は行まで絞る索引を入れるときに足す） | 今の実装 | ヒットの並びが同じ（`native_match.Tests.ps1`） |
 | T6 出力 | ヒットの並び → CSV・TSV・.xlsx の行 | `writeSearchExportShown`・`writeSearchExportHitList`（入った。[出力（T6）](#出力t6)） | 今の実装 | 出力したファイルの中身が同じ（CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身。`native_export.Tests.ps1`） |
