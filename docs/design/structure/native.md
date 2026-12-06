@@ -158,12 +158,12 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 | 項目 | 中身 |
 |---|---|
 | 呼ぶ所 | `updateGramIndexOf`（状態層）→ `newGramSegmentsOf` が `getNativeCore` を見て、数える作業（`countGramTask`。最大 4 スレッド）と区画の書き出し（`writeNativeGramSegment`）を C# の道で行う。型名を書くのは `native.ps1` の `scanNativeGramFiles`・`writeNativeGramParts` だけ |
-| 頼み・答え | 数える: `GramScanRequest`（ファイルの並び・数えたときの更新日時と大きさ・大きさの上限・メタ情報の行の印・記録の番号の並びを書くストリーム）→ `GramScanResult`（ファイルごとの数えたか・2-gram・2-gram ごとの記録の数・記録の数・ストリームの中の場所と長さ）。書く: `GramWriteRequest`（区画の一時ファイルのストリーム・文書の表の値・数えた答え・一時ファイルのパス・よく出る 2-gram の千分率）→ `GramWriteResult`（2-gram の数・組の数・部分ごとの長さ・よく出る 2-gram の数） |
+| 頼み・答え | 数える: `GramScanRequest`（ファイルの並び・数えたときの更新日時と大きさ・大きさの上限・メタ情報の行の印・場所を始めるキー・記録の表の点の間隔・記録の番号の並びを書くストリーム）→ `GramScanResult`（ファイルごとの数えたか・2-gram・2-gram ごとの記録の数・記録の数・ストリームの中の場所と長さ・記録の表の点・場所の表の材料）。書く: `GramWriteRequest`（区画の一時ファイルのストリーム・文書の表の値・数えた答え・一時ファイルのパス・よく出る 2-gram の千分率・記録の表の点の間隔と点・場所の表の材料）→ `GramWriteResult`（2-gram の数・組の数・部分ごとの長さ・よく出る 2-gram の数） |
 | C# が書くもの | PowerShell が開いて渡したストリームだけ（記録の番号の並びの一時ファイル `gram-run.<作業の番号>.tmp` と、区画の一時ファイル）。一時ファイルを作る・消す・区画に名前を付ける・目録を書くのは PowerShell |
-| 形式の定数 | 区画の見出し・部分の種類・細かさ・文字のそろえ方の名前は、PowerShell（`gram_index.ps1`）が見出しを書く。C# は見出しの後ろの部分だけを書き、PowerShell が部分の長さを自分の計算と比べる（`testGramPartsWritten`）。よく出る 2-gram の千分率（`gramFrequentPermille`）・メタ情報の行の印（`contentIndexMark`）・読むファイルの大きさの上限（`contentIndexSearchMaxBytes`）は頼みで渡す。2 つの実装にあるのは計算の規則: 文字のそろえ方（`lower-invariant-v1`。読み方は `readContentIndexText` と同じ `StreamReader`）・メタ情報の行の除き方・辞書と文書の一覧の並べ方（同じ `Array.Sort`） |
+| 形式の定数 | 区画の見出し・部分の種類・細かさ・文字のそろえ方の名前は、PowerShell（`gram_index.ps1`）が見出しを書く。C# は見出しの後ろの部分だけを書き、PowerShell が部分の長さを自分の計算と比べる（`testGramPartsWritten`）。よく出る 2-gram の千分率（`gramFrequentPermille`）・記録の表の点の間隔（`gramRecordPointInterval`）・メタ情報の行の印（`contentIndexMark`）・場所を始めるキー（`contentIndexPlaceKeys`）・読むファイルの大きさの上限（`contentIndexSearchMaxBytes`）は頼みで渡す。2 つの実装にあるのは計算の規則: 場所の区切り方（照合と同じ `ContentPlaces.cs`。`readContentIndexPlaces` の写し）・文字のそろえ方（`lower-invariant-v1`。読み方は `readContentIndexText` と同じ `StreamReader`）・メタ情報の行の除き方・辞書と文書の一覧の並べ方（同じ `Array.Sort`） |
 | メモリ | 記録の番号の並びは作業ごとに一時ファイルへ書き、区画を書くときに 2-gram の順に読みながら記録の一覧の塊を 1 つずつ書く。区画 1 つ分の記録の一覧をメモリに持たない（作るときのメモリのピークは 800 MB 以下にする。メンテナの決定 2026-12-05。perf の `gram_peak_working_set_mb`） |
 | C# が例外を出したとき | 書きかけの区画と一時ファイルを消し、PowerShell の道で 文書まで の区画を作る |
-| 同じ結果の確かめ | `tests/tebunko/index/gram_native.Tests.ps1`（DLL のある run だけ）。同じ本文インデックスのファイルから両方の道で区画を作り、見出しの数・文書の表（記録の数を除く）・辞書・文書の一覧をバイト単位で比べる。記録の一覧は、テストの中の PowerShell の読み手で戻し、本文を 1 行ずつ数えた答えと比べる（よく出る 2-gram は塊が空で K 個ちょうど）。表は文字のそろえ方（大文字・トルコ語の İ・デザレット文字など）・区切り（タブ・U+2028・行頭でない RS・CR・空の行・最後に改行が無い）・不正なサロゲート・BOM が無い・奇数の長さ・同じ 2-gram を多くの文書が持つ（並べ替えで文書の順が入れ替わる）・区画が複数・大きすぎる・読めないファイル。PR の CI は「DLL あり」の 2 回目で、この表と gram 索引のテスト（`gram_index_store.Tests.ps1`・`gram_build.Tests.ps1`）を流す |
+| 同じ結果の確かめ | `tests/tebunko/index/gram_native.Tests.ps1`（DLL のある run だけ）。同じ本文インデックスのファイルから両方の道で区画を作り、見出しの数・文書の表（記録の数を除く）・辞書・文書の一覧をバイト単位で比べる。記録の一覧は、テストの中の PowerShell の読み手で戻し、本文を 1 行ずつ数えた答えと比べる（よく出る 2-gram は塊が空で K 個ちょうど）。記録の表は、点の文字の位置へ飛んで読んだ行が頭から数えた同じ記録の行と同じことを、場所の表は、開いてよい名前でない元のファイルの場所も含めて `readContentIndexPlaces` が開いた順と記録の範囲が同じで、場所の文字だけから同じ場所の名前・セル番地の行か・開始行が求まることを確かめる。表は文字のそろえ方（大文字・トルコ語の İ・デザレット文字など）・区切り（タブ・U+2028・行頭でない RS・CR・空の行・最後に改行が無い）・不正なサロゲート・BOM が無い・奇数の長さ・同じ 2-gram を多くの文書が持つ（並べ替えで文書の順が入れ替わる）・区画が複数・大きすぎる・読めないファイル。PR の CI は「DLL あり」の 2 回目で、この表と gram 索引のテスト（`gram_index_store.Tests.ps1`・`gram_build.Tests.ps1`）を流す |
 
 ### 照合（T5）
 
@@ -370,7 +370,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 | T1 抽出（.docx・.pptx・図形など） | 元のファイル 1 つ → 場所ごとの行（TSV） | `ingestFile` の中 | 今の PowerShell の読み手 | TSV がバイト単位で同じ。.docx・.pptx は C# の読み手に切り替えた（上の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）。.xlsx の図形・コメント・ヘッダー/フッター（`readXlsxObjectUnits`）は、まだ PowerShell |
 | T1 抽出（.xlsx のセル） | 元のファイル 1 つ → TSV、または「Excel に回す」 | `extractWorkbook` の手前 | Excel（COM）。形式と定数の正本の例外（下） | 試験ブックと Excel の答え（[Excel の「これからの形」](../indexing/excel.md#これからの形検討中)） |
 | T2 本文の組み立て | 場所ごとの行・前の本文 → 本文インデックスのファイルの中身 | `convertFolderToContentIndex` | 今の実装 | 本文インデックスがバイト単位で同じ（入った。上の [本文の組み立て（T2）](#本文の組み立てt2)） |
-| T3 索引の作成 | 本文インデックスの並び → 索引の区画 | `updateGramIndexOf`（入った。上の [索引の作成（T3）](#索引の作成t3)。記録の表と場所の表は、途中から読む変更で足す） | PowerShell が「文書まで」の区画を作る | 文書の一覧が同じ |
+| T3 索引の作成 | 本文インデックスの並び → 索引の区画 | `updateGramIndexOf`（入った。上の [索引の作成（T3）](#索引の作成t3)。記録の表と場所の表も作る。使うのは途中から読む変更） | PowerShell が「文書まで」の区画を作る | 文書の一覧が同じ |
 | T4 索引の問い合わせ | 絞りの条件 → 候補（ファイルと記録の範囲） | `getGramContentIndexFiles` | PowerShell が文書まで絞る | 最後は照合を通るので結果は同じ |
 | T5 照合 | 本文・候補・照合の条件 → ヒットの並び | `searchContentIndexFiles` のファイル 1 つ分（入った。[照合（T5）](#照合t5)。候補は行まで絞る索引を入れるときに足す） | 今の実装 | ヒットの並びが同じ（`native_match.Tests.ps1`） |
 | T6 出力 | ヒットの並び → CSV・TSV・.xlsx の行 | `writeSearchExportShown`・`writeSearchExportHitList`（入った。[出力（T6）](#出力t6)） | 今の実装 | 出力したファイルの中身が同じ（CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身。`native_export.Tests.ps1`） |

@@ -527,7 +527,7 @@ function scanGramFilesNative {
     $runPath = toLongPath $native.RunPath
     $stream = [System.IO.FileStream]::new($runPath, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::Read, 1MB)
     try {
-        $scan = scanNativeGramFiles $native.Core $longPaths $ticks $sizes ${contentIndexSearchMaxBytes} ([string]${contentIndexMark}) $stream
+        $scan = scanNativeGramFiles $native.Core $longPaths $ticks $sizes ${contentIndexSearchMaxBytes} ([string]${contentIndexMark}) ([string[]]@(${contentIndexPlaceKeys})) ${gramRecordPointInterval} $stream
     } finally {
         $stream.Dispose()
     }
@@ -537,6 +537,7 @@ function scanGramFilesNative {
             $found[$i] = @{
                 Grams = $scan.Grams[$i]; Counts = $scan.Counts[$i]; Records = $scan.Records[$i]
                 RunPath = $runPath; RunOffset = $scan.RunOffsets[$i]; RunLength = $scan.RunLengths[$i]
+                Points = $scan.Points[$i]; Places = $scan.Places[$i]; PlaceTexts = $scan.PlaceTexts[$i]
             }
         }
     }
@@ -576,7 +577,7 @@ function getFilesGramValues {
 
     # 各スレッドには必要な関数・値だけを読み込む。インデックス作成の処理のため、スレッドの優先度を下げる
     $state = newWorkerState @("countGramTask", "getFileGramValues", "addTextGrams", "getContentIndexBodyText", "readContentIndexText", "toLongPath",
-        "scanGramFilesNative", "scanNativeGramFiles") @("contentIndexSearchMaxBytes", "contentIndexMark")
+        "scanGramFilesNative", "scanNativeGramFiles") @("contentIndexSearchMaxBytes", "contentIndexMark", "contentIndexPlaceKeys", "gramRecordPointInterval")
     $pool = [WorkerPool]::new($workers, $state, $Host, "BelowNormal")
     $pending = New-Object System.Collections.Generic.Queue[hashtable]
     $jobScript = {
@@ -628,10 +629,10 @@ function putGramTaskResult {
 }
 
 function writeNativeGramSegment {
-    # C# の部品で、記録まで の区画のファイルを書く（文書の表・辞書・文書の一覧・記録の一覧は C#、見出しと末尾の印はここ）。
+    # C# の部品で、記録まで の区画のファイルを書く（文書の表・辞書・文書の一覧・記録の一覧・記録の表・場所の表は C#、見出しと末尾の印はここ）。
     # 一時ファイルに書き終えてから名前を付けるため、途中で止まっても区画としては見えない。
     #   files: 名前（RelPath。大文字と小文字を区別せず昇順）の順の @{ RelPath; Ticks; Size }
-    #   scans: files と同じ順の、scanGramFilesNative の結果（@{ Grams; Counts; Records; RunPath; RunOffset; RunLength }）
+    #   scans: files と同じ順の、scanGramFilesNative の結果（@{ Grams; Counts; Records; RunPath; RunOffset; RunLength; Points; Places; PlaceTexts }）
     # 文書の表・辞書・文書の一覧は、同じファイルから writeGramSegment が作るものと同じ（記録の数だけが違う）。@{ Length; Postings } を返す
     param (
         [string]$path,
@@ -646,7 +647,8 @@ function writeNativeGramSegment {
         Grams = (New-Object 'uint32[][]' $count); Counts = (New-Object 'int[][]' $count)
         RunPaths = (New-Object 'string[]' $count); RunOffsets = (New-Object 'long[]' $count); RunLengths = (New-Object 'long[]' $count)
         Names = [System.Text.Encoding]::UTF8.GetBytes(([string[]]@($files | ForEach-Object { [string]$_.RelPath }) -join "`n"))
-        Permille = ${gramFrequentPermille}
+        Permille = ${gramFrequentPermille}; Interval = ${gramRecordPointInterval}
+        Points = (New-Object 'int[][]' $count); Places = (New-Object 'int[][]' $count); PlaceTexts = (New-Object 'byte[][]' $count)
     }
     for ($i = 0; $i -lt $count; $i++) {
         $fields.Ticks[$i] = [long]$files[$i].Ticks
@@ -657,17 +659,20 @@ function writeNativeGramSegment {
         $fields.RunPaths[$i] = $scans[$i].RunPath
         $fields.RunOffsets[$i] = $scans[$i].RunOffset
         $fields.RunLengths[$i] = $scans[$i].RunLength
+        $fields.Points[$i] = [int[]]$scans[$i].Points
+        $fields.Places[$i] = [int[]]$scans[$i].Places
+        $fields.PlaceTexts[$i] = [byte[]]$scans[$i].PlaceTexts
     }
     # 見出しの長さは、部分の数と名前だけで決まる（数と長さは C# が書いた後に分かる）
-    $headerBytes = (newGramSegmentLayout 0 0 0 0 ${gramGranularityRecord} @(@{ Tag = ${gramPartRecordList}; Length = 0 })).HeaderBytes
+    $headerBytes = (newGramSegmentLayout 0 0 0 0 ${gramGranularityRecord} (getGramRecordParts 0 0 0)).HeaderBytes
     $longPath = toLongPath $path
     $tmp = "$longPath.tmp"
     $stream = [System.IO.FileStream]::new($tmp, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None, 1MB)
     try {
         $stream.Write((New-Object 'byte[]' $headerBytes), 0, $headerBytes)
         $written = writeNativeGramParts $core $stream $fields
-        $layout = newGramSegmentLayout $count $fields.Names.Length $written.GramCount $written.PostingCount ${gramGranularityRecord} @(@{ Tag = ${gramPartRecordList}; Length = $written.RecordListLength })
-        $lengths = @($written.DocumentsLength, $written.DictionaryLength, $written.DocumentListLength, $written.RecordListLength)
+        $layout = newGramSegmentLayout $count $fields.Names.Length $written.GramCount $written.PostingCount ${gramGranularityRecord} (getGramRecordParts $written.RecordListLength $written.RecordTableLength $written.PlaceTableLength)
+        $lengths = @($written.DocumentsLength, $written.DictionaryLength, $written.DocumentListLength, $written.RecordListLength, $written.RecordTableLength, $written.PlaceTableLength)
         if (!(testGramPartsWritten $layout $lengths $stream.Position)) {
             throw "C# の部品が書いた gram 索引の区画の長さが、見出しと合いません"
         }

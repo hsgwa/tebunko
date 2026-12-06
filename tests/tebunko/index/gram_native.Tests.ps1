@@ -220,6 +220,112 @@ BeforeAll {
         }
     }
 
+    function script:readRecordTable {
+        # 記録の表（RECT）を戻す。@{ Interval; Points（文書ごとの、点の文字の位置の配列） }
+        param ($segment)
+        $rect = $segment.Parts["RECT"]
+        $f = $segment.Header.FileCount
+        $starts = New-Object 'int[]' ($f + 1)
+        [System.Buffer]::BlockCopy($rect, 4, $starts, 0, 4 * ($f + 1))
+        $rect.Length | Should -Be (8 + 4 * $f + 4 * $starts[$f])
+        $all = New-Object 'int[]' $starts[$f]
+        [System.Buffer]::BlockCopy($rect, 8 + 4 * $f, $all, 0, 4 * $all.Length)
+        $points = New-Object 'object[]' $f
+        for ($d = 0; $d -lt $f; $d++) {
+            $starts[$d + 1] | Should -BeGreaterOrEqual $starts[$d]
+            $points[$d] = [int[]]@(if ($starts[$d + 1] -gt $starts[$d]) { $all[$starts[$d]..($starts[$d + 1] - 1)] })
+        }
+        return @{ Interval = [System.BitConverter]::ToInt32($rect, 0); Points = $points }
+    }
+
+    function script:readPlaceTable {
+        # 場所の表（PLAC）を戻す。文書ごとの、場所（@{ Start（始まりの記録）; End（終わりの記録）; Text（場所の文字） }）の並び
+        param ($segment)
+        $plac = $segment.Parts["PLAC"]
+        $f = $segment.Header.FileCount
+        $starts = New-Object 'int[]' ($f + 1)
+        [System.Buffer]::BlockCopy($plac, 0, $starts, 0, 4 * ($f + 1))
+        $n = $starts[$f]
+        $entries = New-Object 'int[]' (4 * $n)
+        [System.Buffer]::BlockCopy($plac, 4 * ($f + 1), $entries, 0, 16 * $n)
+        $textAt = 4 * ($f + 1) + 16 * $n
+        $docs = New-Object 'object[]' $f
+        $next = 0
+        for ($d = 0; $d -lt $f; $d++) {
+            $list = New-Object System.Collections.Generic.List[hashtable]
+            for ($k = $starts[$d]; $k -lt $starts[$d + 1]; $k++) {
+                $e = 4 * $k
+                # 文字の並びは、場所の順に隙間なくつながる
+                $entries[$e + 2] | Should -Be $next
+                $next += $entries[$e + 3]
+                $list.Add(@{ Start = $entries[$e]; End = $entries[$e + 1]; Text = [System.Text.Encoding]::UTF8.GetString($plac, $textAt + $entries[$e + 2], $entries[$e + 3]) })
+            }
+            $docs[$d] = $list
+        }
+        $plac.Length | Should -Be ($textAt + $next)
+        return , $docs
+    }
+
+    function script:recordAt {
+        # 文字の位置 position の行の記録の番号（位置より前の LF の数。ファイルの終わりかそれより後なら記録の数）
+        param ([string]$text, [int]$position, [int]$records)
+        if ($position -ge $text.Length) { return $records }
+        return $text.Substring(0, $position).Split([char]10).Count - 1
+    }
+
+    function script:assertTables {
+        # 区画 1 つの記録の表と場所の表が、本文から求めた答えと同じか（gram-index.md「記録の表（RECT）」「場所の表（PLAC）」）。
+        #   記録の表: 点の数は 切り上げ(R / S)（BOM が無い文書は 0）。点 k の文字の位置へ（ファイルの中のバイトの位置 2 + 2 × 値で）飛んで読んだ行が、
+        #             本文を頭から LF で分けた記録 S × k の行と同じ
+        #   場所の表: readContentIndexPlaces が開いた順の全部の場所（開いてよい名前でない元のファイルの場所も含む）と、記録の範囲が同じ。
+        #             場所の文字だけから readContentIndexPlaces で求めた元のファイル名・場所の名前・セル番地の行か・開始行が、本文から求めたものと同じ
+        param ($segment, [string]$indexRoot, [string[]]$names)
+        $table = readRecordTable $segment
+        $table.Interval | Should -Be ${gramRecordPointInterval}
+        $s = ${gramRecordPointInterval}
+        $places = readPlaceTable $segment
+        for ($d = 0; $d -lt $names.Count; $d++) {
+            $path = "$indexRoot\$($names[$d])"
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            $text = readContentIndexText $path
+            $lines = $text.Split([char]10)
+            $records = $lines.Count
+            if ($text.Length -eq 0 -or $text.EndsWith("`n")) { $records-- }
+            $bom = $bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE
+            $points = $table.Points[$d]
+            $points.Count | Should -Be $(if ($bom) { [int][Math]::Ceiling($records / $s) } else { 0 }) -Because $names[$d]
+            for ($k = 0; $k -lt $points.Count; $k++) {
+                $at = 2 + 2 * $points[$k]
+                $rest = [System.Text.Encoding]::Unicode.GetString($bytes, $at, $bytes.Length - $at)
+                $lf = $rest.IndexOf([char]10)
+                $line = if ($lf -ge 0) { $rest.Substring(0, $lf) } else { $rest }
+                $line | Should -BeExactly $lines[$s * $k] -Because "$($names[$d]) の点 $k"
+            }
+            $got = $places[$d]
+            if (!$bom) {
+                $got.Count | Should -Be 0 -Because "$($names[$d]) は表なし"
+                continue
+            }
+            # 開いてよい名前でない元のファイルの場所も数えるため、名前の判定を外して頭から読む（版の行が無い文書は検索でも読めないので比べない）
+            Mock testSourceBookName { $true }
+            try { $want = readContentIndexPlaces $text } catch { $want = $null }
+            if ($null -eq $want) { continue }
+            $got.Count | Should -Be $want.Count -Because $names[$d]
+            for ($k = 0; $k -lt $want.Count; $k++) {
+                $because = "$($names[$d]) の場所 $k"
+                $got[$k].Start | Should -Be (recordAt $text $want[$k].Start $records) -Because $because
+                $got[$k].End | Should -Be (recordAt $text $want[$k].End $records) -Because $because
+                $got[$k].Text | Should -Match "^ファイル名=" -Because $because
+                $mini = "$([char]0x1E) 版=${contentIndexSplitVersion}`n" + ((@($got[$k].Text.Split([char]10)) | ForEach-Object { "$([char]0x1E) $_" }) -join "`n") + "`n"
+                $again = readContentIndexPlaces $mini
+                $again.Count | Should -Be 1 -Because $because
+                foreach ($key in @("Book", "Location", "CellPrefixed", "FirstLine")) {
+                    $again[0][$key] | Should -BeExactly $want[$k][$key] -Because "$because の $key"
+                }
+            }
+        }
+    }
+
     function script:assertSameAsPowerShell {
         # 2 つの置き場（C# の道・PowerShell の道）の区画が、文書まで の部分で同じで、C# の区画の記録の一覧が答えと同じか
         param ($built)
@@ -238,11 +344,12 @@ BeforeAll {
             (hexOf (documentsWithoutRecords $cs)) | Should -Be (hexOf (documentsWithoutRecords $ps))
             (hexOf $cs.Parts["DICT"]) | Should -Be (hexOf $ps.Parts["DICT"])
             (hexOf $cs.Parts["DOCL"]) | Should -Be (hexOf $ps.Parts["DOCL"])
-            @($cs.Header.Parts.Keys | Sort-Object) -join "," | Should -Be "DICT,DOCL,DOCS,RECL"
+            @($cs.Header.Parts.Keys | Sort-Object) -join "," | Should -Be "DICT,DOCL,DOCS,PLAC,RECL,RECT"
             $segment = openGramSegment "$($built.Cs)\$($csToc.Segments[$i].Name)" $csToc.Segments[$i].Length
             $segment | Should -Not -BeNullOrEmpty
             try { $names = $segment.Names } finally { closeGramSegments @($segment) }
             assertRecordList $cs $built.Index $names
+            assertTables $cs $built.Index $names
         }
         # 記録の番号の並びの一時ファイルは残らない
         @([System.IO.Directory]::GetFiles($built.Cs, "*.tmp")).Count | Should -Be 0
@@ -314,6 +421,51 @@ Describe "C# の部品で作る 記録まで の区画" -Tag Io -Skip:(!$dllPlac
         putRawContentIndex "$base\index" "b" "奇数の 長さ" $true ([byte[]]@(0x41))
         putRawContentIndex "$base\index" "c" "ふつうの 本文"
         assertSameAsPowerShell (buildBothWays $base)
+    }
+
+    It "記録の表と場所の表（点の間隔 <interval>）: 点から飛んだ行が頭から数えた行と同じで、場所の並びと記録の範囲が readContentIndexPlaces と同じ" -TestCases @(
+        @{ interval = 64 }
+        @{ interval = 4 }
+    ) {
+        param ($interval)
+        $rs = [char]0x1E
+        $base = "$TestDrive\tables$interval"
+        $body = { param ([string]$word, [int]$count) (@(1..$count | ForEach-Object { "$word $_`t見積書 $_" }) -join "`n") + "`n" }
+        # 場所の境目が点と点の間にある・中身の無い場所（メタ情報の行が続く）・図形（セル番地の行）・開いてよい名前でない元のファイル（.hta）の場所・
+        # 非表示のスライド・分けた塊の「開始行」・空の行・最後の行に改行が無い
+        $mixed = "$rs 版=3`n$rs ファイル名=見積.xlsx`n$rs 種類=Excel`n$rs シート=一覧`n" + (& $body "一覧" 70) +
+            "$rs シート=空`n$rs シート=図`n$rs 対象=図形`nA1`t四角の文字`n`n" +
+            "$rs ファイル名=x.hta`n$rs 種類=`n$rs シート=隠し`n" + (& $body "隠し" 5) +
+            "$rs ファイル名=説明.pptx`n$rs 種類=PowerPoint`n$rs スライド=2`n$rs 非表示=はい`n" + (& $body "スライド" 64) +
+            "$rs ファイル名=見積.xlsx`n$rs 種類=Excel`n$rs シート=一覧`n$rs 開始行=71`n" + (& $body "続き" 9) + "最後の行"
+        putRawContentIndex "$base\index" "a" $mixed
+        # 64 行未満で空の行が続く・ちょうど 64 行・65 行・メタ情報の行だけ・BOM だけ（記録 0）・BOM が無い・奇数の長さ
+        putRawContentIndex "$base\index" "b" ("$rs 版=2`n$rs ファイル名=a.docx`n$rs 部分=本文`n本文`n`n`n空の行の後`n`n")
+        putRawContentIndex "$base\index" "c" ("$rs 版=2`n$rs ファイル名=b.txt`n$rs 部分=本文`n" + (& $body "行" 61))
+        putRawContentIndex "$base\index" "d" ("$rs 版=2`n$rs ファイル名=b.txt`n$rs 部分=本文`n" + (& $body "行" 62))
+        putRawContentIndex "$base\index" "e" "$rs 版=2`n$rs ファイル名=c.pdf`n$rs ページ=1`n$rs ページ=2`n"
+        putRawContentIndex "$base\index" "f" ""
+        putRawContentIndex "$base\index" "g" ("$rs 版=2`n$rs ファイル名=d.txt`n$rs 部分=本文`n" + (& $body "BOM なし" 70)) $false
+        putRawContentIndex "$base\index" "h" ("$rs 版=2`n$rs ファイル名=e.txt`n$rs 部分=本文`n" + (& $body "奇数" 70)) $true ([byte[]]@(0x41))
+        ${gramRecordPointInterval} = $interval
+        $built = buildBothWays $base
+        assertSameAsPowerShell $built
+        $toc = readGramToc $built.Cs
+        $segment = readSegmentFile "$($built.Cs)\$($toc.Segments[0].Name)"
+        $table = readRecordTable $segment
+        $places = readPlaceTable $segment
+        # 文書 a（名前の順で最初）: 開いてよい名前でない .hta の場所も番号を振って載る。場所の文字は、元のファイル名の行と、場所を開いた行と
+        # その後ろのメタ情報の行（場所を開く前の「種類=」は入らない）
+        @($places[0] | ForEach-Object { $_.Text.Split([char]10)[-1] }) -join "," | Should -Be "シート=一覧,シート=空,対象=図形,シート=隠し,非表示=はい,開始行=71"
+        $places[0][3].Text | Should -BeExactly "ファイル名=x.hta`nシート=隠し"
+        $places[0][2].Text | Should -BeExactly "ファイル名=見積.xlsx`nシート=図`n対象=図形"
+        $places[0][1].Start | Should -Be $places[0][1].End
+        # 64 行ちょうど（記録 0〜63 = 版の行・メタ情報 2 行・中身 61 行）は点 1 つ、65 行は点 2 つ。BOM だけ・BOM が無い文書は点が 0
+        $table.Points[2].Count | Should -Be ([int][Math]::Ceiling(64 / $interval))
+        $table.Points[3].Count | Should -Be ([int][Math]::Ceiling(65 / $interval))
+        $table.Points[5].Count | Should -Be 0
+        $table.Points[6].Count | Should -Be 0
+        $places[6].Count | Should -Be 0
     }
 
     It "大きすぎるファイルと読めないファイルは、どちらの道でも区画に載らない" {
@@ -410,5 +562,44 @@ Describe "記録まで の区画の見本（tests\testdata\compat\gram\v2-record
         $read.Records["$([uint32]([long][int][char]'モ' + 65536L * [int][char]'ニ')):0"] | Should -Be "5"
         # よく出る 2-gram（1 つ）は塊が空
         $read.Empty.Count | Should -Be 1
+        # 記録の表・場所の表を足す前の区画なので、2 つの部分を持たない（途中から読む変更は、この区画の文書を頭から全部読む）
+        @((readSegmentFile $path).Header.Parts.Keys | Sort-Object) -join "," | Should -Be "DICT,DOCL,DOCS,RECL"
+    }
+}
+
+Describe "記録の表・場所の表を持つ区画の見本（tests\testdata\compat\gram\v2-record-table）" -Tag Io {
+    It "PowerShell は文書までの部分を読んで絞れ、記録の表と場所の表はこの形で戻せる（この見本は変えない・消さない。形を変えるなら新しい見本を足す）" {
+        $dir = "${testDataDir}\compat\gram\v2-record-table"
+        $toc = readGramToc $dir
+        $toc.Segments.Count | Should -Be 1
+        $path = "$dir\$($toc.Segments[0].Name)"
+        $segment = openGramSegment $path $toc.Segments[0].Length
+        $segment | Should -Not -BeNullOrEmpty
+        try {
+            $segment.Header.Granularity | Should -BeExactly "record"
+            $candidates = getGramCandidates $segment (getSearchGramValues "モニター")
+            (@($candidates | ForEach-Object { $segment.Names[$_] }) -join ";") | Should -Be "営業\a\content_index.xlsx.001.tsv"
+            ($segment.Names -join ";") | Should -Be "営業\a\content_index.xlsx.001.tsv;営業\b\content_index.docx.001.tsv"
+        } finally {
+            closeGramSegments @($segment)
+        }
+        $file = readSegmentFile $path
+        @($file.Header.Parts.Keys | Sort-Object) -join "," | Should -Be "DICT,DOCL,DOCS,PLAC,RECL,RECT"
+        # 文書 0（営業\a）: 記録 82 個で点 2 つ（記録 0 と 64）。記録 64 は「品目 61」の行（版・ファイル名・種類・シートの 4 行の後ろが品目 1）
+        $table = readRecordTable $file
+        $table.Interval | Should -Be 64
+        $table.Points[0].Count | Should -Be 2
+        $table.Points[0][0] | Should -Be 0
+        $text = "$([char]0x1E) 版=2`n$([char]0x1E) ファイル名=見積.xlsx`n$([char]0x1E) 種類=Excel`n$([char]0x1E) シート=一覧`n" + ((@(1..60 | ForEach-Object { "品目 $_`tモニター" }) -join "`n") + "`n")
+        $table.Points[0][1] | Should -Be $text.Length
+        # 文書 1（営業\b）: BOM が無いので表なし（点も場所も 0）
+        $table.Points[1].Count | Should -Be 0
+        $places = readPlaceTable $file
+        $places[1].Count | Should -Be 0
+        # 場所は開いた順に 3 つ。開いてよい名前でない .hta の場所も載る。文字は %XX のまま・書かれた順
+        @($places[0] | ForEach-Object { "$($_.Start)-$($_.End)" }) -join "," | Should -Be "4-74,76-77,80-82"
+        $places[0][0].Text | Should -BeExactly "ファイル名=見積.xlsx`nシート=一覧"
+        $places[0][1].Text | Should -BeExactly "ファイル名=x.hta`nシート=隠し"
+        $places[0][2].Text | Should -BeExactly "ファイル名=説明.pptx`nスライド=1`n非表示=はい"
     }
 }

@@ -6,10 +6,13 @@
 // 文字列の比べは PowerShell に合わせる: -eq・-contains は InvariantCulture の大文字小文字を区別しない比べ、
 // [ordered]・hashtable のキーは CurrentCulture の大文字小文字を区別しない比べ（どちらも、ソフトハイフンなどの無視される文字を無視する）。
 // 2 つの実装で結果が同じことは、tests\tebunko\search\native_match.Tests.ps1 の表のテストで守る。
+// 場所の区切り（ReadSpans）は gram 索引の場所の表（GramBuilder.cs）が使う。readContentIndexPlaces と同じ区切りになることは
+// tests\tebunko\index\gram_native.Tests.ps1 の表のテストで守る。
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Tebunko.Native
@@ -201,17 +204,45 @@ namespace Tebunko.Native
         }
     }
 
+    // 場所 1 つの区切り（readContentIndexPlaces が場所を開いた順に全部。開いてよい名前でない元のファイルの場所も含む。gram 索引の場所の表 PLAC の材料）
+    internal sealed class ContentPlaceSpan
+    {
+        // 中身の先頭の位置と、中身の終わりの次の位置（ContentPlace の Start・End と同じ）
+        public int Start;
+        public int End;
+        // その場所の元のファイル名の行と、メタ情報に入れた行（場所を開いた行と、その後ろに足した行）を、書かれた順に LF でつないだもの。
+        // どの行も、頭の印と半角スペースを除いた「キー=値」で、値は %XX のまま。元のファイル名の行が前に無ければ「ファイル名=」
+        public string Text;
+    }
+
     internal static class ContentPlaces
     {
+        const string BookKey = "ファイル名";
+        const string VersionKey = "版";
+
         // 本文インデックスのファイルの文字列を読み、場所の一覧を先頭から順に返す（readContentIndexPlaces）。版が分からないときは例外
         public static List<ContentPlace> Read(string text, ContentNames names)
         {
-            List<ContentPlace> places = new List<ContentPlace>();
-            char mark = names.Mark;
-            string[] placeKeys = names.Rules.PlaceKeys;
+            return Walk(text, names.Mark, names.Rules.PlaceKeys, names, null);
+        }
+
+        // Read と同じ進め方で場所を区切り、開いてよい名前かによらず全部の場所の区切りとメタ情報の行を返す（版は確かめない）
+        public static List<ContentPlaceSpan> ReadSpans(string text, char mark, string[] placeKeys)
+        {
+            List<ContentPlaceSpan> spans = new List<ContentPlaceSpan>();
+            Walk(text, mark, placeKeys, null, spans);
+            return spans;
+        }
+
+        // 場所の進め方（readContentIndexPlaces）。names があれば場所の一覧を作って返し（版も確かめる）、spans があれば全部の場所の区切りを足す
+        static List<ContentPlace> Walk(string text, char mark, string[] placeKeys, ContentNames names, List<ContentPlaceSpan> spans)
+        {
+            List<ContentPlace> places = names == null ? null : new List<ContentPlace>();
             string book = "";
+            string bookLine = BookKey + "=";
             ContentPlace current = null;
             Dictionary<string, string> meta = null;
+            StringBuilder lines = null;
             bool versionSeen = false;
             int pos = text.IndexOf(mark);
             while (pos >= 0)
@@ -226,36 +257,51 @@ namespace Tebunko.Native
                 if (eq > 0)
                 {
                     string key = line.Substring(0, eq);
-                    string value = names.Decode(line.Substring(eq + 1));
-                    if (ContentNames.Same(key, "版"))
+                    string raw = line.Substring(eq + 1);
+                    if (ContentNames.Same(key, VersionKey))
                     {
-                        if (!ContentNames.Contains(names.Rules.Versions, value))
+                        if (names != null && !ContentNames.Contains(names.Rules.Versions, names.Decode(raw)))
                         {
                             throw new InvalidDataException("古い形式です。");
                         }
                         versionSeen = true;
                     }
-                    else if (ContentNames.Same(key, "ファイル名") || ContentNames.Contains(placeKeys, key))
+                    else if (ContentNames.Same(key, BookKey) || ContentNames.Contains(placeKeys, key))
                     {
                         if (current != null)
                         {
-                            Add(places, current, meta, pos, names);
+                            Close(places, current, meta, pos, names, spans, lines);
                             current = null;
                         }
-                        if (ContentNames.Same(key, "ファイル名"))
+                        if (ContentNames.Same(key, BookKey))
                         {
-                            book = value;
+                            book = names == null ? raw : names.Decode(raw);
+                            bookLine = line;
                         }
                         else
                         {
-                            meta = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
-                            meta[key] = value;
+                            if (names != null)
+                            {
+                                meta = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
+                                meta[key] = names.Decode(raw);
+                            }
+                            if (spans != null)
+                            {
+                                lines = new StringBuilder(bookLine).Append('\n').Append(line);
+                            }
                             current = new ContentPlace { Book = book, Location = "", CellPrefixed = false, FirstLine = 1, Start = lineEnd + 1, End = lineEnd + 1 };
                         }
                     }
                     else if (current != null)
                     {
-                        meta[key] = value;
+                        if (names != null)
+                        {
+                            meta[key] = names.Decode(raw);
+                        }
+                        if (spans != null)
+                        {
+                            lines.Append('\n').Append(line);
+                        }
                         current.Start = lineEnd + 1;
                     }
                 }
@@ -263,13 +309,27 @@ namespace Tebunko.Native
             }
             if (current != null)
             {
-                Add(places, current, meta, text.Length, names);
+                Close(places, current, meta, text.Length, names, spans, lines);
             }
-            if (!versionSeen && text.Length > 0)
+            if (names != null && !versionSeen && text.Length > 0)
             {
                 throw new InvalidDataException("古い形式です。");
             }
             return places;
+        }
+
+        // 場所 1 つを閉じる。区切りは全部の場所を足し、場所の一覧は開いてよい名前の場所だけを足す（Add）
+        static void Close(List<ContentPlace> places, ContentPlace current, Dictionary<string, string> meta, int end, ContentNames names,
+            List<ContentPlaceSpan> spans, StringBuilder lines)
+        {
+            if (spans != null)
+            {
+                spans.Add(new ContentPlaceSpan { Start = current.Start, End = end, Text = lines.ToString() });
+            }
+            if (names != null)
+            {
+                Add(places, current, meta, end, names);
+            }
         }
 
         // 場所 1 つを閉じる（addContentIndexPlace）。開いてよい名前でない場所は、検索にもプレビューにも出さない

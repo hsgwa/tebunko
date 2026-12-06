@@ -361,6 +361,12 @@ Describe "作る細かさと 記録まで の区画の書き方の決まり" -Ta
         testGramPartsWritten $layout $given ($layout.Length - 4 + $shift) | Should -Be $expected
     }
 
+    It "記録まで の区画は、文書の一覧の後ろに 記録の一覧・記録の表・場所の表 の順で部分を足す" {
+        $layout = newGramSegmentLayout 2 10 3 4 "record" (getGramRecordParts 50 20 30)
+        (@($layout.Parts | ForEach-Object { "$($_.Tag)=$($_.Length)" }) -join ",") | Should -Be "DOCS=50,DICT=28,DOCL=16,RECL=50,RECT=20,PLAC=30"
+        $layout.Length | Should -Be ($layout.HeaderBytes + 50 + 28 + 16 + 50 + 20 + 30 + 4)
+    }
+
     It "区画を足した後の目録（足す・まとめ直す・目録が無かった）" {
         $toc = @{ Segments = @(@{ Name = "c0000000001.seg"; Length = 10 }); Old = @("c0000000000.seg"); Next = 2 }
         $new = @(@{ Name = "c0000000002.seg"; Length = 20 })
