@@ -379,6 +379,77 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         }
     }
 
+    It "セルの位置が <label> なら、<expected>" -TestCases @(
+        @{ label = "行の上限ちょうど（1,048,576）"; sheet = '<sheetData><row r="1048576"><c r="A1048576"><v>7</v></c></row></sheetData>'; expected = "読む"; reason = "" }
+        @{ label = "列の上限ちょうど（XFD）"; sheet = '<sheetData><row r="1"><c r="XFD1"><v>7</v></c></row></sheetData>'; expected = "読む"; reason = "" }
+        @{ label = "行の上限を 1 超える"; sheet = '<sheetData><row r="1048577"><c r="A1048577"><v>7</v></c></row></sheetData>'; expected = "回す"; reason = "malformed: sheet" }
+        @{ label = "行が 20 億（セルの位置だけ）"; sheet = '<sheetData><row><c r="A2000000000"><v>7</v></c></row></sheetData>'; expected = "回す"; reason = "malformed: sheet" }
+        @{ label = "行が 20 億（行の要素だけ）"; sheet = '<sheetData><row r="2000000000"><c><v>7</v></c></row></sheetData>'; expected = "回す"; reason = "malformed: sheet" }
+        @{ label = "行が int に収まらない"; sheet = '<sheetData><row><c r="A99999999999"><v>7</v></c></row></sheetData>'; expected = "回す"; reason = "malformed: sheet" }
+        @{ label = "行が 0"; sheet = '<sheetData><row r="0"><c><v>7</v></c></row></sheetData>'; expected = "回す"; reason = "malformed: sheet" }
+        @{ label = "番号の無い行が上限を超える"; sheet = '<sheetData><row r="1048576"><c><v>7</v></c></row><row><c><v>8</v></c></row></sheetData>'; expected = "回す"; reason = "malformed: sheet" }
+        @{ label = "列の上限を 1 超える（XFE）"; sheet = '<sheetData><row r="1"><c r="XFE1"><v>7</v></c></row></sheetData>'; expected = "回す"; reason = "malformed: sheet" }
+        @{ label = "列の文字がとても長い"; sheet = '<sheetData><row r="1"><c r="AAAAAAAAAAAAAAAAAAAA1"><v>7</v></c></row></sheetData>'; expected = "回す"; reason = "malformed: sheet" }
+    ) {
+        param ($sheet, $reason)
+        $path = Join-Path $TestDrive "位置.xlsx"
+        newZip $path (bookEntries $sheet)
+        # 直す前は、大きな行の番号で空の行を数十億作って固まる・メモリが尽きる。別のランスペースで読み、時間の上限で守る
+        $reader = (getNativeCore).XlsxReader
+        $ps = [PowerShell]::Create()
+        try {
+            [void]$ps.AddScript({
+                    param ($reader, $requestType, $path, $contract, $partMax, $totalMax, $depth)
+                    $request = New-Object $requestType
+                    $request.Contract = $contract
+                    $request.Path = $path
+                    $request.PartMaxBytes = $partMax
+                    $request.TotalMaxBytes = $totalMax
+                    $request.XmlMaxDepth = $depth
+                    $r = $reader::Read($request)
+                    $text = $(if ($r.SheetTexts.Length -gt 0) { $r.SheetTexts[0] } else { "" })
+                    @{ Reason = $r.Reason; Lines = @($text -split "`r`n").Count; Last = @($text -split "`r`n")[-1] }
+                }).AddArgument($reader).AddArgument($reader.Assembly.GetType("Tebunko.Native.XlsxReadRequest")).AddArgument($path).AddArgument((getNativeCore).Contract).AddArgument($zipPartMaxBytes).AddArgument($zipTotalMaxBytes).AddArgument($xmlMaxDepth)
+            $handle = $ps.BeginInvoke()
+            if (!$handle.AsyncWaitHandle.WaitOne(60000)) {
+                $ps.Stop()
+                throw "60 秒で読み終わらない"
+            }
+            $result = @($ps.EndInvoke($handle))[0]
+        } finally {
+            $ps.Dispose()
+        }
+        $result.Reason | Should -Be $reason
+        if (!$reason) { $result.Last.Trim("`t") | Should -Be "7" }
+        if ($sheet -like '*A1048576*') { $result.Lines | Should -Be 1048576 }
+    }
+
+    It "スタイルの番号が <label> なら、<expected>" -TestCases @(
+        @{ label = "cellXfs の外"; styles = $true; cell = '<c r="A1" s="5"><v>7</v></c>'; expected = "Excel に回す"; reason = "malformed: styles" }
+        @{ label = "styles.xml が無いのにある"; styles = $false; cell = '<c r="A1" s="1"><v>7</v></c>'; expected = "Excel に回す"; reason = "malformed: styles" }
+        @{ label = "無く、styles.xml も無い"; styles = $false; cell = '<c r="A1"><v>7</v></c>'; expected = "標準の書式で読む"; reason = "" }
+    ) {
+        param ($styles, $cell, $reason)
+        $entries = bookEntries ('<sheetData><row r="1">' + $cell + '</row></sheetData>')
+        if (!$styles) { $entries.Remove("xl/styles.xml") }
+        $path = Join-Path $TestDrive "スタイル.xlsx"
+        newZip $path $entries
+        $result = readBook $path
+        $result.Reason | Should -Be $reason
+        if (!$reason) { $result.Sheets[0].Text | Should -Be "7" }
+    }
+
+    It "リレーションシップの Target が .. で ZIP の外を指しても、ZIP の中の名前に直して読み、無ければ回す（.. を含む名前の部品は読まない）" {
+        $entries = bookEntries '<sheetData><row r="1"><c r="A1"><v>7</v></c></row></sheetData>'
+        $entries["xl/_rels/workbook.xml.rels"] = $entries["xl/_rels/workbook.xml.rels"].Replace('Target="worksheets/sheet1.xml"', 'Target="../../../outside/sheet1.xml"')
+        # .. を含む名前の部品（ZIP を展開すると外に出る名前）を置いても、それは読まない
+        $entries["../../outside/sheet1.xml"] = $entries["xl/worksheets/sheet1.xml"]
+        $entries.Remove("xl/worksheets/sheet1.xml")
+        $path = Join-Path $TestDrive "外.xlsx"
+        newZip $path $entries
+        (readBook $path).Reason | Should -Be "malformed: sheet"
+    }
+
     It "揮発性の関数のセルは、保存された値で読み、数える（共有の数式の子も）" {
         $path = Join-Path $TestDrive "揮発性.xlsx"
         $sheet = '<sheetData><row r="1"><c r="A1"><f>TODAY()</f><v>45658</v></c><c r="B1"><f t="shared" ref="B1:B2" si="0">rand()*1</f><v>0.5</v></c><c r="C1"><f>1+1</f><v>2</v></c></row>' +

@@ -322,7 +322,9 @@ function readNativeXlsx {
     #   dateFormat: システムの長い日付（[$-F800]）・時刻（[$-F400]）の形の元（既定は今のカルチャ = PC の地域の設定）。.NET の形のまま渡し、
     #               Excel の書式コードへの直しは C# が行う（書式の規則は C# にだけ置く。docs/design/structure/native.md）
     # 返すもの: @{ Done; Reason; Sheets（@{ Name; Text } の並び。空のシートは入らない）; NeedsObjectReader; Cells; VolatileCells; ForeignCalc;
-    # ConditionalNumberFormat }。Done が $false のとき（今の字と同じになると確かめていないブック）は Reason に理由が入り、呼ぶ側はそのブックを Excel に回す
+    # ConditionalNumberFormat }。Done が $false のとき（今の字と同じになると確かめていないブック）は Reason に理由が入り、呼ぶ側はそのブックを Excel に回す。
+    # 揮発性の関数のセル（VolatileCells）・Excel 以外の道具が作ったブック（ForeignCalc）は、保存された値で読んで Done が $true で返る
+    # （今の字と違いうる例外）。呼ぶ側は Done だけで決めず、必ずこの印を見て扱いを決める（数える・Excel に回すかを決める）
     param (
         $core,
         [string]$path,
