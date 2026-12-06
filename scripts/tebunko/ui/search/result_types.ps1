@@ -559,7 +559,7 @@ class HitRow : NotifyBase {
 
     # 表の「場所」の列に出す文字を入れる（describeHitPlace の結果）。画面に出るとき 1 回入れる
     [void] SetPlaceDisplay([string]$value) {
-        if ($this.PlaceDisplay -eq $value) { return }
+        if (testSameNameExactly $this.PlaceDisplay $value) { return }
         $this.PlaceDisplay = $value
         $this.Raise("PlaceDisplay")
     }

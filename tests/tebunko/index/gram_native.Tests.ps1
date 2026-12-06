@@ -342,7 +342,9 @@ Describe "C# の部品で作る 記録まで の区画" -Tag Io -Skip:(!$dllPlac
         Should -Invoke writeNativeGramParts -Times 1 -Exactly
         $result.Files | Should -Be 2
         $dir = "$base\gram\営業"
-        @([System.IO.Directory]::GetFiles($dir) | ForEach-Object { [System.IO.Path]::GetFileName($_) }) -join "," | Should -Be "c0000000001.seg,toc.tsv"
+        @([System.IO.Directory]::GetFiles($dir) | ForEach-Object { [System.IO.Path]::GetFileName($_) }) -join "," | Should -Be "c0000000001.seg,native_failed.txt,toc.tsv"
+        $result.NativeFailed | Should -Match "C# の部品の例外"
+        readGramNativeFailedMark $dir | Should -BeExactly (getNativeCoreStatus).Mark
         (readSegmentFile "$dir\c0000000001.seg").Header.Granularity | Should -BeExactly "document"
     }
 
@@ -377,7 +379,10 @@ Describe "C# の部品で作る 記録まで の区画" -Tag Io -Skip:(!$dllPlac
             setNativeCoreEnabled $true
         }
         (testGramIndexWanted "$base\gram\営業" (getGramBuildGranularity $true)) | Should -BeTrue
+        # 前の版の DLL で失敗した印があっても、版が違うので作り直しを試し、作れたら印を消す
+        writeGramNativeFailedMark "$base\gram\営業" "前の版の印"
         $summary = updateGramIndexes "$base\index" "$base\gram" $null 1 $true
+        readGramNativeFailedMark "$base\gram\営業" | Should -BeExactly ""
         $summary.Files | Should -Be 2
         $toc = readGramToc "$base\gram\営業"
         $toc.Old.Count | Should -Be 1

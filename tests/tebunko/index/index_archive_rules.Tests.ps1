@@ -97,6 +97,13 @@ Describe "testIndexArchiveManifest" -Tag Unit {
         testIndexArchiveManifest $manifest $entryNames 100 | Should -Be ""
     }
 
+    It "目録の名前とソフトハイフンだけ違うエントリーは、目録とみなさず、目録に無いエントリーとして理由を返す" {
+        $files = @((newManifestFile "ingest_status.tsv"), (newManifestFile "content_index/content_index.xlsx.001.tsv"))
+        $entryNames = @("tebunko-index.json", "tebunko-$([char]0xAD)index.json", "ingest_status.tsv", "content_index/content_index.xlsx.001.tsv")
+
+        testIndexArchiveManifest (newManifest $files) $entryNames 100 | Should -BeLike "目録に無いエントリーが zip にあります:*"
+    }
+
     It "目録が大きすぎれば理由を返す（`$manifest を読む前に判定する）" {
         testIndexArchiveManifest $null @("tebunko-index.json") (65MB) | Should -Not -BeNullOrEmpty
     }

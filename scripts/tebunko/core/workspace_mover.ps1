@@ -131,7 +131,7 @@ class WorkspaceMover {
         # 前の版のワークスペースは取り込み一覧がワークスペース直下（OldStatusFile）にあるため、そちらも読む。
         # 移行の途中（まだ作り直していないインデックスがある）は両方にあるので、新しい方を先に、無い名前を前の版から足す
         $target = newWorkspace $dir.TrimEnd("\")
-        $map = [ordered]@{}
+        $map = newOrderedNameTable
         foreach ($statusPath in @($target.StatusFile, $target.OldStatusFile)) {
             $part = getIndexNameMap $statusPath
             foreach ($name in $part.Keys) {

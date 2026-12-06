@@ -641,6 +641,7 @@ Describe "getIndexingConfirmView（チェックの値で変わる表示）" -Tag
         @{ names = @(); expected = $true }
         @{ names = @("売上"); expected = $true }
         @{ names = @("経理"); expected = $false }
+        @{ names = @("売$([char]0xAD)上"); expected = $false }
     ) {
         param ($names, $expected)
         testIndexingPlanSelected (newPlanItem ${planKindIngest}) $names | Should -Be $expected
@@ -717,6 +718,7 @@ Describe "取り込む拡張子の確認の文言（getIndexingTextExcludeRemova
         @{ before = @(); after = @(); changed = $false }
         @{ before = @(".log"); after = @(); changed = $true }
         @{ before = @(); after = @(".log"); changed = $true }
+        @{ before = @(".log"); after = @(".l$([char]0xAD)og"); changed = $true }
     ) {
         param ($before, $after, $changed)
         testIndexingTextExcludesChanged $before $after | Should -Be $changed
@@ -740,6 +742,11 @@ Describe "取り込む拡張子の確認の文言（getIndexingTextExcludeRemova
         $b | Add-Member -NotePropertyName TextExcludeRemovedCount -NotePropertyValue 3
         getIndexingTextExcludeRemovalCount @($a, $a2, $b) | Should -Be 7
         getIndexingTextExcludeRemovalCount @($a, $a2, $b) @("経理") | Should -Be 3
+        # 名前がソフトハイフンだけ違うインデックスは別の名前として足し、選んだ名前もそのまま比べる
+        $c = newPlanItem ${planKindIngest} 10 0 0 0 0 0 0 0 0 "売$([char]0xAD)上"
+        $c | Add-Member -NotePropertyName TextExcludeRemovedCount -NotePropertyValue 5
+        getIndexingTextExcludeRemovalCount @($a, $c) | Should -Be 9
+        getIndexingTextExcludeRemovalCount @($a, $c) @("売上") | Should -Be 4
         $view = getIndexingConfirmView @($a, $a2, $b)
         $view.TextExcludeRemovalNote | Should -Be "対象外にした拡張子のファイル 7 件を、インデックスから外します"
         $view.SubfolderRemovalNote | Should -Be ""
@@ -764,5 +771,12 @@ Describe "getIndexingRestartWaitAction" -Tag Unit {
 
     It "諦めたときの文は、もう一度［更新］を頼む" {
         getIndexingRestartGiveUpText | Should -BeLike "*もう一度［更新］してください。"
+    }
+}
+
+Describe "newPlanViewRows（名前がソフトハイフンだけ違うインデックス）" -Tag Unit {
+    It "選んだ名前とソフトハイフンだけ違うインデックスの行は出さない" {
+        $rows = newPlanViewRows @((newPlanItem ${planKindIngest} 1 0 0 0 0 0 0 0 0 "売上")) @("売$([char]0xAD)上")
+        @($rows | Where-Object { $_ }).Count | Should -Be 0
     }
 }

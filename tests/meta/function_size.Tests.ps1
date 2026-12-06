@@ -58,7 +58,6 @@ BeforeAll {
         @{ Name = "office_reader.ps1:readZipEntry"; Lines = 101; Depth = 4; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "open_source.ps1:continueFindSourceFile"; Lines = 86; Depth = 3; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "open_source.ps1:openFoundSource"; Lines = 101; Depth = 3; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
-        @{ Name = "open_source.ps1:openInExcel"; Lines = 98; Depth = 4; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "pdf_crypt.ps1:getPdfStreamCryptMethod"; Lines = 29; Depth = 5; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "pdf_file.ps1:readPdfPageText"; Lines = 212; Depth = 7; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "pdf_file.ps1:readPdfToken"; Lines = 139; Depth = 6; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }

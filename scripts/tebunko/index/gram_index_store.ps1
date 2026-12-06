@@ -827,7 +827,8 @@ function writeGramSegmentsOf {
 
 function newGramSegmentsOf {
     # ファイル（todo）から新しい区画を書く（writeGramSegmentsOf）。C# の部品（core）があれば 記録まで の区画を書き、
-    # C# の部品が例外を出したら、書きかけの区画と一時ファイルを消して（今の目録 toc に載っていないものを消す）、PowerShell の道で 文書まで の区画を書き直す。
+    # C# の部品が例外を出したら、書きかけの区画と一時ファイルを消して（今の目録 toc に載っていないものを消す）、PowerShell の道で 文書まで の区画を書き直す
+    # （そのときは、戻り値の NativeFailed に C# の例外の文面を入れる）。
     # 記録の番号の並びの一時ファイル（gram-run.<作業の番号>.tmp）は、書き終えたら消す
     param (
         [string]$dir,
@@ -839,17 +840,59 @@ function newGramSegmentsOf {
         $toc
     )
 
+    $failed = $null
     if ($null -ne $core) {
         try {
             return (writeGramSegmentsOf $dir $todo $next $workers $shouldStop @{ Core = $core; RunPrefix = "$dir\${gramRunFilePrefix}" })
         } catch {
-            Write-Verbose "C# の部品で gram 索引を作れなかったので、PowerShell の道で作ります: $($_.Exception.Message)"
+            $failed = $_.Exception.Message
             removeGramFilesNotInToc $dir $toc
         } finally {
             removeGramRunFiles $dir
         }
     }
-    return (writeGramSegmentsOf $dir $todo $next $workers $shouldStop $null)
+    $built = writeGramSegmentsOf $dir $todo $next $workers $shouldStop $null
+    $built.NativeFailed = $failed
+    return $built
+}
+
+function readGramNativeFailedMark {
+    # C# の部品で作るのに失敗した印（索引の置き場 dir の native_failed.txt。中身は失敗したときの DLL の版の印）を読む。無い・読めなければ空
+    param (
+        [string]$dir
+    )
+
+    $path = toLongPath "$($dir.TrimEnd('\'))\${gramNativeFailedFileName}"
+    try {
+        if (![System.IO.File]::Exists($path)) {
+            return ""
+        }
+        return [System.IO.File]::ReadAllText($path).Trim()
+    } catch {
+        return ""
+    }
+}
+
+function writeGramNativeFailedMark {
+    # C# の部品で作るのに失敗した印を書く（mark: 今の DLL の版の印）。mark が $null なら印を消す（C# の部品で全部を作り直せた）。
+    # 書けない・消せなくてもエラーにしない（次の回に作り直しを試すだけ）
+    param (
+        [string]$dir,
+        $mark
+    )
+
+    $path = toLongPath "$($dir.TrimEnd('\'))\${gramNativeFailedFileName}"
+    try {
+        if ($null -eq $mark) {
+            if ([System.IO.File]::Exists($path)) {
+                [System.IO.File]::Delete($path)
+            }
+        } else {
+            [System.IO.File]::WriteAllText($path, [string]$mark, (New-Object System.Text.UTF8Encoding($false)))
+        }
+    } catch {
+        Write-Verbose "gram 索引の、C# の部品で作るのに失敗した印を書けませんでした: $path"
+    }
 }
 
 function removeGramRunFiles {
@@ -876,8 +919,10 @@ function updateGramIndexOf {
     # 区画に載っていないファイル（新しい・更新日時か大きさが変わった）の 2-gram を数え、区画として足す。
     # 区画が多くなったとき・作る細かさにそろっていないとき（getGramUpdatePlan）は、すべてのファイルを数え直して作り直す。
     # C# の部品が使えるときは 記録まで の区画、使えないときは 文書まで の区画を作る（getGramBuildGranularity）。
+    # C# の部品で作るのに失敗したら、印（今の DLL の版の印）を残し、同じ DLL の間は細かさをそろえるための作り直しをしない（testGramNativeRetry）。
+    # C# の部品で全部を作り直せたら、印を消す。
     # 目録に載っていない区画は始めに消す。shouldStop が $true を返したら、目録を書かずに止める（書いた区画は次の回に消える）。
-    # @{ Added（足した区画の数）; Files（数えたファイルの数）; Merged（作り直したか）; Stopped } を返す
+    # @{ Added（足した区画の数）; Files（数えたファイルの数）; Merged（作り直したか）; Stopped; NativeFailed（C# の部品の例外の文面。無ければ $null） } を返す
     param (
         [string]$indexRoot,
         [string]$gramRoot,
@@ -886,7 +931,7 @@ function updateGramIndexOf {
         [int]$workers = 0
     )
 
-    $result = @{ Added = 0; Files = 0; Merged = $false; Stopped = $false }
+    $result = @{ Added = 0; Files = 0; Merged = $false; Stopped = $false; NativeFailed = $null }
     $dir = "$($gramRoot.TrimEnd('\'))\$name"
     $items = [object[]](findContentIndexFiles $indexRoot $name $true)
     if ($items.Count -eq 0) {
@@ -899,7 +944,9 @@ function updateGramIndexOf {
     $toc = $opened.Toc
     try {
         $core = getNativeCore
-        $plan = getGramUpdatePlan $items $opened.Segments.ToArray() $toc (getGramBuildGranularity ($null -ne $core))
+        $mark = if ($null -ne $core) { [string]$core.Mark } else { "" }
+        $retry = ($null -ne $core) -and (testGramNativeRetry (readGramNativeFailedMark $dir) $mark)
+        $plan = getGramUpdatePlan $items $opened.Segments.ToArray() $toc (getGramBuildGranularity $retry)
         if ($plan.Todo.Count -eq 0) {
             return $result
         }
@@ -913,9 +960,15 @@ function updateGramIndexOf {
             return $result
         }
         writeGramToc $dir (newGramTocAfter $toc $plan.Merge $plan.Existing $built.Segments.ToArray() $built.Next)
+        if ($built.NativeFailed) {
+            writeGramNativeFailedMark $dir $mark
+        } elseif ($null -ne $core -and ($plan.Merge -or $null -eq $toc)) {
+            writeGramNativeFailedMark $dir $null
+        }
         $result.Added = $built.Segments.Count
         $result.Files = $built.Files
         $result.Merged = $plan.Merge
+        $result.NativeFailed = $built.NativeFailed
     } finally {
         closeGramSegments $opened.Segments.ToArray()
     }
@@ -924,17 +977,19 @@ function updateGramIndexOf {
 
 function testGramIndexWanted {
     # 画面を開いたときの裏の仕事（updateGramIndexes の missingOnly）で、インデックス 1 つ（索引の置き場 dir）を作るか。
-    # 目録が無い・読めない（前の版の形を含む）とき、または C# の部品を後から入れて、記録まで に作り直すとき（区画の見出しだけを読む）
+    # 目録が無い・読めない（前の版の形を含む）とき、または C# の部品を後から入れて、記録まで に作り直すとき（区画の見出しだけを読む）。
+    # 今の DLL（版の印 mark）で作るのに失敗した印があるインデックスは、細かさのためには作り直さない（testGramNativeRetry）
     param (
         [string]$dir,
-        [string]$granularity
+        [string]$granularity,
+        [string]$mark = ""
     )
 
     $toc = readGramToc $dir
     if ($null -eq $toc) {
         return $true
     }
-    if ($granularity -cne ${gramGranularityRecord}) {
+    if ($granularity -cne ${gramGranularityRecord} -or !(testGramNativeRetry (readGramNativeFailedMark $dir) $mark)) {
         return $false
     }
     $kinds = New-Object System.Collections.Generic.List[string]
@@ -952,7 +1007,7 @@ function testGramIndexWanted {
 function updateGramIndexes {
     # インデックスのフォルダ（indexRoot）の直下にあるインデックスすべての gram 索引を合わせ、無くなったインデックスの索引を消す。
     # インデックス 1 つの失敗は、そのインデックスを飛ばして続ける（索引が古いだけで検索は安全側に倒れる）。
-    # @{ Added; Files; Failed（落ちたインデックスの @{ Name; Reason }）} を返す。shouldStop が $true を返したら止める。
+    # @{ Added; Files; Failed（落ちたインデックスの @{ Name; Reason }）; NativeFailed（C# の部品で作れず PowerShell の道で作ったインデックスの @{ Name; Reason }） } を返す。shouldStop が $true を返したら止める。
     #   missingOnly: 目録が無い・読めない（前の版の形を含む）インデックスだけを作る（画面を開いたときの裏の仕事。目録を読むだけで済むので軽い）
     #   pauseMilliseconds: ファイルを数えたインデックスの後に休む時間（画面と同じプロセスで動く裏の仕事が、画面と CPU・ディスク・GC を取り合い続けないため）
     param (
@@ -964,26 +1019,31 @@ function updateGramIndexes {
         [int]$pauseMilliseconds = 0
     )
 
-    $summary = @{ Added = 0; Files = 0; Failed = (New-Object System.Collections.Generic.List[hashtable]) }
+    $summary = @{ Added = 0; Files = 0; Failed = (New-Object System.Collections.Generic.List[hashtable]); NativeFailed = (New-Object System.Collections.Generic.List[hashtable]) }
     $longIndex = toLongPath $indexRoot.TrimEnd("\")
     $names = @()
     if ([System.IO.Directory]::Exists($longIndex)) {
         $names = getGramIndexNames ([string[]]@([System.IO.Directory]::GetDirectories($longIndex) | ForEach-Object { [System.IO.Path]::GetFileName($_) }))
     }
-    $granularity = getGramBuildGranularity ($null -ne (getNativeCore))
+    $core = getNativeCore
+    $granularity = getGramBuildGranularity ($null -ne $core)
+    $mark = if ($null -ne $core) { [string]$core.Mark } else { "" }
     $known = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($name in $names) {
         [void]$known.Add($name)
         if ($shouldStop -and (& $shouldStop)) {
             return $summary
         }
-        if ($missingOnly -and !(testGramIndexWanted "$($gramRoot.TrimEnd('\'))\$name" $granularity)) {
+        if ($missingOnly -and !(testGramIndexWanted "$($gramRoot.TrimEnd('\'))\$name" $granularity $mark)) {
             continue
         }
         try {
             $one = updateGramIndexOf $indexRoot $gramRoot $name $shouldStop $workers
             $summary.Added += $one.Added
             $summary.Files += $one.Files
+            if ($one.NativeFailed) {
+                $summary.NativeFailed.Add(@{ Name = $name; Reason = [string]$one.NativeFailed })
+            }
             if ($pauseMilliseconds -gt 0 -and $one.Files -gt 0) {
                 Start-Sleep -Milliseconds $pauseMilliseconds
             }

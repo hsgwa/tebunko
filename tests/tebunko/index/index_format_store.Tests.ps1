@@ -37,6 +37,18 @@ Describe "readIndexFormat / writeIndexFormat" -Tag Io {
         $bytes[0..2] | Should -Be @(0xEF, 0xBB, 0xBF)
     }
 
+    It "名前がソフトハイフンだけ違うインデックスの行は、行を足しても別の行のまま書いて読み戻す" {
+        $ws = newFormatWorkspace "format_shy"
+        $shyName = "a$([char]0xAD)b"
+        setIndexFormatRow "ab" "作り終えた" $ws.FormatFile | Should -Be $true
+        setIndexFormatRow $shyName "作成中" $ws.FormatFile | Should -Be $true
+
+        $catalog = readIndexFormat $ws.FormatFile
+        $catalog.Indexes.Count | Should -Be 2
+        $catalog.Indexes["ab"] | Should -Be "作り終えた"
+        $catalog.Indexes[$shyName] | Should -Be "作成中"
+    }
+
     It "知らない行・知らない列は読み飛ばす" {
         $ws = newFormatWorkspace "format_unknown"
         [System.IO.Directory]::CreateDirectory($ws.StoreDir) | Out-Null

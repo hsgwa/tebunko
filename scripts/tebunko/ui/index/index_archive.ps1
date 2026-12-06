@@ -260,7 +260,7 @@ function newBulkExportIndexes {
     if (!(testIndexOperable "エクスポート")) {
         return
     }
-    startExportSizeCount @($script:targetItems | Where-Object { $names -contains $_.Name })
+    startExportSizeCount @($script:targetItems | Where-Object { testNameInList $_.Name @($names) })
 }
 
 function showIndexImportDialog {
@@ -295,7 +295,7 @@ function showIndexImportDialog {
     # 「画面を固まらせない待たせ方」の注意（PowerShell 5.1）を参照）、ここでは使わない
     # Exists は、フォルダの有無が分かっているパス（正規化して小文字にしたもの → 有無）。画面のスレッドでは調べないので、
     # zip の元のフォルダ（目録を読む別スレッドで調べた info.SourceExists）と、［参照…］で選んだフォルダだけが入る
-    $exists = @{}
+    $exists = newNameTable
     if ($null -ne $info.SourceExists) {
         $exists[(normalizeFolderPath $info.SourceFolder).ToLowerInvariant()] = [bool]$info.SourceExists
     }
@@ -348,7 +348,7 @@ function updateImportDialogChecks {
     $name = $ctrl.NameBox.Text.Trim()
     $key = (normalizeFolderPath $ctrl.FolderBox.Text).ToLowerInvariant()
     $known = if ($d.Exists.ContainsKey($key)) { $d.Exists[$key] } else { $null }
-    $check = getImportSourceCheckText $ctrl.FolderBox.Text $known @($script:targetItems | Where-Object { $_.Name -ine $name })
+    $check = getImportSourceCheckText $ctrl.FolderBox.Text $known @($script:targetItems | Where-Object { !(testSameName $_.Name $name) })
     $brush = switch ($check.Kind) { "Ok" { "Badge.Ok.Text" } "Warn" { "Banner.Warn.Text" } "Ng" { "Badge.Ng.Text" } default { "Ink.Muted" } }
     $ctrl.SourceCheckText.Text = $check.Text
     $ctrl.SourceCheckText.Foreground = themeBrush $brush

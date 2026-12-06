@@ -249,12 +249,12 @@ function convertPlaceBaseToFixedFileName {
     if ($base -match '^スライド(\d+)（非表示）$') { return "slide_$($Matches[1])_hidden" }
     if ($base -match '^スライド(\d+)_ノート$') { return "slide_$($Matches[1])_notes" }
     if ($base -match '^スライド(\d+)$') { return "slide_$($Matches[1])" }
-    if ($base -eq "ヘッダー・フッター") { return "header_footer" }
-    if ($base -eq "スライドマスター") { return "slide_master" }
-    if ($base -eq "ノートマスター") { return "notes_master" }
-    if ($base -eq "脚注") { return "doc_footnotes" }
-    if ($base -eq "文書") { return "doc_whole" }
-    if ($base -eq "本文") { return "doc_body" }
+    if (testSameName $base "ヘッダー・フッター") { return "header_footer" }
+    if (testSameName $base "スライドマスター") { return "slide_master" }
+    if (testSameName $base "ノートマスター") { return "notes_master" }
+    if (testSameName $base "脚注") { return "doc_footnotes" }
+    if (testSameName $base "文書") { return "doc_whole" }
+    if (testSameName $base "本文") { return "doc_body" }
     return ""
 }
 
@@ -268,12 +268,12 @@ function convertFixedFileNameToPlaceBase {
     if ($fileBase -match '^slide_(\d+)_hidden$') { return "スライド$($Matches[1])（非表示）" }
     if ($fileBase -match '^slide_(\d+)_notes$') { return "スライド$($Matches[1])_ノート" }
     if ($fileBase -match '^slide_(\d+)$') { return "スライド$($Matches[1])" }
-    if ($fileBase -eq "header_footer") { return "ヘッダー・フッター" }
-    if ($fileBase -eq "slide_master") { return "スライドマスター" }
-    if ($fileBase -eq "notes_master") { return "ノートマスター" }
-    if ($fileBase -eq "doc_footnotes") { return "脚注" }
-    if ($fileBase -eq "doc_whole") { return "文書" }
-    if ($fileBase -eq "doc_body") { return "本文" }
+    if (testSameName $fileBase "header_footer") { return "ヘッダー・フッター" }
+    if (testSameName $fileBase "slide_master") { return "スライドマスター" }
+    if (testSameName $fileBase "notes_master") { return "ノートマスター" }
+    if (testSameName $fileBase "doc_footnotes") { return "脚注" }
+    if (testSameName $fileBase "doc_whole") { return "文書" }
+    if (testSameName $fileBase "doc_body") { return "本文" }
     return ""
 }
 

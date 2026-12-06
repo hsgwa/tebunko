@@ -601,7 +601,7 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
     }
 
     It "C# のソース（scripts\native\*.cs）は、ファイルを書かない・消さない（書く・消すのは PowerShell。docs/design/structure/native.md「C# に置くもの」）" {
-        # 一時ファイルに書く部品を足すときは、ファイルと理由をこの一覧に足す（引数でパスを受け取った一時ファイルへの書き込みだけを許す）
+        # 一時ファイルに書く部品を足すときは、ファイルと理由をこの一覧に足す（PowerShell が開いて渡した書き手（TextWriter・ストリーム）への書き込みだけを許す。.xlsx は <出力先>.new に書き、置き換えと後始末は PowerShell が行う）
         $allowed = @()
         $hits = New-Object System.Collections.Generic.List[string]
         foreach ($file in @(Get-ChildItem -LiteralPath "$scriptsDir\native" -Filter "*.cs" -File)) {
