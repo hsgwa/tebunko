@@ -57,7 +57,7 @@ namespace Tebunko.Native
         // Run の中の、そのファイルの記録の番号の並びの場所と長さ（バイト）
         public long[] RunOffsets;
         public long[] RunLengths;
-        // 記録の表の点（記録 Interval × k の行の頭の、BOM の後の文字の位置）。BOM が無い・場所を読めない文書は空（表なし）
+        // 記録の表の点（記録 Interval × k の行の頭の、BOM の後の文字の位置）。BOM が無い・場所を読めない・場所の終わりが行の途中にある文書は空（表なし）
         public int[][] Points;
         // 場所の表: 場所ごとに 3 つ（始まりの記録・終わりの記録（含まない）・文字のバイトの数）と、場所の文字（UTF-8）をつないだもの。表なしの文書は空
         public int[][] Places;
@@ -347,6 +347,7 @@ namespace Tebunko.Native
                 points.Clear();
                 result.Records[i] = CountGrams(lower, request.Mark[0], spans == null ? null : points);
                 result.Points[i] = points.ToArray();
+                // spans の位置は小文字にする前の中身で求めたもの。ToLowerInvariant は UTF-16 の単位ごとに変えて長さを変えないので、lower でも同じ位置を指す
                 MakePlaces(lower, spans, result.Records[i], out result.Places[i], out result.PlaceTexts[i]);
                 uint[] grams;
                 int[] counts;
@@ -360,17 +361,30 @@ namespace Tebunko.Native
             return result;
         }
 
-        // 場所の区切り（ContentPlaces.ReadSpans。readContentIndexPlaces と同じ進め方）。メタ情報の行の形が崩れていて読めないときは null（表なし）
+        // 場所の区切り（ContentPlaces.ReadSpans。readContentIndexPlaces と同じ進め方）。メタ情報の行の形が崩れていて読めないときは null（表なし）。
+        // 場所の終わりが行の途中にある（行の途中の RS で次の場所か元のファイルが始まる）ときも null（表なし）。場所の表は記録（行）の範囲なので、
+        // 行の途中で分かれる場所を表せない（今の照合は、その行の RS より前を前の場所の中身にする）。正規の書き手は本文の制御文字を消すので、
+        // 書き換えた・取り込んだインデックスだけで起きる
         List<ContentPlaceSpan> ReadSpans(string text)
         {
+            List<ContentPlaceSpan> spans;
             try
             {
-                return ContentPlaces.ReadSpans(text, request.Mark[0], request.PlaceKeys);
+                spans = ContentPlaces.ReadSpans(text, request.Mark[0], request.PlaceKeys);
             }
             catch (ArgumentOutOfRangeException)
             {
                 return null;
             }
+            // End は Start 以上で、Start はメタ情報の行の LF の次（1 以上）なので、End − 1 は読める
+            foreach (ContentPlaceSpan span in spans)
+            {
+                if (span.End < text.Length && text[span.End - 1] != '\n')
+                {
+                    return null;
+                }
+            }
+            return spans;
         }
 
         // 場所の表の材料（gram-index.md「場所の表（PLAC）」）。場所ごとに、中身の頭の行と終わりの行の記録の番号・場所の文字（UTF-8）の長さを

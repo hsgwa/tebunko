@@ -266,19 +266,30 @@ BeforeAll {
         return , $docs
     }
 
-    function script:recordAt {
-        # 文字の位置 position の行の記録の番号（位置より前の LF の数。ファイルの終わりかそれより後なら記録の数）
-        param ([string]$text, [int]$position, [int]$records)
-        if ($position -ge $text.Length) { return $records }
-        return $text.Substring(0, $position).Split([char]10).Count - 1
+    function script:getPlaceRecords {
+        # 今の照合の場所の文字の範囲 [start, end)（readContentIndexPlaces の Start・End）に文字か LF が 1 つでも入る記録（行）の番号の並びと、
+        # そのうち行の中身（LF を除く）が範囲に収まりきらない記録があるか。heads・tails は記録ごとの行の頭と、行の中身の終わり（LF の位置かファイルの終わり）
+        param ([int[]]$heads, [int[]]$tails, [int]$length, [int]$start, [int]$end)
+        $found = New-Object System.Collections.Generic.List[int]
+        $partial = $false
+        for ($r = 0; $r -lt $heads.Count; $r++) {
+            $stop = if ($tails[$r] -lt $length) { $tails[$r] + 1 } else { $tails[$r] }
+            if ($heads[$r] -ge $end -or $stop -le $start) { continue }
+            $found.Add($r)
+            if ($heads[$r] -lt $start -or $tails[$r] -gt $end) { $partial = $true }
+        }
+        return @{ Records = $found; Partial = $partial }
     }
 
     function script:assertTables {
         # 区画 1 つの記録の表と場所の表が、本文から求めた答えと同じか（gram-index.md「記録の表（RECT）」「場所の表（PLAC）」）。
-        #   記録の表: 点の数は 切り上げ(R / S)（BOM が無い文書は 0）。点 k の文字の位置へ（ファイルの中のバイトの位置 2 + 2 × 値で）飛んで読んだ行が、
+        #   記録の表: 点の数は 切り上げ(R / S)（表なしの文書は 0）。点 k の文字の位置へ（ファイルの中のバイトの位置 2 + 2 × 値で）飛んで読んだ行が、
         #             本文を頭から LF で分けた記録 S × k の行と同じ
-        #   場所の表: readContentIndexPlaces が開いた順の全部の場所（開いてよい名前でない元のファイルの場所も含む）と、記録の範囲が同じ。
+        #   場所の表: readContentIndexPlaces が開いた順の全部の場所（開いてよい名前でない元のファイルの場所も含む）と同じ並びで、場所ごとの記録の範囲が、
+        #             今の照合の場所の文字の範囲に文字が入る記録の全部とちょうど同じ（記録の番号の丸めに頼らず、行ごとに文字の範囲で確かめる）。
         #             場所の文字だけから readContentIndexPlaces で求めた元のファイル名・場所の名前・セル番地の行か・開始行が、本文から求めたものと同じ
+        #   表なし: 頭が UTF-16LE の BOM（FF FE）でない文書と、ある場所の範囲に行の一部だけが入る文書
+        #           （記録の範囲で表せない）は、点も場所も 0
         param ($segment, [string]$indexRoot, [string[]]$names)
         $table = readRecordTable $segment
         $table.Interval | Should -Be ${gramRecordPointInterval}
@@ -292,8 +303,21 @@ BeforeAll {
             $records = $lines.Count
             if ($text.Length -eq 0 -or $text.EndsWith("`n")) { $records-- }
             $bom = $bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE
+            $heads = New-Object 'int[]' $records
+            $tails = New-Object 'int[]' $records
+            $at = 0
+            for ($r = 0; $r -lt $records; $r++) {
+                $heads[$r] = $at
+                $tails[$r] = $at + $lines[$r].Length
+                $at = $tails[$r] + 1
+            }
+            # 開いてよい名前でない元のファイルの場所も数えるため、名前の判定を外して頭から読む（版の行が無い文書は検索でも読めないので場所を比べない）
+            Mock testSourceBookName { $true }
+            try { $want = readContentIndexPlaces $text } catch { $want = $null }
+            $spans = @(if ($null -ne $want) { foreach ($place in $want) { getPlaceRecords $heads $tails $text.Length $place.Start $place.End } })
+            $tableless = !$bom -or @($spans | Where-Object { $_.Partial }).Count -gt 0
             $points = $table.Points[$d]
-            $points.Count | Should -Be $(if ($bom) { [int][Math]::Ceiling($records / $s) } else { 0 }) -Because $names[$d]
+            $points.Count | Should -Be $(if ($tableless) { 0 } else { [int][Math]::Ceiling($records / $s) }) -Because $names[$d]
             for ($k = 0; $k -lt $points.Count; $k++) {
                 $at = 2 + 2 * $points[$k]
                 $rest = [System.Text.Encoding]::Unicode.GetString($bytes, $at, $bytes.Length - $at)
@@ -302,19 +326,17 @@ BeforeAll {
                 $line | Should -BeExactly $lines[$s * $k] -Because "$($names[$d]) の点 $k"
             }
             $got = $places[$d]
-            if (!$bom) {
+            if ($tableless) {
                 $got.Count | Should -Be 0 -Because "$($names[$d]) は表なし"
                 continue
             }
-            # 開いてよい名前でない元のファイルの場所も数えるため、名前の判定を外して頭から読む（版の行が無い文書は検索でも読めないので比べない）
-            Mock testSourceBookName { $true }
-            try { $want = readContentIndexPlaces $text } catch { $want = $null }
             if ($null -eq $want) { continue }
             $got.Count | Should -Be $want.Count -Because $names[$d]
             for ($k = 0; $k -lt $want.Count; $k++) {
                 $because = "$($names[$d]) の場所 $k"
-                $got[$k].Start | Should -Be (recordAt $text $want[$k].Start $records) -Because $because
-                $got[$k].End | Should -Be (recordAt $text $want[$k].End $records) -Because $because
+                $got[$k].End | Should -BeGreaterOrEqual $got[$k].Start -Because $because
+                $range = @(if ($got[$k].End -gt $got[$k].Start) { $got[$k].Start..($got[$k].End - 1) })
+                ($range -join ",") | Should -Be (@($spans[$k].Records) -join ",") -Because $because
                 $got[$k].Text | Should -Match "^ファイル名=" -Because $because
                 $mini = "$([char]0x1E) 版=${contentIndexSplitVersion}`n" + ((@($got[$k].Text.Split([char]10)) | ForEach-Object { "$([char]0x1E) $_" }) -join "`n") + "`n"
                 $again = readContentIndexPlaces $mini
@@ -447,6 +469,13 @@ Describe "C# の部品で作る 記録まで の区画" -Tag Io -Skip:(!$dllPlac
         putRawContentIndex "$base\index" "f" ""
         putRawContentIndex "$base\index" "g" ("$rs 版=2`n$rs ファイル名=d.txt`n$rs 部分=本文`n" + (& $body "BOM なし" 70)) $false
         putRawContentIndex "$base\index" "h" ("$rs 版=2`n$rs ファイル名=e.txt`n$rs 部分=本文`n" + (& $body "奇数" 70)) $true ([byte[]]@(0x41))
+        # 場所の中の行の途中の RS から次の場所が始まる（今の照合は abc を「部分=本文」の中身にするが、記録の範囲で表せないので表なし）
+        putRawContentIndex "$base\index" "i" ("$rs 版=2`n$rs ファイル名=a.txt`n$rs 部分=本文`n行1`nabc$rs シート=X`n行2`n")
+        # 2 つ目の点より前に不正なサロゲート（単独の上位・単独の下位・行の終わりの上位）がある（読むと U+FFFD 1 文字になり、文字の位置がずれない）
+        putRawContentIndex "$base\index" "j" ("$rs 版=2`n$rs ファイル名=f.txt`n$rs 部分=本文`n前$([char]0xD800)後`n単独$([char]0xDC00)の下位`n末$([char]0xD83D)`n" + (& $body "サロゲート" 70))
+        # 頭が FF FE 00 00（UTF-32LE の BOM と同じ並び）。読み方（readContentIndexText と同じ StreamReader）は渡した UTF-16LE の BOM を先に見るので、
+        # UTF-16LE の頭の U+0000 として読み、表を作る（点の文字の位置からバイトの位置が決まる）
+        putRawContentIndex "$base\index" "k" ("$([char]0)$rs 版=2`n$rs ファイル名=g.txt`n$rs 部分=本文`n" + (& $body "UTF-32" 70))
         ${gramRecordPointInterval} = $interval
         $built = buildBothWays $base
         assertSameAsPowerShell $built
@@ -466,6 +495,12 @@ Describe "C# の部品で作る 記録まで の区画" -Tag Io -Skip:(!$dllPlac
         $table.Points[5].Count | Should -Be 0
         $table.Points[6].Count | Should -Be 0
         $places[6].Count | Should -Be 0
+        # 行の途中の RS で場所が分かれる文書は表なし。不正なサロゲートの後ろの点もある。頭が FF FE 00 00 の文書は UTF-16LE として表を作る
+        $table.Points[8].Count | Should -Be 0
+        $places[8].Count | Should -Be 0
+        $table.Points[9].Count | Should -Be ([int][Math]::Ceiling(76 / $interval))
+        $table.Points[10].Count | Should -Be ([int][Math]::Ceiling(73 / $interval))
+        $places[10].Count | Should -Be 1
     }
 
     It "大きすぎるファイルと読めないファイルは、どちらの道でも区画に載らない" {
