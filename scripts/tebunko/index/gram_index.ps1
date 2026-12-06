@@ -48,6 +48,8 @@ ${gramTocVersion} = 2
 # 区画のファイルの名前の頭の文字（欄ごと）。前の版の区画（g<番号>.seg）も、目録に載っていなければ消すよう、消すときは *.seg を見る
 ${gramSegmentPrefixes} = @{ content = "c" }
 ${gramSegmentFilePattern} = "*.seg"
+# C# の部品で 記録まで の区画を作るのに失敗した印のファイル（中身は失敗したときの DLL の版の印。testGramNativeRetry）
+${gramNativeFailedFileName} = "native_failed.txt"
 
 # 区画の数の上限（超えたらまとめ直す）と、1 つの区画に入れる 2-gram の組の数の上限（作るときのメモリを抑える）
 ${gramSegmentLimit} = 8
@@ -519,6 +521,28 @@ function getGramRecordParts {
         @{ Tag = ${gramPartRecordTable}; Length = $recordTableLength }
         @{ Tag = ${gramPartPlaceTable}; Length = $placeTableLength }
     )
+}
+
+function testGramNativeRetry {
+    # C# の部品で 記録まで の区画を作るのに失敗した印（failedMark。失敗したときの DLL の版の印。無ければ空）があるインデックスで、
+    # 今の DLL（版の印 mark）で、細かさをそろえるための作り直しを試すか。印が無い・DLL の版が変わったときだけ試す
+    # （同じ DLL で同じ所で落ち続けて、毎回全部を作り直すのを繰り返さないため）
+    param (
+        [string]$failedMark,
+        [string]$mark
+    )
+
+    return (!$failedMark -or $failedMark -cne $mark)
+}
+
+function getGramNativeFailedText {
+    # C# の部品で gram 索引を作れず、PowerShell の道で作ったことを知らせる 1 行（インデックス作成のログ・画面エラーの記録）
+    param (
+        [string]$name,
+        [string]$reason
+    )
+
+    return "高速化モジュールで gram 索引を作れなかったため、高速化モジュールを使わずに作りました（${name}。高速化モジュールを入れ直すまで、このインデックスは作り直しません）: $reason"
 }
 
 function testGramPartsWritten {
