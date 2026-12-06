@@ -589,6 +589,83 @@ Describe "段階的なまとめ直し" -Tag Io {
         # まとめ直した区画で、残ったファイルを外せる（消したファイルは列挙に出ない）
         candidateRels "モニター" $tree | Should -Be ""
     }
+
+    It "後ろの区画をまとめ直すときに数えられなかったファイルは、前の区画の古い記録が見えるようになっても必ず照合する" {
+        # 前の区画は段の決まりではまとめない（ratio 0）。古い区画 S0 に F の版 A、後ろの区画 S1 に F の版 B を載せる
+        ${gramMergeRatio} = 0
+        ${gramMergeFloorBytes} = 0
+        $tree = newGramTree "$TestDrive\mg4"
+        $dir = "$($tree.Gram)\営業"
+        $rel = "営業\f\content_index.xlsx.001.tsv"
+        putContentIndex $tree.Index "営業" "f" "F.xlsx" "旧い語句" | Out-Null
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        putContentIndex $tree.Index "営業" "f" "F.xlsx" "二番目の版の本文" | Out-Null
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        (readGramToc $dir).Segments.Count | Should -Be 2
+        # F を版 C にして、読めないまま（ほかから開いたまま）後ろの区画 S1 をまとめ直す
+        $path = putContentIndex $tree.Index "営業" "f" "F.xlsx" "三番目の版で書き足した照合語を含む本文"
+        $lock = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
+        try {
+            $result = updateGramIndexOf $tree.Index $tree.Gram "営業" $null 1
+        } finally {
+            $lock.Dispose()
+        }
+        $result.Merged | Should -BeTrue
+        $result.Files | Should -Be 0
+        $result.Recounted | Should -Be 0
+        # S1 は外れ、残った S0 に F の古い記録（版 A）が見えている
+        $toc = readGramToc $dir
+        $toc.Segments.Count | Should -Be 1
+        $toc.Old.Count | Should -Be 1
+        $segment = openGramSegment "$dir\$($toc.Segments[0].Name)" $toc.Segments[0].Length
+        try {
+            $position = [Array]::BinarySearch($segment.Names, $rel, [System.StringComparer]::OrdinalIgnoreCase)
+            $position | Should -BeGreaterOrEqual 0
+            $segment.Sizes[$position] | Should -Not -Be ([System.IO.FileInfo]::new($path)).Length
+        } finally {
+            closeGramSegments @($segment)
+        }
+        # 版 C にだけある語でも、版 A にだけある語でも、F は候補から落ちない。ほかのファイルは S0 の記録で外れる
+        candidateRels "照合語" $tree | Should -Be $rel
+        candidateRels "旧い語句" $tree | Should -Be $rel
+        candidateRels "モニター" $tree | Should -Be "営業\a\content_index.xlsx.001.tsv;$rel"
+    }
+
+    It "まとめ直しの途中で止めても、前の目録と区画のままで、検索の候補は止める前と同じ" {
+        # 区画を 2 つ作る（ratio 0 で、足すたびに区画が増える）
+        ${gramMergeRatio} = 0
+        ${gramMergeFloorBytes} = 0
+        $tree = newGramTree "$TestDrive\mg5"
+        $dir = "$($tree.Gram)\営業"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        putContentIndex $tree.Index "営業" "d" "D.xlsx" "追加した帳票" | Out-Null
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        # 次は区画を全部まとめ直す（小さい区画は毎回まとまる）
+        ${gramMergeRatio} = 2
+        ${gramMergeFloorBytes} = 4MB
+        putContentIndex $tree.Index "営業" "e" "E.xlsx" "新しく足した見積" | Out-Null
+        $words = @("モニター", "千代田区", "追加した帳票", "新しく足した見積", "存在しない語")
+        $tocBefore = (convertToGramToc (readGramToc $dir)) -join "`n"
+        (readGramToc $dir).Segments.Count | Should -Be 2
+        $filesBefore = @(Get-ChildItem $dir -Filter "c*.seg" | ForEach-Object { $_.Name }) -join ";"
+        $candidatesBefore = @($words | ForEach-Object { candidateRels $_ $tree })
+        # 数え始めた後（2 回目に見たとき）に止める
+        $script:stopCalls = 0
+        $result = updateGramIndexOf $tree.Index $tree.Gram "営業" { $script:stopCalls++; $script:stopCalls -ge 2 } 1
+        $result.Stopped | Should -BeTrue
+        $script:stopCalls | Should -BeGreaterOrEqual 2
+        ((convertToGramToc (readGramToc $dir)) -join "`n") | Should -Be $tocBefore
+        (@(Get-ChildItem $dir -Filter "c*.seg" | ForEach-Object { $_.Name }) -join ";") | Should -Be $filesBefore
+        @(Get-ChildItem $dir -Filter "*.tmp").Count | Should -Be 0
+        for ($i = 0; $i -lt $words.Count; $i++) {
+            candidateRels $words[$i] $tree | Should -Be $candidatesBefore[$i]
+        }
+        # 止めなければ、同じ回は前の区画をまとめ直す（止めた回がまとめ直しだったこと）
+        $again = updateGramIndexOf $tree.Index $tree.Gram "営業" $null 1
+        $again.Merged | Should -BeTrue
+        $again.Recounted | Should -Be 4
+        (readGramToc $dir).Segments.Count | Should -Be 1
+    }
 }
 Describe "検索のあいだに索引が書き換わっても、結果は漏れない（正しい絞り込みか、絞らない）" -Tag Io {
     BeforeAll {
