@@ -1022,6 +1022,30 @@ Describe "importIndex" -Tag Io {
         Test-Path -LiteralPath (Join-Path $wsB.PublishDir "keep_previous.txt") | Should -Be $false
     }
 
+    It "止める: 同じ元のフォルダが、名前がソフトハイフンだけ違うクロール対象フォルダにあれば、別の名前として例外にする" {
+        $fixtureA = newIndexFixture "$TestDrive\samefolder_shy_a" "営業" "C:\共有\営業部"
+        $dest = "$TestDrive\samefolder_shy.zip"
+        exportIndex "営業" $dest $fixtureA.Workspace $fixtureA.SettingsPath | Out-Null
+        $wsB = [Workspace]::new("$TestDrive\samefolder_shy_b")
+        $settingsB = "$($wsB.Dir)\setting.config"
+        writeTargetFolders @([pscustomobject]@{ Name = "営$([char]0xAD)業"; Path = "C:\共有\営業部"; Enabled = $true }) $settingsB
+
+        { importIndex $dest ${importCollisionRename} "" "C:\共有\営業部" $wsB $settingsB } | Should -Throw "*が既にあります*"
+    }
+
+    It "同じ元のフォルダが、名前がソフトハイフンだけ違う検索だけのインデックスにあれば Warnings に入る" {
+        $fixtureA = newIndexFixture "$TestDrive\warn_shy_a" "営業" "C:\共有\営業部"
+        $dest = "$TestDrive\warn_shy.zip"
+        exportIndex "営業" $dest $fixtureA.Workspace $fixtureA.SettingsPath | Out-Null
+        $wsB = [Workspace]::new("$TestDrive\warn_shy_b")
+        $settingsB = "$($wsB.Dir)\setting.config"
+        writeIndexSources @([pscustomobject]@{ Name = "営$([char]0xAD)業"; Path = "C:\共有\営業部" }) $settingsB
+
+        $result = importIndex $dest ${importCollisionRename} "" "C:\共有\営業部" $wsB $settingsB
+
+        @($result.Warnings).Count | Should -Be 1
+    }
+
     It "検索だけのインデックスと同じ名前: 上書きでインポートすると indexSources から外れ、targetFolders に入る" {
         $fixtureA = newIndexFixture "$TestDrive\src_a" "営業" "C:\共有\営業部"
         $dest = "$TestDrive\src.zip"
@@ -1321,6 +1345,22 @@ Describe "受け取る zip の大きさと件数の上限" -Tag Io {
             { importIndex $path ${importCollisionRename} "" "C:\新しい場所" $script:wsLegacy $script:settingsLegacy $getFree } | Should -Throw $message
             Test-Path -LiteralPath (Join-Path $script:wsLegacy.OldSystemIndexDir "旧\システムインデックス.txt") | Should -Be $true
         }
+    }
+}
+
+Describe "registerImportedIndexInSettings（名前がソフトハイフンだけ違うインデックス）" -Tag Io {
+    It "インポートした名前と違う名前のクロール対象フォルダ・検索だけのインデックスは、置き換えず・外さずに残す" {
+        $settingsPath = "$TestDrive\register_shy\setting.config"
+        $shyName = "a$([char]0xAD)b"
+        writeTargetFolders @([pscustomobject]@{ Name = $shyName; Path = "C:\共有\元"; Enabled = $true }) $settingsPath
+        writeIndexSources @([pscustomobject]@{ Name = $shyName; Path = "C:\共有\検索だけ" }) $settingsPath
+
+        registerImportedIndexInSettings "ab" "C:\共有\新" $false "$TestDrive\register_shy\index\ab" $settingsPath | Out-Null
+
+        $targets = @(getTargetFolders $settingsPath)
+        convertToCharCodes @($targets | ForEach-Object { $_.Name }) | Should -Be (convertToCharCodes @($shyName, "ab"))
+        @($targets | ForEach-Object { $_.Path }) | Should -Be @("C:\共有\元", "C:\共有\新")
+        convertToCharCodes @(readIndexSources $settingsPath | ForEach-Object { $_.Name }) | Should -Be (convertToCharCodes @($shyName))
     }
 }
 

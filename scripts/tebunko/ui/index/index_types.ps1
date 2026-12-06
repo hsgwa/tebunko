@@ -41,8 +41,8 @@ class FolderItem : NotifyBase {
     [void] SetSubfolders([bool]$value, [string]$tagText) { if ($this.Subfolders -ne $value) { $this.Subfolders = $value; $this.TopOnlyText = $tagText; $this.Raise("Subfolders"); $this.Raise("TopOnlyText") } }
     [void] SetEnabled([bool]$value) { if ($this.Enabled -ne $value) { $this.Enabled = $value; $this.Raise("Enabled") } }
     [void] SetRowChecked([bool]$value) { if ($this.Checked -ne $value) { $this.Checked = $value; $this.Raise("Checked") } }
-    [void] SetName([string]$value) { if ($this.Name -ne $value) { $this.Name = $value; $this.Raise("Name") } }
-    [void] SetPath([string]$value) { if ($this.Path -ne $value) { $this.Path = $value; $this.Raise("Path") } }
+    [void] SetName([string]$value) { if (!(testSameNameExactly $this.Name $value)) { $this.Name = $value; $this.Raise("Name") } }
+    [void] SetPath([string]$value) { if (!(testSameNameExactly $this.Path $value)) { $this.Path = $value; $this.Raise("Path") } }
     [void] SetStatus([string]$text, [object]$brush) { $this.StatusText = $text; $this.StatusBrush = $brush; $this.Raise("StatusText"); $this.Raise("StatusBrush") }
     [void] SetStats([string]$countText, [string]$toolTip, [string]$lastIngested) {
         $this.FileCountText = $countText; $this.FileCountToolTip = $toolTip; $this.LastIngestedText = $lastIngested

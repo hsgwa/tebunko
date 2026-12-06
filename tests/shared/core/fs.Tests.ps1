@@ -20,6 +20,17 @@ Describe "toLongPath / fromLongPath" -Tag Io {
     }
 }
 
+Describe "testSameDriveRoot" -Tag Unit {
+    It "<label>" -TestCases @(
+        @{ label = "同じドライブ"; first = "C:\a\b"; second = "c:\x"; expected = $true }
+        @{ label = "違うドライブ"; first = "C:\a"; second = "D:\a"; expected = $false }
+        @{ label = "共有の名前がソフトハイフンだけ違う UNC は、違う根"; first = "\\srv\ab\x"; second = "\\srv\a$([char]0xAD)b\y"; expected = $false }
+    ) {
+        param ($label, $first, $second, $expected)
+        testSameDriveRoot $first $second | Should -Be $expected
+    }
+}
+
 Describe "copyFileShared" -Tag Io {
     It "ほかのアプリが書き込み用に開いているファイルもコピーでき、コピー中もほかのアプリの書き込みを妨げない" {
         $source = "$TestDrive\共有 [1]\元.xlsx"

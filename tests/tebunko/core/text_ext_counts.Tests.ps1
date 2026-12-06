@@ -25,6 +25,16 @@ Describe "text_ext_counts（件数の控え）" -Tag Io {
         Test-Path -LiteralPath "$path.tmp" | Should -BeFalse
     }
 
+    It "名前がソフトハイフンだけ違うインデックスの項目は、別の項目として書いて読み直せる" {
+        $shyName = "a$([char]0xAD)b"
+        writeTextExtCounts "ab" @{ ".txt" = 1 } "2024/10/14 15:30:00" $path
+        writeTextExtCounts $shyName @{ ".txt" = 2 } "2024/10/15 09:00:00" $path
+        $read = readTextExtCounts $path
+        $read.Count | Should -Be 2
+        $read["ab"].Counts[".txt"] | Should -Be 1
+        $read[$shyName].Counts[".txt"] | Should -Be 2
+    }
+
     It "<name>は控え無し（空）として読む" -TestCases @(
         @{ name = "壊れた JSON"; text = "{ これは JSON ではない" }
         @{ name = "配列"; text = '[1, 2]' }
