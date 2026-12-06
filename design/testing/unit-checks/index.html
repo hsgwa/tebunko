@@ -4525,7 +4525,7 @@
 <p><strong>リンクを辿る列挙の検査（<code>tests/meta/link_safety.Tests.ps1</code>）</strong></p>
 <p>タグ <code>Meta</code> で、<code>scripts/</code> の全体を AST で調べ、フォルダの再帰の列挙（<code>Get-ChildItem</code>・<code>gci</code>・<code>ls</code>・<code>dir</code> の <code>-Recurse</code>・<code>-Depth</code>（前方一致・スプラットを含む）、<code>SearchOption</code> の <code>TopDirectoryOnly</code> の直接の参照以外、<code>GetFiles</code>・<code>EnumerateFiles</code> などで探す範囲が <code>TopDirectoryOnly</code> でないもの、<code>EnumerationOptions</code>）と、フォルダの下をまとめて扱うコマンド・メソッド（<code>Copy-Item</code>（別名 <code>copy</code>・<code>cp</code>・<code>cpi</code>）の <code>-Recurse</code>・スプラット、<code>Compress-Archive</code>・<code>robocopy</code>・<code>xcopy</code>・<code>ZipFile.CreateFromDirectory</code>）が、許した関数の一覧（理由つき。ファイルは <code>scripts/</code> からの相対パスで照らす）の外に無いことを確かめる。一覧の関数が今も在ること、別名（<code>-s</code> を含む）・省略形・モジュール付きの名前・スプラット・変数渡しといった回避の見本を見つけられることも確かめる。見つけられないものは、人が見る（自前の再帰、つまり関数が自分を呼ぶ・<code>Stack</code> で降りるもの）。リンクを辿らずに集めるには <code>getFilesNoFollow</code> を使う。</p>
 <h2 id="設計の決まりの検査">設計の決まりの検査<a class="headerlink" href="#設計の決まりの検査" title="Permanent link">&para;</a></h2>
-<p><strong>設計の決まりの検査（<code>tests/meta/function_size.Tests.ps1</code>・<code>tests/meta/error_messages.Tests.ps1</code>）</strong></p>
+<p><strong>設計の決まりの検査（<code>tests/meta/function_size.Tests.ps1</code>・<code>tests/meta/error_messages.Tests.ps1</code>・<code>tests/meta/name_compare.Tests.ps1</code>）</strong></p>
 <p>タグ <code>Meta</code> で、<code>scripts/</code> の <code>.ps1</code> を AST で読むだけで確かめる（本体は読み込まない。Office もテストデータも要らない）。</p>
 <table>
 <thead>
@@ -4545,6 +4545,11 @@
 <td><code>error_messages</code></td>
 <td>利用者に出す文言の 3 種類（(A) <code>throw</code> の文字列、(B) <code>writeIndexerLog</code> の 1 つ目の引数のうち 2 つ目が <code>Yellow</code>・<code>Red</code> のもの、(C) <code>describeIngestError</code> の中の文字列）を取り出し、設計書の一覧にあること。変数・関数で渡す文言も、同じ関数の中・同じファイルの直下・ほかのファイルの直下の代入、<code>scripts/</code> の関数の呼び出しをたどって取り出す。埋め込む値（<code>$x</code>・<code>$(…)</code>・<code>-f</code> の <code>{0}</code>）は「1 文字以上の何か」として、一覧の 1 行のどこかに一致すれば載っているとする</td>
 <td>一覧に行を足す（文言の全体を書く。<code>…</code> で省かない）。利用者に届かない文言は、除外の一覧に理由つきで足す</td>
+</tr>
+<tr>
+<td><code>name_compare</code></td>
+<td>名前（ファイル名・フォルダのパス・インデックス名・シート名など）を、カルチャの比べ（ソフトハイフンなどの文字だけが違う名前を同じとみなす）で比べる形が無いこと。見るのは、<code>Sort-Object</code>・<code>Select-Object</code> の <code>-Unique</code>（別名・引数の省略も）・<code>Get-Unique</code>・<code>Group-Object</code>、両辺が決まった値（文字列・変数の入らない <code>"…"</code>・数・<code>${名前}</code> の定数など）でなく名前らしい書き方の辺がある <code>-eq</code>・<code>-ne</code>・<code>-contains</code>・<code>-in</code>（<code>-i</code>・<code>-c</code> 付きも）、空の <code>@{}</code>・<code>[ordered]@{}</code>（型付き・引数の既定値・クラスの項目の初期値・入れ子も）を入れた変数を名前らしい鍵で引くもの（<code>Add</code> も）。決まった文字列との比べは見ない。名前でないもの（画面の部品の名前・プロセス名など）は、許可の一覧（規則・ファイル・書き方そのもの・理由）にあること。今のコードに当たらない項目は失敗にする</td>
+<td><code>scripts/shared/core/text.ps1</code> の序数の比べの関数（<code>testSameName</code>・<code>testSameNameExactly</code>・<code>testNameInList</code>・<code>newNameTable</code>・<code>newOrderedNameTable</code>・<code>getUniqueNames</code>・<code>getSortedNames</code>）にする。名前でないときだけ一覧に理由を書いて足す</td>
 </tr>
 </tbody>
 </table>
