@@ -25,7 +25,7 @@
 # 版の印は「古い DLL と組み合わさらない」ための印で、DLL が改ざんされていないことの確かめではない。
 
 # 口の版（scripts\native\NativeInfo.cs の Contract と同じ値にする）
-$script:nativeContract = 3
+$script:nativeContract = 4
 # DLL の名前（固定。scripts\native\build.ps1 もこの名前で作る）
 $script:nativeDllName = "tebunko.core.dll"
 
@@ -260,8 +260,9 @@ function scanNativeGramFiles {
     # C# の部品で、本文インデックスのファイルの並びの 2-gram を数える（scripts\native\GramBuilder.cs の Scan。gram 索引の 記録まで の区画の材料）。
     # 記録の番号の並びは、呼ぶ側が開いて渡したストリーム run（一時ファイル）に足す。C# は読むだけで、ほかのファイルを書かない。
     #   core: getNativeCore の結果。paths・ticks・sizes: ファイル（長いパスの形）と、数えたときの更新日時・大きさ。
-    #   maxBytes: 読むファイルの大きさの上限。mark: メタ情報の行の頭の印（どちらも判断層の値を渡す）
-    # C# の答え（GramScanResult。Done・Grams・Counts・Records・RunOffsets・RunLengths。どれも paths と同じ並び）を返す
+    #   maxBytes: 読むファイルの大きさの上限。mark: メタ情報の行の頭の印。placeKeys: 場所を始めるキー。interval: 記録の表の点の間隔
+    #   （どれも判断層の値を渡す）
+    # C# の答え（GramScanResult。Done・Grams・Counts・Records・RunOffsets・RunLengths・Points・Places・PlaceTexts。どれも paths と同じ並び）を返す
     param (
         $core,
         [string[]]$paths,
@@ -269,6 +270,8 @@ function scanNativeGramFiles {
         [long[]]$sizes,
         [long]$maxBytes,
         [string]$mark,
+        [string[]]$placeKeys,
+        [int]$interval,
         [System.IO.Stream]$run
     )
 
@@ -279,13 +282,15 @@ function scanNativeGramFiles {
     $request.Sizes = $sizes
     $request.MaxBytes = $maxBytes
     $request.Mark = $mark
+    $request.PlaceKeys = $placeKeys
+    $request.Interval = $interval
     $request.Run = $run
     $builder = $core.GramBuilder
     return $builder::Scan($request)
 }
 
 function writeNativeGramParts {
-    # C# の部品で、gram 索引の 記録まで の区画の、文書の表・辞書・文書の一覧・記録の一覧を、呼ぶ側が開いて渡したストリーム output
+    # C# の部品で、gram 索引の 記録まで の区画の、文書の表・辞書・文書の一覧・記録の一覧・記録の表・場所の表を、呼ぶ側が開いて渡したストリーム output
     # （区画の一時ファイル。今の位置から）に書く（scripts\native\GramBuilder.cs の Write）。見出しと末尾の印は呼ぶ側が書く。
     #   core  : getNativeCore の結果
     #   fields: 頼み（GramWriteRequest）の項目の名前 → 値（Contract・Output を除く。作るのは呼ぶ側の writeNativeGramSegment）

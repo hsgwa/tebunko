@@ -4,11 +4,15 @@
 //   Scan  … 本文インデックスのファイルの並びを読み、ファイルごとの 2-gram（文書の一覧に載せるもの。PowerShell の getFileGramValues と同じ値）と、
 //            2-gram ごとの記録（行）の番号の並びを作る。記録の番号の並びは、呼ぶ側が開いて渡した一時ファイル（Run）に書く
 //            （区画 1 つ分の記録の一覧を全部メモリに持たないため。作るときのメモリのピークを抑える）。
-//   Write … Scan の答えを区画 1 つ分まとめて、呼ぶ側が開いて渡した区画の一時ファイル（Output）に、文書の表・辞書・文書の一覧・記録の一覧を書く。
+//            あわせて、記録の表の点（64 記録ごとの文字の位置）と場所の表の材料（場所ごとの記録の範囲とメタ情報の行）を作る。
+//            場所の区切りは照合と同じ ContentPlaces.cs の進め方（readContentIndexPlaces）を使う。
+//   Write … Scan の答えを区画 1 つ分まとめて、呼ぶ側が開いて渡した区画の一時ファイル（Output）に、文書の表・辞書・文書の一覧・記録の一覧・
+//            記録の表・場所の表を書く。
 //            見出しと末尾の印は、形の正本（scripts\tebunko\index\gram_index.ps1）を持つ PowerShell が書く。
 // 文書の表（記録の数を除く）・辞書・文書の一覧は、同じファイルから PowerShell（gram_index_store.ps1 の writeGramSegment）が作るものと
 // バイト単位で同じにする（並べ方も同じ Array.Sort を使う）。同じことは tests\tebunko\index\gram_native.Tests.ps1 の表のテストで守る。
-// よく出る 2-gram の千分率・メタ情報の行の印・読むファイルの大きさの上限は、PowerShell の判断層の値を頼みで受け取る（写しを持たない）。
+// よく出る 2-gram の千分率・記録の表の点の間隔・メタ情報の行の印・場所を始めるキー・読むファイルの大きさの上限は、
+// PowerShell の判断層の値を頼みで受け取る（写しを持たない）。
 // ファイルは読むだけ。書くのは、呼ぶ側が開いて渡したストリーム（一時ファイル）だけ。静的な変数に書かない。スレッドを作らない。
 using System;
 using System.Collections.Generic;
@@ -31,6 +35,10 @@ namespace Tebunko.Native
         public long MaxBytes;
         // メタ情報の行の頭の印（contentIndexMark。1 文字）
         public string Mark;
+        // 場所を始めるキー（contentIndexPlaceKeys。場所の表の区切りを readContentIndexPlaces と同じにするため）
+        public string[] PlaceKeys;
+        // 記録の表の点の間隔（gramRecordPointInterval。今は 64）
+        public int Interval;
         // 記録の番号の並びを書く一時ファイル（呼ぶ側が開いて渡し、閉じるのも呼ぶ側。今の位置から足していく）
         public Stream Run;
     }
@@ -49,6 +57,11 @@ namespace Tebunko.Native
         // Run の中の、そのファイルの記録の番号の並びの場所と長さ（バイト）
         public long[] RunOffsets;
         public long[] RunLengths;
+        // 記録の表の点（記録 Interval × k の行の頭の、BOM の後の文字の位置）。BOM が無い・場所を読めない・場所の終わりが行の途中にある文書は空（表なし）
+        public int[][] Points;
+        // 場所の表: 場所ごとに 3 つ（始まりの記録・終わりの記録（含まない）・文字のバイトの数）と、場所の文字（UTF-8）をつないだもの。表なしの文書は空
+        public int[][] Places;
+        public byte[][] PlaceTexts;
     }
 
     // 区画を書く頼み（区画 1 つ分。ファイルの並びは相対パスの大文字と小文字を区別しない昇順）
@@ -72,6 +85,11 @@ namespace Tebunko.Native
         public long[] RunLengths;
         // よく出る 2-gram の千分率（gramFrequentPermille）
         public int Permille;
+        // 記録の表の点の間隔（gramRecordPointInterval）と、Scan の答えの記録の表の点・場所の表（区画に載せるファイルの分。同じ並び）
+        public int Interval;
+        public int[][] Points;
+        public int[][] Places;
+        public byte[][] PlaceTexts;
     }
 
     // 区画を書いた答え（部分の長さは、PowerShell が見出しを作るときに、自分の計算と合うかを確かめる）
@@ -83,6 +101,8 @@ namespace Tebunko.Native
         public long DictionaryLength;
         public long DocumentListLength;
         public long RecordListLength;
+        public long RecordTableLength;
+        public long PlaceTableLength;
         // よく出る 2-gram の数（記録の一覧を持たない 2-gram）
         public int Frequent;
     }
@@ -94,7 +114,7 @@ namespace Tebunko.Native
             CheckContract(request == null ? 0 : request.Contract, request);
             if (request.Paths == null || request.Ticks == null || request.Sizes == null || request.Run == null ||
                 request.Ticks.Length != request.Paths.Length || request.Sizes.Length != request.Paths.Length ||
-                request.Mark == null || request.Mark.Length != 1)
+                request.Mark == null || request.Mark.Length != 1 || request.PlaceKeys == null || request.Interval <= 0)
             {
                 throw new ArgumentException("頼みの項目が足りないか、並びの長さが合いません。", "request");
             }
@@ -288,6 +308,7 @@ namespace Tebunko.Native
         readonly GramRecordTable table = new GramRecordTable();
         readonly HashSet<uint> crossing = new HashSet<uint>();
         readonly GramBytes run = new GramBytes(1 << 16);
+        readonly List<int> points = new List<int>();
 
         public GramScanWork(GramScanRequest request)
         {
@@ -304,16 +325,30 @@ namespace Tebunko.Native
                 Counts = new int[n][],
                 Records = new int[n],
                 RunOffsets = new long[n],
-                RunLengths = new long[n]
+                RunLengths = new long[n],
+                Points = new int[n][],
+                Places = new int[n][],
+                PlaceTexts = new byte[n][]
             };
             for (int i = 0; i < n; i++)
             {
-                string lower = ReadLower(request.Paths[i], request.Ticks[i], request.Sizes[i]);
-                if (lower == null)
+                bool bom;
+                string text = ReadText(request.Paths[i], request.Ticks[i], request.Sizes[i], request.MaxBytes, out bom);
+                if (text == null)
                 {
                     continue;
                 }
-                result.Records[i] = CountGrams(lower, request.Mark[0]);
+                // 場所の区切りは、小文字にする前の中身で求める（場所の文字はファイルに書かれたままにする）。BOM が無い文書は表なし
+                List<ContentPlaceSpan> spans = bom ? ReadSpans(text) : null;
+                // 文字のそろえ方 lower-invariant-v1 の N2（全体に ToLowerInvariant。長さは変わらない）。メタ情報の行を除く前に小文字にしても、
+                // 除いた後のつなぎ目は必ず LF の直後か頭なので、サロゲートペアの組み方が変わらず、同じ結果になる
+                string lower = text.ToLowerInvariant();
+                text = null;
+                points.Clear();
+                result.Records[i] = CountGrams(lower, request.Mark[0], spans == null ? null : points);
+                result.Points[i] = points.ToArray();
+                // spans の位置は小文字にする前の中身で求めたもの。ToLowerInvariant は UTF-16 の単位ごとに変えて長さを変えないので、lower でも同じ位置を指す
+                MakePlaces(lower, spans, result.Records[i], out result.Places[i], out result.PlaceTexts[i]);
                 uint[] grams;
                 int[] counts;
                 MakeDocumentGrams(out grams, out counts);
@@ -326,10 +361,61 @@ namespace Tebunko.Native
             return result;
         }
 
-        // ファイルを読み、小文字にした中身を返す。PowerShell の getFileGramValues と同じく、大きすぎる・読めない・読む前と後で
-        // 更新日時か大きさが数えたときと違うときは null（区画に載せず、必ず照合する）
-        static string ReadLower(string path, long ticks, long size, long maxBytes)
+        // 場所の区切り（ContentPlaces.ReadSpans。readContentIndexPlaces と同じ進め方）。メタ情報の行の形が崩れていて読めないときは null（表なし）。
+        // 場所の終わりが行の途中にある（行の途中の RS で次の場所か元のファイルが始まる）ときも null（表なし）。場所の表は記録（行）の範囲なので、
+        // 行の途中で分かれる場所を表せない（今の照合は、その行の RS より前を前の場所の中身にする）。正規の書き手は本文の制御文字を消すので、
+        // 書き換えた・取り込んだインデックスだけで起きる
+        List<ContentPlaceSpan> ReadSpans(string text)
         {
+            List<ContentPlaceSpan> spans;
+            try
+            {
+                spans = ContentPlaces.ReadSpans(text, request.Mark[0], request.PlaceKeys);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return null;
+            }
+            // End は Start 以上で、Start はメタ情報の行の LF の次（1 以上）なので、End − 1 は読める
+            foreach (ContentPlaceSpan span in spans)
+            {
+                if (span.End < text.Length && text[span.End - 1] != '\n')
+                {
+                    return null;
+                }
+            }
+            return spans;
+        }
+
+        // 場所の表の材料（gram-index.md「場所の表（PLAC）」）。場所ごとに、中身の頭の行と終わりの行の記録の番号・場所の文字（UTF-8）の長さを
+        // places に 3 つずつ並べ、場所の文字をつないで texts にする。spans が null（表なし）なら、どちらも空
+        static void MakePlaces(string lower, List<ContentPlaceSpan> spans, int records, out int[] places, out byte[] texts)
+        {
+            int count = spans == null ? 0 : spans.Count;
+            places = new int[3 * count];
+            if (count == 0)
+            {
+                texts = new byte[0];
+                return;
+            }
+            GramLineCounter lines = new GramLineCounter(lower, records);
+            MemoryStream all = new MemoryStream();
+            for (int k = 0; k < count; k++)
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(spans[k].Text);
+                places[3 * k] = lines.RecordAt(spans[k].Start);
+                places[3 * k + 1] = lines.RecordAt(spans[k].End);
+                places[3 * k + 2] = bytes.Length;
+                all.Write(bytes, 0, bytes.Length);
+            }
+            texts = all.ToArray();
+        }
+
+        // ファイルを読み、中身を返す（bom: 頭が UTF-16LE の BOM か）。PowerShell の getFileGramValues と同じく、大きすぎる・読めない・読む前と後で
+        // 更新日時か大きさが数えたときと違うときは null（区画に載せず、必ず照合する）
+        static string ReadText(string path, long ticks, long size, long maxBytes, out bool bom)
+        {
+            bom = false;
             if (size > maxBytes)
             {
                 return null;
@@ -343,17 +429,23 @@ namespace Tebunko.Native
                 string text;
                 // readContentIndexText と同じ読み方（共有モード ReadWrite|Delete・UTF-16LE・BOM で文字コードを決める）
                 using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (StreamReader reader = new StreamReader(stream, Encoding.Unicode, true))
                 {
-                    text = reader.ReadToEnd();
+                    int first = stream.ReadByte();
+                    int second = stream.ReadByte();
+                    stream.Seek(0, SeekOrigin.Begin);
+                    using (StreamReader reader = new StreamReader(stream, Encoding.Unicode, true))
+                    {
+                        text = reader.ReadToEnd();
+                        // 記録の表の文字の位置は、UTF-16LE の BOM の後ろから数える（ファイルの中のバイトの位置は 2 ＋ 2 × 値）。
+                        // ほかの BOM（UTF-8・UTF-32 など）で読んだ文書と BOM の無い文書は、表なしにする
+                        bom = first == 0xFF && second == 0xFE && reader.CurrentEncoding.CodePage == Encoding.Unicode.CodePage;
+                    }
                 }
                 if (!SameFile(path, ticks, size))
                 {
                     return null;
                 }
-                // 文字のそろえ方 lower-invariant-v1 の N2（全体に ToLowerInvariant。長さは変わらない）。メタ情報の行を除く前に小文字にしても、
-                // 除いた後のつなぎ目は必ず LF の直後か頭なので、サロゲートペアの組み方が変わらず、同じ結果になる
-                return text.ToLowerInvariant();
+                return text;
             }
             catch (IOException)
             {
@@ -373,11 +465,6 @@ namespace Tebunko.Native
             }
         }
 
-        string ReadLower(string path, long ticks, long size)
-        {
-            return ReadLower(path, ticks, size, request.MaxBytes);
-        }
-
         static bool SameFile(string path, long ticks, long size)
         {
             FileInfo info = new FileInfo(path);
@@ -388,8 +475,10 @@ namespace Tebunko.Native
         //   記録の 2-gram: メタ情報の行（頭が mark）でない行の、行の中で隣り合う 2 文字（table）
         //   文書の 2-gram: メタ情報の行を除いた中身（getContentIndexBodyText）の隣り合う 2 文字の全部。行の中の組は table と同じなので、
         //                  ここでは LF をまたぐ組（行の終わりと LF・LF と次の行の頭）だけを crossing に足す
-        int CountGrams(string lower, char mark)
+        //   記録の表の点: found が null でなければ、記録 Interval × k の行の頭の文字の位置を足す（gram-index.md「記録の表（RECT）」）
+        int CountGrams(string lower, char mark, List<int> found)
         {
+            int interval = request.Interval;
             table.Clear();
             crossing.Clear();
             int length = lower.Length;
@@ -399,6 +488,10 @@ namespace Tebunko.Native
             int previous = -1;
             while (position < length)
             {
+                if (found != null && record % interval == 0)
+                {
+                    found.Add(position);
+                }
                 int lf = lower.IndexOf('\n', position);
                 int end = lf < 0 ? length : lf;
                 if (lower[position] != mark)
@@ -485,6 +578,47 @@ namespace Tebunko.Native
             written += run.Length;
             run.Clear();
             return written;
+        }
+    }
+
+    // 文字の位置から、その位置を含む行の記録の番号（位置より前の LF の数）を求める。位置は昇順に聞かれる前提で、前に数えた所から数え足す
+    sealed class GramLineCounter
+    {
+        readonly string text;
+        readonly int records;
+        int scanned;
+        int count;
+
+        public GramLineCounter(string text, int records)
+        {
+            this.text = text;
+            this.records = records;
+        }
+
+        // 位置 position の行の記録の番号。ファイルの終わり（以降）なら記録の数
+        public int RecordAt(int position)
+        {
+            if (position >= text.Length)
+            {
+                return records;
+            }
+            if (position < scanned)
+            {
+                scanned = 0;
+                count = 0;
+            }
+            while (true)
+            {
+                int lf = text.IndexOf('\n', scanned, position - scanned);
+                if (lf < 0)
+                {
+                    break;
+                }
+                count++;
+                scanned = lf + 1;
+            }
+            scanned = position;
+            return count;
         }
     }
 
@@ -669,6 +803,12 @@ namespace Tebunko.Native
             start = output.Position;
             WriteRecordList(output, dictionary, offsets, owners, frequent, result.Frequent);
             result.RecordListLength = output.Position - start;
+            start = output.Position;
+            WriteRecordTable(output);
+            result.RecordTableLength = output.Position - start;
+            start = output.Position;
+            WritePlaceTable(output);
+            result.PlaceTableLength = output.Position - start;
             result.GramCount = gramCount;
             result.PostingCount = total;
             return result;
@@ -678,15 +818,17 @@ namespace Tebunko.Native
         {
             GramWriteRequest r = request;
             if (r.Output == null || r.Grams == null || r.Ticks == null || r.Sizes == null || r.Names == null || r.Counts == null ||
-                r.Records == null || r.RunPaths == null || r.RunOffsets == null || r.RunLengths == null)
+                r.Records == null || r.RunPaths == null || r.RunOffsets == null || r.RunLengths == null ||
+                r.Points == null || r.Places == null || r.PlaceTexts == null)
             {
                 throw new ArgumentException("頼みの項目が足りません。", "request");
             }
             int n = r.Grams.Length;
             if (r.Ticks.Length != n || r.Sizes.Length != n || r.Counts.Length != n || r.Records.Length != n ||
-                r.RunPaths.Length != n || r.RunOffsets.Length != n || r.RunLengths.Length != n || r.Permille < 0 || r.Permille > 1000)
+                r.RunPaths.Length != n || r.RunOffsets.Length != n || r.RunLengths.Length != n || r.Permille < 0 || r.Permille > 1000 ||
+                r.Points.Length != n || r.Places.Length != n || r.PlaceTexts.Length != n || r.Interval <= 0)
             {
-                throw new ArgumentException("頼みの並びの長さか千分率が合いません。", "request");
+                throw new ArgumentException("頼みの並びの長さか千分率か点の間隔が合いません。", "request");
             }
             for (int i = 0; i < n; i++)
             {
@@ -694,8 +836,85 @@ namespace Tebunko.Native
                 {
                     throw new ArgumentException("ファイル " + i + " の 2-gram と記録の数が合いません。", "request");
                 }
+                CheckTables(i);
             }
             return n;
+        }
+
+        // ファイル i の記録の表の点と場所の表が、gram-index.md の決まりに合うか（点の数は 切り上げ(R / S) か 0・表なしなら場所も 0 個・
+        // 場所の記録の範囲が減らない・文字のバイトの数の合計が文字の長さと同じ）
+        void CheckTables(int i)
+        {
+            int[] found = request.Points[i];
+            int[] places = request.Places[i];
+            byte[] texts = request.PlaceTexts[i];
+            int records = request.Records[i];
+            int want = (int)(((long)records + request.Interval - 1) / request.Interval);
+            bool ok = found != null && places != null && texts != null && places.Length % 3 == 0 &&
+                (found.Length == want || found.Length == 0) && (found.Length == 0 || found[0] == 0) &&
+                (found.Length > 0 || records == 0 || places.Length == 0);
+            long bytes = 0;
+            int previous = 0;
+            for (int k = 0; ok && k < places.Length; k += 3)
+            {
+                ok = places[k] >= previous && places[k + 1] >= places[k] && places[k + 1] <= records && places[k + 2] >= 0;
+                previous = places[k + 1];
+                bytes += places[k + 2];
+            }
+            if (!ok || bytes != texts.Length)
+            {
+                throw new ArgumentException("ファイル " + i + " の記録の表か場所の表が合いません。", "request");
+            }
+        }
+
+        // 記録の表（RECT）: 点の間隔・文書ごとの点の始まり（int32 × (F + 1)）・点の文字の位置（int32）
+        void WriteRecordTable(Stream output)
+        {
+            int n = request.Points.Length;
+            int[] starts = new int[n + 1];
+            for (int i = 0; i < n; i++)
+            {
+                starts[i + 1] = checked(starts[i] + request.Points[i].Length);
+            }
+            WriteInts(output, new int[] { request.Interval }, 1);
+            WriteInts(output, starts, starts.Length);
+            for (int i = 0; i < n; i++)
+            {
+                WriteInts(output, request.Points[i], request.Points[i].Length);
+            }
+        }
+
+        // 場所の表（PLAC）: 文書ごとの場所の始まり（int32 × (F + 1)）・場所ごとの 4 つ（始まりの記録・終わりの記録・文字の始まり・文字の長さ）・
+        // 文字の並び（UTF-8）
+        void WritePlaceTable(Stream output)
+        {
+            int n = request.Places.Length;
+            int[] starts = new int[n + 1];
+            for (int i = 0; i < n; i++)
+            {
+                starts[i + 1] = checked(starts[i] + request.Places[i].Length / 3);
+            }
+            WriteInts(output, starts, starts.Length);
+            int[] entries = new int[4 * starts[n]];
+            int at = 0;
+            int textAt = 0;
+            for (int i = 0; i < n; i++)
+            {
+                int[] places = request.Places[i];
+                for (int k = 0; k < places.Length; k += 3)
+                {
+                    entries[at++] = places[k];
+                    entries[at++] = places[k + 1];
+                    entries[at++] = textAt;
+                    entries[at++] = places[k + 2];
+                    textAt = checked(textAt + places[k + 2]);
+                }
+            }
+            WriteInts(output, entries, entries.Length);
+            for (int i = 0; i < n; i++)
+            {
+                output.Write(request.PlaceTexts[i], 0, request.PlaceTexts[i].Length);
+            }
         }
 
         // よく出る 2-gram を決める（gram-index.md「よく出る 2-gram」）。c(g) = 全部の文書で g を含む記録の数の合計。

@@ -361,6 +361,12 @@ Describe "作る細かさと 記録まで の区画の書き方の決まり" -Ta
         testGramPartsWritten $layout $given ($layout.Length - 4 + $shift) | Should -Be $expected
     }
 
+    It "記録まで の区画は、文書の一覧の後ろに 記録の一覧・記録の表・場所の表 の順で部分を足す" {
+        $layout = newGramSegmentLayout 2 10 3 4 "record" (getGramRecordParts 50 20 30)
+        (@($layout.Parts | ForEach-Object { "$($_.Tag)=$($_.Length)" }) -join ",") | Should -Be "DOCS=50,DICT=28,DOCL=16,RECL=50,RECT=20,PLAC=30"
+        $layout.Length | Should -Be ($layout.HeaderBytes + 50 + 28 + 16 + 50 + 20 + 30 + 4)
+    }
+
     It "C# の部品で作るのに失敗した印があるときに、作り直しを試すか（<name>）" -TestCases @(
         @{ name = "印が無い"; failed = ""; mark = "a"; expected = $true }
         @{ name = "同じ DLL の版"; failed = "a"; mark = "a"; expected = $false }
