@@ -24,6 +24,11 @@ ${gramSegmentHeaderMax} = 65536
 ${gramPartDocuments} = "DOCS"     # 文書の表: 更新日時（int64 × 文書の数）・大きさ（int64 × 文書の数）・記録の数（int32 × 文書の数。数えていなければ -1）・相対パス（UTF-8。改行区切り）
 ${gramPartDictionary} = "DICT"    # 辞書: 2-gram の値（uint32 × 2-gram の数。昇順）・文書の一覧の始まり（int32 × (2-gram の数 + 1)）
 ${gramPartDocumentList} = "DOCL"  # 文書の一覧: 2-gram ごとの、それを含む文書の番号（int32 × 組の数。固定幅のまま。PowerShell が BlockCopy で読む）
+${gramPartRecordList} = "RECL"    # 記録の一覧: 2-gram ごと・文書ごとの、その 2-gram を含む記録（行）の番号（記録まで の区画だけ。C# の部品が書く。PowerShell は読まない）
+
+# よく出る 2-gram（記録の一覧を持たず、文書までにする 2-gram）の線。区画の 2-gram の数の千分率（切り上げ。今は上位 0.5%）。
+# C# の部品には作る頼みで渡す（C# は写しを持たない）
+${gramFrequentPermille} = 5
 
 # 区画の欄（検索の対象の種類）と細かさ。文書まで は PowerShell が作る（ファイルまで絞る）。記録まで は C# の部品が作る（行まで絞る）。
 # PowerShell は 記録まで の区画も、文書までの部分だけを読む
@@ -39,6 +44,8 @@ ${gramTocVersion} = 2
 # 区画のファイルの名前の頭の文字（欄ごと）。前の版の区画（g<番号>.seg）も、目録に載っていなければ消すよう、消すときは *.seg を見る
 ${gramSegmentPrefixes} = @{ content = "c" }
 ${gramSegmentFilePattern} = "*.seg"
+# C# の部品で 記録まで の区画を作るのに失敗した印のファイル（中身は失敗したときの DLL の版の印。testGramNativeRetry）
+${gramNativeFailedFileName} = "native_failed.txt"
 
 # 区画の数の上限（超えたらまとめ直す）と、1 つの区画に入れる 2-gram の組の数の上限（作るときのメモリを抑える）
 ${gramSegmentLimit} = 8
@@ -483,6 +490,96 @@ function splitGramBatches {
         $batches.Add(@{ Start = $start; Count = $counts.Length - $start })
     }
     return , $batches.ToArray()
+}
+
+function getGramBuildGranularity {
+    # 区画を作るときの細かさ。C# の部品が使えるときは 記録まで（行まで絞る）、使えないときは 文書まで（PowerShell が作る。今と同じ）
+    param (
+        [bool]$native
+    )
+
+    if ($native) {
+        return ${gramGranularityRecord}
+    }
+    return ${gramGranularityDocument}
+}
+
+function testGramNativeRetry {
+    # C# の部品で 記録まで の区画を作るのに失敗した印（failedMark。失敗したときの DLL の版の印。無ければ空）があるインデックスで、
+    # 今の DLL（版の印 mark）で、細かさをそろえるための作り直しを試すか。印が無い・DLL の版が変わったときだけ試す
+    # （同じ DLL で同じ所で落ち続けて、毎回全部を作り直すのを繰り返さないため）
+    param (
+        [string]$failedMark,
+        [string]$mark
+    )
+
+    return (!$failedMark -or $failedMark -cne $mark)
+}
+
+function getGramNativeFailedText {
+    # C# の部品で gram 索引を作れず、PowerShell の道で作ったことを知らせる 1 行（インデックス作成のログ・画面エラーの記録）
+    param (
+        [string]$name,
+        [string]$reason
+    )
+
+    return "高速化モジュールで gram 索引を作れなかったため、高速化モジュールを使わずに作りました（${name}。高速化モジュールを入れ直すまで、このインデックスは作り直しません）: $reason"
+}
+
+function testGramPartsWritten {
+    # C# の部品が書いた区画の部分の長さ（lengths。文書の表・辞書・文書の一覧・記録の一覧の順）と、書き終えた位置（end。末尾の印の前）が、
+    # 見出しの並び（layout。newGramSegmentLayout の結果）と合うか。合わない区画は使わない（呼ぶ側は PowerShell の道で作り直す）
+    param (
+        $layout,
+        [long[]]$lengths,
+        [long]$end
+    )
+
+    if ($layout.Parts.Count -ne $lengths.Count -or $layout.Length - 4 -ne $end) {
+        return $false
+    }
+    for ($i = 0; $i -lt $lengths.Count; $i++) {
+        if ($layout.Parts[$i].Length -ne $lengths[$i]) {
+            return $false
+        }
+    }
+    return $true
+}
+
+function newGramTocAfter {
+    # 区画を足した後の目録を作る。まとめ直さないときは今の区画（toc.Segments）の後ろに新しい区画（newSegments。@{ Name; Length }）を足し、
+    # まとめ直したときは今の区画（existing）を 1 世代だけ old に残す。目録が無かったときは新しい区画だけ
+    param (
+        $toc,
+        [bool]$merge,
+        [string[]]$existing,
+        [object[]]$newSegments,
+        [int]$next
+    )
+
+    $newToc = @{ Segments = New-Object System.Collections.Generic.List[hashtable]; Old = New-Object System.Collections.Generic.List[string]; Next = $next }
+    if ($toc -and !$merge) {
+        foreach ($segment in $toc.Segments) { $newToc.Segments.Add($segment) }
+    } elseif ($toc) {
+        foreach ($name in $existing) { $newToc.Old.Add($name) }
+    }
+    foreach ($segment in $newSegments) { $newToc.Segments.Add($segment) }
+    return $newToc
+}
+
+function testGramGranularityRebuild {
+    # 今の区画の細かさ（granularities）を、作る細かさ（target）にそろえるため、全部を作り直すか。
+    # C# の部品を後から入れたとき（作るのが 記録まで で、文書まで の区画が残っている）だけ $true。
+    # C# の部品が使えなくなったとき（作るのが 文書まで）は、記録まで の区画を作り直さない（PowerShell は文書までの部分だけを読める）
+    param (
+        [string]$target,
+        [string[]]$granularities
+    )
+
+    if ($target -cne ${gramGranularityRecord}) {
+        return $false
+    }
+    return (@($granularities | Where-Object { $_ -cne ${gramGranularityRecord} }).Count -gt 0)
 }
 
 function testGramMergeNeeded {

@@ -190,8 +190,18 @@ function resolveNativeCore {
     if ($contract -ne $script:nativeContract) {
         return newNativeCoreState "contract" "$contract"
     }
-    # 口ごとの型（呼ぶ側は、型名を書かずにここから作る。例 $core.MatchRequest::new()）
-    $core = [pscustomobject]@{
+    return newNativeCoreState "loaded" "" (newNativeCore $contract $hash)
+}
+
+function newNativeCore {
+    # 読み込んだ DLL の口ごとの型をまとめる（呼ぶ側は、型名を書かずにここから作る。例 $core.MatchRequest::new()）。
+    # 型を足すときは 1 行足す（resolveNativeCore を長くしないため、型の並びはここに置く）
+    param (
+        [int]$contract,
+        [string]$hash
+    )
+
+    return [pscustomobject]@{
         Contract = $contract
         # 読み込んだ DLL の版の印（ソースの SHA-256。バージョン情報に出す）
         Mark = $hash
@@ -209,10 +219,10 @@ function resolveNativeCore {
         OfficeReader = [Tebunko.Native.OfficeReader]
         # .xlsx のセルの書式の再現（scripts\native\XlsxFormat.cs）。まだ製品からは呼ばない（試験ブックと Excel の答えの表のテストだけが呼ぶ）
         XlsxFormatter = [Tebunko.Native.XlsxFormatter]
+        GramBuilder = [Tebunko.Native.GramBuilder]
         # .xlsx のブックの読み手（scripts\native\XlsxReader.cs）。まだ製品からは呼ばない（readNativeXlsx。試験ブックのテストだけが呼ぶ）
         XlsxReader = [Tebunko.Native.XlsxReader]
     }
-    return newNativeCoreState "loaded" "" $core
 }
 
 function buildNativeContentIndex {
@@ -244,6 +254,56 @@ function buildNativeContentIndex {
         return @{ Done = $false; Reason = [string]$result.Reason }
     }
     return @{ Done = $true; Parts = $result.Parts; BookDirs = $result.BookDirs; Books = $result.Books; Tsv = $result.Tsv }
+}
+
+function scanNativeGramFiles {
+    # C# の部品で、本文インデックスのファイルの並びの 2-gram を数える（scripts\native\GramBuilder.cs の Scan。gram 索引の 記録まで の区画の材料）。
+    # 記録の番号の並びは、呼ぶ側が開いて渡したストリーム run（一時ファイル）に足す。C# は読むだけで、ほかのファイルを書かない。
+    #   core: getNativeCore の結果。paths・ticks・sizes: ファイル（長いパスの形）と、数えたときの更新日時・大きさ。
+    #   maxBytes: 読むファイルの大きさの上限。mark: メタ情報の行の頭の印（どちらも判断層の値を渡す）
+    # C# の答え（GramScanResult。Done・Grams・Counts・Records・RunOffsets・RunLengths。どれも paths と同じ並び）を返す
+    param (
+        $core,
+        [string[]]$paths,
+        [long[]]$ticks,
+        [long[]]$sizes,
+        [long]$maxBytes,
+        [string]$mark,
+        [System.IO.Stream]$run
+    )
+
+    $request = New-Object Tebunko.Native.GramScanRequest
+    $request.Contract = $core.Contract
+    $request.Paths = $paths
+    $request.Ticks = $ticks
+    $request.Sizes = $sizes
+    $request.MaxBytes = $maxBytes
+    $request.Mark = $mark
+    $request.Run = $run
+    $builder = $core.GramBuilder
+    return $builder::Scan($request)
+}
+
+function writeNativeGramParts {
+    # C# の部品で、gram 索引の 記録まで の区画の、文書の表・辞書・文書の一覧・記録の一覧を、呼ぶ側が開いて渡したストリーム output
+    # （区画の一時ファイル。今の位置から）に書く（scripts\native\GramBuilder.cs の Write）。見出しと末尾の印は呼ぶ側が書く。
+    #   core  : getNativeCore の結果
+    #   fields: 頼み（GramWriteRequest）の項目の名前 → 値（Contract・Output を除く。作るのは呼ぶ側の writeNativeGramSegment）
+    # C# の答え（GramWriteResult。GramCount・PostingCount・部分ごとの長さ・Frequent）を返す
+    param (
+        $core,
+        [System.IO.Stream]$output,
+        [hashtable]$fields
+    )
+
+    $request = New-Object Tebunko.Native.GramWriteRequest
+    $request.Contract = $core.Contract
+    $request.Output = $output
+    foreach ($name in $fields.Keys) {
+        $request.$name = $fields[$name]
+    }
+    $builder = $core.GramBuilder
+    return $builder::Write($request)
 }
 
 function getNativeCore {

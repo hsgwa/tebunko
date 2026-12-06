@@ -84,6 +84,12 @@ function getGramBuildErrorLines {
                 $lines.Add("gram 索引を作れませんでした（$($failed.Name)。次の機会に作り直します）: $($failed.Reason)")
             }
         }
+        # C# の部品で作れず、PowerShell の道で作ったインデックス
+        foreach ($failed in @($result.NativeFailed)) {
+            if ($null -ne $failed) {
+                $lines.Add((getGramNativeFailedText $failed.Name $failed.Reason))
+            }
+        }
     }
     return , $lines.ToArray()
 }
