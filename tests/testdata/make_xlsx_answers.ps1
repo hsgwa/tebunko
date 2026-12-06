@@ -1,16 +1,19 @@
 ﻿# .xlsx の試験ブックと、Excel が出した答え（tests\testdata\xlsx_answers\）を作り直す。Excel（COM）の入った PC で動かす。
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_answers.ps1
 #   -AnswersOnly … 試験ブックは作り直さず、今あるブックから答えだけを作り直す
+#   -ZipBooksOnly … ZIP を直に書くブック（books\ の objects.xlsx のほかと reroute\）だけを作り直す。Excel を使わず、答えは作らない
 #
 # 作るもの（詳しくは tests\testdata\README.md の「Excel の答え」）:
 #   books\   … 試験ブック。objects.xlsx（図形など）だけ Excel で作り（作成者名・保存先のパス・プリンターの設定は scrub_personal.ps1 が取り除く）、ほかは Excel を使わずに ZIP を直に書く（書式・値・シートの形を思いどおりに置くため）
+#   reroute\ … Excel なしの読み手（scripts\native\XlsxReader.cs）が読まずに Excel に回すブック。回す理由ごとに 1 冊（ZIP を直に書く。答えは作らない）
 #   save\    … 今の製品の経路の字。Excel のテキスト保存（SaveAs の 42 = xlUnicodeText）を formatTsv で整えたもの（ブックごとのフォルダに <シート名>.tsv）
 #   display\ … 画面の表示の字。Range.Text（列は表示してから自動調整）を、テキスト保存と同じ囲みの規則で TSV にし、formatTsv で整えたもの
 # 答えのファイルは、製品が書く TSV と同じ形（BOM 付き UTF-8、行末 CRLF）。空のシート・表示していないシートは書かない。
 # Excel はこのスクリプトが起動したものだけを使い、終わりにその Process を止める（名前では止めない）。
 param (
     [string]$OutDir = "$PSScriptRoot\xlsx_answers",
-    [switch]$AnswersOnly
+    [switch]$AnswersOnly,
+    [switch]$ZipBooksOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,6 +27,9 @@ if (-not ("TebunkoXlsxAnswersNative" -as [type])) {
 }
 
 $booksDir = Join-Path $OutDir "books"
+$rerouteDir = Join-Path $OutDir "reroute"
+$mainNamespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+$worksheetType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $utf8Bom = New-Object System.Text.UTF8Encoding($true)
 $fixedTime = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
@@ -33,9 +39,10 @@ $fixedTime = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
 function escapeXml([string]$text) { return [System.Security.SecurityElement]::Escape($text) }
 
 function writeBook {
-    # $sheets: @{ Name; Xml（worksheet の中身）; Hidden }。$customFormats は 164 番から順に numFmt にする。
-    # $xfNumFmtIds は cellXfs の 1 番目からの numFmtId（0 番目は標準）。ZIP の時刻は固定し、同じ引数なら同じバイト列にする
-    param ([string]$path, $sheets, [string[]]$customFormats, [int[]]$xfNumFmtIds, [bool]$date1904 = $false, [string]$dxfXml = "", [string]$calcPr = "")
+    # $sheets: @{ Name; Xml（worksheet の中身）; Hidden; Type（リレーションシップの種類。無ければワークシート） }。$customFormats は 164 番から順に numFmt にする。
+    # $xfNumFmtIds は cellXfs の 1 番目からの numFmtId（0 番目は標準）。$namespace はブックとシートの名前空間（Strict OOXML の試験ブックだけ変える）。
+    # ZIP の時刻は固定し、同じ引数なら同じバイト列にする
+    param ([string]$path, $sheets, [string[]]$customFormats, [int[]]$xfNumFmtIds, [bool]$date1904 = $false, [string]$dxfXml = "", [string]$calcPr = "", [string]$namespace = $mainNamespace)
 
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     $stream = [System.IO.File]::Open($path, "CreateNew")
@@ -49,7 +56,7 @@ function writeBook {
             try { $writer.Write($text) } finally { $writer.Dispose() }
         }
         $head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + "`n"
-        $main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+        $main = "xmlns=""$namespace"" xmlns:r=""http://schemas.openxmlformats.org/officeDocument/2006/relationships"""
         $types = $head + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
         for ($i = 1; $i -le $sheets.Count; $i++) {
             $types += "<Override PartName=""/xl/worksheets/sheet$i.xml"" ContentType=""application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml""/>"
@@ -64,12 +71,13 @@ function writeBook {
             $sheet = $sheets[$i - 1]
             $state = if ($sheet.ContainsKey("Hidden") -and $sheet.Hidden) { ' state="hidden"' } else { "" }
             $book += "<sheet name=""$(escapeXml $sheet.Name)"" sheetId=""$i""$state r:id=""rId$i""/>"
-            $rels += "<Relationship Id=""rId$i"" Type=""http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"" Target=""worksheets/sheet$i.xml""/>"
+            $type = if ($sheet.ContainsKey("Type")) { $sheet.Type } else { $worksheetType }
+            $rels += "<Relationship Id=""rId$i"" Type=""$type"" Target=""worksheets/sheet$i.xml""/>"
             & $add "xl/worksheets/sheet$i.xml" ($head + "<worksheet $main>" + $sheet.Xml + '</worksheet>')
         }
         & $add "xl/workbook.xml" ($book + '</sheets>' + $calcPr + '</workbook>')
         & $add "xl/_rels/workbook.xml.rels" ($rels + '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
-        $styles = $head + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        $styles = $head + "<styleSheet xmlns=""$namespace"">"
         if ($customFormats.Count -gt 0) {
             $styles += "<numFmts count=""$($customFormats.Count)"">"
             for ($i = 0; $i -lt $customFormats.Count; $i++) {
@@ -165,18 +173,18 @@ function newZipBooks {
     $mergeRow = $row
     [void]$layout.Append("<row r=""$row"">" + (textCell "F$row" "結合の左上") + (textCell "G$row" "結合で隠れた値") + '</row>'); $row++
     [void]$layout.Append("<row r=""$row""><c r=""A$row"" t=""b""><v>1</v></c><c r=""B$row"" t=""b""><v>0</v></c><c r=""C$row"" t=""e""><v>#DIV/0!</v></c><c r=""D$row"" t=""e""><v>#N/A</v></c></row>"); $row++
-    [void]$layout.Append("<row r=""$row""><c r=""A$row""><f>1+1</f><v>2</v></c><c r=""B$row"" t=""str""><f>""a""&amp;""b""</f><v>ab</v></c><c r=""C$row""><f>3*3</f></c></row>"); $row++
+    # 数式の結果が保存されていないセルと、数式を表示するシートは、Excel なしの読み手が Excel に回すので reroute\ に置く
+    [void]$layout.Append("<row r=""$row""><c r=""A$row""><f>1+1</f><v>2</v></c><c r=""B$row"" t=""str""><f>""a""&amp;""b""</f><v>ab</v></c></row>"); $row++
     [void]$layout.Append("<row r=""$row""><c r=""H$row"" s=""1""><v>45658</v></c><c r=""I$row""><v>1234567.891</v></c><c r=""J$row""><v>0.333333333333333</v></c></row>"); $row++
     [void]$layout.Append('</sheetData>')
     $layoutXml = '<cols><col min="4" max="4" width="9" hidden="1"/><col min="8" max="8" width="2" customWidth="1"/><col min="9" max="10" width="4" customWidth="1"/></cols>' + $layout.ToString() + "<mergeCells count=""1""><mergeCell ref=""F${mergeRow}:G${mergeRow}""/></mergeCells>"
     $zeroXml = '<sheetViews><sheetView showZeros="0" workbookViewId="0"/></sheetViews><sheetData><row r="1"><c r="A1"><v>0</v></c><c r="B1"><v>1</v></c><c r="C1" s="1"><v>0</v></c></row></sheetData>'
-    $formulaXml = '<sheetViews><sheetView showFormulas="1" workbookViewId="0"/></sheetViews><sheetData><row r="1"><c r="A1"><f>1+1</f><v>2</v></c><c r="B1"><v>5</v></c></row></sheetData>'
     $filterXml = '<sheetData><row r="1">' + (textCell "A1" "見出し") + '</row><row r="2">' + (textCell "A2" "見える") + '</row><row r="3" hidden="1">' + (textCell "A3" "フィルタで隠れた") + '</row></sheetData><autoFilter ref="A1:A3"><filterColumn colId="0"><filters><filter val="見える"/></filters></filterColumn></autoFilter>'
     $outlineXml = '<sheetData><row r="1">' + (textCell "A1" "親") + '</row><row r="2" outlineLevel="1" hidden="1">' + (textCell "A2" "畳んだ子") + '</row><row r="3" collapsed="1">' + (textCell "A3" "次") + '</row></sheetData>'
     writeBook (Join-Path $booksDir "probe_layout.xlsx") @(
-        @{ Name = "規則"; Xml = $layoutXml }, @{ Name = "ゼロ非表示"; Xml = $zeroXml }, @{ Name = "数式表示"; Xml = $formulaXml },
-        @{ Name = "フィルタ"; Xml = $filterXml }, @{ Name = "アウトライン"; Xml = $outlineXml },
-        @{ Name = "隠しシート"; Xml = '<sheetData><row r="1">' + (textCell "A1" "隠し") + '</row></sheetData>'; Hidden = $true }
+        @{ Name = "規則"; Xml = $layoutXml }, @{ Name = "ゼロ非表示"; Xml = $zeroXml }, @{ Name = "フィルタ"; Xml = $filterXml }, @{ Name = "アウトライン"; Xml = $outlineXml },
+        # 非表示のシートは出さないので、Excel に回す形（数式を表示する・数式の結果が無い）があっても読む
+        @{ Name = "隠しシート"; Xml = '<sheetViews><sheetView showFormulas="1" workbookViewId="0"/></sheetViews><sheetData><row r="1">' + (textCell "A1" "隠し") + '<c r="B1"><f>3*3</f></c></row></sheetData>'; Hidden = $true }
     ) @() @(14)
 
     # 数式のキャッシュ値と、開いたときの再計算（calcPr の違い）。A: 正しいキャッシュ値 / B: わざと違うキャッシュ値 / C: 文字の数式で違うキャッシュ値
@@ -220,6 +228,48 @@ function newZipBooks {
     [void]$precision.Append('</sheetData>')
     $precisionIds = @(0) + @(1..($precisionFormats.Count - 1) | ForEach-Object { 163 + $_ })
     writeBook (Join-Path $booksDir "precision.xlsx") @(@{ Name = "丸め"; Xml = $precision.ToString() }) @($precisionFormats | Select-Object -Skip 1) $precisionIds
+}
+
+function newRerouteBooks {
+    # Excel なしの読み手（scripts\native\XlsxReader.cs）が読まずに Excel に回すブック。回す理由ごとに 1 冊。
+    # どのブックも、回す理由になる形のほかは普通のセル（文字と数値）だけにする（ほかの理由で回らないように）
+    [System.IO.Directory]::CreateDirectory($rerouteDir) | Out-Null
+    $plain = (textCell "A1" "普通の文字") + '<c r="B1"><v>1</v></c>'
+    $sheet = { param ([string]$cells, [string]$before = "") $before + '<sheetData><row r="1">' + $plain + $cells + '</row></sheetData>' }
+    $books = [ordered]@{
+        # 数式の結果が保存されていないセル（数値の数式と、文字の数式）
+        "no_cached_value" = @{ Sheets = @(@{ Name = "結果なし"; Xml = (& $sheet '<c r="C1"><f>3*3</f></c><c r="D1" t="str"><f>"x"&amp;"y"</f></c>') }) }
+        # 数式を表示するシート
+        "show_formulas" = @{ Sheets = @(@{ Name = "数式表示"; Xml = (& $sheet '<c r="C1"><f>1+1</f><v>2</v></c>' '<sheetViews><sheetView showFormulas="1" workbookViewId="0"/></sheetViews>') }) }
+        # 値のメタデータのあるセル（データ型・セル内の画像。キャッシュ値は #VALUE!）
+        "rich_value" = @{ Sheets = @(@{ Name = "リッチ値"; Xml = (& $sheet '<c r="C1" t="e" vm="1"><v>#VALUE!</v></c>') }) }
+        # 日付の型のセル
+        "date_cell" = @{ Sheets = @(@{ Name = "日付型"; Xml = (& $sheet '<c r="C1" t="d"><v>2025-01-01T00:00:00</v></c>') }) }
+        # 知らない型のセル
+        "unknown_cell_type" = @{ Sheets = @(@{ Name = "知らない型"; Xml = (& $sheet '<c r="C1" t="x"><v>1</v></c>') }) }
+        # 数でない数値のセル（書式の再現が例外にする）
+        "bad_number" = @{ Sheets = @(@{ Name = "数でない"; Xml = (& $sheet '<c r="C1"><v>abc</v></c>') }) }
+        # [DBNum1] の日付（書式の再現が確かめていない部品）
+        "dbnum_date" = @{ Sheets = @(@{ Name = "漢数字の日付"; Xml = (& $sheet '<c r="C1" s="1"><v>45658</v></c>') }); Formats = @('[DBNum1]ggge"年"m"月"d"日"') }
+        # 分子の大きい仮分数（書式の再現が確かめていない部品）
+        "fraction_large" = @{ Sheets = @(@{ Name = "大きい仮分数"; Xml = (& $sheet '<c r="C1" s="1"><v>45658.75</v></c>') }); Formats = @('?/4') }
+        # システムの長い日付（地域の設定の形を直せないときだけ回る。読み手のテストが、直せない形を頼みで渡す）
+        "system_date" = @{ Sheets = @(@{ Name = "長い日付"; Xml = (& $sheet '<c r="C1" s="1"><v>45658.75</v></c><c r="D1" s="2"><v>45658.75</v></c>') }); Formats = @('[$-F800]dddd, mmmm dd, yyyy', '[$-F400]h:mm:ss AM/PM') }
+        # ワークシートでもグラフシートでもないシート（Excel 4.0 のマクロのシート）
+        "macro_sheet" = @{ Sheets = @(@{ Name = "マクロ"; Xml = (& $sheet ""); Type = "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet" }) }
+        # Strict OOXML
+        "strict" = @{ Sheets = @(@{ Name = "厳格"; Xml = (& $sheet "") }); Namespace = "http://purl.oclc.org/ooxml/spreadsheetml/main" }
+        # 壊れた XML のシート（閉じていない要素）
+        "broken_xml" = @{ Sheets = @(@{ Name = "壊れた"; Xml = '<sheetData><row r="1">' + $plain }) }
+    }
+    foreach ($name in $books.Keys) {
+        $book = $books[$name]
+        [string[]]$formats = @()
+        if ($book.ContainsKey("Formats")) { $formats = $book.Formats }
+        $ids = [int[]]@(for ($i = 0; $i -lt $formats.Count; $i++) { 164 + $i })
+        $namespace = if ($book.ContainsKey("Namespace")) { $book.Namespace } else { $mainNamespace }
+        writeBook (Join-Path $rerouteDir "$name.xlsx") $book.Sheets $formats $ids $false "" "" $namespace
+    }
 }
 
 # ---------------------------------------------------------------- Excel
@@ -428,12 +478,18 @@ function writeDisplayAnswers {
 # ---------------------------------------------------------------- 本体
 
 [System.IO.Directory]::CreateDirectory($booksDir) | Out-Null
+if ($ZipBooksOnly) {
+    newZipBooks
+    newRerouteBooks
+    return
+}
 $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("tebunko_xlsx_answers_" + [guid]::NewGuid().ToString("N"))
 [System.IO.Directory]::CreateDirectory($tmpDir) | Out-Null
 $excel = startExcel
 try {
     if (-not $AnswersOnly) {
         newZipBooks
+        newRerouteBooks
         $objectBook = Join-Path $booksDir "objects.xlsx"
         newObjectBook $excel.App $objectBook
         # Excel が保存したブックには、作成者名・コメントの作成者の表示名・保存先のパス・プリンターの設定が入る。取り除いてから答えを作る
