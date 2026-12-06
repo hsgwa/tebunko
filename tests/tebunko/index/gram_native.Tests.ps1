@@ -308,6 +308,22 @@ Describe "C# の部品で作る 記録まで の区画" -Tag Io -Skip:(!$dllPlac
         assertSameAsPowerShell $built
     }
 
+    It "インデックス作成を重ねて段階的にまとめ直しても、C# の道と PowerShell の道で同じ区画になる" {
+        $base = "$TestDrive\steps"
+        for ($i = 0; $i -lt 6; $i++) { putRawContentIndex "$base\index" "b$i" "$([char]0x1E) 版=2`n帳票 $i の本文 見積書`n別の行 $i" }
+        ${gramMergeFloorBytes} = 0
+        [void](buildBothWays $base)
+        $merged = 0
+        for ($run = 1; $run -le 5; $run++) {
+            putRawContentIndex "$base\index" "n$run" "追加の帳票 $run`n請求書 $run"
+            if ($run -eq 3) { putRawContentIndex "$base\index" "n1" "書き換えた帳票`n請求書" }
+            $built = buildBothWays $base
+            if ((readGramToc $built.Cs).Old.Count -gt 0) { $merged++ }
+        }
+        $merged | Should -BeGreaterThan 0
+        assertSameAsPowerShell $built
+    }
+
     It "BOM が無い・奇数の長さのファイルも、PowerShell と同じ読み方で同じ区画になる" {
         $base = "$TestDrive\nobom"
         putRawContentIndex "$base\index" "a" "BOM の無い 本文" $false

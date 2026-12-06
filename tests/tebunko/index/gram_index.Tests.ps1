@@ -272,11 +272,17 @@ Describe "共通部分と選び方" -Tag Unit {
         (selectGramFiles @((newItem "a.tsv")) @($segment)).Files.Count | Should -Be 0
     }
 
-    It "getGramFilesToAdd は載っていない・版の違うファイルだけを返す" {
-        $segment = newSegment @("a.tsv", "b.tsv") 5 7 @()
-        $items = @((newItem "a.tsv"), (newItem "b.tsv" 6 7), (newItem "c.tsv"))
-        @(getGramFilesToAdd $items @($segment) | ForEach-Object { $_.RelPath }) -join "," | Should -Be "b.tsv,c.tsv"
-        (getGramFilesToAdd $items @()).Count | Should -Be 3
+    It "getGramLiveFiles は載っていない・版の違うファイルを足す側に分け、区画ごとの生きている記録を数える" {
+        $newer = newSegment @("b.tsv") 5 7 @()
+        $older = newSegment @("a.tsv", "b.tsv", "d.tsv") 5 7 @()
+        $items = @((newItem "a.tsv"), (newItem "b.tsv"), (newItem "c.tsv"), (newItem "D.tsv" 6 7))
+        $live = getGramLiveFiles $items @($newer, $older)
+        @($live.Todo | ForEach-Object { $_.RelPath }) -join "," | Should -Be "c.tsv,D.tsv"
+        ($live.Owners -join ",") | Should -Be "1,0,-1,-1"
+        # b.tsv は新しい区画のものだけが生きている。d.tsv は版が違うので古い区画の記録は生きていない
+        ($live.LiveBytes -join ",") | Should -Be "7,7"
+        ($live.LiveFiles -join ",") | Should -Be "1,1"
+        (getGramLiveFiles $items @()).Todo.Count | Should -Be 4
     }
 }
 
@@ -361,17 +367,230 @@ Describe "作る細かさと 記録まで の区画の書き方の決まり" -Ta
         testGramPartsWritten $layout $given ($layout.Length - 4 + $shift) | Should -Be $expected
     }
 
-    It "区画を足した後の目録（足す・まとめ直す・目録が無かった）" {
-        $toc = @{ Segments = @(@{ Name = "c0000000001.seg"; Length = 10 }); Old = @("c0000000000.seg"); Next = 2 }
-        $new = @(@{ Name = "c0000000002.seg"; Length = 20 })
-        $added = newGramTocAfter $toc $false @("c0000000001.seg") $new 3
-        (@($added.Segments | ForEach-Object { $_.Name }) -join ",") | Should -Be "c0000000001.seg,c0000000002.seg"
-        $added.Old.Count | Should -Be 0
-        $added.Next | Should -Be 3
-        $merged = newGramTocAfter $toc $true @("c0000000001.seg") $new 3
-        (@($merged.Segments | ForEach-Object { $_.Name }) -join ",") | Should -Be "c0000000002.seg"
-        ($merged.Old -join ",") | Should -Be "c0000000001.seg"
-        $fresh = newGramTocAfter $null $false @() $new 3
+    It "区画を足した後の目録（<name>）" -TestCases @(
+        @{ name = "足すだけ"; keep = 2; segments = "c0000000001.seg,c0000000002.seg,c0000000003.seg"; old = "" }
+        @{ name = "後ろの 1 つをまとめ直す"; keep = 1; segments = "c0000000001.seg,c0000000003.seg"; old = "c0000000002.seg" }
+        @{ name = "全部を作り直す"; keep = 0; segments = "c0000000003.seg"; old = "c0000000001.seg,c0000000002.seg" }
+    ) {
+        $toc = @{ Segments = @(@{ Name = "c0000000001.seg"; Length = 10 }, @{ Name = "c0000000002.seg"; Length = 15 }); Old = @("c0000000000.seg"); Next = 3 }
+        $after = newGramTocAfter $toc $keep @(@{ Name = "c0000000003.seg"; Length = 20 }) 4
+        (@($after.Segments | ForEach-Object { $_.Name }) -join ",") | Should -Be $segments
+        ($after.Old -join ",") | Should -Be $old
+        $after.Next | Should -Be 4
+    }
+
+    It "区画を足した後の目録（目録が無かった）" {
+        $fresh = newGramTocAfter $null 0 @(@{ Name = "c0000000002.seg"; Length = 20 }) 3
         (@($fresh.Segments | ForEach-Object { $_.Name }) -join ",") | Should -Be "c0000000002.seg"
+        $fresh.Old.Count | Should -Be 0
+    }
+}
+
+Describe "段階的なまとめ直し" -Tag Unit {
+    BeforeAll {
+        function script:newMergeSegment {
+            # getGramMergeStart に渡す区画の大きさ
+            param ([long]$live, [long]$listed = $live, [long]$postings = 10, [bool]$finer = $false)
+            return @{ LiveBytes = $live; ListedBytes = $listed; Postings = $postings; Finer = $finer }
+        }
+
+        function script:newFakeSegment {
+            # getGramUpdatePlan に渡す区画（items の並びのファイルを載せる。名前は大文字と小文字を区別せず昇順に並べる）
+            param ([object[]]$items, [string]$granularity = "document", [long]$postingsPerByte = 0)
+            $sorted = sortGramItemsByName $items
+            $postings = 0L
+            foreach ($item in $sorted) { $postings += [long]$item.Size }
+            if ($postingsPerByte -gt 0) { $postings = [long]($postings / $postingsPerByte) }
+            return @{
+                Names = [string[]]@($sorted | ForEach-Object { [string]$_.RelPath })
+                Ticks = [long[]]@($sorted | ForEach-Object { [long]$_.Ticks })
+                Sizes = [long[]]@($sorted | ForEach-Object { [long]$_.Size })
+                Header = @{ Granularity = $granularity; PostingCount = $postings }
+            }
+        }
+
+        function script:invokeGramRuns {
+            # インデックス作成の回を runs 回重ねたときの、getGramUpdatePlan の決めた数え直しを、ファイルを書かずにまねる。
+            # 始めに base 個のファイル（大きさ size）で区画を 1 つ作り、回ごとに change（引数: ファイルの表（名前 → @{ RelPath; Ticks; Size }）・回の番号）で
+            # ファイルを足す・変える・消す。区画は数えたファイルから作り、組の数（大きさ / postingsPerByte）が gramBatchPostings を超えれば分ける。
+            # 回ごとの @{ Recounted; Todo; Items; Segments; Rebuild; Added（足す側のファイルの数） } の並びを返す
+            param ([int]$base, [long]$size, [int]$runs, [scriptblock]$change, [long]$postingsPerByte = 100)
+            $files = [ordered]@{}
+            for ($i = 0; $i -lt $base; $i++) {
+                $name = "base\f{0:D5}.tsv" -f $i
+                $files[$name] = @{ RelPath = $name; Ticks = 1L; Size = $size }
+            }
+            $oldestFirst = New-Object System.Collections.Generic.List[object]
+            $log = New-Object System.Collections.Generic.List[hashtable]
+            for ($run = 0; $run -le $runs; $run++) {
+                if ($run -gt 0) { & $change $files $run }
+                $items = [object[]]@($files.Values)
+                $newestFirst = [object[]]@($oldestFirst.ToArray()); [Array]::Reverse($newestFirst)
+                $toc = if ($oldestFirst.Count -gt 0) { @{ Segments = @($oldestFirst | ForEach-Object { @{ Name = "x" } }) } } else { $null }
+                $plan = getGramUpdatePlan $items $newestFirst $toc "document"
+                $kept = @(); if ($plan.Keep -gt 0) { $kept = $oldestFirst.GetRange(0, $plan.Keep).ToArray() }
+                $oldestFirst = New-Object System.Collections.Generic.List[object]
+                foreach ($segment in $kept) { $oldestFirst.Add($segment) }
+                $todo = [object[]]@($plan.Todo)
+                if ($todo.Count -gt 0) {
+                    $counts = [int[]]@($todo | ForEach-Object { [int]([long]$_.Size / $postingsPerByte) })
+                    foreach ($batch in (splitGramBatches $counts)) {
+                        $oldestFirst.Add((newFakeSegment $todo[$batch.Start..($batch.Start + $batch.Count - 1)] "document" $postingsPerByte))
+                    }
+                }
+                $log.Add(@{ Recounted = $plan.Recounted; Todo = $todo.Count; Items = $items.Count; Segments = $oldestFirst.Count; Rebuild = $plan.Rebuild; Added = $todo.Count - $plan.Recounted })
+            }
+            return , $log.ToArray()
+        }
+    }
+
+    It "getGramMergeStart: <name>" -TestCases @(
+        @{ name = "足すものも空きも無ければまとめない"; sizes = @(100, 10); added = 0; expected = 2 }
+        @{ name = "すぐ前の区画が足す量の ratio 倍より大きければまとめない"; sizes = @(100, 30); added = 10; expected = 2 }
+        @{ name = "すぐ前の区画が ratio 倍以下ならまとめる"; sizes = @(100, 20); added = 10; expected = 1 }
+        @{ name = "まとめた量を足して、さらに前へ進む"; sizes = @(200, 50, 20); added = 10; expected = 1 }
+        @{ name = "いちばん古い区画も、まとめる量の ratio 倍以下ならまとめる"; sizes = @(60, 20); added = 10; expected = 0 }
+        @{ name = "目録が空なら足すだけ"; sizes = @(); added = 10; expected = 0 }
+    ) {
+        $segments = [object[]]@($sizes | ForEach-Object { newMergeSegment $_ })
+        getGramMergeStart $segments $added 2 0 | Should -Be $expected
+    }
+
+    It "getGramMergeStart: 小さい区画（floorBytes 以下）は、足す量が小さくても毎回まとめる" {
+        getGramMergeStart @((newMergeSegment 1000), (newMergeSegment 30), (newMergeSegment 15)) 1 2 20 | Should -Be 1
+        getGramMergeStart @((newMergeSegment 1000), (newMergeSegment 30), (newMergeSegment 15)) 1 2 0 | Should -Be 3
+    }
+
+    It "getGramMergeStart: いっぱいの区画と、作る細かさより細かい区画の手前で止める" {
+        # 生きている組の数（組の数 × 生きている大きさ / 載っている大きさ）が上限の半分以上ならいっぱい
+        ${gramBatchPostings} = 100
+        getGramMergeStart @((newMergeSegment 10 10 50), (newMergeSegment 5)) 100 2 0 | Should -Be 1
+        getGramMergeStart @((newMergeSegment 10 20 50), (newMergeSegment 5)) 100 2 0 | Should -Be 0
+        getGramMergeStart @((newMergeSegment 10 10 10 $true), (newMergeSegment 5)) 100 2 0 | Should -Be 1
+    }
+
+    It "getGramMergeStart: 載っている大きさの半分以上が生きていない区画があれば、そこから後ろをまとめる（細かい区画は見ない）" {
+        getGramMergeStart @((newMergeSegment 1000), (newMergeSegment 400 1000), (newMergeSegment 900)) 0 2 0 | Should -Be 1
+        getGramMergeStart @((newMergeSegment 1000), (newMergeSegment 500 1000), (newMergeSegment 900)) 0 2 0 | Should -Be 3
+        getGramMergeStart @((newMergeSegment 1000), (newMergeSegment 400 1000 10 $true), (newMergeSegment 900)) 0 2 0 | Should -Be 3
+        getGramMergeStart @((newMergeSegment 0 1000)) 0 2 0 | Should -Be 0
+    }
+
+    It "getGramMergeStart: まとめた後の区画の数が上限にかかるなら、かからなくなるまで前へ広げる" {
+        # 大きさが 3 倍ずつ育った 9 個の区画（段ではまとめない。まとめた後の数は 1）。足すと 10 個になり上限（まとめた後の数 + 8）にかかるので、
+        # 後ろの 2 つと一緒にまとめて 8 個にする
+        $segments = [object[]]@(8, 7, 6, 5, 4, 3, 2, 1, 0 | ForEach-Object { newMergeSegment ([long][Math]::Pow(3, $_ + 2)) })
+        getGramMergeStart $segments 1 2 0 | Should -Be 7
+        getGramMergeStart $segments 0 2 0 | Should -Be 9
+    }
+
+    It "testGramSegmentFull: <name>" -TestCases @(
+        @{ name = "生きている組が上限の半分以上"; live = 10; listed = 10; postings = 50; expected = $true }
+        @{ name = "生きている組が上限の半分より少ない"; live = 10; listed = 10; postings = 49; expected = $false }
+        @{ name = "生きていない分を除くと半分より少ない"; live = 5; listed = 10; postings = 60; expected = $false }
+        @{ name = "載っている大きさが 0"; live = 0; listed = 0; postings = 60; expected = $false }
+    ) {
+        testGramSegmentFull (newMergeSegment $live $listed $postings) 100 | Should -Be $expected
+    }
+
+    It "getGramMergeSegments は新しい順の区画を古い順の大きさにし、作る細かさより細かい区画に印を付ける" {
+        $older = newFakeSegment @((newItem "a.tsv" 5 7), (newItem "b.tsv" 5 3)) "record"
+        $newer = newFakeSegment @((newItem "c.tsv" 5 4)) "document"
+        $live = @{ LiveBytes = [long[]]@(4, 7) }
+        $list = getGramMergeSegments @($newer, $older) $live "document"
+        ($list | ForEach-Object { "$($_.LiveBytes)/$($_.ListedBytes)/$($_.Postings)/$($_.Finer)" }) -join "," | Should -Be "7/10/10/True,4/4/4/False"
+        (getGramMergeSegments @($newer, $older) $live "record" | ForEach-Object { $_.Finer }) -join "," | Should -Be "False,False"
+    }
+
+    It "getGramAddedBytes は、数えられない大きさのファイルを除いて足す" {
+        ${contentIndexSearchMaxBytes} = 100
+        getGramAddedBytes @((newItem "a.tsv" 5 40), (newItem "b.tsv" 5 101), (newItem "c.tsv" 5 100)) | Should -Be 140
+        getGramAddedBytes @() | Should -Be 0
+    }
+
+    It "getGramUpdatePlan: 足すファイルと、まとめる後ろの区画に生きている記録のあるファイルだけを数え直す" {
+        $items = @((newItem "a.tsv" 5 100), (newItem "b.tsv" 5 10), (newItem "c.tsv" 6 10), (newItem "d.tsv" 5 10))
+        $base = newFakeSegment @((newItem "a.tsv" 5 100), (newItem "c.tsv" 5 10))
+        $small = newFakeSegment @((newItem "b.tsv" 5 10))
+        $toc = @{ Segments = @(@{ Name = "c0000000001.seg" }, @{ Name = "c0000000002.seg" }) }
+        ${gramMergeFloorBytes} = 0
+        $plan = getGramUpdatePlan $items @($small, $base) $toc "document"
+        $plan.Rebuild | Should -BeFalse
+        $plan.Merge | Should -BeTrue
+        $plan.Keep | Should -Be 1
+        $plan.Recounted | Should -Be 1
+        @($plan.Todo | ForEach-Object { $_.RelPath }) -join "," | Should -Be "b.tsv,c.tsv,d.tsv"
+    }
+
+    It "getGramUpdatePlan: 名前が昇順でない区画・作る細かさにそろっていない区画があれば、全部を作り直す" {
+        $items = @((newItem "a.tsv"), (newItem "b.tsv"))
+        $toc = @{ Segments = @(@{ Name = "c0000000001.seg" }) }
+        $unsorted = newFakeSegment @((newItem "a.tsv"), (newItem "b.tsv"))
+        $unsorted.Names = [string[]]@("b.tsv", "a.tsv")
+        $plan = getGramUpdatePlan $items @($unsorted) $toc "document"
+        $plan.Rebuild | Should -BeTrue
+        $plan.Keep | Should -Be 0
+        $plan.Todo.Count | Should -Be 2
+        $document = newFakeSegment @((newItem "a.tsv"), (newItem "b.tsv"))
+        $plan = getGramUpdatePlan $items @($document) $toc "record"
+        $plan.Rebuild | Should -BeTrue
+        $plan.Recounted | Should -Be 2
+        (getGramUpdatePlan $items @($document) $toc "document").Todo.Count | Should -Be 0
+    }
+
+    It "getGramUpdatePlan: 目録が無ければ全部を足す（まとめ直しではない）" {
+        $plan = getGramUpdatePlan @((newItem "a.tsv"), (newItem "b.tsv")) @() $null "record"
+        $plan.Rebuild | Should -BeFalse
+        $plan.Merge | Should -BeFalse
+        $plan.Todo.Count | Should -Be 2
+        $plan.Recounted | Should -Be 0
+    }
+
+    It "インデックス作成を 100 回重ねて 1 つずつ足しても、古い大きな区画は数え直さず、区画の数も増え続けない" {
+        # 300 ファイル（150 MB）の区画に、回ごとに 500 KB のファイルを 1 つ足す（100 回で 50 MB。古い区画の生きている大きさの半分に届かない）
+        $log = invokeGramRuns 300 500KB 100 { param ($files, $run) $name = "new\f{0:D5}.tsv" -f $run; $files[$name] = @{ RelPath = $name; Ticks = 1L; Size = 500KB } }
+        $runs = $log[1..($log.Count - 1)]
+        @($runs | Where-Object { $_.Rebuild }).Count | Should -Be 0
+        # 古い区画の 300 ファイルは 1 回も数え直さない（数え直すのは、その後に足したファイルだけ）
+        @(for ($run = 1; $run -lt $log.Count; $run++) { if ($log[$run].Recounted -gt $run - 1) { $run } }).Count | Should -Be 0
+        ($runs | ForEach-Object { $_.Segments } | Measure-Object -Maximum).Maximum | Should -BeLessOrEqual 5
+        # 100 回で数え直した文書の合計は、足した文書の数（100）の数倍に収まる（全部を毎回数え直すと 3 万を超える）
+        ($runs | ForEach-Object { $_.Recounted } | Measure-Object -Sum).Sum | Should -BeLessOrEqual 1000
+    }
+
+    It "同じファイルを 100 回変えても、数え直す文書の数と区画の数は増えない" {
+        $log = invokeGramRuns 300 500KB 100 { param ($files, $run) $files["base\f00007.tsv"] = @{ RelPath = "base\f00007.tsv"; Ticks = [long](1 + $run); Size = 500KB } }
+        $runs = $log[1..($log.Count - 1)]
+        ($runs | ForEach-Object { $_.Recounted } | Measure-Object -Maximum).Maximum | Should -Be 0
+        ($runs | ForEach-Object { $_.Segments } | Measure-Object -Maximum).Maximum | Should -BeLessOrEqual 2
+    }
+
+    It "全部を数え直すのは、足した量が古い区画の生きている大きさの半分に届いてから" {
+        # 40 ファイル（20 MB）の区画に、回ごとに 500 KB のファイルを 1 つ足す。足した分が 10 MB（20 ファイル）に届くまでは古い区画を数え直さない
+        $log = invokeGramRuns 40 500KB 30 { param ($files, $run) $name = "new\f{0:D5}.tsv" -f $run; $files[$name] = @{ RelPath = $name; Ticks = 1L; Size = 500KB } }
+        $first = @(for ($run = 1; $run -lt $log.Count; $run++) { if ($log[$run].Recounted -ge 40) { $run } })[0]
+        $first | Should -BeGreaterOrEqual 20
+        $log[$first].Rebuild | Should -BeFalse
+    }
+
+    It "大きいインデックス（いっぱいの区画）は、足した量が増えても、いっぱいの区画を数え直さない" {
+        # 組の数の上限を、古い区画がいっぱいになる大きさにする（20 MB = 組 20 万。上限 30 万の半分以上）
+        ${gramBatchPostings} = 300000
+        $log = invokeGramRuns 40 500KB 60 { param ($files, $run) $name = "new\f{0:D5}.tsv" -f $run; $files[$name] = @{ RelPath = $name; Ticks = 1L; Size = 500KB } }
+        $runs = $log[1..($log.Count - 1)]
+        @($runs | Where-Object { $_.Rebuild }).Count | Should -Be 0
+        @(for ($run = 1; $run -lt $log.Count; $run++) { if ($log[$run].Recounted -gt $run - 1) { $run } }).Count | Should -Be 0
+        ($runs | ForEach-Object { $_.Segments } | Measure-Object -Maximum).Maximum | Should -BeLessOrEqual 6
+    }
+
+    It "ファイルの半分を消すと、その区画の生きているファイルだけを数え直してまとめる" {
+        $log = invokeGramRuns 40 500KB 2 { param ($files, $run)
+            if ($run -eq 1) { for ($i = 0; $i -lt 20; $i++) { $files.Remove(("base\f{0:D5}.tsv" -f $i)) } }
+            if ($run -eq 2) { for ($i = 20; $i -lt 21; $i++) { $files.Remove(("base\f{0:D5}.tsv" -f $i)) } }
+        }
+        # ちょうど半分が生きている間はまとめない。半分より少なくなったらまとめる
+        $log[1].Todo | Should -Be 0
+        $log[2].Recounted | Should -Be 19
+        $log[2].Segments | Should -Be 1
     }
 }

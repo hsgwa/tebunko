@@ -238,6 +238,7 @@ Describe "テストの既定のワークスペース" -Tag Meta {
             "tools/perf/measure_index.ps1"   = $childReason
             "tools/perf/measure_export.ps1"  = $childReason
             "tools/perf/measure_full_export.ps1" = $childReason
+            "tools/perf/measure_gram_steps.ps1" = "perf.yml の実行機の上だけで動く。本文インデックス（-Index）と gram 索引の置き場（-Gram）を引数で渡し、ワークスペース・設定には触らない。書くのは -Index の pack・更新日時（終わりに元に戻す）・-Gram の下・-Out だけ"
             "tools/perf/new_scattered_data.ps1" = "TSV のファイル名の関数（toIndexFileName）を借りるだけで、ワークスペース・設定には触らない。書くのは -Dest の下と -Words のファイルだけ"
         }
         (getUnlistedLibReaders $files $guarded $excluded) -join ", " | Should -Be ""

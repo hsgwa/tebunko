@@ -117,6 +117,9 @@ Describe "gram 索引を作って絞る" -Tag Io {
     }
 
     It "新しいファイルは区画として足し、更新されたファイルは新しい区画の内容を使う" {
+        # 古い区画をまとめ直さない（新しい区画の内容が古い区画の内容に勝つことを確かめる）
+        ${gramMergeRatio} = 0
+        ${gramMergeFloorBytes} = 0
         $tree = newGramTree "$TestDrive\s4"
         [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
         putContentIndex $tree.Index "営業" "d" "D.xlsx" "追加した新しい帳票" | Out-Null
@@ -139,14 +142,15 @@ Describe "gram 索引を作って絞る" -Tag Io {
         (candidateRels "モニター" $tree) -split ";" | Should -Contain "営業\b\content_index.xlsx.001.tsv"
     }
 
-    It "区画が上限を超えたら 1 つにまとめ直し、外した区画は 1 世代だけ残し、その次に消す" {
+    It "小さい区画は足すたびにまとめ直し、外した区画は 1 世代だけ残し、その次に消す" {
         $tree = newGramTree "$TestDrive\s6"
         $dir = "$($tree.Gram)\営業"
-        for ($i = 0; $i -lt 9; $i++) {
+        for ($i = 0; $i -lt 3; $i++) {
             putContentIndex $tree.Index "営業" "n$i" "N$i.xlsx" "追加の本文 $i" | Out-Null
             $r = updateGramIndexOf $tree.Index $tree.Gram "営業"
         }
         $r.Merged | Should -BeTrue
+        $r.Rebuilt | Should -BeFalse
         $toc = readGramToc $dir
         $toc.Segments.Count | Should -Be 1
         $toc.Old.Count | Should -BeGreaterThan 0
@@ -470,43 +474,120 @@ Describe "getFilesGramValues（スレッドに分けて数える）" -Tag Io {
         $pooled[2] | Should -Not -BeNullOrEmpty
     }
 }
-Describe "まとめ直しの基準（生きている組の数）" -Tag Io {
+Describe "段階的なまとめ直し" -Tag Io {
     BeforeAll {
         function script:segmentCount {
             param ($tree)
             return (readGramToc "$($tree.Gram)\営業").Segments.Count
         }
-    }
 
-    It "まとめて 2 区画以上になったあと、次の 1 回ではまとめない" {
-        ${gramBatchPostings} = 30
-        $tree = newGramTree "$TestDrive\mg1"
-        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
-        $merged = $false
-        for ($i = 0; $i -lt 60 -and !$merged; $i++) {
-            putContentIndex $tree.Index "営業" "m$i" "M$i.xlsx" "追加の帳票 $i の本文です" | Out-Null
-            $merged = (updateGramIndexOf $tree.Index $tree.Gram "営業").Merged
-        }
-        $merged | Should -BeTrue
-        (segmentCount $tree) | Should -BeGreaterOrEqual 2
-        putContentIndex $tree.Index "営業" "next" "Next.xlsx" "まとめた直後に足す本文" | Out-Null
-        $result = updateGramIndexOf $tree.Index $tree.Gram "営業"
-        $result.Added | Should -BeGreaterThan 0
-        $result.Merged | Should -BeFalse
-    }
-
-    It "同じファイルを何度も変えて足し続けても、区画の数がまとめた後の数 + 8 を超えない" {
-        ${gramBatchPostings} = 30
-        $tree = newGramTree "$TestDrive\mg2"
-        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
-        $max = 0
-        for ($i = 0; $i -lt 50; $i++) {
-            putContentIndex $tree.Index "営業" "b" "B.xlsx" "千代田区の見積書 第 $i 版の内容" | Out-Null
+        function script:newBaseTree {
+            # base 個のファイルを持つインデックス「営業」を作り、gram 索引を作る
+            param ([string]$base, [int]$count)
+            $index = "$base\index"
+            for ($i = 0; $i -lt $count; $i++) {
+                putContentIndex $index "営業" ("b{0:D2}" -f $i) "B$i.xlsx" "帳票 $i の本文 見積書 第 $i 版 部署$($i % 5)" | Out-Null
+            }
+            $tree = @{ Index = $index; Gram = "$base\gram" }
             [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+            return $tree
+        }
+
+        # 何回もインデックス作成を重ねてまとめ直した索引と、同じファイルから 1 回で作った索引（どのテストも読むだけ）
+        ${gramMergeFloorBytes} = 0
+        $script:grown = newBaseTree "$TestDrive\grow" 30
+        $script:growLog = New-Object System.Collections.Generic.List[hashtable]
+        for ($run = 1; $run -le 12; $run++) {
+            putContentIndex $script:grown.Index "営業" ("n{0:D2}" -f $run) "N$run.xlsx" "追加の帳票 $run 見積書 第 $run 版" | Out-Null
+            if ($run % 4 -eq 0) {
+                putContentIndex $script:grown.Index "営業" ("n{0:D2}" -f ($run - 1)) "N$run.xlsx" "書き換えた帳票 $run 請求書" | Out-Null
+            }
+            $script:growLog.Add((updateGramIndexOf $script:grown.Index $script:grown.Gram "営業"))
+        }
+        ${gramMergeFloorBytes} = 4MB
+        $script:whole = @{ Index = $script:grown.Index; Gram = "$TestDrive\grow\whole" }
+        [void](updateGramIndexOf $script:whole.Index $script:whole.Gram "営業")
+    }
+
+    It "インデックス作成を重ねても、まとめ直すのは後ろの区画の文書だけで、全部を数え直さない" {
+        $script:growLog.Count | Should -Be 12
+        @($script:growLog | Where-Object { $_.Rebuilt }).Count | Should -Be 0
+        @($script:growLog | Where-Object { $_.Merged }).Count | Should -BeGreaterThan 0
+        for ($run = 1; $run -le 12; $run++) {
+            # 数え直すのは、始めに作った 30 ファイルの区画の後に足したファイルだけ
+            $script:growLog[$run - 1].Recounted | Should -BeLessOrEqual ($run - 1)
+        }
+    }
+
+    It "区画の数と大きさが上限の中に収まる" {
+        (segmentCount $script:grown) | Should -BeLessOrEqual 4
+        $dir = "$($script:grown.Gram)\営業"
+        $toc = readGramToc $dir
+        $listed = 0
+        foreach ($entry in $toc.Segments) {
+            $segment = openGramSegment "$dir\$($entry.Name)" $entry.Length
+            try { $listed += $segment.Header.FileCount } finally { closeGramSegments @($segment) }
+        }
+        # 書き換えたファイルの古い記録が残っても、載っている記録はファイルの数の 2 倍を超えない
+        $listed | Should -BeLessOrEqual (2 * (findContentIndexFiles $script:grown.Index "営業" $true).Count)
+    }
+
+    It "まとめ直しの後の候補と当たりは、1 回で作った索引・全部を照合したときと同じ: <word>" -TestCases @(
+        @{ word = "見積書" }
+        @{ word = "帳票 7" }
+        @{ word = "追加の帳票" }
+        @{ word = "請求書" }
+        @{ word = "部署3" }
+        @{ word = "存在しない語" }
+    ) {
+        $kept = candidateRels $word $script:grown
+        $kept | Should -Be (candidateRels $word $script:whole)
+        $items = findContentIndexFiles $script:grown.Index "営業" $true
+        # 1 つも外せなかった（$null）ときは、全部を照合する
+        if ($null -eq $kept) { $kept = (@($items | ForEach-Object { $_.RelPath }) -join ";") }
+        $hits = New-Object System.Collections.Generic.List[string]
+        $all = New-Object System.Collections.Generic.List[string]
+        foreach ($item in $items) {
+            $body = (getContentIndexBodyText (readContentIndexText $item.Path)).ToLowerInvariant()
+            if ($body.Contains($word.ToLowerInvariant())) {
+                $all.Add($item.RelPath)
+                if (@($kept -split ";") -contains $item.RelPath) { $hits.Add($item.RelPath) }
+            }
+        }
+        ($hits -join ";") | Should -Be ($all -join ";")
+    }
+
+    It "同じファイルを何度も変えて足し続けても、ほかのファイルは数え直さず、区画の数も増えない" {
+        ${gramMergeFloorBytes} = 0
+        $tree = newBaseTree "$TestDrive\mg2" 10
+        $max = 0
+        for ($i = 0; $i -lt 20; $i++) {
+            putContentIndex $tree.Index "営業" "b" "B.xlsx" "千代田区の見積書 第 $i 版の内容" | Out-Null
+            $result = updateGramIndexOf $tree.Index $tree.Gram "営業"
+            $result.Files | Should -Be 1
+            $result.Recounted | Should -Be 0
             $max = [Math]::Max($max, (segmentCount $tree))
         }
-        # 今ある 3 ファイルの組は 100 に満たない（まとめた後は 4 区画以下）。重複を数えていると、これを大きく超えて増える
-        $max | Should -BeLessOrEqual ([Math]::Ceiling(100 / 30) + 8 + 1)
+        $max | Should -BeLessOrEqual 2
+        candidateRels "千代田区" $tree | Should -Be "営業\b\content_index.xlsx.001.tsv"
+    }
+
+    It "ファイルを消して区画の半分より多くが生きていなくなったら、足すものが無くても生きているファイルだけでまとめ直す" {
+        ${gramMergeFloorBytes} = 0
+        $tree = newGramTree "$TestDrive\mg3"
+        [void](updateGramIndexOf $tree.Index $tree.Gram "営業")
+        [System.IO.Directory]::Delete("$($tree.Index)\営業\a", $true)
+        $result = updateGramIndexOf $tree.Index $tree.Gram "営業"
+        $result.Merged | Should -BeFalse
+        [System.IO.Directory]::Delete("$($tree.Index)\営業\b", $true)
+        $result = updateGramIndexOf $tree.Index $tree.Gram "営業"
+        $result.Merged | Should -BeTrue
+        $result.Recounted | Should -Be 1
+        $toc = readGramToc "$($tree.Gram)\営業"
+        $toc.Segments.Count | Should -Be 1
+        $toc.Old.Count | Should -Be 1
+        # まとめ直した区画で、残ったファイルを外せる（消したファイルは列挙に出ない）
+        candidateRels "モニター" $tree | Should -Be ""
     }
 }
 Describe "検索のあいだに索引が書き換わっても、結果は漏れない（正しい絞り込みか、絞らない）" -Tag Io {
