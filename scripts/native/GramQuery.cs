@@ -75,11 +75,26 @@ namespace Tebunko.Native
             catch (InvalidDataException e)
             {
                 // 記録の一覧が決まりに合わない（壊れている）。文書の一覧だけで絞る
-                GramQueryResult result = new GramQueryResult();
-                result.Done = false;
-                result.Reason = e.Message;
-                return result;
+                return Unreadable(e.Message);
             }
+            catch (OverflowException e)
+            {
+                // 壊れた値で計算があふれた。壊れた区画として扱い、呼ぶ側に覚えさせる（例外で返すと、検索のたびにやり直す）
+                return Unreadable(e.Message);
+            }
+            catch (OutOfMemoryException e)
+            {
+                // 壊れた値で大きな配列を作ろうとした（確保の前に長さを確かめるので、ふつうは起きない）。上と同じ
+                return Unreadable(e.Message);
+            }
+        }
+
+        static GramQueryResult Unreadable(string reason)
+        {
+            GramQueryResult result = new GramQueryResult();
+            result.Done = false;
+            result.Reason = reason;
+            return result;
         }
     }
 
@@ -88,6 +103,8 @@ namespace Tebunko.Native
         // 記録の一覧の塊の縮め方（gram-index.md「記録の一覧（RECL）」）
         const byte BlockRaw = 0;
         const byte BlockDeflate = 1;
+        // Deflate で戻した長さが、縮めた長さの何倍までありうるか（Deflate の決まりの上限）
+        const long DeflateMaxRatio = 1032;
 
         readonly GramQueryRequest request;
         readonly Stream stream;
@@ -126,35 +143,8 @@ namespace Tebunko.Native
                 throw new ArgumentException("節がありません。", "request");
             }
 
-            // 辞書で引き、文書の一覧の行を読む。載っていない 2-gram があれば候補は無い
-            int[] numbers = new int[grams.Count];
-            int[][] rows = new int[grams.Count][];
-            for (int i = 0; i < grams.Count; i++)
-            {
-                numbers[i] = FindGram(grams[i]);
-                if (numbers[i] < 0)
-                {
-                    return result;
-                }
-                int[] pair = ReadInts(request.OffsetsPos + 4L * numbers[i], 2);
-                if (pair[0] < 0 || pair[1] < pair[0])
-                {
-                    throw new InvalidDataException("辞書の文書の一覧の始まりが減っています。");
-                }
-                rows[i] = ReadInts(request.PostingsPos + 4L * pair[0], pair[1] - pair[0]);
-            }
-
-            // 文書まで の絞り（全部の 2-gram を含む文書）
-            HashSet<int> documents = new HashSet<int>(rows[0]);
-            for (int i = 1; i < rows.Length && documents.Count > 0; i++)
-            {
-                documents.IntersectWith(rows[i]);
-            }
-            if (documents.Count == 0)
-            {
-                return result;
-            }
-
+            // 記録の一覧の頭と、区画を初めて引くときは塊の始まりの表全部を、候補が無いと分かって返すより前に確かめる
+            // （Done = true を返した区画は、呼ぶ側が確かめ済みとして覚え、次からは確かめない）
             int g = request.GramCount;
             if (request.RecordListLength < 16L + 8L * g)
             {
@@ -175,6 +165,37 @@ namespace Tebunko.Native
             {
                 CheckStarts(g, head[1], blocksLength);
             }
+
+            // 辞書で引き、文書の一覧の行を読む。載っていない 2-gram があれば候補は無い
+            int[] numbers = new int[grams.Count];
+            int[][] rows = new int[grams.Count][];
+            for (int i = 0; i < grams.Count; i++)
+            {
+                numbers[i] = FindGram(grams[i]);
+                if (numbers[i] < 0)
+                {
+                    return result;
+                }
+                int[] pair = ReadInts(request.OffsetsPos + 4L * numbers[i], 2);
+                // 1 つの 2-gram の行に、同じ文書は 1 回だけ載る（行の長さは文書の数を超えない）
+                if (pair[0] < 0 || pair[1] < pair[0] || (long)pair[1] - pair[0] > request.FileCount)
+                {
+                    throw new InvalidDataException("辞書の文書の一覧の始まりが合いません。");
+                }
+                rows[i] = ReadInts(request.PostingsPos + 4L * pair[0], pair[1] - pair[0]);
+            }
+
+            // 文書まで の絞り（全部の 2-gram を含む文書）
+            HashSet<int> documents = new HashSet<int>(rows[0]);
+            for (int i = 1; i < rows.Length && documents.Count > 0; i++)
+            {
+                documents.IntersectWith(rows[i]);
+            }
+            if (documents.Count == 0)
+            {
+                return result;
+            }
+
             int[] recordCounts = ReadInts(request.RecordsPos, request.FileCount);
 
             // 文書ごとの候補の記録（まだ記録で絞っていない文書は null）
@@ -361,9 +382,10 @@ namespace Tebunko.Native
             }
             int position = 1;
             long length = ReadVarint(block, ref position);
-            if (length > int.MaxValue)
+            // Deflate は 1 バイトから最大 1032 バイトまでしか戻らない。名乗る長さがそれを超えれば、確保する前に壊れていると分かる
+            if (length > (long)(block.Length - position) * DeflateMaxRatio)
             {
-                throw new InvalidDataException("記録の一覧の塊の中身が大きすぎます。");
+                throw new InvalidDataException("記録の一覧の塊の中身の長さが縮めた長さと合いません。");
             }
             byte[] content = new byte[length];
             using (MemoryStream source = new MemoryStream(block, position, block.Length - position))
@@ -438,40 +460,43 @@ namespace Tebunko.Native
             return -1;
         }
 
+        // 区画の外を指す数・位置は、配列を確保する前に壊れた区画として扱う（壊れた値で大きな配列を作らない）
         int[] ReadInts(long position, int count)
         {
+            byte[] bytes = ReadBytes(position, 4L * count);
             int[] values = new int[count];
-            if (count > 0)
-            {
-                Buffer.BlockCopy(ReadBytes(position, checked(count * 4)), 0, values, 0, count * 4);
-            }
+            Buffer.BlockCopy(bytes, 0, values, 0, bytes.Length);
             return values;
         }
 
         long[] ReadLongs(long position, int count)
         {
+            byte[] bytes = ReadBytes(position, 8L * count);
             long[] values = new long[count];
-            if (count > 0)
-            {
-                Buffer.BlockCopy(ReadBytes(position, checked(count * 8)), 0, values, 0, count * 8);
-            }
+            Buffer.BlockCopy(bytes, 0, values, 0, bytes.Length);
             return values;
         }
 
-        byte[] ReadBytes(long position, int count)
+        byte[] ReadBytes(long position, long count)
         {
+            CheckInside(position, count);
             byte[] buffer = new byte[count];
-            ReadInto(position, buffer, count);
+            ReadInto(position, buffer, (int)count);
             return buffer;
+        }
+
+        void CheckInside(long position, long count)
+        {
+            if (position < 0 || count < 0 || count > int.MaxValue || count > stream.Length - position)
+            {
+                throw new InvalidDataException("区画のファイルの外を読もうとしました。");
+            }
         }
 
         // 区画の position から count バイト読む（区画の外・途中で終わるときは、壊れた区画として扱う）
         void ReadInto(long position, byte[] buffer, int count)
         {
-            if (position < 0 || position + count > stream.Length)
-            {
-                throw new InvalidDataException("区画のファイルの外を読もうとしました。");
-            }
+            CheckInside(position, count);
             stream.Seek(position, SeekOrigin.Begin);
             int done = 0;
             while (done < count)

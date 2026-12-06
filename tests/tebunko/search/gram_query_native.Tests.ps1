@@ -20,8 +20,9 @@ BeforeAll {
     }
 
     function script:newQueryTree {
-        # 語の種類ごとの当たりと外れを持つインデックスを作り、gram 索引を作る。@{ Index; Gram } を返す
-        param ([string]$base)
+        # 語の種類ごとの当たりと外れを持つインデックスを作り、gram 索引を作る。@{ Index; Gram } を返す。
+        # deflate を付けると、続いた行に同じ 2-gram が出る文書を足す（記録の一覧の塊が Deflate で縮まる）
+        param ([string]$base, [switch]$deflate)
         $index = "$base\index"
         putPlaces $index "a" "A.xlsx" @(@{ Place = "S1"; Text = "契約書の送付`n関係ない行`n東京の契約書" }, @{ Place = "S2"; Text = "要約書のみ`n見積No.12345" })
         # 契約・約書の 2-gram を別々の行に持つ（文書まで では候補、行まで では外れる。散らばる組）
@@ -34,6 +35,9 @@ BeforeAll {
         putPlaces $index "e" "E.xlsx" @(@{ Place = "S"; Text = "Hello World`nhello`nWORLD peace" })
         putPlaces $index "f" "F.docx" @(@{ Place = "S"; Text = "見積書`n契約`t書`nＡＢＣ abc" })
         putPlaces $index "g" "G.xlsx" @(@{ Place = "S"; Text = "まったく別の本文" })
+        if ($deflate) {
+            putPlaces $index "h" "H.xlsx" @(@{ Place = "S"; Text = (@(1..80 | ForEach-Object { "かきくけこさしすせそ" }) -join "`n") })
+        }
         [void](updateGramIndexOf $index "$base\gram" "営業")
         return @{ Index = $index; Gram = "$base\gram" }
     }
@@ -226,38 +230,72 @@ Describe "記録まで の区画を C# の部品で引いて絞る" -Tag Io -Ski
         $second.Gram.Records | Should -Be $first.Gram.Records
     }
 
-    It "記録の一覧が決まりに合わない区画は、文書の一覧だけで絞る（<name>）" -TestCases @(
-        @{ name = "よく出る 2-gram の数が 2-gram の数を超える"; at = "frequent" }
-        @{ name = "長さ 0 の塊の数がよく出る 2-gram の数と違う"; at = "count" }
-        @{ name = "塊の縮め方を知らない"; at = "block" }
+    It "記録の一覧が決まりに合わない区画は、覚えて文書の一覧だけで絞る（<name>）" -TestCases @(
+        @{ name = "よく出る 2-gram の数が 2-gram の数を超える"; at = "frequent"; word = "契約書" }
+        @{ name = "長さ 0 の塊の数がよく出る 2-gram の数と違う"; at = "count"; word = "契約書" }
+        @{ name = "長さ 0 の塊の数が違う区画を、0 件の語の後に引く"; at = "count"; word = "契約書"; first = "存在しない語" }
+        @{ name = "塊の縮め方を知らない"; at = "block"; word = "契約書" }
+        @{ name = "項目が塊の外に出る"; at = "entry"; word = "契約書" }
+        @{ name = "記録の番号が記録の数以上"; at = "record"; word = "契約書" }
+        @{ name = "可変長の符号が 5 バイトを超える"; at = "varint"; word = "契約書" }
+        @{ name = "Deflate の中身が壊れている"; at = "deflate"; word = "かきくけこさしすせそ" }
+        @{ name = "Deflate で戻した長さが違う"; at = "length"; word = "かきくけこさしすせそ" }
     ) {
-        param ($name, $at)
-        $tree = newQueryTree "$TestDrive\broken$([guid]::NewGuid().ToString('N'))"
+        param ($name, $at, $word, $first)
+        $tree = newQueryTree "$TestDrive\broken$([guid]::NewGuid().ToString('N'))" -deflate:($at -in @("deflate", "length"))
         $dir = "$($tree.Gram)\営業"
         $path = "$dir\$((readGramToc $dir).Segments[0].Name)"
         $bytes = [System.IO.File]::ReadAllBytes($path)
         $header = convertFromGramSegmentHeader $bytes
         $recl = $header.Parts["RECL"].Offset
         $g = $header.GramCount
+        $blocksPos = $recl + 16 + 8 * $g
+        # 「契約」の塊の位置（そのまま の塊。中身は 営業\a・営業\b・営業\f の項目の順で、営業\a の項目は 長さ・記録 5・記録 7 の差分）
+        $segment = openFirstSegment $tree
+        try { $number = findGramInSegment $segment ((newSearchFilter "契約書" $true).Clauses[0].Grams[0]) } finally { closeGramSegments @($segment) }
+        $contract = $blocksPos + [System.BitConverter]::ToInt64($bytes, $recl + 8 + 8 * $number)
+        $bytes[$contract] | Should -Be 0
         switch ($at) {
             "frequent" { [System.Array]::Copy([System.BitConverter]::GetBytes([int]($g + 1)), 0, $bytes, $recl + 4, 4) }
             "count" { [System.Array]::Copy([System.BitConverter]::GetBytes([int]([System.BitConverter]::ToInt32($bytes, $recl + 4) + 1)), 0, $bytes, $recl + 4, 4) }
-            "block" {
-                # 「契約」の塊の頭の 1 バイト（縮め方）を知らない値にする
-                $segment = openFirstSegment $tree
-                try { $number = findGramInSegment $segment ((newSearchFilter "契約書" $true).Clauses[0].Grams[0]) } finally { closeGramSegments @($segment) }
-                $start = [System.BitConverter]::ToInt64($bytes, $recl + 8 + 8 * $number)
-                $bytes[$recl + 16 + 8 * $g + $start] = 9
+            "block" { $bytes[$contract] = 9 }
+            "entry" { $bytes[$contract + 1] = 0x7F }
+            "record" { $bytes[$contract + 2] = 0x7F }
+            "varint" { for ($k = 1; $k -le 6; $k++) { $bytes[$contract + $k] = 0x80 } }
+            default {
+                # Deflate の塊を全部壊す（中身の頭を知らない縮め方の値にする・名乗る長さを 1 ずらす）
+                $broken = 0
+                for ($t = 0; $t -lt $g; $t++) {
+                    $start = [System.BitConverter]::ToInt64($bytes, $recl + 8 + 8 * $t)
+                    if ([System.BitConverter]::ToInt64($bytes, $recl + 16 + 8 * $t) -eq $start -or $bytes[$blocksPos + $start] -ne 1) { continue }
+                    $p = $blocksPos + $start + 1
+                    if ($at -eq "length") {
+                        $bytes[$p] = $(if (($bytes[$p] -band 0x7F) -gt 0) { $bytes[$p] - 1 } else { $bytes[$p] + 1 })
+                    } else {
+                        while ($bytes[$p] -band 0x80) { $p++ }
+                        $bytes[$p + 1] = 0xFF
+                    }
+                    $broken++
+                }
+                $broken | Should -BeGreaterThan 0
             }
         }
         [System.IO.File]::WriteAllBytes($path, $bytes)
         $files = (getContentIndexFiles @($tree.Index)).ContentIndexFiles
-        $got = getGramContentIndexFiles "契約書" $true @($tree.Index) $tree.Index $tree.Gram
+        $cache = newGramSegmentCache
+        if ($first) { [void](getGramContentIndexFiles $first $true @($tree.Index) $tree.Index $tree.Gram -segmentCache $cache) }
+        $got = getGramContentIndexFiles $word $true @($tree.Index) $tree.Index $tree.Gram -segmentCache $cache
         $got | Should -Not -BeNullOrEmpty
         $got.Gram.Records | Should -BeNullOrEmpty
-        # 文書まで で絞るので、散らばる組のファイル（営業\b）も残る
-        @($got.ContentIndexFiles | ForEach-Object { $_.RelPath }) | Should -Contain "営業\b\content_index.xlsx.001.tsv"
-        hitKeys (searchContentIndex "契約書" $got.ContentIndexFiles $true 0) | Should -Be (hitKeys (searchContentIndex "契約書" $files $true 0))
+        # 読めなかった区画として覚える（次の検索でも C# に渡さない）
+        @(getGramSegmentCacheItems $cache)[0].Segment.RecordUnreadable | Should -BeTrue
+        if ($word -eq "契約書") {
+            # 文書まで で絞るので、散らばる組のファイル（営業\b）も残る
+            @($got.ContentIndexFiles | ForEach-Object { $_.RelPath }) | Should -Contain "営業\b\content_index.xlsx.001.tsv"
+        }
+        $full = searchContentIndex $word $files $true 0
+        @($full.Hits).Count | Should -BeGreaterThan 0
+        hitKeys (searchContentIndex $word $got.ContentIndexFiles $true 0) | Should -Be (hitKeys $full)
     }
 }
 
