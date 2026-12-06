@@ -5332,11 +5332,11 @@
 </tr>
 <tr>
 <td>Excel に回す理由（<code>Reason</code>）</td>
-<td><code>not-zip</code>（ZIP として開けない）・<code>strict</code>（Strict OOXML）・<code>malformed: &lt;部品&gt;</code>（ブックの部品が無い）・<code>size: part</code>・<code>size: total</code>・<code>xml depth</code>（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・<code>sheet-type: &lt;種類&gt;</code>（ワークシートでもグラフシートでもない表示中のシート）・<code>show-formulas</code>（数式を表示するシート）・<code>no-cached-value</code>（数式の結果が保存されていないセル）・<code>rich-value</code>（値のメタデータのあるセル。データ型・セル内の画像）・<code>date-cell</code>（日付の型のセル）・<code>cell-type: &lt;型&gt;</code>（知らない型のセル）・<code>unsupported-format: &lt;部品&gt;</code>（書式の再現が確かめていない部品）・<code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない）</td>
+<td><code>not-zip</code>（ZIP として開けない）・<code>strict</code>（Strict OOXML）・<code>malformed: &lt;部品&gt;</code>（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が <code>cellXfs</code> の外など）・<code>size: part</code>・<code>size: total</code>・<code>xml depth</code>（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・<code>sheet-type: &lt;種類&gt;</code>（ワークシートでもグラフシートでもない表示中のシート）・<code>show-formulas</code>（数式を表示するシート）・<code>no-cached-value</code>（数式の結果が保存されていないセル）・<code>rich-value</code>（値のメタデータのあるセル。データ型・セル内の画像）・<code>date-cell</code>（日付の型のセル）・<code>cell-type: &lt;型&gt;</code>（知らない型のセル）・<code>unsupported-format: &lt;部品&gt;</code>（書式の再現が確かめていない部品）・<code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない）</td>
 </tr>
 <tr>
 <td>保存された値で読むもの</td>
-<td>揮発性の関数（<code>RAND</code>・<code>NOW</code>・<code>TODAY</code>・<code>OFFSET</code>・<code>INDIRECT</code> など）のセルと、Excel 以外の道具が作ったブック（<code>docProps/app.xml</code> の作ったアプリが Excel でない・<code>calcPr</code> が無い・<code>calcId</code> が無いか Excel 16 より古い・<code>fullCalcOnLoad</code>。Excel は開くと全部の数式を計算し直す）は、決まりどおり保存された値で読み、数と印だけを返す（今の字と違いうる例外。影の運転と性能の計測で別に数える）。表示形式を変える条件付き書式（<code>dxf</code> の <code>numFmt</code>）はテキスト保存に効かないので読み、印だけを返す</td>
+<td>揮発性の関数（<code>RAND</code>・<code>NOW</code>・<code>TODAY</code>・<code>OFFSET</code>・<code>INDIRECT</code> など）のセルと、Excel 以外の道具が作ったブック（<code>docProps/app.xml</code> の作ったアプリが Excel でない・<code>calcPr</code> が無い・<code>calcId</code> が無いか Excel 16 より古い・<code>fullCalcOnLoad</code>。Excel は開くと全部の数式を計算し直す）は、決まりどおり保存された値で読み、数と印だけを返す（今の字と違いうる例外。影の運転と性能の計測で別に数える）。この印のあるブックも <code>Done</code> が真で返るので、呼ぶ側（取り込みにつなぐ所）は <code>Done</code> だけで決めず、必ず印（<code>VolatileCells</code>・<code>ForeignCalc</code>）を見て扱いを決める。表示形式を変える条件付き書式（<code>dxf</code> の <code>numFmt</code>）はテキスト保存に効かないので読み、印だけを返す</td>
 </tr>
 <tr>
 <td>システムの長い日付・時刻</td>
