@@ -17,6 +17,7 @@ $result = @{
 
 try {
     . "$rootDir\scripts\tebunko\core\native.ps1"
+    . "$rootDir\scripts\tebunko\ui\native_view.ps1"
     . "$rootDir\scripts\tebunko\ui\shell\status_bar_view.ps1"
     $status = getNativeCoreStatus
     $view = getNativeStatusView $status

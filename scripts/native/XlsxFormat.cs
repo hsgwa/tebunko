@@ -637,6 +637,89 @@ namespace Tebunko.Native
             return tokens;
         }
 
+        // PC の地域の設定の、.NET の日付と時刻の形（DateTimeFormatInfo の LongDatePattern・LongTimePattern）を、Excel の書式コードにする
+        // （システムの長い日付 [$-F800]・時刻 [$-F400] の区切りを置き換える形。ブックの読み手 XlsxReader が、頼みの形から作る）。
+        // 直すのは、日本語の地域の設定の形（yyyy'年'M'月'd'日'・H:mm:ss）で Excel の答えと突き合わせた部品だけ: 年（yy・yyyy）・月（M・MM）・
+        // 日（d・dd）・24 時間の時（H・HH）・分（m・mm）・秒（s・ss）・'…' と "…" と \ で書いた文字・英字でない記号（文字は \ を付けてそのまま出す）。
+        // ほかの部品（曜日・月名・午前午後・12 時間の時・年号・秒の小数・% など）があれば null を返す（その書式のセルは読めない。呼ぶ側は Excel に回す）。
+        // Excel の m は前後の部品で月か分かが決まる（FindMinutes）ので、直した形を同じ決め方で読み、元の形の月（M）・分（m）と違えば null を返す
+        public static string SystemCode(string pattern)
+        {
+            if (string.IsNullOrEmpty(pattern)) return null;
+            StringBuilder code = new StringBuilder();
+            List<FormatToken> tokens = new List<FormatToken>();
+            List<bool> wantMinute = new List<bool>();
+            int i = 0;
+            while (i < pattern.Length)
+            {
+                char c = pattern[i];
+                int end = i + 1;
+                if (c == '\'' || c == '"')
+                {
+                    end = pattern.IndexOf(c, i + 1);
+                    if (end < 0) return null;
+                    AppendSystemLiteral(code, tokens, pattern.Substring(i + 1, end - i - 1));
+                    i = end + 1;
+                    continue;
+                }
+                if (c == '\\')
+                {
+                    if (i + 1 >= pattern.Length) return null;
+                    AppendSystemLiteral(code, tokens, pattern.Substring(i + 1, 1));
+                    i += 2;
+                    continue;
+                }
+                while (end < pattern.Length && pattern[end] == c) end++;
+                if (c == '%') return null;
+                if (!char.IsLetter(c))
+                {
+                    AppendSystemLiteral(code, tokens, pattern.Substring(i, end - i));
+                    i = end;
+                    continue;
+                }
+                string part = SystemPart(c, end - i);
+                if (part == null) return null;
+                code.Append(part);
+                tokens.Add(new FormatToken(FormatTokenKind.Date, part));
+                if (part[0] == 'm') wantMinute.Add(c == 'm');
+                i = end;
+            }
+            bool[] minute = FindMinutes(tokens);
+            int k = 0;
+            for (int j = 0; j < tokens.Count; j++)
+            {
+                if (tokens[j].Kind != FormatTokenKind.Date || tokens[j].Text[0] != 'm') continue;
+                if (minute[j] != wantMinute[k]) return null;
+                k++;
+            }
+            return code.ToString();
+        }
+
+        // .NET の日付と時刻の部品 1 つ（同じ文字の連なり）を Excel の部品にする。直せなければ null
+        static string SystemPart(char c, int count)
+        {
+            if (c == 'y') return count == 2 ? "yy" : count == 4 ? "yyyy" : null;
+            if (count > 2) return null;
+            switch (c)
+            {
+                case 'M': case 'm': return new string('m', count);
+                case 'd': return new string('d', count);
+                case 'H': return new string('h', count);
+                case 's': return new string('s', count);
+                default: return null;
+            }
+        }
+
+        // 文字を 1 文字ずつ \ を付けて出す（Excel の書式の記号として読ませない。" で囲む形は "¥" が $ になるので使わない）
+        static void AppendSystemLiteral(StringBuilder code, List<FormatToken> tokens, string text)
+        {
+            foreach (char ch in text)
+            {
+                code.Append('\\').Append(ch);
+            }
+            tokens.Add(new FormatToken(FormatTokenKind.Literal, text));
+        }
+
         // ---------------------------------------------------------------- 数の丸めと標準の書式
 
         // 有効数字 15 桁に丸める。17 桁の表現の 16・17 桁目が 50 以下なら切り捨て、51 以上なら切り上げる
