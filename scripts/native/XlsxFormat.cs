@@ -1,0 +1,1660 @@
+﻿// .xlsx のセルの書式の再現（抽出の部品。まだどこからも呼ばない）。
+//
+// セルの生の値（シートの <v> の文字・文字のセルの中身）と書式（styles.xml の numFmtId と formatCode）と 1904 年起点かから、
+// 今の取り込みと同じ字を作る。今の取り込みは Excel のテキスト保存（SaveAs の xlUnicodeText。Local の指定なし）で、
+// 英語（米国）の規則の字になる（組み込みの 14 番は m/d/yyyy、5〜8 番は $#,##0_);($#,##0) など）。画面の表示の字の型は、まだ持たない。
+//
+// 書式の規則の正本はここだけにある（docs/design/structure/native.md「形式と定数の正本」の例外）。DLL が無いときの代わりは Excel（COM）で、
+// 2 つの道の字が同じことは、試験ブックと Excel の答え（tests\testdata\xlsx_answers）を使う tests\tebunko\core\native_xlsx_format.Tests.ps1 の表で守る。
+// 規則は Excel の答えから決めた。確かめていない部品（未知の [] の部品・[DBNum1]・[DBNum2] の日付・分子の大きい仮分数など）に当たったら、
+// そのセルを「読めない」（Reasons に unsupported-format: と部品の名前）にして、字を作らない。呼ぶ側は、そのブックを Excel に回す。
+//
+// 口は「頼みの入れ物」を 1 つ受け取り、「答えの入れ物」を 1 つ返す（docs/design/structure/native.md「インターフェース」）。
+// OS の地域の設定は読まない（システムの長い日付・時刻の形は頼みで受け取る）。静的な変数に書かない（書式の解析の覚えは呼び出しごとに作る）。スレッドを作らない。
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Tebunko.Native
+{
+    // 書式の再現の頼み。Values・IsText・FormatIds・FormatCodes は同じ長さで、同じ添字が同じセル
+    public sealed class XlsxFormatRequest
+    {
+        // 口の版（NativeInfo.Contract と同じ値）
+        public int Contract;
+        // ブックが 1904 年起点か（workbook.xml の workbookPr の date1904）
+        public bool Date1904;
+        // システムの長い日付（[$-F800]）と時刻（[$-F400]）の形を、Excel の書式コードで（例 yyyy"年"m"月"d"日"・h:mm:ss）。
+        // 空なら、その書式のセルは読めないにする
+        public string LongDateCode;
+        public string LongTimeCode;
+        // セルの生の値（数値はシートの <v> の文字のまま。文字はセルの中身）
+        public string[] Values;
+        // 文字のセルか（共有文字列・inlineStr・数式の文字の結果）。偽なら数値のセル
+        public bool[] IsText;
+        // セルの numFmtId（cellXfs の numFmtId）
+        public int[] FormatIds;
+        // styles.xml の numFmts にあるその番号の formatCode。無ければ null か空（組み込みの書式）
+        public string[] FormatCodes;
+    }
+
+    // 書式の再現の答え。頼みと同じ添字
+    public sealed class XlsxFormatResult
+    {
+        // セルの字。読めないセルは null
+        public string[] Texts;
+        // 読めない理由（unsupported-format: と部品の名前、または例外の型と文言）。読めたセルは null
+        public string[] Reasons;
+    }
+
+    public static class XlsxFormatter
+    {
+        public static XlsxFormatResult Format(XlsxFormatRequest request)
+        {
+            if (request == null)
+            {
+                throw new ArgumentNullException("request");
+            }
+            if (request.Contract != NativeInfo.Contract)
+            {
+                throw new ArgumentException("口の版が違います（頼み " + request.Contract + "・DLL " + NativeInfo.Contract + "）。", "request");
+            }
+            if (request.Values == null || request.IsText == null || request.FormatIds == null || request.FormatCodes == null)
+            {
+                throw new ArgumentException("書式の再現の頼みに、値・文字か・書式の番号・書式コードのどれかがありません。", "request");
+            }
+            int count = request.Values.Length;
+            if (request.IsText.Length != count || request.FormatIds.Length != count || request.FormatCodes.Length != count)
+            {
+                throw new ArgumentException("書式の再現の頼みの、値・文字か・書式の番号・書式コードの数がそろっていません。", "request");
+            }
+            XlsxNumberFormat engine = new XlsxNumberFormat(request.Date1904, request.LongDateCode, request.LongTimeCode);
+            XlsxFormatResult result = new XlsxFormatResult();
+            result.Texts = new string[count];
+            result.Reasons = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                try
+                {
+                    string code = engine.ResolveCode(request.FormatIds[i], request.FormatCodes[i]);
+                    string value = request.Values[i] ?? "";
+                    result.Texts[i] = request.IsText[i] ? engine.FormatText(value, code) : engine.FormatNumberCell(value, code);
+                }
+                catch (XlsxFormatUnsupportedException e)
+                {
+                    result.Reasons[i] = "unsupported-format: " + e.Part;
+                }
+                catch (Exception e)
+                {
+                    result.Reasons[i] = e.GetType().Name + ": " + e.Message;
+                }
+            }
+            return result;
+        }
+    }
+
+    // 確かめていない部品に当たった印（部品の名前を持つ）
+    internal sealed class XlsxFormatUnsupportedException : Exception
+    {
+        public readonly string Part;
+
+        public XlsxFormatUnsupportedException(string part, string message) : base(message)
+        {
+            Part = part;
+        }
+    }
+
+    internal enum FormatTokenKind
+    {
+        Literal, Digit, Point, Comma, Percent, Exponent, Slash, At, Date, AmPm, Elapsed, General, Fill, Skip, Condition, Locale, DbNum
+    }
+
+    // 書式コードの部品 1 つ
+    internal sealed class FormatToken
+    {
+        public readonly FormatTokenKind Kind;
+        // 部品の文字（Literal は出す文字、Digit は 0・#・?、Date は小文字にした連なり、Exponent は符号、Locale は LCID など）
+        public readonly string Text;
+        // 条件（[<0] など）の比べ方と境目
+        public string Op;
+        public double Bound;
+
+        public FormatToken(FormatTokenKind kind, string text)
+        {
+            Kind = kind;
+            Text = text;
+        }
+    }
+
+    // 書式コードの区切り（; で分けた 1 つ）
+    internal sealed class FormatSection
+    {
+        public List<FormatToken> Tokens;
+        public bool IsDate;
+        public FormatToken Cond;
+        public bool HasAt;
+    }
+
+    // 日付・時刻の部品
+    internal sealed class DateParts
+    {
+        public double Days;
+        public int Hour;
+        public int Minute;
+        public int Second;
+        public long Sub;
+        public double TotalSeconds;
+        public int Year;
+        public int Month;
+        public int Day;
+        public int Dow;
+        public DateTime Date;
+    }
+
+    // 書式の再現の本体（呼び出しごとに作る。解析した書式コードを覚えるのは、このオブジェクトの中だけ）。
+    // 字の型は今の取り込みの字（テキスト保存の英語（米国）の規則）だけ。組み込みの書式の表（SaveBuiltinCode）と、
+    // 日本語の組み込みの書式コードの見分け（JapaneseBuiltinId）は、字の型ごとの表として足せる形にしてある
+    internal sealed class XlsxNumberFormat
+    {
+        const int HashFill = 255;
+        const string KanjiDigits1 = "〇一二三四五六七八九";
+        const string KanjiDigits2 = "〇壱弐参四伍六七八九";
+        const string KanjiDigits3 = "０１２３４５６７８９";
+        const string MonthsShort = "JanFebMarAprMayJunJulAugSepOctNovDec";
+        const string MonthsLong = "January,February,March,April,May,June,July,August,September,October,November,December";
+        const string DaysShort = "SunMonTueWedThuFriSat";
+        const string DaysLong = "Sunday,Monday,Tuesday,Wednesday,Thursday,Friday,Saturday";
+        const string DaysJa = "日月火水木金土";
+        const string EraLetters = "RHSTM";
+        const string EraShort = "令平昭大明";
+        const string EraLong = "令和平成昭和大正明治";
+        const string CondPattern = @"^(<=|>=|<>|<|>|=)\s*(-?[0-9.]+(?:[eE][+-]?\d+)?)$";
+        // (?i) の大文字と小文字の比べは、地域の設定に依らない形（RegexOptions.CultureInvariant）で使う（tr-TR では I と i が対にならない）
+        const string ColorPattern = @"^(?i)(black|blue|cyan|green|magenta|red|white|yellow|color\s*\d+)$";
+        const string DbNumPattern = @"^(?i)dbnum\d$";
+
+        readonly bool date1904;
+        readonly string longDateCode;
+        readonly string longTimeCode;
+        readonly CultureInfo inv = CultureInfo.InvariantCulture;
+        readonly Dictionary<string, FormatSection[]> parsed = new Dictionary<string, FormatSection[]>(StringComparer.Ordinal);
+        readonly Dictionary<string, int> japaneseBuiltin;
+
+        public XlsxNumberFormat(bool date1904, string longDateCode, string longTimeCode)
+        {
+            this.date1904 = date1904;
+            this.longDateCode = longDateCode;
+            this.longTimeCode = longTimeCode;
+            japaneseBuiltin = NewJapaneseBuiltinTable();
+        }
+
+        // 正規表現の時間切れ（docs/design/structure/native.md「C# に置くもの」）
+        static TimeSpan RegexTimeout
+        {
+            get { return TimeSpan.FromSeconds(5); }
+        }
+
+        // ---------------------------------------------------------------- 書式コードを決める
+
+        // セルの書式コード。styles.xml の formatCode があればそれ（日本語の組み込みの書式と同じ文字なら、その組み込みの英語の定義）、
+        // 無ければ組み込みの書式の表から引く。表に無い番号は読めない
+        public string ResolveCode(int id, string code)
+        {
+            if (!string.IsNullOrEmpty(code))
+            {
+                int japaneseId;
+                if (japaneseBuiltin.TryGetValue(code, out japaneseId))
+                {
+                    return SaveBuiltinCode(japaneseId);
+                }
+                return code;
+            }
+            string builtin = SaveBuiltinCode(id);
+            if (builtin == null)
+            {
+                throw new XlsxFormatUnsupportedException("builtin:" + id, "組み込みの書式 " + id + " は表に無い");
+            }
+            return builtin;
+        }
+
+        // テキスト保存（英語（米国）の規則）での組み込みの書式。日本語の 27〜36 番・50〜58 番は、日付の部品が月・日・年の順になる
+        static string SaveBuiltinCode(int id)
+        {
+            switch (id)
+            {
+                case 0: return "General";
+                case 1: return "0";
+                case 2: return "0.00";
+                case 3: return "#,##0";
+                case 4: return "#,##0.00";
+                case 5: return "$#,##0_);($#,##0)";
+                case 6: return "$#,##0_);[Red]($#,##0)";
+                case 7: return "$#,##0.00_);($#,##0.00)";
+                case 8: return "$#,##0.00_);[Red]($#,##0.00)";
+                case 9: return "0%";
+                case 10: return "0.00%";
+                case 11: return "0.00E+00";
+                case 12: return "# ?/?";
+                case 13: return "# ??/??";
+                case 14: return "m/d/yyyy";
+                case 15: return "d-mmm-yy";
+                case 16: return "d-mmm";
+                case 17: return "mmm-yy";
+                case 18: return "h:mm AM/PM";
+                case 19: return "h:mm:ss AM/PM";
+                case 20: return "h:mm";
+                case 21: return "h:mm:ss";
+                case 22: return "m/d/yyyy h:mm";
+                case 27: case 36: case 50: case 57: return "[$-411]m.d.ge";
+                case 28: case 29: case 51: case 54: case 58: return "[$-411]m\"月\"d\"日\"ggge\"年\"";
+                case 30: return "m/d/yy";
+                case 31: return "m\"月\"d\"日\"yyyy\"年\"";
+                case 32: return "h\"時\"mm\"分\"";
+                case 33: return "h\"時\"mm\"分\"ss\"秒\"";
+                case 34: case 52: case 55: return "yyyy\"年\"m\"月\"";
+                case 35: case 53: case 56: return "m\"月\"d\"日\"";
+                case 37: return "#,##0_);(#,##0)";
+                case 38: return "#,##0_);[Red](#,##0)";
+                case 39: return "#,##0.00_);(#,##0.00)";
+                case 40: return "#,##0.00_);[Red](#,##0.00)";
+                case 41: return "_(* #,##0_);_(* \\(#,##0\\);_(* \"-\"_);_(@_)";
+                case 42: return "_(\"$\"* #,##0_);_(\"$\"* \\(#,##0\\);_(\"$\"* \"-\"_);_(@_)";
+                case 43: return "_(* #,##0.00_);_(* \\(#,##0.00\\);_(* \"-\"??_);_(@_)";
+                case 44: return "_(\"$\"* #,##0.00_);_(\"$\"* \\(#,##0.00\\);_(\"$\"* \"-\"??_);_(@_)";
+                case 45: return "mm:ss";
+                case 46: return "[h]:mm:ss";
+                case 47: return "mm:ss.0";
+                case 48: return "##0.0E+0";
+                case 49: return "@";
+                default: return null;
+            }
+        }
+
+        // 日本語の Excel が組み込みの書式を numFmts に書くときの書式コード → 組み込みの番号（大文字と小文字を区別しない）。
+        // ユーザー定義の書式コードがこれと同じ文字なら、その組み込みの書式として出る（例 #,##0;[Red]-#,##0 は 38 番の (1)）
+        static Dictionary<string, int> NewJapaneseBuiltinTable()
+        {
+            Dictionary<string, int> table = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            table.Add("yyyy/m/d", 14);
+            table.Add("yyyy/m/d h:mm", 22);
+            table.Add("\"¥\"#,##0;\"¥\"\\-#,##0", 5);
+            table.Add("\"¥\"#,##0;[Red]\"¥\"\\-#,##0", 6);
+            table.Add("\"¥\"#,##0.00;\"¥\"\\-#,##0.00", 7);
+            table.Add("\"¥\"#,##0.00;[Red]\"¥\"\\-#,##0.00", 8);
+            table.Add("#,##0;\\-#,##0", 37);
+            table.Add("#,##0;[Red]\\-#,##0", 38);
+            table.Add("#,##0.00;\\-#,##0.00", 39);
+            table.Add("#,##0.00;[Red]\\-#,##0.00", 40);
+            table.Add("#,##0;-#,##0", 37);
+            table.Add("#,##0;[Red]-#,##0", 38);
+            table.Add("#,##0.00;-#,##0.00", 39);
+            table.Add("#,##0.00;[Red]-#,##0.00", 40);
+            table.Add("_ * #,##0_ ;_ * \\-#,##0_ ;_ * \"-\"_ ;_ @_ ", 41);
+            table.Add("_ \"¥\"* #,##0_ ;_ \"¥\"* \\-#,##0_ ;_ \"¥\"* \"-\"_ ;_ @_ ", 42);
+            table.Add("_ * #,##0.00_ ;_ * \\-#,##0.00_ ;_ * \"-\"??_ ;_ @_ ", 43);
+            table.Add("_ \"¥\"* #,##0.00_ ;_ \"¥\"* \\-#,##0.00_ ;_ \"¥\"* \"-\"??_ ;_ @_ ", 44);
+            table.Add("[$-411]ge.m.d", 27);
+            table.Add("[$-411]ggge\"年\"m\"月\"d\"日\"", 28);
+            table.Add("yyyy\"年\"m\"月\"d\"日\"", 31);
+            table.Add("h\"時\"mm\"分\"", 32);
+            table.Add("h\"時\"mm\"分\"ss\"秒\"", 33);
+            table.Add("yyyy\"年\"m\"月\"", 34);
+            table.Add("m\"月\"d\"日\"", 35);
+            return table;
+        }
+
+        // ---------------------------------------------------------------- 書式コードの解析
+
+        static List<string> SplitSections(string code)
+        {
+            List<string> sections = new List<string>();
+            StringBuilder sb = new StringBuilder();
+            int i = 0;
+            while (i < code.Length)
+            {
+                char c = code[i];
+                if (c == '"' || c == '[')
+                {
+                    int j = code.IndexOf(c == '"' ? '"' : ']', c == '"' ? i + 1 : i);
+                    if (j < 0)
+                    {
+                        j = code.Length - 1;
+                    }
+                    sb.Append(code, i, j - i + 1);
+                    i = j + 1;
+                    continue;
+                }
+                if (c == '\\' || c == '_' || c == '*')
+                {
+                    sb.Append(code, i, Math.Min(2, code.Length - i));
+                    i += 2;
+                    continue;
+                }
+                if (c == ';')
+                {
+                    sections.Add(sb.ToString());
+                    sb.Clear();
+                    i++;
+                    continue;
+                }
+                sb.Append(c);
+                i++;
+            }
+            sections.Add(sb.ToString());
+            return sections;
+        }
+
+        static bool StartsWithIgnoreCase(string s, int i, string word)
+        {
+            return s.Length - i >= word.Length && string.Compare(s, i, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) == 0;
+        }
+
+        List<FormatToken> Tokenize(string s)
+        {
+            List<FormatToken> tokens = new List<FormatToken>();
+            int i = 0;
+            int n = s.Length;
+            while (i < n)
+            {
+                char c = s[i];
+                int next = TokenizeQuotedOrEscaped(s, i, tokens);
+                if (next < 0)
+                {
+                    next = TokenizeBracket(s, i, tokens);
+                }
+                // 数の部品を日付の部品より先に見る（E+・E- は指数で、日付の e（和暦の年）ではない）
+                if (next < 0)
+                {
+                    next = TokenizeSymbol(s, i, tokens);
+                }
+                if (next < 0)
+                {
+                    next = TokenizeWord(s, i, tokens);
+                }
+                if (next < 0)
+                {
+                    tokens.Add(new FormatToken(FormatTokenKind.Literal, c.ToString()));
+                    next = i + 1;
+                }
+                i = next;
+            }
+            return tokens;
+        }
+
+        // "…"・\x・_x・*x。当たらなければ -1
+        static int TokenizeQuotedOrEscaped(string s, int i, List<FormatToken> tokens)
+        {
+            int n = s.Length;
+            char c = s[i];
+            if (c == '"')
+            {
+                int j = s.IndexOf('"', i + 1);
+                if (j < 0)
+                {
+                    j = n;
+                }
+                string quoted = s.Substring(i + 1, j - i - 1);
+                // テキスト保存では、" で囲んだ ¥（U+00A5）だけが $ になる（¥・\¥・[$¥-411]・全角の ￥ はそのまま）
+                if (quoted == "¥")
+                {
+                    quoted = "$";
+                }
+                tokens.Add(new FormatToken(FormatTokenKind.Literal, quoted));
+                return j + 1;
+            }
+            if (c == '\\')
+            {
+                if (i + 1 < n)
+                {
+                    tokens.Add(new FormatToken(FormatTokenKind.Literal, s[i + 1].ToString()));
+                }
+                return i + 2;
+            }
+            if (c == '_' || c == '*')
+            {
+                tokens.Add(new FormatToken(c == '_' ? FormatTokenKind.Skip : FormatTokenKind.Fill, i + 1 < n ? s[i + 1].ToString() : ""));
+                return i + 2;
+            }
+            return -1;
+        }
+
+        // [] の部品（経過時間・条件・記号と LCID・色・漢数字）。当たらなければ -1。知らない部品は読めない
+        static int TokenizeBracket(string s, int i, List<FormatToken> tokens)
+        {
+            if (s[i] != '[')
+            {
+                return -1;
+            }
+            int j = s.IndexOf(']', i);
+            if (j < 0)
+            {
+                j = s.Length - 1;
+            }
+            string inner = s.Substring(i + 1, j - i - 1);
+            string lower = inner.ToLowerInvariant();
+            if (inner.Length > 0 && IsAllSame(lower, "hms"))
+            {
+                tokens.Add(new FormatToken(FormatTokenKind.Elapsed, lower));
+                return j + 1;
+            }
+            Match m = Regex.Match(inner, CondPattern, RegexOptions.None, RegexTimeout);
+            if (m.Success)
+            {
+                FormatToken cond = new FormatToken(FormatTokenKind.Condition, null);
+                cond.Op = m.Groups[1].Value;
+                cond.Bound = double.Parse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+                tokens.Add(cond);
+                return j + 1;
+            }
+            if (inner.StartsWith("$", StringComparison.Ordinal))
+            {
+                int dash = inner.IndexOf('-');
+                string symbol = dash >= 0 ? inner.Substring(1, dash - 1) : inner.Substring(1);
+                string lcid = dash >= 0 ? inner.Substring(dash + 1) : "";
+                if (symbol != "")
+                {
+                    tokens.Add(new FormatToken(FormatTokenKind.Literal, symbol));
+                }
+                tokens.Add(new FormatToken(FormatTokenKind.Locale, lcid.ToUpperInvariant()));
+                return j + 1;
+            }
+            if (Regex.IsMatch(inner, ColorPattern, RegexOptions.CultureInvariant, RegexTimeout))
+            {
+                return j + 1;
+            }
+            if (Regex.IsMatch(inner, DbNumPattern, RegexOptions.CultureInvariant, RegexTimeout))
+            {
+                tokens.Add(new FormatToken(FormatTokenKind.DbNum, inner));
+                return j + 1;
+            }
+            throw new XlsxFormatUnsupportedException("bracket", "未知の [] 部品: [" + inner + "]");
+        }
+
+        // General・AM/PM・A/P と、日付の部品の連なり（y m d h s g e a）。当たらなければ -1
+        static int TokenizeWord(string s, int i, List<FormatToken> tokens)
+        {
+            if (StartsWithIgnoreCase(s, i, "general"))
+            {
+                tokens.Add(new FormatToken(FormatTokenKind.General, null));
+                return i + 7;
+            }
+            if (StartsWithIgnoreCase(s, i, "am/pm"))
+            {
+                tokens.Add(new FormatToken(FormatTokenKind.AmPm, s.Substring(i, 5)));
+                return i + 5;
+            }
+            if (StartsWithIgnoreCase(s, i, "a/p"))
+            {
+                tokens.Add(new FormatToken(FormatTokenKind.AmPm, s.Substring(i, 3)));
+                return i + 3;
+            }
+            char lower = char.ToLowerInvariant(s[i]);
+            if ("ymdhsgea".IndexOf(lower) < 0)
+            {
+                return -1;
+            }
+            int j = i;
+            while (j < s.Length && char.ToLowerInvariant(s[j]) == lower)
+            {
+                j++;
+            }
+            string run = s.Substring(i, j - i).ToLowerInvariant();
+            if (lower == 'a' && run.Length < 3)
+            {
+                tokens.Add(new FormatToken(FormatTokenKind.Literal, s.Substring(i, j - i)));
+                return j;
+            }
+            if (lower == 'e' && tokens.Count > 0 && tokens[tokens.Count - 1].Kind == FormatTokenKind.Digit)
+            {
+                throw new XlsxFormatUnsupportedException("exp", "E の後に符号が無い");
+            }
+            tokens.Add(new FormatToken(FormatTokenKind.Date, run));
+            return j;
+        }
+
+        // 数の部品（0 # ? . , % E+ / @）。当たらなければ -1
+        static int TokenizeSymbol(string s, int i, List<FormatToken> tokens)
+        {
+            char c = s[i];
+            switch (c)
+            {
+                case '0':
+                case '#':
+                case '?':
+                    tokens.Add(new FormatToken(FormatTokenKind.Digit, c.ToString()));
+                    return i + 1;
+                case '.':
+                    tokens.Add(new FormatToken(FormatTokenKind.Point, null));
+                    return i + 1;
+                case ',':
+                    tokens.Add(new FormatToken(FormatTokenKind.Comma, null));
+                    return i + 1;
+                case '%':
+                    tokens.Add(new FormatToken(FormatTokenKind.Percent, null));
+                    return i + 1;
+                case '/':
+                    tokens.Add(new FormatToken(FormatTokenKind.Slash, null));
+                    return i + 1;
+                case '@':
+                    tokens.Add(new FormatToken(FormatTokenKind.At, null));
+                    return i + 1;
+            }
+            if ((c == 'E' || c == 'e') && i + 1 < s.Length && (s[i + 1] == '+' || s[i + 1] == '-'))
+            {
+                tokens.Add(new FormatToken(FormatTokenKind.Exponent, s[i + 1].ToString()));
+                return i + 2;
+            }
+            return -1;
+        }
+
+        static bool IsAllSame(string s, string allowed)
+        {
+            char first = s[0];
+            if (allowed.IndexOf(first) < 0)
+            {
+                return false;
+            }
+            foreach (char ch in s)
+            {
+                if (ch != first)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        FormatSection[] ParseFormat(string code)
+        {
+            FormatSection[] known;
+            if (parsed.TryGetValue(code, out known))
+            {
+                return known;
+            }
+            List<FormatSection> list = new List<FormatSection>();
+            foreach (string part in SplitSections(code))
+            {
+                List<FormatToken> tokens = ReplaceSystemFormat(Tokenize(part));
+                FormatSection section = new FormatSection();
+                section.Tokens = tokens;
+                foreach (FormatToken t in tokens)
+                {
+                    if (t.Kind == FormatTokenKind.Condition)
+                    {
+                        section.Cond = t;
+                    }
+                    if (t.Kind == FormatTokenKind.At)
+                    {
+                        section.HasAt = true;
+                    }
+                    if (t.Kind == FormatTokenKind.Date || t.Kind == FormatTokenKind.Elapsed)
+                    {
+                        section.IsDate = true;
+                    }
+                }
+                if (section.IsDate)
+                {
+                    CheckDateLocale(tokens);
+                }
+                list.Add(section);
+            }
+            FormatSection[] sections = list.ToArray();
+            parsed[code] = sections;
+            return sections;
+        }
+
+        // 日付の部品がある区切りの [$-xxx] の言語は、日本語（411）・英語（米国）（409）・指定なしだけを読む。
+        // ほかの言語（例 [$-407] のドイツ語）は曜日・月の名前がその言語で出るので、英語の名前を返さずに読めないにする
+        static void CheckDateLocale(List<FormatToken> tokens)
+        {
+            foreach (FormatToken t in tokens)
+            {
+                if (t.Kind == FormatTokenKind.Locale && t.Text != "411" && t.Text != "409" && t.Text != "")
+                {
+                    throw new XlsxFormatUnsupportedException("locale:" + t.Text, "日付の書式の言語 " + t.Text + " は確かめていない");
+                }
+            }
+        }
+
+        // システムの長い日付（[$-F800]）・時刻（[$-F400]）の区切りは、区切りごと頼みの形に置き換える
+        List<FormatToken> ReplaceSystemFormat(List<FormatToken> tokens)
+        {
+            foreach (FormatToken t in tokens)
+            {
+                if (t.Kind != FormatTokenKind.Locale || (t.Text != "F800" && t.Text != "F400"))
+                {
+                    continue;
+                }
+                string system = t.Text == "F800" ? longDateCode : longTimeCode;
+                if (string.IsNullOrEmpty(system))
+                {
+                    throw new XlsxFormatUnsupportedException("system:" + t.Text, "システムの長い日付・時刻の形を受け取っていない");
+                }
+                return Tokenize(system);
+            }
+            return tokens;
+        }
+
+        // ---------------------------------------------------------------- 数の丸めと標準の書式
+
+        // 有効数字 15 桁に丸める。17 桁の表現の 16・17 桁目が 50 以下なら切り捨て、51 以上なら切り上げる
+        public static double RoundSignificant(double v)
+        {
+            if (v == 0 || double.IsNaN(v) || double.IsInfinity(v))
+            {
+                return v;
+            }
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            string g = Math.Abs(v).ToString("G17", inv);
+            int ePos = g.IndexOf('E');
+            string mantissa = ePos < 0 ? g : g.Substring(0, ePos);
+            int dot = mantissa.IndexOf('.');
+            string intPart = dot < 0 ? mantissa : mantissa.Substring(0, dot);
+            string fracPart = dot < 0 ? "" : mantissa.Substring(dot + 1);
+            string digits = intPart + fracPart;
+            int exp10 = intPart.Length - 1 + (ePos < 0 ? 0 : int.Parse(g.Substring(ePos + 1), NumberStyles.AllowLeadingSign, inv));
+            string trimmed = digits.TrimStart('0');
+            exp10 -= digits.Length - trimmed.Length;
+            string mant = trimmed.PadRight(17, '0').Substring(0, 17);
+            decimal head = decimal.Parse(mant.Substring(0, 15), inv);
+            int tail = int.Parse(mant.Substring(15, 2), inv);
+            if (tail > 50)
+            {
+                head += 1;
+            }
+            int shift = exp10 - 14;
+            double result = double.Parse(head.ToString(inv) + "E" + shift.ToString(inv), NumberStyles.Float, inv);
+            return v < 0 ? -result : result;
+        }
+
+        // 標準（General）。11 文字（負なら 10 文字）に収める。丸めで値が変わらないなら固定の形、変わるなら、
+        // 固定の形で出せる桁の数が指数の形の桁の数以上のときだけ固定の形にする
+        public static string FormatGeneral(double v)
+        {
+            if (v == 0)
+            {
+                return "0";
+            }
+            CultureInfo inv = CultureInfo.InvariantCulture;
+            bool neg = v < 0;
+            double a = Math.Abs(v);
+            int width = neg ? 10 : 11;
+            double exp = Math.Floor(Math.Log10(a));
+            double mant = a / Math.Pow(10, exp);
+            int expDigits = Math.Abs(exp) >= 100 ? 3 : 2;
+            int avail = Math.Max(width - (2 + expDigits) - 2, 0);
+            double mr = Math.Round(mant, avail, MidpointRounding.AwayFromZero);
+            if (mr >= 10)
+            {
+                mr = mr / 10;
+                exp++;
+            }
+            string sci = mr.ToString("0." + new string('#', Math.Max(avail, 1)), inv) + "E" + (exp < 0 ? "-" : "+") + Math.Abs(exp).ToString(new string('0', expDigits), inv);
+            string fixedText = null;
+            if (a < 1e15)
+            {
+                int intLen = exp >= 0 ? (int)exp + 1 : 1;
+                int decimals = Math.Min(Math.Max(width - intLen - 1, 0), 27);
+                decimal da = (decimal)a;
+                decimal r = Math.Round(da, decimals, MidpointRounding.AwayFromZero);
+                string text = r.ToString("0." + new string('#', Math.Max(decimals, 1)), inv);
+                bool exact = r == da;
+                int leadZeros = exp < 0 ? -(int)exp - 1 : 0;
+                int positions = intLen + decimals - (exp < 0 ? 1 + leadZeros : 0);
+                if (text.Length <= width && r != 0 && (exact || positions >= avail + 1))
+                {
+                    fixedText = text;
+                }
+            }
+            string result = fixedText ?? sci;
+            return neg ? "-" + result : result;
+        }
+
+        // 標準の書式で、生の文字（<v>）がそのまま字になる数か。整数部に余計な 0 が無く、小数部の末尾が 0 でなく、11 文字以内
+        // （11 文字以内なら有効数字は 15 桁以内で、丸めでも値が変わらないので、固定の形の規則でそのまま出る）
+        static bool IsPlainGeneral(string v)
+        {
+            int n = v.Length;
+            if (n == 0 || n > 11)
+            {
+                return false;
+            }
+            int i = 0;
+            if (v[0] == '-')
+            {
+                if (n == 1)
+                {
+                    return false;
+                }
+                i = 1;
+            }
+            int intStart = i;
+            while (i < n && v[i] >= '0' && v[i] <= '9')
+            {
+                i++;
+            }
+            int intLen = i - intStart;
+            if (intLen == 0 || (intLen > 1 && v[intStart] == '0'))
+            {
+                return false;
+            }
+            if (i == n)
+            {
+                // "-0" は除く
+                return !(intLen == 1 && v[intStart] == '0' && intStart == 1);
+            }
+            if (v[i] != '.')
+            {
+                return false;
+            }
+            i++;
+            int fracStart = i;
+            while (i < n && v[i] >= '0' && v[i] <= '9')
+            {
+                i++;
+            }
+            return i == n && i != fracStart && v[n - 1] != '0';
+        }
+
+        // ---------------------------------------------------------------- 日付と時刻
+
+        static DateParts SerialToParts(double serial, bool date1904, int fracDigits)
+        {
+            double scale = Math.Pow(10, fracDigits);
+            double ticks = Math.Round(serial * 86400 * scale, MidpointRounding.AwayFromZero);
+            double dayUnits = 86400 * scale;
+            double days = Math.Floor(ticks / dayUnits);
+            double rest = ticks - days * dayUnits;
+            double totalSec = Math.Floor(rest / scale);
+            DateParts p = new DateParts();
+            p.Days = days;
+            p.Hour = (int)Math.Floor(totalSec / 3600);
+            p.Minute = (int)Math.Floor((totalSec % 3600) / 60);
+            p.Second = (int)(totalSec % 60);
+            p.Sub = (long)(rest - totalSec * scale);
+            p.TotalSeconds = days * 86400 + totalSec;
+            DateTime d;
+            if (days > 2958465)
+            {
+                p.Year = 0;
+                p.Month = 1;
+                p.Day = 1;
+                p.Dow = 0;
+                p.Date = DateTime.MaxValue;
+                return p;
+            }
+            if (date1904)
+            {
+                d = new DateTime(1904, 1, 1).AddDays(days);
+                p.Dow = (int)d.DayOfWeek;
+            }
+            else if (days == 60)
+            {
+                // 1900 年 2 月 29 日（Excel の 1900 年起点にだけある日）
+                p.Year = 1900;
+                p.Month = 2;
+                p.Day = 29;
+                p.Dow = 3;
+                p.Date = new DateTime(1900, 2, 28);
+                return p;
+            }
+            else if (days == 0)
+            {
+                p.Year = 1900;
+                p.Month = 1;
+                p.Day = 0;
+                p.Dow = 6;
+                p.Date = new DateTime(1899, 12, 31);
+                return p;
+            }
+            else
+            {
+                d = days < 60 ? new DateTime(1899, 12, 31).AddDays(days) : new DateTime(1899, 12, 30).AddDays(days);
+                p.Dow = (int)((days + 6) % 7);
+            }
+            p.Year = d.Year;
+            p.Month = d.Month;
+            p.Day = d.Day;
+            p.Date = d;
+            return p;
+        }
+
+        string Pad(long value, int width)
+        {
+            return value.ToString(new string('0', Math.Max(width, 1)), inv);
+        }
+
+        // 元号の番号（0 = 令和 … 4 = 明治）。明治より前は -1
+        static int EraOf(DateTime date)
+        {
+            if (date >= new DateTime(2019, 5, 1)) return 0;
+            if (date >= new DateTime(1989, 1, 8)) return 1;
+            if (date >= new DateTime(1926, 12, 25)) return 2;
+            if (date >= new DateTime(1912, 7, 30)) return 3;
+            if (date >= new DateTime(1868, 1, 1)) return 4;
+            return -1;
+        }
+
+        static int EraStartYear(int era)
+        {
+            switch (era)
+            {
+                case 0: return 2019;
+                case 1: return 1989;
+                case 2: return 1926;
+                case 3: return 1912;
+                default: return 1868;
+            }
+        }
+
+        static int CountFractionDigits(List<FormatToken> tokens)
+        {
+            int frac = 0;
+            for (int k = 0; k < tokens.Count; k++)
+            {
+                if (tokens[k].Kind != FormatTokenKind.Point)
+                {
+                    continue;
+                }
+                int cnt = 0;
+                int j = k + 1;
+                while (j < tokens.Count && tokens[j].Kind == FormatTokenKind.Digit && tokens[j].Text == "0")
+                {
+                    cnt++;
+                    j++;
+                }
+                frac = Math.Max(frac, cnt);
+            }
+            return frac;
+        }
+
+        // m・mm が分か（前の日付の部品が時、または後ろが秒）
+        static bool[] FindMinutes(List<FormatToken> tokens)
+        {
+            bool[] minute = new bool[tokens.Count];
+            for (int k = 0; k < tokens.Count; k++)
+            {
+                FormatToken t = tokens[k];
+                if (t.Kind != FormatTokenKind.Date || t.Text[0] != 'm' || t.Text.Length > 2)
+                {
+                    continue;
+                }
+                FormatToken prev = null;
+                FormatToken next = null;
+                for (int j = k - 1; j >= 0 && prev == null; j--)
+                {
+                    if (tokens[j].Kind == FormatTokenKind.Date || tokens[j].Kind == FormatTokenKind.Elapsed) prev = tokens[j];
+                }
+                for (int j = k + 1; j < tokens.Count && next == null; j++)
+                {
+                    if (tokens[j].Kind == FormatTokenKind.Date || tokens[j].Kind == FormatTokenKind.Elapsed) next = tokens[j];
+                }
+                minute[k] = (prev != null && prev.Text[0] == 'h') || (next != null && next.Text[0] == 's');
+            }
+            return minute;
+        }
+
+        string FormatDate(double v, List<FormatToken> tokens)
+        {
+            int frac = CountFractionDigits(tokens);
+            DateParts p = SerialToParts(v, date1904, frac);
+            bool hasAmPm = tokens.Exists(t => t.Kind == FormatTokenKind.AmPm);
+            bool[] minute = FindMinutes(tokens);
+            int era = EraOf(p.Date);
+            StringBuilder sb = new StringBuilder();
+            for (int k = 0; k < tokens.Count; k++)
+            {
+                FormatToken t = tokens[k];
+                switch (t.Kind)
+                {
+                    case FormatTokenKind.Literal: sb.Append(t.Text); break;
+                    case FormatTokenKind.Skip: sb.Append(' '); break;
+                    case FormatTokenKind.Fill: case FormatTokenKind.Locale: case FormatTokenKind.Condition: break;
+                    case FormatTokenKind.Point:
+                        k = AppendDateFraction(sb, tokens, k, p, frac);
+                        break;
+                    case FormatTokenKind.Digit: throw new XlsxFormatUnsupportedException("datedigit", "日付の書式に数字の部品");
+                    case FormatTokenKind.Comma: sb.Append(','); break;
+                    case FormatTokenKind.Slash: sb.Append('/'); break;
+                    case FormatTokenKind.AmPm:
+                        bool pm = p.Hour >= 12;
+                        if (t.Text.Length == 5) sb.Append(pm ? t.Text.Substring(3, 2) : t.Text.Substring(0, 2));
+                        else sb.Append(pm ? t.Text.Substring(2, 1) : t.Text.Substring(0, 1));
+                        break;
+                    case FormatTokenKind.Elapsed:
+                        double val = t.Text[0] == 'h' ? Math.Floor(p.TotalSeconds / 3600) : t.Text[0] == 'm' ? Math.Floor(p.TotalSeconds / 60) : p.TotalSeconds;
+                        sb.Append(((decimal)val).ToString(new string('0', t.Text.Length), inv));
+                        break;
+                    case FormatTokenKind.Date:
+                        AppendDatePart(sb, t.Text, p, minute[k], hasAmPm, era);
+                        break;
+                    case FormatTokenKind.General: throw new XlsxFormatUnsupportedException("dategeneral", "日付の書式に General");
+                    case FormatTokenKind.At: throw new XlsxFormatUnsupportedException("dateat", "日付の書式に @");
+                    case FormatTokenKind.Percent: sb.Append('%'); break;
+                    case FormatTokenKind.Exponent: throw new XlsxFormatUnsupportedException("dateexp", "日付の書式に E");
+                }
+            }
+            return sb.ToString();
+        }
+
+        // 秒の小数（. の後ろの数字の部品）。読み進めた最後の添字を返す
+        int AppendDateFraction(StringBuilder sb, List<FormatToken> tokens, int k, DateParts p, int frac)
+        {
+            int cnt = 0;
+            int j = k + 1;
+            while (j < tokens.Count && tokens[j].Kind == FormatTokenKind.Digit)
+            {
+                cnt++;
+                j++;
+            }
+            sb.Append('.');
+            if (cnt == 0)
+            {
+                return k;
+            }
+            sb.Append(Pad(p.Sub, frac).Substring(0, cnt));
+            return j - 1;
+        }
+
+        void AppendDatePart(StringBuilder sb, string x, DateParts p, bool isMinute, bool hasAmPm, int era)
+        {
+            switch (x[0])
+            {
+                case 'y':
+                    sb.Append(x.Length <= 2 ? Pad(p.Year % 100, 2) : Pad(p.Year, 4));
+                    break;
+                case 'm':
+                    if (isMinute) sb.Append(Pad(p.Minute, x.Length));
+                    else if (x.Length <= 2) sb.Append(Pad(p.Month, x.Length));
+                    else if (x.Length == 3) sb.Append(MonthsShort, (p.Month - 1) * 3, 3);
+                    else if (x.Length == 5) sb.Append(MonthsShort[(p.Month - 1) * 3]);
+                    else sb.Append(MonthsLong.Split(',')[p.Month - 1]);
+                    break;
+                case 'd':
+                    if (x.Length <= 2) sb.Append(Pad(p.Day, x.Length));
+                    else if (x.Length == 3) sb.Append(DaysShort, p.Dow * 3, 3);
+                    else sb.Append(DaysLong.Split(',')[p.Dow]);
+                    break;
+                case 'h':
+                    int h = p.Hour;
+                    if (hasAmPm)
+                    {
+                        h = h % 12;
+                        if (h == 0) h = 12;
+                    }
+                    sb.Append(Pad(h, Math.Min(x.Length, 2)));
+                    break;
+                case 's':
+                    sb.Append(Pad(p.Second, Math.Min(x.Length, 2)));
+                    break;
+                case 'a':
+                    sb.Append(DaysJa[p.Dow]);
+                    if (x.Length != 3) sb.Append("曜日");
+                    break;
+                case 'g':
+                    if (era < 0) throw new XlsxFormatUnsupportedException("era", "明治より前の和暦");
+                    if (x.Length == 1) sb.Append(EraLetters[era]);
+                    else if (x.Length == 2) sb.Append(EraShort[era]);
+                    else sb.Append(EraLong, era * 2, 2);
+                    break;
+                case 'e':
+                    if (era < 0) throw new XlsxFormatUnsupportedException("era", "明治より前の和暦");
+                    sb.Append(Pad(p.Year - EraStartYear(era) + 1, Math.Min(x.Length, 2)));
+                    break;
+            }
+        }
+
+        // ---------------------------------------------------------------- 数
+
+        static string RenderLiteral(FormatToken t)
+        {
+            switch (t.Kind)
+            {
+                case FormatTokenKind.Literal: return t.Text;
+                case FormatTokenKind.Skip: return " ";
+                case FormatTokenKind.Percent: return "%";
+                case FormatTokenKind.Point: return ".";
+                case FormatTokenKind.General: throw new XlsxFormatUnsupportedException("generalmix", "General と他の部品が混ざる");
+                case FormatTokenKind.Date: throw new XlsxFormatUnsupportedException("datemix", "日付と数値の部品が混ざる");
+                default: return "";
+            }
+        }
+
+        static string PlaceFill(string x)
+        {
+            return x == "0" ? "0" : x == "?" ? " " : "";
+        }
+
+        // 数の書式（分数でないもの）の部品の位置と数
+        sealed class NumberLayout
+        {
+            public int PointAt = -1;
+            public int ExpAt = -1;
+            public int SlashAt = -1;
+            public int Percent;
+            public int MantEnd;
+            public int IntEnd;
+            public int FirstIntDigit = -1;
+            public int LastIntDigit = -1;
+            public bool Grouping;
+            public int ScaleCommas;
+            public int IntPlaces;
+            public List<string> FracPlaces = new List<string>();
+        }
+
+        static NumberLayout LayoutNumber(List<FormatToken> tokens)
+        {
+            NumberLayout l = new NumberLayout();
+            for (int k = 0; k < tokens.Count; k++)
+            {
+                FormatToken t = tokens[k];
+                if (t.Kind == FormatTokenKind.Point && l.PointAt < 0 && l.ExpAt < 0) l.PointAt = k;
+                if (t.Kind == FormatTokenKind.Exponent && l.ExpAt < 0) l.ExpAt = k;
+                if (t.Kind == FormatTokenKind.Slash) l.SlashAt = k;
+                if (t.Kind == FormatTokenKind.Percent) l.Percent++;
+            }
+            l.MantEnd = l.ExpAt >= 0 ? l.ExpAt : tokens.Count;
+            l.IntEnd = l.PointAt >= 0 ? l.PointAt : l.MantEnd;
+            for (int k = 0; k < l.IntEnd; k++)
+            {
+                if (tokens[k].Kind != FormatTokenKind.Digit) continue;
+                if (l.FirstIntDigit < 0) l.FirstIntDigit = k;
+                l.LastIntDigit = k;
+                l.IntPlaces++;
+            }
+            for (int k = 0; k < l.MantEnd; k++)
+            {
+                if (tokens[k].Kind != FormatTokenKind.Comma) continue;
+                if (l.FirstIntDigit >= 0 && k > l.FirstIntDigit && k < l.LastIntDigit)
+                {
+                    l.Grouping = true;
+                    continue;
+                }
+                int j = k - 1;
+                while (j >= 0 && tokens[j].Kind == FormatTokenKind.Comma) j--;
+                if (j >= 0 && tokens[j].Kind == FormatTokenKind.Digit && (k + 1 >= l.MantEnd || tokens[k + 1].Kind != FormatTokenKind.Digit)) l.ScaleCommas++;
+            }
+            if (l.PointAt >= 0)
+            {
+                for (int k = l.PointAt + 1; k < l.MantEnd; k++)
+                {
+                    if (tokens[k].Kind == FormatTokenKind.Digit) l.FracPlaces.Add(tokens[k].Text);
+                }
+            }
+            return l;
+        }
+
+        string RenderNumberTokens(double a, List<FormatToken> tokens)
+        {
+            NumberLayout l = LayoutNumber(tokens);
+            if (l.SlashAt >= 0)
+            {
+                return RenderFraction(a, tokens, l.SlashAt);
+            }
+            double v = a * Math.Pow(100, l.Percent) / Math.Pow(1000, l.ScaleCommas);
+            string expText = null;
+            bool zeroFillInt = false;
+            if (l.ExpAt >= 0)
+            {
+                expText = ScaleExponent(ref v, tokens, l, out zeroFillInt);
+            }
+            string text;
+            if (v < 7.9e27) text = Math.Round((decimal)v, Math.Min(l.FracPlaces.Count, 28), MidpointRounding.AwayFromZero).ToString("F" + l.FracPlaces.Count, inv);
+            else text = v.ToString("F" + l.FracPlaces.Count, inv);
+            string[] parts = text.Split('.');
+            string intDigits = parts[0].TrimStart('0');
+            string fracDigits = parts.Length > 1 ? parts[1] : "";
+
+            StringBuilder sb = new StringBuilder();
+            AppendIntegerPart(sb, tokens, l, intDigits, zeroFillInt);
+            if (l.PointAt >= 0)
+            {
+                AppendFractionPart(sb, tokens, l, fracDigits);
+            }
+            if (l.ExpAt >= 0)
+            {
+                sb.Append('E').Append(expText);
+                for (int k = l.ExpAt + 1; k < tokens.Count; k++)
+                {
+                    if (tokens[k].Kind != FormatTokenKind.Digit) sb.Append(RenderLiteral(tokens[k]));
+                }
+            }
+            return sb.ToString();
+        }
+
+        // 指数の形。v を仮数にして、指数の字（符号と桁）を返す
+        string ScaleExponent(ref double v, List<FormatToken> tokens, NumberLayout l, out bool zeroFillInt)
+        {
+            int e = 0;
+            bool hasHash = false;
+            for (int k = 0; k < l.IntEnd; k++)
+            {
+                if (tokens[k].Kind == FormatTokenKind.Digit && tokens[k].Text == "#") hasHash = true;
+            }
+            zeroFillInt = v == 0;
+            if (!zeroFillInt)
+            {
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    e = (int)Math.Floor(Math.Log10(v));
+                    if (l.IntPlaces > 1 && hasHash) e = (int)(Math.Floor((double)e / l.IntPlaces) * l.IntPlaces);
+                    else if (l.IntPlaces > 1) e = e - (l.IntPlaces - 1);
+                    double m = v / Math.Pow(10, e);
+                    double rounded = Math.Round(m, l.FracPlaces.Count, MidpointRounding.AwayFromZero);
+                    double limit = hasHash ? Math.Pow(10, l.IntPlaces) : Math.Pow(10, Math.Max(l.IntPlaces, 1));
+                    if (rounded < limit) break;
+                    v = rounded * Math.Pow(10, e);
+                }
+            }
+            v = v / Math.Pow(10, e);
+            int expDigits = 0;
+            for (int k = l.ExpAt + 1; k < tokens.Count; k++)
+            {
+                if (tokens[k].Kind == FormatTokenKind.Digit) expDigits++;
+            }
+            return (e < 0 ? "-" : tokens[l.ExpAt].Text == "+" ? "+" : "") + Pad(Math.Abs(e), expDigits);
+        }
+
+        void AppendIntegerPart(StringBuilder sb, List<FormatToken> tokens, NumberLayout l, string intDigits, bool zeroFillInt)
+        {
+            string[] outs = new string[l.IntEnd];
+            int di = intDigits.Length - 1;
+            for (int k = l.IntEnd - 1; k >= 0; k--)
+            {
+                FormatToken t = tokens[k];
+                if (t.Kind != FormatTokenKind.Digit) continue;
+                string fill = zeroFillInt ? "0" : PlaceFill(t.Text);
+                if (di < 0)
+                {
+                    outs[k] = fill;
+                }
+                else if (k == l.FirstIntDigit)
+                {
+                    outs[k] = intDigits.Substring(0, di + 1);
+                    di = -1;
+                }
+                else
+                {
+                    outs[k] = intDigits[di].ToString();
+                    di--;
+                }
+            }
+            if (l.Grouping && l.FirstIntDigit >= 0)
+            {
+                for (int k = l.FirstIntDigit; k <= l.LastIntDigit; k++)
+                {
+                    if (tokens[k].Kind == FormatTokenKind.Literal) throw new XlsxFormatUnsupportedException("grouplit", "桁区切りと文字の部品が混ざる");
+                }
+            }
+            for (int k = 0; k < l.IntEnd; k++)
+            {
+                FormatToken t = tokens[k];
+                if (t.Kind != FormatTokenKind.Digit)
+                {
+                    sb.Append(RenderLiteral(t));
+                    continue;
+                }
+                if (!l.Grouping || k != l.FirstIntDigit)
+                {
+                    sb.Append(outs[k]);
+                    continue;
+                }
+                StringBuilder joined = new StringBuilder();
+                for (int j = l.FirstIntDigit; j <= l.LastIntDigit; j++)
+                {
+                    if (tokens[j].Kind == FormatTokenKind.Digit) joined.Append(outs[j]);
+                }
+                string js = joined.ToString();
+                string digitsOnly = js.TrimStart(' ');
+                sb.Append(js, 0, js.Length - digitsOnly.Length);
+                for (int q = 0; q < digitsOnly.Length; q++)
+                {
+                    if (q > 0 && (digitsOnly.Length - q) % 3 == 0) sb.Append(',');
+                    sb.Append(digitsOnly[q]);
+                }
+                k = l.LastIntDigit;
+            }
+        }
+
+        static void AppendFractionPart(StringBuilder sb, List<FormatToken> tokens, NumberLayout l, string fracDigits)
+        {
+            sb.Append('.');
+            string[] fracOut = new string[l.FracPlaces.Count];
+            bool trailing = true;
+            for (int q = l.FracPlaces.Count - 1; q >= 0; q--)
+            {
+                char d = fracDigits[q];
+                if (trailing && d == '0' && l.FracPlaces[q] != "0")
+                {
+                    fracOut[q] = l.FracPlaces[q] == "?" ? " " : "";
+                }
+                else
+                {
+                    trailing = false;
+                    fracOut[q] = d.ToString();
+                }
+            }
+            int qi = 0;
+            for (int k = l.PointAt + 1; k < l.MantEnd; k++)
+            {
+                FormatToken t = tokens[k];
+                if (t.Kind == FormatTokenKind.Digit)
+                {
+                    sb.Append(fracOut[qi]);
+                    qi++;
+                }
+                else
+                {
+                    sb.Append(RenderLiteral(t));
+                }
+            }
+        }
+
+        static bool IsDigitText(string text, bool noLeadingZero)
+        {
+            // 正規表現の ^\d+$・^[1-9][0-9]*$ と同じ（\d は Unicode の数字も含む）
+            if (string.IsNullOrEmpty(text)) return false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                if (noLeadingZero)
+                {
+                    if (c < '0' || c > '9' || (i == 0 && c == '0')) return false;
+                }
+                else if (!char.IsDigit(c))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // 分数。連分数の近似分数のうち、分母が桁に収まる最後のものを使う
+        string RenderFraction(double a, List<FormatToken> tokens, int slashAt)
+        {
+            int numStart = slashAt;
+            while (numStart > 0 && tokens[numStart - 1].Kind == FormatTokenKind.Digit) numStart--;
+            int denEnd = slashAt + 1;
+            while (denEnd < tokens.Count && (tokens[denEnd].Kind == FormatTokenKind.Digit || (tokens[denEnd].Kind == FormatTokenKind.Literal && IsDigitText(tokens[denEnd].Text, false)))) denEnd++;
+            List<string> numPlaces = new List<string>();
+            for (int k = numStart; k < slashAt; k++) numPlaces.Add(tokens[k].Text);
+            List<string> denPlaces = new List<string>();
+            for (int k = slashAt + 1; k < denEnd; k++) denPlaces.Add(tokens[k].Text);
+            int firstInt = -1;
+            for (int k = 0; k < numStart && firstInt < 0; k++)
+            {
+                if (tokens[k].Kind == FormatTokenKind.Digit) firstInt = k;
+            }
+            string denJoined = string.Join("", denPlaces);
+            long fixedDen = denPlaces.Count > 0 && IsDigitText(denJoined, true) ? long.Parse(denJoined, inv) : 0;
+            if (numPlaces.Count == 0) throw new XlsxFormatUnsupportedException("fraction", "分子の桁が無い分数");
+            bool hasInt = firstInt >= 0;
+            if (a >= 7.9e27) throw new XlsxFormatUnsupportedException("fractionlarge", "整数の部分が大きい分数");
+            double whole = hasInt ? Math.Floor(RoundSignificant(a)) : 0;
+            double frac = hasInt ? a - Math.Floor(a) : a;
+            double bestN;
+            double bestD;
+            NearestFraction(frac, fixedDen, denPlaces.Count, out bestN, out bestD);
+            if (hasInt && bestN >= bestD)
+            {
+                whole += Math.Floor(bestN / bestD);
+                bestN = bestN % bestD;
+            }
+            if (!hasInt && bestN >= 100000) throw new XlsxFormatUnsupportedException("fractionlarge", "分子の大きい仮分数");
+            StringBuilder sb = new StringBuilder();
+            bool showFraction = bestN != 0 || !hasInt;
+            for (int k = 0; k < numStart; k++)
+            {
+                FormatToken t = tokens[k];
+                if (t.Kind != FormatTokenKind.Digit) sb.Append(RenderLiteral(t));
+                else if (k == firstInt) sb.Append(whole != 0 ? ((decimal)whole).ToString(inv) : !showFraction ? "0" : PlaceFill(t.Text));
+            }
+            if (!showFraction)
+            {
+                sb.Append(' ', numPlaces.Count + 1 + denPlaces.Count);
+            }
+            else
+            {
+                sb.Append(PadFractionNumber(((long)bestN).ToString(inv), numPlaces, true)).Append('/');
+                string dText = ((long)bestD).ToString(inv);
+                sb.Append(fixedDen == 0 ? PadFractionNumber(dText, denPlaces, false) : dText);
+            }
+            for (int k = denEnd; k < tokens.Count; k++) sb.Append(RenderLiteral(tokens[k]));
+            return sb.ToString();
+        }
+
+        static void NearestFraction(double frac, long fixedDen, int denDigits, out double bestN, out double bestD)
+        {
+            bestN = 0;
+            bestD = 1;
+            if (fixedDen > 0)
+            {
+                bestD = fixedDen;
+                bestN = Math.Round(frac * fixedDen, MidpointRounding.AwayFromZero);
+                return;
+            }
+            double maxD = Math.Pow(10, denDigits) - 1;
+            double h0 = 0;
+            double h1 = 1;
+            double k0 = 1;
+            double k1 = 0;
+            double x = frac;
+            for (int step = 0; step < 64; step++)
+            {
+                double ai = Math.Floor(x);
+                double h2 = ai * h1 + h0;
+                double k2 = ai * k1 + k0;
+                if (k2 > maxD) break;
+                bestN = h2;
+                bestD = k2;
+                h0 = h1;
+                h1 = h2;
+                k0 = k1;
+                k1 = k2;
+                double rest = x - ai;
+                if (rest < 1e-12) break;
+                x = 1 / rest;
+            }
+        }
+
+        // 分子は前に、分母は後ろに、桁の部品の埋め（0 は 0、? は空白、# は無し）を足す
+        static string PadFractionNumber(string text, List<string> places, bool before)
+        {
+            if (text.Length >= places.Count)
+            {
+                return text;
+            }
+            StringBuilder pad = new StringBuilder();
+            if (before)
+            {
+                for (int q = 0; q < places.Count - text.Length; q++) pad.Append(PlaceFill(places[q]));
+                return pad + text;
+            }
+            for (int q = text.Length; q < places.Count; q++) pad.Append(PlaceFill(places[q]));
+            return text + pad;
+        }
+
+        // ---------------------------------------------------------------- 漢数字（[DBNum1]〜[DBNum3]）
+
+        static string DigitsOf(int kind)
+        {
+            return kind == 1 ? KanjiDigits1 : kind == 2 ? KanjiDigits2 : KanjiDigits3;
+        }
+
+        static string MapDigits(string text, int kind)
+        {
+            string digits = DigitsOf(kind);
+            StringBuilder sb = new StringBuilder();
+            foreach (char ch in text)
+            {
+                if (ch >= '0' && ch <= '9') sb.Append(digits[ch - '0']);
+                else sb.Append(ch);
+            }
+            return sb.ToString();
+        }
+
+        // 標準（General）の漢数字は位取り（千百十・万億兆。[DBNum2] は阡百拾・萬）で出す
+        string KanjiPositional(double a, int kind)
+        {
+            string digits = DigitsOf(kind);
+            string small = kind == 2 ? " 拾百阡" : " 十百千";
+            string big = kind == 2 ? " 萬億兆京" : " 万億兆京";
+            string text = ((decimal)RoundSignificant(a)).ToString(inv);
+            string[] parts = text.Split('.');
+            string ip = parts[0].TrimStart('0');
+            StringBuilder sb = new StringBuilder();
+            if (ip == "")
+            {
+                sb.Append(digits[0]);
+            }
+            else
+            {
+                int groups = (ip.Length + 3) / 4;
+                ip = ip.PadLeft(groups * 4, '0');
+                for (int g = 0; g < groups; g++)
+                {
+                    string chunk = ip.Substring(g * 4, 4);
+                    if (chunk == "0000") continue;
+                    for (int q = 0; q < 4; q++)
+                    {
+                        int d = chunk[q] - '0';
+                        if (d == 0) continue;
+                        int unit = 3 - q;
+                        if (!(d == 1 && unit != 0 && kind != 2)) sb.Append(digits[d]);
+                        if (unit != 0) sb.Append(small[unit]);
+                    }
+                    int bigUnit = groups - 1 - g;
+                    if (bigUnit != 0) sb.Append(big[bigUnit]);
+                }
+            }
+            if (parts.Length > 1)
+            {
+                sb.Append('.').Append(MapDigits(parts[1], kind));
+            }
+            return sb.ToString();
+        }
+
+        // ---------------------------------------------------------------- 区切りの選び方と全体
+
+        string RenderSectionNumber(FormatSection section, double a)
+        {
+            List<FormatToken> tokens = section.Tokens;
+            if (tokens.Count == 0)
+            {
+                return "";
+            }
+            int dbnum = 0;
+            foreach (FormatToken t in tokens)
+            {
+                if (t.Kind == FormatTokenKind.DbNum) dbnum = int.Parse(t.Text.Substring(5), inv);
+            }
+            if (dbnum > 0)
+            {
+                return RenderDbNum(section, a, dbnum);
+            }
+            bool isGeneral = tokens.Exists(t => t.Kind == FormatTokenKind.General);
+            bool hasDigit = tokens.Exists(t => t.Kind == FormatTokenKind.Digit);
+            if (isGeneral || (!section.IsDate && !hasDigit))
+            {
+                StringBuilder sb = new StringBuilder();
+                foreach (FormatToken t in tokens) sb.Append(t.Kind == FormatTokenKind.General ? FormatGeneral(a) : RenderLiteral(t));
+                return sb.ToString();
+            }
+            if (section.IsDate)
+            {
+                return FormatDate(a, tokens);
+            }
+            return RenderNumberTokens(a, tokens);
+        }
+
+        string RenderDbNum(FormatSection section, double a, int dbnum)
+        {
+            if (dbnum > 3) throw new XlsxFormatUnsupportedException("dbnum", "[DBNum" + dbnum + "]");
+            List<FormatToken> rest = section.Tokens.FindAll(t => t.Kind != FormatTokenKind.DbNum && t.Kind != FormatTokenKind.Locale);
+            FormatSection plain = new FormatSection();
+            plain.Tokens = rest;
+            plain.IsDate = section.IsDate;
+            plain.Cond = section.Cond;
+            plain.HasAt = section.HasAt;
+            if (rest.Count == 1 && rest[0].Kind == FormatTokenKind.General)
+            {
+                return KanjiPositional(a, dbnum);
+            }
+            if (section.IsDate)
+            {
+                // [DBNum1]・[DBNum2] の日付は、部品ごとに位取りと 1 文字ずつが混ざる（規則を詰めていない）
+                if (dbnum != 3) throw new XlsxFormatUnsupportedException("dbnumdate", "[DBNum" + dbnum + "] の日付");
+                return MapDigits(RenderSectionNumber(plain, a), 3);
+            }
+            foreach (FormatToken t in rest)
+            {
+                if (t.Kind == FormatTokenKind.General || t.Kind == FormatTokenKind.Exponent || t.Kind == FormatTokenKind.Slash)
+                {
+                    throw new XlsxFormatUnsupportedException("dbnummix", "[DBNum] と標準・指数・分数");
+                }
+            }
+            return MapDigits(RenderSectionNumber(plain, a), dbnum);
+        }
+
+        static bool TestCond(FormatToken c, double v)
+        {
+            switch (c.Op)
+            {
+                case "<": return v < c.Bound;
+                case "<=": return v <= c.Bound;
+                case ">": return v > c.Bound;
+                case ">=": return v >= c.Bound;
+                case "=": return v == c.Bound;
+                case "<>": return v != c.Bound;
+            }
+            return false;
+        }
+
+        static bool IsElapsedOnly(FormatSection s)
+        {
+            int date = 0;
+            int elapsed = 0;
+            foreach (FormatToken t in s.Tokens)
+            {
+                if (t.Kind == FormatTokenKind.Date) date++;
+                else if (t.Kind == FormatTokenKind.Elapsed) elapsed++;
+            }
+            return date == 0 && elapsed == 1;
+        }
+
+        // 区切り 1 つで字にする。signed なら負号を付ける（丸めて 0 と同じ字になったら付けない）
+        string WithSign(FormatSection s, double v, bool signed)
+        {
+            double a = Math.Abs(v);
+            if (s.IsDate && !IsElapsedOnly(s))
+            {
+                // 日付にできない値（1900 年起点で負・9999 年を超える）は # を 255 個。1904 年起点の負の値は、負号と絶対値の日付
+                if (a >= 2958466 || (v < 0 && !date1904)) return new string('#', HashFill);
+                string dt = RenderSectionNumber(s, a);
+                return v < 0 ? "-" + dt : dt;
+            }
+            string text = RenderSectionNumber(s, a);
+            if (!signed)
+            {
+                return text;
+            }
+            int slash = s.Tokens.FindIndex(t => t.Kind == FormatTokenKind.Slash);
+            if (slash >= 0)
+            {
+                // 分数は、整数の部品があれば丸めて 0 でも負号を付ける
+                int j = slash - 1;
+                while (j >= 0 && s.Tokens[j].Kind == FormatTokenKind.Digit) j--;
+                bool hasInt = false;
+                for (int q = 0; q <= j; q++)
+                {
+                    if (s.Tokens[q].Kind == FormatTokenKind.Digit) hasInt = true;
+                }
+                if (hasInt) return "-" + text;
+            }
+            return text == RenderSectionNumber(s, 0) ? text : "-" + text;
+        }
+
+        public string FormatNumber(double v, string code)
+        {
+            FormatSection[] sections = ParseFormat(code);
+            bool raw = false;
+            bool hasCond = false;
+            foreach (FormatSection s in sections)
+            {
+                if (s.IsDate || s.Tokens.Exists(t => t.Kind == FormatTokenKind.Slash)) raw = true;
+                if (s.Cond != null) hasCond = true;
+            }
+            // 日付・時刻と分数は、丸める前の値で計算する
+            if (!raw)
+            {
+                v = RoundSignificant(v);
+            }
+            if (hasCond)
+            {
+                return FormatWithConditions(sections, v);
+            }
+            int count = sections.Length;
+            if (count == 1 && sections[0].HasAt)
+            {
+                return FormatGeneral(v);
+            }
+            if (count >= 4) count = 3;
+            if (count >= 3 && sections[2].HasAt) count = 2;
+            FormatSection sec = sections[0];
+            if (v < 0 && count >= 2) sec = sections[1];
+            if (v == 0 && count >= 3) sec = sections[2];
+            return WithSign(sec, v, v < 0 && count < 2);
+        }
+
+        // 条件付きの書式（[<0] など）: 合う最初の区切りを使う。条件が < か <= で境目が 0 以下なら負号を付けない
+        string FormatWithConditions(FormatSection[] sections, double v)
+        {
+            FormatSection chosen = null;
+            int limit = Math.Min(sections.Length, 3);
+            for (int q = 0; q < limit && chosen == null; q++)
+            {
+                if (sections[q].Cond != null && TestCond(sections[q].Cond, v)) chosen = sections[q];
+            }
+            for (int q = 0; q < limit && chosen == null; q++)
+            {
+                if (sections[q].Cond == null) chosen = sections[q];
+            }
+            if (chosen == null) throw new XlsxFormatUnsupportedException("condnone", "どの条件にも合わない");
+            bool signed = v < 0;
+            if (chosen.Cond != null && (chosen.Cond.Op == "<" || chosen.Cond.Op == "<=") && chosen.Cond.Bound <= 0) signed = false;
+            return WithSign(chosen, v, signed);
+        }
+
+        // 数値のセル。標準の書式で生の文字がそのまま字になるときは、書式を通さない
+        public string FormatNumberCell(string raw, string code)
+        {
+            if (string.Equals(code, "General", StringComparison.OrdinalIgnoreCase) && IsPlainGeneral(raw))
+            {
+                return raw;
+            }
+            return FormatNumber(double.Parse(raw, NumberStyles.Float, inv), code);
+        }
+
+        // 文字のセル。4 つ目の区切り（区切りが 1 つで @ があるならそれ）の書式で出す。無ければそのまま
+        public string FormatText(string text, string code)
+        {
+            FormatSection[] sections = ParseFormat(code);
+            FormatSection ts;
+            if (sections.Length >= 4)
+            {
+                ts = sections[3];
+            }
+            else if (sections.Length == 1 && sections[0].HasAt)
+            {
+                ts = sections[0];
+            }
+            else
+            {
+                foreach (FormatSection s in sections)
+                {
+                    if (s.HasAt) throw new XlsxFormatUnsupportedException("atsection", "@ が 4 つ目以外の区切りにある");
+                }
+                return text;
+            }
+            StringBuilder sb = new StringBuilder();
+            foreach (FormatToken t in ts.Tokens)
+            {
+                switch (t.Kind)
+                {
+                    case FormatTokenKind.At: case FormatTokenKind.General: sb.Append(text); break;
+                    case FormatTokenKind.Literal: case FormatTokenKind.Digit: sb.Append(t.Text); break;
+                    case FormatTokenKind.Skip: sb.Append(' '); break;
+                    case FormatTokenKind.Fill: case FormatTokenKind.Locale: case FormatTokenKind.Condition: case FormatTokenKind.DbNum: break;
+                    case FormatTokenKind.Point: sb.Append('.'); break;
+                    case FormatTokenKind.Comma: sb.Append(','); break;
+                    case FormatTokenKind.Percent: sb.Append('%'); break;
+                    case FormatTokenKind.Slash: sb.Append('/'); break;
+                    default: throw new XlsxFormatUnsupportedException("textpart", "文字の区切りに未対応の部品: " + t.Kind);
+                }
+            }
+            return sb.ToString();
+        }
+    }
+}
