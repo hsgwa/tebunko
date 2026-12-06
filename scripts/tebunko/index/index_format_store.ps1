@@ -23,7 +23,7 @@ function readIndexFormat {
         [string]$path = $workspace.FormatFile
     )
 
-    $result = @{ Status = "Missing"; Version = 0; AppVersion = ""; Indexes = [ordered]@{} }
+    $result = @{ Status = "Missing"; Version = 0; AppVersion = ""; Indexes = (newOrderedNameTable) }
     if (![System.IO.File]::Exists((toLongPath $path))) {
         return $result
     }
@@ -93,7 +93,7 @@ function writeIndexFormat {
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add("${indexFormatVersionKey}=${indexFormatVersion}")
     $lines.Add("${indexFormatAppVersionKey}=${appVersion}")
-    foreach ($name in @($indexes.Keys | Sort-Object)) {
+    foreach ($name in (getSortedNames @($indexes.Keys))) {
         $lines.Add("${name}`t$($indexes[$name])")
     }
     writeTextLinesAtomic $path $lines
@@ -140,7 +140,7 @@ function updateIndexFormat {
         if ($current.Status -eq "Newer") {
             return $false
         }
-        $indexes = [ordered]@{}
+        $indexes = newOrderedNameTable
         if ($current.Status -eq "Ok") {
             foreach ($key in $current.Indexes.Keys) { $indexes[$key] = $current.Indexes[$key] }
         }
@@ -276,7 +276,7 @@ function repairIndexFormat {
         $workspace = $script:workspace
     )
 
-    $indexes = [ordered]@{}
+    $indexes = newOrderedNameTable
     $long = toLongPath $workspace.IndexDir
     if ([System.IO.Directory]::Exists($long)) {
         foreach ($sub in [System.IO.Directory]::GetDirectories($long)) {

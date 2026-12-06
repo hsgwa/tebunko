@@ -210,6 +210,7 @@ Describe "testIndexTextExcludesChanged" -Tag Unit {
         @{ name = "前回が空で今が空でない = 差あり"; current = @(".log"); applied = @(); expected = $true }
         @{ name = "前回が控え無しで今が空でない = 差あり"; current = @(".log"); applied = $null; expected = $true }
         @{ name = "今が空で前回が空でない = 差あり"; current = $null; applied = @(".log"); expected = $true }
+        @{ name = "ソフトハイフンだけ違う = 差あり"; current = @(".l$([char]0xAD)og"); applied = @(".log"); expected = $true }
     ) {
         param ($name, $current, $applied, $expected)
         testIndexTextExcludesChanged $current $applied | Should -Be $expected
@@ -289,6 +290,18 @@ Describe "getTextExtCountsFromPlan" -Tag Unit {
         $result["営業"].Time | Should -Be "2024/10/14 15:30"
         $result["営業"].Counts[".txt"] | Should -Be 3
         $result["営業"].Counts[".log"] | Should -Be 1
+    }
+
+    It "名前がソフトハイフンだけ違うインデックスは、別の項目にする" {
+        $shyName = "営$([char]0xAD)業"
+        $plan = @(
+            [pscustomobject]@{ 区分 = "取り込む"; インデックス名 = "営業"; TextExtensionCounts = @{ ".txt" = 3 } },
+            [pscustomobject]@{ 区分 = "取り込む"; インデックス名 = $shyName; TextExtensionCounts = @{ ".txt" = 5 } }
+        )
+        $result = getTextExtCountsFromPlan $plan "取り込む" "t"
+        $result.Count | Should -Be 2
+        $result["営業"].Counts[".txt"] | Should -Be 3
+        $result[$shyName].Counts[".txt"] | Should -Be 5
     }
 
     It "計画が空なら空" {

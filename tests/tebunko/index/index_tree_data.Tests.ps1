@@ -217,6 +217,27 @@ Describe "getIndexTreeData" -Tag Io {
         $data.Children.ContainsKey("$root\営業部\無い") | Should -Be $false
     }
 
+    It "パスの途中のフォルダの名前がソフトハイフンだけ違えば、同じフォルダとみなさずそこで止める" {
+        newTreeFiles $script:dir
+        $root = (getIndexTreeData $script:dir $script:statusPath $script:settingsPath).Root
+        $shy = "20$([char]0xAD)24"
+
+        $data = getIndexTreeData $script:dir $script:statusPath $script:settingsPath @("$root\営業部\$shy\東京")
+
+        $data.Children.ContainsKey("$root\営業部") | Should -Be $true
+        # 鍵は序数の比べなので、ソフトハイフンの入ったフォルダの子は読んでいない
+        $data.Children.ContainsKey("$root\営業部\$shy") | Should -Be $false
+        $data.Children.ContainsKey("$root\営業部\2024") | Should -Be $false
+    }
+
+    It "古い形式のインデックスの数は、名前がソフトハイフンだけ違う今の形式のインデックスを同じものとみなさない" {
+        newTreeFiles $script:dir
+        Mock getIndexNamesWithContent { @("営業部") }
+        Mock findOldIndexNames { @("営$([char]0xAD)業部", "営業部") }
+
+        (getIndexTreeData $script:dir $script:statusPath $script:settingsPath).OldIndexCount | Should -Be 1
+    }
+
     It "途中のフォルダが無ければそこで止める" {
         newTreeFiles $script:dir
         $root = (getIndexTreeData $script:dir $script:statusPath $script:settingsPath).Root

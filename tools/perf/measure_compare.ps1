@@ -10,7 +10,9 @@
 #   -Rounds … 前と後を交互に測る組の数。奇数の組は 前 → 後、偶数の組は 後 → 前 の順に測る（順の偏りを打ち消すため、偶数にすると同じ数になる）。-Count … 語ごとに続けて検索する回数（measure_perf.ps1 の -Count）
 #   -SettleMaxSeconds … 捨ての起動の後に、ボリュームの読みが落ち着くまで待つ上限の秒（既定 120。0 は待たない。テストで使う）
 #   -ColdCache … 子の measure_perf.ps1 に -ColdCache を渡す（語ごとに 1 回目の直前に OS のファイルキャッシュを空にする。CI の実行機の上だけ）。冷えた 1 回目も前と後で比べる
-#   -Work   … ref ごと・データごとの置き場 <Work>\<base|target>\<perfdata|scattered> を作る。元の TSV は写して使い、消さない
+#   -FullExport … 子の measure_perf.ps1 に -FullExport を渡し（perfdata の組 1 からだけ。捨ての起動では測らない）、全件の出力（形式ごと）の時間も前と後で比べる（既定 0 は測らない）。
+#                値は、組ごとの中央値を並べた、その中央値。書いた件数が前と後・組で違えば、結果を書いた後に失敗にする
+#   -Work  … ref ごと・データごとの置き場 <Work>\<base|target>\<perfdata|scattered> を作る。元の TSV は写して使い、消さない
 #   -Out    … 起動ごとの結果を <Out>\compare\<組>\<base|target>\<perfdata|scattered> に、比べた結果を compare.json・compare.md に書く
 #   -WordNames … 測る語を、perfdata の語の表の「名前」で絞る（, 区切り。例 "0 件,まれ"。空なら全部。散らばる語は絞らない）。名前は JSON のファイルにして、子の measure_perf.ps1 に渡す
 #   -ReusePack … 本文インデックス（pack）を前と後で使い回す。捨ての起動で前が作った pack を、後の置き場に写す（後は TSV から pack を作らず、gram 索引だけを自分の版で作る）。
@@ -51,6 +53,7 @@ param (
     [string]$Scale = "",
     [string]$PerfdataSha = "",
     [switch]$ColdCache,
+    [int]$FullExport = 0,
     [int]$SettleMaxSeconds = 120
 )
 
@@ -177,6 +180,7 @@ function invokeRounds($sides, $dataSets, $places) {
                 if ($data.Key -eq "perfdata" -and $script:wordNamesFile) { $extra += @("-WordNamesFile", $script:wordNamesFile) }
                 if ($ReusePack -and $side.Key -eq "target") { $extra += "-PackReused" }
                 if ($ColdCache) { $extra += "-ColdCache" }
+                if ($FullExport -gt 0 -and $data.Key -eq "perfdata" -and $r -ne 0) { $extra += @("-FullExport", $FullExport) }
                 # 大きさとメモリのピークの上限は、後（直した版）の捨ての起動（インデックス作成をした回）だけで合否にする。
                 # 前の版は数字を出すだけにする。組 1 からは同じ置き場を測り直すだけなので、同じ理由が組の数だけ並ばないよう判定しない
                 if ($side.Key -eq "base" -or $r -ne 0) { $extra += @("-MaxGramRatio", "0", "-MaxIndexPeakMB", "0", "-MaxSearchPeakMB", "0") }
@@ -206,6 +210,7 @@ function invokeRounds($sides, $dataSets, $places) {
                 } elseif ($failed) { $script:childFailures.Add("$roundName の $($side.Key) の $($data.Key): $(getChildFailureText $result)") }
                 if ($r -eq 0) { addWarmupLimits $data.Key $side.Key $result; continue }
                 addRoundRecords $records $data.Key $side.Key @($result.Search)
+                addFullExportRecords $side.Key $result
                 $script:runInfos.Add(@{ Side = $side.Key; Run = $result.Run })
                 $script:cpuBySide[$side.Key].Add([string]$result.Run.Cpu)
             }
@@ -221,6 +226,60 @@ function addRoundRecords($records, [string]$data, [string]$side, $search) {
         if (!$records.Contains($key)) { $records[$key] = @{ Data = $data; Name = [string]$s.Name; base = (New-Object System.Collections.Generic.List[object]); target = (New-Object System.Collections.Generic.List[object]) } }
         $records[$key][$side].Add(@{ Ms = [double]$s.TotalMs.Median; ColdMs = $(if ($s.Cold) { $s.Cold.TotalMs }); ColdListMs = $(if ($s.Cold) { $s.Cold.ListMs }); ColdReadyMs = $(if ($s.Cold) { $s.Cold.ReadyMs }); VolumeBytes = $s.FirstVolumeReadBytes; HitTotal = $s.HitTotal; Truncated = $s.Truncated; Hits = $s.Hits; Gc0 = $s.Gc0; Gc1 = $s.Gc1; Gc2 = $s.Gc2 })
     }
+}
+
+function addFullExportRecords([string]$side, $result) {
+    # 1 回の起動の結果（result.json の FullExport）から、形式ごとの時間の中央値と書いた件数を足す（全件の出力を測らなかった起動なら何もしない）
+    if (!$result.PSObject.Properties["FullExport"] -or $null -eq $result.FullExport -or !$result.FullExport.PSObject.Properties["Formats"]) { return }
+    foreach ($f in @($result.FullExport.Formats)) {
+        $key = [string]$f.Format
+        if (!$script:fullExportRecords.Contains($key)) { $script:fullExportRecords[$key] = @{ base = (New-Object System.Collections.Generic.List[object]); target = (New-Object System.Collections.Generic.List[object]) } }
+        $script:fullExportRecords[$key][$side].Add(@{ Ms = $(if ($f.Ms) { [double]$f.Ms.Median }); Written = $f.Written; Failures = $f.Failures })
+    }
+}
+
+function newFullExportResults($records) {
+    # 形式ごとの、全件の出力の比べた結果（compare.json の FullExport）。値は組ごとの中央値を並べた、その中央値。比は 後 ÷ 前
+    $formats = New-Object System.Collections.Generic.List[object]
+    foreach ($key in $records.Keys) {
+        $rec = $records[$key]
+        $baseMs = getMedianOf $rec.base "Ms"
+        $targetMs = getMedianOf $rec.target "Ms"
+        # List[object] を @() に渡すと 5.1 で落ちるので、配列にしてからつなぐ
+        $written = @(($rec.base.ToArray() + $rec.target.ToArray()) | ForEach-Object { [string]$_.Written } | Select-Object -Unique)
+        $formats.Add([ordered]@{
+            Format = $key; BaseMs = $baseMs; TargetMs = $targetMs
+            Ratio = $(if ($null -ne $baseMs -and $baseMs -gt 0 -and $null -ne $targetMs) { [Math]::Round($targetMs / $baseMs, 3) })
+            BaseRounds = [double[]]@($rec.base | ForEach-Object { $_.Ms } | Where-Object { $null -ne $_ }); TargetRounds = [double[]]@($rec.target | ForEach-Object { $_.Ms } | Where-Object { $null -ne $_ })
+            BaseWritten = $(if ($rec.base.Count) { $rec.base[0].Written }); TargetWritten = $(if ($rec.target.Count) { $rec.target[0].Written }); WrittenMatch = ($written.Count -le 1)
+        })
+    }
+    return , $formats.ToArray()
+}
+
+function getFullExportCompareProblems($formats) {
+    # 全件の出力の書いた件数が、前と後・組をまたいで違えば、その説明の一覧（同じデータを書くので、同じはず）
+    foreach ($f in $formats) {
+        if (!$f.WrittenMatch) { "全件の出力 $($f.Format): 書いた件数が前と後・組で違う（前 $($f.BaseWritten)・後 $($f.TargetWritten) など）" }
+    }
+}
+
+function getFullExportLines($formats) {
+    # compare.md の「全件の出力」の節（測らなかったときは空）
+    if (@($formats).Count -eq 0) { return , @() }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("")
+    $lines.Add("### 全件の出力")
+    $lines.Add("")
+    $lines.Add("組ごとに、検索の後（温まった状態）で全件の出力（表に入らなかった分の照合し直しを含む）を形式ごとに測った（捨ての起動では測らない）。値は、組ごとの中央値を並べた、その中央値。比は 後 ÷ 前。")
+    $lines.Add("")
+    $lines.Add("| 形式 | 前 | 後 | 比 | 前の組ごと | 後の組ごと | 書いた件数（前／後） |")
+    $lines.Add("|---|---|---|---|---|---|---|")
+    foreach ($f in $formats) {
+        $written = "$(formatPlain $f.BaseWritten)／$(formatPlain $f.TargetWritten)$(if (!$f.WrittenMatch) { '（違う）' })"
+        $lines.Add("| $($f.Format) | $(formatMs $f.BaseMs) | $(formatMs $f.TargetMs) | $(formatPlain $f.Ratio) | $(formatRounds $f.BaseRounds) | $(formatRounds $f.TargetRounds) | $written |")
+    }
+    return , $lines.ToArray()
 }
 
 function getMedianOf($rows, [string]$key) {
@@ -438,6 +497,7 @@ function newCompareMarkdown($sides, $words, $selectedNames, $defender, [string]$
         $md.Add("| $($w.Data) | $($w.Name) | $(formatMs $w.BaseMs) | $(formatMs $w.TargetMs) | $(formatPlain $w.Ratio) | $(formatPlain $w.BaseSpread) | $(formatPlain $w.TargetSpread) | $(formatRounds $w.BaseRounds) | $(formatRounds $w.TargetRounds) | $hits | $(formatGc $w.BaseGc)／$(formatGc $w.TargetGc) |")
     }
     foreach ($l in (getLimitLines $script:warmupLimits.ToArray())) { $md.Add($l) }
+    foreach ($l in (getFullExportLines $script:fullExportResults)) { $md.Add($l) }
     if ($ColdCache) {
         $md.Add("")
         $md.Add("### 冷えた 1 回目")
@@ -481,8 +541,10 @@ $script:cpuBySide = @{ base = (New-Object System.Collections.Generic.List[string
 $script:warmupWait = $null
 $script:warmupWarnings = New-Object System.Collections.Generic.List[string]
 $script:warmupLimits = New-Object System.Collections.Generic.List[object]
+$script:fullExportRecords = [ordered]@{}
 $records = invokeRounds $sides $dataSets $places
 $words = newWordResults $records
+$script:fullExportResults = newFullExportResults $script:fullExportRecords
 $defenderBySide = getDefenderConditions $script:runInfos.ToArray()
 $defender = @(@($defenderBySide.Values | ForEach-Object { $_ }) | Select-Object -Unique)
 $defenderProblem = getDefenderProblem $defenderBySide
@@ -493,11 +555,12 @@ $compare = [ordered]@{
     WordNames = $(if ($selectedNames.Count -gt 0) { $selectedNames } else { $null }); ReusePack = [bool]$ReusePack; Defender = $defender; DefenderBySide = $defenderBySide; DefenderMatch = !$defenderProblem; ColdCache = [bool]$ColdCache; Cpu = $cpuTypes; CpuMatch = !$cpuProblem; ChildFailures = $script:childFailures.ToArray(); WarmupWait = $script:warmupWait; WarmupWarnings = $script:warmupWarnings.ToArray(); WarmupLimits = $script:warmupLimits.ToArray()
     Base = $(if ($BaseTool) { [ordered]@{ Ref = $sides[0].Ref; Sha = $sides[0].Sha } }); Target = [ordered]@{ Ref = $sides[-1].Ref; Sha = $sides[-1].Sha }
     Words = $words
+    FullExport = $(if ($script:fullExportResults.Count -gt 0) { , $script:fullExportResults })
 }
 if ($PerfdataSha) { $compare.PerfdataSha = $PerfdataSha.Trim() }
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Out "compare.json"), ($compare | ConvertTo-Json -Depth 6), $utf8)
 [System.IO.File]::WriteAllText((Join-Path $Out "compare.md"), (newCompareMarkdown $sides $words $selectedNames $defender $defenderProblem $cpuTypes $cpuProblem), $utf8)
 Write-Information "前と後の比べを書きました（語 $($words.Count)・組 $Rounds）。" -InformationAction Continue
-$failures = @(@($cpuProblem, $defenderProblem) | Where-Object { $_ }) + @(getHitTotalProblems $words) + @($script:childFailures | ForEach-Object { "失敗した起動: $_" })
+$failures = @(@($cpuProblem, $defenderProblem) | Where-Object { $_ }) + @(getHitTotalProblems $words) + @(getFullExportCompareProblems $script:fullExportResults) + @($script:childFailures | ForEach-Object { "失敗した起動: $_" })
 if ($failures.Count -gt 0) { throw ($failures -join " ") }

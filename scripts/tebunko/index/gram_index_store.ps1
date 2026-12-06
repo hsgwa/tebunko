@@ -1,5 +1,6 @@
 ﻿# gram 索引（2-gram の索引。決まりは search/gram_index.ps1）の読み書き（状態層）。
-# 索引はインデックス名ごとのフォルダ（$workspace.GramDir\<インデックス名>）に、区画のファイル（g<番号>.seg）と目録（toc.tsv）を置く。
+# 索引はインデックス名ごとのフォルダ（$workspace.GramDir\<インデックス名>）に、区画のファイル（c<番号>.seg）と目録（toc.tsv）を置く。
+# 前の版の形の目録・区画は読まず（readGramToc・openGramSegment が $null を返す）、目録が無いときと同じく作り直す。
 # 区画は書き終えてから目録に足すため、途中で止まっても前の目録のままで使える。
 # 読む側は共有モード（ReadWrite|Delete）で開くため、書く側が古い区画を消すのを妨げない。消せなくても（開かれている）エラーにしない。
 # 消すのは次のインデックス作成の始め（目録に載っていない区画）で、まとめ直して外した区画は 1 世代だけ残す（目録の old）。
@@ -109,34 +110,19 @@ function fillGramInts {
     }
 }
 
-function writeGramSegment {
-    # 区画のファイルを書く。一時ファイルに書き終えてから名前を付けるため、途中で止まっても区画としては見えない。
-    #   files     : 名前（RelPath。大文字と小文字を区別せず昇順）の順の @{ RelPath; Ticks; Size }
-    #   gramArrays: files と同じ順の、ファイルごとの 2-gram の値（uint32[]。重複なし）
-    # @{ Length; Postings } を返す
+function newGramPostings {
+    # ファイルごとの 2-gram の値（gramArrays。番号はファイルの番号。値の数の合計 total）から、辞書と文書の一覧を作る。
+    # (2-gram, ファイルの番号) の組を 2-gram の順に並べ、@{ Dictionary（uint32[]。2-gram の値の昇順）; Offsets（int[]。2-gram ごとの Owners の始まり。最後は total）; Owners（int[]。ファイルの番号） } を返す
     param (
-        [string]$path,
-        [object[]]$files,
-        [object[]]$gramArrays
+        [object[]]$gramArrays,
+        [long]$total
     )
 
-    $count = $files.Count
-    $ticks = New-Object 'long[]' $count
-    $sizes = New-Object 'long[]' $count
-    $total = 0
-    for ($i = 0; $i -lt $count; $i++) {
-        $ticks[$i] = [long]$files[$i].Ticks
-        $sizes[$i] = [long]$files[$i].Size
-        $total += $gramArrays[$i].Length
-    }
-    $nameBytes = [System.Text.Encoding]::UTF8.GetBytes(([string[]]@($files | ForEach-Object { [string]$_.RelPath }) -join "`n"))
-
-    # (2-gram, ファイルの番号) の組を、2-gram の順に並べる
     $grams = New-Object 'uint32[]' $total
     $owners = New-Object 'int[]' $total
     $position = 0
     $distinct = New-Object 'System.Collections.Generic.HashSet[uint32]'
-    for ($i = 0; $i -lt $count; $i++) {
+    for ($i = 0; $i -lt $gramArrays.Count; $i++) {
         $length = $gramArrays[$i].Length
         if ($length -gt 0) {
             [System.Array]::Copy($gramArrays[$i], 0, $grams, $position, $length)
@@ -163,21 +149,60 @@ function writeGramSegment {
         }
     }
     $offsets[$gramCount] = $total
-    $grams = $null
+    return @{ Dictionary = $dictionary; Offsets = $offsets; Owners = $owners }
+}
 
-    $layout = getGramSegmentLayout $count $nameBytes.Length $gramCount $total
+function writeGramSegment {
+    # 区画のファイルを書く。一時ファイルに書き終えてから名前を付けるため、途中で止まっても区画としては見えない。
+    #   files     : 名前（RelPath。大文字と小文字を区別せず昇順）の順の @{ RelPath; Ticks; Size }
+    #   gramArrays: files と同じ順の、ファイルごとの 2-gram の値（uint32[]。重複なし）
+    #   extraParts: 文書の一覧の後ろに足す部分（@{ Tag; Bytes } の配列。文書まで の区画は持たない。記録まで の区画の部分を
+    #               読む側が飛ばせることを確かめるために使う）と、そのときの細かさ（granularity）
+    # 区画は 文書まで（文書の表・辞書・文書の一覧）。記録の数は数えない（-1）。@{ Length; Postings } を返す
+    param (
+        [string]$path,
+        [object[]]$files,
+        [object[]]$gramArrays,
+        [object[]]$extraParts = @(),
+        [string]$granularity = ${gramGranularityDocument}
+    )
+
+    $count = $files.Count
+    $ticks = New-Object 'long[]' $count
+    $sizes = New-Object 'long[]' $count
+    $records = New-Object 'int[]' $count
+    fillGramInts $records 0 $count ${gramRecordsUnknown}
+    $total = 0
+    for ($i = 0; $i -lt $count; $i++) {
+        $ticks[$i] = [long]$files[$i].Ticks
+        $sizes[$i] = [long]$files[$i].Size
+        $total += $gramArrays[$i].Length
+    }
+    $nameBytes = [System.Text.Encoding]::UTF8.GetBytes(([string[]]@($files | ForEach-Object { [string]$_.RelPath }) -join "`n"))
+    $postings = newGramPostings $gramArrays $total
+    $gramCount = $postings.Dictionary.Length
+
+    $extras = @($extraParts | ForEach-Object { @{ Tag = $_.Tag; Length = $_.Bytes.Length } })
+    $layout = newGramSegmentLayout $count $nameBytes.Length $gramCount $total $granularity $extras
     $longPath = toLongPath $path
     $tmp = "$longPath.tmp"
     $stream = [System.IO.FileStream]::new($tmp, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
     try {
-        $header = convertToGramSegmentHeader $count $nameBytes.Length $gramCount $total
+        $header = convertToGramSegmentHeader $layout
         $stream.Write($header, 0, $header.Length)
+        # 文書の表
         writeGramArray $stream $ticks 8 0 $count
         writeGramArray $stream $sizes 8 0 $count
+        writeGramArray $stream $records 4 0 $count
         $stream.Write($nameBytes, 0, $nameBytes.Length)
-        writeGramArray $stream $dictionary 4 0 $gramCount
-        writeGramArray $stream $offsets 4 0 ($gramCount + 1)
-        writeGramArray $stream $owners 4 0 $total
+        # 辞書
+        writeGramArray $stream $postings.Dictionary 4 0 $gramCount
+        writeGramArray $stream $postings.Offsets 4 0 ($gramCount + 1)
+        # 文書の一覧
+        writeGramArray $stream $postings.Owners 4 0 $total
+        foreach ($extra in $extraParts) {
+            $stream.Write($extra.Bytes, 0, $extra.Bytes.Length)
+        }
         $footer = [System.BitConverter]::GetBytes([int]${gramSegmentFooter})
         $stream.Write($footer, 0, 4)
     } finally {
@@ -189,7 +214,8 @@ function writeGramSegment {
 
 function openGramSegment {
     # 区画のファイルを開き、壊れていなければ @{ Stream; Header; Names; Ticks; Sizes; Path } を返す（Candidates は検索のとき足す）。
-    # 無い・読めない・壊れている（長さが先頭と目録に合わない・末尾の印が違う）ときは $null
+    # 読むのは見出しと文書の表だけ（辞書・文書の一覧は検索のとき位置を指して読む。記録まで の区画の部分は読まない）。
+    # 無い・読めない・壊れている（長さが見出しと目録に合わない・末尾の印が違う）・前の版の形・欄か文字のそろえ方が今と違うときは $null
     param (
         [string]$path,
         [long]$tocLength
@@ -199,11 +225,16 @@ function openGramSegment {
     try {
         $stream = openGramShared $path
         $length = $stream.Length
-        if ($length -lt (${gramSegmentHeaderBytes} + 4)) {
+        if ($length -lt (${gramSegmentFixedBytes} + 4)) {
             $stream.Dispose()
             return $null
         }
-        $header = convertFromGramSegmentHeader (readGramBytes $stream 0 ${gramSegmentHeaderBytes})
+        $headerBytes = getGramSegmentHeaderLength (readGramBytes $stream 0 ${gramSegmentFixedBytes})
+        if ($headerBytes -lt 0 -or $headerBytes + 4 -gt $length) {
+            $stream.Dispose()
+            return $null
+        }
+        $header = convertFromGramSegmentHeader (readGramBytes $stream 0 $headerBytes)
         $footer = [System.BitConverter]::ToInt32((readGramBytes $stream ($length - 4) 4), 0)
         if (!(testGramSegmentIntact $header $length $tocLength $footer)) {
             $stream.Dispose()

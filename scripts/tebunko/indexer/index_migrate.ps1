@@ -50,7 +50,7 @@ function removeTmpDir {
     # ${tmpDir} が決まっていなくても（置けなかった・決める前）、出力用のフォルダは消す
     # （$workspace.PublishDir は ${tmpDir} が置けないときも作られるため）
     # 消すのは、作業フォルダは tmp の下、出力用のフォルダは publish の下で、途中にリンクが無いときだけ（removeDirectoryUnder）
-    $roots = @{ }
+    $roots = newNameTable
     if (${tmpDir}) { $roots[${tmpDir}] = $workspace.TmpRoot }
     $roots[$workspace.PublishDir] = Split-Path $workspace.PublishDir -Parent
     foreach ($dir in @(${tmpDir}, $workspace.PublishDir) | Where-Object { $_ }) {
@@ -209,7 +209,7 @@ function findDroppedIndexes {
 
     # インデックス名で比べる。フォルダを移動して登録し直した場合は、同じ名前を引き継ぐため含めない（assignIndexNames）
     $current = @($folders | ForEach-Object { $_.Name })
-    return @($previousFolders | Where-Object { $_ -and $_.Name -and $current -notcontains $_.Name })
+    return @($previousFolders | Where-Object { $_ -and $_.Name -and !(testNameInList $_.Name $current) })
 }
 
 function getDroppedStatusRows {

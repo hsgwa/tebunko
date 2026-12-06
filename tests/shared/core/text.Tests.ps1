@@ -276,6 +276,44 @@ Describe "testSameName・newNameTable" -Tag Unit {
         $table = newNameTable
         $table[$a] = 1
         $table.ContainsKey($b) | Should -Be $same
+        $ordered = newOrderedNameTable
+        $ordered[$a] = 1
+        $ordered.Contains($b) | Should -Be $same
+    }
+}
+
+Describe "testSameNameExactly・testNameInList・getUniqueNames" -Tag Unit {
+    It "testSameNameExactly は大文字と小文字も、ソフトハイフンも区別する（<a> と <b>）" -TestCases @(
+        @{ a = "ab"; b = "ab"; same = $true },
+        @{ a = "ab"; b = "AB"; same = $false },
+        @{ a = "ab"; b = "a$([char]0xAD)b"; same = $false }
+    ) {
+        param ($a, $b, $same)
+        testSameNameExactly $a $b | Should -Be $same
+    }
+
+    It "testNameInList は大文字と小文字を区別せず、ソフトハイフンは区別する" {
+        testNameInList "AB" @("x", "ab") | Should -BeTrue
+        testNameInList "a$([char]0xAD)b" @("ab") | Should -BeFalse
+        testNameInList "ab" @() | Should -BeFalse
+    }
+
+    It "getUniqueNames は最初に出た順のまま、大文字と小文字だけ違う名前をまとめ、ソフトハイフンだけ違う名前は残す。空は除く" {
+        $unique = getUniqueNames @("b", "ab", "", "AB", "a$([char]0xAD)b", "b")
+        convertToCharCodes $unique | Should -Be (convertToCharCodes @("b", "ab", "a$([char]0xAD)b"))
+        (getUniqueNames @()).Count | Should -Be 0
+    }
+}
+
+Describe "getSortedNames" -Tag Unit {
+    It "名前の順（sortByCultureThenOrdinal）に並べた配列を返し、元の並びは変えない。空・`$null の要素は除く" {
+        $names = @("b", "a$([char]0xAD)b", $null, "ab", "A")
+
+        $sorted = getSortedNames $names
+
+        convertToCharCodes $sorted | Should -Be (convertToCharCodes @("A", "ab", "a$([char]0xAD)b", "b"))
+        $names[0] | Should -BeExactly "b"
+        (getSortedNames @()).Count | Should -Be 0
     }
 }
 

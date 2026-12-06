@@ -51,7 +51,7 @@ ${searchServiceScript} = {
             $requestRoot = try { [Workspace]::new($request.WorkDir).TmpRoot } catch { $null }
             # 前の検索で使った別のワークスペースの溢れは、この検索の始めに消す（今の要求の根は invokeSearchRequest が消す）
             foreach ($root in @($overflowRoots)) {
-                if ($root -ne $requestRoot) {
+                if (!(testSameName $root $requestRoot)) {
                     try { [void](removeSearchOverflow (getSearchOverflowPidDir $root) $root) } catch { }
                     [void]$overflowRoots.Remove($root)
                 }

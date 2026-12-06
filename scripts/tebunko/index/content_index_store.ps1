@@ -225,7 +225,7 @@ function convertFolderToContentIndex {
     $bookNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $written = 0
     $chars = 0L
-    $writtenNames = @{}
+    $writtenNames = newNameTable
     foreach ($part in $plan) {
         $name = getContentIndexFileName $part.Extension $part.Part
         $path = Join-Path $destFolder $name
@@ -438,7 +438,7 @@ function readPreviousContentIndexParts {
     )
 
     $parts = New-Object System.Collections.Generic.List[hashtable]
-    $texts = @{}
+    $texts = newNameTable
     $requeue = New-Object System.Collections.Generic.List[string]
     $remove = New-Object System.Collections.Generic.List[string]
     $dropped = New-Object System.Collections.Generic.List[hashtable]
@@ -632,7 +632,7 @@ function findIndexFoldersWithBooks {
     }
     $dirs = @($longRoot) + @([System.IO.Directory]::GetDirectories($longRoot, "*", [System.IO.SearchOption]::AllDirectories))
     foreach ($dir in $dirs) {
-        if ($dir -ne $longRoot -and (testIndexBookDir $dir $false)) { continue }
+        if (!(testSameName $dir $longRoot) -and (testIndexBookDir $dir $false)) { continue }
         if (testAnyEntry ([System.IO.Directory]::EnumerateDirectories($dir)) { param ($sub) testIndexBookDir $sub }) {
             $found.Add((fromLongPath $dir))
         }
@@ -667,7 +667,7 @@ function publishIndexFolders {
         # リンクの先の外のフォルダの本文インデックスのファイル・TSV を、消さず・書かないため（偽ならそのフォルダは飛ばし、TSV を残す）。
         # 置き場そのもの（フォルダが直接の本文インデックスのとき）は、確かめの対象外（置き場そのものがリンクの構成は使える）
         $fullFolder = [System.IO.Path]::GetFullPath((fromLongPath $folder)).TrimEnd("\")
-        $isRoot = $fullFolder -ieq $fullRoot
+        $isRoot = testSameName $fullFolder $fullRoot
         if (!$isRoot -and !(testRemovablePath $folder $indexRoot)) {
             writeIndexerLog "インデックスの置き場の外を指すパス（途中のリンクを含む）のため、書き出しませんでした: ${folder}" "Yellow"
             continue
@@ -706,6 +706,20 @@ $script:contentIndexFallbackLogged = New-Object 'System.Collections.Generic.Hash
 function resetContentIndexFallbackLog {
     # 高速化モジュール（DLL）を使わずにまとめたことの記録を空にする（インデックス作成の始めに呼ぶ）
     $script:contentIndexFallbackLogged.Clear()
+}
+
+
+function getCachedContentIndexPlaces {
+    # 検索のキャッシュ（newTsvTextCache）の 1 件の、場所の一覧を返す。C# の部品で照合したときは場所の一覧を入れない（形は入れる前に確かめてある）ので、
+    # 無ければここで読み、キャッシュに入れて次から使い回す
+    param (
+        [object[]]$entry
+    )
+
+    if ($null -eq $entry[3]) {
+        $entry[3] = readContentIndexPlaces $entry[2]
+    }
+    return , $entry[3]
 }
 
 
@@ -768,7 +782,7 @@ function readContentIndexLines {
             # （続けて読むたびに、全体を読み直さず、場所の先頭からも読み飛ばさない）
             $info = [System.IO.FileInfo]::new($longPath)
             if (!$info.Exists) { return $nothing }
-            if ($null -ne $marks -and $marks.Path -eq $longPath -and $marks.Ticks -eq $info.LastWriteTimeUtc.Ticks -and $marks.Size -eq $info.Length) {
+            if ($null -ne $marks -and (testSameName $marks.Path $longPath) -and $marks.Ticks -eq $info.LastWriteTimeUtc.Ticks -and $marks.Size -eq $info.Length) {
                 $places = $marks.Places
                 $allCheckpoints = $(if ($null -ne $marks.Checkpoints) { $marks.Checkpoints.Clone() } else { newNameTable })
                 $found = $false
@@ -862,7 +876,14 @@ function readContentIndexHeadPlace {
             return @{ Split = $false; Place = $null }
         }
         $places = readContentIndexPlaces $head
-        return @{ Split = $true; Place = $(if ($places.Count -gt 0) { $places[0] } else { $null }) }
+        # 開いてよい名前でない元のファイルの場所は場所の一覧に入らないので、一覧の最初が塊の頭の場所とは限らない。
+        # 最初の場所より前に場所の名前の行がほかにもあれば（頭の場所が一覧に無い）、最初の場所は無いものにする
+        $place = $null
+        if ($places.Count -gt 0) {
+            $heads = [regex]::Matches($head.Substring(0, [Math]::Min($places[0].Start, $head.Length)), "(?m)^$([regex]::Escape(${contentIndexMark})) (?:$((${contentIndexPlaceKeys} | ForEach-Object { [regex]::Escape($_) }) -join '|'))=").Count
+            if ($heads -eq 1) { $place = $places[0] }
+        }
+        return @{ Split = $true; Place = $place }
     } catch {
         return $null
     }
@@ -892,7 +913,7 @@ function getContentIndexSplitChain {
     foreach ($file in [System.IO.Directory]::GetFiles((toLongPath $dir), ${contentIndexFilePattern})) {
         $leaf = [System.IO.Path]::GetFileName($file)
         $other = readContentIndexFileName $leaf
-        if ($leaf -eq $own -or $null -eq $other -or $null -eq $info -or $other.Extension -ne $info.Extension) { continue }
+        if ((testSameName $leaf $own) -or $null -eq $other -or $null -eq $info -or $other.Extension -ne $info.Extension) { continue }
         $side = readContentIndexHeadPlace (Join-Path $dir $leaf)
         if ($null -ne $side -and $side.Split -and $null -ne $side.Place -and (testSameName $side.Place.Book $book) -and (testSameName $side.Place.Location $location)) {
             $chain.Add(@{ Path = (Join-Path $dir $leaf); FirstLine = $side.Place.FirstLine })

@@ -129,7 +129,8 @@ function newXlsxWriter {
     try {
         $zip = New-Object System.IO.Compression.ZipArchive($file, [System.IO.Compression.ZipArchiveMode]::Create, $false)
         $entry = $zip.CreateEntry("xl/worksheets/sheet1.xml", [System.IO.Compression.CompressionLevel]::Fastest)
-        $sheet = New-Object System.IO.StreamWriter($entry.Open(), (New-Object System.Text.UTF8Encoding($false)))
+        # シートは行ごとに書き足すので、書き手の溜めを大きくして、縮める処理（ZIP）へ渡す回数を減らす（書く中身は変わらない）
+        $sheet = New-Object System.IO.StreamWriter($entry.Open(), (New-Object System.Text.UTF8Encoding($false)), 65536)
     } catch {
         $file.Dispose()
         throw

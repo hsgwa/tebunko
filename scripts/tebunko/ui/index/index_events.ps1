@@ -24,7 +24,7 @@ foreach ($editBox in @($ui.IndexDetailName, $ui.IndexDetailPath)) {
     $editBox.Add_TextChanged({
         safe {
             $edited = $script:detailEditItem
-            if ($null -ne $edited -and $ui.IndexDetailName.Text -ceq $edited.Name -and $ui.IndexDetailPath.Text -eq $edited.Path) {
+            if ($null -ne $edited -and (testSameNameExactly $ui.IndexDetailName.Text $edited.Name) -and (testSameName $ui.IndexDetailPath.Text $edited.Path)) {
                 setIndexDetailEditError ""
             }
         }
