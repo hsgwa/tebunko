@@ -10,7 +10,8 @@ function readTextExtCounts {
         [string]$path = $workspace.TextExtCountsFile
     )
 
-    $result = @{}
+    # 名前は序数の比べの表で持つ（@{} はソフトハイフンだけ違うインデックス名を 1 つにまとめる）
+    $result = newNameTable
     if ([string]::IsNullOrEmpty($path) -or -not [System.IO.File]::Exists($path)) {
         return $result
     }
@@ -27,7 +28,7 @@ function readTextExtCounts {
         if ($item -isnot [System.Management.Automation.PSCustomObject] -or $item.Counts -isnot [System.Management.Automation.PSCustomObject]) {
             continue
         }
-        $counts = @{}
+        $counts = newNameTable
         foreach ($count in $item.Counts.PSObject.Properties) {
             $number = 0
             if ($count.Name -is [string] -and [int]::TryParse([string]$count.Value, [ref]$number) -and $number -ge 0) {
@@ -46,8 +47,9 @@ function writeTextExtCountsTable {
         [string]$path
     )
 
-    $root = [ordered]@{}
-    foreach ($name in @($table.Keys | Sort-Object)) {
+    # [ordered]@{} はカルチャの比べで、ソフトハイフンだけ違う名前を 1 つにまとめるため、序数の比べの順序付きの表にする
+    $root = newOrderedNameTable
+    foreach ($name in (getSortedNames @($table.Keys))) {
         $counts = [ordered]@{}
         foreach ($extension in @($table[$name].Counts.Keys | Sort-Object)) {
             $counts[$extension] = [int]$table[$name].Counts[$extension]

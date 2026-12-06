@@ -195,7 +195,7 @@ function convertFromGramSegmentHeader {
     }
     $names = [System.Text.Encoding]::UTF8.GetString($bytes, ${gramSegmentFixedBytes}, $stringBytes).Split([char]"`n")
     if ($names.Length -ne 3 -or $names[0] -cne ${searchFilterFieldContent} -or $names[2] -cne ${gramFoldName} -or
-        @(${gramGranularityDocument}, ${gramGranularityRecord}) -cnotcontains $names[1]) {
+        -not ((testSameNameExactly $names[1] ${gramGranularityDocument}) -or (testSameNameExactly $names[1] ${gramGranularityRecord}))) {
         return $null
     }
     $parts = @{}

@@ -687,6 +687,7 @@ Describe "findDroppedIndexes" -Tag Unit {
         @{ name = "今回の設定に無い名前だけを返す"; current = @("営業"); previous = @("営業", "技術", "経理"); expected = @("技術", "経理") }
         @{ name = "大文字・小文字だけ違う名前は、同じインデックスとして返さない"; current = @("sales"); previous = @("Sales"); expected = @() }
         @{ name = "前回が null なら空"; current = @("営業"); previous = $null; expected = @() }
+        @{ name = "ソフトハイフンだけ違う名前は、別のインデックスとして返す"; current = @("営業"); previous = @("営$([char]0xAD)業"); expected = @("営$([char]0xAD)業") }
     ) {
         param ($name, $current, $previous, $expected)
         $folders = @($current | ForEach-Object { [pscustomobject]@{ Path = "C:\data\$_"; Name = $_ } })

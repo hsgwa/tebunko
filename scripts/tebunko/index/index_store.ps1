@@ -195,7 +195,7 @@ function getSearchIndexData {
     )
 
     if (!(Test-Path -LiteralPath $dir -PathType Container)) {
-        return @{ Root = $dir; Indexes = @(); Sources = @{} }
+        return @{ Root = $dir; Indexes = @(); Sources = (newNameTable) }
     }
     $root = (Resolve-Path -LiteralPath $dir).ProviderPath.TrimEnd("\")
     $sources = getSourceFolderMap $root $statusPath $settingsPath

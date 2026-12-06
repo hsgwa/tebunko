@@ -124,11 +124,37 @@ Describe "resolveNativeCore（DLL を読み込む前に決まる理由）" -Tag 
     }
 }
 
-Describe "testNativeBlocked" -Tag Unit {
-    It "ブロック（0x80131515）は内側の例外まで見て見つける" {
-        $inner = New-Object System.Runtime.InteropServices.COMException "blocked", -2146233067
-        testNativeBlocked (New-Object System.IO.FileLoadException "outer", $inner) | Should -Be $true
-        testNativeBlocked (New-Object System.IO.FileNotFoundException "x") | Should -Be $false
+Describe "getNativeLoadFailureReason" -Tag Unit {
+    It "読み込みの失敗の理由（<case>）" -TestCases @(
+        # 0x80131515（ネットワーク上の場所から来たアセンブリ）= -2146233067、0x800711C7（WDAC の方針）= -2147020345
+        @{ case = "0x80131515 が外の例外"; hresult = -2146233067; shape = "outer"; expected = "blocked" }
+        @{ case = "0x80131515 が内側の例外"; hresult = -2146233067; shape = "inner"; expected = "blocked" }
+        @{ case = "0x800711C7 が外の例外"; hresult = -2147020345; shape = "outer"; expected = "policy-blocked" }
+        @{ case = "0x800711C7 が内側の例外"; hresult = -2147020345; shape = "inner"; expected = "policy-blocked" }
+        # PowerShell からメソッドを呼んだときの形: MethodInvocationException → TargetInvocationException → FileLoadException
+        @{ case = "0x800711C7 が 3 段の鎖の奥"; hresult = -2147020345; shape = "chain"; expected = "policy-blocked" }
+        @{ case = "そのほかの HRESULT"; hresult = -2147024894; shape = "inner"; expected = "load-failed" }
+    ) {
+        param ($case, $hresult, $shape, $expected)
+        switch ($shape) {
+            "outer" { $exception = New-Object System.Runtime.InteropServices.COMException "x", $hresult }
+            "inner" {
+                $exception = New-Object System.IO.FileLoadException "outer", (New-Object System.Runtime.InteropServices.COMException "x", $hresult)
+            }
+            "chain" {
+                $load = New-Object System.IO.FileLoadException "load"
+                # HResult の setter は protected なので、リフレクションで決める
+                [System.Exception].GetProperty("HResult").GetSetMethod($true).Invoke($load, @($hresult))
+                $target = New-Object System.Reflection.TargetInvocationException $load
+                $exception = New-Object System.Management.Automation.MethodInvocationException "invoke", $target
+            }
+        }
+        getNativeLoadFailureReason $exception | Should -Be $expected
+    }
+
+    It "そのほかの例外・例外が無いときは load-failed" {
+        getNativeLoadFailureReason (New-Object System.IO.FileNotFoundException "x") | Should -Be "load-failed"
+        getNativeLoadFailureReason $null | Should -Be "load-failed"
     }
 }
 
@@ -150,6 +176,7 @@ Describe "getNativeCore・getNativeCoreStatus・setNativeCoreEnabled" -Tag Io {
     It "置いてあるのに使えない理由（<reason>）は Placed が真" -TestCases @(
         @{ reason = "stale" }
         @{ reason = "blocked" }
+        @{ reason = "policy-blocked" }
         @{ reason = "load-failed" }
         @{ reason = "contract" }
         @{ reason = "no-source" }
