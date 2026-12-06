@@ -4401,6 +4401,67 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#ファイル名検索の仕様" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ファイル名検索の仕様
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ファイル名検索の仕様">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#照合する文字と対象" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        照合する文字と対象
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#件数と並び" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        件数と並び
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#画面" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        画面
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#出力と設定" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        出力と設定
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#総数全-n-件の数え方" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4679,7 +4740,7 @@
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「上限を超えた分の数え上げと書き溜め」の「件数」と、「実装上の注意点・既知の問題」の 1・1-3（索引で速くならない語）の文が変わる。</p>
+<p>ここは、決めたがまだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「上限を超えた分の数え上げと書き溜め」の「件数」と、「実装上の注意点・既知の問題」の 1・1-3（索引で速くならない語）の文が変わる。ファイル名検索が入ると、上の「概要」「検索仕様」「検索条件」も変わる。</p>
 <h3 id="決めたこと">決めたこと<a class="headerlink" href="#決めたこと" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -4695,10 +4756,96 @@
 </tr>
 <tr>
 <td>ファイル名検索</td>
-<td>作る。対象は、取り込めたファイルだけ。本文と同じ仕組み（索引・絞りの条件・照合）で扱う。ファイル名は取り込み一覧から取り、最初は索引なし（全部を照合）で作り、遅ければ索引に「ファイル名」の欄を足す（<a href="../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。部品とインターフェースの数は変わらない（<a href="../structure/native/">C# の部品（DLL）</a>）</td>
+<td>作る。対象は、取り込めたファイルだけ。本文と同じ仕組み（索引・絞りの条件・照合）で扱う。ファイル名は取り込み一覧から取り、最初は索引なし（全部を照合）で作り、遅ければ索引に「ファイル名」の欄を足す（<a href="../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。部品とインターフェースの数は変わらない（<a href="../structure/native/">C# の部品（DLL）</a>）。照合する文字・画面・結果の見せ方は下の「ファイル名検索の仕様」</td>
 </tr>
 </tbody>
 </table>
+<h3 id="ファイル名検索の仕様">ファイル名検索の仕様<a class="headerlink" href="#ファイル名検索の仕様" title="Permanent link">&para;</a></h3>
+<p>入れる PR で、照合の決まりは上の「検索仕様」「検索条件」へ、画面は <a href="../gui/search-tab/">検索タブ</a>・<a href="../gui/preview/">選択行のプレビュー</a>・<a href="../gui/open-file/">元のファイルを開く</a> へ、出力は <a href="output/">検索結果ファイル</a> へ、設定は <a href="../structure/settings-file/">設定ファイル（setting.config）</a> へ移す。</p>
+<h4 id="照合する文字と対象">照合する文字と対象<a class="headerlink" href="#照合する文字と対象" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>仕様</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>照合する文字</td>
+<td>元のファイルの、クロール対象フォルダからの相対パス（例 <code>2024\見積\A社.xlsx</code>）。取り込み一覧の相対パスから先頭の <code>&lt;インデックス名&gt;\</code> を外したもの。インデックス名は照合しない（どのファイルにも当たる語を作らないため）。フォルダ名に一致すれば、そのフォルダの中のファイルがすべて当たる</td>
+</tr>
+<tr>
+<td>対象のファイル</td>
+<td>取り込み一覧（<a href="../indexing/ingest-list/">取り込み一覧</a>）で状態が <code>済</code> の行だけ。<code>未取り込み</code>・<code>失敗</code> は対象にしない。中身が空のファイル（<code>済</code> で TSV数 が 0）も対象。同じ相対パスの行が複数あれば、今の読み込みと同じく後の行を使う（<code>readStatusFile</code>）</td>
+</tr>
+<tr>
+<td>対象のインデックス・フォルダ</td>
+<td>本文と同じ範囲。検索対象のツリーでチェックしたインデックス・フォルダ（<code>Recurse</code> が <code>$false</code> ならそのフォルダ直下のファイルだけ）と <code>searchExcludes</code> を、元のファイルのフォルダに当てる（<a href="#インデックスの一覧getsearchindexes">インデックスの一覧</a>）</td>
+</tr>
+<tr>
+<td>検索条件</td>
+<td>文字どおり・正規表現・大文字と小文字の区別は本文と同じ（<code>newSearchRegex</code>）。ファイルの種類のチップ（<code>newFileKindFilter</code>）も同じく当てる。［図形］［コメント］は関係しない</td>
+</tr>
+<tr>
+<td>照合の単位</td>
+<td>元のファイル 1 つで 1 件。相対パスの中に複数一致しても 1 件</td>
+</tr>
+<tr>
+<td>時間切れ・中止</td>
+<td>本文と同じ決まり（1 件の照合が 5 秒を超えたら検索を止める。中止は照合の作業ごとに見る）</td>
+</tr>
+<tr>
+<td>索引</td>
+<td>最初は使わない（対象の全部を照合する）。遅ければ gram 索引に「ファイル名の欄」を足す（<a href="../index-data/gram-index/#ファイル名の欄">gram 索引 の「ファイル名の欄」</a>）</td>
+</tr>
+<tr>
+<td>読めないもの</td>
+<td>取り込み一覧の行が無いインデックス（<code>indexSources</code> で使う、検索だけのインデックスなど）は、ファイル名では見つからない。取り込み一覧が読めないときは、ファイル名の照合だけを飛ばし、本文の検索は続ける</td>
+</tr>
+</tbody>
+</table>
+<h4 id="件数と並び">件数と並び<a class="headerlink" href="#件数と並び" title="Permanent link">&para;</a></h4>
+<ul>
+<li>ファイル名の照合は、本文の照合より前の、先頭の作業にする。結果の表では、ファイル名のヒットが本文のヒットより先に並ぶ。</li>
+<li>ファイル名のヒットも件数（<code>HitTotal</code>）と上限（<code>searchLimit</code>）に数える。上限を超えた分は本文と同じく数えるだけにし、出力のときに照合し直す（<code>writeSearchExportOverflow</code>）。</li>
+</ul>
+<h4 id="画面">画面<a class="headerlink" href="#画面" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>仕様</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>切り替え</td>
+<td>［ファイル内の対象 ▾］のメニューを［検索の対象 ▾］に改め、項目［ファイル名］を足す。既定はオフ（今までの検索の結果を変えないため）。オンにすると、ボタンは既定から外した数に入れる（「検索の対象・N 件変更」）</td>
+</tr>
+<tr>
+<td>結果の表</td>
+<td>ファイル名のヒットは、元のファイルごとの見出しの下に 1 行出す。場所は空、種別は <code>ファイル名</code>、該当行は照合した相対パス（一致箇所を黄色で強調する）。同じファイルに本文のヒットもあれば、同じ見出しの下の先頭に置く</td>
+</tr>
+<tr>
+<td>プレビュー</td>
+<td>ファイル名のヒットの行を選んだときは、相対パスを強調して出すだけにする（シートの表は出さない）</td>
+</tr>
+<tr>
+<td>開く</td>
+<td>ファイル名のヒットの行を開くと、元のファイルを先頭で開く（場所へは飛ばない）。［フォルダを開く］は本文の行と同じ</td>
+</tr>
+<tr>
+<td>条件の表示</td>
+<td>［ファイル名］がオンなら、ほかの既定から変えた条件と同じく、ステータスに添える</td>
+</tr>
+</tbody>
+</table>
+<h4 id="出力と設定">出力と設定<a class="headerlink" href="#出力と設定" title="Permanent link">&para;</a></h4>
+<ul>
+<li>出力（Excel ブック・CSV・TSV）では、ファイル名のヒットの行は 場所 が空、種別 が <code>ファイル名</code>、行 が空、該当行 が相対パス。</li>
+<li>［ファイル名］の状態は <code>setting.config</code> の <code>includeFileNames</code>（true / false。既定 false）に保存する。キーが無い前の版の設定ファイルは false として読む。前の版の tebunko は知らないキーを読み飛ばす。</li>
+</ul>
 <h3 id="総数全-n-件の数え方">総数（「全 N 件」）の数え方<a class="headerlink" href="#総数全-n-件の数え方" title="Permanent link">&para;</a></h3>
 <p>総数は、索引が出した候補の記録（行）だけで数える。今は上限を超えた後に、本文インデックスのファイル全体の文字列を数えている（<code>countContentIndexLineHits</code>）。候補だけで数えても、索引が欠けない限り総数は同じ（索引は候補を広めに出すだけなので）。「本文を読まずに件数を数える」はできない（索引は文字の位置を持たないため）。</p>
 

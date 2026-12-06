@@ -4759,6 +4759,7 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 <h3 id="c-の読み手と-excel-の-2-つの経路">C# の読み手と Excel の 2 つの経路<a class="headerlink" href="#c-の読み手と-excel-の-2-つの経路" title="Permanent link">&para;</a></h3>
 <ul>
 <li>C# の読み手は、ZIP の中の XML からセルを読み、書式を再現して文字にする。書式の規則は C# にしか無い（形式と定数の正本は PowerShell という決まりの例外。DLL が無いときの代わりは Excel）。</li>
+<li>書式の再現（今の索引の字の型）は、C# の部品として入った。まだどこからも呼ばない（<a href="../../structure/native/#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">C# の部品（DLL）の「.xlsx の書式の再現」</a>）。CI（Office なし・DLL あり）で、試験ブックのセルを答え（<code>save/</code>）と毎回比べている（下の「テストの形」のうち、書式の分）。</li>
 <li>呼ぶ場所は <code>extractWorkbook</code> の手前。出力は今と同じ形の TSV か、「Excel に回す」。</li>
 <li>C# で読めずに Excel に回るブックは、1 件 1.66 秒かかる。回る割合が数 % を超えると、インデックス作成の目標（<a href="../parallel/#これからの形検討中">取り込みの並列化 の「これからの形」</a>）に、それだけで届かない。</li>
 </ul>

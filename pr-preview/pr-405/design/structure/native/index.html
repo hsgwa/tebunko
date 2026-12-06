@@ -2057,6 +2057,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        .xlsx の書式の再現（T1 抽出の一部。まだ呼ばない）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#照合t5_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4675,6 +4686,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        .xlsx の書式の再現（T1 抽出の一部。まだ呼ばない）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#照合t5_1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4884,7 +4906,7 @@
 </tbody>
 </table>
 <h2 id="今の形">今の形<a class="headerlink" href="#今の形" title="Permanent link">&para;</a></h2>
-<p>C# の部品に切り替えたのは、検索の照合（下の <a href="#照合t5">照合（T5）</a>）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a>）と、本文の組み立て（T2。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）と、gram 索引の作成（T3。下の <a href="#索引の作成t3">索引の作成（T3）</a>）と、検索結果の出力（T6。下の <a href="#出力t6">出力（T6）</a>）だけ（どれも DLL があるときだけ）。画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、ほかにインストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）で使う。</p>
+<p>C# の部品に切り替えたのは、検索の照合（下の <a href="#照合t5">照合（T5）</a>）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a>）と、本文の組み立て（T2。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）と、gram 索引の作成（T3。下の <a href="#索引の作成t3">索引の作成（T3）</a>）と、検索結果の出力（T6。下の <a href="#出力t6">出力（T6）</a>）だけ（どれも DLL があるときだけ）。.xlsx のセルの書式の再現（下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）は部品だけが入っていて、まだどこからも呼ばない（.xlsx は今も全部 Excel で読む）。画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、ほかにインストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）で使う。</p>
 <p>遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（<a href="../../search/speed/">検索を速くする仕組み</a>・<a href="../../indexing/parallel/">取り込みの並列化</a>）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）と、照合（T5）・出力（T6）などの部品が入っている。</p>
 <h3 id="c-に置くもの">C# に置くもの<a class="headerlink" href="#c-に置くもの" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> C# に置くのは、入力と出力が素の値で閉じる計算だけ。DLL は PowerShell のプロセスの中に読み込み、静的メソッドとして呼ぶ。</p>
@@ -4910,7 +4932,7 @@
 <li>アプリケーション制御や EDR から見ると「powershell.exe が署名の無い DLL を読み込む」形になる。</li>
 </ul>
 <h3 id="ビルドと版の印">ビルドと版の印<a class="headerlink" href="#ビルドと版の印" title="Permanent link">&para;</a></h3>
-<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（3）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）。</p>
+<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（3）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。まだ呼ばない。下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）。</p>
 <p><strong>決定:</strong> ソースは配布物に入れ、導入のときに <code>build.ps1</code> でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
 <p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
 <p><strong>具体的な形:</strong></p>
@@ -5279,6 +5301,57 @@
 <li>2 つの読み手に同じ規則がある。PowerShell の読み手を直したら、C# も同じ PR で直す（表のテストが落ちて気づく。<code>tools/run_commit_tests.ps1</code> は、どちらを変えても表を流す）。</li>
 <li>1 件の時間の上限（中止の印）は、まだ無い（PowerShell の読み手と同じ）。</li>
 </ul>
+<h3 id="xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現（T1 抽出の一部。まだ呼ばない）<a class="headerlink" href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> .xlsx のセルの生の値と書式から、今の取り込みと同じ字を作る計算を、C# の部品（<code>scripts/native/XlsxFormat.cs</code> の <code>XlsxFormatter.Format</code>）に置く。今の取り込みは Excel のテキスト保存（<code>SaveAs</code> の <code>xlUnicodeText</code>。<code>Local</code> の指定なし）で、英語（米国）の規則の字になる（組み込みの 14 番は <code>m/d/yyyy</code>、5〜8 番は <code>$#,##0_);($#,##0)</code> など。<a href="../../indexing/excel/#字の食い違い">Excel の「これからの形」</a>）。作るのはこの字の型だけで、「画面の表示」の字の型はまだ持たない。部品だけを入れ、製品からはまだ呼ばない（ブックの読み手と、取り込みにつなぐのは後の変更）。</p>
+<p><strong>意図:</strong> .xlsx を Excel なしで読むための土台。書式の規則はいちばん細かく、Excel の答えと突き合わせる表が大きいので、ブックの読み手（ZIP・シート・テキスト保存の囲みの規則）と分けて入れ、表のテストで先に固める。</p>
+<p><strong>具体的な形:</strong></p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>頼み・答え</td>
+<td><code>XlsxFormatRequest</code>（口の版・1904 年起点か・システムの長い日付と時刻の形・セルごとの生の値・文字のセルか・<code>numFmtId</code>・<code>formatCode</code>）→ <code>XlsxFormatResult</code>（セルごとの字と、読めない理由）。セルは並びでまとめて渡す（1 セルごとに呼ばない）</td>
+</tr>
+<tr>
+<td>規則の正本</td>
+<td>C# だけ（<a href="#形式と定数の正本">形式と定数の正本</a> の例外）。DLL が無いときの代わりは Excel（COM）。規則は Excel の答えから決めた（ほかの道具のコードは写していない）</td>
+</tr>
+<tr>
+<td>字の規則</td>
+<td>組み込みの書式の英語の定義・日本語の組み込みの書式コードと同じユーザー定義の書式は組み込みとして扱う・<code>"¥"</code> だけ <code>$</code> にする・有効数字 15 桁の丸め・標準（General）の 11 文字の規則・分数（連分数の近似）・条件付きの書式（<code>[&lt;0]</code> など）・日付と時刻（1900 年 2 月 29 日・1904 年起点・和暦・曜日・月名・午前午後・経過時間）・漢数字（<code>[DBNum1]</code>〜<code>[DBNum3]</code>）・文字の書式（4 つ目の区切り）</td>
+</tr>
+<tr>
+<td>読めないもの</td>
+<td>確かめていない部品（知らない <code>[]</code> の部品・表に無い組み込みの番号・<code>[DBNum1]</code>・<code>[DBNum2]</code> の日付・分子の大きい仮分数・1E+28 を超える値の分数・日付の書式の <code>[$-xxx]</code> の言語が日本語（411）・英語（米国）（409）・指定なし以外・頼みにシステムの長い日付と時刻の形が無いなど）に当たったセルは、字を作らずに読めないにする（ほかのセルは続けて読む）。読めない理由（<code>Reasons</code>）は 2 種類: 確かめていない部品は <code>unsupported-format: &lt;部品の名前&gt;</code>（例 <code>unsupported-format: locale:407</code>）、計算の中の例外（数でない値など）は <code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（例 <code>FormatException: …</code>）。どちらでも、呼ぶ側はそのブックを Excel に回す</td>
+</tr>
+<tr>
+<td>地域の設定</td>
+<td>OS の地域の設定は読まない。現在のカルチャにも依らない（大文字と小文字を区別しない比べは <code>CultureInvariant</code>）。システムの長い日付（<code>[$-F800]</code>）と時刻（<code>[$-F400]</code>）は、Excel の書式コードの形で頼みに入れて渡す（渡すのは、ブックの読み手を入れるとき）</td>
+</tr>
+<tr>
+<td>状態</td>
+<td>解析した書式コードは、呼び出しごとに作る覚えにだけ持つ（静的な変数に書かない）</td>
+</tr>
+<tr>
+<td>口の版</td>
+<td>公開の口を足しただけで、前の口は変えていないので、<code>NativeInfo.Contract</code>・<code>$script:nativeContract</code> は上げない（今の 3 のまま。版の印で古い DLL とは組み合わさらない）</td>
+</tr>
+<tr>
+<td>同じ結果の確かめ</td>
+<td><code>tests/tebunko/core/native_xlsx_format.Tests.ps1</code>（DLL のある run だけ）。試験ブックの ZIP（<code>tests/testdata/xlsx_answers/books/</code> の <code>matrix_number</code>・<code>matrix_number_1904</code>・<code>matrix_text</code>・<code>precision</code>）からセルの生の値と書式を読み、Excel の答え（<code>save/</code>）の同じ位置の字と比べる。書式の総当たり（組み込み 55・ユーザー定義 147）× 数値 24（1900 年起点と 1904 年起点）・文字 5、丸めの境目 375 値 × 書式 9 で、字の不一致は 0。読めないを返してよいのは、テストの表に挙げた範囲の外の書式と値だけで、その数も表で決める（読む範囲が黙って広がらない）。地域の設定（en-US・tr-TR・de-DE）を変えても同じ字。PR の CI は「DLL あり」の 2 回目で、この表を流す</td>
+</tr>
+</tbody>
+</table>
+<p><strong>課題:</strong></p>
+<ul>
+<li>試験ブックに無い書式は確かめていない。現場のブックでの突き合わせ（影の運転）で見つけ、試験ブックと答えを足してから範囲を広げる（<a href="../../indexing/excel/#字の食い違い">Excel の「これからの形」</a>）。</li>
+<li>答えは日本語の Excel 16 の結果で、<code>"¥"</code> が <code>$</code> になるのは日本語の Excel だけの見込み（ほかの言語の Excel の答えは無い）。</li>
+</ul>
 <h3 id="照合t5_1">照合（T5）<a class="headerlink" href="#照合t5_1" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> 本文インデックスのファイル 1 つの中の照合（全文への照合・場所の一覧の読み・行ごとの照合・ヒットの作成・数えるだけの照合）を C# にする（<code>scripts/native/Matcher.cs</code>・<code>ContentPlaces.cs</code>）。DLL が無い・使えないときは、今までの PowerShell の照合（<code>searchContentIndexFiles</code> の中）が動き、結果は同じ。</p>
 <p><strong>意図:</strong> 遅さの元の、ヒット 1 件ごとの PowerShell のループ（行番号の数え・行の切り出し・<code>pscustomobject</code> の作成）を除く。中止・上限・時間切れ・読んだ内容の使い回しを 2 つの言語に分けないよう、ファイルを読む所とファイルとファイルの間の扱いは PowerShell に残す。</p>
@@ -5435,8 +5508,9 @@
 <li>書き手（<code>ExportSink</code>）: PowerShell の <code>newSearchExportSink</code> が開いた書き手（CSV・TSV の本文の <code>StreamWriter</code>、.xlsx のシートの <code>StreamWriter</code>）と、件数（<code>Count</code>・<code>Columns</code>・<code>Seen</code>・<code>RowCount</code>・<code>TruncatedCells</code>・<code>DroppedRows</code>）を持つ。出力 1 回ごとに 1 つ作り（<code>newSearchExportNative</code>）、呼ぶ側が持つ。場所の表記を覚えておく入れ物も、この中に置く（静的な変数には置かない）。件数は、C# で書く前に PowerShell の state から渡し、書いた後に state へ戻す（読めない形のヒットを PowerShell の道で書いても、数え方が同じになるように）。</li>
 <li>頼み（<code>ExportWriteRequest</code>）と答え（<code>ExportWriteResult</code>）: 口の版・形式・規則の定数（<code>ContentRules</code>。照合と同じ <code>newNativeContentRules</code> が作る）・場所を分ける正規表現（<code>objectPlacePattern</code>）・セル内改行の文字・書いた件数を出す間隔・書き手・ヒット（<code>Hit[]</code>）・書き始める番号・絞り込み。答えは、次に書く番号と、そこまでに出すべき書いた件数（<code>WrittenMark</code>）。1 回の <code>ExportWriter.Write</code> は、見た件数が書いた件数を出す間隔（1,000 件）の倍数になる所まで書く。</li>
 <li>中止と書いた件数: PowerShell が <code>Write</code> を呼ぶ合間に、要求の <code>Stop</code> を見て、書いた件数（<code>Written</code>）を出す。PowerShell の道は 1 件ごとに <code>Stop</code> を見るが、C# の道は 1,000 件ごと（数ミリ秒）に見る。書いた件数を出す所と値は、PowerShell の道と同じ（見た件数が 1,000 の倍数になった所の、その行を書く前の件数）。</li>
-<li>ヒットの受け取り: 照合（T5）のヒットは、PowerShell の一覧（<code>List[psobject]</code>）に包まれて届く。照合の作業は、同じヒットを包まずに C# の型の一覧（<code>List&lt;Hit&gt;</code>）にも入れて返し（<code>searchContentIndexFiles</code> の <code>NativeHits</code>。<code>searchContentIndex</code> の <code>onProgress</code> の 5 つ目）、出力はそれを配列にして渡す。包まれた一覧を <code>-as</code>（ヒットの配列の型）で <code>Hit[]</code> にすると、1 件ごとに包みを外すので 100 万件で約 2 秒かかるため。<code>NativeHits</code> が無いとき（表の分・PowerShell の道で作ったヒット）は <code>-as</code> で変える。C# の部品は PowerShell の型（<code>PSObject</code>）を知らない。<code>-as</code> は、同じ名前の項目だけを持つ <code>pscustomobject</code>・hashtable のヒットも <code>Hit</code> に変える（値は PowerShell の道で書くときと同じ）。変えられない要素（まとまり・ほかの項目を持つもの）があれば、その一覧を今の PowerShell の書き方で書く。表に出ている分のまとまり（<code>@{ Runs; Order }</code>）は、まとまりごとに <code>ExportRun</code> に写し、<code>ExportWriter.Expand</code> で 1 件ずつの <code>Hit</code> に広げてから書く（<code>expandHitRuns</code> と同じ順）。</li>
+<li>ヒットの受け取り: 照合（T5）のヒットは、画面の検索では PowerShell の一覧（<code>List[psobject]</code>）に包まれて届く。照合の作業は、同じヒットを包まずに C# の型の一覧（<code>List&lt;Hit&gt;</code>）にも入れて返し（<code>searchContentIndexFiles</code> の <code>NativeHits</code>。<code>searchContentIndex</code> の <code>onProgress</code> の 5 つ目）、出力はそれを配列にして渡す。出力のための照合し直し（<code>searchContentIndex</code> の <code>keepHits</code> が偽）では、作業はヒットを包まず、<code>Hits</code> も <code>NativeHits</code> と同じ一覧にする（<code>searchContentIndexFiles</code> の <code>wrapHits</code>。1 件ずつ <code>PSObject</code> に包む手間を省く。画面の検索の道は変えない）。包まれた一覧を <code>-as</code>（ヒットの配列の型）で <code>Hit[]</code> にすると、1 件ごとに包みを外すので 100 万件で約 2 秒かかるため。<code>NativeHits</code> が無いとき（表の分・PowerShell の道で作ったヒット）は <code>-as</code> で変える。C# の部品は PowerShell の型（<code>PSObject</code>）を知らない。<code>-as</code> は、同じ名前の項目だけを持つ <code>pscustomobject</code>・hashtable のヒットも <code>Hit</code> に変える（値は PowerShell の道で書くときと同じ）。変えられない要素（まとまり・ほかの項目を持つもの）があれば、その一覧を今の PowerShell の書き方で書く。表に出ている分のまとまり（<code>@{ Runs; Order }</code>）は、まとまりごとに <code>ExportRun</code> に写し、<code>ExportWriter.Expand</code> で 1 件ずつの <code>Hit</code> に広げてから書く（<code>expandHitRuns</code> と同じ順）。</li>
 <li>C# に写した規則: <code>toResultCsvLine</code>・<code>toResultCells</code>・<code>getResultCellsPlaceInfo</code>（<code>describePlace</code>・<code>splitObjectPlace</code> を含む）・<code>splitTsvCells</code>・CSV の囲み（<code>toCsvLine</code>）・.xlsx の行の XML（<code>writeXlsxRowXml</code>・<code>limitXlsxCellText</code>・<code>escapeXlsxText</code>）・行の上限で落とす数え方（<code>addXlsxRow</code>）・絞り込み（<code>testHitFilter</code>）。種類の判定は照合と同じ <code>ContentNames</code> を使う。</li>
+<li>1 行の書き方: 場所の表記（ファイル名・場所・種別）は、前の行と同じ場所（相対フォルダ・元のファイル名・場所が同じ）なら、鍵をつながず辞書も引かずに前の行のものを使う（同じ場所の行は続いて来る）。CSV・TSV の行の頭（ファイル名・場所・種別を囲んで区切りでつないだもの）は場所ごとに 1 回だけ作る。行は文字列にまとめずに、セルごとに書き手へ直に書く（行のセルも切り出さずに書く）。書くバイト列は、行を文字列にしていた形と同じ。</li>
 <li>.xlsx のシートの書き手は、書き手の溜めを 64K 文字にした（PowerShell の道も同じ。書く中身は変わらない）。</li>
 </ul>
 <p><strong>確かめ方:</strong> <code>tests/tebunko/search/native_export.Tests.ps1</code> が、同じ本文インデックスと表の分で、PowerShell の道（<code>setNativeCoreEnabled $false</code>）と C# の道の出力（CSV・TSV はファイルのバイト列、.xlsx は ZIP の部品ごとのバイト列と、要求に返す <code>Outcome</code>・<code>Written</code>・<code>Scope</code>・<code>TruncatedCells</code>・<code>DroppedRows</code>）を比べる。溢れを含む全件（形式・上限・表の分の渡し方（1 件ずつ・まとまり・並べ替えた順）・絞り込み）と、表の分のいろいろな値（Excel の囲み・セル内改行・CR と LF・XML に入れられない文字・孤立したサロゲート・セルの文字数の上限・図形・コメント・埋め込み・Word のページ・PowerPoint のスライドとノート・PDF・テキスト・種類の分からないファイル・制御文字を含む名前）を、ヒットの形（C# のヒット・hashtable・<code>pscustomobject</code>・空の要素・混ざった一覧）ごとに流す。.xlsx の行の上限と、書いた件数を出す所・中止も比べる。</p>
@@ -5474,6 +5548,7 @@
 <ul>
 <li>実行機の CPU は AMD EPYC 9V74 で、目標（G2）の判定の正とする EPYC 7763 ではない（前と後の比べには使える）。</li>
 <li>EPYC 7763 での後だけの値（run 47434932929。cc24eb3。Defender あり・形式ごとに 3 回の中央値）: CSV 10,479 ms・TSV 10,465 ms・.xlsx 13,032 ms。G2（CSV・TSV を 10 秒以内）には約 0.5 秒届いていない。照合し直したヒットを <code>-as</code> で変えていた版（run 47420253819）は CSV 10,841 ms・TSV 10,855 ms・.xlsx 13,544 ms だった。試作（PoC #365）の 8.7 秒との差は、まだ切り分けていない。</li>
+<li>1 行の書き方を軽くし（上の「1 行の書き方」）、出力のための照合し直しでヒットを包まないようにした版の、前と後の比べ（run 47517483557。EPYC 7763・<code>native</code> both・scale 1・Defender あり・同じジョブの中で前と後を交互に 4 組。値は組ごとの中央値の中央値。書いた件数は前と同じ 1,008,765 件）: CSV 10,504 ms → 9,588 ms（0.913）・TSV 10,573 ms → 9,526 ms（0.901）・.xlsx 13,137 ms → 12,122 ms（0.923）。G2（CSV・TSV を 10 秒以内）に届いた。</li>
 </ul>
 <h2 id="採らなかった案">採らなかった案<a class="headerlink" href="#採らなかった案" title="Permanent link">&para;</a></h2>
 <table>
@@ -5570,7 +5645,7 @@
 <td>元のファイル 1 つ → TSV、または「Excel に回す」</td>
 <td><code>extractWorkbook</code> の手前</td>
 <td>Excel（COM）。形式と定数の正本の例外（下）</td>
-<td>試験ブックと Excel の答え（<a href="../../indexing/excel/#これからの形検討中">Excel の「これからの形」</a>）</td>
+<td>試験ブックと Excel の答え（<a href="../../indexing/excel/#これからの形検討中">Excel の「これからの形」</a>）。書式の再現の部品は入った（上の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>。まだ呼ばない）。ブックの読み手と、呼ぶ所はこれから</td>
 </tr>
 <tr>
 <td>T2 本文の組み立て</td>
