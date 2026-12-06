@@ -15,7 +15,7 @@
 #   （PowerShell の道は、同じ run の中で切り替え setNativeCoreEnabled と、DLL を使わない条件のテストで通す）。
 #   PR: 1 回目は変更に対応するテスト。2 回目（DLL あり）は、DLL の読み込みのテストと safety と、C# に切り替えた道具のテスト
 #   （Word・PowerPoint の読み手: 2 つの読み手の表 native_office と、1 ファイルの抽出 extract_office。
-#   本文の組み立て: 2 つの道の表 content_index_native と、まとめの content_index_store。照合: tests\tebunko\search。2 つの道を比べる native_match を含む）。
+#   本文の組み立て: 2 つの道の表 content_index_native と、まとめの content_index_store。照合・全件の出力: tests\tebunko\search。2 つの道を比べる native_match・native_export を含む）。
 #   ほかのテストは DLL の有無で通る道が変わらないため（道具を C# に切り替えたら、その道具のテストを 2 回目に足す）。
 name: test
 
