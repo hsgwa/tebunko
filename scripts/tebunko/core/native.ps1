@@ -207,6 +207,8 @@ function resolveNativeCore {
         ExportExpandRequest = [Tebunko.Native.ExportExpandRequest]
         ContentIndexBuilder = [Tebunko.Native.ContentIndexBuilder]
         OfficeReader = [Tebunko.Native.OfficeReader]
+        # .xlsx のセルの書式の再現（scripts\native\XlsxFormat.cs）。まだ製品からは呼ばない（試験ブックと Excel の答えの表のテストだけが呼ぶ）
+        XlsxFormatter = [Tebunko.Native.XlsxFormatter]
     }
     return newNativeCoreState "loaded" "" $core
 }
