@@ -50,6 +50,7 @@ Describe "getGramBuildErrorLines" -Tag Unit {
     It "<label>" -TestCases @(
         @{ label = "例外の文面があれば、それだけを残す"; result = @{ Failed = @(@{ Name = "営業"; Reason = "x" }) }; errorText = "読めません"; expected = "gram 索引を作れませんでした（次の機会に作り直します）: 読めません" }
         @{ label = "作れなかったインデックスごとに 1 行"; result = @{ Failed = @(@{ Name = "営業"; Reason = "壊れています" }, @{ Name = "経理"; Reason = "読めません" }) }; errorText = ""; expected = "gram 索引を作れませんでした（営業。次の機会に作り直します）: 壊れています|gram 索引を作れませんでした（経理。次の機会に作り直します）: 読めません" }
+        @{ label = "C# の部品で作れなかったインデックスごとに 1 行"; result = @{ Failed = @(); NativeFailed = @(@{ Name = "営業"; Reason = "x" }) }; errorText = ""; expected = "高速化モジュールで gram 索引を作れなかったため、高速化モジュールを使わずに作りました（営業。高速化モジュールを入れ直すまで、このインデックスは作り直しません）: x" }
         @{ label = "作れたなら残さない"; result = @{ Failed = @() }; errorText = ""; expected = "" }
         @{ label = "結果が無い（受け取れなかった）なら残さない"; result = $null; errorText = ""; expected = "" }
     ) {

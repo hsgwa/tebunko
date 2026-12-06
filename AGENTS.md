@@ -117,7 +117,7 @@ git config user.email <ID>+<アカウント名>@users.noreply.github.com
 守ること（`tests/meta/safety.Tests.ps1` などが機械的に確かめる）:
 
 - ソースは `scripts/native/*.cs`。C# 5 の範囲で書き、BOM 付き UTF-8・CRLF で保存する。参照は .NET Framework の標準のアセンブリだけ（NuGet・第三者のライブラリを使わない）。
-- C# は計算だけを受け持つ。触ってよいのは引数の値・読むだけのファイル・引数で渡された一時ファイルへの書き込みだけ。取り込み一覧・ジャーナル・ログ・設定・画面・レジストリ・ネットワーク・プロセス・Windows API に触らない。静的な変数に状態を持たず、スレッドを作らない。
+- C# は計算だけを受け持つ。触ってよいのは引数の値・読むだけのファイル・引数で渡された一時ファイルと PowerShell が開いて渡した書き手（TextWriter・ストリーム）への書き込みだけ。本物のファイルへの置き換えと後始末は PowerShell が行う。取り込み一覧・ジャーナル・ログ・設定・画面・レジストリ・ネットワーク・プロセス・Windows API に触らない。静的な変数に状態を持たず、スレッドを作らない。
 - 形式と定数の正本は PowerShell（判断層）。C# は引数で受け取り、写しを持たない。
 - 公開の口は、道具ごとに「頼みの入れ物」を 1 つ受け取り「答えの入れ物」を 1 つ返す形にする。口を前と互換の無い形に変えたら、`NativeInfo.Contract` と `scripts/tebunko/core/native.ps1` の `$script:nativeContract` を同じ PR で上げる。
 - DLL を使うかを決めるのは `native.ps1` の `getNativeCore` だけ。C# の型名を書く・アセンブリを読み込む（`LoadFrom`）のはこのファイルだけ。コンパイラ（`csc.exe`）を呼ぶのは `scripts/native/build.ps1` だけで、実行時にはコンパイルしない（`Add-Type -TypeDefinition` を使わない）。

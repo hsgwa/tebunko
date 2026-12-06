@@ -921,6 +921,36 @@ Describe "C# の部品で作れなかったとき" -Tag Io {
         candidateRels "モニター" $tree | Should -Be "営業\a\content_index.xlsx.001.tsv"
     }
 
+    It "C# の部品で作るのに失敗したら、理由を返して印を残し、同じ DLL の間は細かさのために作り直さない。DLL の版が変わったら試し直す" {
+        $tree = newGramTree "$TestDrive\nativemark"
+        $dir = "$($tree.Gram)\営業"
+        $script:fakeMark = "mark-1"
+        Mock getNativeCore { [pscustomobject]@{ Contract = 0; Mark = $script:fakeMark } }
+        Mock scanNativeGramFiles { throw "C# の部品の例外" }
+        $summary = updateGramIndexes $tree.Index $tree.Gram $null 1
+        $summary.Files | Should -Be 3
+        @($summary.NativeFailed).Count | Should -Be 1
+        $summary.NativeFailed[0].Name | Should -Be "営業"
+        $summary.NativeFailed[0].Reason | Should -Match "C# の部品の例外"
+        readGramNativeFailedMark $dir | Should -BeExactly "mark-1"
+        # 同じ DLL: 文書まで の区画が残っていても作り直さない（インデックス作成の回・画面を開いたときの裏の仕事）
+        (updateGramIndexOf $tree.Index $tree.Gram "営業" $null 1).Files | Should -Be 0
+        testGramIndexWanted $dir "record" "mark-1" | Should -BeFalse
+        (updateGramIndexes $tree.Index $tree.Gram $null 1 $true).Files | Should -Be 0
+        Should -Invoke scanNativeGramFiles -Times 1 -Exactly
+        # DLL の版が変わったら、作り直しを試す（また落ちれば、新しい版の印になる）
+        testGramIndexWanted $dir "record" "mark-2" | Should -BeTrue
+        $script:fakeMark = "mark-2"
+        $again = updateGramIndexOf $tree.Index $tree.Gram "営業" $null 1
+        $again.Merged | Should -BeTrue
+        $again.NativeFailed | Should -Match "C# の部品の例外"
+        Should -Invoke scanNativeGramFiles -Times 2 -Exactly
+        readGramNativeFailedMark $dir | Should -BeExactly "mark-2"
+        # 印は書く・消すができる
+        writeGramNativeFailedMark $dir $null
+        readGramNativeFailedMark $dir | Should -BeExactly ""
+    }
+
     It "C# の部品が使えないときは、画面を開いたときの裏の仕事は目録のあるインデックスを作り直さない" {
         $tree = newGramTree "$TestDrive\wanted"
         $dir = "$($tree.Gram)\営業"

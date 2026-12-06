@@ -172,6 +172,8 @@ namespace Tebunko.Native
             public string Place;
             public string Kind;
             public bool IsExcel;
+            // CSV・TSV の行の頭（ファイル名・場所・種別を囲んで区切りでつないだもの。行番号の前の区切りまで）。初めて CSV・TSV に書くときに作る
+            public string CsvPrefix;
         }
 
         readonly Regex tsvCellRegex = new Regex("\\t(?:\"(?<inner>(?:[^\"]|\"\")*)\"(?<rest>[^\\t]*)|(?<plain>[^\\t]*))");
@@ -192,6 +194,13 @@ namespace Tebunko.Native
         readonly string cellNewLine;
         readonly int checkLines;
         readonly StringBuilder builder = new StringBuilder(1024);
+        // 文字列の一部を書き手に渡すための写し場所（TextWriter には文字列の一部を書く口が無いため）
+        char[] span = new char[1024];
+        // 前の行の場所と、その表記（同じ場所の行が続くので、鍵をつながず辞書も引かない）
+        string lastRelDir;
+        string lastBook;
+        string lastLocation;
+        PlaceInfo lastInfo;
         // 今の Write の書き手
         ExportSink sink;
 
@@ -261,12 +270,11 @@ namespace Tebunko.Native
                     return;
                 }
                 sink.RowCount++;
-                sink.Sheet.Write(BuildXlsxRow(ResultCells(relDir, book, location, lineNumber, line), sink.RowCount));
+                WriteXlsxRow(ResultCells(relDir, book, location, lineNumber, line), sink.RowCount);
                 sink.Count++;
                 return;
             }
-            int hitCells;
-            sink.Body.WriteLine(ResultCsvLine(relDir, book, location, lineNumber, line, out hitCells));
+            int hitCells = WriteCsvRow(relDir, book, location, lineNumber, line);
             sink.Count++;
             if (hitCells > sink.Columns)
             {
@@ -276,6 +284,20 @@ namespace Tebunko.Native
 
         // getResultCellsPlaceInfo（組ごとに 1 回だけ求める）
         PlaceInfo GetPlaceInfo(string relDir, string book, string location)
+        {
+            if (lastInfo != null && string.Equals(location, lastLocation) && string.Equals(book, lastBook) && string.Equals(relDir, lastRelDir))
+            {
+                return lastInfo;
+            }
+            PlaceInfo info = LookUpPlaceInfo(relDir, book, location);
+            lastRelDir = relDir;
+            lastBook = book;
+            lastLocation = location;
+            lastInfo = info;
+            return info;
+        }
+
+        PlaceInfo LookUpPlaceInfo(string relDir, string book, string location)
         {
             string key = relDir + "\0" + book + "\0" + location;
             PlaceInfo info;
@@ -430,21 +452,42 @@ namespace Tebunko.Native
             return cells;
         }
 
-        // toResultCsvLine（search_run.ps1）
-        string ResultCsvLine(string relDir, string book, string location, int lineNumber, string line, out int hitCellCount)
+        // toResultCsvLine（search_run.ps1）の 1 行を、文字列にせずに書き手へ直に書く（改行まで）。ヒットの列の数を返す
+        int WriteCsvRow(string relDir, string book, string location, int lineNumber, string line)
         {
             PlaceInfo info = GetPlaceInfo(relDir, book, location);
-            string[] hitCells;
+            TextWriter writer = sink.Body;
+            string delimiter = sink.Delimiter;
+            if (info.CsvPrefix == null)
+            {
+                StringBuilder sb = builder;
+                sb.Length = 0;
+                AppendCsvCell(sb, info.Name, delimiter);
+                sb.Append(delimiter);
+                AppendCsvCell(sb, info.Place, delimiter);
+                sb.Append(delimiter);
+                AppendCsvCell(sb, info.Kind, delimiter);
+                sb.Append(delimiter);
+                info.CsvPrefix = sb.ToString();
+            }
+            writer.Write(info.CsvPrefix);
+            WriteNumberCell(writer, lineNumber, delimiter);
+            int hitCellCount;
             if (info.IsExcel)
             {
-                hitCells = SplitTsvCells(line);
-                if (line.IndexOfAny(oddChars) >= 0)
+                string[] hitCells = SplitTsvCells(line);
+                bool odd = line.IndexOfAny(oddChars) >= 0;
+                for (int i = 0; i < hitCells.Length; i++)
                 {
-                    for (int i = 0; i < hitCells.Length; i++)
+                    string cell = hitCells[i];
+                    if (odd)
                     {
-                        hitCells[i] = hitCells[i].Replace(cellNewLine, "\n").Replace("\r\n", "\n").Replace("\r", "\n");
+                        cell = cell.Replace(cellNewLine, "\n").Replace("\r\n", "\n").Replace("\r", "\n");
                     }
+                    writer.Write(delimiter);
+                    WriteCsvCell(writer, cell, 0, cell.Length, delimiter);
                 }
+                hitCellCount = hitCells.Length;
             }
             else
             {
@@ -452,27 +495,94 @@ namespace Tebunko.Native
                 {
                     line = line.Replace("\r\n", "\n").Replace("\r", "\n");
                 }
-                hitCells = line.Split('\t');
+                // line.Split('\t') の各セルを、切り出さずに書く
+                hitCellCount = 0;
+                int start = 0;
+                while (true)
+                {
+                    int tab = line.IndexOf('\t', start);
+                    int end = tab < 0 ? line.Length : tab;
+                    writer.Write(delimiter);
+                    WriteCsvCell(writer, line, start, end - start, delimiter);
+                    hitCellCount++;
+                    if (tab < 0)
+                    {
+                        break;
+                    }
+                    start = tab + 1;
+                }
             }
-            hitCellCount = hitCells.Length;
-            StringBuilder sb = builder;
-            sb.Length = 0;
-            AppendCsvCell(sb, info.Name, sink.Delimiter);
-            sb.Append(sink.Delimiter);
-            AppendCsvCell(sb, info.Place, sink.Delimiter);
-            sb.Append(sink.Delimiter);
-            AppendCsvCell(sb, info.Kind, sink.Delimiter);
-            sb.Append(sink.Delimiter);
-            AppendCsvCell(sb, lineNumber.ToString(CultureInfo.InvariantCulture), sink.Delimiter);
-            for (int i = 0; i < hitCells.Length; i++)
-            {
-                sb.Append(sink.Delimiter);
-                AppendCsvCell(sb, hitCells[i], sink.Delimiter);
-            }
-            return sb.ToString();
+            writer.WriteLine();
+            return hitCellCount;
         }
 
-        // toCsvLine のセルの囲み（区切り文字・"・CR・LF を含むセルだけ " で囲み、中の " は "" にする）
+        // 行番号のセル。区切りが数字と - を含まない 1 文字なら囲むことは無いので、文字列を作らずに書く
+        void WriteNumberCell(TextWriter writer, int number, string delimiter)
+        {
+            if (number < 0 || delimiter.Length != 1 || (delimiter[0] >= '0' && delimiter[0] <= '9') || delimiter[0] == '-')
+            {
+                string text = number.ToString(CultureInfo.InvariantCulture);
+                WriteCsvCell(writer, text, 0, text.Length, delimiter);
+                return;
+            }
+            int length = 0;
+            do
+            {
+                span[length++] = (char)('0' + number % 10);
+                number /= 10;
+            } while (number > 0);
+            Array.Reverse(span, 0, length);
+            writer.Write(span, 0, length);
+        }
+
+        // toCsvLine のセルの囲み（区切り文字・"・CR・LF を含むセルだけ " で囲み、中の " は "" にする）を、text の start から length 文字に行って書く
+        void WriteCsvCell(TextWriter writer, string text, int start, int length, string delimiter)
+        {
+            // cell.Contains(delimiter) と同じく、序数で比べる（空の区切りは常に含む）
+            if (text.IndexOfAny(quoteChars, start, length) < 0 && text.IndexOf(delimiter, start, length, StringComparison.Ordinal) < 0)
+            {
+                WriteSpan(writer, text, start, length);
+                return;
+            }
+            writer.Write('"');
+            int end = start + length;
+            int from = start;
+            while (from < end)
+            {
+                int quote = text.IndexOf('"', from, end - from);
+                if (quote < 0)
+                {
+                    break;
+                }
+                WriteSpan(writer, text, from, quote + 1 - from);
+                writer.Write('"');
+                from = quote + 1;
+            }
+            WriteSpan(writer, text, from, end - from);
+            writer.Write('"');
+        }
+
+        // text の start から length 文字を書く（全体なら文字列のまま、一部なら写し場所を通す）
+        void WriteSpan(TextWriter writer, string text, int start, int length)
+        {
+            if (length <= 0)
+            {
+                return;
+            }
+            if (start == 0 && length == text.Length)
+            {
+                writer.Write(text);
+                return;
+            }
+            if (span.Length < length)
+            {
+                span = new char[Math.Max(length, span.Length * 2)];
+            }
+            text.CopyTo(start, span, 0, length);
+            writer.Write(span, 0, length);
+        }
+
+        // CSV・TSV の行の頭のセルの囲み（WriteCsvCell と同じ判定）
         void AppendCsvCell(StringBuilder sb, string cell, string delimiter)
         {
             if (cell.IndexOfAny(quoteChars) >= 0 || cell.Contains(delimiter))
@@ -540,13 +650,14 @@ namespace Tebunko.Native
             return text.Substring(0, cut) + (char)0x2026;
         }
 
-        // writeXlsxRowXml（見出しでない行）
-        string BuildXlsxRow(string[] cells, int rowNumber)
+        // writeXlsxRowXml（見出しでない行）を、文字列にせずにシートの書き手へ直に書く
+        void WriteXlsxRow(string[] cells, int rowNumber)
         {
-            StringBuilder sb = builder;
-            sb.Length = 0;
+            TextWriter writer = sink.Sheet;
             string row = rowNumber.ToString(CultureInfo.InvariantCulture);
-            sb.Append("<row r=\"").Append(row).Append("\">");
+            writer.Write("<row r=\"");
+            writer.Write(row);
+            writer.Write("\">");
             for (int i = 0; i < sink.HeaderCount; i++)
             {
                 bool truncated;
@@ -555,21 +666,23 @@ namespace Tebunko.Native
                 {
                     sink.TruncatedCells++;
                 }
-                sb.Append("<c r=\"").Append(sink.ColumnNames[i]).Append(row).Append("\" t=\"inlineStr\"");
+                writer.Write("<c r=\"");
+                writer.Write(sink.ColumnNames[i]);
+                writer.Write(row);
+                writer.Write("\" t=\"inlineStr\"");
                 if (text.IndexOf('\n') >= 0)
                 {
-                    sb.Append(" s=\"2\"");
+                    writer.Write(" s=\"2\"");
                 }
-                sb.Append("><is><t xml:space=\"preserve\">");
-                AppendEscaped(sb, text);
-                sb.Append("</t></is></c>");
+                writer.Write("><is><t xml:space=\"preserve\">");
+                WriteEscaped(writer, text);
+                writer.Write("</t></is></c>");
             }
-            sb.Append("</row>");
-            return sb.ToString();
+            writer.Write("</row>");
         }
 
         // escapeXlsxText（& < > だけ）
-        static void AppendEscaped(StringBuilder sb, string text)
+        void WriteEscaped(TextWriter writer, string text)
         {
             int start = 0;
             for (int i = 0; i < text.Length; i++)
@@ -580,10 +693,11 @@ namespace Tebunko.Native
                 {
                     continue;
                 }
-                sb.Append(text, start, i - start).Append(replacement);
+                WriteSpan(writer, text, start, i - start);
+                writer.Write(replacement);
                 start = i + 1;
             }
-            sb.Append(text, start, text.Length - start);
+            WriteSpan(writer, text, start, text.Length - start);
         }
     }
 }
