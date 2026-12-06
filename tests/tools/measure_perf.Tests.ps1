@@ -498,6 +498,11 @@ Describe "perf_common.ps1 の gram 索引の計測の部品" -Tag Unit {
         $lines[-1] | Should -Be "| 12.3 秒 | 1,500 | 7.5 MB | 0 |"
         ($lines -join "`n") | Should -Match "gram 索引の作成"
     }
+
+    It "区画の細かさとメモリのピークがあれば、表の後ろに 1 行足す" {
+        $lines = @(getPerfGramLines ([pscustomobject]@{ Seconds = 12.34; Files = 1500; MB = 7.5; Failed = 0; Skipped = $null; PeakWorkingSetMB = 612.3; Granularity = "record" }))
+        $lines[-1] | Should -Be "区画の細かさは record。作成の後に読んだプロセスのワーキングセットのピークは 612.3 MB（pack を作った回は、その分を含む）。"
+    }
 }
 
 Describe "measure_perf.ps1" -Tag Io {

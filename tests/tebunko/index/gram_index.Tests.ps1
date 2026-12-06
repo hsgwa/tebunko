@@ -332,3 +332,58 @@ Describe "sortGramItemsByName・testGramNamesSorted" -Tag Unit {
         testGramNamesSorted ([string[]]$names) | Should -Be $expected
     }
 }
+
+Describe "作る細かさと 記録まで の区画の書き方の決まり" -Tag Unit {
+    It "C# の部品が使えるときは 記録まで、使えないときは 文書まで を作る" {
+        getGramBuildGranularity $true | Should -BeExactly "record"
+        getGramBuildGranularity $false | Should -BeExactly "document"
+    }
+
+    It "全部を作り直すのは、記録まで を作るときに 文書まで の区画が残っているときだけ（<name>）" -TestCases @(
+        @{ name = "C# の部品を後から入れた"; target = "record"; kinds = @("record", "document"); expected = $true }
+        @{ name = "全部 記録まで"; target = "record"; kinds = @("record", "record"); expected = $false }
+        @{ name = "区画が無い"; target = "record"; kinds = @(); expected = $false }
+        @{ name = "C# の部品が使えなくなった（記録まで の区画は作り直さない）"; target = "document"; kinds = @("record", "document"); expected = $false }
+    ) {
+        testGramGranularityRebuild $target ([string[]]$kinds) | Should -Be $expected
+    }
+
+    It "C# の部品が書いた部分の長さと書き終えた位置が、見出しの並びと合うか（<name>）" -TestCases @(
+        @{ name = "合う"; lengths = @(0, 0, 0, 0); shift = 0; expected = $true }
+        @{ name = "記録の一覧の長さが違う"; lengths = @(0, 0, 0, 1); shift = 0; expected = $false }
+        @{ name = "書き終えた位置が違う"; lengths = @(0, 0, 0, 0); shift = 1; expected = $false }
+        @{ name = "部分の数が違う"; lengths = @(0, 0, 0); shift = 0; expected = $false }
+    ) {
+        $layout = newGramSegmentLayout 2 10 3 4 "record" @(@{ Tag = "RECL"; Length = 50 })
+        $real = @($layout.Parts | ForEach-Object { $_.Length })
+        $given = New-Object 'long[]' $lengths.Count
+        for ($i = 0; $i -lt $lengths.Count; $i++) { $given[$i] = $real[$i] + $lengths[$i] }
+        testGramPartsWritten $layout $given ($layout.Length - 4 + $shift) | Should -Be $expected
+    }
+
+    It "C# の部品で作るのに失敗した印があるときに、作り直しを試すか（<name>）" -TestCases @(
+        @{ name = "印が無い"; failed = ""; mark = "a"; expected = $true }
+        @{ name = "同じ DLL の版"; failed = "a"; mark = "a"; expected = $false }
+        @{ name = "DLL の版が変わった"; failed = "a"; mark = "b"; expected = $true }
+    ) {
+        testGramNativeRetry $failed $mark | Should -Be $expected
+    }
+
+    It "C# の部品で作れなかったことを知らせる 1 行に、インデックス名と理由が入る" {
+        getGramNativeFailedText "営業" "壊れています" | Should -BeExactly "高速化モジュールで gram 索引を作れなかったため、高速化モジュールを使わずに作りました（営業。高速化モジュールを入れ直すまで、このインデックスは作り直しません）: 壊れています"
+    }
+
+    It "区画を足した後の目録（足す・まとめ直す・目録が無かった）" {
+        $toc = @{ Segments = @(@{ Name = "c0000000001.seg"; Length = 10 }); Old = @("c0000000000.seg"); Next = 2 }
+        $new = @(@{ Name = "c0000000002.seg"; Length = 20 })
+        $added = newGramTocAfter $toc $false @("c0000000001.seg") $new 3
+        (@($added.Segments | ForEach-Object { $_.Name }) -join ",") | Should -Be "c0000000001.seg,c0000000002.seg"
+        $added.Old.Count | Should -Be 0
+        $added.Next | Should -Be 3
+        $merged = newGramTocAfter $toc $true @("c0000000001.seg") $new 3
+        (@($merged.Segments | ForEach-Object { $_.Name }) -join ",") | Should -Be "c0000000002.seg"
+        ($merged.Old -join ",") | Should -Be "c0000000001.seg"
+        $fresh = newGramTocAfter $null $false @() $new 3
+        (@($fresh.Segments | ForEach-Object { $_.Name }) -join ",") | Should -Be "c0000000002.seg"
+    }
+}

@@ -359,13 +359,43 @@ function getPerfGramLines {
     if ($gram.Skipped) {
         return @("gram 索引は作らなかった（$($gram.Skipped)）。この結果の検索は gram 索引なしの数字になる。")
     }
-    return @(
+    $lines = @(
         "pack の作成のあと、検索が使う gram 索引を作った（updateGramIndexes。作成の失敗は、そのインデックスを飛ばして続ける）。",
         "",
         "| gram 索引の作成 | ファイル | 合計 | 失敗したインデックス |",
         "|---|---|---|---|",
         ("| {0:N1} 秒 | {1:N0} | {2:N1} MB | {3} |" -f $gram.Seconds, $gram.Files, $gram.MB, $gram.Failed)
     )
+    # 区画の細かさとメモリのピーク（測る版が出したときだけ。record は C# の部品が作る 記録まで の区画）
+    if ($null -ne $gram.PeakWorkingSetMB) {
+        $kind = if ($gram.Granularity) { $gram.Granularity } else { "不明" }
+        $lines += @("", ("区画の細かさは {0}。作成の後に読んだプロセスのワーキングセットのピークは {1:N1} MB（pack を作った回は、その分を含む）。" -f $kind, $gram.PeakWorkingSetMB))
+    }
+    return $lines
+}
+
+function getPerfGramGranularity {
+    # gram 索引の置き場（gramRoot）の区画の細かさ（record・document）を、出てきた順に , でつないで返す。読めない・測る版に読み手が無いときは空
+    param (
+        [string]$gramRoot
+    )
+
+    if (!(Get-Command openGramSegment -CommandType Function -ErrorAction SilentlyContinue) -or ![System.IO.Directory]::Exists($gramRoot)) {
+        return ""
+    }
+    $kinds = New-Object System.Collections.Generic.List[string]
+    foreach ($dir in [System.IO.Directory]::GetDirectories($gramRoot)) {
+        $toc = readGramToc $dir
+        if ($null -eq $toc) { continue }
+        foreach ($entry in $toc.Segments) {
+            $segment = openGramSegment "$dir\$($entry.Name)" $entry.Length
+            if ($null -eq $segment) { continue }
+            $kind = [string]$segment.Header.Granularity
+            closeGramSegments @($segment)
+            if ($kind -and !$kinds.Contains($kind)) { $kinds.Add($kind) }
+        }
+    }
+    return ($kinds -join ",")
 }
 
 function startResourceMonitor {
