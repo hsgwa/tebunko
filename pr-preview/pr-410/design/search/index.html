@@ -4412,15 +4412,15 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ファイル名検索の画面と出力" class="md-nav__link">
+  <a href="#ファイル名検索の画面と設定" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ファイル名検索の画面と出力
+        ファイル名検索の画面と設定
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="ファイル名検索の画面と出力">
+    <nav class="md-nav" aria-label="ファイル名検索の画面と設定">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -4435,10 +4435,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#出力と設定" class="md-nav__link">
+  <a href="#設定" class="md-nav__link">
     <span class="md-ellipsis">
       
-        出力と設定
+        設定
       
     </span>
   </a>
@@ -4696,7 +4696,7 @@
 </tbody>
 </table>
 <h2 id="ファイル名検索">ファイル名検索<a class="headerlink" href="#ファイル名検索" title="Permanent link">&para;</a></h2>
-<p>検索の要求の <code>IncludeFileNames</code> が立っていれば、本文に加えて、元のファイルの名前とフォルダを照合する。画面の切り替えと結果の見せ方は、下の「これからの形」の「ファイル名検索の画面と出力」。</p>
+<p>検索の要求の <code>IncludeFileNames</code> が立っていれば、本文に加えて、元のファイルの名前とフォルダを照合する。画面の切り替えと結果の表の見せ方は、下の「これからの形」の「ファイル名検索の画面と設定」。</p>
 <table>
 <thead>
 <tr>
@@ -4752,6 +4752,7 @@
 <li>ファイル名の照合は、本文の照合より前に行う（<code>searchRequestFileNames</code>）。ヒットは本文のヒットより先に列に入る。</li>
 <li>ファイル名のヒットも件数（<code>HitTotal</code>）と上限（<code>Limit</code>）に数える。表に入るのは上限までで、超えた分は数えるだけ。本文の照合には、ファイル名のヒットの数を <code>headCount</code> として渡し、本文の表に入る数（照合の合図の上限 <code>gate[1]</code> を含む）をその分だけ減らし、<code>HitTotal</code> に足す（<code>searchContentIndex</code>）。</li>
 <li>出力で上限を超えた分を照合し直すときは、検索で照合した対象（要求の <code>FileNames</code>）を先に照合し直してから、本文を照合し直す（<code>writeSearchExportOverflow</code>）。取り込み一覧の印（<code>FileNamesStamp</code>）が検索の時と違えば、本文インデックスのファイルが変わったときと同じく <code>IndexChanged</code> を立てる。</li>
+<li>出力（Excel ブック・CSV・TSV）とコピーでは、ファイル名のヒットの行は場所と行番号を空、種別を <code>ファイル名</code>、該当行を照合した相対パスにする（<code>testFileNameHit</code>・<code>fileNameHitKind</code>。C# の部品の道も同じ。<a href="output/">検索結果ファイル</a>）。</li>
 <li>前の検索の結果の使い回し（<code>tryNarrowSearch</code>）では、<code>IncludeFileNames</code> も同じ条件のときだけ絞る（<code>getNarrowSearchReason</code>）。ファイル名も検索したときは、取り込み一覧の印が記録と違えば絞らない（<code>IndexChanged</code>）。ファイル名のヒットも、該当行（相対パス）を新しい語で照合し直して選ぶ。</li>
 </ul>
 <h2 id="実装上の注意点既知の問題">実装上の注意点・既知の問題<a class="headerlink" href="#実装上の注意点既知の問題" title="Permanent link">&para;</a></h2>
@@ -4804,12 +4805,12 @@
 </tr>
 <tr>
 <td>ファイル名検索</td>
-<td>作る。対象は、取り込めたファイルだけ。本文と同じ仕組み（索引・絞りの条件・照合）で扱う。ファイル名は取り込み一覧から取り、最初は索引なし（全部を照合）で作り、遅ければ索引に「ファイル名」の欄を足す（<a href="../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。部品とインターフェースの数は変わらない（<a href="../structure/native/">C# の部品（DLL）</a>）。照合は上の「<a href="#ファイル名検索">ファイル名検索</a>」、画面と出力は下の「ファイル名検索の画面と出力」</td>
+<td>作る。対象は、取り込めたファイルだけ。本文と同じ仕組み（索引・絞りの条件・照合）で扱う。ファイル名は取り込み一覧から取り、最初は索引なし（全部を照合）で作り、遅ければ索引に「ファイル名」の欄を足す（<a href="../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。部品とインターフェースの数は変わらない（<a href="../structure/native/">C# の部品（DLL）</a>）。照合は上の「<a href="#ファイル名検索">ファイル名検索</a>」、画面と設定は下の「ファイル名検索の画面と設定」</td>
 </tr>
 </tbody>
 </table>
-<h3 id="ファイル名検索の画面と出力">ファイル名検索の画面と出力<a class="headerlink" href="#ファイル名検索の画面と出力" title="Permanent link">&para;</a></h3>
-<p>照合の決まりは上の「<a href="#ファイル名検索">ファイル名検索</a>」に入った。画面・出力・設定はまだ無い（検索の要求の <code>IncludeFileNames</code> は、今は画面から立たない）。入れる PR で、画面は <a href="../gui/search-tab/">検索タブ</a>・<a href="../gui/preview/">選択行のプレビュー</a>・<a href="../gui/open-file/">元のファイルを開く</a> へ、出力は <a href="output/">検索結果ファイル</a> へ、設定は <a href="../structure/settings-file/">設定ファイル（setting.config）</a> へ移す。</p>
+<h3 id="ファイル名検索の画面と設定">ファイル名検索の画面と設定<a class="headerlink" href="#ファイル名検索の画面と設定" title="Permanent link">&para;</a></h3>
+<p>照合と出力の列は上の「<a href="#ファイル名検索">ファイル名検索</a>」に入った。画面と設定はまだ無い（検索の要求の <code>IncludeFileNames</code> は、今は画面から立たない）。入れる PR で、画面は <a href="../gui/search-tab/">検索タブ</a>・<a href="../gui/preview/">選択行のプレビュー</a>・<a href="../gui/open-file/">元のファイルを開く</a> へ、設定は <a href="../structure/settings-file/">設定ファイル（setting.config）</a> へ移す。</p>
 <h4 id="画面">画面<a class="headerlink" href="#画面" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -4841,9 +4842,45 @@
 </tr>
 </tbody>
 </table>
-<h4 id="出力と設定">出力と設定<a class="headerlink" href="#出力と設定" title="Permanent link">&para;</a></h4>
+<p>画面の部品のうち、今はファイル名のヒット（場所が空・行番号が 0）を本文のヒットとして扱うもの。どれも <code>testFileNameHit</code> で分ける。</p>
+<table>
+<thead>
+<tr>
+<th>部品</th>
+<th>今の扱い</th>
+<th>直す形</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>結果の表の場所・種別（<code>result_list.ps1</code> の <code>getPlace</code>・<code>getRowTraits</code>）</td>
+<td><code>describePlace</code> を通すので、Excel では <code>[シート]</code>・セルになる</td>
+<td>場所は空、種別は <code>ファイル名</code></td>
+</tr>
+<tr>
+<td>見出しの場所の要約（<code>search_session.ps1</code> の <code>addFileGroupLocation</code>、<code>describeFileLocations</code>・<code>getFileHeaderLocationPrefix</code>）</td>
+<td>空の場所を 1 か所として数える</td>
+<td>ファイル名のヒットは場所に数えない</td>
+</tr>
+<tr>
+<td>表の「場所」の列（<code>describeHitPlace</code>、<code>HitRow</code> の <code>MatchCell</code>）</td>
+<td>行番号 0 からセル番地（<code>A0</code> など）を作る</td>
+<td>セル番地を作らない</td>
+</tr>
+<tr>
+<td>プレビュー（<code>preview.ps1</code>）</td>
+<td><code>RelPath</code>（空）から本文インデックスのファイルを読もうとする</td>
+<td>本文を読まず、相対パスを強調して出す</td>
+</tr>
+<tr>
+<td>開く（<code>open_source.ps1</code>）</td>
+<td>場所（空）と行番号へ飛ぼうとする</td>
+<td>場所へは飛ばずに開く</td>
+</tr>
+</tbody>
+</table>
+<h4 id="設定">設定<a class="headerlink" href="#設定" title="Permanent link">&para;</a></h4>
 <ul>
-<li>出力（Excel ブック・CSV・TSV）では、ファイル名のヒットの行は 場所 が空、種別 が <code>ファイル名</code>、行 が空、該当行 が相対パス。</li>
 <li>［ファイル名］の状態は <code>setting.config</code> の <code>includeFileNames</code>（true / false。既定 false）に保存する。キーが無い前の版の設定ファイルは false として読む。前の版の tebunko は知らないキーを読み飛ばす。</li>
 </ul>
 <h3 id="総数全-n-件の数え方">総数（「全 N 件」）の数え方<a class="headerlink" href="#総数全-n-件の数え方" title="Permanent link">&para;</a></h3>
