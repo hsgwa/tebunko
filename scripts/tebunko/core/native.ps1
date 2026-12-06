@@ -190,8 +190,18 @@ function resolveNativeCore {
     if ($contract -ne $script:nativeContract) {
         return newNativeCoreState "contract" "$contract"
     }
-    # 口ごとの型（呼ぶ側は、型名を書かずにここから作る。例 $core.MatchRequest::new()）
-    $core = [pscustomobject]@{
+    return newNativeCoreState "loaded" "" (newNativeCore $contract $hash)
+}
+
+function newNativeCore {
+    # 読み込んだ DLL の口ごとの型をまとめる（呼ぶ側は、型名を書かずにここから作る。例 $core.MatchRequest::new()）。
+    # 型を足すときは 1 行足す（resolveNativeCore を長くしないため、型の並びはここに置く）
+    param (
+        [int]$contract,
+        [string]$hash
+    )
+
+    return [pscustomobject]@{
         Contract = $contract
         # 読み込んだ DLL の版の印（ソースの SHA-256。バージョン情報に出す）
         Mark = $hash
@@ -210,8 +220,9 @@ function resolveNativeCore {
         # .xlsx のセルの書式の再現（scripts\native\XlsxFormat.cs）。まだ製品からは呼ばない（試験ブックと Excel の答えの表のテストだけが呼ぶ）
         XlsxFormatter = [Tebunko.Native.XlsxFormatter]
         GramBuilder = [Tebunko.Native.GramBuilder]
+        # .xlsx のブックの読み手（scripts\native\XlsxReader.cs）。まだ製品からは呼ばない（readNativeXlsx。試験ブックのテストだけが呼ぶ）
+        XlsxReader = [Tebunko.Native.XlsxReader]
     }
-    return newNativeCoreState "loaded" "" $core
 }
 
 function buildNativeContentIndex {
@@ -367,6 +378,45 @@ function readNativeOfficeUnits {
         $units[$result.Places[$i]] = $result.Lines[$i]
     }
     return @{ Units = $units; Reason = "" }
+}
+
+function readNativeXlsx {
+    # C# の部品で .xlsx・.xlsm のブックを読み、今の取り込み（Excel のテキスト保存 → formatTsv）と同じ字のシートの TSV の中身を返す
+    # （scripts\native\XlsxReader.cs。ファイルは書かない）。まだ製品からは呼ばない（取り込みにつなぐのは後の変更）。
+    #   core: getNativeCore の結果。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限（どれも office_reader.ps1 の値を渡す）
+    #   dateFormat: システムの長い日付（[$-F800]）・時刻（[$-F400]）の形の元（既定は今のカルチャ = PC の地域の設定）。.NET の形のまま渡し、
+    #               Excel の書式コードへの直しは C# が行う（書式の規則は C# にだけ置く。docs/design/structure/native.md）
+    # 返すもの: @{ Done; Reason; Sheets（@{ Name; Text } の並び。空のシートは入らない）; NeedsObjectReader; Cells; VolatileCells; ForeignCalc;
+    # ConditionalNumberFormat }。Done が $false のとき（今の字と同じになると確かめていないブック）は Reason に理由が入り、呼ぶ側はそのブックを Excel に回す。
+    # 揮発性の関数のセル（VolatileCells）・Excel 以外の道具が作ったブック（ForeignCalc）は、保存された値で読んで Done が $true で返る
+    # （今の字と違いうる例外）。呼ぶ側は Done だけで決めず、必ずこの印を見て扱いを決める（数える・Excel に回すかを決める）
+    param (
+        $core,
+        [string]$path,
+        [long]$partMaxBytes,
+        [long]$totalMaxBytes,
+        [int]$xmlMaxDepth,
+        [System.Globalization.DateTimeFormatInfo]$dateFormat = [System.Globalization.CultureInfo]::CurrentCulture.DateTimeFormat
+    )
+
+    $request = New-Object Tebunko.Native.XlsxReadRequest
+    $request.Contract = $core.Contract
+    $request.Path = $path
+    $request.PartMaxBytes = $partMaxBytes
+    $request.TotalMaxBytes = $totalMaxBytes
+    $request.XmlMaxDepth = $xmlMaxDepth
+    $request.LongDatePattern = $dateFormat.LongDatePattern
+    $request.LongTimePattern = $dateFormat.LongTimePattern
+    $reader = $core.XlsxReader
+    $result = $reader::Read($request)
+    $sheets = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt $result.SheetNames.Length; $i++) {
+        $sheets.Add(@{ Name = $result.SheetNames[$i]; Text = $result.SheetTexts[$i] })
+    }
+    return @{
+        Done = $result.Done; Reason = [string]$result.Reason; Sheets = $sheets.ToArray(); NeedsObjectReader = $result.NeedsObjectReader
+        Cells = $result.Cells; VolatileCells = $result.VolatileCells; ForeignCalc = $result.ForeignCalc; ConditionalNumberFormat = $result.ConditionalNumberFormat
+    }
 }
 
 function getNativeCoreStatus {
