@@ -135,7 +135,7 @@ function getIndexDetailEditDecision {
 
     $newName = $name.Trim()
     $newPath = normalizeFolderPath $path
-    if ($newName -ceq $item.Name -and $newPath -eq $item.Path) {
+    if ((testSameNameExactly $newName $item.Name) -and (testSameName $newPath $item.Path)) {
         return @{ Action = "None"; Message = ""; Name = $item.Name; Path = $item.Path }
     }
     $message = testIndexEditInput $path $newName $items $item $leftovers

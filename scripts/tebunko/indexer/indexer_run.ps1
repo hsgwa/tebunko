@@ -607,7 +607,7 @@ function recoverIngestJournal {
     if (!$channel.Stop) {
         $oversize = findOversizeContentIndexFolders $workspace.IndexDir
         foreach ($folder in $oversize) {
-            if (@($leftover | Where-Object { $_ -ieq $folder }).Count -eq 0) { $leftover.Add($folder) }
+            if (@($leftover | Where-Object { testSameName $_ $folder }).Count -eq 0) { $leftover.Add($folder) }
         }
     }
     # 次の回へ持ち越すフォルダ: 中止で飛ばしたら全部、書き出しを試したら書き出せなかったものだけ
@@ -720,7 +720,8 @@ function restorePendingRemovals {
         $pending
     )
 
-    $byFolder = @{}
+    # フォルダの名前は序数の比べで分ける（@{} はソフトハイフンだけ違うフォルダを 1 つにまとめ、別のフォルダのファイルを外してしまう）
+    $byFolder = newNameTable
     foreach ($entry in @(readPendingRemovals)) {
         $folder = Join-Path $workspace.IndexDir $entry.Folder
         if (!(Test-Path -LiteralPath (toLongPath $folder) -PathType Container)) {
@@ -893,9 +894,11 @@ function recordIngestedSettings {
         $catalog
     )
 
-    $names = @($planner.Plan | Where-Object { $_.区分 -eq ${planKindIngest} } | ForEach-Object { [string]$_.インデックス名 })
-    $values = @{}
-    foreach ($folder in @($planner.Folders | Where-Object { $_ -and $names -contains [string]$_.Name })) {
+    # 名前・パスは序数の比べで見る（-contains・@{} はソフトハイフンだけ違うものを同じとみなす）
+    $names = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($row in @($planner.Plan | Where-Object { $_.区分 -eq ${planKindIngest} })) { [void]$names.Add([string]$row.インデックス名) }
+    $values = newNameTable
+    foreach ($folder in @($planner.Folders | Where-Object { $_ -and $names.Contains([string]$_.Name) })) {
         $values[[string]$folder.Path] = ($folder.Subfolders -ne $false)
     }
     recordIngestedTextExtensions $planner $catalog
@@ -921,10 +924,12 @@ function recordIngestedTextExtensions {
     $rows = @($planner.Plan | Where-Object { $_.区分 -eq ${planKindIngest} })
     try {
         $time = (Get-Date).ToString("yyyy/MM/dd HH:mm")
-        foreach ($name in @($rows | ForEach-Object { [string]$_.インデックス名 } | Select-Object -Unique)) {
+        # 名前の重なりは序数の比べでまとめる（Select-Object -Unique はソフトハイフンだけ違う名前を 1 つにまとめる）
+        $stored = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($name in @($rows | ForEach-Object { [string]$_.インデックス名 } | Where-Object { $stored.Add($_) })) {
             $catalog.StoreTextExtCounts($name, $planner.TextCountsByIndex[$name], $time)
         }
-        $values = @{}
+        $values = newNameTable
         foreach ($name in @(getFullyIngestedIndexNames @($rows | ForEach-Object { [string]$_.元のフォルダ }) $planner.Folders)) {
             $values[$name] = @($planner.TextExcludes[$name])
         }
@@ -1189,8 +1194,8 @@ function invokeIndexerBody {
     if ($cloudSkipped -gt 0) {
         writeIndexerLog ""
         writeIndexerLog "クラウドにだけあるファイル $cloudSkipped 件は、ダウンロードせずに残します。（次のインデックス作成でも確かめます）" "Yellow"
-        foreach ($group in ($cloudSkippedItems | Group-Object { ([string]$_.RelPath).Split("\")[0] })) {
-            writeIndexerLog "  [$($group.Name)] $($group.Count) 件"
+        foreach ($entry in (getCloudSkippedCounts $cloudSkippedItems).GetEnumerator()) {
+            writeIndexerLog "  [$($entry.Key)] $($entry.Value) 件"
         }
         $listed = 0
         foreach ($item in $cloudSkippedItems) {

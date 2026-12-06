@@ -2,7 +2,7 @@
 
     function reloadTargetsIfChanged {
         # 設定ファイルの印が変わったとき、クロール対象フォルダがほかの画面で変更されていれば読み直す。読み直したら $true
-        if ((getTargetsKey @(getTargetFolders)) -ne $script:savedTargets) {
+        if (!(testSameNameExactly (getTargetsKey @(getTargetFolders)) $script:savedTargets)) {
             loadTargets
             setStatus "インデックス一覧がほかで変更されたため、読み直しました"
             return $true

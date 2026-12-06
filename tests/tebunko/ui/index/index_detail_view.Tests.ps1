@@ -289,6 +289,8 @@ Describe "getIndexDetailEditDecision（詳細の名前・フォルダパスの�
         @{ label = "名前を変えると反映する"; name = "資料"; path = "C:\data\売上"; action = "Apply"; newName = "資料"; newPath = "C:\data\売上"; message = "" }
         @{ label = "大文字・小文字だけの名前の違いも反映する"; name = "ABC"; path = "C:\data\売上"; action = "Apply"; newName = "ABC"; newPath = "C:\data\売上"; message = ""; item = "abc" }
         @{ label = "フォルダを変えると反映する"; name = "売上"; path = "C:\data\新規"; action = "Apply"; newName = "売上"; newPath = "C:\data\新規"; message = "" }
+        @{ label = "ソフトハイフンだけの名前の違いも反映する"; name = "売$([char]0xAD)上"; path = "C:\data\売上"; action = "Apply"; newName = "売$([char]0xAD)上"; newPath = "C:\data\売上"; message = "" }
+        @{ label = "ソフトハイフンだけのフォルダの違いも反映する"; name = "売上"; path = "C:\data\売$([char]0xAD)上"; action = "Apply"; newName = "売上"; newPath = "C:\data\売$([char]0xAD)上"; message = "" }
         @{ label = "名前が空なら断る"; name = "  "; path = "C:\data\売上"; action = "Invalid"; newName = "売上"; newPath = "C:\data\売上"; message = "?*" }
         @{ label = "使えない文字の名前は断る"; name = "a\b"; path = "C:\data\売上"; action = "Invalid"; newName = "売上"; newPath = "C:\data\売上"; message = "?*" }
         @{ label = "ほかのインデックスと同じ名前は断る"; name = "見積"; path = "C:\data\売上"; action = "Invalid"; newName = "売上"; newPath = "C:\data\売上"; message = "「見積」は、ほかのインデックスが使っています。*" }

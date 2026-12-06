@@ -187,6 +187,19 @@ Describe "WorkspaceMover.UseTargets" -Tag Io {
         @($targets | ForEach-Object { "$($_.Name)=$($_.Path)=$($_.Enabled)" }) -join "|" | Should -Be "営業=\\server\共有\営業部=True|技術=\\server\共有\技術部=True"
     }
 
+    It "名前がソフトハイフンだけ違うインデックスは、別の項目として一覧にする" {
+        $settings = "$TestDrive\use_shy\setting.config"
+        writeTargetFolders @([pscustomobject]@{ Name = "自分"; Path = "C:\自分のフォルダ"; Enabled = $true }) $settings
+        writeStatusFile @(
+            [pscustomobject]@{ Path = "\\server\共有\営業部"; Name = "営業" },
+            [pscustomobject]@{ Path = "\\server\共有\営業部2"; Name = "営$([char]0xAD)業" }
+        ) @() "$TestDrive\use_shy\ws\store\ingest_status.tsv"
+
+        ([WorkspaceMover]::new($settings)).UseTargets("$TestDrive\use_shy\ws") | Should -Be 2
+
+        @(getTargetFolders $settings | ForEach-Object { $_.Path }) | Should -Be @("\\server\共有\営業部", "\\server\共有\営業部2")
+    }
+
     It "前の版のワークスペース（取り込み一覧がワークスペース直下）でも、クロール対象フォルダを一覧にする" {
         $settings = "$TestDrive\use_old\setting.config"
         writeTargetFolders @([pscustomobject]@{ Name = "自分"; Path = "C:\自分のフォルダ"; Enabled = $true }) $settings

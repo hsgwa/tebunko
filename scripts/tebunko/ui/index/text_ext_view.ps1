@@ -8,7 +8,7 @@ function getIndexExtensionGroups {
     # ダイアログの種類のまとまり。@{ Name; Extensions } の並びで、Excel・Word・PowerPoint・PDF・テキストの順。
     # Excel・Word・PowerPoint は ${officeFileKinds} の種類から、PDF は ${pdfExtensions}、テキストは ${textExtensions}（拡張子は 4・3・3・1・75 個）
     $groups = New-Object System.Collections.Generic.List[object]
-    foreach ($kind in @(${officeFileKinds}.Values | Select-Object -Unique)) {
+    foreach ($kind in (getUniqueNames @(${officeFileKinds}.Values))) {
         $groups.Add(@{ Name = [string]$kind; Extensions = @(getOfficeExtensionsOfKind $kind) })
     }
     $groups.Add(@{ Name = "PDF"; Extensions = @(${pdfExtensions}) })
@@ -145,8 +145,9 @@ function testIndexTextExcludesChanged {
         $applied
     )
 
-    $normalize = { param ($list) (@(@($list) | Where-Object { $null -ne $_ -and ([string]$_) -ne "" } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Sort-Object -Unique) -join "`n") }
-    return ((& $normalize $current) -ne (& $normalize $applied))
+    # 重なりと順は序数の比べで除いて並べる（Sort-Object -Unique・-ne はカルチャの比べで、ソフトハイフンだけ違う拡張子を同じとみなす）
+    $normalize = { param ($list) ((getSortedNames (getUniqueNames @(@($list) | Where-Object { $null -ne $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() }))) -join "`n") }
+    return !(testSameNameExactly (& $normalize $current) (& $normalize $applied))
 }
 
 function getIndexTextExtensionDetailRow {
@@ -299,7 +300,7 @@ function getTextExtCountsFromPlan {
         [string]$time
     )
 
-    $result = @{}
+    $result = newNameTable
     foreach ($row in @($plan | Where-Object { $null -ne $_ -and $_.区分 -eq $kind })) {
         $counts = @{}
         foreach ($extension in @($row.TextExtensionCounts.Keys)) { $counts[[string]$extension] = [int]$row.TextExtensionCounts[$extension] }
