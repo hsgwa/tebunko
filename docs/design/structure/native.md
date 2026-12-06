@@ -46,7 +46,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 
 ### ビルドと版の印
 
-中身は、口の版を返す `NativeInfo.Contract`（3）、照合 `Matcher.Run`（`Matcher.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）、検索結果の出力 `ExportWriter`（`ExportWriter.cs`。[出力（T6）](#出力t6)）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）、.xlsx のセルの書式の再現 `XlsxFormatter.Format`（`XlsxFormat.cs`。まだ呼ばない。下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)）。
+中身は、口の版を返す `NativeInfo.Contract`（4）、照合 `Matcher.Run`（`Matcher.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手 `OfficeReader.Read`（`OfficeReader.cs`）、検索結果の出力 `ExportWriter`（`ExportWriter.cs`。[出力（T6）](#出力t6)）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）、.xlsx のセルの書式の再現 `XlsxFormatter.Format`（`XlsxFormat.cs`。まだ呼ばない。下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)）。
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
@@ -164,7 +164,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 - C# に写した規則: `readContentIndexPlaces`（場所の名前の組み立て `convertContentIndexMetaToPlace`・値の戻し `decodeContentIndexValue`・開いてよい名前 `testSourceBookName`・種類 `getContentIndexFileKind`・セル番地の行 `testCellPrefixedPlace`・開始行）・`testCellPrefixedHit`・`truncateHitLine`・`testContentIndexCountable`・`countContentIndexLineHits`。文字列の比べは PowerShell に合わせる: `-eq`・`-contains` は InvariantCulture の、`[ordered]`・hashtable のキー（Office の拡張子の表・メタ情報のキー）は CurrentCulture の、大文字と小文字を区別しない比べ（どちらもソフトハイフンのような無視される文字を無視する。序数の比べにすると、こうした文字を含む名前で結果が変わる）。
 - 中止: C# は、ファイルの途中では件数の合図の止める印（`Gate[0]`）だけを見る。見る所は PowerShell の道と同じで、ヒット（数えるだけの間は数えた 1 件）が合図を見る間隔（`checkEvery`）に達するごとと、数えるだけの 1 行ずつの照合（`filter`・`scan`）の 1,024 行ごと。数えるだけの `lines` の照合でファイルの残りをまとめて数える所（`countContentIndexLineHits`）は、途中で見ない。PowerShell の道はこれらの所で要求の `Stop` も見るが、C# の道は要求の `Stop` をファイル 1 件ごとにだけ見る（ファイルを読む前。PowerShell の道と同じ所）。合図は上限のある検索にだけあるので、上限の無い検索（全件の出力の照合し直しなど）は、C# の道ではファイル 1 つの照合の途中で止まらない（ファイル 1 つは C# なら数十ミリ秒）。
 - 読んだ内容の使い回し: C# の道は、キャッシュに中身と、C# が読んだ場所の一覧（`ContentPlace[]`。`readContentIndexPlaces` の要素と同じ項目の名前）を入れる（入れる前に、一致しなくても場所の一覧を読んで形を確かめる。崩れたファイルは今と同じく飛ばし、キャッシュに入れない）。PowerShell の道と前後の行の読み（`readContentIndexLines`）は、同じ項目の名前で読んで使い回す。場所の一覧が無いもの（キャッシュにあって一致しなかったもの）は、使うときに読んで入れる（`getCachedContentIndexPlaces`）。
-- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 3（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 `XmlMaxDepth` を足したときに 3。土台の空の形は 1）。
+- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 4。頼み・答えの項目を足す・意味を変えるときに 1 つ上げる。
 - C# の部品の誤り（形の崩れ `InvalidDataException` のほかの例外）は、ファイルを飛ばして隠さず、検索の失敗にする（`matchNativeContentIndexFile` が例外に印を付け、`searchContentIndexFiles` の catch が投げ直す）。形の崩れ・読めない・大きすぎるファイルは、PowerShell の道と同じく飛ばして `Skipped` に入れる。
 
 **ヒットの型:** C# の道のヒットは `Tebunko.Native.Hit`（`Root`・`RelPath`・`RelDir`・`FileName`・`Book`・`Location`・`LineNumber`・`Line`）。PowerShell の道は今の `pscustomobject` のまま。
@@ -242,7 +242,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 | 読めないもの | 確かめていない部品（知らない `[]` の部品・表に無い組み込みの番号・`[DBNum1]`・`[DBNum2]` の日付・分子の大きい仮分数・1E+28 を超える値の分数・日付の書式の `[$-xxx]` の言語が日本語（411）・英語（米国）（409）・指定なし以外・頼みにシステムの長い日付と時刻の形が無いなど）に当たったセルは、字を作らずに読めないにする（ほかのセルは続けて読む）。読めない理由（`Reasons`）は 2 種類: 確かめていない部品は `unsupported-format: <部品の名前>`（例 `unsupported-format: locale:407`）、計算の中の例外（数でない値など）は `<例外の型名>: <文言>`（例 `FormatException: …`）。どちらでも、呼ぶ側はそのブックを Excel に回す |
 | 地域の設定 | OS の地域の設定は読まない。現在のカルチャにも依らない（大文字と小文字を区別しない比べは `CultureInvariant`）。システムの長い日付（`[$-F800]`）と時刻（`[$-F400]`）は、Excel の書式コードの形で頼みに入れて渡す（渡すのは、ブックの読み手を入れるとき） |
 | 状態 | 解析した書式コードは、呼び出しごとに作る覚えにだけ持つ（静的な変数に書かない） |
-| 口の版 | 公開の口を足しただけで、前の口は変えていないので、`NativeInfo.Contract`・`$script:nativeContract` は上げない（今の 3 のまま。版の印で古い DLL とは組み合わさらない） |
+| 口の版 | 公開の口を足しただけで、前の口は変えていないので、`NativeInfo.Contract`・`$script:nativeContract` は上げない（版の印で古い DLL とは組み合わさらない） |
 | 同じ結果の確かめ | `tests/tebunko/core/native_xlsx_format.Tests.ps1`（DLL のある run だけ）。試験ブックの ZIP（`tests/testdata/xlsx_answers/books/` の `matrix_number`・`matrix_number_1904`・`matrix_text`・`precision`）からセルの生の値と書式を読み、Excel の答え（`save/`）の同じ位置の字と比べる。書式の総当たり（組み込み 55・ユーザー定義 147）× 数値 24（1900 年起点と 1904 年起点）・文字 5、丸めの境目 375 値 × 書式 9 で、字の不一致は 0。読めないを返してよいのは、テストの表に挙げた範囲の外の書式と値だけで、その数も表で決める（読む範囲が黙って広がらない）。地域の設定（en-US・tr-TR・de-DE）を変えても同じ字。PR の CI は「DLL あり」の 2 回目で、この表を流す |
 
 **課題:**
@@ -319,10 +319,10 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 **具体的な形:**
 
 - 書き手（`ExportSink`）: PowerShell の `newSearchExportSink` が開いた書き手（CSV・TSV の本文の `StreamWriter`、.xlsx のシートの `StreamWriter`）と、件数（`Count`・`Columns`・`Seen`・`RowCount`・`TruncatedCells`・`DroppedRows`）を持つ。出力 1 回ごとに 1 つ作り（`newSearchExportNative`）、呼ぶ側が持つ。場所の表記を覚えておく入れ物も、この中に置く（静的な変数には置かない）。件数は、C# で書く前に PowerShell の state から渡し、書いた後に state へ戻す（読めない形のヒットを PowerShell の道で書いても、数え方が同じになるように）。
-- 頼み（`ExportWriteRequest`）と答え（`ExportWriteResult`）: 口の版・形式・規則の定数（`ContentRules`。照合と同じ `newNativeContentRules` が作る）・場所を分ける正規表現（`objectPlacePattern`）・セル内改行の文字・書いた件数を出す間隔・書き手・ヒット（`Hit[]`）・書き始める番号・絞り込み。答えは、次に書く番号と、そこまでに出すべき書いた件数（`WrittenMark`）。1 回の `ExportWriter.Write` は、見た件数が書いた件数を出す間隔（1,000 件）の倍数になる所まで書く。
+- 頼み（`ExportWriteRequest`）と答え（`ExportWriteResult`）: 口の版・形式・規則の定数（`ContentRules`。照合と同じ `newNativeContentRules` が作る）・場所を分ける正規表現（`objectPlacePattern`）・セル内改行の文字・ファイル名検索のヒットの種別（`fileNameHitKind`）・書いた件数を出す間隔・書き手・ヒット（`Hit[]`）・書き始める番号・絞り込み。答えは、次に書く番号と、そこまでに出すべき書いた件数（`WrittenMark`）。1 回の `ExportWriter.Write` は、見た件数が書いた件数を出す間隔（1,000 件）の倍数になる所まで書く。
 - 中止と書いた件数: PowerShell が `Write` を呼ぶ合間に、要求の `Stop` を見て、書いた件数（`Written`）を出す。PowerShell の道は 1 件ごとに `Stop` を見るが、C# の道は 1,000 件ごと（数ミリ秒）に見る。書いた件数を出す所と値は、PowerShell の道と同じ（見た件数が 1,000 の倍数になった所の、その行を書く前の件数）。
 - ヒットの受け取り: 照合（T5）のヒットは、画面の検索では PowerShell の一覧（`List[psobject]`）に包まれて届く。照合の作業は、同じヒットを包まずに C# の型の一覧（`List<Hit>`）にも入れて返し（`searchContentIndexFiles` の `NativeHits`。`searchContentIndex` の `onProgress` の 5 つ目）、出力はそれを配列にして渡す。出力のための照合し直し（`searchContentIndex` の `keepHits` が偽）では、作業はヒットを包まず、`Hits` も `NativeHits` と同じ一覧にする（`searchContentIndexFiles` の `wrapHits`。1 件ずつ `PSObject` に包む手間を省く。画面の検索の道は変えない）。包まれた一覧を `-as`（ヒットの配列の型）で `Hit[]` にすると、1 件ごとに包みを外すので 100 万件で約 2 秒かかるため。`NativeHits` が無いとき（表の分・PowerShell の道で作ったヒット）は `-as` で変える。C# の部品は PowerShell の型（`PSObject`）を知らない。`-as` は、同じ名前の項目だけを持つ `pscustomobject`・hashtable のヒットも `Hit` に変える（値は PowerShell の道で書くときと同じ）。変えられない要素（まとまり・ほかの項目を持つもの）があれば、その一覧を今の PowerShell の書き方で書く。表に出ている分のまとまり（`@{ Runs; Order }`）は、まとまりごとに `ExportRun` に写し、`ExportWriter.Expand` で 1 件ずつの `Hit` に広げてから書く（`expandHitRuns` と同じ順）。
-- C# に写した規則: `toResultCsvLine`・`toResultCells`・`getResultCellsPlaceInfo`（`describePlace`・`splitObjectPlace` を含む）・`splitTsvCells`・CSV の囲み（`toCsvLine`）・.xlsx の行の XML（`writeXlsxRowXml`・`limitXlsxCellText`・`escapeXlsxText`）・行の上限で落とす数え方（`addXlsxRow`）・絞り込み（`testHitFilter`）。種類の判定は照合と同じ `ContentNames` を使う。
+- C# に写した規則: `toResultCsvLine`・`toResultCells`・`getResultCellsPlaceInfo`（`describePlace`・`splitObjectPlace` を含む）・ファイル名検索のヒットの判定（`testFileNameHit`。場所が空・行番号が 0 なら、場所と行番号を空、種別を `fileNameHitKind` にする）・`splitTsvCells`・CSV の囲み（`toCsvLine`）・.xlsx の行の XML（`writeXlsxRowXml`・`limitXlsxCellText`・`escapeXlsxText`）・行の上限で落とす数え方（`addXlsxRow`）・絞り込み（`testHitFilter`）。種類の判定は照合と同じ `ContentNames` を使う。
 - 1 行の書き方: 場所の表記（ファイル名・場所・種別）は、前の行と同じ場所（相対フォルダ・元のファイル名・場所が同じ）なら、鍵をつながず辞書も引かずに前の行のものを使う（同じ場所の行は続いて来る）。CSV・TSV の行の頭（ファイル名・場所・種別を囲んで区切りでつないだもの）は場所ごとに 1 回だけ作る。行は文字列にまとめずに、セルごとに書き手へ直に書く（行のセルも切り出さずに書く）。書くバイト列は、行を文字列にしていた形と同じ。
 - .xlsx のシートの書き手は、書き手の溜めを 64K 文字にした（PowerShell の道も同じ。書く中身は変わらない）。
 

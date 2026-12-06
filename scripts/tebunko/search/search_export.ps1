@@ -165,6 +165,7 @@ function newSearchExportNative {
     $request.Rules = newNativeContentRules $core
     $request.ObjectPlacePattern = ${objectPlacePattern}
     $request.CellNewLine = ${cellNewLine}
+    $request.FileNameKind = ${fileNameHitKind}
     $request.CheckLines = ${searchExportCheckLines}
     $request.Sink = $sink
     return @{ Core = $core; Sink = $sink; Request = $request; HitArray = $core.Hit.MakeArrayType() }

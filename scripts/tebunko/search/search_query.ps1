@@ -313,6 +313,20 @@ function getNarrowSearchReason {
     return "Narrow"
 }
 
+# ファイル名検索のヒット（matchFileNames）の種別（結果の表・出力の「種別」の列）
+${fileNameHitKind} = "ファイル名"
+
+function testFileNameHit {
+    # ヒットがファイル名検索のヒットか。ファイル名のヒットは場所が空・行番号が 0（本文のヒットの行番号は 1 から始まる）。
+    # 出力の 1 件ごとの組み立て（toResultCsvLine）は、呼び出しを増やさないよう同じ判定を直に書く。C# の部品（ExportWriter.cs）も同じ判定
+    param (
+        [string]$location,
+        [int]$lineNumber
+    )
+
+    return ($lineNumber -eq 0 -and $location -eq "")
+}
+
 function selectFileNameTargets {
     # ファイル名検索の対象を、取り込めたファイルの相対パスから選ぶ。検索対象（getContentIndexFiles と同じ形）の中にあるファイルだけを、パスの順に返す。
     #   relPaths: 取り込み一覧で状態が「済」の行の相対パス（"インデックス名\フォルダからの相対パス"）

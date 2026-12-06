@@ -367,6 +367,10 @@ Describe "結果のファイル出力" -Tag Io {
             $request.IndexChanged | Should -BeFalse
             $request.Written | Should -Be $expectedHits.Count
             assertSameRows (readExportRows $out "csv") (getReferenceRows "csv" $expectedHits)
+            # ファイル名のヒットの行は、場所と行番号が空で、種別が「ファイル名」
+            $text = [System.IO.File]::ReadAllText($out, [System.Text.Encoding]::UTF8)
+            $text | Should -Match ([regex]::Escape("idx\多い表.xlsx,,ファイル名,,多い表.xlsx"))
+            $text | Should -Match ([regex]::Escape("idx\sub\多い.docx,,ファイル名,,sub\多い.docx"))
         }
 
         It "照合し直す間に本文インデックスのファイルが変わっていたら、IndexChanged を立てる（変わっていなければ立てない）" -ForEach @(

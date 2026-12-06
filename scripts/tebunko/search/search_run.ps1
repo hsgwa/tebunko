@@ -20,6 +20,10 @@ function toResultLine {
             if ($_.StartsWith('"')) { '"' + $_.Replace('"', '""') + '"' } else { $_ }
         }) -join "`t"
     }
+    # ファイル名検索のヒットは、場所と行番号を空、種別を「ファイル名」にする
+    if (testFileNameHit $location $lineNumber) {
+        return "${book}`t`t${fileNameHitKind}`t`t${line}"
+    }
     # 場所（シート名）にタブ・改行が入っていると、列・行が分かれてしまうためスペースにする
     # （Excelのシート名はタブ・改行を含められる）
     $described = describePlace $book $location
@@ -510,15 +514,18 @@ ${resultCsvOddChars} = [char[]]@([char]0x2028, [char]13)
 
 function getResultCellsPlaceInfo {
     # 相対フォルダ・元のファイル名・場所から、@{ Name（ファイル名の列。制御文字をスペースにし、相対フォルダを前に付けたもの）; Place（制御文字をスペースにした場所の表記）; Kind; IsExcel } を返す（組ごとに 1 回だけ求める）
+    #   fileName: ファイル名検索のヒット（testFileNameHit）なら、場所は空・種別は「ファイル名」
     param (
         [string]$relDir,
         [string]$rawBook,
-        [string]$location
+        [string]$location,
+        [bool]$fileName = $false
     )
 
-    # 入れ物のキーは、ここだけで作る。区切りの NUL は、相対フォルダ・元のファイル名・場所に NUL は入らない前提（ファイル名・フォルダ名・シート名などで、NUL は使えない）。
-    # 入っていれば、別の組が同じキーになりうる
+    # 入れ物のキーは、ここと toResultCsvLine で作る。区切りの NUL は、相対フォルダ・元のファイル名・場所に NUL は入らない前提（ファイル名・フォルダ名・シート名などで、NUL は使えない）。
+    # 入っていれば、別の組が同じキーになりうる。ファイル名のヒットは、本文の組と分けるため末尾に NUL を足す
     $key = "${relDir}`0${rawBook}`0${location}"
+    if ($fileName) { $key += "`0" }
     $info = $null
     if (${resultCellsPlaceCache}.TryGetValue($key, [ref]$info)) {
         return $info
@@ -529,7 +536,7 @@ function getResultCellsPlaceInfo {
     if ($relDir) {
         $name = [regex]::Replace($relDir, $controls, " ") + "\" + $name
     }
-    $described = describePlace $book $location
+    $described = if ($fileName) { @{ Place = ""; Kind = ${fileNameHitKind} } } else { describePlace $book $location }
     $info = @{
         Name = $name
         Place = [regex]::Replace($described.Place, $controls, " ")
@@ -558,12 +565,14 @@ function toResultCells {
         [string]$format
     )
 
-    $info = getResultCellsPlaceInfo $relDir $book $location
+    $fileName = testFileNameHit $location $lineNumber
+    $info = getResultCellsPlaceInfo $relDir $book $location $fileName
     $cells = [System.Collections.Generic.List[string]]::new()
     $cells.Add($info.Name)
     $cells.Add($info.Place)
     $cells.Add($info.Kind)
-    $cells.Add([string]$lineNumber)
+    # ファイル名検索のヒットは行番号を空にする
+    $cells.Add($(if ($fileName) { "" } else { [string]$lineNumber }))
 
     if ($info.IsExcel) {
         # 囲みの " を外し、セル内改行（U+2028）を LF に戻す
@@ -604,9 +613,12 @@ function toResultCsvLine {
 
     # 入れ物の引き当てだけは、1 件ごとの関数の呼び出しを避けるため、ここに直に書く（キーの形は getResultCellsPlaceInfo と同じ。変えるときは両方。
     # 同じ組の 2 回目以降で describePlace を呼び直さないことを、tests/tebunko/search/search_run.Tests.ps1 で確かめている）
+    # ファイル名検索のヒットか（testFileNameHit と同じ判定）。キーの末尾に NUL を足して本文の組と分け、行番号を空にする
+    $fileName = ($lineNumber -eq 0 -and $location -eq "")
     $info = $null
-    if (!${resultCellsPlaceCache}.TryGetValue("${relDir}`0${book}`0${location}", [ref]$info)) {
-        $info = getResultCellsPlaceInfo $relDir $book $location
+    $key = if ($fileName) { "${relDir}`0${book}`0`0" } else { "${relDir}`0${book}`0${location}" }
+    if (!${resultCellsPlaceCache}.TryGetValue($key, [ref]$info)) {
+        $info = getResultCellsPlaceInfo $relDir $book $location $fileName
     }
     if ($info.IsExcel) {
         # 囲みを外して分け（splitTsvCells）、セル内改行（U+2028）は LF に、セルの中の CR は LF にそろえる（toResultCells と同じ順。CR・U+2028 が無い行は直さない）
@@ -645,7 +657,7 @@ function toResultCsvLine {
     $parts[0] = $info.Name
     $parts[1] = $info.Place
     $parts[2] = $info.Kind
-    $parts[3] = [string]$lineNumber
+    $parts[3] = if ($fileName) { "" } else { [string]$lineNumber }
     for ($i = 0; $i -lt $count; $i++) { $parts[4 + $i] = $hitCells[$i] }
     $quoteChars = ${csvQuoteChars}
     for ($i = 0; $i -lt $parts.Length; $i++) {

@@ -24,6 +24,52 @@ Describe "toResultLine" -Tag Io {
     }
 }
 
+Describe "ファイル名検索のヒットの行（場所と行番号は空・種別は「ファイル名」）" -Tag Unit {
+    It "toResultLine（コピー・<Book>）" -ForEach @(
+        @{ Book = "見積一覧.xlsx" }
+        @{ Book = "A社.docx" }
+        @{ Book = "メモ.txt" }
+    ) {
+        toResultLine $Book "" 0 "2024\見積\$Book" | Should -Be "${Book}`t`tファイル名`t`t2024\見積\$Book"
+    }
+
+    It "toResultCells（<Format>・<Book>）" -ForEach @(
+        foreach ($format in "xlsx", "csv", "tsv") { foreach ($book in "見積一覧.xlsx", "A社.docx", "メモ.txt", "p.pdf") { @{ Format = $format; Book = $book } } }
+    ) {
+        $cells = toResultCells "営業\2024" $Book "" 0 "2024\$Book" $Format
+        ($cells -join "|") | Should -Be "営業\2024\$Book||ファイル名||2024\$Book"
+    }
+
+    It "toResultCsvLine は toCsvLine (toResultCells ...) と同じ（<Book>・<Delimiter> 区切り）" -ForEach @(
+        foreach ($book in "見積一覧.xlsx", "A,社.docx") { foreach ($d in @(",", "`t")) { @{ Book = $book; Delimiter = $d } } }
+    ) {
+        $format = $(if ($Delimiter -eq ",") { "csv" } else { "tsv" })
+        $count = -1
+        $actual = toResultCsvLine "営業" $Book "" 0 "2024\$Book" $Delimiter ([ref]$count)
+        $actual | Should -BeExactly (toCsvLine (toResultCells "営業" $Book "" 0 "2024\$Book" $format) $Delimiter)
+        $count | Should -Be 1
+    }
+
+    It "同じファイルの本文のヒット（場所が空でも行番号が 1 以上）とは、場所の表記の入れ物を分ける" {
+        $book = "分け$([guid]::NewGuid().ToString('N')).xlsx"
+        $name = toResultCells "d" $book "" 0 "x" "csv"
+        $content = toResultCells "d" $book "" 3 "x" "csv"
+        $nameAgain = toResultCsvLine "d" $book "" 0 "x" "," ([ref]$null)
+        $name[2] | Should -Be "ファイル名"
+        $content[2] | Should -Be "セル"
+        $content[3] | Should -Be "3"
+        $nameAgain | Should -Be "d\$book,,ファイル名,,x"
+    }
+
+    It "testFileNameHit: 場所が空で行番号が 0 のときだけ真（<Location>・<LineNumber>）" -ForEach @(
+        @{ Location = ""; LineNumber = 0; Expected = $true }
+        @{ Location = ""; LineNumber = 1; Expected = $false }
+        @{ Location = "本文"; LineNumber = 0; Expected = $false }
+    ) {
+        testFileNameHit $Location $LineNumber | Should -Be $Expected
+    }
+}
+
 Describe "testIndexExists / getIndexSummary" -Tag Io {
     BeforeAll {
         $index = Join-Path $TestDrive "index[1]"
