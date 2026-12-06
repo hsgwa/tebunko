@@ -95,8 +95,15 @@ BeforeAll {
     # いろいろな値の表の分（相対フォルダ・元のファイル名・場所・行番号・行）。場所の表記・セルの分け方・CSV の囲み・.xlsx のセルの直しの端を集める
     $surrogate = [char]::ConvertFromUtf32(0x20BB7)
     $longCell = ("あ" * 32765) + $surrogate + "い"
+    # 写し場所（1,024 文字）を超える、行の一部のセル・" を含むセル・& と < を含む文字列
+    $longPart = ("長い" * 700) + "`t" + ("セル" * 700) + "`t短い"
+    $longQuote = ("あ" * 1500) + "`"" + ("い" * 1500) + "`"`"" + ("う" * 1500) + "`tz"
+    $longEscape = ("あ" * 1500) + "&" + ("い" * 1500) + "<" + ("う" * 1500) + ">"
     $script:shownValues = @(
         , @("営業", "見積.xlsx", "Sheet1", 3, "見積`t単価`t105")
+        # 相対フォルダだけが前の行と違う（元のファイル名・場所は同じ）
+        , @("経理", "見積.xlsx", "Sheet1", 3, "見積`t単価`t105")
+        , @("", "見積.xlsx", "Sheet1", 3, "見積`t単価`t105")
         , @("営業", "見積.xlsx", "Sheet1", 4, "`"見積,カンマ`"`t`"引用`"`"中`"`"`"`tx")
         , @("営業", "見積.xlsx", "Sheet1", 5, "`"囲み`"後ろ`t`"閉じない")
         , @("営業", "見積.xlsx", "Sheet1", 6, "セル内$([char]0x2028)改行`tCR`rと`r`nCRLF")
@@ -120,6 +127,11 @@ BeforeAll {
         , @("総務", "仕様.pdf", "ページ012", 1, "PDF")
         , @("総務", "メモ.txt", "本文", 12, "テキスト`t`"引用`"")
         , @("総務", "メモ.TXT", "本文", 0, "")
+        , @("総務", "メモ.txt", "本文", 13, $longPart)
+        , @("総務", "メモ.txt", "本文", 14, $longQuote)
+        , @("総務", "メモ.txt", "本文", 15, $longEscape)
+        , @("営業", "見積.xlsx", "Sheet1", 11, $longPart)
+        , @("営業", "見積.xlsx", "Sheet1", 12, $longEscape)
         , @("総務", "不明.bin", "どこか", -1, "種類の分からないファイル")
     )
 }
@@ -132,6 +144,9 @@ Describe "出力の 2 つの道（C# の部品・PowerShell）が同じファイ
             newTsv "$tsvRoot\d$i\見積$i.xlsx\Sheet1.tsv" @("見積 $i`t単価`t105", "x", "`"見積,`"`"囲み`"`"`"`tb", "見積$([char]0x2028)改行`tc", "見積 & <b>")
             newTsv "$tsvRoot\d$i\見積$i.xlsx\$(toIndexFileName "Sheet1[図形]")" @("A1`t見積 図形")
         }
+        # 相対フォルダだけが違う、同じ名前のブックの同じシート（続いて照合される）
+        newTsv "$tsvRoot\e1\見積.xlsx\Sheet1.tsv" @("見積 e1`t単価")
+        newTsv "$tsvRoot\e2\見積.xlsx\Sheet1.tsv" @("見積 e2`t単価")
         newTsv "$tsvRoot\w\報告.docx\ページ001.tsv" @("見積", "見積,カンマ")
         newTsv "$tsvRoot\w\報告.docx\$(toIndexFileName "ページ003[埋め込み2]")" @("埋め込みの見積")
         newTsv "$tsvRoot\w\資料.pptx\$(toIndexFileName "スライド002（非表示）")" @("見積 非表示")
