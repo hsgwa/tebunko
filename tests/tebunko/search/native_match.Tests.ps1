@@ -335,14 +335,15 @@ Describe "照合のプールは、C# の部品を使うかを自分で決めな�
 
     It "照合のスクリプトは、司令が決めた結果（native）を引数で受け取り、searchContentIndexFiles へ渡す" {
         $names = @(${contentIndexWorkerScript}.Ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath })
-        $names[-1] | Should -Be "native"
+        $names[-2] | Should -Be "native"
+        $names[-1] | Should -Be "wrapHits"
         ${contentIndexWorkerScript}.ToString() | Should -Match 'searchContentIndexFiles .*\$native\b'
     }
 
     It "searchContentIndex は getNativeCore で決め、プールの作業と 1 スレッドの照合の両方に渡す" {
         $definition = (Get-Command searchContentIndex).Definition
         $definition | Should -Match '\$native = getNativeCore'
-        $definition | Should -Match '\$checkEvery, \$native\)\)'
+        $definition | Should -Match '\$checkEvery, \$native, \$keepHits\)\)'
         $definition | Should -Match 'searchContentIndexFiles .*\$checkEvery \$native'
     }
 }
