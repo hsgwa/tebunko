@@ -234,6 +234,8 @@ Describe "getNarrowSearchReason" -Tag Unit {
         @{ name = "対象ファイルの種類を足した"; prev = @{ FileFilter = "*.xlsx" }; next = @{ Word = "見積書"; FileFilter = "*.xlsx;*.docx" }; expected = "Condition" }
         @{ name = "図形を外した"; prev = @{}; next = @{ Word = "見積書"; IncludeShapes = $false }; expected = "Condition" }
         @{ name = "コメントを外した"; prev = @{}; next = @{ Word = "見積書"; IncludeComments = $false }; expected = "Condition" }
+        @{ name = "ファイル名を足した"; prev = @{}; next = @{ Word = "見積書"; IncludeFileNames = $true }; expected = "Condition" }
+        @{ name = "ファイル名も検索したまま"; prev = @{ IncludeFileNames = $true }; next = @{ Word = "見積書"; IncludeFileNames = $true }; expected = "Narrow" }
         @{ name = "検索対象を足した"; prev = @{}; next = @{ Word = "見積書"; Folders = @(@{ Root = "C:\idx"; RelPath = ""; Recurse = $true }, @{ Root = "C:\other"; RelPath = ""; Recurse = $true }) }; expected = "Condition" }
         @{ name = "検索対象の Recurse が違う"; prev = @{}; next = @{ Word = "見積書"; Folders = @(@{ Root = "C:\idx"; RelPath = ""; Recurse = $false }) }; expected = "Condition" }
         @{ name = "ワークスペースが違う"; prev = @{}; next = @{ Word = "見積書"; WorkDir = "C:\ws2" }; expected = "Condition" }
@@ -266,5 +268,69 @@ Describe "検索語・検索対象の比べ（前の結果の使い回し）" -T
         $a = @(toSearchFolderKeys @("C:\IDX"))
         $b = @(toSearchFolderKeys @(@{ Root = "c:\idx"; RelPath = "\"; Recurse = $true }))
         $a | Should -Be $b
+    }
+}
+
+Describe "selectFileNameTargets" -Tag Unit {
+    BeforeAll {
+        $script:relPaths = [string[]]@("営業\2024\見積\A社.xlsx", "営業\B社.docx", "営業\2024\c.txt", "Z\規程.pdf", "名前だけ")
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "根を選ぶと全部（インデックス名だけの行は外す）"; folders = @("C:\ws\store\content"); expected = @("Z\規程.pdf", "営業\2024\c.txt", "営業\2024\見積\A社.xlsx", "営業\B社.docx") }
+        @{ name = "インデックスを選ぶ"; folders = @(@{ Root = "C:\ws\store\content"; RelPath = "営業"; Recurse = $true }); expected = @("営業\2024\c.txt", "営業\2024\見積\A社.xlsx", "営業\B社.docx") }
+        @{ name = "直下だけ"; folders = @(@{ Root = "C:\ws\store\content\"; RelPath = "\営業\2024"; Recurse = $false }); expected = @("営業\2024\c.txt") }
+        @{ name = "大文字と小文字・名前の途中で切らない"; folders = @(@{ Root = "c:\WS\store\content"; RelPath = "営業\202"; Recurse = $true }); expected = @() }
+        @{ name = "根の違う検索対象は使わない"; folders = @(@{ Root = "C:\other"; RelPath = "営業"; Recurse = $true }); expected = @() }
+        @{ name = "重なった検索対象でも 1 回"; folders = @(@{ Root = "C:\ws\store\content"; RelPath = "営業"; Recurse = $true }, @{ Root = "C:\ws\store\content"; RelPath = "営業\2024"; Recurse = $false }); expected = @("営業\2024\c.txt", "営業\2024\見積\A社.xlsx", "営業\B社.docx") }
+    ) {
+        $targets = selectFileNameTargets $script:relPaths $folders "C:\ws\store\content"
+        @($targets | ForEach-Object { "$($_.RelDir)\$($_.Book)" }) | Should -Be $expected
+    }
+
+    It "照合する文字はインデックス名を外した相対パス" {
+        $targets = selectFileNameTargets @("営業\2024\見積\A社.xlsx") @("C:\ws\store\content") "C:\ws\store\content"
+        $targets[0].Text | Should -Be "2024\見積\A社.xlsx"
+        $targets[0].Book | Should -Be "A社.xlsx"
+        $targets[0].RelDir | Should -Be "営業\2024\見積"
+    }
+}
+
+Describe "matchFileNames" -Tag Unit {
+    BeforeAll {
+        $script:targets = selectFileNameTargets ([string[]]@("営業\見積\A社見積.xlsx", "営業\見積\B社.docx", "営業\請求\見積メモ.txt", "営業\請求\C社.xlsx")) @("C:\c") "C:\c"
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "フォルダ名にも一致し、1 ファイル 1 件"; word = "見積"; simple = $true; case = $false; filter = ""; limit = 0; books = @("A社見積.xlsx", "B社.docx", "見積メモ.txt"); count = 3 }
+        @{ name = "インデックス名には一致しない"; word = "営業"; simple = $true; case = $false; filter = ""; limit = 0; books = @(); count = 0 }
+        @{ name = "種類のチップ（元のファイル名で判定）"; word = "見積"; simple = $true; case = $false; filter = "*.xlsx"; limit = 0; books = @("A社見積.xlsx"); count = 1 }
+        @{ name = "正規表現"; word = "^請求\\.+社"; simple = $false; case = $false; filter = ""; limit = 0; books = @("C社.xlsx"); count = 1 }
+        @{ name = "大文字と小文字の区別"; word = "XLSX"; simple = $true; case = $true; filter = ""; limit = 0; books = @(); count = 0 }
+        @{ name = "区別しなければ一致"; word = "XLSX"; simple = $true; case = $false; filter = ""; limit = 0; books = @("A社見積.xlsx", "C社.xlsx"); count = 2 }
+        @{ name = "上限を超えた分は数えるだけ"; word = "見積"; simple = $true; case = $false; filter = ""; limit = 2; books = @("A社見積.xlsx", "B社.docx"); count = 3 }
+    ) {
+        $found = matchFileNames $script:targets (newSearchRegex $word $simple $case) (newFileFilter $filter) "C:\c" $limit
+        @($found.Hits | ForEach-Object { $_.Book }) | Should -Be $books
+        $found.Count | Should -Be $count
+        $found.Cancelled | Should -Be $false
+    }
+
+    It "ヒットは本文と同じ項目で、場所は空・行番号は 0・該当行は照合した文字" {
+        $hit = (matchFileNames $script:targets (newSearchRegex "B社") (newFileFilter "") "C:\c").Hits[0]
+        $hit.Root | Should -Be "C:\c"
+        $hit.RelPath | Should -Be ""
+        $hit.RelDir | Should -Be "営業\見積"
+        $hit.FileName | Should -Be "B社.docx"
+        $hit.Book | Should -Be "B社.docx"
+        $hit.Location | Should -Be ""
+        $hit.LineNumber | Should -Be 0
+        $hit.Line | Should -Be "見積\B社.docx"
+    }
+
+    It "止める印が立っていれば照合せずに Cancelled" {
+        $found = matchFileNames $script:targets (newSearchRegex "見積") (newFileFilter "") "C:\c" 0 @{ Stop = $true }
+        $found.Cancelled | Should -Be $true
+        $found.Hits.Count | Should -Be 0
     }
 }

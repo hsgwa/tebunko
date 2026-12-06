@@ -440,11 +440,18 @@ function writeSearchExportOverflow {
     )
 
     $source = $request.Source
-    $request.IndexChanged = testSearchExportIndexChanged $source.ContentIndexFiles
+    $request.IndexChanged = (testSearchExportIndexChanged $source.ContentIndexFiles) -or
+        ($source.IncludeFileNames -and (getFileNameStamp ([Workspace]::new($source.WorkDir).StatusFile)) -ne $source.FileNamesStamp)
     $exportRequest = $request
     $exportState = $state
     $exportCtx = @{ Skip = [int]$source.Limit; Cancelled = $false }
     try {
+        # ファイル名のヒットは本文のヒットより前（検索と同じ順）。照合した対象（FileNames）をそのまま照合し直す
+        if ($source.IncludeFileNames -and $null -ne $source.FileNames) {
+            $names = searchFileNames $source.FileNames $source.Word ([bool]$source.SimpleMatch) ([bool]$source.CaseSensitive) ([string]$source.FileFilter) `
+                (resolveContentIndexRoot ([Workspace]::new($source.WorkDir).IndexDir)) 0 $request
+            if ($names.Cancelled -or !(writeSearchExportHitList $request $state $exportCtx $names.Hits)) { return $false }
+        }
         $result = searchContentIndex $source.Word $source.ContentIndexFiles ([bool]$source.SimpleMatch) 0 -caseSensitive ([bool]$source.CaseSensitive) `
             -fileFilter ([string]$source.FileFilter) -includeShapes ([bool]$source.IncludeShapes) -includeComments ([bool]$source.IncludeComments) `
             -keepHits $false -stopSignal $request -onProgress {

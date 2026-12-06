@@ -47,6 +47,7 @@ function newSearchRecord {
     return @{
         Word = $request.Word; SimpleMatch = $request.SimpleMatch; CaseSensitive = $request.CaseSensitive; FileFilter = $request.FileFilter
         IncludeShapes = $request.IncludeShapes; IncludeComments = $request.IncludeComments; Folders = $folders; WorkDir = $request.WorkDir; Limit = $request.Limit
+        IncludeFileNames = [bool]$request.IncludeFileNames; FileNamesStamp = [string]$request.FileNamesStamp
         Paths = $paths; Ticks = $ticks; Sizes = $sizes; Hits = $hits
     }
 }
@@ -110,7 +111,9 @@ function invokeNarrowSearch {
         $request.Cancelled = $true
         return $true
     }
-    if (!(testSearchRecordFiles $record $listing.ContentIndexFiles)) {
+    # ファイル名も検索したときは、取り込み一覧が変わっていない（取り込まれた・消えたファイルが無い）ことも確かめる
+    if (!(testSearchRecordFiles $record $listing.ContentIndexFiles) -or
+        ($record.IncludeFileNames -and (getFileNameStamp ([Workspace]::new($request.WorkDir).StatusFile)) -ne $record.FileNamesStamp)) {
         $request.NarrowReason = "IndexChanged"
         return $false
     }

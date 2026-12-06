@@ -242,6 +242,20 @@ Describe "前の結果の使い回しの部品" -Tag Unit {
             invokeNarrowSearch $next @{ Record = $record } | Should -Be $false
             $next.NarrowReason | Should -Be "IndexChanged"
         }
+
+        It "invokeNarrowSearch: ファイル名も検索したとき、取り込み一覧が変わっていれば false を返し、IndexChanged にする（<name>）" -TestCases @(
+            @{ name = "変わった"; recorded = "1|1"; expected = $false }
+            @{ name = "同じ"; recorded = "2|2"; expected = $true }
+        ) {
+            $script:req.IncludeFileNames = $true
+            $script:req.FileNamesStamp = $recorded
+            $record = newSearchRecord $script:req @("C:\idx") $script:files $script:hits
+            Mock getContentIndexFiles { return @{ Folders = @(); ContentIndexFiles = $script:files } }
+            Mock getFileNameStamp { return "2|2" }
+            $next = newSearchRequest "見積書" $true @("C:\idx") 100 @{ IncludeFileNames = $true }
+            invokeNarrowSearch $next @{ Record = $record } | Should -Be $expected
+            $next.NarrowReason | Should -Be $(if ($expected) { "Narrow" } else { "IndexChanged" })
+        }
     }
 }
 

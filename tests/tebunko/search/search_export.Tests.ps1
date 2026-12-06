@@ -342,6 +342,33 @@ Describe "結果のファイル出力" -Tag Io {
             assertSameRows (readExportRows $out "csv") (getReferenceRows "csv" $result.Hits)
         }
 
+        It "ファイル名も検索した検索（上限 <Limit>）: ファイル名のヒットを先に書き、表 + 溢れの出力が、上限なしの出力と同じになる" -ForEach @(
+            @{ Limit = 1 }
+            @{ Limit = 2 }
+            @{ Limit = 4 }
+        ) {
+            $own = newExportWorkspace "names-$Limit"
+            $targets = selectFileNameTargets ([string[]]@("idx\多い表.xlsx", "idx\sub\多い.docx", "idx\x.txt")) @($own.IndexDir) $own.IndexDir
+            $expectedHits = @((searchFileNames $targets "多い" $true $false "" "" 0).Hits) + @((searchContentIndex "多い" $contentIndexFiles $true 0 -workerCount 1 -taskBytes 1).Hits)
+            $head = searchFileNames $targets "多い" $true $false "" "" $Limit
+            $result = searchContentIndex "多い" $contentIndexFiles $true $Limit -workerCount 1 -taskBytes 1 -checkEvery 1 -headCount $head.Count
+            $source = newSource $own $result
+            $source.Limit = $Limit
+            $source.IncludeFileNames = $true
+            $source.FileNames = $targets
+            $source.FileNamesStamp = getFileNameStamp $own.StatusFile
+            $out = Join-Path $own.Dir "out.csv"
+            $request = newExportRequest $source $out (@($head.Hits) + @($result.Hits)) "" "多い" "csv"
+
+            invokeSearchExport $request
+
+            $request.Outcome | Should -Be "Done"
+            $request.Scope | Should -Be "Overflow"
+            $request.IndexChanged | Should -BeFalse
+            $request.Written | Should -Be $expectedHits.Count
+            assertSameRows (readExportRows $out "csv") (getReferenceRows "csv" $expectedHits)
+        }
+
         It "照合し直す間に本文インデックスのファイルが変わっていたら、IndexChanged を立てる（変わっていなければ立てない）" -ForEach @(
             @{ Change = $false }
             @{ Change = $true }

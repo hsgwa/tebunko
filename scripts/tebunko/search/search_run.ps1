@@ -108,7 +108,7 @@ function newSearchRequest {
     # 検索の要求 1 つを作る（画面が作り、検索の司令のスレッド（SearchService）が invokeSearchRequest で実行する）。
     # 画面と司令のスレッドの両方から読み書きするため、Synchronized の hashtable にする。
     #   画面が書く: 検索条件・Stop（取り消し）
-    #   司令が書く: Narrowed（前の検索のヒットだけを照合し直して答えたか）・NarrowReason（絞るかの判定の符号。前の検索の記録を渡さないときは $null）・Queue（ヒット）・Done / Total / IndexTotal / Scanned（進み具合）・Folders・GramUsed（gram 索引で絞ったか）・GramStale（gram 索引の目録が無いインデックスを照合した。画面が裏で索引を作る）・Truncated（上限を超えた。数えている途中でも立つ）/ HitTotal（上限を超えた分も含む件数。数えている途中は今までの件数。中止・総数の時間切れは -1）/ CountTimeout / ContentIndexFiles（照合した本文インデックスのファイルの一覧。出力で上限を超えた分を照合し直すのに使う）/ Cancelled / Error・Skipped（飛ばした本文インデックスのファイルのパス）・Finished
+    #   司令が書く: Narrowed（前の検索のヒットだけを照合し直して答えたか）・NarrowReason（絞るかの判定の符号。前の検索の記録を渡さないときは $null）・Queue（ヒット）・Done / Total / IndexTotal / Scanned（進み具合）・Folders・GramUsed（gram 索引で絞ったか）・GramStale（gram 索引の目録が無いインデックスを照合した。画面が裏で索引を作る）・Truncated（上限を超えた。数えている途中でも立つ）/ HitTotal（上限を超えた分も含む件数。数えている途中は今までの件数。中止・総数の時間切れは -1）/ CountTimeout / ContentIndexFiles（照合した本文インデックスのファイルの一覧。出力で上限を超えた分を照合し直すのに使う）/ FileNames・FileNamesStamp（IncludeFileNames のとき、照合したファイル名の対象と取り込み一覧の印。searchRequestFileNames）/ Cancelled / Error・Skipped（飛ばした本文インデックスのファイルのパス）・Finished
     #   workDir: gram 索引を探すワークスペース（司令のスレッドは lib.ps1 を読み込んだときのワークスペースを覚えているため、画面から渡す）
     param (
         [string]$word,
@@ -125,6 +125,7 @@ function newSearchRequest {
         Word = $word; SimpleMatch = $simpleMatch; Folders = $folders; Limit = $limit; WorkDir = $workDir
         CaseSensitive = [bool]$option.CaseSensitive; FileFilter = (newFileKindFilter $option.FileKinds)
         IncludeShapes = ($option.IncludeShapes -ne $false); IncludeComments = ($option.IncludeComments -ne $false)
+        IncludeFileNames = [bool]$option.IncludeFileNames; FileNames = $null; FileNamesStamp = ""
         GramUsed = $false; GramStale = $false; Narrowed = $false; NarrowReason = $null
         Queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
         Stop = $false; Finished = $false; Done = 0; Total = -1; IndexTotal = -1; Scanned = 0
@@ -191,10 +192,79 @@ function getSearchedFiles {
     return , $allFiles
 }
 
+# ファイル名検索で読んだ取り込み一覧の「済」の相対パス（検索の司令のスレッドが持つ。取り込み一覧の場所と更新日時・大きさが同じあいだ使い回す）
+$script:searchFileNameCache = @{ Path = ""; Stamp = ""; RelPaths = $null }
+
+function getFileNameStamp {
+    # ファイル名検索が読んだ取り込み一覧が変わったかを比べる印（"更新日時の Ticks|大きさ"）。無い・読めないときは空
+    param (
+        [string]$path
+    )
+
+    try {
+        $info = [System.IO.FileInfo]::new($path)
+        if (!$info.Exists) { return "" }
+        return "{0}|{1}" -f $info.LastWriteTimeUtc.Ticks, $info.Length
+    } catch {
+        return ""
+    }
+}
+
+function readIngestedRelPaths {
+    # 取り込み一覧（readStatusFile）の、状態が「済」の行の相対パスを返す。@{ RelPaths; Stamp } を返す。
+    # 取り込み一覧が無い・読めないときは RelPaths が空（ファイル名の照合だけを飛ばし、本文の検索は続ける）
+    param (
+        [string]$path
+    )
+
+    $stamp = getFileNameStamp $path
+    $cache = $script:searchFileNameCache
+    if ($stamp -ne "" -and $cache.Stamp -eq $stamp -and $cache.Path -eq $path) {
+        return @{ RelPaths = $cache.RelPaths; Stamp = $stamp }
+    }
+    $relPaths = New-Object System.Collections.Generic.List[string]
+    try {
+        foreach ($row in (readStatusFile $path).Rows.Values) {
+            if ($row.状態 -eq ${stateDone}) { $relPaths.Add($row.相対パス) }
+        }
+    } catch {
+        return @{ RelPaths = [string[]]@(); Stamp = "" }
+    }
+    $script:searchFileNameCache = @{ Path = $path; Stamp = $stamp; RelPaths = $relPaths.ToArray() }
+    return @{ RelPaths = $script:searchFileNameCache.RelPaths; Stamp = $stamp }
+}
+
+function searchRequestFileNames {
+    # 要求の IncludeFileNames がオンなら、取り込み一覧のファイル名を照合し（searchFileNames）、表に入る分のヒットを要求の Queue（と collected）に入れる。
+    # 照合した対象と取り込み一覧の印を要求の FileNames・FileNamesStamp に入れる（出力で上限を超えた分を照合し直す・前の検索の結果を使い回すときに使う）。
+    # ヒットの数（上限を超えた分を含む）を返す。オフのとき・中止したときは 0
+    param (
+        [hashtable]$request,
+        $folders,
+        $own,   # 要求の WorkDir の Workspace
+        $collected
+    )
+
+    if (!$request.IncludeFileNames) { return 0 }
+    $root = resolveContentIndexRoot $own.IndexDir
+    if ($null -eq $root) { return 0 }
+    $ingested = readIngestedRelPaths $own.StatusFile
+    $request.FileNames = selectFileNameTargets $ingested.RelPaths $folders $own.IndexDir
+    $request.FileNamesStamp = $ingested.Stamp
+    $found = searchFileNames $request.FileNames $request.Word $request.SimpleMatch $request.CaseSensitive $request.FileFilter $root $request.Limit $request
+    if ($found.Cancelled) { return 0 }
+    foreach ($hit in $found.Hits) {
+        $request.Queue.Enqueue($hit)
+        if ($null -ne $collected) { $collected.Add($hit) }
+    }
+    $request.HitTotal = $found.Count
+    if ($request.Limit -gt 0 -and $found.Count -gt $request.Limit) { $request.Truncated = $true }
+    return $found.Count
+}
+
 function invokeSearchRequestBody {
     # 検索の要求（newSearchRequest）を実行し、ヒットと進み具合を要求に少しずつ入れる。最後に Finished を立てる。
-    # 例外は投げずに Error に入れる。始める前に取り消されていたら（次の要求が来た等）、何もせずに Cancelled にする。
-    #   pool : 照合のプール（newContentIndexWorkerPool）。$null なら searchContentIndex が必要なときだけ作る
+    # 例外は投げずに Error に入れる。始める前に取り消されていたら（次の要求が来た等）、何もせずに Cancelled にする。    #   pool : 照合のプール（newContentIndexWorkerPool）。$null なら searchContentIndex が必要なときだけ作る
     #   cache: 読んだ本文インデックスのファイルの内容の入れ物（newTsvTextCache）
     #   narrowState: 前の検索の結果の入れ物（@{ Record = $null }。search_narrow.ps1。$null なら使い回さない）・segmentCache: gram 索引の区画の入れ物（newGramSegmentCache。$null 可）
     param (
@@ -246,8 +316,8 @@ function invokeSearchRequestBody {
         $request.Total = $index.ContentIndexFiles.Count
         $request.IndexTotal = $index.ContentIndexFiles.Count
         $request.ContentIndexFiles = $index.ContentIndexFiles
-        $result = searchContentIndex $word $index.ContentIndexFiles $request.SimpleMatch $request.Limit -caseSensitive $request.CaseSensitive `
-            -fileFilter $request.FileFilter -cache $cache -includeShapes $request.IncludeShapes -includeComments $request.IncludeComments -pool $pool `
+        $result = searchContentIndex $word $index.ContentIndexFiles $request.SimpleMatch $request.Limit -headCount (searchRequestFileNames $request $folders $own $collected) `
+            -caseSensitive $request.CaseSensitive -fileFilter $request.FileFilter -cache $cache -includeShapes $request.IncludeShapes -includeComments $request.IncludeComments -pool $pool `
             -onProgress {
             param ($done, $total, $newHits, $hitTotal)
             foreach ($hit in $newHits) {
