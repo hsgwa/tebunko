@@ -2024,6 +2024,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#索引の作成t3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        索引の作成（T3）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#照合t5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4642,6 +4653,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#索引の作成t3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        索引の作成（T3）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#照合t5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4884,7 +4906,7 @@
 </tbody>
 </table>
 <h2 id="今の形">今の形<a class="headerlink" href="#今の形" title="Permanent link">&para;</a></h2>
-<p>C# の部品に切り替えたのは、検索の照合（下の <a href="#照合t5">照合（T5）</a>）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a>）と、本文の組み立て（T2。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）と、検索結果の出力（T6。下の <a href="#出力t6">出力（T6）</a>）だけ（どれも DLL があるときだけ）。.xlsx のセルの書式の再現（下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）は部品だけが入っていて、まだどこからも呼ばない（.xlsx は今も全部 Excel で読む）。画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、ほかにインストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）で使う。</p>
+<p>C# の部品に切り替えたのは、検索の照合（下の <a href="#照合t5">照合（T5）</a>）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a>）と、本文の組み立て（T2。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）と、gram 索引の作成（T3。下の <a href="#索引の作成t3">索引の作成（T3）</a>）と、検索結果の出力（T6。下の <a href="#出力t6">出力（T6）</a>）だけ（どれも DLL があるときだけ）。.xlsx のセルの書式の再現（下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）は部品だけが入っていて、まだどこからも呼ばない（.xlsx は今も全部 Excel で読む）。画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、ほかにインストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）で使う。</p>
 <p>遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（<a href="../../search/speed/">検索を速くする仕組み</a>・<a href="../../indexing/parallel/">取り込みの並列化</a>）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）と、照合（T5）・出力（T6）などの部品が入っている。</p>
 <h3 id="c-に置くもの">C# に置くもの<a class="headerlink" href="#c-に置くもの" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> C# に置くのは、入力と出力が素の値で閉じる計算だけ。DLL は PowerShell のプロセスの中に読み込み、静的メソッドとして呼ぶ。</p>
@@ -4896,7 +4918,7 @@
 </ul>
 <p><strong>具体的な形:</strong></p>
 <ul>
-<li>C# が触ってよいもの: 引数で受け取った値、読むだけのファイル、PowerShell が開いて渡した書き手（TextWriter・ストリーム）への書き込み。.xlsx は <code>&lt;出力先&gt;.new</code> に書き、本物のファイルへの置き換えと後始末は PowerShell（<code>invokeSearchExport</code>）が行う。</li>
+<li>C# が触ってよいもの: 引数で受け取った値、読むだけのファイル、PowerShell が開いて渡した書き手（TextWriter・ストリーム。gram 索引の作成では一時ファイルのストリーム）への書き込み。.xlsx は <code>&lt;出力先&gt;.new</code> に書き、本物のファイルへの置き換えと後始末は PowerShell（<code>invokeSearchExport</code>）が行う。</li>
 <li>C# が触らないもの: 取り込み一覧・ジャーナル・ログ・設定・本物のファイルの入れ替え・画面・レジストリ・ネットワーク。</li>
 <li>例外（これからの形）: T7 の見出しの型（<code>FileGroup</code>）は、画面の表が表示に使う（バインドする）データの型として C# で定義する（2026-12-03）。C# は WPF の部品（<code>$ui</code>・<code>$window</code>・コントロール）には触らない。WPF のバインドはプロパティしか読まないので、見出しの型は、下の「受け渡しの型の決まり」の公開フィールドだけのクラスの例外として、プロパティと変更の通知（<code>INotifyPropertyChanged</code>。今の PowerShell の見出しの型と同じ）を持つ。見出しを開く・閉じるといった画面の状態の変更と、検索中の表の絞り込みを C# にするかは、コードを入れる PR で決める（試作ではどちらも PowerShell のまま）。</li>
 <li>C# は状態を持たない（静的な変数に書かない）。例外は、呼ぶ側が持つ「開いた索引」のオブジェクト（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
@@ -5070,6 +5092,48 @@
 <tr>
 <td>同じ結果の確かめ</td>
 <td><code>tests/tebunko/index/content_index_native.Tests.ps1</code>（DLL のある run だけ）。同じ置き場を 2 つ写して両方の道でまとめ、本文インデックスと TSV のフォルダをバイト単位で、戻り値を項目ごとに比べる（文字列は序数で比べる）。種類ごと・場所の名前ごとの表（全角と半角・かなだけが違う名前、無視される文字で終わる中身を含む）、前の本文インデックスとまぜる・外す・版 3 の入れ替え、組み立てないときの表（版の違い・上限超え・番号の桁あふれ・同じ番号が 2 つ・形の崩れ・番号の上限・序数でも同じになる並べ替えの鍵（同じ元のファイルに、同じ場所に戻る TSV が 2 つ）・読めない TSV）、名前がハイフン・ソフトハイフン・全角半角・かな・アクセント・ß と ss・NFD と NFC だけ違う 2 つの元のファイル（作りたてと、前のファイルへの入れ替え・足す）、地域の設定（en-US・tr-TR・de-DE・sv-SE）、足す・入れ替える・外すを乱数で 8 回続ける表（種 3 つ）。PR の CI は「DLL あり」の 2 回目で、この表とまとめのテスト（<code>content_index_store.Tests.ps1</code>）を流す。呼び出しの CI（毎日・リリース）は、既定のテスト全部が「DLL あり」で C# の道を通る</td>
+</tr>
+</tbody>
+</table>
+<h3 id="索引の作成t3">索引の作成（T3）<a class="headerlink" href="#索引の作成t3" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> gram 索引を本文インデックスに合わせるとき（<code>updateGramIndexOf</code>。<a href="../../index-data/gram-index/#作り方">gram 索引 の「作り方」</a>）、DLL があれば、2-gram を数えるのと区画を書くのを C# の部品（<code>scripts/native/GramBuilder.cs</code>）で行い、行まで絞れる 記録まで の区画（<a href="../../index-data/gram-index/#記録まで-の区画の部分">gram 索引 の「記録まで の区画の部分」</a>）を作る。DLL が無いときは、今の PowerShell の道で 文書まで の区画を作る。検索はまだ記録の一覧を読まない（どの区画も文書の一覧でファイルまで絞る。行まで絞るのは T4。下の <a href="#これからの形検討中">これからの形</a>）。</p>
+<p><strong>意図:</strong> 記録まで の区画は、PowerShell で作ると遅すぎる（全部の行の 2-gram を数えて並べる）。DLL が無い環境は今の 文書まで の区画のままにし、遅くしない。</p>
+<p><strong>具体的な形:</strong></p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>呼ぶ所</td>
+<td><code>updateGramIndexOf</code>（状態層）→ <code>newGramSegmentsOf</code> が <code>getNativeCore</code> を見て、数える作業（<code>countGramTask</code>。最大 4 スレッド）と区画の書き出し（<code>writeNativeGramSegment</code>）を C# の道で行う。型名を書くのは <code>native.ps1</code> の <code>scanNativeGramFiles</code>・<code>writeNativeGramParts</code> だけ</td>
+</tr>
+<tr>
+<td>頼み・答え</td>
+<td>数える: <code>GramScanRequest</code>（ファイルの並び・数えたときの更新日時と大きさ・大きさの上限・メタ情報の行の印・記録の番号の並びを書くストリーム）→ <code>GramScanResult</code>（ファイルごとの数えたか・2-gram・2-gram ごとの記録の数・記録の数・ストリームの中の場所と長さ）。書く: <code>GramWriteRequest</code>（区画の一時ファイルのストリーム・文書の表の値・数えた答え・一時ファイルのパス・よく出る 2-gram の千分率）→ <code>GramWriteResult</code>（2-gram の数・組の数・部分ごとの長さ・よく出る 2-gram の数）</td>
+</tr>
+<tr>
+<td>C# が書くもの</td>
+<td>PowerShell が開いて渡したストリームだけ（記録の番号の並びの一時ファイル <code>gram-run.&lt;作業の番号&gt;.tmp</code> と、区画の一時ファイル）。一時ファイルを作る・消す・区画に名前を付ける・目録を書くのは PowerShell</td>
+</tr>
+<tr>
+<td>形式の定数</td>
+<td>区画の見出し・部分の種類・細かさ・文字のそろえ方の名前は、PowerShell（<code>gram_index.ps1</code>）が見出しを書く。C# は見出しの後ろの部分だけを書き、PowerShell が部分の長さを自分の計算と比べる（<code>testGramPartsWritten</code>）。よく出る 2-gram の千分率（<code>gramFrequentPermille</code>）・メタ情報の行の印（<code>contentIndexMark</code>）・読むファイルの大きさの上限（<code>contentIndexSearchMaxBytes</code>）は頼みで渡す。2 つの実装にあるのは計算の規則: 文字のそろえ方（<code>lower-invariant-v1</code>。読み方は <code>readContentIndexText</code> と同じ <code>StreamReader</code>）・メタ情報の行の除き方・辞書と文書の一覧の並べ方（同じ <code>Array.Sort</code>）</td>
+</tr>
+<tr>
+<td>メモリ</td>
+<td>記録の番号の並びは作業ごとに一時ファイルへ書き、区画を書くときに 2-gram の順に読みながら記録の一覧の塊を 1 つずつ書く。区画 1 つ分の記録の一覧をメモリに持たない（作るときのメモリのピークは 800 MB 以下にする。メンテナの決定 2026-12-05。perf の <code>gram_peak_working_set_mb</code>）</td>
+</tr>
+<tr>
+<td>C# が例外を出したとき</td>
+<td>書きかけの区画と一時ファイルを消し、PowerShell の道で 文書まで の区画を作る</td>
+</tr>
+<tr>
+<td>同じ結果の確かめ</td>
+<td><code>tests/tebunko/index/gram_native.Tests.ps1</code>（DLL のある run だけ）。同じ本文インデックスのファイルから両方の道で区画を作り、見出しの数・文書の表（記録の数を除く）・辞書・文書の一覧をバイト単位で比べる。記録の一覧は、テストの中の PowerShell の読み手で戻し、本文を 1 行ずつ数えた答えと比べる（よく出る 2-gram は塊が空で K 個ちょうど）。表は文字のそろえ方（大文字・トルコ語の İ・デザレット文字など）・区切り（タブ・U+2028・行頭でない RS・CR・空の行・最後に改行が無い）・不正なサロゲート・BOM が無い・奇数の長さ・同じ 2-gram を多くの文書が持つ（並べ替えで文書の順が入れ替わる）・区画が複数・大きすぎる・読めないファイル。PR の CI は「DLL あり」の 2 回目で、この表と gram 索引のテスト（<code>gram_index_store.Tests.ps1</code>・<code>gram_build.Tests.ps1</code>）を流す</td>
 </tr>
 </tbody>
 </table>
@@ -5510,7 +5574,7 @@
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。C# に置くもの・ビルドと版の印・読み込みと経路の切り替えは、土台として上の「今の形」に移した。部品のうち T1 抽出の .docx・.pptx は上の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a> に、T2（本文の組み立て）は上の <a href="#本文の組み立てt2">本文の組み立て（T2）</a> に、照合（T5）とヒットの型は上の <a href="#照合t5">照合（T5）</a> に、T6（出力）は上の <a href="#出力t6">出力（T6）</a> に移した。ほかの部品を C# にするのは、これから。</p>
+<p>ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。C# に置くもの・ビルドと版の印・読み込みと経路の切り替えは、土台として上の「今の形」に移した。部品のうち T1 抽出の .docx・.pptx は上の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a> に、T2（本文の組み立て）は上の <a href="#本文の組み立てt2">本文の組み立て（T2）</a> に、照合（T5）とヒットの型は上の <a href="#照合t5">照合（T5）</a> に、T3（索引の作成）は上の <a href="#索引の作成t3">索引の作成（T3）</a> に、T6（出力）は上の <a href="#出力t6">出力（T6）</a> に移した。ほかの部品を C# にするのは、これから。</p>
 <h3 id="前提">前提<a class="headerlink" href="#前提" title="Permanent link">&para;</a></h3>
 <ul>
 <li>C# は要所だけに使う。核は PowerShell のまま。</li>
@@ -5593,7 +5657,7 @@
 <tr>
 <td>T3 索引の作成</td>
 <td>本文インデックスの並び → 索引の区画</td>
-<td><code>updateGramIndexOf</code></td>
+<td><code>updateGramIndexOf</code>（入った。上の <a href="#索引の作成t3">索引の作成（T3）</a>。記録の表と場所の表は、途中から読む変更で足す）</td>
 <td>PowerShell が「文書まで」の区画を作る</td>
 <td>文書の一覧が同じ</td>
 </tr>
