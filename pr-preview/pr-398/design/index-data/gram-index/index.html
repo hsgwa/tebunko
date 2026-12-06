@@ -2850,6 +2850,89 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="記録まで の区画の部分">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#共通の決まり" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        共通の決まり
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の番号" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の番号
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#よく出る-2-gram" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        よく出る 2-gram
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の一覧recl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の一覧（RECL）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の表rect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の表（RECT）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#場所の表plac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        場所の表（PLAC）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#読めないときの扱い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        読めないときの扱い
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -4671,6 +4754,89 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="記録まで の区画の部分">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#共通の決まり" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        共通の決まり
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の番号" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の番号
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#よく出る-2-gram" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        よく出る 2-gram
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の一覧recl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の一覧（RECL）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の表rect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の表（RECT）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#場所の表plac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        場所の表（PLAC）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#読めないときの扱い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        読めないときの扱い
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
           <li class="md-nav__item">
@@ -5130,35 +5296,224 @@ work/store/gram/&lt;インデックス名&gt;/c&lt;10 桁&gt;.seg     … 区画
 <p><strong>意図:</strong> 照合の決まり（大文字小文字・セル番地の行はタブより後だけ・メタ情報の行は検索しない・場所の除外・1 行 1 件・上限）を 1 か所に保つ。索引が広めに候補を出しても、結果は欠けず、増えもしない。索引の作りを変えても、検索の結果は変わらない。</p>
 <p><strong>課題:</strong> 「狭すぎる」誤り（本当にある行を候補から落とす）は、結果が欠ける。文字のそろえ方（下）が対策の中心。</p>
 <h3 id="記録まで-の区画の部分">記録まで の区画の部分<a class="headerlink" href="#記録まで-の区画の部分" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> 区画の形は、上の <a href="#区画の形">区画の形</a>（部分の一覧を持つ形）のまま。記録まで の区画（細かさ <code>record</code>）は、文書まで の区画と同じ見出し・文書の表・辞書・文書の一覧に、次の部分を足す。PowerShell の読み手は、知らない種類として飛ばす。</p>
+<p><strong>決定:</strong> 区画の形は、上の <a href="#区画の形">区画の形</a>（部分の一覧を持つ形・版 2）のまま。記録まで の区画（細かさ <code>record</code>）は、文書まで の区画と同じ見出し・文書の表・辞書・文書の一覧の後ろに、次の部分を足す。PowerShell の読み手は、知らない種類として飛ばす。</p>
 <table>
 <thead>
 <tr>
 <th>部分</th>
+<th>種類</th>
 <th>中身</th>
+<th>書き始める変更</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>記録の一覧</td>
-<td>2-gram ごと・文書ごとに、記録の番号（差分と可変長の符号。出る回数で上位 0.5% の 2-gram は持たない。塊を Deflate で縮める。C# だけが読む）</td>
+<td><code>RECL</code></td>
+<td>2-gram ごと・文書ごとの、その 2-gram を含む記録の番号</td>
+<td>記録まで の区画を C# の部品で作る最初の変更</td>
 </tr>
 <tr>
 <td>記録の表</td>
-<td>文書ごとに、64 記録（行）ごとの点。各点に「記録の番号・本文の中の文字の位置・場所の番号・その場所での行番号」。本文インデックスの形は変えないので、記録の表は索引の側にだけ持つ。64 行ごとの点で足りることは、本文の途中から読む試作（PoC #363）で確かめた</td>
+<td><code>RECT</code></td>
+<td>文書ごとに、64 記録ごとの点（本文の中の文字の位置）</td>
+<td>候補の行だけを本文の途中から読む変更（記録の一覧より後）</td>
 </tr>
 <tr>
 <td>場所の表</td>
-<td>文書ごとに、場所の番号 → 元のファイル名（<code>ファイル名=</code>）・場所のメタ情報（シート・ページ・スライド・部分・対象・非表示）・分けた塊の <code>開始行</code></td>
+<td><code>PLAC</code></td>
+<td>文書ごとに、場所ごとの記録の範囲と、場所を決めたメタ情報の行</td>
+<td>記録の表と同じ変更</td>
 </tr>
 </tbody>
 </table>
+<p>ここから下は、C# と PowerShell のどちらで書いても読んでも同じものになる細かさで書く。決まりを変えるときは、この節を直してから作る。</p>
+<h4 id="共通の決まり">共通の決まり<a class="headerlink" href="#共通の決まり" title="Permanent link">&para;</a></h4>
+<ul>
+<li>数はリトルエンディアン。<code>int32</code>・<code>int64</code> は符号付き、<code>uint32</code> は符号無し。部分の中の「位置」は、特に書かない限りその部分の頭からのバイトの位置。</li>
+<li><strong>部分の形を変えるときは、種類の名前を変える</strong>（例 <code>RECL</code> を <code>REC2</code> にする）。部分ごとの版の欄は持たない。前の名前しか知らない読み手は新しい部分を飛ばし、その区画を記録まで の部分が無い区画として扱う（下の「読めないときの扱い」）。</li>
+<li>書く順は 見出し・<code>DOCS</code>・<code>DICT</code>・<code>DOCL</code>・<code>RECL</code>・<code>RECT</code>・<code>PLAC</code>・末尾の印。読む側は順に頼らず、見出しの部分の一覧で場所を引く。</li>
+<li>見出しの名前の細かさは <code>record</code>。見出しの「組の数」は、今と同じく文書の一覧（<code>DOCL</code>）の組の数（記録の番号の数ではない）。</li>
+<li><strong><code>DOCS</code>（記録の数を除く）・<code>DICT</code>・<code>DOCL</code> の中身と、見出しの文書の数・2-gram の数・組の数は、同じ本文インデックスのファイルから PowerShell が作る文書まで の区画とバイト単位で同じにする。</strong> 違うのは、見出しの細かさの名前・部分の一覧（部分が増え、場所がずれる）・<code>DOCS</code> の記録の数だけ。辞書には、記録の一覧を持たない 2-gram（よく出る 2-gram・行の境目をまたぐ所にだけ出る 2-gram）も今と同じく全部入る。PowerShell の読み手は、文書の一覧までを読めば今と同じ絞りができる。</li>
+<li>可変長の符号: 符号無しの LEB128。下位の 7 ビットずつ、下の桁から順に 1 バイトに入れ、続きがあれば最上位のビットを 1 にする。いちばん短い形で書く（値 0 は <code>00</code>・127 は <code>7F</code>・128 は <code>80 01</code>・300 は <code>AC 02</code>）。値は 0 以上 2 の 31 乗未満で、5 バイトを超えない。</li>
+<li>区画は一時ファイルに書き終えてから名前を付ける今の決まりのまま。書き手は、長さが決まってから見出しの部分の一覧や <code>RECL</code> の塊の始まりを書き直してよい（作るときのメモリを抑えるため、塊を 1 つずつ書き出せるようにする）。</li>
+</ul>
+<h4 id="記録の番号">記録の番号<a class="headerlink" href="#記録の番号" title="Permanent link">&para;</a></h4>
+<p>文書（本文インデックスのファイル）の記録は、BOM の後の全体を LF（U+000A）で分けた行 1 つ。<strong>メタ情報の行（先頭が RS（U+001E））・最初の場所より前の行・場所と場所の間の行も含めて、全部の行に番号を振る。</strong> 照合しない行は、照合（T5）が今と同じく落とす。</p>
+<ul>
+<li>記録の番号は 0 から。記録 0 は BOM の直後の行（本文インデックスの 1 行目。ふつうは <code>␞ 版=…</code> のメタ情報の行）。記録 r は、r 個目の LF の直後から始まる行。</li>
+<li>行の中身は LF を含まない。CR（U+000D）はふつうの文字として扱う（本文インデックスは改行を LF にそろえてあり、今の照合も LF だけで行を分ける）。</li>
+<li>全体が LF で終わるとき、その後ろに空の記録は無い。全体が空なら記録は 0 個。記録の数 = LF の数 ＋（全体が空でなく、最後の文字が LF でなければ 1）。</li>
+<li><code>DOCS</code> の記録の数（int32）は、記録まで の区画ではこの数を書く（0 以上）。文書まで の区画は今と同じく -1。</li>
+<li>こうすると、記録の番号は本文の行の位置と一致する。場所の中の行番号は「場所の 1 行目の番号 ＋（記録の番号 − 場所の始まりの記録）」で求まり、今の照合が場所の頭から LF を数えて出す行番号と同じになる（下の <code>PLAC</code>）。</li>
+</ul>
+<p>記録に入れる 2-gram は、<a href="#文字のそろえ方lower-invariant-v1">文字のそろえ方（lower-invariant-v1）</a> の N2〜N4 で作った組のうち、2 つの単位がどちらも同じ記録の行の中にあるものだけ。</p>
+<ul>
+<li>メタ情報の行（先頭が RS）は 2-gram を持たない（N1 で除くため）。</li>
+<li>行の中のタブ（セルの境目）・空白・U+2028（セルの中の改行）をまたぐ組は入る（N5）。</li>
+<li>LF をまたぐ組と、メタ情報の行を除いた後に前後の行をまたぐ組は、辞書と文書の一覧には入るが（N5）、どの記録にも入らない。検索語の組は N5 の区切りで分けた部分の中だけで作るので、1 行に収まる当たりの組は必ずその行の記録に入る（当たりが 1 行に収まることに頼るのは、上の <a href="#絞りの条件">絞りの条件</a> と同じ）。</li>
+</ul>
+<h4 id="よく出る-2-gram">よく出る 2-gram<a class="headerlink" href="#よく出る-2-gram" title="Permanent link">&para;</a></h4>
+<p>区画ごとに、記録の一覧を持たない「よく出る 2-gram」を決める。</p>
+<ol>
+<li>2-gram ごとの数 c(g) = その区画の全部の文書で、g を含む記録の数の合計（1 つの記録に何回出ても 1 つ。行の境目をまたぐ所だけの出方は数えない）。</li>
+<li>辞書の 2-gram の数を G とし、K = (G × 千分率 ＋ 999) を 1000 で割った整数（切り上げ。G が 0 なら 0）。千分率は今は 5（上位 0.5%）。</li>
+<li>
+<p>2-gram を c(g) の大きい順、同じなら値（uint32）の小さい順に並べ、頭から K 個をよく出る 2-gram にする。</p>
+</li>
+<li>
+<p>千分率の正本は判断層の定数（<code>gram_index.ps1</code>）で、C# の部品には作る頼みで渡す（C# は写しを持たない）。点の間隔（64）も同じ。</p>
+</li>
+<li>区画ごとに決める（ほかの区画の数は見ない）。1 つの区画に数件しか文書が無いときも同じ計算でよい（よく出る 2-gram は文書まで に倒れるだけで、候補が広くなるだけ）。</li>
+<li>試作（PoC #367）は「K 番目の数以上を全部」とし、同じ数の 2-gram が多いと K 個を超えた。製品は K 個ちょうどにする（作り手によらず同じ結果になり、数が K を超えない）。</li>
+</ol>
+<h4 id="記録の一覧recl">記録の一覧（<code>RECL</code>）<a class="headerlink" href="#記録の一覧recl" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>長さ</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>4</td>
+<td>int32 千分率（作ったときの値。今は 5）</td>
+</tr>
+<tr>
+<td>4</td>
+<td>4</td>
+<td>int32 よく出る 2-gram の数 K</td>
+</tr>
+<tr>
+<td>8</td>
+<td>8 × (G ＋ 1)</td>
+<td>int64 塊の始まり。辞書の 2-gram の番号 g（<code>DICT</code> の並びの番号）の塊は、塊の並びの [始まり[g], 始まり[g＋1]) 。始まり[0] は 0 で、減らない</td>
+</tr>
+<tr>
+<td>16 ＋ 8 × G</td>
+<td>始まり[G]</td>
+<td>塊の並び</td>
+</tr>
+</tbody>
+</table>
+<p>部分の長さは 16 ＋ 8 × G ＋ 始まり[G]。G は見出しの 2-gram の数。</p>
+<ul>
+<li><strong>長さ 0 の塊は、よく出る 2-gram</strong>（記録の一覧を持たない。その 2-gram では、文書の一覧に載った文書の全部の記録を候補にする）。長さ 0 の塊の数は K と同じ。</li>
+<li>長さ 1 以上の塊は、頭の 1 バイトが縮め方。</li>
+<li><code>00</code>: そのまま。続く全部が下の「中身」。</li>
+<li><code>01</code>: Deflate。続けて可変長の符号で中身の長さ、その後ろが塊の終わりまで生の Deflate（RFC 1951。zlib の頭と終わりを付けない。.NET の <code>System.IO.Compression.DeflateStream</code> が読み書きする形）。戻した長さは書いた長さと同じでなければならない。</li>
+<li>書き手は、中身が 64 バイト以上で、Deflate にした方が（中身の長さの符号を含めて）短いときだけ <code>01</code> にする（試作と同じ）。Deflate の圧縮のしかた（強さ）は決めない（どの書き手の出力も、同じ中身に戻ればよい）。</li>
+<li><strong>中身:</strong> その 2-gram の文書の一覧の行（<code>DICT</code> の文書の一覧の始まり[g] から始まり[g＋1] の前まで）の順に、文書ごとに 1 項目ずつ並べる。項目の数は文書の一覧の行の長さと同じ。</li>
+<li>項目 = 可変長の符号でバイトの数 L、続けて L バイトの記録の番号の並び。L で項目を飛ばせる（候補でない文書の番号を戻さずに済む）。</li>
+<li>記録の番号の並び = 番号の昇順（重なり無し）に、前との差 − 1 を可変長の符号で書く。1 つ目は番号そのもの（前を -1 とみなす）。並びの数は書かず、L バイトを読み終えるまで戻す。</li>
+<li>文書には出るが、どの記録にも入らない（行の境目をまたぐ所だけに出る）2-gram は、その文書の項目が L = 0 になる。</li>
+</ul>
+<p>例: 2-gram の文書の一覧の行が 文書 0・文書 1 で、文書 0 では記録 3・4・10、文書 1 では記録 300 に出る。</p>
+<div class="highlight"><pre><span></span><code>文書 0 の並び: 03 00 05        （3、4 − 3 − 1 = 0、10 − 4 − 1 = 5）
+文書 0 の項目: 03 03 00 05     （L = 3）
+文書 1 の並び: AC 02           （300）
+文書 1 の項目: 02 AC 02        （L = 2）
+塊           : 00 03 03 00 05 02 AC 02   （64 バイト未満なので、そのまま）
+</code></pre></div>
+<p>読む側は、引く 2-gram の番号 g の塊だけを読む（<code>RECL</code> の頭の 8 バイトと、塊の始まりの 2 つの値と、塊）。</p>
+<pre class="mermaid"><code>flowchart LR
+    Q["検索語の 2-gram"] --&gt; D["DICT を二分探索&lt;br&gt;番号 g と文書の一覧の行"]
+    D --&gt; L["DOCL の行&lt;br&gt;候補の文書"]
+    D --&gt; R["RECL の始まり[g]・始まり[g+1]&lt;br&gt;塊を読む"]
+    R --&gt; E{"塊の長さ"}
+    E --&gt;|0| F["よく出る 2-gram&lt;br&gt;文書の全部の記録"]
+    E --&gt;|1 以上| G["縮め方を見て戻し&lt;br&gt;候補の文書の項目だけ戻す"]
+    L --&gt; G</code></pre>
+<p>候補の記録は、文書ごとに、節の 2-gram の記録の一覧の積（よく出る 2-gram は文書の全部の記録）。どの 2-gram もよく出る 2-gram なら、その文書は全部の記録が候補になる。条件の引き方（節・必要な数）は <a href="#絞りの条件">絞りの条件</a> のとおりで、記録まで の区画で引けるかは区画ごとに決まる。</p>
+<h4 id="記録の表rect">記録の表（<code>RECT</code>）<a class="headerlink" href="#記録の表rect" title="Permanent link">&para;</a></h4>
+<p>候補の行だけを本文インデックスの途中から読むための点。記録の一覧より後の変更で足す（それまでの記録まで の区画は <code>RECT</code>・<code>PLAC</code> を持たない）。</p>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>長さ</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>4</td>
+<td>int32 点の間隔 S（今は 64）</td>
+</tr>
+<tr>
+<td>4</td>
+<td>4 × (F ＋ 1)</td>
+<td>int32 文書ごとの点の始まり（点の通しの番号）。文書 d の点は [始まり[d], 始まり[d＋1])</td>
+</tr>
+<tr>
+<td>8 ＋ 4 × F</td>
+<td>4 × 始まり[F]</td>
+<td>int32 点の文字の位置</td>
+</tr>
+</tbody>
+</table>
+<p>F は見出しの文書の数。部分の長さは 8 ＋ 4 × F ＋ 4 × 始まり[F]。</p>
+<ul>
+<li>文書 d の点の数は、記録の数を R として、切り上げ(R / S) か 0。0 は「表なし」（BOM が無い文書など。読む側はその文書を頭から全部読む）。R が 0 の文書は 0。</li>
+<li>文書の中の k 番目の点（k は 0 から）は、記録 S × k の行の頭の、BOM の後の文字の位置（UTF-16 の単位の数。今の <code>readContentIndexRange</code> と同じく、ファイルの中のバイトの位置は 2 ＋ 2 × 値）。k = 0 の点は 0。</li>
+<li>記録 r を読むときは、点 floor(r / S) へ飛び、そこから r − S × floor(r / S) 行（LF）を読み進める。</li>
+<li>点には記録の番号・場所の番号・行番号を持たない。全部の行に記録の番号を振るので、記録の番号は点の番号から決まり、場所と行番号は記録の番号から <code>PLAC</code> で引ける。</li>
+<li>64 MB を超える本文インデックスのファイルは区画に載らないので、文字の位置は int32 に収まる。</li>
+</ul>
+<h4 id="場所の表plac">場所の表（<code>PLAC</code>）<a class="headerlink" href="#場所の表plac" title="Permanent link">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>長さ</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>4 × (F ＋ 1)</td>
+<td>int32 文書ごとの場所の始まり（場所の通しの番号）。文書 d の場所は [始まり[d], 始まり[d＋1])</td>
+</tr>
+<tr>
+<td>4 × (F ＋ 1)</td>
+<td>16 × N</td>
+<td>場所ごとに: int32 始まりの記録・int32 終わりの記録（含まない）・int32 文字の始まり・int32 文字の長さ（下の文字の並びの頭からのバイトの位置と長さ）</td>
+</tr>
+<tr>
+<td>4 × (F ＋ 1) ＋ 16 × N</td>
+<td>残り</td>
+<td>文字の並び（UTF-8）</td>
+</tr>
+</tbody>
+</table>
+<p>N = 始まり[F]。部分の長さは 4 × (F ＋ 1) ＋ 16 × N ＋ 文字の並びの長さ。</p>
+<ul>
+<li><strong>場所の番号は、<code>readContentIndexPlaces</code> が場所を開いた順</strong>（ファイルの頭から。場所の行（シート・ページ・スライド・部分）ごとに 1 つ）。開いてよい名前でない元のファイル（<code>testSourceBookName</code> が偽）の場所も番号を振って載せる。開いてよい名前かは設定の拡張子の一覧に頼るので、索引に焼かず検索のときに決める。</li>
+<li>始まりの記録 = その場所の中身の頭（<code>readContentIndexPlaces</code> の <code>Start</code>）の行の記録の番号。終わりの記録 = 場所の終わり（同じく <code>End</code>。次の場所か次の元のファイルのメタ情報の行の頭、またはファイルの終わり）の行の記録の番号（ファイルの終わりなら記録の数）。場所の中身の記録は [始まりの記録, 終わりの記録)。</li>
+<li>文字 = その場所の元のファイル名の行と、<code>readContentIndexPlaces</code> がその場所のメタ情報に入れた行（場所を開いた行と、その後ろに足した行）を、ファイルに書かれた順に LF でつないだもの。どの行も、本文インデックスの行から頭の RS と半角スペースを除いた <code>キー=値</code> で、値は <code>%XX</code> の符号のまま（戻さない）。1 行目はいつも <code>ファイル名=…</code>（それより前に元のファイル名の行が無ければ <code>ファイル名=</code>）。最後に LF を付けない。</li>
+<li>場所の名前・セル番地の行か・<code>開始行</code>・開いてよい名前かは、この文字から検索のときに今の決まり（<code>readContentIndexPlaces</code>・<code>addContentIndexPlace</code>。正本は PowerShell）で決める。決まりを索引に焼かないので、決まりが変わっても索引を作り直さずに済む。</li>
+<li>記録 r の場所は、文書 d の場所のうち 始まりの記録 ≤ r &lt; 終わりの記録 のもの（二分探索）。行番号 = <code>開始行</code>（無ければ 1）＋ (r − 始まりの記録)。どの場所にも入らない記録（メタ情報の行など）は、今の照合もヒットにしない。今の照合の場所の進め方と同じになることは、途中から読む変更で、全部を照合した結果と比べる表（場所の境目・分けた塊・開いてよい名前でない元のファイルを含む）で確かめる。</li>
+<li>表なしの文書（<code>RECT</code> の点が 0 で R が 1 以上）は、場所も 0 個にする。</li>
+</ul>
+<h4 id="読めないときの扱い">読めないときの扱い<a class="headerlink" href="#読めないときの扱い" title="Permanent link">&para;</a></h4>
+<ul>
+<li>見出し・<code>DOCS</code>・<code>DICT</code>・<code>DOCL</code> の決まりは今と同じ（上の <a href="#区画の形">区画の形</a>）。ここで読めない区画は、どの読み手も使わず作り直す。</li>
+<li>細かさが <code>record</code> で、<code>RECL</code> が無い・長さが上の式に合わない・塊の始まりが減る・長さ 0 の塊の数が K と違う・塊が戻せない（縮め方の値を知らない・Deflate が壊れている・戻した長さが違う）・項目の数が文書の一覧の行と合わない・記録の番号が昇順でないか <code>DOCS</code> の記録の数以上、のどれかに当たるときは、その区画を文書まで の区画として読み（文書の一覧だけで絞る。候補が広くなるだけで結果は欠けない）、次に作るときに記録まで に作り直す。</li>
+<li><code>RECT</code>・<code>PLAC</code> が無い、または長さが上の式に合わない・点の数が上の決まりに合わない・場所の記録の範囲が減る・文字の範囲が文字の並びの外にあるときは、その区画の文書を頭から全部読む（記録の一覧で絞るのはそのまま）。</li>
+<li>文書の更新日時か大きさが <code>DOCS</code> と違うときは、今と同じく必ず照合する（安全側）。</li>
+</ul>
 <p><strong>意図:</strong></p>
 <ul>
 <li>PowerShell の読み手は、文書の一覧までを読めば今と同じ絞りができる。文書の一覧は固定幅のままにする（可変長の符号や Deflate にすると、PowerShell の読みがループになり、DLL が無い環境を遅くする）。「記録まで」の区画を PowerShell が読めるので、DLL が使えなくなっても索引を作り直さずに済む。</li>
-<li>文書の表の記録の数は、記録まで の区画で埋める（文書まで の区画は -1）。</li>
+<li>Deflate で縮める単位を 2-gram 1 つ分の塊にしたのは、検索で引くのが検索語の 2-gram の塊だけで、1 回の読みと 1 回の戻しで済むため（大きさと速さは試作の形のまま）。項目のバイトの数で、候補でない文書を戻さずに飛ばせる。</li>
+<li>記録の表と場所の表を記録の一覧と分けたのは、記録の一覧だけで行まで絞れ（照合は候補の文書を頭から読む）、途中から読む変更をあとで足せるようにするため。記録の表の点に場所と行番号を持たせないのは、全部の行に記録の番号を振ったので、場所の表の記録の範囲から引けるため（点が小さくなり、2 か所に同じことを持たない）。</li>
 </ul>
-<p>記録の表と場所の表は、候補の行だけを本文インデックスの途中から読むための手がかり。読み方と細部は <a href="../../search/speed/#これからの形検討中">検索を速くする仕組み の「これからの形」</a> にある。</p>
+<p>記録の表と場所の表を使う読み方と、途中から読むときの細部（64 MB を超えるファイル・読む間の置き換わり・BOM が無いファイル・メタ情報の行の見分け）は <a href="../../search/speed/#これからの形検討中">検索を速くする仕組み の「これからの形」</a> にある。</p>
 <h3 id="文字のそろえ方">文字のそろえ方<a class="headerlink" href="#文字のそろえ方" title="Permanent link">&para;</a></h3>
 <p>今のそろえ方は、上の <a href="#文字のそろえ方lower-invariant-v1">文字のそろえ方（lower-invariant-v1）</a> にある（小文字にするだけ。全角と半角・ひらがなとカタカナはそろえない）。これからの形では、次のようにする。</p>
 <ul>

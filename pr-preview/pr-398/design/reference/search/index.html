@@ -4638,9 +4638,9 @@
 </tr>
 <tr>
 <td><code>testContentIndexCountable</code></td>
-<td>places, length, include, exclude, excludePlace</td>
+<td>places, text, include, exclude, excludePlace</td>
 <td>bool</td>
-<td>lines の照合で、本文インデックスのファイル 1 件を .NET の中で数えてよいか（元のファイル名の条件・除く場所・セル番地の行が無く、最後の場所が文字列の終わりまで続く）</td>
+<td>lines の照合で、本文インデックスのファイル 1 件を .NET の中で数えてよいか（元のファイル名の条件・除く場所・セル番地の行が無く、場所の外（最初の場所より前・場所の間・最後の場所より後ろ）がメタ情報の行だけ）</td>
 <td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a></td>
 <td><code>searchContentIndexFiles</code></td>
 </tr>

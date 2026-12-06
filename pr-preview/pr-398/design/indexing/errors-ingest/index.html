@@ -4437,7 +4437,7 @@
 <td>ファイルを分割する。取り込めなくてよいなら、そのままにする</td>
 </tr>
 <tr>
-<td><code>Officeファイルの中身の入れ子が深すぎるため読めません。</code></td>
+<td><code>Excel・PowerPoint・Word のファイルの中身の入れ子が深すぎるため読めません。</code></td>
 <td><code>.docx</code> <code>.pptx</code> を直接読むとき（Office を使わない）、ZIP の中の XML の要素の入れ子が上限（256 段）を超える（<code>newXmlDocument</code>・<code>readXmlLines</code>。<a href="../office-apps/#入れ子の深い-xml">入れ子の深い XML</a>）。壊れたか、読み手を止めるよう細工したファイルの見込み。取り込みの失敗になるのは、<code>.docx</code> <code>.pptx</code> の文書自身の部品で起きたときだけ。<code>.xlsx</code> の図形・コメントの部品では、セルの値は取り込み、<code>図形・コメントを読み取れませんでした</code> のログになる。<code>.xlsx</code> の図形の中のグラフ・SmartArt の部品では、その図形の文字だけを空にして続ける。埋め込んだファイルの部品では、その埋め込みだけを読まない（<code>埋め込みを読み取れませんでした</code> のログ）</td>
 <td>ファイルを Office で開いて保存し直す。取り込めなくてよいなら、そのままにする</td>
 </tr>
