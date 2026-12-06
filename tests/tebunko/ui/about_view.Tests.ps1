@@ -61,6 +61,7 @@ Describe "getAboutNativeText" -Tag Unit {
         @{ case = "版の印が違う"; used = $false; reason = "stale"; mark = ""; expected = "無効（再ビルドが必要）" }
         @{ case = "口の版が違う"; used = $false; reason = "contract"; mark = ""; expected = "無効（再ビルドが必要）" }
         @{ case = "ブロックされている"; used = $false; reason = "blocked"; mark = ""; expected = "無効（Windows がブロック）" }
+        @{ case = "アプリケーション制御の方針で止められた"; used = $false; reason = "policy-blocked"; mark = ""; expected = "無効（Windows がブロック）" }
         @{ case = "そのほかの読み込みの失敗"; used = $false; reason = "load-failed"; mark = ""; expected = "無効（読み込みエラー）" }
         @{ case = "ソースが無い"; used = $false; reason = "no-source"; mark = ""; expected = "無効（ソースファイルなし）" }
         @{ case = "ソースを読めない"; used = $false; reason = "source-unreadable"; mark = ""; expected = "無効（ソースファイル読み取り不可）" }

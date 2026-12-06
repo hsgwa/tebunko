@@ -18,6 +18,21 @@ BeforeAll {
 }
 
 Describe "IndexCatalog.RenameIndex" -Tag Io {
+    It "ソフトハイフンだけ違う名前への変更も、フォルダと取り込み一覧の名前を変える" {
+        $ws = newCatalogWorkspace "$TestDrive\rename_shy"
+        $shyName = "営$([char]0xAD)業"
+        New-Item -ItemType Directory -Path "$($ws.Index)\営業\a.xlsx" -Force | Out-Null
+        writeStatusFile @([pscustomobject]@{ Path = "C:\data"; Name = "営業" }) @(
+            (newStatusRow "営業\a.xlsx" "2025/01/10 12:34:56" "1" $stateDone "1" "2026/09/18 10:00:00")
+        ) $ws.Status
+
+        $ws.Catalog.RenameIndex("営業", $shyName)
+
+        [System.IO.Directory]::Exists("$($ws.Index)\$shyName\a.xlsx") | Should -BeTrue
+        [System.IO.Directory]::Exists("$($ws.Index)\営業") | Should -BeFalse
+        convertToCharCodes @((readStatusFile $ws.Status).Folders[0].Name) | Should -Be (convertToCharCodes @($shyName))
+    }
+
     It "インデックスのフォルダと取り込み一覧の記録の名前を変え、中身はそのまま残す" {
         $ws = newCatalogWorkspace "$TestDrive\rename"
         $dir = $ws.Index

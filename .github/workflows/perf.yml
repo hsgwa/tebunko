@@ -18,9 +18,11 @@
 # 全件の出力（入力 full_export が 0 でないとき）は、perfdata の「約 100 万件当たる語」（words.tsv の「多い（行の 5%）」）を 1 回検索した後（温まった状態）、
 # その結果の全件（表に入らなかった分の照合し直しを含む）を Excel ブック・CSV・TSV に出力する時間を、形式ごとに full_export 回測る（tools/perf/measure_full_export.ps1）。G2 の判定は scale 1 で行う。
 #   gh workflow run perf.yml -f ref=<ref> -f scale=1 -f count=3 -f words="多い（行の 5%）" -f full_export=1 -f defender=1
+# base_ref があるときの全件の出力は、比べの段（measure_compare.ps1 -FullExport）が、組ごとに前と後を交互に測る（捨ての起動では測らない。値は組ごとの中央値の中央値と、比 後 ÷ 前）。
+#   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=1 -f count=1 -f rounds=2 -f words="多い（行の 5%）" -f full_export=1 -f defender=1 -f native=both
 # 入力しながらの検索（入力 typing が 0 でないとき）は、語を typing_min_length 文字目から 1 文字ずつ、決まった間隔で検索の司令のスレッドへ送って測る。
 # 前と後の比べ（入力 base_ref が空でないとき）は、base_ref を base のフォルダにもチェックアウトし、今の「計測する」の代わりに tools/perf/measure_compare.ps1 で、
-# 同じジョブの中で前と後の検索を rounds 組、順を入れ替えながら（奇数の組は 前 → 後、偶数の組は 後 → 前）交互に測る（取り込み・Excel・書き出し・入力しながらの検索は測らない）。結果は compare.md・compare.json。
+# 同じジョブの中で前と後の検索を rounds 組、順を入れ替えながら（奇数の組は 前 → 後、偶数の組は 後 → 前）交互に測る（取り込み・Excel・書き出し・入力しながらの検索は測らない。全件の出力は full_export が 0 でないときだけ測る）。結果は compare.md・compare.json。
 # 散らばる語（入力 scattered が 1 のとき）は、場所ごとに 1 件ずつ散らばる語のデータ（19 ファイル × 500 場所。9,500 件）を tools/perf/new_scattered_data.ps1 で別の置き場に作って測り、
 # PSCustomObject 1 万件を作る時間（tools/perf/measure_hit_objects.ps1。結果は hit_objects.md・hit_objects.json）も測る。base_ref が空なら、散らばる語は ref だけを 1 回測る。
 #   gh workflow run perf.yml -f ref=<後の ref> -f base_ref=<前の ref> -f scale=0.04 -f count=5 -f rounds=4 -f scattered=1
@@ -42,6 +44,10 @@
 #   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=500 -f defender=1 -f native=1
 # 前の版・DLL なし・DLL ありを同じ実行機で比べる（入力 native が compare）ときは、books の標本を 3 つで rounds 組、順を入れ替えながら取り込む（tools/perf/book_compare.ps1。結果は book_compare.md）:
 #   gh workflow run perf.yml -f ref=<ref> -f base_ref=<前の ref> -f scale=0.04 -f count=1 -f books=500 -f defender=1 -f native=compare -f rounds=6
+# C# の部品（入力 native が 1 のとき）は、計測対象のコード（ref）の置き場に scripts/native/build.ps1 で DLL をビルドして置き、「DLL あり」で測る（前の ref には置かない）。
+# native が both のときは、前の ref（base_ref）にも同じ手順で DLL を置く（どちらも DLL ありの、C# の部品どうしの比べ）。
+# 読み込めることを確かめてから測る（読み込めなければ失敗にする）。既定 0 は DLL を置かない（公式の配布物と同じ「DLL なし」）。
+#   gh workflow run perf.yml -f ref=<ref> -f base_ref=main -f scale=1 -f count=3 -f rounds=4 -f defender=1 -f native=1
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。
 name: perf
@@ -82,7 +88,7 @@ on:
         options: ["0", "3"]
         default: "0"
       full_export:
-        description: 全件の出力（perfdata の約 100 万件当たる語。温まった状態。表に入らなかった分の照合し直しを含む）を測る、形式（Excel ブック・CSV・TSV）ごとの出力の回数（0 は測らない。base_ref があるときは測らない）
+        description: 全件の出力（perfdata の約 100 万件当たる語。温まった状態。表に入らなかった分の照合し直しを含む）を測る、形式（Excel ブック・CSV・TSV）ごとの出力の回数（0 は測らない。base_ref があるときは、比べの段が組ごとに前と後を測る）
         type: choice
         options: ["0", "1", "3"]
         default: "0"
@@ -139,9 +145,9 @@ on:
         options: ["0", "1"]
         default: "0"
       native:
-        description: C# の部品（DLL）。0（既定）は置かない＝公式の配布物と同じ「DLL なし」。1 は測る ref の scripts\native\build.ps1 でビルドして置いてから測る（base_ref があるときも ref だけに置くので、前と後の比べは「前（DLL なし）と後（DLL あり）」になる）。compare は books の標本を、base_ref（DLL なし）・ref の DLL なし・ref の DLL ありの 3 つで、同じジョブの中で rounds 組交互に取り込んで比べる（base_ref と books が要る。検索は測らない）。build.ps1 が無い ref では失敗にする
+        description: C# の部品（DLL）。0（既定）は置かない＝公式の配布物と同じ「DLL なし」。1 は測る ref の scripts\native\build.ps1 でビルドして置いてから測る（base_ref があるときも ref だけに置くので、前と後の比べは「前（DLL なし）と後（DLL あり）」になる）。both は base_ref にも同じ手順で DLL を置き（どちらも「DLL あり」の、C# の部品どうしの比べ）、読み込めなければ失敗にする。compare は books の標本を、base_ref（DLL なし）・ref の DLL なし・ref の DLL ありの 3 つで、同じジョブの中で rounds 組交互に取り込んで比べる（base_ref と books が要る。検索は測らない）。build.ps1 が無い ref では失敗にする
         type: choice
-        options: ["0", "1", "compare"]
+        options: ["0", "1", "both", "compare"]
         default: "0"
 
 permissions:
@@ -173,23 +179,6 @@ jobs:
           ref: ${{ inputs.ref }}
           path: target
           persist-credentials: false
-
-      # 管理者と同じ手順（Windows に入っている csc.exe だけ）で、測る ref の C# の部品をビルドし、その ref の scripts\native\ に置く
-      - name: C# の部品（DLL）をビルドする（入力 native が 1 のとき）
-        if: ${{ inputs.native == '1' }}
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $build = ".\target\scripts\native\build.ps1"
-          if (!(Test-Path -LiteralPath $build)) { throw "The ref has no scripts\native\build.ps1: input native=1 cannot be used." }
-          & $build
-          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native DLL: built by scripts\native\build.ps1 and placed (input native=1)`n`n", (New-Object System.Text.UTF8Encoding($false)))
-          $dll = Join-Path $PWD "target\scripts\native\tebunko.core.dll"
-          $native = Join-Path $PWD "target\scripts\tebunko\core\native.ps1"
-          $reason = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$native'; (resolveNativeCore -dllPath '$dll' -singleScript `$false -disabled `$false).Reason"
-          Write-Host "native: $reason"
-          if ("$reason".Trim() -ne "loaded") { throw "The DLL is not used: $reason" }
-          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native: $reason`n`n", (New-Object System.Text.UTF8Encoding($false)))
 
       - name: 前の ref の計測対象のコードをチェックアウトする
         if: ${{ inputs.base_ref != '' }}
@@ -281,6 +270,33 @@ jobs:
           $out = Join-Path $work "result"
           & .\tool\tools\perf\new_share.ps1 -Path $work -Out $out -RootFile (Join-Path $env:RUNNER_TEMP "perf_share_root.txt")
           [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "share.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: C# の部品（DLL）をビルドする（計測対象のコード。both なら前の ref にも）
+        # 管理者と同じ手順で DLL をビルドして計測対象のコードの置き場に置き、別のプロセスで読み込めることを確かめる（読み込めなければ「DLL なし」の数字になるので止める）。
+        # native が both なら、前の ref の置き場にも同じ手順で置く
+        if: ${{ inputs.native == '1' || inputs.native == 'both' }}
+        shell: powershell
+        env:
+          NATIVE: ${{ inputs.native }}
+          BASE_REF: ${{ inputs.base_ref }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $folders = @("target")
+          if ($env:NATIVE -eq "both") {
+            if ($env:BASE_REF -eq "") { throw "native=both needs base_ref." }
+            $folders += "base"
+          }
+          foreach ($folder in $folders) {
+            $build = Join-Path $PWD "$folder\scripts\native\build.ps1"
+            if (!(Test-Path -LiteralPath $build)) { throw "scripts/native/build.ps1 is not in the ref ($folder)." }
+            & $build
+            $dll = Join-Path $PWD "$folder\scripts\native\tebunko.core.dll"
+            $native = Join-Path $PWD "$folder\scripts\tebunko\core\native.ps1"
+            $reason = & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". '$native'; (resolveNativeCore -dllPath '$dll' -singleScript `$false -disabled `$false).Reason"
+            Write-Host "native ($folder): $reason"
+            if ("$reason".Trim() -ne "loaded") { throw "The DLL is not used ($folder): $reason" }
+            [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native ($folder): $reason`n", (New-Object System.Text.UTF8Encoding($false)))
+          }
 
       - name: 計測する
         if: ${{ inputs.base_ref == '' }}
@@ -402,8 +418,8 @@ jobs:
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
           if ($env:BASE_REF -ne "") {
-            foreach ($name in @("INGEST", "XLSX", "EXPORT", "FULL_EXPORT", "TYPING", "SHARE")) {
-              if ((Get-Item "env:$name").Value -ne "0") { Write-Warning "base_ref is set: input $($name.ToLower()) is ignored (the comparison measures search only)." }
+            foreach ($name in @("INGEST", "XLSX", "EXPORT", "TYPING", "SHARE")) {
+              if ((Get-Item "env:$name").Value -ne "0") { Write-Warning "base_ref is set: input $($name.ToLower()) is ignored (the comparison measures search and full export only)." }
             }
           }
           $sides = @{ TargetTool = "target"; TargetRef = $env:REF; Rounds = 1 }
@@ -412,6 +428,8 @@ jobs:
             $sides.PerfdataIndex = Join-Path $work "store\content\perfdata"; $sides.PerfdataWords = "perfdata\words.tsv"
             if ("$env:WORDS".Trim() -ne "") { $sides.WordNames = $env:WORDS }
             if ($env:REUSE_PACK -eq "1") { $sides.ReusePack = $true }
+            # full export of both refs, alternating in the same rounds as the search
+            if ($env:FULL_EXPORT -ne "0") { $sides.FullExport = [int]$env:FULL_EXPORT }
           } elseif ("$env:WORDS".Trim() -ne "" -or $env:REUSE_PACK -ne "0") {
             Write-Warning "base_ref is empty: inputs words and reuse_pack are ignored for the scattered words."
           }

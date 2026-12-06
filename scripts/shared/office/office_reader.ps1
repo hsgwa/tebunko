@@ -438,7 +438,7 @@ function readXmlElementTexts {
                     $texts.Add("")
                     $text = $null
                 }
-            } elseif ($inner -and $skipName -and $reader.LocalName -eq $skipName) {
+            } elseif ($inner -and $skipName -and [string]::Equals($reader.LocalName, $skipName, [StringComparison]::OrdinalIgnoreCase)) {
                 $reader.Skip()
                 $hasNode = -not $reader.EOF
                 continue
@@ -462,7 +462,7 @@ function testXmlTextNode {
 }
 
 function testInsideElement {
-    # $node の祖先に、名前が $localName で名前空間が $ns（空なら問わない）の要素があるか（-eq で比べる）。
+    # $node の祖先に、名前が $localName で名前空間が $ns（空なら問わない）の要素があるか（序数で大文字と小文字を区別せずに比べる。カルチャの比べはソフトハイフンなどを無視するため使わない）。
     # 同じ名前の要素の中にある要素を読み飛ばすのに使う（外の要素を読めば中も読まれる。入れ子ごとに読み直すと時間が 2 乗で伸びる）
     param (
         [System.Xml.XmlNode]$node,
@@ -471,7 +471,7 @@ function testInsideElement {
     )
 
     for ($parent = $node.ParentNode; $null -ne $parent; $parent = $parent.ParentNode) {
-        if ($parent.LocalName -eq $localName -and (-not $ns -or $parent.NamespaceURI -eq $ns)) {
+        if ([string]::Equals($parent.LocalName, $localName, [StringComparison]::OrdinalIgnoreCase) -and (-not $ns -or [string]::Equals($parent.NamespaceURI, $ns, [StringComparison]::OrdinalIgnoreCase))) {
             return $true
         }
     }
@@ -1356,12 +1356,12 @@ function readXlsxShapeRows {
     $rels = $null  # この図形の部品（drawingN.xml）自身のリレーションシップ。参照が1つ以上あるときだけ読む
     $anchorNames = @("twoCellAnchor", "oneCellAnchor", "absoluteAnchor")
     foreach ($anchor in @($doc.DocumentElement.SelectNodes("//*")) | Where-Object {
-            $_.NamespaceURI -eq $nsSheetDrawing -and $_.LocalName -in $anchorNames }) {
+            (testSameName $_.NamespaceURI $nsSheetDrawing) -and (testNameInList $_.LocalName $anchorNames) }) {
         # 互換用の代替表示（mc:Fallback）の中は、mc:Choice と同じ図形なので読まない。
         # 図形の中の図形の位置（正しい文書には無い）も、外の図形の文字に含まれるので別に読まない（入れ子ごとに読むと時間が 2 乗で伸びる）
         $skipAnchor = $false
         for ($node = $anchor.ParentNode; $null -ne $node; $node = $node.ParentNode) {
-            if (($node.NamespaceURI -eq ${nsCompat} -and $node.LocalName -eq "Fallback") -or ($node.NamespaceURI -eq $nsSheetDrawing -and $node.LocalName -in $anchorNames)) {
+            if (($node.NamespaceURI -eq ${nsCompat} -and $node.LocalName -eq "Fallback") -or ((testSameName $node.NamespaceURI $nsSheetDrawing) -and (testNameInList $node.LocalName $anchorNames))) {
                 $skipAnchor = $true
                 break
             }

@@ -220,6 +220,27 @@ function splitCloudItems {
     return @{ Included = $included; Skipped = $skipped }
 }
 
+function getCloudSkippedCounts {
+    # クラウドにだけあるために残したファイル（items。RelPath を持つ）を、インデックス名（相対パスの最初の区切りまで）ごとに数え、
+    # 名前 → 件数 の表（出てきた順）で返す
+    param (
+        [object[]]$items
+    )
+
+    # 序数の比べの表で数える（Group-Object はカルチャの比べで、ソフトハイフンだけ違う名前をまとめたり、同じ名前を別のまとまりにしたりする）
+    # 名前は最初に出た書き方のまま持つ（順序付きの表に入れ直すと、後の書き方に変わるため、数え終えてから順に入れる）
+    $counts = newNameTable
+    $order = New-Object System.Collections.Generic.List[string]
+    foreach ($item in @($items | Where-Object { $_ })) {
+        $name = ([string]$item.RelPath).Split("\")[0]
+        if (-not $counts.ContainsKey($name)) { $order.Add($name) }
+        $counts[$name] = 1 + [int]$counts[$name]
+    }
+    $result = newOrderedNameTable
+    foreach ($name in $order) { $result[$name] = $counts[$name] }
+    return $result
+}
+
 function getIndexSelectableExtensions {
     # 取り込み対象として選べる拡張子の全部（小文字。Office 10 個・PDF・テキスト 75 個の 86 個。固定の一覧で、増やせない）。
     # 並びは Office・PDF・テキストの順
@@ -428,16 +449,22 @@ function convertToPendingRemoveLines {
         [object[]]$entries
     )
 
+    # 重なりは大文字と小文字だけを区別しない序数の比べでまとめ、序数の順に並べる
+    # （Sort-Object -Unique はカルチャの比べで、ソフトハイフンなどだけが違う行を 1 行にまとめてしまう）
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $lines = New-Object 'System.Collections.Generic.List[string]'
     foreach ($entry in @($entries | Where-Object { $_ })) {
         $folder = [string]$entry.Folder
         $name = [string]$entry.Name
-        if ($folder -eq "" -or $name -eq "" -or $folder.Contains("`t") -or $name.Contains("`t")) {
+        if ($folder.Length -eq 0 -or $name.Length -eq 0 -or $folder.Contains("`t") -or $name.Contains("`t")) {
             continue
         }
-        $lines.Add("${folder}`t${name}")
+        if ($seen.Add("${folder}`t${name}")) {
+            $lines.Add("${folder}`t${name}")
+        }
     }
-    return [string[]]@($lines | Sort-Object -Unique)
+    $lines.Sort([System.StringComparer]::OrdinalIgnoreCase)
+    return [string[]]$lines.ToArray()
 }
 
 function convertFromPendingRemoveLines {
@@ -467,16 +494,17 @@ function getFullyIngestedIndexNames {
         [object[]]$folders
     )
 
-    $ran = @{}
-    foreach ($path in @($ranPaths)) { $ran[([string]$path).ToLowerInvariant()] = $true }
-    $enabledByName = @{}
+    # パス・名前は序数の比べの表で引く（@{} はソフトハイフンだけ違うものを同じとみなす）
+    $ran = newNameTable
+    foreach ($path in @($ranPaths)) { $ran[[string]$path] = $true }
+    $enabledByName = newNameTable
     foreach ($folder in @($folders | Where-Object { $_ -and $_.Enabled -ne $false -and $_.Name })) {
         $name = [string]$folder.Name
         if (-not $enabledByName.ContainsKey($name)) { $enabledByName[$name] = New-Object System.Collections.Generic.List[string] }
-        $enabledByName[$name].Add(([string]$folder.Path).ToLowerInvariant())
+        $enabledByName[$name].Add([string]$folder.Path)
     }
     $result = New-Object System.Collections.Generic.List[string]
-    foreach ($name in @($enabledByName.Keys | Sort-Object)) {
+    foreach ($name in (getSortedNames @($enabledByName.Keys))) {
         if (@($enabledByName[$name] | Where-Object { -not $ran.ContainsKey($_) }).Count -eq 0) {
             $result.Add($name)
         }

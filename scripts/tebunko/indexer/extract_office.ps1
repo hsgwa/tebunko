@@ -511,7 +511,7 @@ function extractDocument {
                     $legacyPath = Join-Path $tmpDir "source.ppt"
                     $readPath = Join-Path $tmpDir "converted.pptx"
                 }
-                if ($legacyPath -ne $copyPath) {
+                if (!(testSameName $legacyPath $copyPath)) {
                     [System.IO.File]::Move($copyPath, $legacyPath)
                     $copyPath = $legacyPath
                     $workFiles.Add($copyPath)

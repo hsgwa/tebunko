@@ -146,7 +146,7 @@ Describe "perf.yml の本物のブックの入力と段" -Tag Unit {
     }
 
     It "入力 native が compare のときは、前の版・ref の DLL なし・DLL ありの 3 つを book_compare.ps1 で交互に取り込み、検索の前と後の比べはしない" {
-        (inputBlock "native") | Should -Match '(?m)^        options: \["0", "1", "compare"\]$'
+        (inputBlock "native") | Should -Match '(?m)^        options: \["0", "1", "both", "compare"\]$'
         $compare = stepNamed "本物のブックの取り込みを、前の版・DLL なし・DLL ありで交互に測る（入力 native が compare のとき）"
         $compare | Should -Match ([regex]::Escape('& ".\target-dll\scripts\native\build.ps1"'))
         $compare | Should -Match 'book_compare\.ps1 -Sample'

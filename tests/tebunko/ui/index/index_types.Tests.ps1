@@ -25,6 +25,16 @@ Describe "FolderItem" -Tag Unit {
         @($names) | Should -Be @("Enabled", "Name", "Path")
     }
 
+    It "名前・パスがソフトハイフン・大文字と小文字だけ変わっても、変わったとして通知する" {
+        $item = [FolderItem]::new()
+        $item.SetName("ab"); $item.SetPath("C:\ab")
+        $names = watchChanges $item
+        $item.SetName("a$([char]0xAD)b"); $item.SetName("A$([char]0xAD)b")
+        $item.SetPath("C:\a$([char]0xAD)b")
+        @($names) | Should -Be @("Name", "Name", "Path")
+        convertToCharCodes @($item.Name) | Should -Be (convertToCharCodes @("A$([char]0xAD)b"))
+    }
+
     It "状態・件数をまとめて変えて通知する" {
         $item = [FolderItem]::new()
         $names = watchChanges $item

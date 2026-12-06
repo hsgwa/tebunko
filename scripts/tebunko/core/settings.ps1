@@ -314,7 +314,7 @@ function writeTargetFolders {
 
     invokeSettingsLocked -path $path -action {
         $settings = readSettings $path
-        $ingested = @{}
+        $ingested = newNameTable
         foreach ($old in @($settings.targetFolders)) {
             if ($null -ne $old.ingestedSubfolders) { $ingested[(normalizeFolderPath ([string]$old.path))] = [bool]$old.ingestedSubfolders }
         }
@@ -341,7 +341,7 @@ function setIngestedSubfolders {
         [string]$path = ${settingsFile}
     )
 
-    $byPath = @{}
+    $byPath = newNameTable
     foreach ($key in $values.Keys) { $byPath[(normalizeFolderPath ([string]$key))] = [bool]$values[$key] }
     invokeSettingsLocked -path $path -action {
         $settings = readSettings $path
@@ -567,7 +567,8 @@ function normalizeIndexTextExcludes {
         $value
     )
 
-    $result = @{}
+    # 名前は序数の比べの表で持つ（@{} はソフトハイフンだけ違うインデックス名を 1 つにまとめ、片方の設定を失う）
+    $result = newNameTable
     $isObject = ($value -is [System.Collections.IDictionary]) -or ($value -is [System.Management.Automation.PSCustomObject])
     if (-not $isObject) {
         return $result
@@ -643,10 +644,12 @@ function setIndexTextExcludesTable {
         [hashtable]$table
     )
 
-    $settings[$key] = [ordered]@{}
-    foreach ($name in @($table.Keys | Sort-Object)) {
-        $settings[$key][$name] = @($table[$name])
+    # [ordered]@{} はカルチャの比べで、ソフトハイフンだけ違う名前を 1 つにまとめるため、序数の比べの順序付きの表にする
+    $ordered = newOrderedNameTable
+    foreach ($name in (getSortedNames @($table.Keys))) {
+        $ordered[$name] = @($table[$name])
     }
+    $settings[$key] = $ordered
 }
 
 function renameIndexTextExcludes {
@@ -712,7 +715,7 @@ function setIngestedTextExcludes {
         [string]$path = ${settingsFile}
     )
 
-    $normalized = @{}
+    $normalized = newNameTable
     foreach ($name in @($values.Keys)) { $normalized[[string]$name] = @(normalizeTextExtensions $values[$name]) }
     invokeSettingsLocked -path $path -action {
         $settings = readSettings $path

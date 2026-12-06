@@ -189,7 +189,7 @@ function continueFindSourceFile {
         if (testSourceNameRecordable ([string]$location.Name)) {
             setIndexSourceFolder $location.Name $location.Folder
         }
-        $script:sourceFolderMaps = @{}
+        $script:sourceFolderMaps = newNameTable
     }
     if (!(testNetworkPath (normalizeFolderPath ([string]$location.Folder)))) {
         & $apply (findSourceFileState $location $book)
@@ -229,7 +229,7 @@ function applySourceFileState {
     if ($state.State -eq ${pathStateFound}) {
         if ($state.Alias -and (testSourceNameRecordable ([string]$location.Name))) {
             setIndexSourceFolder $location.Name $state.Alias
-            $script:sourceFolderMaps = @{}
+            $script:sourceFolderMaps = newNameTable
             setStatus "インデックス [$($location.Name)] の元のフォルダを $($state.Alias) に変えました"
         }
         & $onFound $state.Path
@@ -330,7 +330,7 @@ function promptSourceMissing {
         if ($found) {
             if ($found.Root -and (testSourceNameRecordable ([string]$location.Name))) {
                 setIndexSourceFolder $location.Name $found.Root
-                $script:sourceFolderMaps = @{}
+                $script:sourceFolderMaps = newNameTable
                 setStatus "インデックス [$($location.Name)] の元のフォルダを $($found.Root) に変えました"
             }
             & $onFound $found.Path
@@ -445,6 +445,55 @@ function setExcelAutomationSecurity {
     return $previous
 }
 
+function findOpenWorkbook {
+    # 開いているブック（books。Excel の Workbooks）から、パスが path のものを返す（無ければ $null）。
+    # パスは大文字と小文字だけを区別しない序数の比べで見る（-eq はソフトハイフンなどだけ違う別のブックを当て、違う中身を前に出してしまう。
+    # 当たらなければ Workbooks.Open に回り、Excel が同じ名前のブックを開けないことを利用者に知らせる）
+    param (
+        $books,
+        [string]$path
+    )
+
+    foreach ($book in $books) {
+        if (testSameName $book.FullName $path) {
+            return $book
+        }
+    }
+    return $null
+}
+
+function findExcelSheet {
+    # 場所（シート名）のシートを、ブックのシート（sheets。Excel の Sheets）から探し、@{ Sheet; IsChart（グラフシートか） } で返す（無ければ $null）。
+    # 名前が同じシートを選ぶ。名前は -eq（カルチャの比べ）で見る。Excel もソフトハイフンなどだけが違うシート名を同じ名前とみなし、
+    # 1 つのブックに並べられないため（実機で確かめた）、別のシートを当てることは無い（序数の比べにすると、取り込んだ後にソフトハイフンだけ
+    # 足した・消したシートを選べなくなる）。
+    # 以前の版のインデックスは、ファイル名に使えない文字を全角に置き換えてあるため、同じ名前のシートが無ければ
+    # 全角に置き換えて一致するシートを選ぶ（`衝突"` と `衝突”` のように、置き換えると重なるシートがあるため、同じ名前を優先する）。
+    # `Sheets` はワークシート・グラフシートを表示順のまま 1 つの列で回せるため、同じ名前の一致が
+    # 全角に置き換えた一致より先に見つかるよう、両方の種類を 1 回のループで調べる（グラフシートはセルを選べない）。
+    # グラフシートかどうかは `Charts`（charts）の名前で判定する（`Sheets` の要素の `Type` は、グラフシートでは
+    # 期待どおりの値（xlChart）にならない。実機で確かめると、既定のグラフの種類の値が返ることがある）
+    param (
+        $sheets,
+        $charts,
+        [string]$location
+    )
+
+    $chartNames = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($chart in $charts) { [void]$chartNames.Add($chart.Name) }
+
+    $sameSafeName = $null
+    foreach ($sheet in $sheets) {
+        if ($sheet.Name -eq $location) {
+            return @{ Sheet = $sheet; IsChart = $chartNames.Contains($sheet.Name) }
+        }
+        if ($null -eq $sameSafeName -and (toSafeFileName $sheet.Name) -eq $location) {
+            $sameSafeName = @{ Sheet = $sheet; IsChart = $chartNames.Contains($sheet.Name) }
+        }
+    }
+    return $sameSafeName
+}
+
 function openInExcel {
     # 表示中の Excel（無ければ新しく起動）でブックを開き、該当シートの該当セルを選択する。
     # 開き方（mode）: 通常 = そのまま開く / 読み取り専用 = ReadOnly で開く /
@@ -483,12 +532,7 @@ function openInExcel {
             $book = $excel.Workbooks.Add($path)
         } else {
             # 既に開いているブックがあれば、そのまま使う（同じブックを二重に開けないため。開き方も既に開いたときのまま）
-            foreach ($openBook in $excel.Workbooks) {
-                if ($openBook.FullName -eq $path) {
-                    $book = $openBook
-                    break
-                }
-            }
+            $book = findOpenWorkbook $excel.Workbooks $path
             if ($null -eq $book) {
                 #   引数: Filename, UpdateLinks, ReadOnly
                 $book = $excel.Workbooks.Open($path, [Type]::Missing, ($mode -eq ${openModeReadOnly}))
@@ -499,40 +543,11 @@ function openInExcel {
     }
     $book.Activate()
 
-    # 場所はシート名（ワークシート・グラフシートの両方）。名前が同じシートを選ぶ。
-    # 以前の版のインデックスは、ファイル名に使えない文字を全角に置き換えてあるため、同じ名前のシートが無ければ
-    # 全角に置き換えて一致するシートを選ぶ（`衝突"` と `衝突”` のように、置き換えると重なるシートがあるため、同じ名前を優先する）。
-    # `Sheets` はワークシート・グラフシートを表示順のまま 1 つの列で回せるため、同じ名前の一致が
-    # 全角に置き換えた一致より先に見つかるよう、両方の種類を 1 回のループで調べる（グラフシートはセルを選べない）。
-    # グラフシートかどうかは `Charts` コレクションの名前で判定する（`Sheets` の要素の `Type` は、グラフシートでは
-    # 期待どおりの値（xlChart）にならない。実機で確かめると、既定のグラフの種類の値が返ることがある）
-    $chartNames = New-Object System.Collections.Generic.HashSet[string]
-    foreach ($chart in $book.Charts) { [void]$chartNames.Add($chart.Name) }
-
-    $target = $null
-    $sameSafeName = $null
-    $isChartSheet = $false
-    $sameSafeIsChartSheet = $false
-    foreach ($sheet in $book.Sheets) {
-        $isChart = $chartNames.Contains($sheet.Name)
-        if ($sheet.Name -eq $location) {
-            $target = $sheet
-            $isChartSheet = $isChart
-            break
-        }
-        if ($null -eq $sameSafeName -and (toSafeFileName $sheet.Name) -eq $location) {
-            $sameSafeName = $sheet
-            $sameSafeIsChartSheet = $isChart
-        }
-    }
-    if ($null -eq $target -and $null -ne $sameSafeName) {
-        $target = $sameSafeName
-        $isChartSheet = $sameSafeIsChartSheet
-    }
-    if ($null -ne $target) {
-        $target.Activate()
-        if ($cell -and -not $isChartSheet) {
-            $target.Range($cell).Select()
+    $found = findExcelSheet $book.Sheets $book.Charts $location
+    if ($null -ne $found) {
+        $found.Sheet.Activate()
+        if ($cell -and -not $found.IsChart) {
+            $found.Sheet.Range($cell).Select()
         }
     }
     if ($excel.WindowState -eq -4140) {

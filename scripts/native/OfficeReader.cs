@@ -502,7 +502,7 @@ namespace Tebunko.Native
                                 openDepth = reader.Depth;
                             }
                         }
-                        else if (!string.IsNullOrEmpty(skipName) && Eq(reader.LocalName, skipName))
+                        else if (!string.IsNullOrEmpty(skipName) && string.Equals(reader.LocalName, skipName, StringComparison.OrdinalIgnoreCase))
                         {
                             reader.Skip();
                             hasNode = !reader.EOF;
@@ -515,12 +515,12 @@ namespace Tebunko.Native
             return texts;
         }
 
-        // 祖先に、名前が localName で名前空間が ns（null なら問わない）の要素があるか（testInsideElement。-eq と同じ比べ）
+        // 祖先に、名前が localName で名前空間が ns（null なら問わない）の要素があるか（testInsideElement と同じく、序数で大文字と小文字を区別せずに比べる）
         public static bool IsInside(XmlNode node, string localName, string ns)
         {
             for (XmlNode parent = node.ParentNode; parent != null; parent = parent.ParentNode)
             {
-                if (Eq(parent.LocalName, localName) && (ns == null || Eq(parent.NamespaceURI, ns)))
+                if (string.Equals(parent.LocalName, localName, StringComparison.OrdinalIgnoreCase) && (ns == null || string.Equals(parent.NamespaceURI, ns, StringComparison.OrdinalIgnoreCase)))
                 {
                     return true;
                 }

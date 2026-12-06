@@ -93,14 +93,14 @@ Describe "measure_compare.ps1" -Tag Io {
         # TSV を見つけたら pack に変えたことにして消す（measure_perf.ps1 と同じく、2 組目からは TSV が無い）
         $script:fake = Join-Path $TestDrive "fake_measure_perf.ps1"
         $fakeText = @'
-param ([string]$Index, [string]$Work, [string]$Tool, [string]$Words, [int]$Count, [string]$Out, [string]$Label, [string]$RunId, [string]$Ref, [string]$Sha, [string]$Scale, [int]$SearchLimit, [string]$WordNamesFile, [switch]$PackReused, [switch]$ColdCache, [double]$MaxGramRatio = 1.0, [double]$MaxIndexPeakMB = 0, [double]$MaxSearchPeakMB = 0)
+param ([string]$Index, [string]$Work, [string]$Tool, [string]$Words, [int]$Count, [string]$Out, [string]$Label, [string]$RunId, [string]$Ref, [string]$Sha, [string]$Scale, [int]$SearchLimit, [string]$WordNamesFile, [switch]$PackReused, [switch]$ColdCache, [double]$MaxGramRatio = 1.0, [double]$MaxIndexPeakMB = 0, [double]$MaxSearchPeakMB = 0, [int]$FullExport = 0)
 $ErrorActionPreference = "Stop"
 $tsv = @([System.IO.Directory]::GetFiles($Index, "*.tsv", "AllDirectories"))
 $hadPack = [System.IO.File]::Exists((Join-Path $Index "pack.bin"))
 foreach ($f in $tsv) { [System.IO.File]::Delete($f) }
 if ($tsv.Count -gt 0) { [System.IO.File]::WriteAllText((Join-Path $Index "pack.bin"), "pack") }
 $names = $(if ($WordNamesFile) { [System.IO.File]::ReadAllText($WordNamesFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json })
-$log = [ordered]@{ Index = $Index; Work = $Work; Tool = $Tool; Words = $Words; Out = $Out; Count = $Count; HadTsv = ($tsv.Count -gt 0); HadPack = $hadPack; PackReused = [bool]$PackReused; ColdCache = [bool]$ColdCache; WordNames = @($names); MaxGramRatio = $MaxGramRatio; MaxIndexPeakMB = $MaxIndexPeakMB; MaxSearchPeakMB = $MaxSearchPeakMB }
+$log = [ordered]@{ Index = $Index; Work = $Work; Tool = $Tool; Words = $Words; Out = $Out; Count = $Count; HadTsv = ($tsv.Count -gt 0); HadPack = $hadPack; PackReused = [bool]$PackReused; ColdCache = [bool]$ColdCache; WordNames = @($names); MaxGramRatio = $MaxGramRatio; MaxIndexPeakMB = $MaxIndexPeakMB; MaxSearchPeakMB = $MaxSearchPeakMB; FullExport = $FullExport }
 [System.IO.File]::AppendAllText($env:PERF_FAKE_LOG, (($log | ConvertTo-Json -Compress) + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 $parts = $Out.TrimEnd("\").Split("\")
 $data = $parts[-1]; $side = $parts[-2]; $round = [int]$parts[-3]
@@ -129,7 +129,14 @@ $run = [ordered]@{ DefenderRealtime = $realtime; DefenderWorkExcluded = $null; C
 # 大きさとメモリのピーク。PERF_FAKE_LIMIT_<side> があれば、上限を指定された（-MaxGramRatio が 0 より大きい）起動だけ、上限を超えたことにする
 $limitHere = ([Environment]::GetEnvironmentVariable("PERF_FAKE_LIMIT_$side") -and $MaxGramRatio -gt 0)
 $limits = [ordered]@{ ContentMB = 100.0; GramMB = $(if ($side -eq "base") { 4.0 } else { 6.0 }); GramRatio = $(if ($side -eq "base") { 0.04 } else { 0.06 }); IndexPeakWorkingSetMB = 300.0; SearchPeakWorkingSetMB = 200.0; Problems = @($(if ($limitHere) { "索引の大きさ: 偽の超え" })) }
-[System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search); Limits = $limits } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+# 全件の出力（-FullExport のとき）。形式ごとの時間は、組の値の 10 倍（csv）・20 倍（xlsx）。書いた件数は PERF_FAKE_WRITTEN_<side>（無ければ 1000）
+$exportResult = $null
+if ($FullExport -gt 0) {
+    $written = [Environment]::GetEnvironmentVariable("PERF_FAKE_WRITTEN_$side")
+    if (!$written) { $written = 1000 }
+    $exportResult = [ordered]@{ Name = "大量"; Formats = @(foreach ($pair in @(@("xlsx", 20), @("csv", 10))) { [ordered]@{ Format = $pair[0]; Ms = [ordered]@{ Median = $ms * $pair[1] }; Written = [int]$written; Failures = 0 } }) }
+}
+[System.IO.File]::WriteAllText((Join-Path $Out "result.json"), ([ordered]@{ Schema = 6; Run = $run; Search = @($search); Limits = $limits; FullExport = $exportResult } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
 # PERF_FAKE_FAIL_<side> があれば、結果を書いた後に失敗にする（期待する値から外れたときの measure_perf.ps1 と同じ）
 if ($failHere) { throw "期待する値から外れた検索があります: 偽" }
 if ($coldFail) { throw "冷えていなかった計測があります: 偽" }
@@ -206,6 +213,39 @@ if ($limitHere) { throw "大きさかメモリのピークが上限を超えま�
         @($script:plain.Json.Defender) -join "," | Should -BeExactly "無効"
         $script:plain.Md | Should -Match "(?m)^- Defender のリアルタイム保護: 無効$"
         $script:plain.Json.DefenderMatch | Should -BeTrue
+    }
+
+    It "measure_compare は -FullExport のとき、perfdata の組 1 から（捨ての起動では測らない）全件の出力も前と後で測り、形式ごとの中央値と比を出す" {
+        $run = runCompare "fullexport" 2 $true @{ FullExport = 1 }
+        foreach ($call in $run.Calls) {
+            $round = [int]($call.Out -split "\\")[-3]
+            $expected = $(if ($round -ne 0 -and (sideOf $call) -match "perfdata$") { 1 } else { 0 })
+            $call.FullExport | Should -Be $expected -Because "$(sideOf $call) の組 $round"
+        }
+        $formats = @($run.Json.FullExport)
+        @($formats | ForEach-Object { $_.Format }) -join "," | Should -BeExactly "xlsx,csv"
+        $formats[0].BaseMs | Should -Be 2100
+        $formats[0].TargetMs | Should -Be 2500
+        $formats[0].Ratio | Should -Be 1.19
+        @($formats[0].BaseRounds) -join "," | Should -BeExactly "2000,2200"
+        $formats[1].BaseMs | Should -Be 1050
+        $formats[1].WrittenMatch | Should -BeTrue
+        $run.Md | Should -Match "(?m)^### 全件の出力$"
+        $run.Md | Should -Match "(?m)^\| xlsx \| 2,100 ms \| 2,500 ms \| 1\.19 \|"
+        # 測らなかったときは、節も値も出さない
+        $script:plain.Json.FullExport | Should -BeNullOrEmpty
+        $script:plain.Md | Should -Not -Match "全件の出力"
+    }
+
+    It "measure_compare は全件の出力の書いた件数が前と後で違えば、結果を書いた後に失敗にする" {
+        $env:PERF_FAKE_WRITTEN_target = "999"
+        try {
+            { runCompare "fullexport-written" 2 $false @{ FullExport = 1 } } | Should -Throw "*書いた件数が前と後・組で違う*"
+            $json = readJson (Join-Path $TestDrive "fullexport-written\result\compare.json")
+            @($json.FullExport)[0].WrittenMatch | Should -BeFalse
+        } finally {
+            Remove-Item Env:\PERF_FAKE_WRITTEN_target
+        }
     }
 
     It "measure_compare は前と後で Defender の状態が違えば、結果を書いた後に失敗にする" {
@@ -548,6 +588,18 @@ Describe "perf.yml の比べと散らばる語の入力" -Tag Unit {
         # 既存の入力は変えない
         (inputBlock "scale") | Should -Match '(?m)^        options: \["0\.04", "0\.1", "0\.3", "1"\]$'
         (inputBlock "ingest") | Should -Match '(?m)^        options: \["0", "200", "1000"\]$'
+    }
+
+    It "perf.yml は base_ref があるとき、全件の出力を比べの段に渡し、native が both なら前の ref にも DLL を置く" {
+        $compare = stepNamed "前と後を比べて測る"
+        $compare | Should -Match '(?s)\$env:BASE_REF -ne "".*\$sides\.FullExport = \[int\]\$env:FULL_EXPORT.*elseif'
+        $compare | Should -Not -Match '"FULL_EXPORT", "TYPING"' -Because "全件の出力は、比べの段で測るので、無視する入力の一覧に入れない"
+        (inputBlock "native") | Should -Match '(?m)^        options: \["0", "1", "both", "compare"\]$'
+        (inputBlock "native") | Should -Match '(?m)^        default: "0"$'
+        $build = stepNamed "C# の部品（DLL）をビルドする（計測対象のコード。both なら前の ref にも）"
+        $build | Should -Match "(?m)^        if: \$\{\{ inputs\.native == '1' \|\| inputs\.native == 'both' \}\}$"
+        $build | Should -Match '\$env:NATIVE -eq "both"'
+        $build | Should -Match '\$folders \+= "base"'
     }
 
     It "perf.yml は base_ref があるとき、取り込みのデータを作る段を飛ばす" {

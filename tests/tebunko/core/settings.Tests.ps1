@@ -589,6 +589,25 @@ Describe "indexExtensionExcludesIngested（前回取り込んだときの取り�
         ($read.IndexExcludesIngested["経理"] -join ",") | Should -Be ".md,.csv"
     }
 
+    It "名前がソフトハイフンだけ違うインデックスの項目は、今の設定・前回の設定とも別の項目として書いて読み直せる" {
+        $path = "$TestDrive\ingested_shy.config"
+        $shyName = "a$([char]0xAD)b"
+        writeIndexTextExcludes "ab" @(".log") $path
+        writeIndexTextExcludes $shyName @(".md") $path
+        $ingested = newNameTable
+        $ingested["ab"] = @(".csv")
+        $ingested[$shyName] = @(".txt")
+        setIngestedTextExcludes $ingested $path
+
+        $read = readTextExtensionSettings $path
+        $read.IndexExcludes.Count | Should -Be 2
+        ($read.IndexExcludes["ab"] -join ",") | Should -Be ".log"
+        ($read.IndexExcludes[$shyName] -join ",") | Should -Be ".md"
+        $read.IndexExcludesIngested.Count | Should -Be 2
+        ($read.IndexExcludesIngested["ab"] -join ",") | Should -Be ".csv"
+        ($read.IndexExcludesIngested[$shyName] -join ",") | Should -Be ".txt"
+    }
+
     It "改名で今の設定と前回の設定のキーを付け替え、削除で両方を消す。項目が無ければ何もしない" {
         $path = "$TestDrive\ingested_rename.config"
         writeIndexTextExcludes "営業" @(".log") $path
@@ -1210,6 +1229,26 @@ Describe "targetFolders の ingestedSubfolders（前回取り込んだときの�
         $folders[0].Subfolders | Should -Be $false
         $folders[1].IngestedSubfolders | Should -Be $true
         ([System.IO.File]::ReadAllText($path)) | Should -Not -Match "営業[^}]*ingestedSubfolders"
+    }
+
+    It "setIngestedSubfolders・writeTargetFolders は、パスがソフトハイフンだけ違うフォルダを別のフォルダとして扱う" {
+        $path = "$TestDrive\ingested_shy.json"
+        $shyPath = "C:\data\a$([char]0xAD)b"
+        writeTargetFolders @(
+            [pscustomobject]@{ Name = "ab"; Path = "C:\data\ab"; Enabled = $true; Subfolders = $true },
+            [pscustomobject]@{ Name = "a$([char]0xAD)b"; Path = $shyPath; Enabled = $true; Subfolders = $true }
+        ) $path
+        setIngestedSubfolders @{ $shyPath = $false } $path
+        @(getTargetFolders $path)[0].IngestedSubfolders | Should -Be $true
+        @(getTargetFolders $path)[1].IngestedSubfolders | Should -Be $false
+
+        # 画面は IngestedSubfolders を持たずに保存する。ファイルにある値を、同じパスの項目だけに保つ
+        writeTargetFolders @(
+            [pscustomobject]@{ Name = "ab"; Path = "C:\data\ab"; Enabled = $true; Subfolders = $true },
+            [pscustomobject]@{ Name = "a$([char]0xAD)b"; Path = $shyPath; Enabled = $true; Subfolders = $true }
+        ) $path
+        @(getTargetFolders $path)[0].IngestedSubfolders | Should -Be $true
+        @(getTargetFolders $path)[1].IngestedSubfolders | Should -Be $false
     }
 
     It "writeTargetFolders は、渡した一覧に IngestedSubfolders が無くても、ファイルにある値をパスで保つ（画面の古い値で上書きしない）" {

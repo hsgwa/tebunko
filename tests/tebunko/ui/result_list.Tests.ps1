@@ -238,6 +238,12 @@ Describe "getPlace・addFileGroupLocation" -Tag Unit {
         $script:places.Count | Should -Be 2
     }
 
+    It "場所がソフトハイフンだけ違えば、別の場所として表記を求める（覚えた表記を取り違えない）" {
+        $shyPlace = "売$([char]0xAD)上"
+        (getPlace "見積.xlsx" "売上" "Excel").Place | Should -Be "[シート]売上"
+        convertToCharCodes @((getPlace "見積.xlsx" $shyPlace "Excel").Place) | Should -Be (convertToCharCodes @("[シート]$shyPlace"))
+    }
+
     It "見出しの右端に、ヒットした場所を足していく" {
         $group = newFileGroup "C:\共有\見積.xlsx" "" "見積.xlsx"
         addFileGroupLocation $group "見積.xlsx" "4月"
