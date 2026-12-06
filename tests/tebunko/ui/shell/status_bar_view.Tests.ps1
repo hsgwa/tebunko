@@ -1,6 +1,7 @@
 ﻿# ステータスバーの更新中の 1 行（tebunko\ui\shell\status_bar_view.ps1）のテスト
 BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\native_view.ps1"
     . "${scriptsDir}\tebunko\ui\shell\status_bar_view.ps1"
 }
 
@@ -32,27 +33,6 @@ Describe "getStatusBarView" -Tag Unit {
         $view = getStatusBarView $indexing $line $status
         $view.Source | Should -Be $source
         $view.Text | Should -Be $text
-    }
-}
-
-Describe "getNativeShortReason" -Tag Unit {
-    It "使えない理由の短い文（<reason>）" -TestCases @(
-        @{ reason = "disabled"; expected = "切り替えで無効" }
-        @{ reason = "language-mode"; expected = "制限言語モード" }
-        @{ reason = "single-script"; expected = "単一 .ps1 版では使用不可" }
-        @{ reason = "stale"; expected = "再ビルドが必要" }
-        @{ reason = "contract"; expected = "再ビルドが必要" }
-        @{ reason = "blocked"; expected = "Windows がブロック" }
-        @{ reason = "policy-blocked"; expected = "Windows がブロック" }
-        @{ reason = "load-failed"; expected = "読み込みエラー" }
-        @{ reason = "no-source"; expected = "ソースファイルなし" }
-        @{ reason = "source-unreadable"; expected = "ソースファイル読み取り不可" }
-        @{ reason = "loaded"; expected = "" }
-        @{ reason = "no-dll"; expected = "" }
-        @{ reason = "unknown"; expected = "" }
-    ) {
-        param ($reason, $expected)
-        getNativeShortReason $reason | Should -Be $expected
     }
 }
 
