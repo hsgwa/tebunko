@@ -361,6 +361,18 @@ Describe "作る細かさと 記録まで の区画の書き方の決まり" -Ta
         testGramPartsWritten $layout $given ($layout.Length - 4 + $shift) | Should -Be $expected
     }
 
+    It "C# の部品で作るのに失敗した印があるときに、作り直しを試すか（<name>）" -TestCases @(
+        @{ name = "印が無い"; failed = ""; mark = "a"; expected = $true }
+        @{ name = "同じ DLL の版"; failed = "a"; mark = "a"; expected = $false }
+        @{ name = "DLL の版が変わった"; failed = "a"; mark = "b"; expected = $true }
+    ) {
+        testGramNativeRetry $failed $mark | Should -Be $expected
+    }
+
+    It "C# の部品で作れなかったことを知らせる 1 行に、インデックス名と理由が入る" {
+        getGramNativeFailedText "営業" "壊れています" | Should -BeExactly "高速化モジュールで gram 索引を作れなかったため、高速化モジュールを使わずに作りました（営業。高速化モジュールを入れ直すまで、このインデックスは作り直しません）: 壊れています"
+    }
+
     It "区画を足した後の目録（足す・まとめ直す・目録が無かった）" {
         $toc = @{ Segments = @(@{ Name = "c0000000001.seg"; Length = 10 }); Old = @("c0000000000.seg"); Next = 2 }
         $new = @(@{ Name = "c0000000002.seg"; Length = 20 })

@@ -123,8 +123,14 @@ namespace Tebunko.Native
     // 伸びるバイトの並び（可変長の符号を書くため）
     sealed class GramBytes
     {
-        public byte[] Data = new byte[256];
+        public byte[] Data;
         public int Length;
+
+        // capacity: 初めに取るバイトの数（足りなくなったら倍に伸ばす）
+        public GramBytes(int capacity)
+        {
+            Data = new byte[capacity];
+        }
 
         public void Clear()
         {
@@ -190,6 +196,10 @@ namespace Tebunko.Native
     // ファイル 1 つの、2-gram ごとの記録の番号の並びを作る入れ物（同じ頼みの中で使い回す）
     sealed class GramRecordTable
     {
+        // 2-gram ごとの記録の番号の並びの、初めの大きさと、次のファイルで使い回してよい大きさの上限（バイト）
+        const int SlotInitialBytes = 8;
+        const int SlotReuseMaxBytes = 4096;
+
         readonly Dictionary<uint, int> slots = new Dictionary<uint, int>();
         uint[] grams = new uint[1024];
         int[] last = new int[1024];
@@ -242,9 +252,10 @@ namespace Tebunko.Native
             grams[slot] = gram;
             last[slot] = -1;
             counts[slot] = 0;
-            if (lists[slot] == null)
+            // 2-gram ごとの並びは小さく始める（異なる 2-gram が多いファイルでメモリを食わない）。前のファイルで大きく伸びた入れ物は使い回さない
+            if (lists[slot] == null || lists[slot].Data.Length > SlotReuseMaxBytes)
             {
-                lists[slot] = new GramBytes();
+                lists[slot] = new GramBytes(SlotInitialBytes);
             }
             lists[slot].Clear();
             return slot;
@@ -276,7 +287,7 @@ namespace Tebunko.Native
         readonly GramScanRequest request;
         readonly GramRecordTable table = new GramRecordTable();
         readonly HashSet<uint> crossing = new HashSet<uint>();
-        readonly GramBytes run = new GramBytes();
+        readonly GramBytes run = new GramBytes(1 << 16);
 
         public GramScanWork(GramScanRequest request)
         {
@@ -755,7 +766,7 @@ namespace Tebunko.Native
                     readers[i] = new GramRunReader(stream, request.RunOffsets[i], request.RunLengths[i], bufferBytes);
                 }
                 int[] cursor = new int[n];
-                GramBytes raw = new GramBytes();
+                GramBytes raw = new GramBytes(4096);
                 MemoryStream packed = new MemoryStream();
                 long written = 0;
                 for (int t = 0; t < g; t++)
@@ -817,7 +828,7 @@ namespace Tebunko.Native
                 int head = GramBytes.VarintLength(raw.Length);
                 if (head + packed.Length < raw.Length)
                 {
-                    GramBytes prefix = new GramBytes();
+                    GramBytes prefix = new GramBytes(16);
                     prefix.Add(BlockDeflate);
                     prefix.AddVarint(raw.Length);
                     output.Write(prefix.Data, 0, prefix.Length);

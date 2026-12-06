@@ -982,9 +982,8 @@ function invokeIndexerBody {
         $gramWatch = [System.Diagnostics.Stopwatch]::StartNew()
         try {
             $summary = updateGramIndexesUnderLock $workspace.Dir $shouldStop
-            foreach ($failed in $summary.Failed) {
-                writeIndexerLog "gram 索引を作れませんでした（$($failed.Name)。次のインデックス作成で作り直します）: $($failed.Reason)" "Yellow"
-            }
+            foreach ($failed in $summary.Failed) { writeIndexerLog "gram 索引を作れませんでした（$($failed.Name)。次のインデックス作成で作り直します）: $($failed.Reason)" "Yellow" }
+            foreach ($failed in $summary.NativeFailed) { writeIndexerLog (getGramNativeFailedText $failed.Name $failed.Reason) "Yellow" }
         } catch {
             writeIndexerLog "gram 索引を作れませんでした（次のインデックス作成で作り直します）: $($_.Exception.Message)" "Yellow"
         } finally {
