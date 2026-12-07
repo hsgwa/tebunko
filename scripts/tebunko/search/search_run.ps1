@@ -307,8 +307,9 @@ function invokeSearchPrewarm {
         if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
         if (!(invokeSearchMatchPrewarm $pool $stopSignal)) { return $false }
         # 用意で作った一時のもの（関数を初めて動かしたときのもの・照合の用意の中身）を、利用者が語を打つ前に片付ける
-        # （残すと、1 回目と 2 回目以降の検索の途中でガベージコレクションが起き、その分だけ遅くなる）
-        [System.GC]::Collect()
+        # （残すと、1 回目と 2 回目以降の検索の途中でガベージコレクションが起き、その分だけ遅くなる）。
+        # 全部のスレッドを止める回収にしない（blocking を $false にし、できれば裏で回収する）。語を打ち始めた後に用意が終わっても、画面を止めないため
+        [System.GC]::Collect(2, [System.GCCollectionMode]::Forced, $false)
         return $true
     } catch {
         return $false
@@ -330,7 +331,8 @@ function newSearchPrewarmMatchInput {
 }
 
 # 照合の用意で、照合のプールの各スレッドが動かすスクリプト。全部の仕事が始まるまで待ってから照合する
-# （1 つのスレッドが続けて 2 つの仕事を受けず、プールの全部のスレッドが作られて照合の関数を動かすように。待つのは止める合図が立つか 2 秒まで）
+# （1 つのスレッドが続けて 2 つの仕事を受けず、プールの全部のスレッドが作られて照合の関数を動かすように。待つのは止める合図が立つか 2 秒まで。
+# 2 秒で全部がそろわなければ、そろわないまま照合する。全部のスレッドが作られるのは最善努力で、保証しない）
 ${searchPrewarmWorkerScript} = {
     param ($files, $regex, $textRegex, $scanMode, $cache, $native, $arrived, $stopSignal)
     [void]$arrived.Signal()
@@ -364,10 +366,16 @@ function invokeSearchMatchPrewarm {
             $jobs.Enqueue($pool.Submit(${searchPrewarmWorkerScript}.ToString(), @($prewarmInput.Files, $search.Regex, $search.TextRegex, $search.ScanMode, $prewarmInput.Cache, $native, $arrived, $stopSignal)))
         }
         while ($jobs.Count -gt 0) {
+            # 終わるのを待つ間も止める合図を見る（まだ始まっていない仕事のスレッドを作るのを待たずに、要求を先にする。残りは下で止めて捨てる）
+            $handle = $jobs.Peek().Handle
+            while (!$handle.IsCompleted) {
+                if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
+                [void]$handle.AsyncWaitHandle.WaitOne(20)
+            }
             [void]$pool.Receive($jobs.Dequeue())
         }
     } finally {
-        # 受け取っていない仕事（失敗した仕事の後ろ）は止めて捨てる（失敗した仕事は Receive が捨てる）
+        # 受け取っていない仕事（止められたときの残り・失敗した仕事の後ろ）は止めて捨てる（失敗した仕事は Receive が捨てる）
         foreach ($job in $jobs) { $pool.Cancel($job) }
         $arrived.Dispose()
     }

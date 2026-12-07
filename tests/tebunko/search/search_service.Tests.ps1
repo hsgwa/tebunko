@@ -837,7 +837,14 @@ Describe "invokeSearchMatchPrewarm（照合の用意）" -Tag Io {
         function script:newFakePool([int]$size) {
             # 渡された仕事を数えるだけのプール（仕事は動かさない）
             $fake = [pscustomobject]@{ Size = $size; Submitted = (New-Object System.Collections.Generic.List[object]); Received = 0; Cancelled = 0 }
-            $fake | Add-Member -MemberType ScriptMethod -Name Submit -Value { param ($script, $arguments) $this.Submitted.Add($arguments); return @{ Arguments = $arguments } }
+            # Handle は終わった仕事の形（IsCompleted が立っている）。Pending を渡すと、終わらない仕事にする
+            $fake | Add-Member -NotePropertyName Pending -NotePropertyValue $null
+            $fake | Add-Member -MemberType ScriptMethod -Name Submit -Value {
+                param ($script, $arguments)
+                $this.Submitted.Add($arguments)
+                $handle = if ($null -ne $this.Pending) { $this.Pending } else { [pscustomobject]@{ IsCompleted = $true; AsyncWaitHandle = $null } }
+                return @{ Arguments = $arguments; Handle = $handle }
+            }
             $fake | Add-Member -MemberType ScriptMethod -Name Receive -Value { param ($job) $this.Received++; return $null }
             $fake | Add-Member -MemberType ScriptMethod -Name Cancel -Value { param ($job) $this.Cancelled++ }
             return $fake
@@ -905,20 +912,70 @@ Describe "invokeSearchMatchPrewarm（照合の用意）" -Tag Io {
         invokeSearchPrewarm $ws $null (newGramSegmentCache) @{ Stop = $false } | Should -Be $false
     }
 
+    It "プールの仕事が終わるのを待つ間に止める合図が立つと、待たずに残りの仕事を止めて捨て、`$false を返す" {
+        $pool = newFakePool 3
+        $script:waitSignal = @{ Stop = $false }
+        # 終わらない仕事。終わったかを 2 回目に見たときに、要求が来たつもりで合図を立てる
+        $pending = [pscustomobject]@{ Seen = 0; AsyncWaitHandle = (New-Object System.Threading.ManualResetEvent($false)) }
+        $pending | Add-Member -MemberType ScriptProperty -Name IsCompleted -Value { $this.Seen++; if ($this.Seen -ge 2) { $script:waitSignal.Stop = $true }; return $false }
+        $pool.Pending = $pending
+        try {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            invokeSearchMatchPrewarm $pool $script:waitSignal | Should -Be $false
+            $watch.ElapsedMilliseconds | Should -BeLessThan 1000
+        } finally {
+            $pending.AsyncWaitHandle.Dispose()
+        }
+        $pool.Submitted.Count | Should -Be 3
+        $pool.Received | Should -Be 0
+        $pool.Cancelled | Should -Be 3
+    }
+
+    It "プールの各スレッドの仕事は、ほかの仕事がそろうのを、止める合図が<Case>（そろわないまま照合する）" -TestCases @(
+        @{ Case = "立っていれば待たない"; Stop = $true; Min = 0; Max = 1000 }
+        @{ Case = "立っていなければ 2 秒まで待つ"; Stop = $false; Min = 1900; Max = 10000 }
+    ) {
+        $prewarmInput = newSearchPrewarmMatchInput
+        $search = $prewarmInput.Search
+        # 2 つの仕事のうち 1 つしか来ない（到着がそろわない）
+        $arrived = [System.Threading.CountdownEvent]::new(2)
+        try {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            & ${searchPrewarmWorkerScript} $prewarmInput.Files $search.Regex $search.TextRegex $search.ScanMode $prewarmInput.Cache $null $arrived @{ Stop = $Stop }
+            $elapsed = $watch.ElapsedMilliseconds
+        } finally {
+            $arrived.Dispose()
+        }
+        $elapsed | Should -BeGreaterOrEqual $Min
+        $elapsed | Should -BeLessThan $Max
+    }
+
     It "本物のプールで用意を<Case>あと、同じプールでの照合は用意をしないときと同じ結果になる" -TestCases @(
-        @{ Case = "最後まで通した"; Stop = $false }
-        @{ Case = "司令のスレッドの照合の後に止めた"; Stop = $true }
+        @{ Case = "最後まで通した"; Stop = "none" }
+        @{ Case = "司令のスレッドの照合の後に止めた"; Stop = "thread" }
+        @{ Case = "プールに仕事を渡し終えたところで止めた"; Stop = "pool" }
     ) {
         $files = newMatchPrewarmIndex (Join-Path $TestDrive "match_prewarm_same_$Stop")
         $plain = searchContentIndex "単価" $files $true 0 -taskBytes 1
         $script:matchSignal = @{ Stop = $false }
-        if ($Stop) {
+        if ($Stop -eq "thread") {
             # 司令のスレッドの照合が終わったところで、要求が来たつもりで合図を立てる
             Mock searchContentIndexFiles { $script:matchSignal.Stop = $true; @{ Hits = (New-Object System.Collections.Generic.List[psobject]); Skipped = @(); Count = 0; Timeout = $false } } -ParameterFilter { $contentIndexFiles[0].Path -eq ${searchPrewarmMatchPath} }
         }
         $pool = newContentIndexWorkerPool 2
+        $given = $pool
+        if ($Stop -eq "pool") {
+            # 本物のプールに仕事を渡し、全部渡し終えたところで合図を立てる（仕事は動いている途中か、スレッドを作るのを待っている）
+            $given = [pscustomobject]@{ Size = $pool.Size; Inner = $pool; Count = 0 }
+            $given | Add-Member -MemberType ScriptMethod -Name Submit -Value { param ($script, $arguments) $job = $this.Inner.Submit($script, $arguments); $this.Count++; if ($this.Count -ge $this.Size) { $script:matchSignal.Stop = $true }; return $job }
+            $given | Add-Member -MemberType ScriptMethod -Name Receive -Value { param ($job) return $this.Inner.Receive($job) }
+            $given | Add-Member -MemberType ScriptMethod -Name Cancel -Value { param ($job) $this.Inner.Cancel($job) }
+        }
         try {
-            invokeSearchMatchPrewarm $pool $script:matchSignal | Should -Be (!$Stop)
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            invokeSearchMatchPrewarm $given $script:matchSignal | Should -Be ($Stop -eq "none")
+            # 止めたときは、仕事がそろうのを待つ 2 秒を待たない
+            if ($Stop -ne "none") { $watch.ElapsedMilliseconds | Should -BeLessThan 2000 }
             $warmed = searchContentIndex "単価" $files $true 0 -taskBytes 1 -pool $pool
         } finally {
             $pool.Close()
