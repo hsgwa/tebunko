@@ -16,7 +16,10 @@
 #     2 つの道が同じ本文インデックスを作る表（tests/tebunko/index/content_index_native）も
 #   - Word・PowerPoint の読み手（scripts/native/OfficeReader.cs・scripts/shared/office/office_reader.ps1）は、2 つの読み手が同じ結果を出す表
 #     （tests/tebunko/core/native_office）も
-#   - .xlsx の書式の再現（scripts/native/XlsxFormat.cs）は、試験ブックと Excel の答えの表（tests/tebunko/core/native_xlsx_format）も
+#   - Excel の図形・コメント・ヘッダー/フッターの読み手（scripts/native/XlsxObjects.cs・OfficeReader.cs・scripts/shared/office/office_reader.ps1）は、
+#     2 つの読み手が同じ結果を出す表（tests/tebunko/core/native_xlsx_objects）も
+#   - .xlsx の書式の再現（scripts/native/XlsxFormat.cs）は、試験ブックと Excel の答えの表（tests/tebunko/core/native_xlsx_format）と
+#     ブックの読み手の表（tests/tebunko/core/native_xlsx）も。ブックの読み手（scripts/native/XlsxReader.cs）は native_xlsx も
 #   - tests/gui/（本物の画面を開くテスト。タグ Gui）は選ばない。毎日の CI（nightly.yml から呼ぶ gui.yml）と手元の -Tag Gui で流す
 #   - tests/ の *.Tests.ps1 はそのテスト自身
 #   - tools/<名前>.ps1 は tests/tools/<名前>.Tests.ps1（無ければ流さない）。check_markdown_links.ps1 は links も
@@ -82,9 +85,19 @@ function selectCommitTests([string[]]$files, [string]$root) {
         if ($file -match '(?i)^scripts/(native/OfficeReader\.cs|shared/office/office_reader\.ps1)$') {
             & $add "tests/tebunko/core/native_office.Tests.ps1"
         }
-        # .xlsx の書式の再現は C# だけにある。変えたら、試験ブックと Excel の答えの表（native_xlsx_format）を流す
+        # Excel の図形・コメント・ヘッダー/フッターの読み手も C# と PowerShell の 2 つ（C# は OfficeReader.cs の口と XML の読み方を使う）。
+        # どちらを変えても、同じ結果を出すことの表（native_xlsx_objects）を流す
+        if ($file -match '(?i)^scripts/(native/(OfficeReader|XlsxObjects)\.cs|shared/office/office_reader\.ps1)$') {
+            & $add "tests/tebunko/core/native_xlsx_objects.Tests.ps1"
+        }
+        # .xlsx の書式の再現は C# だけにある。変えたら、試験ブックと Excel の答えの表（native_xlsx_format）と、それを使うブックの読み手の表（native_xlsx）を流す
         if ($file -match '(?i)^scripts/native/XlsxFormat\.cs$') {
             & $add "tests/tebunko/core/native_xlsx_format.Tests.ps1"
+            & $add "tests/tebunko/core/native_xlsx.Tests.ps1"
+        }
+        # .xlsx のブックの読み手も C# だけにある。変えたら、試験ブックと Excel の答え・Excel に回す理由の表（native_xlsx）を流す
+        if ($file -match '(?i)^scripts/native/XlsxReader\.cs$') {
+            & $add "tests/tebunko/core/native_xlsx.Tests.ps1"
         }
         if ($file -match '(?i)^scripts/native/[^/]+\.(cs|ps1)$') {
             & $add "tests/tebunko/core/native.Tests.ps1"

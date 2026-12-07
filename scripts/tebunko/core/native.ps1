@@ -25,7 +25,7 @@
 # 版の印は「古い DLL と組み合わさらない」ための印で、DLL が改ざんされていないことの確かめではない。
 
 # 口の版（scripts\native\NativeInfo.cs の Contract と同じ値にする）
-$script:nativeContract = 4
+$script:nativeContract = 7
 # DLL の名前（固定。scripts\native\build.ps1 もこの名前で作る）
 $script:nativeDllName = "tebunko.core.dll"
 
@@ -190,8 +190,18 @@ function resolveNativeCore {
     if ($contract -ne $script:nativeContract) {
         return newNativeCoreState "contract" "$contract"
     }
-    # 口ごとの型（呼ぶ側は、型名を書かずにここから作る。例 $core.MatchRequest::new()）
-    $core = [pscustomobject]@{
+    return newNativeCoreState "loaded" "" (newNativeCore $contract $hash)
+}
+
+function newNativeCore {
+    # 読み込んだ DLL の口ごとの型をまとめる（呼ぶ側は、型名を書かずにここから作る。例 $core.MatchRequest::new()）。
+    # 型を足すときは 1 行足す（resolveNativeCore を長くしないため、型の並びはここに置く）
+    param (
+        [int]$contract,
+        [string]$hash
+    )
+
+    return [pscustomobject]@{
         Contract = $contract
         # 読み込んだ DLL の版の印（ソースの SHA-256。バージョン情報に出す）
         Mark = $hash
@@ -209,8 +219,11 @@ function resolveNativeCore {
         OfficeReader = [Tebunko.Native.OfficeReader]
         # .xlsx のセルの書式の再現（scripts\native\XlsxFormat.cs）。まだ製品からは呼ばない（試験ブックと Excel の答えの表のテストだけが呼ぶ）
         XlsxFormatter = [Tebunko.Native.XlsxFormatter]
+        GramBuilder = [Tebunko.Native.GramBuilder]
+        GramQuery = [Tebunko.Native.GramQuery]
+        # .xlsx のブックの読み手（scripts\native\XlsxReader.cs）。まだ製品からは呼ばない（readNativeXlsx。試験ブックのテストだけが呼ぶ）
+        XlsxReader = [Tebunko.Native.XlsxReader]
     }
-    return newNativeCoreState "loaded" "" $core
 }
 
 function buildNativeContentIndex {
@@ -242,6 +255,93 @@ function buildNativeContentIndex {
         return @{ Done = $false; Reason = [string]$result.Reason }
     }
     return @{ Done = $true; Parts = $result.Parts; BookDirs = $result.BookDirs; Books = $result.Books; Tsv = $result.Tsv }
+}
+
+function scanNativeGramFiles {
+    # C# の部品で、本文インデックスのファイルの並びの 2-gram を数える（scripts\native\GramBuilder.cs の Scan。gram 索引の 記録まで の区画の材料）。
+    # 記録の番号の並びは、呼ぶ側が開いて渡したストリーム run（一時ファイル）に足す。C# は読むだけで、ほかのファイルを書かない。
+    #   core: getNativeCore の結果。paths・ticks・sizes: ファイル（長いパスの形）と、数えたときの更新日時・大きさ。
+    #   maxBytes: 読むファイルの大きさの上限。mark: メタ情報の行の頭の印。placeKeys: 場所を始めるキー。interval: 記録の表の点の間隔
+    #   （どれも判断層の値を渡す）
+    # C# の答え（GramScanResult。Done・Grams・Counts・Records・RunOffsets・RunLengths・Points・Places・PlaceTexts。どれも paths と同じ並び）を返す
+    param (
+        $core,
+        [string[]]$paths,
+        [long[]]$ticks,
+        [long[]]$sizes,
+        [long]$maxBytes,
+        [string]$mark,
+        [string[]]$placeKeys,
+        [int]$interval,
+        [System.IO.Stream]$run
+    )
+
+    $request = New-Object Tebunko.Native.GramScanRequest
+    $request.Contract = $core.Contract
+    $request.Paths = $paths
+    $request.Ticks = $ticks
+    $request.Sizes = $sizes
+    $request.MaxBytes = $maxBytes
+    $request.Mark = $mark
+    $request.PlaceKeys = $placeKeys
+    $request.Interval = $interval
+    $request.Run = $run
+    $builder = $core.GramBuilder
+    return $builder::Scan($request)
+}
+
+function writeNativeGramParts {
+    # C# の部品で、gram 索引の 記録まで の区画の、文書の表・辞書・文書の一覧・記録の一覧・記録の表・場所の表を、呼ぶ側が開いて渡したストリーム output
+    # （区画の一時ファイル。今の位置から）に書く（scripts\native\GramBuilder.cs の Write）。見出しと末尾の印は呼ぶ側が書く。
+    #   core  : getNativeCore の結果
+    #   fields: 頼み（GramWriteRequest）の項目の名前 → 値（Contract・Output を除く。作るのは呼ぶ側の writeNativeGramSegment）
+    # C# の答え（GramWriteResult。GramCount・PostingCount・部分ごとの長さ・Frequent）を返す
+    param (
+        $core,
+        [System.IO.Stream]$output,
+        [hashtable]$fields
+    )
+
+    $request = New-Object Tebunko.Native.GramWriteRequest
+    $request.Contract = $core.Contract
+    $request.Output = $output
+    foreach ($name in $fields.Keys) {
+        $request.$name = $fields[$name]
+    }
+    $builder = $core.GramBuilder
+    return $builder::Write($request)
+}
+
+function queryNativeGramSegment {
+    # C# の部品で、gram 索引の 記録まで の区画 1 つを引き、同じ記録（行）が絞りの条件の全部の節を満たす文書と、その記録の番号を求める
+    # （scripts\native\GramQuery.cs の Query。T4 索引の問い合わせ）。C# は、呼ぶ側が開いて渡したストリーム stream を読むだけ。
+    #   core    : getNativeCore の結果
+    #   layout  : 区画の中の部分の場所（gram_index.ps1 の getGramRecordQueryLayout の結果）
+    #   clauses : 節ごとの 2-gram（uint32[] の並び）
+    #   checkStarts: 記録の一覧の塊の始まりを全部確かめるか（区画を初めて引くとき）
+    # C# の答え（GramQueryResult。Done・Reason・Documents・Records・RecordCount）を返す
+    param (
+        $core,
+        [System.IO.Stream]$stream,
+        [hashtable]$layout,
+        [object[]]$clauses,
+        [bool]$checkStarts
+    )
+
+    $request = New-Object Tebunko.Native.GramQueryRequest
+    $request.Contract = $core.Contract
+    $request.Segment = $stream
+    foreach ($name in $layout.Keys) {
+        $request.$name = $layout[$name]
+    }
+    $grams = New-Object 'uint32[][]' $clauses.Count
+    for ($i = 0; $i -lt $clauses.Count; $i++) {
+        $grams[$i] = [uint32[]]$clauses[$i]
+    }
+    $request.Clauses = $grams
+    $request.CheckStarts = $checkStarts
+    $query = $core.GramQuery
+    return $query::Query($request)
 }
 
 function getNativeCore {
@@ -278,20 +378,27 @@ function importNativeCoreState {
 }
 
 function readNativeOfficeUnits {
-    # C# の部品で Word・PowerPoint の文書を読み、readDocxUnits・readPptxUnits（scripts\shared\office\office_reader.ps1）と同じユニット
+    # C# の部品で Word・PowerPoint の文書（Excel のブックは図形・コメント・ヘッダー/フッター）を読み、readDocxUnits・readPptxUnits・readXlsxObjectUnits
+    # （scripts\shared\office\office_reader.ps1）と同じユニット
     # （場所の名前 → 行の並びの順序付き辞書）を @{ Units; Reason } の Units で返す。C# が読まなかったとき（埋め込みがある・壊れている・
     # 大きさの上限を超えたなど。scripts\native\OfficeReader.cs）は Units が $null で、Reason に理由の種類が入る。
     # 呼ぶ側は PowerShell の読み手で読み直す（例外とログは PowerShell の読み手が作る）。
-    #   core: getNativeCore の結果。kind: "docx" か "pptx"。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限
-    #   （どれも office_reader.ps1 の値を渡す）
+    #   core: getNativeCore の結果。kind: "docx"・"pptx"・"xlsx"。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限、
+    #   sheetStreamMaxBytes: シートの流れ読みの上限（"xlsx" のときは必ず渡す。1 以上）（どれも office_reader.ps1 の値を渡す）
     param (
         $core,
         [string]$path,
         [string]$kind,
         [long]$partMaxBytes,
         [long]$totalMaxBytes,
-        [int]$xmlMaxDepth
+        [int]$xmlMaxDepth,
+        [long]$sheetStreamMaxBytes = 0
     )
+
+    if ($kind -eq "xlsx" -and $sheetStreamMaxBytes -le 0) {
+        # C# は引数の誤りにする（渡し忘れで、DLL が使われないまま気付けないのを防ぐ）
+        throw [System.ArgumentException]::new("xlsx を読むときは、シートの流れ読みの上限（sheetStreamMaxBytes）を渡してください。")
+    }
 
     $request = New-Object Tebunko.Native.OfficeReadRequest
     $request.Contract = $core.Contract
@@ -300,6 +407,7 @@ function readNativeOfficeUnits {
     $request.PartMaxBytes = $partMaxBytes
     $request.TotalMaxBytes = $totalMaxBytes
     $request.XmlMaxDepth = $xmlMaxDepth
+    $request.SheetStreamMaxBytes = $sheetStreamMaxBytes
     $reader = $core.OfficeReader
     $result = $reader::Read($request)
     if (!$result.Done) {
@@ -311,6 +419,45 @@ function readNativeOfficeUnits {
         $units[$result.Places[$i]] = $result.Lines[$i]
     }
     return @{ Units = $units; Reason = "" }
+}
+
+function readNativeXlsx {
+    # C# の部品で .xlsx・.xlsm のブックを読み、今の取り込み（Excel のテキスト保存 → formatTsv）と同じ字のシートの TSV の中身を返す
+    # （scripts\native\XlsxReader.cs。ファイルは書かない）。まだ製品からは呼ばない（取り込みにつなぐのは後の変更）。
+    #   core: getNativeCore の結果。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限（どれも office_reader.ps1 の値を渡す）
+    #   dateFormat: システムの長い日付（[$-F800]）・時刻（[$-F400]）の形の元（既定は今のカルチャ = PC の地域の設定）。.NET の形のまま渡し、
+    #               Excel の書式コードへの直しは C# が行う（書式の規則は C# にだけ置く。docs/design/structure/native.md）
+    # 返すもの: @{ Done; Reason; Sheets（@{ Name; Text } の並び。空のシートは入らない）; NeedsObjectReader; Cells; VolatileCells; ForeignCalc;
+    # ConditionalNumberFormat }。Done が $false のとき（今の字と同じになると確かめていないブック）は Reason に理由が入り、呼ぶ側はそのブックを Excel に回す。
+    # 揮発性の関数のセル（VolatileCells）・Excel 以外の道具が作ったブック（ForeignCalc）は、保存された値で読んで Done が $true で返る
+    # （今の字と違いうる例外）。呼ぶ側は Done だけで決めず、必ずこの印を見て扱いを決める（数える・Excel に回すかを決める）
+    param (
+        $core,
+        [string]$path,
+        [long]$partMaxBytes,
+        [long]$totalMaxBytes,
+        [int]$xmlMaxDepth,
+        [System.Globalization.DateTimeFormatInfo]$dateFormat = [System.Globalization.CultureInfo]::CurrentCulture.DateTimeFormat
+    )
+
+    $request = New-Object Tebunko.Native.XlsxReadRequest
+    $request.Contract = $core.Contract
+    $request.Path = $path
+    $request.PartMaxBytes = $partMaxBytes
+    $request.TotalMaxBytes = $totalMaxBytes
+    $request.XmlMaxDepth = $xmlMaxDepth
+    $request.LongDatePattern = $dateFormat.LongDatePattern
+    $request.LongTimePattern = $dateFormat.LongTimePattern
+    $reader = $core.XlsxReader
+    $result = $reader::Read($request)
+    $sheets = New-Object System.Collections.Generic.List[object]
+    for ($i = 0; $i -lt $result.SheetNames.Length; $i++) {
+        $sheets.Add(@{ Name = $result.SheetNames[$i]; Text = $result.SheetTexts[$i] })
+    }
+    return @{
+        Done = $result.Done; Reason = [string]$result.Reason; Sheets = $sheets.ToArray(); NeedsObjectReader = $result.NeedsObjectReader
+        Cells = $result.Cells; VolatileCells = $result.VolatileCells; ForeignCalc = $result.ForeignCalc; ConditionalNumberFormat = $result.ConditionalNumberFormat
+    }
 }
 
 function getNativeCoreStatus {

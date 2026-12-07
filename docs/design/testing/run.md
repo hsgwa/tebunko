@@ -116,6 +116,8 @@ Windows PowerShell 5.1 は、読み込んだスクリプトの解析結果を、
 
 いずれも失敗したテストの数を終了コードにする（フックと CI が見る）。1 件も実行しなかったときも失敗にする（終了コード 1）。タグの打ち間違いで、何も確かめないまま通るのを防ぐため。
 
+結果の XML（`-Ci`・`-ResultFile`）は、Pester に書かせず、流し終えてから `run.ps1` が書く（`Export-NUnitReport`）。書く前に、テストの名前・`-TestCases` の値・失敗の文言と場所のうち、XML 1.0 で使えない文字（RS などの制御文字・対になっていないサロゲート）を `\uXXXX` の形に置き換える（`tests/helpers/result_xml.ps1` の `protectResultForXml`）。Pester はこれらをそのまま XML に書くので、1 文字でもあると書く途中で例外になり、テストが全部通っても実行が失敗になるため。置き換えるのは XML に書く文字列だけで、合否と件数は変えない。`-TestCases` の値に制御文字を置いてよい（本文インデックスの区切りを確かめるテストなど）。
+
 テストは StrictMode（`Set-StrictMode -Version 2`）で流す（`run.ps1` が `Invoke-Pester` の前に掛ける）。未定義の変数・無いプロパティを読むと例外になるので、打ち間違いが `$null` で素通りしてテストが緑になることはない。`Latest` にしないのは、将来の版で厳しくなって急に落ちるのを避けるため。直せないテストファイルだけ、最上位の `BeforeAll` の先頭に `Set-StrictMode -Off` を書き、`tests/helpers/strict_mode_exceptions.ps1` の `getStrictModeExceptions`（パスと理由の表）に載せる。`tests/meta/strict_mode.Tests.ps1` が、一覧と `Set-StrictMode -Off` を書いたファイルの一致と、全部に理由があることを確かめる。増やさない（まず本番かテストを直す）。
 
 ### snapshot の作り直し

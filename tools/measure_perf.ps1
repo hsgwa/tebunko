@@ -323,7 +323,7 @@ for ($w = 0; $w -lt $wordList.Count; $w++) {
     $res = @(getPhaseResources @($r.Samples) $cores | Where-Object { $_.Phase -eq "検索" })
     $search.Add([ordered]@{
         Name = $r.Name; Regex = [bool]$r.Regex; Mode = [string]$r.Mode; Hits = $rows[0].Hits; Truncated = [bool]$rows[0].Truncated
-        Route = [string]$rows[0].Route; RouteCounts = (getRouteCounts $rows); Native = [string]$r.Native; PacksBeforeNarrow = $rows[0].PacksBeforeNarrow; PacksAfterNarrow = $rows[0].PacksAfterNarrow; HitPacks = $rows[0].HitPacks
+        Route = [string]$rows[0].Route; RouteCounts = (getRouteCounts $rows); Native = [string]$r.Native; PacksBeforeNarrow = $rows[0].PacksBeforeNarrow; PacksAfterNarrow = $rows[0].PacksAfterNarrow; HitPacks = $rows[0].HitPacks; GramRecords = $rows[0].GramRecords
         FirstProcessReadBytes = $rows[0].ProcessReadBytes; ProcessReadBytes = getStats (valuesOf $statRows "ProcessReadBytes")
         Expected = [string]$spec.Expected; ExpectationProblems = @(getSearchExpectationProblems ([string]$r.Name) ([string]$spec.Expected) $rows $SearchLimit)
         ExpectationWarnings = @(getSearchExpectationWarnings ([string]$r.Name) $rows ([string]$spec.Expected)); NarrowRatio = (getSearchNarrowRatio $rows[0])
@@ -448,7 +448,7 @@ if ($Index -and $Preview -gt 0) {
     }
 }
 
-# result.json（形式の版 9。版 9 で FullExport・Share（共有フォルダ）・Run.Share と、Run.PageHits・Search[] の FirstHitMs・PageMs・FirstFirstHitMs・FirstPageMs・FirstTotalMs（最初の 1 件・最初の 1 画面分）と、Limits（大きさとメモリの上限）・Index.ContentBytes・Index.ContentMB・Index.Gram.Bytes を足した。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
+# result.json（形式の版 9。版 9 で Search[].GramRecords（行まで引いた候補の記録の数）と、FullExport・Share（共有フォルダ）・Run.Share と、Run.PageHits・Search[] の FirstHitMs・PageMs・FirstFirstHitMs・FirstPageMs・FirstTotalMs（最初の 1 件・最初の 1 画面分）と、Limits（大きさとメモリの上限）・Index.ContentBytes・Index.ContentMB・Index.Gram.Bytes を足した。版 8 で Search[] の Packs・AllPacks・GramUsed を PacksAfterNarrow・PacksBeforeNarrow・Route・RouteCounts に改め、HitPacks・ProcessReadBytes・FirstProcessReadBytes・Expected・ExpectationProblems・ExpectationWarnings・NarrowRatio を足した。版 7 で Search[].Cold・FirstVolumeReadBytes を足し、-ColdCache のときは Search[] の時間の統計を 3 回目以降だけで作るようにした。版 6 で Index.Gram と Search[].AllPacks・GramUsed・Runs・FirstShownMs を足し、版 2 で Preview を足し、版 3 で Preview.Words[].FullRead・ReadTextCallsUncached を足し、版 4 で Preview.Words[].BuildFirstMs・BuildRestMs と Render.FirstMs・RestMs を足し、版 5 で Preview.Words[].CreatedCells・ReadMore と Render.Elements・ScrollMs・RenderRetainedMB を足した。版 5 までの Search は gram 索引なしの数字）
 $run.SearchMode = (@($search | ForEach-Object { $_.Mode } | Select-Object -Unique) -join ",")
 # 大きさとメモリのピークを上限と比べる（-Index が無いときは測っていないので出さない）
 $limits = $(if ($Index) { getPerfLimitResult $indexResult $search.ToArray() $MaxGramRatio $MaxIndexPeakMB $MaxSearchPeakMB } else { $null })
@@ -543,6 +543,9 @@ if ($indexResult -and $indexResult.Gram -and !$indexResult.Gram.Skipped) {
     addMetric "gram_files" "" "value" $indexResult.Gram.Files "count"
     addMetric "gram_mb" "" "value" $indexResult.Gram.MB "MB"
     addMetric "gram_failed" "" "max" $indexResult.Gram.Failed "count"
+    if ($null -ne $indexResult.Gram.PeakWorkingSetMB) {
+        addMetric "gram_peak_working_set_mb" "" "max" $indexResult.Gram.PeakWorkingSetMB "MB"
+    }
 }
 if ($limits) {
     addMetric "content_index_mb" "" "value" $limits.ContentMB "MB"
@@ -913,14 +916,14 @@ foreach ($s in $search) {
 add
 add "### 経路ごとの数え方と、期待する値との比べ"
 add
-add "1 回目の検索の値。「pack（絞る前）」は置き場の全部の pack の数、「照合した pack（絞った後）」は gram 索引で絞った後に照合した数（経路が all なら全部と同じ）、「ヒットのあった pack」はヒットの Root・RelPath の重なりを除いた数（上限で打ち切った回は打ち切るまでの数）、「読んだ量」はその検索の間にプロセスが読んだ量（キャッシュから返した分も入る）。「絞れた比」は 照合した pack ÷ ヒットのあった pack（上限で打ち切った語は出さない。1 なら語のある pack だけを照合した。索引の効き目の測りで、合否にしない）。「期待」は語の表（words.tsv）の 4 列目の件数。期待との比べ（正しさ。外れた語があれば、結果を書いた後に計測を失敗にする）は、(1) 件数が期待どおりか（N+ は上限で打ち切ること）、(2) 結果が欠けないか（どの回も 照合した pack ≥ ヒットのあった pack）。「警告」は合否にしない、どこまで絞れたかの手がかりで、索引で絞った回に照合した pack がヒットのあった pack より多いとき（今のファイル単位の索引では、語の 2 文字の組が多くのファイルにある語は正しい動きでも出る。まれな語で出れば索引の不具合の手がかり）と、0 件の語で索引が使えた回に照合した pack が 0 でないとき。"
+add "1 回目の検索の値。「pack（絞る前）」は置き場の全部の pack の数、「照合した pack（絞った後）」は gram 索引で絞った後に照合した数（経路が all なら全部と同じ。gram 索引を C# の部品で行まで引いた回は、経路に候補の記録（行）の数を添える）、「ヒットのあった pack」はヒットの Root・RelPath の重なりを除いた数（上限で打ち切った回は打ち切るまでの数）、「読んだ量」はその検索の間にプロセスが読んだ量（キャッシュから返した分も入る）。「絞れた比」は 照合した pack ÷ ヒットのあった pack（上限で打ち切った語は出さない。1 なら語のある pack だけを照合した。索引の効き目の測りで、合否にしない）。「期待」は語の表（words.tsv）の 4 列目の件数。期待との比べ（正しさ。外れた語があれば、結果を書いた後に計測を失敗にする）は、(1) 件数が期待どおりか（N+ は上限で打ち切ること）、(2) 結果が欠けないか（どの回も 照合した pack ≥ ヒットのあった pack）。「警告」は合否にしない、どこまで絞れたかの手がかりで、索引で絞った回に照合した pack がヒットのあった pack より多いとき（今のファイル単位の索引では、語の 2 文字の組が多くのファイルにある語は正しい動きでも出る。まれな語で出れば索引の不具合の手がかり）と、0 件の語で索引が使えた回に照合した pack が 0 でないとき。"
 add
 add "| 語 | 経路（1 回目） | pack（絞る前） | 照合した pack（絞った後） | ヒットのあった pack | 絞れた比 | 読んだ量（1 回目／中央値） | 期待 | 期待との比べ | 警告 |"
 add "|---|---|---|---|---|---|---|---|---|---|"
 foreach ($s in $search) {
     $problemsText = $(if (@($s.ExpectationProblems).Count) { "**" + (@($s.ExpectationProblems) -join "／") + "**" } elseif ($s.Expected) { "合う" } else { "–" })
     $warningsText = $(if (@($s.ExpectationWarnings).Count) { "警告: " + (@($s.ExpectationWarnings) -join "／") } else { "–" })
-    add ("| {0} | {1} | {2} | {3} | {4} | {5} | {6}／{7} | {8} | {9} | {10} |" -f $s.Name, $(if ($s.Route) { $s.Route } else { "–" }), (formatPerfCount $s.PacksBeforeNarrow), (formatPerfCount $s.PacksAfterNarrow), (formatPerfCount $s.HitPacks),
+    add ("| {0} | {1} | {2} | {3} | {4} | {5} | {6}／{7} | {8} | {9} | {10} |" -f $s.Name, (formatPerfRoute $s), (formatPerfCount $s.PacksBeforeNarrow), (formatPerfCount $s.PacksAfterNarrow), (formatPerfCount $s.HitPacks),
         $(if ($null -ne $s.NarrowRatio) { "{0:N2}" -f $s.NarrowRatio } else { "–" }),
         (formatReadBytes $s.FirstProcessReadBytes), $(if ($s.ProcessReadBytes) { formatReadBytes $s.ProcessReadBytes.Median } else { "–" }), $(if ($s.Expected) { $s.Expected } else { "–" }), $problemsText, $warningsText)
 }

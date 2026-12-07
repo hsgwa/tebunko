@@ -112,7 +112,7 @@ function newSearchRequest {
     # 検索の要求 1 つを作る（画面が作り、検索の司令のスレッド（SearchService）が invokeSearchRequest で実行する）。
     # 画面と司令のスレッドの両方から読み書きするため、Synchronized の hashtable にする。
     #   画面が書く: 検索条件・Stop（取り消し）
-    #   司令が書く: Narrowed（前の検索のヒットだけを照合し直して答えたか）・NarrowReason（絞るかの判定の符号。前の検索の記録を渡さないときは $null）・Queue（ヒット）・Done / Total / IndexTotal / Scanned（進み具合）・Folders・GramUsed（gram 索引で絞ったか）・GramStale（gram 索引の目録が無いインデックスを照合した。画面が裏で索引を作る）・Truncated（上限を超えた。数えている途中でも立つ）/ HitTotal（上限を超えた分も含む件数。数えている途中は今までの件数。中止・総数の時間切れは -1）/ CountTimeout / ContentIndexFiles（照合した本文インデックスのファイルの一覧。出力で上限を超えた分を照合し直すのに使う）/ FileNames・FileNamesStamp（IncludeFileNames のとき、照合したファイル名の対象と取り込み一覧の印。searchRequestFileNames）/ Cancelled / Error・Skipped（飛ばした本文インデックスのファイルのパス）・Finished
+    #   司令が書く: Narrowed（前の検索のヒットだけを照合し直して答えたか）・NarrowReason（絞るかの判定の符号。前の検索の記録を渡さないときは $null）・Queue（ヒット）・Done / Total / IndexTotal / Scanned（進み具合）・Folders・GramUsed（gram 索引で絞ったか）・GramRecords（gram 索引を行まで引いた区画の候補の記録の数の合計。行まで引かなかったときは $null。計測が読む）・GramStale（gram 索引の目録が無いインデックスを照合した。画面が裏で索引を作る）・Truncated（上限を超えた。数えている途中でも立つ）/ HitTotal（上限を超えた分も含む件数。数えている途中は今までの件数。中止・総数の時間切れは -1）/ CountTimeout / ContentIndexFiles（照合した本文インデックスのファイルの一覧。出力で上限を超えた分を照合し直すのに使う）/ FileNames・FileNamesStamp（IncludeFileNames のとき、照合したファイル名の対象と取り込み一覧の印。searchRequestFileNames）/ Cancelled / Error・Skipped（飛ばした本文インデックスのファイルのパス）・Finished
     #   workDir: gram 索引を探すワークスペース（司令のスレッドは lib.ps1 を読み込んだときのワークスペースを覚えているため、画面から渡す）
     param (
         [string]$word,
@@ -130,7 +130,7 @@ function newSearchRequest {
         CaseSensitive = [bool]$option.CaseSensitive; FileFilter = (newFileKindFilter $option.FileKinds)
         IncludeShapes = ($option.IncludeShapes -ne $false); IncludeComments = ($option.IncludeComments -ne $false)
         IncludeFileNames = [bool]$option.IncludeFileNames; IncludeFolderNames = [bool]$option.IncludeFolderNames; FileNames = $null; FileNamesStamp = ""
-        GramUsed = $false; GramStale = $false; Narrowed = $false; NarrowReason = $null
+        GramUsed = $false; GramRecords = $null; GramStale = $false; Narrowed = $false; NarrowReason = $null
         Queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
         Stop = $false; Finished = $false; Done = 0; Total = -1; IndexTotal = -1; Scanned = 0
         Truncated = $false; HitTotal = 0; CountTimeout = $false; ContentIndexFiles = $null; Cancelled = $false; Error = $null; Skipped = @()
@@ -315,7 +315,7 @@ function invokeSearchRequestBody {
         $enumerated = @{ Index = $null }
         $index = getGramContentIndexFiles $word $request.SimpleMatch $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir `
             -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request -segmentCache $segmentCache -enumerated $enumerated
-        $request.GramUsed = ($null -ne $index)
+        $request.GramUsed = ($null -ne $index); $request.GramRecords = $(if ($null -ne $index) { $index.Gram.Records })
         markTrace "search" "司令: gram 索引で絞り終え"
         # gram 索引の絞り込みの途中で止められたとき、$null を受けて全部の列挙に進まない
         if ($request.Stop) {
@@ -371,10 +371,11 @@ ${searchPrewarmWord} = [string][char]0xE000 + [char]0xE001 + [char]0xE002
 function invokeSearchPrewarm {
     # 検索の司令のスレッドを始めたときに 1 回だけ、本文を読まない空の検索を通しておく（画面を開いてから利用者が語を打つ間に済ませる）。
     # 1 回目の検索の時間の多くは、関数を初めて動かす分と、ディレクトリと gram 索引の区画を初めて開く分のため、それを先に済ませる:
-    # 本文インデックスのファイルの列挙・gram 索引の目録と区画を開く（segmentCache に読んだ中身を残す）・照合の用意（正規表現と絞り込みの条件を作る）。
+    # 本文インデックスのファイルの列挙・gram 索引の目録と区画を開く（segmentCache に読んだ中身を残す）・照合の用意（正規表現と絞り込みの条件を作る）・
+    # 照合の関数を司令のスレッドと照合のプールの全部のスレッドで 1 回ずつ動かす（invokeSearchMatchPrewarm。メモリの中の小さな本文だけを照合する）。
     # 何も書かない（溢れの置き場も消さない・処理の記録も書かない・設定も読み書きしない）。本文インデックスのファイルは読まない（照合には空の一覧を渡す）。
     #   own         : 探すワークスペース（Workspace）。検索対象は、インデックスの置き場の直下のインデックス名ごと（画面の本物の検索と同じ形・同じ切れ目）
-    #   pool        : 照合のプール（$null 可。空の一覧なので作業は渡さない）
+    #   pool        : 照合のプール（$null 可）
     #   segmentCache: newGramSegmentCache（本当の検索と同じものを渡す）
     #   stopSignal  : Stop を持つもの。立ったら、インデックス名 1 つの列挙・区画を開く切れ目で止める（本当の検索の要求が来たとき・閉じるとき）
     # 失敗しても例外を投げない（本当の検索はそのまま行う）。最後まで通したら $true、止められた・失敗したら $false
@@ -396,10 +397,82 @@ function invokeSearchPrewarm {
             if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
         }
         [void](searchContentIndex ${searchPrewarmWord} ([hashtable[]]@()) $true 1 -pool $pool -stopSignal $stopSignal)
-        return !($null -ne $stopSignal -and $stopSignal.Stop)
+        if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
+        if (!(invokeSearchMatchPrewarm $pool $stopSignal)) { return $false }
+        # 用意で作った一時のもの（関数を初めて動かしたときのもの・照合の用意の中身）を、利用者が語を打つ前に片付ける
+        # （残すと、1 回目と 2 回目以降の検索の途中でガベージコレクションが起き、その分だけ遅くなる）。
+        # 全部のスレッドを止める回収にしない（blocking を $false にし、できれば裏で回収する）。語を打ち始めた後に用意が終わっても、画面を止めないため
+        [System.GC]::Collect(2, [System.GCCollectionMode]::Forced, $false)
+        return $true
     } catch {
         return $false
     }
+}
+
+# 照合の用意で照合する、メモリの中だけの本文インデックスのファイルのパス（開かない。この用意だけの読んだ内容の入れ物に中身を入れて渡す）
+${searchPrewarmMatchPath} = "\\?\tebunko-search-prewarm\content_index.xlsx.001.tsv"
+
+function newSearchPrewarmMatchInput {
+    # 照合の用意（invokeSearchMatchPrewarm）で照合するものを作る: @{ Files（本文インデックスのファイル 1 つの要素の並び）; Cache（その中身だけを入れた読んだ内容の入れ物）; Search（newSearchRegex） }。
+    # 中身は、用意の語（searchPrewarmWord）を含む行と含まない行を持つ、正しい形の小さな本文インデックス（照合が行を作る道まで通る）。
+    # 要素の更新日時と大きさを入れ物の中身と同じにするので、照合はファイルを開かずに入れ物の中身を使う
+    $text = convertToContentIndexText @(@{ Name = "prewarm.xlsx"; Places = @(@{ Place = "S"; Text = "a`t${searchPrewarmWord}`nb`tc" }) })
+    $item = @{ Path = ${searchPrewarmMatchPath}; Root = "\\?\tebunko-search-prewarm"; RelPath = "content_index.xlsx.001.tsv"; RelDir = ""; Ticks = 0L; Size = 0L }
+    $cache = newTsvTextCache
+    addContentIndexCacheEntry $cache $item $text $null
+    return @{ Files = [hashtable[]]@($item); Cache = $cache; Search = (newSearchRegex ${searchPrewarmWord} $true $false) }
+}
+
+# 照合の用意で、照合のプールの各スレッドが動かすスクリプト。全部の仕事が始まるまで待ってから照合する
+# （1 つのスレッドが続けて 2 つの仕事を受けず、プールの全部のスレッドが作られて照合の関数を動かすように。待つのは止める合図が立つか 2 秒まで。
+# 2 秒で全部がそろわなければ、そろわないまま照合する。全部のスレッドが作られるのは最善努力で、保証しない）
+${searchPrewarmWorkerScript} = {
+    param ($files, $regex, $textRegex, $scanMode, $cache, $native, $arrived, $stopSignal)
+    [void]$arrived.Signal()
+    $waited = [System.Diagnostics.Stopwatch]::StartNew()
+    while (!$arrived.Wait(20)) {
+        if (($null -ne $stopSignal -and $stopSignal.Stop) -or $waited.ElapsedMilliseconds -ge 2000) { break }
+    }
+    [void](searchContentIndexFiles $files 0 $files.Count $regex -1 $textRegex $scanMode $cache $null $null $null $stopSignal $null 0 64 $native)
+}
+
+function invokeSearchMatchPrewarm {
+    # 用意の空の検索（invokeSearchPrewarm）の続き。照合の関数（PowerShell の道と C# の部品）を、司令のスレッドと照合のプール（pool。$null 可）の
+    # 全部のスレッドで 1 回ずつ動かす。1 回目の検索で、プールのスレッドを作る・関数を初めて動かす・C# の部品を初めて呼ぶ分を、利用者が語を打つ間に済ませる。
+    # 照合するのはメモリの中の小さな本文インデックス（newSearchPrewarmMatchInput）だけで、ファイルは開かない・読まない・書かない。結果は捨てる。
+    # stopSignal（Stop を持つもの。$null 可）が立ったら、切れ目で止めて $false。最後まで通したら $true。プールの仕事が失敗したら例外（呼ぶ側が $false にする）
+    param (
+        $pool = $null,
+        $stopSignal = $null
+    )
+
+    $prewarmInput = newSearchPrewarmMatchInput
+    $search = $prewarmInput.Search
+    $native = getNativeCore
+    [void](searchContentIndexFiles $prewarmInput.Files 0 $prewarmInput.Files.Count $search.Regex -1 $search.TextRegex $search.ScanMode $prewarmInput.Cache $null $null $null $stopSignal $null 0 64 $native)
+    if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
+    if ($null -eq $pool) { return $true }
+    $arrived = [System.Threading.CountdownEvent]::new($pool.Size)
+    $jobs = New-Object System.Collections.Generic.Queue[hashtable]
+    try {
+        for ($i = 0; $i -lt $pool.Size; $i++) {
+            $jobs.Enqueue($pool.Submit(${searchPrewarmWorkerScript}.ToString(), @($prewarmInput.Files, $search.Regex, $search.TextRegex, $search.ScanMode, $prewarmInput.Cache, $native, $arrived, $stopSignal)))
+        }
+        while ($jobs.Count -gt 0) {
+            # 終わるのを待つ間も止める合図を見る（まだ始まっていない仕事のスレッドを作るのを待たずに、要求を先にする。残りは下で止めて捨てる）
+            $handle = $jobs.Peek().Handle
+            while (!$handle.IsCompleted) {
+                if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
+                [void]$handle.AsyncWaitHandle.WaitOne(20)
+            }
+            [void]$pool.Receive($jobs.Dequeue())
+        }
+    } finally {
+        # 受け取っていない仕事（止められたときの残り・失敗した仕事の後ろ）は止めて捨てる（失敗した仕事は Receive が捨てる）
+        foreach ($job in $jobs) { $pool.Cancel($job) }
+        $arrived.Dispose()
+    }
+    return !($null -ne $stopSignal -and $stopSignal.Stop)
 }
 
 function getSearchPrewarmTargets {

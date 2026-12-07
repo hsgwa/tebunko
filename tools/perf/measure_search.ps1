@@ -11,6 +11,7 @@
 #   Route             … 経路。gram（gram 索引で pack を絞って照合した）・all（絞らずに全部を照合した）・narrow（前の検索のヒットだけを照合し直した）
 #   PacksBeforeNarrow … 絞る前の全部の pack の数（ループの前に 1 回数える）
 #   PacksAfterNarrow  … 絞った後の、照合した pack の数（Route が all なら全部の数と同じ）
+#   GramRecords       … gram 索引を行まで引いた（C# の部品で 記録まで の区画を引いた）ときの、候補の記録（行）の数。行まで引かなかった回・前の版は $null
 #   HitPacks          … ヒットのあった pack の数（ヒットの Root・RelPath の重なりを除いた数。上限で打ち切った回は、打ち切るまでの数）
 #   ProcessReadBytes・VolumeReadBytes … その検索の間にプロセスが読んだ量・置き場のボリュームが物理的に読んだ量（バイト）
 # 検索のキャッシュ（newTsvTextCache）は、画面と同じくプロセスで 1 つを持ち続ける。1 回目は「画面を開き直した直後の検索」に当たる。
@@ -106,7 +107,8 @@ function invokeServiceSearch($service) {
     if ($null -eq $firstHitMs -and $hits -ge 1) { $firstHitMs = $totalMs }
     if ($null -eq $pageMs -and $hits -ge $PageHits) { $pageMs = $totalMs }
     $route = if ($request.ContainsKey("Narrowed") -and $request.Narrowed) { "narrow" } elseif ($request.GramUsed) { "gram" } else { "all" }
-    return @{ TotalMs = $totalMs; ShownMs = $shownMs; FirstHitMs = $firstHitMs; PageMs = $pageMs; HitTotal = $hitTotal; LoadMs = $null; ListMs = $listMs; MatchMs = $totalMs - $listMs; PacksAfterNarrow = [int]$request.IndexTotal; Route = $route; HitPacks = $hitPacks.Count; Hits = $hits; Truncated = [bool]$request.Truncated }
+    $gramRecords = $(if ($route -eq "gram" -and $request.ContainsKey("GramRecords")) { $request.GramRecords })
+    return @{ TotalMs = $totalMs; ShownMs = $shownMs; FirstHitMs = $firstHitMs; PageMs = $pageMs; HitTotal = $hitTotal; LoadMs = $null; ListMs = $listMs; MatchMs = $totalMs - $listMs; PacksAfterNarrow = [int]$request.IndexTotal; Route = $route; GramRecords = $gramRecords; HitPacks = $hitPacks.Count; Hits = $hits; Truncated = [bool]$request.Truncated }
 }
 
 function newServiceForMeasure($cache) {
@@ -151,7 +153,7 @@ $runspaceScript = {
     $files = $found[$filesName]
     $r = & $searchIndex $word $files $simple $Limit -cache $cache
     $hitPacks = @($r.Hits | ForEach-Object { "$($_.Root)|$($_.RelPath)" } | Select-Object -Unique).Count
-    @{ LoadMs = $load; ListMs = $list; MatchMs = $step.Elapsed.TotalMilliseconds; TotalMs = $total.Elapsed.TotalMilliseconds; ShownMs = $total.Elapsed.TotalMilliseconds; FirstHitMs = $null; PageMs = $null; HitTotal = $null; PacksAfterNarrow = $files.Count; Route = "all"; HitPacks = $hitPacks; Hits = $r.Hits.Count; Truncated = [bool]$r.Truncated }
+    @{ LoadMs = $load; ListMs = $list; MatchMs = $step.Elapsed.TotalMilliseconds; TotalMs = $total.Elapsed.TotalMilliseconds; ShownMs = $total.Elapsed.TotalMilliseconds; FirstHitMs = $null; PageMs = $null; HitTotal = $null; PacksAfterNarrow = $files.Count; Route = "all"; GramRecords = $null; HitPacks = $hitPacks; Hits = $r.Hits.Count; Truncated = [bool]$r.Truncated }
 }
 function invokeRunspaceSearch($cache) {
     $ps = [powershell]::Create()
@@ -194,7 +196,7 @@ try {
         $r = if ($mode -eq "service") { invokeServiceSearch $service } else { invokeRunspaceSearch $cache }
         $io = getColdRatio $before (getReadCounters $volume)
         $row = [ordered]@{ N = $i; TotalMs = (roundMs $r.TotalMs); ShownMs = (roundMs $r.ShownMs); FirstHitMs = (roundMs $r.FirstHitMs); PageMs = (roundMs $r.PageMs); HitTotal = $r.HitTotal; LoadMs = (roundMs $r.LoadMs); ListMs = (roundMs $r.ListMs)
-            MatchMs = (roundMs $r.MatchMs); ReadyMs = $(if ($i -eq 1) { roundMs $readyMs }); Route = $r.Route; PacksBeforeNarrow = $allPacks; PacksAfterNarrow = $r.PacksAfterNarrow; HitPacks = $r.HitPacks; Hits = $r.Hits; Truncated = $r.Truncated
+            MatchMs = (roundMs $r.MatchMs); ReadyMs = $(if ($i -eq 1) { roundMs $readyMs }); Route = $r.Route; PacksBeforeNarrow = $allPacks; PacksAfterNarrow = $r.PacksAfterNarrow; GramRecords = $r.GramRecords; HitPacks = $r.HitPacks; Hits = $r.Hits; Truncated = $r.Truncated
             VolumeReadBytes = $io.VolumeReadBytes; ProcessReadBytes = $io.ProcessReadBytes; ColdRatio = $io.ColdRatio }
         $snap = getProcessSnapshot
         foreach ($k in $snap.Keys) { $row[$k] = $snap[$k] }

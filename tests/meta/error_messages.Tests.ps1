@@ -30,8 +30,10 @@ BeforeAll {
         @{ Pattern = '^PDF.+読めません。$'; Reason = "PDF の読み取りの失敗の文言。errors.md の「PDF で始まる文言」の行にまとめて載せている" }
         @{ Text = "Windows のあるドライブを取れない"; Reason = "開発者向けの内部エラー（Office の入っているかを調べる処理が、環境の異常で止まる。利用者の画面・ログに出る前に別の文言になる）" }
         @{ Text = "newAppMutex: ツールの名前（app）が空です"; Reason = "開発者向けの内部エラー（呼び出し側の書き間違いを知らせる）" }
+        @{ Text = "xlsx を読むときは、シートの流れ読みの上限（sheetStreamMaxBytes）を渡してください。"; Reason = "開発者向けの内部エラー（readNativeOfficeUnits の呼び出し側の渡し忘れを知らせる。取り込みの呼び出し readWorkbookObjectUnits はいつも渡す）" }
         @{ Text = "joinWorkerScript: つなぐ本体の構文エラーです: {}"; Reason = "開発者向けの内部エラー（単一 .ps1 版を作るときの確かめ）" }
         @{ Text = "WorkerPool は閉じています。"; Reason = "開発者向けの内部エラー（閉じたあとの呼び出しを知らせる）" }
+        @{ Text = "C# の部品が書いた gram 索引の区画の長さが、見出しと合いません"; Reason = "内部の合図（C# の部品が書いた区画の確かめ。newGramSegmentsOf が受けて、PowerShell の道で区画を作り直す。利用者には出ない）" }
         @{ Text = "(埋め込みから出す文字)"; Reason = "メッセージではない（サイズの上限のログに、埋め込む値として出る部品の名前 PartName。ログの行は log-warnings.md に載せている）" }
         @{ Text = "{} が起動しているため、更新に使用できません"; Reason = "内部の合図（利用者の Office アプリが起動しているため、そのファイルを次回に回す。取り込み一覧にもログにも出ない）" }
         @{ Pattern = '^インデックスのファイル「\{\}」を読み込めません（大きさが上限（\{\} MB）を超えています）。エクスポートした側で'; Reason = "変数をたどると、大きさの原因と読み取りの原因が組み合わさって出るが、実際には出ない組み合わせ（大きさで断る文言と読み取りで断る文言は、それぞれ gui/messages-index-ops.md に載せている）" }

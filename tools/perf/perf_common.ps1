@@ -234,6 +234,14 @@ function getRouteCounts {
     return $counts
 }
 
+function formatPerfRoute {
+    # 検索の表の「経路（1 回目）」。gram 索引を行まで引いた回は、候補の記録（行）の数を添える（例 gram（行まで 814 行））。経路が無ければ –
+    param ($search)
+    if (!$search.Route) { return "–" }
+    if ($null -ne $search.GramRecords -and "$($search.GramRecords)" -ne "") { return ("{0}（行まで {1:N0} 行）" -f $search.Route, [long]$search.GramRecords) }
+    return [string]$search.Route
+}
+
 function formatPerfRoutes {
     # 検索の表の「経路（回数）」。例 gram 3・all 1
     param ($routeCounts)
@@ -359,13 +367,43 @@ function getPerfGramLines {
     if ($gram.Skipped) {
         return @("gram 索引は作らなかった（$($gram.Skipped)）。この結果の検索は gram 索引なしの数字になる。")
     }
-    return @(
+    $lines = @(
         "pack の作成のあと、検索が使う gram 索引を作った（updateGramIndexes。作成の失敗は、そのインデックスを飛ばして続ける）。",
         "",
         "| gram 索引の作成 | ファイル | 合計 | 失敗したインデックス |",
         "|---|---|---|---|",
         ("| {0:N1} 秒 | {1:N0} | {2:N1} MB | {3} |" -f $gram.Seconds, $gram.Files, $gram.MB, $gram.Failed)
     )
+    # 区画の細かさとメモリのピーク（測る版が出したときだけ。record は C# の部品が作る 記録まで の区画）
+    if ($null -ne $gram.PeakWorkingSetMB) {
+        $kind = if ($gram.Granularity) { $gram.Granularity } else { "不明" }
+        $lines += @("", ("区画の細かさは {0}。作成の後に読んだプロセスのワーキングセットのピークは {1:N1} MB（pack を作った回は、その分を含む）。" -f $kind, $gram.PeakWorkingSetMB))
+    }
+    return $lines
+}
+
+function getPerfGramGranularity {
+    # gram 索引の置き場（gramRoot）の区画の細かさ（record・document）を、出てきた順に , でつないで返す。読めない・測る版に読み手が無いときは空
+    param (
+        [string]$gramRoot
+    )
+
+    if (!(Get-Command openGramSegment -CommandType Function -ErrorAction SilentlyContinue) -or ![System.IO.Directory]::Exists($gramRoot)) {
+        return ""
+    }
+    $kinds = New-Object System.Collections.Generic.List[string]
+    foreach ($dir in [System.IO.Directory]::GetDirectories($gramRoot)) {
+        $toc = readGramToc $dir
+        if ($null -eq $toc) { continue }
+        foreach ($entry in $toc.Segments) {
+            $segment = openGramSegment "$dir\$($entry.Name)" $entry.Length
+            if ($null -eq $segment) { continue }
+            $kind = [string]$segment.Header.Granularity
+            closeGramSegments @($segment)
+            if ($kind -and !$kinds.Contains($kind)) { $kinds.Add($kind) }
+        }
+    }
+    return ($kinds -join ",")
 }
 
 function startResourceMonitor {
@@ -1105,4 +1143,72 @@ function getFullExportProblems {
         }
     }
     return $problems.ToArray()
+}
+
+function getPerfGramStepItems {
+    # インデックス作成を重ねる計測（measure_gram_steps.ps1）で、回 step（1 から）に書き換える本文インデックスのファイルの番号（0 から count - 1）を返す。
+    # 回ごとに touch 個ずつ、前の回の続きから選ぶ（count を超えたら頭に戻る）。同じ回の中では重ならない（touch が count より多ければ count 個）
+    param (
+        [int]$count,
+        [int]$step,
+        [int]$touch
+    )
+
+    if ($count -le 0 -or $touch -le 0 -or $step -le 0) { return , [int[]]@() }
+    $take = [Math]::Min($touch, $count)
+    $list = New-Object 'int[]' $take
+    for ($j = 0; $j -lt $take; $j++) {
+        $list[$j] = [int]((([long]$step - 1) * $touch + $j) % $count)
+    }
+    return , $list
+}
+
+function getPerfGramStepsLines {
+    # インデックス作成を重ねたときの gram 索引の作成（measure_gram_steps.ps1 の結果）の Markdown の行を返す。
+    #   results: 結果の並び（@{ Side（base・target）; Label; Round; Files; Touch; Steps（@{ Step; Seconds; Files; Recounted; Segments } の並び。Step 0 は初めの作成） }）
+    # 測った ref ごとに、初めの作成・重ねた回の合計と最大の時間（組の平均）を出し、前と後があれば比（後 ÷ 前）を出す。回ごとの表は組 1 のもの
+    param (
+        [object[]]$results
+    )
+
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add("## gram 索引の作成（インデックス作成を重ねたとき）")
+    $lines.Add("")
+    if ($results.Count -eq 0) {
+        $lines.Add("結果が無い。")
+        return $lines.ToArray()
+    }
+    $first = $results[0]
+    $lines.Add(("本文インデックスのファイル {0:N0} 個から gram 索引を作り（回 0）、そのあと回ごとに {1:N0} 個のファイルの更新日時を変えて、作成（updateGramIndexes）を重ねた。値は組の平均（組ごとに前と後の順を入れ替える）。数え直しは、まとめ直した区画から数え直したファイルの数（測る版が出したときだけ）。" -f $first.Files, $first.Touch))
+    $lines.Add("")
+    $lines.Add("| ref | 組 | 回 0（初めの作成） | 重ねた回の合計 | 重ねた回の最大 | 数えたファイル（重ねた回の合計） | 数え直し（重ねた回の合計） | 最後の区画の数 |")
+    $lines.Add("|---|---|---|---|---|---|---|---|")
+    $totals = [ordered]@{}
+    foreach ($side in @($results | ForEach-Object { $_.Side } | Select-Object -Unique)) {
+        $mine = @($results | Where-Object { $_.Side -eq $side })
+        $initial = @($mine | ForEach-Object { [double]@($_.Steps)[0].Seconds })
+        $sums = @($mine | ForEach-Object { $s = 0.0; foreach ($r in @($_.Steps)[1..(@($_.Steps).Count - 1)]) { $s += [double]$r.Seconds }; $s })
+        $maxima = @($mine | ForEach-Object { (@($_.Steps)[1..(@($_.Steps).Count - 1)] | ForEach-Object { [double]$_.Seconds } | Measure-Object -Maximum).Maximum })
+        $files = @($mine[0].Steps)[1..(@($mine[0].Steps).Count - 1)] | ForEach-Object { [long]$_.Files } | Measure-Object -Sum
+        $recounted = @(@($mine[0].Steps)[1..(@($mine[0].Steps).Count - 1)] | Where-Object { $null -ne $_.Recounted } | ForEach-Object { [long]$_.Recounted })
+        $recountText = if ($recounted.Count -gt 0) { "{0:N0}" -f ($recounted | Measure-Object -Sum).Sum } else { "-" }
+        $totals[$side] = ($sums | Measure-Object -Average).Average
+        $lines.Add(("| {0} | {1} | {2:N2} 秒 | {3:N2} 秒 | {4:N2} 秒 | {5:N0} | {6} | {7} |" -f $mine[0].Label, $mine.Count, ($initial | Measure-Object -Average).Average,
+                $totals[$side], ($maxima | Measure-Object -Average).Average, $files.Sum, $recountText, @($mine[0].Steps)[-1].Segments))
+    }
+    if ($totals.Contains("base") -and $totals.Contains("target") -and $totals["base"] -gt 0) {
+        $lines.Add("")
+        $lines.Add(("重ねた回の合計の比（後 ÷ 前）: {0:N2}" -f ($totals["target"] / $totals["base"])))
+    }
+    $lines.Add("")
+    $lines.Add("回ごと（組 1）:")
+    $lines.Add("")
+    $sides = @($results | Where-Object { $_.Round -eq 1 })
+    $lines.Add("| 回 | " + (($sides | ForEach-Object { "$($_.Label) 秒 | 数えた | 区画" }) -join " | ") + " |")
+    $lines.Add("|---|" + (($sides | ForEach-Object { "---|---|---" }) -join "|") + "|")
+    for ($i = 0; $i -lt @($first.Steps).Count; $i++) {
+        $cells = @($sides | ForEach-Object { $r = @($_.Steps)[$i]; if ($null -eq $r) { "- | - | -" } else { "{0:N2} | {1:N0} | {2}" -f [double]$r.Seconds, [long]$r.Files, $r.Segments } })
+        $lines.Add("| $i | " + ($cells -join " | ") + " |")
+    }
+    return $lines.ToArray()
 }

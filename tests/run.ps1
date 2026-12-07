@@ -54,19 +54,18 @@ $config.Filter.ExcludeTag = $ExcludeTag
 if ($Tag) { $config.Filter.Tag = $Tag }
 $config.Output.Verbosity = if ($Quiet) { "None" } else { "Normal" }
 
-if ($ResultFile -and !$Ci) {
+# 結果の XML（NUnit）は、Pester に書かせず、流し終えてから書く（下の protectResultForXml）。
+# テストの名前・-TestCases の値・失敗の文言に XML で使えない文字（RS などの制御文字）があると、Pester の書き出しが例外で止まるため
+if ($Ci) {
+    $ResultFile = "$outDir\results.xml"
+} elseif ($ResultFile) {
     $ResultFile = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ResultFile)
+}
+if ($ResultFile) {
     [System.IO.Directory]::CreateDirectory((Split-Path $ResultFile -Parent)) | Out-Null
-    $config.TestResult.Enabled = $true
-    $config.TestResult.OutputFormat = "NUnitXml"
-    $config.TestResult.OutputPath = $ResultFile
 }
 
 if ($Ci) {
-    [System.IO.Directory]::CreateDirectory($outDir) | Out-Null
-    $config.TestResult.Enabled = $true
-    $config.TestResult.OutputFormat = "NUnitXml"
-    $config.TestResult.OutputPath = "$outDir\results.xml"
     # カバレッジの対象は判断層・状態層だけにする（画面層は自動テストの対象外）。
     # ブレークポイントを使う計測は遅いため、使わない計測（Profiler）にする
     $config.CodeCoverage.Enabled = $true
@@ -103,6 +102,12 @@ if ($guardReport.ExitCode -ne 0) {
 if (!$result) {
     Write-Host "テストを実行できませんでした（-Path $($Path -join ',')）。" -ForegroundColor Red
     exit 1
+}
+
+if ($ResultFile) {
+    . "$PSScriptRoot\helpers\result_xml.ps1"
+    protectResultForXml $result
+    Export-NUnitReport -Result $result -Path $ResultFile
 }
 
 # 探索や BeforeAll で失敗したファイル・ブロックはテストの失敗数に入らないため、足して数える
