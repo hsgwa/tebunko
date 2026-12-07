@@ -4954,7 +4954,7 @@
 <li>アプリケーション制御や EDR から見ると「powershell.exe が署名の無い DLL を読み込む」形になる。</li>
 </ul>
 <h3 id="ビルドと版の印">ビルドと版の印<a class="headerlink" href="#ビルドと版の印" title="Permanent link">&para;</a></h3>
-<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（4）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。まだ呼ばない。下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。まだ呼ばない。下の <a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">.xlsx のブックの読み手</a>）。</p>
+<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（5）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>MatchRange.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。まだ呼ばない。下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。まだ呼ばない。下の <a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">.xlsx のブックの読み手</a>）。</p>
 <p><strong>決定:</strong> ソースは配布物に入れ、導入のときに <code>build.ps1</code> でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
 <p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
 <p><strong>具体的な形:</strong></p>
@@ -5160,7 +5160,7 @@
 </tbody>
 </table>
 <h3 id="索引の問い合わせt4">索引の問い合わせ（T4）<a class="headerlink" href="#索引の問い合わせt4" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> 検索で gram 索引を引くとき（<code>getGramContentIndexFiles</code>。<a href="../../index-data/gram-index/#使う条件と順序">gram 索引 の「使う条件と順序」</a>）、DLL があり、区画が 記録まで のときは、C# の部品（<code>scripts/native/GramQuery.cs</code>）で記録の一覧を引き、同じ記録（行）が絞りの条件の全部の節を満たす文書だけを候補にする。照合は今と同じく、候補の文書（本文インデックスのファイル）を頭から全部読む。DLL が無い・区画が 文書まで・記録の一覧が読めないときは、今の PowerShell の道で文書の一覧だけで絞る（ファイルまで）。</p>
+<p><strong>決定:</strong> 検索で gram 索引を引くとき（<code>getGramContentIndexFiles</code>。<a href="../../index-data/gram-index/#使う条件と順序">gram 索引 の「使う条件と順序」</a>）、DLL があり、区画が 記録まで のときは、C# の部品（<code>scripts/native/GramQuery.cs</code>）で記録の一覧を引き、同じ記録（行）が絞りの条件の全部の節を満たす文書だけを候補にする。記録の表と場所の表があれば、候補の文書ごとに、候補の行だけを本文の途中から読む道しるべも返し、照合（T5）が候補の行だけを読む（<a href="../../search/speed/#候補の行だけを読むdll-があるとき">検索を速くする仕組み の「候補の行だけを読む」</a>）。DLL が無い・区画が 文書まで・記録の一覧が読めないときは、今の PowerShell の道で文書の一覧だけで絞る（ファイルまで）。</p>
 <p><strong>意図:</strong> 語の 2-gram を全部含むが、同じ行には含まない文書（散らばる語）を、本文を読む前に外す。照合する本文の量が減り、冷えた 1 回目の時間が候補の大きさに比例して延びるのを抑える。当たりは 1 行に収まるので、結果は文書まで で絞ったときと同じ。</p>
 <p><strong>具体的な形:</strong></p>
 <table>
@@ -5177,11 +5177,11 @@
 </tr>
 <tr>
 <td>頼み・答え</td>
-<td><code>GramQueryRequest</code>（区画のストリーム・文書の数・2-gram の数・部分の場所・節ごとの 2-gram・塊の始まりを全部確かめるか）→ <code>GramQueryResult</code>（読めたか・理由・候補の文書の番号・文書ごとの候補の記録の番号（全部の記録のときは null）・候補の記録の数）</td>
+<td><code>GramQueryRequest</code>（区画のストリーム・文書の数・2-gram の数・部分の場所・節ごとの 2-gram・塊の始まりを全部確かめるか）・記録の表と場所の表の場所（無ければ -1）→ <code>GramQueryResult</code>（読めたか・理由・候補の文書の番号・文書ごとの候補の記録の番号（全部の記録のときは null）・候補の記録の数・文書ごとの道しるべ <code>RecordRange</code>（候補の記録（どの場所にも入らないものを除く）・記録の表の点の間隔と点・候補の記録を含む場所の記録の範囲と場所の文字。表なし・全部の記録が候補・表が決まりに合わない文書は null）・表が読めなかったか）</td>
 </tr>
 <tr>
 <td>C# が読むもの</td>
-<td>PowerShell が開いて渡した区画のストリームだけ（読むだけ。閉じるのも PowerShell。ハンドルは検索ごとに閉じる今の決まりのまま）。読むのは、辞書の二分探索・引く 2-gram の文書の一覧の行・記録の一覧の頭と塊の始まりと塊・文書の表の記録の数</td>
+<td>PowerShell が開いて渡した区画のストリームだけ（読むだけ。閉じるのも PowerShell。ハンドルは検索ごとに閉じる今の決まりのまま）。読むのは、辞書の二分探索・引く 2-gram の文書の一覧の行・記録の一覧の頭と塊の始まりと塊・文書の表の記録の数と、候補の文書の記録の表の点と場所の表の場所（区画を初めて引くときは、2 つの表の文書ごとの始まりの表全部も読んで確かめる）</td>
 </tr>
 <tr>
 <td>形式の定数</td>
@@ -5197,7 +5197,7 @@
 </tr>
 <tr>
 <td>返すもの</td>
-<td>検索の結果に足すのは、候補の記録の数（<code>Gram.Records</code>。検索の要求の <code>GramRecords</code>。計測が読む）だけ。文書ごとの候補の記録の番号は、候補の行だけを本文の途中から読む変更で使う</td>
+<td>検索の結果に足すのは、候補の記録の数（<code>Gram.Records</code>。検索の要求の <code>GramRecords</code>。計測が読む）と、候補の行だけを読むファイルの数（<code>Gram.Ranged</code>）。道しるべは、<code>getGramContentIndexFiles</code> が照合するファイル（列挙した要素の写し）の <code>Range</code> に入れ、照合（T5）に渡す。記録の表か場所の表が読めなかった区画（<code>TablesUnreadable</code>）は、開いた区画の入れ物に覚えて次から表を渡さない</td>
 </tr>
 <tr>
 <td>同じ結果の確かめ</td>
@@ -5219,7 +5219,8 @@
 <li>C# に写した規則: <code>readContentIndexPlaces</code>（場所の名前の組み立て <code>convertContentIndexMetaToPlace</code>・値の戻し <code>decodeContentIndexValue</code>・開いてよい名前 <code>testSourceBookName</code>・種類 <code>getContentIndexFileKind</code>・セル番地の行 <code>testCellPrefixedPlace</code>・開始行）・<code>testCellPrefixedHit</code>・<code>truncateHitLine</code>・<code>testContentIndexCountable</code>・<code>countContentIndexLineHits</code>。文字列の比べは PowerShell に合わせる: <code>-eq</code>・<code>-contains</code> は InvariantCulture の、<code>[ordered]</code>・hashtable のキー（Office の拡張子の表・メタ情報のキー）は CurrentCulture の、大文字と小文字を区別しない比べ（どちらもソフトハイフンのような無視される文字を無視する。序数の比べにすると、こうした文字を含む名前で結果が変わる）。</li>
 <li>中止: C# は、ファイルの途中では件数の合図の止める印（<code>Gate[0]</code>）だけを見る。見る所は PowerShell の道と同じで、ヒット（数えるだけの間は数えた 1 件）が合図を見る間隔（<code>checkEvery</code>）に達するごとと、数えるだけの 1 行ずつの照合（<code>filter</code>・<code>scan</code>）の 1,024 行ごと。数えるだけの <code>lines</code> の照合でファイルの残りをまとめて数える所（<code>countContentIndexLineHits</code>）は、途中で見ない。PowerShell の道はこれらの所で要求の <code>Stop</code> も見るが、C# の道は要求の <code>Stop</code> をファイル 1 件ごとにだけ見る（ファイルを読む前。PowerShell の道と同じ所）。合図は上限のある検索にだけあるので、上限の無い検索（全件の出力の照合し直しなど）は、C# の道ではファイル 1 つの照合の途中で止まらない（ファイル 1 つは C# なら数十ミリ秒）。</li>
 <li>読んだ内容の使い回し: C# の道は、キャッシュに中身と、C# が読んだ場所の一覧（<code>ContentPlace[]</code>。<code>readContentIndexPlaces</code> の要素と同じ項目の名前）を入れる（入れる前に、一致しなくても場所の一覧を読んで形を確かめる。崩れたファイルは今と同じく飛ばし、キャッシュに入れない）。PowerShell の道と前後の行の読み（<code>readContentIndexLines</code>）は、同じ項目の名前で読んで使い回す。場所の一覧が無いもの（キャッシュにあって一致しなかったもの）は、使うときに読んで入れる（<code>getCachedContentIndexPlaces</code>）。</li>
-<li>口の版（<code>NativeInfo.Contract</code>・<code>$script:nativeContract</code>）は 4（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 <code>XmlMaxDepth</code> を足したときに 3、gram 索引を数える頼み <code>GramScanRequest</code> に場所を始めるキー <code>PlaceKeys</code> と記録の表の点の間隔 <code>Interval</code> を足したとき（無いと例外にする）に 4。土台の空の形は 1）。</li>
+<li>候補の行だけを途中から読む: gram 索引を行まで引けたファイル（照合するファイルの要素の <code>Range</code>。<a href="#索引の問い合わせt4">索引の問い合わせ（T4）</a>）は、PowerShell がファイルを読まずに <code>matchNativeContentIndexRange</code> で頼みに道しるべ（<code>Range</code>）・読むファイル（<code>Path</code>）・索引に載っていた更新日時と大きさ（<code>Ticks</code>・<code>Size</code>）を入れて <code>Matcher.Run</code> を呼ぶ（本文 <code>Text</code> は渡さない）。C# は読むだけでファイルを開き、候補の行の手前の点へ Seek して候補の行だけを照合する（<code>scripts/native/MatchRange.cs</code>）。途中から読めないとき（読む間に置き換わった・BOM が UTF-16LE でない・1 行目が読める版の行でない・点が行の頭を指さない）は、読んだ分を捨てて <code>RangeFailed</code> を返し、PowerShell が今の道（全体を読んで照合）でやり直す。途中から読んだ中身はキャッシュに入れない。全体がキャッシュにあるファイル・大きすぎるファイルは、途中から読まずに今の道で照合する。細部は <a href="../../search/speed/#候補の行だけを読むdll-があるとき">検索を速くする仕組み の「候補の行だけを読む」</a>。</li>
+<li>口の版（<code>NativeInfo.Contract</code>・<code>$script:nativeContract</code>）は 5（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 <code>XmlMaxDepth</code> を足したときに 3、gram 索引を数える頼み <code>GramScanRequest</code> に場所を始めるキー <code>PlaceKeys</code> と記録の表の点の間隔 <code>Interval</code> を足したとき（無いと例外にする）に 4、照合の頼み <code>MatchRequest</code> に候補の行だけを読む道しるべ <code>Range</code>（と <code>Path</code>・<code>Ticks</code>・<code>Size</code>。<code>Range</code> があるときは本文 <code>Text</code> が無くてよい）を、索引の問い合わせの頼みと答えに記録の表と場所の表を足したときに 5。土台の空の形は 1）。</li>
 <li>C# の部品の誤り（形の崩れ <code>InvalidDataException</code> のほかの例外）は、ファイルを飛ばして隠さず、検索の失敗にする（<code>matchNativeContentIndexFile</code> が例外に印を付け、<code>searchContentIndexFiles</code> の catch が投げ直す）。形の崩れ・読めない・大きすぎるファイルは、PowerShell の道と同じく飛ばして <code>Skipped</code> に入れる。</li>
 </ul>
 <p><strong>ヒットの型:</strong> C# の道のヒットは <code>Tebunko.Native.Hit</code>（<code>Root</code>・<code>RelPath</code>・<code>RelDir</code>・<code>FileName</code>・<code>Book</code>・<code>Location</code>・<code>LineNumber</code>・<code>Line</code>）。PowerShell の道は今の <code>pscustomobject</code> のまま。</p>
@@ -5633,21 +5634,21 @@
 <tr>
 <td>T3 索引の作成</td>
 <td>本文インデックスの並び → 索引の区画</td>
-<td><code>updateGramIndexOf</code>（入った。上の <a href="#索引の作成t3">索引の作成（T3）</a>。記録の表と場所の表も作る。使うのは途中から読む変更）</td>
+<td><code>updateGramIndexOf</code>（入った。上の <a href="#索引の作成t3">索引の作成（T3）</a>。記録の表と場所の表も作る）</td>
 <td>PowerShell が「文書まで」の区画を作る</td>
 <td>文書の一覧が同じ</td>
 </tr>
 <tr>
 <td>T4 索引の問い合わせ</td>
 <td>絞りの条件 → 候補（ファイルと記録の範囲）</td>
-<td><code>getGramContentIndexFiles</code>（入った。上の <a href="#索引の問い合わせt4">索引の問い合わせ（T4）</a>。候補の記録の番号を照合に渡すのは、途中から読む変更で足す）</td>
+<td><code>getGramContentIndexFiles</code>（入った。上の <a href="#索引の問い合わせt4">索引の問い合わせ（T4）</a>。候補の記録と道しるべを照合に渡す）</td>
 <td>PowerShell が文書まで絞る</td>
 <td>最後は照合を通るので結果は同じ（<code>gram_query_native.Tests.ps1</code>）</td>
 </tr>
 <tr>
 <td>T5 照合</td>
 <td>本文・候補・照合の条件 → ヒットの並び</td>
-<td><code>searchContentIndexFiles</code> のファイル 1 つ分（入った。<a href="#照合t5">照合（T5）</a>。候補は行まで絞る索引を入れるときに足す）</td>
+<td><code>searchContentIndexFiles</code> のファイル 1 つ分（入った。<a href="#照合t5">照合（T5）</a>。候補の行だけを途中から読む道も入った）</td>
 <td>今の実装</td>
 <td>ヒットの並びが同じ（<code>native_match.Tests.ps1</code>）</td>
 </tr>
