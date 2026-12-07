@@ -51,4 +51,24 @@ Describe "テストの実行口" -Tag Meta {
     It "-All は Gui も流す" {
         invokeGuiRunner @("-All") | Should -Be 0
     }
+
+    It "名前・-TestCases の値・失敗の文言に XML で使えない文字があっても、結果の XML を書き、失敗の数を終了コードにする" {
+        # 制御文字（RS）と対になっていないサロゲートを、名前に出る値・出ない値・失敗の文言に置く
+        $controlSample = "$TestDrive\control_sample.Tests.ps1"
+        Set-Content -LiteralPath $controlSample -Encoding UTF8 -Value @(
+            'Describe "制御文字の見本" -Tag Unit {'
+            '    It "名前に出る <name>" -TestCases @(@{ name = "a$([char]0x1E)b" }) { param ($name) 1 | Should -Be 1 }'
+            '    It "名前に出ない" -TestCases @(@{ text = "前$([char]0xD800)後" }, @{ text = "c$([char]0x1E)" }) { param ($text) 1 | Should -Be 1 }'
+            '    It "失敗の文言に出る" { "x$([char]0x1E)y" | Should -Be "x" }'
+            '}'
+        )
+        $xmlPath = "$TestDrive\control_results.xml"
+        & powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $runner -Path $controlSample -ResultFile $xmlPath -Quiet | Out-Null
+        $LASTEXITCODE | Should -Be 1
+        $xml = New-Object System.Xml.XmlDocument
+        $xml.Load($xmlPath)
+        @($xml.SelectNodes("//test-case")).Count | Should -Be 4
+        @($xml.SelectNodes("//test-case[@result='Failure']")).Count | Should -Be 1
+        $xml.SelectSingleNode("//test-case[@result='Failure']/failure/message").InnerText | Should -Match ([regex]::Escape('\u001E'))
+    }
 }

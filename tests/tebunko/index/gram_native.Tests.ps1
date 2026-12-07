@@ -380,20 +380,17 @@ BeforeAll {
 
 Describe "C# の部品で作る 記録まで の区画" -Tag Io -Skip:(!$dllPlaced) {
     It "<name>: 文書まで の部分が PowerShell の区画とバイト単位で同じで、記録の一覧が本文を数えた答えと同じ" -TestCases @(
-        @{ name = "文字のそろえ方（大文字・トルコ語の İ と ı・ß と ẞ・ケルビン・オーム・全角・Σ と ς・デザレット文字・ムタヴルリ・チェロキー）"; texts = { @(
+        @{ name = "文字のそろえ方（大文字・トルコ語の İ と ı・ß と ẞ・ケルビン・オーム・全角・Σ と ς・デザレット文字・ムタヴルリ・チェロキー）"; texts = @(
                 "$([char]0x1E) 版=2`nABC Hello WORLD İstanbul ıi`nStraße ẞ $([char]0x212A) $([char]0x2126)`n",
-                "$([char]0x1E) 版=2`n$([char]0x1E) ファイル=a.xlsx`nＡＢＣ ａｂｃ ΣΑΣ ς`n$([char]0xD801)$([char]0xDC00)$([char]0xD801)$([char]0xDC28) $([char]0x1C90)$([char]0x13A0)$([char]0xA7AE)`n") } }
-        @{ name = "区切り（タブ・空白・U+2028・U+3000・行頭でない RS・CR・空の行・最後に改行が無い）"; texts = { @(
+                "$([char]0x1E) 版=2`n$([char]0x1E) ファイル=a.xlsx`nＡＢＣ ａｂｃ ΣΑΣ ς`n$([char]0xD801)$([char]0xDC00)$([char]0xD801)$([char]0xDC28) $([char]0x1C90)$([char]0x13A0)$([char]0xA7AE)`n") }
+        @{ name = "区切り（タブ・空白・U+2028・U+3000・行頭でない RS・CR・空の行・最後に改行が無い）"; texts = @(
                 "$([char]0x1E) 版=2`n見積`t書 契約$([char]0x2028)期間　要約`r`n`n`nA$([char]0x1E)B 該当`n$([char]0x1E) シート=S`n最後の行",
                 "`n`n$([char]0x1E) 版=2",
-                "か$([char]0x3099)が ｱア あア") } }
-        @{ name = "メタ情報の行だけ・1 文字だけ・空のファイル"; texts = { @("$([char]0x1E) 版=2`n$([char]0x1E) ファイル=b.xlsx`n", "あ", "") } }
-        @{ name = "不正なサロゲート（上位だけ・下位だけ）"; texts = { @("前$([char]0xD800)後 単独$([char]0xDC00)の下位`n$([char]0xD83D)$([char]0xDE00)絵文字") } }
+                "か$([char]0x3099)が ｱア あア") }
+        @{ name = "メタ情報の行だけ・1 文字だけ・空のファイル"; texts = @("$([char]0x1E) 版=2`n$([char]0x1E) ファイル=b.xlsx`n", "あ", "") }
+        @{ name = "不正なサロゲート（上位だけ・下位だけ）"; texts = @("前$([char]0xD800)後 単独$([char]0xDC00)の下位`n$([char]0xD83D)$([char]0xDE00)絵文字") }
     ) {
         param ($name, $texts)
-        # 本文は ScriptBlock で渡し、ここで作る。制御文字（RS など）や不正なサロゲートを -TestCases の値に直接置くと、
-        # Pester が結果の XML（NUnit）に値を書くところで失敗し、テストが全部通っても実行が失敗になるため
-        $texts = @(& $texts)
         $base = "$TestDrive\n$([guid]::NewGuid().ToString('N'))"
         for ($i = 0; $i -lt $texts.Count; $i++) { putRawContentIndex "$base\index" "f$i" $texts[$i] }
         assertSameAsPowerShell (buildBothWays $base)
