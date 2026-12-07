@@ -218,14 +218,14 @@ function extractWorkbook {
             $chartFailures = New-Object System.Collections.Generic.List[string]
             $chartSizeFailures = New-Object System.Collections.Generic.List[object]
             try {
-                $objectUnits = readXlsxObjectUnits $copyPath $chartFailures $chartSizeFailures
+                $objectUnits = readWorkbookObjectUnits $copyPath $chartFailures $chartSizeFailures
             } catch {
                 # サイズの上限を超えたとき（ZipSizeLimitException）は、原因を調べられるよう部品名・大きさ・
                 # 部品ごとか合計かをインデックス作成のログに書く。画面には出さない（悪用のヒントになるため）
                 writeZipSizeLimitLog $_.Exception
                 writeIndexerLog "    図形・コメントを読み取れませんでした: $($_.Exception.Message)" "Yellow"
             }
-            # 1つのグラフ・SmartArt・シートのヘッダー/フッターが読めなくても、そこだけを空にしてほかは読む（readXlsxObjectUnits）。
+            # 1つのグラフ・SmartArt・シートのヘッダー/フッターが読めなくても、そこだけを空にしてほかは読む（readWorkbookObjectUnits）。
             # shared/ はツールを知らないため、読めなかった部品の名前・サイズの上限の詳細をここでログに書く
             foreach ($sizeFailure in $chartSizeFailures) {
                 writeZipSizeLimitLog $sizeFailure
@@ -567,6 +567,27 @@ function readDocumentUnits {
         return (readDocxUnits $readPath $failures $sizeFailures)
     }
     return (readPptxUnits $readPath $failures $sizeFailures)
+}
+
+function readWorkbookObjectUnits {
+    # Excel の新形式（ZIP）のブックの図形・コメント・ヘッダー/フッターを読み、場所ごとの行（ユニット）を返す（セルの値は読まない）。
+    # C# の部品（getNativeCore）が使えれば C# の読み手で読み、使えない・C# が読まなかった（読めない部品がある・上限を超えた・壊れているなど）ときは、
+    # 今の PowerShell の読み手（readXlsxObjectUnits）で読む。読めなかった部品の記録（failures・sizeFailures）と例外は、PowerShell の読み手が作る。
+    # どちらで読んでも結果は同じ（tests/tebunko/core/native_xlsx_objects.Tests.ps1）
+    param (
+        [string]$path,
+        [System.Collections.Generic.List[string]]$failures,
+        [System.Collections.Generic.List[object]]$sizeFailures
+    )
+
+    $core = getNativeCore
+    if ($null -ne $core) {
+        $native = readNativeOfficeUnits $core (toLongPath $path) "xlsx" $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth $script:zipSheetStreamMaxBytes
+        if ($null -ne $native.Units) {
+            return $native.Units
+        }
+    }
+    return (readXlsxObjectUnits $path $failures $sizeFailures)
 }
 
 function ingestFile {
