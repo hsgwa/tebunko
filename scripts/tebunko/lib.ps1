@@ -35,6 +35,7 @@
 . ([WildcardPattern]::Escape("$PSScriptRoot\search\search_run.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\search\search_overflow.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\search\search_export.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\search\hit_class.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\search\content_index_search.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\search\search_service.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\search\search_narrow.ps1".Replace('`', '``')))
