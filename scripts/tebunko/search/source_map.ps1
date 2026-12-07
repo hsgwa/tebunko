@@ -80,7 +80,7 @@ function findSourceLocationInMaps {
     # 検索対象にインデックス名のフォルダ（…\index\<インデックス名>）を直接指定した場合は、親フォルダの記録を使う。
     param (
         $hit,
-        [hashtable]$maps = @{}
+        [hashtable]$maps = (newNameTable)
     )
 
     $root = ([string]$hit.Root).TrimEnd("\")
@@ -126,7 +126,7 @@ function getSourceLocation {
     #   maps: フォルダ → getSourceFolderMap の結果 のキャッシュ（読んだ結果を追加する）
     param (
         $hit,
-        [hashtable]$maps = @{}
+        [hashtable]$maps = (newNameTable)
     )
 
     while ($true) {
@@ -232,7 +232,7 @@ function resolveSourcePath {
     #   maps: getSourceLocation のキャッシュ
     param (
         $hit,
-        [hashtable]$maps = @{}
+        [hashtable]$maps = (newNameTable)
     )
 
     $location = getSourceLocation $hit $maps

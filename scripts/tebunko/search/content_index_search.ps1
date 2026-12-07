@@ -131,6 +131,26 @@ function newNativeMatchRequest {
     if ($exclude) { $spec.ExcludePattern = $exclude.ToString(); $spec.ExcludeOptions = [int]$exclude.Options }
     if ($excludePlace) { $spec.ExcludePlacePattern = $excludePlace.ToString(); $spec.ExcludePlaceOptions = [int]$excludePlace.Options }
 
+    $request = $core.MatchRequest::new()
+    $request.Contract = $core.Contract
+    $request.Spec = $spec
+    $request.Rules = newNativeContentRules $core
+    $request.Max = $max
+    # 合図は同じ配列を渡す（写しにすると、ほかの作業のスレッドの書き込みが見えない）
+    $request.Gate = $gate
+    $request.Slot = $slot
+    $request.CheckEvery = $checkEvery
+    return $request
+}
+
+
+function newNativeContentRules {
+    # C# の部品に渡す、本文インデックスの形と名前の規則の定数（ContentRules）を作る。値は PowerShell のものをそのまま渡す（正本は PowerShell）。
+    # 照合（newNativeMatchRequest）と出力（search_export.ps1 の newSearchExportNative）が使う
+    param (
+        $core
+    )
+
     $rules = $core.ContentRules::new()
     $rules.Mark = [string]${contentIndexMark}
     $rules.Versions = [string[]]@([string]${contentIndexVersion}, [string]${contentIndexSplitVersion})
@@ -146,17 +166,7 @@ function newNativeMatchRequest {
     $rules.EmbedKind = ${placeKindEmbed}
     $rules.HitLineMaxChars = ${hitLineMaxChars}
     $rules.HitLineBeforeMatchChars = ${hitLineBeforeMatchChars}
-
-    $request = $core.MatchRequest::new()
-    $request.Contract = $core.Contract
-    $request.Spec = $spec
-    $request.Rules = $rules
-    $request.Max = $max
-    # 合図は同じ配列を渡す（写しにすると、ほかの作業のスレッドの書き込みが見えない）
-    $request.Gate = $gate
-    $request.Slot = $slot
-    $request.CheckEvery = $checkEvery
-    return $request
+    return $rules
 }
 
 
@@ -282,6 +292,7 @@ function searchContentIndexFiles {
     # contentIndexFiles の start から count 件の本文インデックスのファイルを読み、regex に一致する行を @{ Hits; Skipped; Count; Timeout } で返す。
     # Hits は List[psobject]（1 行に複数一致しても 1 件。PowerShell の道は PSCustomObject、C# の部品の道は同じ項目の C# のクラス）。max 以上（max+1 件目）が見つかった時点で、gate が無ければ打ち切る（負は上限なし）。
     #   native: C# の部品（getNativeCore の結果。$null は PowerShell の道）。ファイル 1 つの中の照合だけを C# で行う（matchNativeContentIndexFile）
+    #   wrapHits: $false なら、C# の部品の道で Hits を PSObject に包まず、NativeHits と同じ C# の型の一覧にする（出力のために照合し直すとき。PowerShell の道では使わない）
     # 読めない・形が崩れている・contentIndexSearchMaxBytes より大きいファイルは、そのファイルだけ飛ばし、パスを Skipped に入れる（キャッシュには入れない）。
     #   include / exclude: 元のファイル名の条件（$null は条件なし） / excludePlace: 除く場所（図形・コメント）
     #   stopSignal: Stop を持つもの（検索の要求。$null は止めない）。Stop が立ったら、次のファイルから読まずに、ここまでのヒットを返す
@@ -309,11 +320,18 @@ function searchContentIndexFiles {
         $gate = $null,
         [int]$slot = 0,
         [int]$checkEvery = 64,
-        $native = $null
+        $native = $null,
+        [bool]$wrapHits = $true
     )
 
     # 並列検索の別スレッドでも動くよう、コマンドレットは使わない
     $hits = [System.Collections.Generic.List[psobject]]::new()
+    # C# の部品の道では、同じヒットを包まずに C# の型の一覧にも入れる（全件の出力が、1 件ごとに型を変えずに C# の書き手へ渡すため。search_export.ps1）
+    # （$() に入れると空の一覧が開かれて $null になるので、if の文で入れる）
+    $nativeHits = $null
+    if ($null -ne $native) { $nativeHits = [System.Activator]::CreateInstance([System.Collections.Generic.List`1].MakeGenericType($native.Hit)) }
+    # 包まないときは、Hits も同じ一覧にする（1 件ずつ PSObject に包む手間を省く）
+    $wrap = $null -eq $native -or $wrapHits; if (!$wrap) { $hits = $nativeHits }
     $skipped = [System.Collections.Generic.List[string]]::new()
     $end = [Math]::Min($contentIndexFiles.Count, $start + $count)
     $lf = [char]10
@@ -358,10 +376,11 @@ function searchContentIndexFiles {
             if ($null -ne $nativeRequest) {
                 $found = matchNativeContentIndexFile $native $nativeRequest $contentIndexFile $text $hits.Count $counting $total $lineTick $cache $cached
                 if (!$found.Matched) { continue }
-                # PowerShell の道と同じ List[psobject] に入れる（List[object] は @() に渡すと 5.1 で落ちるため。C# のヒットは PSObject に包まれる）
-                $hits.AddRange([psobject[]]$found.Hits)
+                # PowerShell の道と同じ List[psobject] に入れる（List[object] は @() に渡すと 5.1 で落ちるため。C# のヒットは PSObject に包まれる）。包まないときは Hits が NativeHits と同じ一覧
+                if ($wrap) { $hits.AddRange([psobject[]]$found.Hits) }
+                $nativeHits.AddRange($found.Hits)
                 $total = $found.Total; $counting = $found.Counting; $lineTick = $found.LineTick; $halt = $found.Stopped
-                if ($found.LimitReached) { return @{ Hits = $hits; Skipped = $skipped; Count = $total; Timeout = $false } }
+                if ($found.LimitReached) { return @{ Hits = $hits; NativeHits = $nativeHits; Skipped = $skipped; Count = $total; Timeout = $false } }
                 # 1 行ずつの照合の時間切れは、作った行を残したまま、PowerShell の道と同じ例外にする（下の catch が扱う）
                 if ($found.TimedOut) { throw [System.Text.RegularExpressions.RegexMatchTimeoutException]::new() }
                 continue
@@ -574,13 +593,14 @@ function searchContentIndexFiles {
             }
             if (testNativeMatchFailure $_.Exception) { throw }
             if ($hits.Count -gt $hitsBefore) { $hits.RemoveRange($hitsBefore, $hits.Count - $hitsBefore) }
+            if ($null -ne $nativeHits -and $nativeHits.Count -gt $hitsBefore) { $nativeHits.RemoveRange($hitsBefore, $nativeHits.Count - $hitsBefore) }
             $total = $fileTotal
             $counting = $fileCounting
             $skipped.Add($contentIndexFile.Path)
         }
     }
     if ($gated -and $total -gt $written) { $gate[$slotIndex] = $total }
-    return @{ Hits = $hits; Skipped = $skipped; Count = $total; Timeout = $timedOut }
+    return @{ Hits = $hits; NativeHits = $nativeHits; Skipped = $skipped; Count = $total; Timeout = $timedOut }
 }
 
 
@@ -593,10 +613,10 @@ ${contentIndexTaskBytes} = 16MB
 # 本文インデックスのファイルの検索の各スレッドで動かすスクリプト。@{ Hits; Timeout; Skipped; Count } を返す
 # gate が無いときの照合の時間切れは、Hits = $null・Timeout = $true で返す（gate があるときは、それまでの Hits を付けて Timeout = $true で返る）
 ${contentIndexWorkerScript} = {
-    param ($contentIndexFiles, $start, $count, $regex, $max, $textRegex, $scanMode, $cache, $include, $exclude, $excludePlace, $stopSignal, $gate = $null, $slot = 0, $checkEvery = 64, $native = $null)
+    param ($contentIndexFiles, $start, $count, $regex, $max, $textRegex, $scanMode, $cache, $include, $exclude, $excludePlace, $stopSignal, $gate = $null, $slot = 0, $checkEvery = 64, $native = $null, $wrapHits = $true)
     try {
-        $found = searchContentIndexFiles $contentIndexFiles $start $count $regex $max $textRegex $scanMode $cache $include $exclude $excludePlace $stopSignal $gate $slot $checkEvery $native
-        @{ Hits = $found.Hits; Timeout = $found.Timeout; Skipped = $found.Skipped; Count = $found.Count }
+        $found = searchContentIndexFiles $contentIndexFiles $start $count $regex $max $textRegex $scanMode $cache $include $exclude $excludePlace $stopSignal $gate $slot $checkEvery $native ([bool]$wrapHits)
+        @{ Hits = $found.Hits; NativeHits = $found.NativeHits; Timeout = $found.Timeout; Skipped = $found.Skipped; Count = $found.Count }
     } catch {
         if ($_.Exception -is [System.Text.RegularExpressions.RegexMatchTimeoutException] -or
             $_.Exception.InnerException -is [System.Text.RegularExpressions.RegexMatchTimeoutException]) {
@@ -677,7 +697,7 @@ function newContentIndexWorkerPool {
         [int]$workers = (getWorkerCount)
     )
 
-    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits", "newNativeMatchRequest", "addContentIndexCacheEntry", "readContentIndexSearchText", "matchNativeContentIndexFile", "testNativeMatchFailure") `
+    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits", "newNativeMatchRequest", "newNativeContentRules", "addContentIndexCacheEntry", "readContentIndexSearchText", "matchNativeContentIndexFile", "testNativeMatchFailure") `
         @("contentIndexMark", "contentIndexVersion", "contentIndexSplitVersion", "indexRebuildMessage", "officeFileKinds", "contentIndexPlaceKeys", "placeKindShape", "placeKindComment", "placeKindHeaderFooter", "placeKindEmbed", "textExtensions", "pdfExtensions", "officeExtensions", "displayControlChars", "hitLineMaxChars", "hitLineBeforeMatchChars", "contentIndexSearchMaxBytes", "nativeMatchFailureKey")
     return [WorkerPool]::new($workers, $state, $Host, "Normal")
 }
@@ -710,6 +730,21 @@ function splitContentIndexTasks {
 }
 
 
+function getNativeProgressHits {
+    # searchContentIndex の onProgress の 5 つ目に渡す、newHits と同じヒットを包まずに入れた C# の型の一覧（作業の NativeHits）。
+    # C# の部品の道で、表に入れずに捨てた行が無い（件数が newHits と同じ）ときだけ。ほかは $null
+    param (
+        $nativeHits,
+        [int]$count
+    )
+
+    if ($null -eq $nativeHits -or $nativeHits.Count -ne $count) {
+        return $null
+    }
+    return , $nativeHits
+}
+
+
 function searchContentIndex {
     # 本文インデックスのファイルをワードで検索し、ヒットした行を返す（画面の検索処理）。
     #   contentIndexFiles        : findContentIndexFiles・getContentIndexFiles の結果
@@ -722,10 +757,10 @@ function searchContentIndex {
     #   cache        : 読んだ本文インデックスのファイルの内容を次の検索で使い回す入れ物（newTsvTextCache。$null は使い回さない）
     #   includeShapes / includeComments: 図形・コメントの場所（"<シート名>[図形]" 等）も検索する（newPlaceExclude）
     #   taskBytes    : 1 つのスレッドにまとめて渡す大きさの目安（バイト）
-    #   onProgress   : 1 つの作業を照合するたびに呼ぶ { param($done, $total, $newHits, $hitTotal) }（done・total は本文インデックスのファイルの数。hitTotal は今までの件数）
+    #   onProgress   : 1 つの作業を照合するたびに呼ぶ { param($done, $total, $newHits, $hitTotal, $nativeHits) }（done・total は本文インデックスのファイルの数。hitTotal は今までの件数。nativeHits は getNativeProgressHits）
     #   pool         : 照合に使うプール（newContentIndexWorkerPool。検索の司令が使い回す）。$null なら、並列にするときだけ作って最後に閉じる
     #   checkEvery   : 作業が照合の合図（件数・止める印）を見る間隔（ヒットの数）
-    #   keepHits     : $false なら Hits に溜めない（出力のために上限なしで照合し直すとき。ヒットは onProgress だけで受け取る）
+    #   keepHits     : $false なら Hits に溜めない（出力のために上限なしで照合し直すとき。ヒットは onProgress だけで受け取る。C# の部品の道では newHits を包まない＝wrapHits）
     # @{ Hits; SimpleMatch（実際に文字どおり検索したか）; Total（本文インデックスのファイルの数）; Truncated（上限を超えた）; HitTotal（上限を超えた分も含む件数。中止・総数の時間切れは -1）;
     #    CountTimeout（上限を超えた後の照合が時間切れで、総数が数えられなかった）; Cancelled; Skipped（飛ばしたファイルのパスの一覧） } を返す。
     # 中止（Cancelled）のとき、途中で止めたジョブのヒット・Skipped は結果にも画面にも入れない（止める前に終えたジョブの分だけを返す）。
@@ -788,7 +823,7 @@ function searchContentIndex {
                     $max = if ($limit -gt 0) { $limit - $hits.Count } else { -1 }
                     $task = $tasks[$next]
                     $job = $pool.Submit(${contentIndexWorkerScript}.ToString(), @($contentIndexFiles, $task.Start, $task.Count, $search.Regex, $max, $search.TextRegex,
-                            $search.ScanMode, $cache, $filter.Include, $filter.Exclude, $excludePlace, $stopSignal, $gate, $next, $checkEvery, $native))
+                            $search.ScanMode, $cache, $filter.Include, $filter.Exclude, $excludePlace, $stopSignal, $gate, $next, $checkEvery, $native, $keepHits))
                     $job.Done = $task.Start + $task.Count
                     $job.Slot = $next
                     $pending.Enqueue($job)
@@ -807,7 +842,7 @@ function searchContentIndex {
                 $done = $task.Start + $task.Count
                 $max = if ($limit -gt 0) { $limit - $hits.Count } else { -1 }
                 try {
-                    $found = searchContentIndexFiles $contentIndexFiles $task.Start $task.Count $search.Regex $max $search.TextRegex $search.ScanMode $cache $filter.Include $filter.Exclude $excludePlace $stopSignal $gate $slot $checkEvery $native
+                    $found = searchContentIndexFiles $contentIndexFiles $task.Start $task.Count $search.Regex $max $search.TextRegex $search.ScanMode $cache $filter.Include $filter.Exclude $excludePlace $stopSignal $gate $slot $checkEvery $native $keepHits
                 } catch [System.Text.RegularExpressions.RegexMatchTimeoutException] {
                     $result.HitTotal = -1
                     throw $timeoutMessage
@@ -831,7 +866,7 @@ function searchContentIndex {
             if ($limit -gt 0 -and $result.HitTotal -gt $limit) { $result.Truncated = $true }
             if ($keepHits) { $hits.AddRange($newHits) }
             if ($onProgress) {
-                & $onProgress $done $contentIndexFiles.Count $newHits $result.HitTotal
+                & $onProgress $done $contentIndexFiles.Count $newHits $result.HitTotal (getNativeProgressHits $found.NativeHits $newHits.Count)
             }
             if ($found.Timeout) {
                 # 上限を超えた後の照合の時間切れ: 表は埋まっているので、総数だけが数えられない。表に入る分の途中で切れたなら、これまでどおり中止にする

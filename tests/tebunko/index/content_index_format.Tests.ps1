@@ -559,6 +559,21 @@ Describe "getIndexFormatState（インデックスの状態の表）" -Tag Unit 
         $result.Indexes["営業"].Searchable | Should -Be $searchable
     }
 
+    It "名前がソフトハイフンだけ違うインデックスは、別の行として状態を決める（目録の行・置き場を取り違えない）" {
+        $shyName = "a$([char]0xAD)b"
+        $catalog = readIndexFormat "$TestDrive\format_shy_missing.tsv"
+        $catalog.Status = "Ok"
+        $catalog.Indexes["ab"] = ${catalogRowFinished}
+        $catalog.Indexes[$shyName] = ${catalogRowBuilding}
+
+        $result = getIndexFormatState $catalog @($shyName) @($shyName) $false
+
+        $result.Indexes.Count | Should -Be 2
+        convertToCharCodes @($result.Indexes.Keys) | Should -Be (convertToCharCodes @("ab", $shyName))
+        $result.Indexes["ab"].State | Should -Be ${indexStateCurrent}
+        $result.Indexes[$shyName].State | Should -Be ${indexStateRebuilding}
+    }
+
     It "<name>: ワークスペースは <expected>" -TestCases @(
         @{ name = "何も無い"; status = "Missing"; indexes = @{}; old = @(); store = @(); legacy = $false; expected = "Empty"; message = "" }
         @{ name = "前の前の版のしるしだけある"; status = "Missing"; indexes = @{}; old = @(); store = @(); legacy = $true; expected = "Old"; message = "古い形式です。作り直してください" }

@@ -102,23 +102,6 @@ function getSourceConnectFailureDialog {
 # 持てる形式の一覧でなく持てない形式の一覧にして、一覧から漏れた拡張子（.dotm・.xltm・.xla・ストリーム名つきの名前など）を安全側に倒す
 ${macroFreeExtensions} = @(".xlsx", ".docx", ".pptx") + @(${pdfExtensions}) + @(${textExtensions})
 
-function testNameInList {
-    # name が list のどれかと等しいか。大文字・小文字を区別せず、文字の並びそのもので比べる（OrdinalIgnoreCase。
-    # PowerShell の -ieq・-contains はカルチャに従い、ソフトハイフンなどの見えない文字を無視して一致してしまう。
-    # 設定の名前の辞書（source_map.ps1）と同じ比べ方にそろえる）
-    param (
-        [string]$name,
-        [string[]]$list = @()
-    )
-
-    foreach ($item in @($list)) {
-        if ([string]::Equals($item, $name, [System.StringComparison]::OrdinalIgnoreCase)) {
-            return $true
-        }
-    }
-    return $false
-}
-
 function testSourceReceived {
     # もらったインデックス（このワークスペースで自分が作ったのではないもの）か。名前が分からないときも、もらったものとして扱う。
     #   crawledNames: 自分で作ったインデックスの名前（設定の targetFolders）

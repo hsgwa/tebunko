@@ -1,6 +1,7 @@
 ﻿# ステータスバーの更新中の 1 行（tebunko\ui\shell\status_bar_view.ps1）のテスト
 BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\native_view.ps1"
     . "${scriptsDir}\tebunko\ui\shell\status_bar_view.ps1"
 }
 
@@ -35,26 +36,6 @@ Describe "getStatusBarView" -Tag Unit {
     }
 }
 
-Describe "getNativeShortReason" -Tag Unit {
-    It "使えない理由の短い文（<reason>）" -TestCases @(
-        @{ reason = "disabled"; expected = "切り替えで無効" }
-        @{ reason = "language-mode"; expected = "制限言語モード" }
-        @{ reason = "single-script"; expected = "単一 .ps1 版では使用不可" }
-        @{ reason = "stale"; expected = "再ビルドが必要" }
-        @{ reason = "contract"; expected = "再ビルドが必要" }
-        @{ reason = "blocked"; expected = "Windows がブロック" }
-        @{ reason = "load-failed"; expected = "読み込みエラー" }
-        @{ reason = "no-source"; expected = "ソースファイルなし" }
-        @{ reason = "source-unreadable"; expected = "ソースファイル読み取り不可" }
-        @{ reason = "loaded"; expected = "" }
-        @{ reason = "no-dll"; expected = "" }
-        @{ reason = "unknown"; expected = "" }
-    ) {
-        param ($reason, $expected)
-        getNativeShortReason $reason | Should -Be $expected
-    }
-}
-
 Describe "getNativeStatusView" -Tag Unit {
     It "DLL が置いてあるのに使えないときだけ出す（<case>）" -TestCases @(
         @{ case = "使っている"; used = $true; reason = "loaded"; placed = $true; show = $false }
@@ -83,6 +64,7 @@ Describe "getNativeStatusView" -Tag Unit {
         @{ reason = "stale"; short = "再ビルドが必要"; cause = "*更新後に*再ビルドされていません*build.ps1*"; detailShown = $false }
         @{ reason = "contract"; short = "再ビルドが必要"; cause = "*版が、この tebunko と一致しません*"; detailShown = $false }
         @{ reason = "blocked"; short = "Windows がブロック"; cause = "*ブロックしました（0x80131515）*Mark-of-the-Web*IP アドレス*"; detailShown = $true }
+        @{ reason = "policy-blocked"; short = "Windows がブロック"; cause = "*WDAC（App Control for Business）*ブロックしました（0x800711C7）*許可*"; detailShown = $true }
         @{ reason = "load-failed"; short = "読み込みエラー"; cause = "*読み込めませんでした*"; detailShown = $true }
         @{ reason = "no-source"; short = "ソースファイルなし"; cause = "*scripts\native\*.cs*見つかりません*"; detailShown = $false }
         @{ reason = "source-unreadable"; short = "ソースファイル読み取り不可"; cause = "*読み取れません（権限・ロック）*"; detailShown = $true }

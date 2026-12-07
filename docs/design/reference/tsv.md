@@ -53,6 +53,11 @@
 | `testPlainFolderName` | name | bool | 外へ出ず名前のとおりに作れるフォルダ名か（空・`.`・`..`・長すぎる・使えない文字だけを拒む。予約名・最後の `.` や空白は問わない） | 同上 | readStatusFile（`LegacyFolders` の判定） |
 | `formatDisplayText` | text, keepLineBreaks（スイッチ） | string | インデックスから来た文字列を画面に出すときの表示用の文字列。制御文字（C0・C1）と向きを変える文字（U+202E など。並びは `$displayControlChars`）を U+FFFD にする。`keepLineBreaks` ではタブ・改行を残す。コピー・開くには元の値を使う | [元のファイルを開く](../gui/open-file.md) | newFileGroup, addFileGroupLocation, openFoundSource ほか結果の表の表示 |
 | `testSameName` / `newNameTable` | a, b / – | bool / Hashtable | 名前（ファイル名・場所の名前）が同じか（OrdinalIgnoreCase） / 名前を鍵にするハッシュテーブル（OrdinalIgnoreCase。`Clone()` でも比べ方は保たれる）。`-eq` と `@{}` はカルチャの比べで、ソフトハイフン・ß と ss・NFC と NFD などだけが違う名前を同じとみなすため、名前の比べにはこちらを使う | [本文インデックスの形式](../index-data/format.md) | readContentIndexLines, getContentIndexSplitChain, getHitOrderByNumber, getKindByLocation |
+| `testSameNameExactly` | a, b | bool | 名前が、大文字と小文字まで含めて同じか（Ordinal）。`-ceq` もカルチャの比べのため、名前の変更で大文字と小文字だけを変えたかを見分けるときはこちらを使う | 同上 | IndexCatalog.RenameIndex, getIndexDetailEditDecision, applyIndexEdit, FolderItem.SetName |
+| `testNameInList` | name, list | bool | 名前が一覧のどれかと同じか（OrdinalIgnoreCase。`-contains`・`-in` の代わり） | 同上 | findDroppedIndexes, testIndexingPlanSelected, testIndexInRound, testSourceReceived |
+| `newOrderedNameTable` | – | OrderedDictionary | 入れた順を保つ、名前を鍵にする表（OrdinalIgnoreCase。`[ordered]@{}` の代わり） | 同上 | readIndexFormat, getIndexFormatState, setIndexTextExcludesTable, getCloudSkippedCounts |
+| `getUniqueNames` | names | string[] | 名前の重なりを、最初に出た順のまま除く（OrdinalIgnoreCase。`Select-Object -Unique`・`Sort-Object -Unique` の代わり）。空の名前は除く | 同上 | testIndexingTextExcludesChanged, testIndexTextExcludesChanged, refreshFolderStatus |
+| `getSortedNames` | names | string[] | 名前を利用者に見せる順（`sortByCultureThenOrdinal`）に並べた写しを返す（`Sort-Object` の代わり）。空の名前は除く | 同上 | writeIndexFormat, getIndexFormatState, getFullyIngestedIndexNames |
 | `sortByCultureThenOrdinal` | keys, items | – | 鍵の配列と、同じ並びの items を、その場で鍵の順に並べる。順は現在のカルチャ・大文字と小文字を区別しない比べで、それで同じになる鍵は序数の比べ（違う鍵はいつも同じ順になる） | [本文インデックスの形式](../index-data/format.md) | getIndexFolderBooks, planContentIndexParts |
 
 日時の文字列は `formatTime`（time → string。当日なら `H:mm`、それ以前は `M/d H:mm`。`$null` は空。判断層の `search_bar_view.ps1` と画面層が使う）も `text.ps1` にある。

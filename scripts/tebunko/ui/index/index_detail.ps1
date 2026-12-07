@@ -223,7 +223,7 @@ function refreshIndexingState {
     } @($script:stateJobPath, [string]$workspace.Dir, $lastStamp, [bool]$SkipIfUnchanged) {
         param ($output, $errorText)
         $script:stateRunning = $false
-        if ($script:stateJobPath -ne $workspace.StatusFile) {
+        if (!(testSameName $script:stateJobPath $workspace.StatusFile)) {
             # 集計している間にワークスペースを変えた。前のワークスペースの結果は出さず、読み直す
             $script:stateAgain = $true
         } elseif ($output -and $output.Count -gt 0 -and $output[0]) {
@@ -562,7 +562,7 @@ function refreshIndexSummary {
     } @(, @($script:summaryJobDir)) {
         param ($output, $errorText)
         $script:summaryRunning = $false
-        if ($script:summaryJobDir -ne $workspace.IndexDir) {
+        if (!(testSameName $script:summaryJobDir $workspace.IndexDir)) {
             # 数えている間にワークスペースを変えた。前のワークスペースの件数は出さず、数え直す
             $script:summaryAgain = $true
         } elseif ($output -and $output.Count -gt 0) {

@@ -181,6 +181,9 @@ Describe "invokeGramBuild（画面の裏の仕事）" -Tag Io {
     }
 
     It "強制終了で残った書きかけ（一時ファイル・目録に載っていない区画）は消え、区画は壊れない" {
+        # 区画をまとめ直さない（足した区画の数と、数えたファイルの数を確かめる）
+        ${gramMergeRatio} = 0
+        ${gramMergeFloorBytes} = 0
         $ws = newBuildWorkspace "build4"
         [void](invokeGramBuild $ws.Dir ([hashtable]::Synchronized(@{ Stop = $false })))
         $dir = "$($ws.GramDir)\営業"
@@ -211,6 +214,9 @@ Describe "invokeGramBuild（画面の裏の仕事）" -Tag Io {
     }
 
     It "missingOnly は、目録が無い・前の版の形で読めないインデックスだけを作り、目録のあるインデックスは数え直さない" {
+        # 区画をまとめ直さない（足した区画の数と、数えたファイルの数を確かめる）
+        ${gramMergeRatio} = 0
+        ${gramMergeFloorBytes} = 0
         $ws = newBuildWorkspace "missing1"
         [void](invokeGramBuild $ws.Dir ([hashtable]::Synchronized(@{ Stop = $false })))
         # 「経理」は目録が無い（取り込んだだけ）、「総務」は前の版の形の目録。「営業」は目録があるが、ファイルが増えている

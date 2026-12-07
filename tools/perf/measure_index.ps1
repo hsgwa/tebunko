@@ -72,7 +72,12 @@ try {
         if ([System.IO.Directory]::Exists($gramRoot)) {
             foreach ($f in [System.IO.Directory]::GetFiles($gramRoot, "*", "AllDirectories")) { $gramBytes += ([System.IO.FileInfo]$f).Length }
         }
-        $result.Gram = [ordered]@{ Seconds = [Math]::Round($gramSeconds, 2); Files = [int]$gram.Files; MB = [Math]::Round($gramBytes / 1MB, 1); Bytes = $gramBytes; Failed = @($gram.Failed).Count; Skipped = $null }
+        # 作成の後に読んだプロセスのワーキングセットのピーク（pack を作った回は、その分も含む）と、区画の細かさ（record・document）
+        $gramPeak = [Math]::Round([System.Diagnostics.Process]::GetCurrentProcess().PeakWorkingSet64 / 1MB, 1)
+        $result.Gram = [ordered]@{
+            Seconds = [Math]::Round($gramSeconds, 2); Files = [int]$gram.Files; MB = [Math]::Round($gramBytes / 1MB, 1); Bytes = $gramBytes; Failed = @($gram.Failed).Count; Skipped = $null
+            PeakWorkingSetMB = $gramPeak; Granularity = (getPerfGramGranularity $gramRoot)
+        }
     }
     # 本文インデックスの合計の大きさ（pack を作らなかった・使い回したときも測る。索引の大きさの上限の分母）
     $contentBytes = 0L

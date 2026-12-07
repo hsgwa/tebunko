@@ -142,7 +142,7 @@ function invokeGramBuild {
         [int]$workers = ${gramBuildWorkers}
     )
 
-    $result = @{ Built = $false; Locked = $false; Stopped = $false; Added = 0; Files = 0; Failed = @() }
+    $result = @{ Built = $false; Locked = $false; Stopped = $false; Added = 0; Files = 0; Failed = @(); NativeFailed = @() }
     $ws = [Workspace]::new($dir)
     # インデックスがまだ無いワークスペース（作ったばかり）では、鍵のファイルも作らない
     if (![System.IO.Directory]::Exists((toLongPath $ws.IndexDir))) {
@@ -161,6 +161,7 @@ function invokeGramBuild {
         $result.Added = $summary.Added
         $result.Files = $summary.Files
         $result.Failed = @($summary.Failed)
+        $result.NativeFailed = @($summary.NativeFailed)
     } finally {
         closeAppLock $lock
     }

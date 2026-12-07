@@ -11,7 +11,7 @@
 // 今の字と同じになると確かめていないブックは、読まずに返す（Done = false と Reason。呼ぶ側はそのブックを Excel に回す）。Reason:
 //   not-zip                     ZIP として開けない（旧形式・暗号化・壊れたもの）
 //   strict                      Strict OOXML
-//   malformed: <部品>           ブックの部品が無い
+//   malformed: <部品>           ブックの部品が無い・形が違う（セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が cellXfs の外など）
 //   size: part・size: total     部品 1 つか合計の大きさの上限を超えた（OfficeReader と同じ数え方）
 //   xml depth                   XML の入れ子の上限を超えた
 //   sheet-type: <種類>          表示しているシートが、ワークシートでもグラフシートでもない（マクロのシートなど）
@@ -23,7 +23,8 @@
 //   unsupported-format: <部品>  確かめていない書式の部品（XlsxFormat.cs。システムの長い日付・時刻の形を直せなかったときの system:F800 などを含む）
 //   <例外の型名>: <文言>        そのほかの例外（壊れた XML・数でない値など）
 // 揮発性の関数のセルと、Excel 以外の道具が作ったブック（開くと Excel が全部の数式を計算し直す）は、決まりどおり保存された値で読み、
-// 数と印だけを返す（VolatileCells・ForeignCalc。今の字と違いうる例外として数える）。表示形式を変える条件付き書式（dxf の numFmt）は
+// 数と印だけを返す（VolatileCells・ForeignCalc。今の字と違いうる例外として数える）。この印のあるブックも Done = true で返るので、
+// 呼ぶ側は Done だけで決めず、必ず印を見て扱いを決める（数える・Excel に回すかを決める）。表示形式を変える条件付き書式（dxf の numFmt）は
 // テキスト保存には効かないので読み、印だけを返す（ConditionalNumberFormat）。
 //
 // 口は「頼みの入れ物」を 1 つ受け取り、「答えの入れ物」を 1 つ返す。ファイルは読むだけで、書かない。OS の地域の設定は読まない
@@ -435,6 +436,12 @@ namespace Tebunko.Native
             {
                 return code;
             }
+            // スタイルの番号が cellXfs の外（styles.xml が無いのに番号がある、を含む）なら、Excel がどう扱うか確かめていないので読まない。
+            // 番号の無いセル（0）は、cellXfs が無くても標準の書式
+            if (style != 0 && style >= xfNumFmts.Count)
+            {
+                throw new OfficeFallbackException("malformed: styles");
+            }
             int id = style < xfNumFmts.Count ? xfNumFmts[style] : 0;
             string custom;
             numFmts.TryGetValue(id, out custom);
@@ -498,6 +505,10 @@ namespace Tebunko.Native
     // シートの XML を読む（XmlReader で前から順に。DTD を禁じ、入れ子の上限を超えたら読まない）
     internal sealed class XlsxSheetParser
     {
+        // Excel のシートの大きさ（行と列の番号の上限）
+        const int MaxRow = 1048576;
+        const int MaxCol = 16384;
+
         readonly string xml;
         readonly int maxDepth;
         readonly Regex volatileRegex;
@@ -625,7 +636,15 @@ namespace Tebunko.Native
             {
                 case "row":
                     string r = reader.GetAttribute("r");
-                    row = r != null ? int.Parse(r, NumberStyles.None, CultureInfo.InvariantCulture) : row + 1;
+                    if (r != null)
+                    {
+                        row = ParseRow(r);
+                    }
+                    else
+                    {
+                        CheckRow(row + 1);
+                        row++;
+                    }
                     col = 0;
                     break;
                 case "c":
@@ -658,7 +677,17 @@ namespace Tebunko.Native
         void StartCell(XmlReader reader, bool empty)
         {
             string r = reader.GetAttribute("r");
-            if (r != null) ParseRef(r); else col++;
+            if (r != null)
+            {
+                ParseRef(r);
+            }
+            else
+            {
+                col++;
+                CheckCol();
+                // 行の要素の外のセル（row が 0 のまま）も、行の番号の外として読まない
+                CheckRow(row);
+            }
             string s = reader.GetAttribute("s");
             cell = new XlsxCell();
             cell.Row = row;
@@ -731,12 +760,42 @@ namespace Tebunko.Native
             {
                 col = col * 26 + (char.ToUpperInvariant(r[i]) - 'A' + 1);
                 i++;
+                CheckCol();
             }
-            if (i == 0 || col > 16384)
+            if (i == 0)
             {
-                throw new FormatException("セルの位置が読めない: " + r);
+                throw new OfficeFallbackException("malformed: sheet");
             }
-            row = int.Parse(r.Substring(i), NumberStyles.None, CultureInfo.InvariantCulture);
+            row = ParseRow(r.Substring(i));
+        }
+
+        // 行の番号（1〜1,048,576。Excel のシートの大きさ）。外なら読まない（大きな番号の 1 セルで、空の行を数十億作らないため）
+        static int ParseRow(string text)
+        {
+            int value;
+            if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value))
+            {
+                throw new OfficeFallbackException("malformed: sheet");
+            }
+            CheckRow(value);
+            return value;
+        }
+
+        static void CheckRow(int value)
+        {
+            if (value < 1 || value > MaxRow)
+            {
+                throw new OfficeFallbackException("malformed: sheet");
+            }
+        }
+
+        // 列の番号（1〜16,384。Excel のシートの大きさ）
+        void CheckCol()
+        {
+            if (col > MaxCol)
+            {
+                throw new OfficeFallbackException("malformed: sheet");
+            }
         }
     }
 

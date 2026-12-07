@@ -384,8 +384,8 @@ switch ($Scenario) {
         addCheck "DLL を許可していなくても、スクリプトは FullLanguage" "FullLanguage" "$($after.LanguageMode)" ($after.LanguageMode -eq "FullLanguage")
         addCheck "例外で落ちない" "" "$($after.Error)" (!$after.Error -and $null -ne $after)
         addCheck "DLL を使わない（PowerShell の道）" "False" "$($after.Used)" ($after.Used -eq $false)
-        # WDAC は 0x800711C7（アプリケーション制御の方針で止めた）で断る。今の製品は blocked（0x80131515）と見分けず load-failed にする
-        addCheck "理由は load-failed で、詳しくに 0x800711C7" "load-failed・0x800711C7" "$($after.Reason)・$($after.Detail)" ($after.Reason -eq "load-failed" -and "$($after.Detail)" -match '0x800711C7')
+        # WDAC は 0x800711C7（アプリケーション制御の方針で止めた）で断る。製品は blocked（0x80131515）と分けて policy-blocked にする
+        addCheck "理由は policy-blocked で、詳しくに 0x800711C7" "policy-blocked・0x800711C7" "$($after.Reason)・$($after.Detail)" ($after.Reason -eq "policy-blocked" -and "$($after.Detail)" -match '0x800711C7')
         addCheck "ステータスバーに知らせを出す" "True" "$($after.ViewShow)" ($after.ViewShow -eq $true)
         testLaunch "WDAC で DLL のフォルダを拒む"
     }

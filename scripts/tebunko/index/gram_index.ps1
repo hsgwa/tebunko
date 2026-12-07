@@ -6,7 +6,7 @@
 # ファイルの読み書きは gram_index_store.ps1（状態層）、検索への組み込みは gram_search.ps1 が行う。
 #
 # 索引はインデックス名ごとのフォルダ（store\gram\<インデックス名>\）に、区画（segment）のファイルと目録（toc.tsv）を置く。
-# 区画は 1 回のインデックス作成で増えた分を 1 つずつ足したもので、区画が多くなったら作り直して 1 つにまとめる。
+# 区画は 1 回のインデックス作成で増えた分を 1 つずつ足したもので、足すときに後ろの小さい区画をまとめ直す（段階的に。getGramMergeStart）。
 # 同じファイルが新しい区画にも載っていれば、新しい区画の方が正しい（古い区画の行は使わない）。
 
 # 区画のファイルの先頭と末尾の印（リトルエンディアンの 4 バイト。"TBGR"・"TBGE"）と、形式の版
@@ -24,6 +24,15 @@ ${gramSegmentHeaderMax} = 65536
 ${gramPartDocuments} = "DOCS"     # 文書の表: 更新日時（int64 × 文書の数）・大きさ（int64 × 文書の数）・記録の数（int32 × 文書の数。数えていなければ -1）・相対パス（UTF-8。改行区切り）
 ${gramPartDictionary} = "DICT"    # 辞書: 2-gram の値（uint32 × 2-gram の数。昇順）・文書の一覧の始まり（int32 × (2-gram の数 + 1)）
 ${gramPartDocumentList} = "DOCL"  # 文書の一覧: 2-gram ごとの、それを含む文書の番号（int32 × 組の数。固定幅のまま。PowerShell が BlockCopy で読む）
+${gramPartRecordList} = "RECL"    # 記録の一覧: 2-gram ごと・文書ごとの、その 2-gram を含む記録（行）の番号（記録まで の区画だけ。C# の部品が書く。PowerShell は読まない）
+${gramPartRecordTable} = "RECT"   # 記録の表: 文書ごとの、点の間隔ごとの記録の行の頭の文字の位置（本文の途中から読むため。記録まで の区画だけ。C# の部品が書く）
+${gramPartPlaceTable} = "PLAC"    # 場所の表: 文書ごとの、場所ごとの記録の範囲と、場所を決めたメタ情報の行（記録まで の区画だけ。C# の部品が書く）
+
+# よく出る 2-gram（記録の一覧を持たず、文書までにする 2-gram）の線。区画の 2-gram の数の千分率（切り上げ。今は上位 0.5%）。
+# C# の部品には作る頼みで渡す（C# は写しを持たない）
+${gramFrequentPermille} = 5
+# 記録の表の点の間隔（記録の数。この数ごとに、記録の行の頭の文字の位置を持つ）。C# の部品には作る頼みで渡す（C# は写しを持たない）
+${gramRecordPointInterval} = 64
 
 # 区画の欄（検索の対象の種類）と細かさ。文書まで は PowerShell が作る（ファイルまで絞る）。記録まで は C# の部品が作る（行まで絞る）。
 # PowerShell は 記録まで の区画も、文書までの部分だけを読む
@@ -39,10 +48,16 @@ ${gramTocVersion} = 2
 # 区画のファイルの名前の頭の文字（欄ごと）。前の版の区画（g<番号>.seg）も、目録に載っていなければ消すよう、消すときは *.seg を見る
 ${gramSegmentPrefixes} = @{ content = "c" }
 ${gramSegmentFilePattern} = "*.seg"
+# C# の部品で 記録まで の区画を作るのに失敗した印のファイル（中身は失敗したときの DLL の版の印。testGramNativeRetry）
+${gramNativeFailedFileName} = "native_failed.txt"
 
-# 区画の数の上限（超えたらまとめ直す）と、1 つの区画に入れる 2-gram の組の数の上限（作るときのメモリを抑える）
+# 区画の数の上限（まとめた後の数よりこれだけ多くなったら、前の区画まで広げてまとめ直す）と、1 つの区画に入れる 2-gram の組の数の上限（作るときのメモリを抑える）
 ${gramSegmentLimit} = 8
 ${gramBatchPostings} = 12000000
+# 段のまとめ直し（getGramMergeStart）の決まり: すぐ前の区画の生きている大きさが、まとめる量の何倍以下ならまとめに入れるか（ratio）と、
+# 小さい区画として毎回まとめる大きさ（本文インデックスのファイルの大きさの合計。数え直しが軽い大きさ）
+${gramMergeRatio} = 2
+${gramMergeFloorBytes} = 4MB
 
 # 文字のそろえ方の名前（docs/design/index-data/gram-index.md）。書く側（search/search_gram.ps1 の addTextGrams）と
 # 読む側（同じく getSearchGramValues）がこの決まりでそろえる。決まりを変えるときは名前を変える
@@ -56,7 +71,8 @@ function testGramFilterUsable {
     # 絞りの条件（search/search_gram.ps1 の newSearchFilter）で、今の gram 索引が絞れるか。
     # 今の索引は本文の欄だけを持ち、lower-invariant-v1 でそろえ、「集まりを全部含む」文書だけを引ける（いくつ以上を数える読み方は無い）。
     # これに合わない条件・節の無い条件は $false（絞らず、全部を照合する）。
-    # 今はどの区画も読み方が同じなので条件だけで決まる。行まで絞る区画が入ると、引けるかが区画ごとに変わるので、区画も引数に取る形になる
+    # 文書まで で引けるかは条件だけで決まる（どの区画も文書の一覧を持つ）。行まで（記録まで の区画を C# の部品で）引けるかは、
+    # 区画ごとに getGramRecordQueryLayout が決める（引けない区画は文書まで で引く）
     param (
         $filter
     )
@@ -71,6 +87,30 @@ function testGramFilterUsable {
         }
     }
     return $true
+}
+
+function getGramRecordQueryLayout {
+    # 区画（見出し header。convertFromGramSegmentHeader の結果）を、行まで（同じ記録が全部の節を満たす文書だけ）引けるときに、
+    # C# の部品（queryNativeGramSegment）に渡す部分の場所を返す。引けないとき（細かさが 記録まで でない・記録の一覧が無いか、
+    # 文書の一覧より前にある・長さが塊の始まりの表より短い）は $null（その区画は文書の一覧だけで、ファイルまで絞る）。
+    # 記録の一覧の中身が決まりに合うか（塊の始まり・項目・記録の番号）は、引くときに C# が確かめ、合わなければ文書まで に倒す
+    param (
+        $header
+    )
+
+    if ($null -eq $header -or $header.Granularity -cne ${gramGranularityRecord}) {
+        return $null
+    }
+    $list = $header.Parts[${gramPartRecordList}]
+    $layout = $header.Layout
+    if ($null -eq $list -or $list.Offset -lt $layout.PostingsPos + 4L * $header.PostingCount -or $list.Length -lt 16L + 8L * $header.GramCount) {
+        return $null
+    }
+    return @{
+        FileCount = [int]$header.FileCount; GramCount = [int]$header.GramCount; RecordsPos = [long]$layout.RecordsPos
+        GramsPos = [long]$layout.GramsPos; OffsetsPos = [long]$layout.OffsetsPos; PostingsPos = [long]$layout.PostingsPos
+        RecordListPos = [long]$list.Offset; RecordListLength = [long]$list.Length
+    }
 }
 
 function convertToGramPartTag {
@@ -190,7 +230,7 @@ function convertFromGramSegmentHeader {
     }
     $names = [System.Text.Encoding]::UTF8.GetString($bytes, ${gramSegmentFixedBytes}, $stringBytes).Split([char]"`n")
     if ($names.Length -ne 3 -or $names[0] -cne ${searchFilterFieldContent} -or $names[2] -cne ${gramFoldName} -or
-        @(${gramGranularityDocument}, ${gramGranularityRecord}) -cnotcontains $names[1]) {
+        -not ((testSameNameExactly $names[1] ${gramGranularityDocument}) -or (testSameNameExactly $names[1] ${gramGranularityRecord}))) {
         return $null
     }
     $parts = @{}
@@ -433,9 +473,13 @@ function testGramNamesSorted {
     return $true
 }
 
-function getGramFilesToAdd {
-    # 本文インデックスのファイル（items）のうち、区画にまだ載っていない（どの区画にも無い、または新しい区画の更新日時か大きさが違う）ものを返す。
-    # segments は selectGramFiles と同じ形（Candidates は要らない）
+function getGramLiveFiles {
+    # 本文インデックスのファイル（items）を、区画に載っているか（生きている記録があるか）で分ける。
+    # ファイルの記録は、新しい区画から順に探して最初に載っていた区画のもので、更新日時と大きさが今と同じなら生きている（selectGramFiles と同じ見方）。
+    # 生きている記録の無いファイル（どの区画にも無い・新しい区画の版が違う）は、区画に足す（Todo）。
+    #   segments: 新しい順の区画（selectGramFiles と同じ形。Candidates は要らない）
+    # @{ Todo（足すファイル。items の順）; Owners（int[]。items ごとの、生きている記録のある区画の位置（segments の番号）。無ければ -1）;
+    #    LiveBytes（long[]。区画ごとの、生きている記録のファイルの大きさの合計）; LiveFiles（int[]。区画ごとの、生きている記録の数） } を返す
     param (
         [object[]]$items,
         [object[]]$segments
@@ -443,21 +487,99 @@ function getGramFilesToAdd {
 
     $comparer = [System.StringComparer]::OrdinalIgnoreCase
     $todo = New-Object System.Collections.Generic.List[object]
-    foreach ($item in $items) {
-        $listed = $false
-        foreach ($segment in $segments) {
-            $position = [Array]::BinarySearch($segment.Names, [string]$item.RelPath, $comparer)
+    $owners = New-Object 'int[]' $items.Count
+    $liveBytes = New-Object 'long[]' $segments.Count
+    $liveFiles = New-Object 'int[]' $segments.Count
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        $item = $items[$i]
+        $owners[$i] = -1
+        for ($k = 0; $k -lt $segments.Count; $k++) {
+            $position = [Array]::BinarySearch($segments[$k].Names, [string]$item.RelPath, $comparer)
             if ($position -lt 0) {
                 continue
             }
-            $listed = ($segment.Ticks[$position] -eq [long]$item.Ticks -and $segment.Sizes[$position] -eq [long]$item.Size)
+            if ($segments[$k].Ticks[$position] -eq [long]$item.Ticks -and $segments[$k].Sizes[$position] -eq [long]$item.Size) {
+                $owners[$i] = $k
+                $liveBytes[$k] += [long]$item.Size
+                $liveFiles[$k]++
+            }
             break
         }
-        if (!$listed) {
+        if ($owners[$i] -lt 0) {
             $todo.Add($item)
         }
     }
-    return , $todo.ToArray()
+    return @{ Todo = $todo.ToArray(); Owners = $owners; LiveBytes = $liveBytes; LiveFiles = $liveFiles }
+}
+
+function testGramSegmentFull {
+    # 区画が「いっぱい」か: 生きている組の数（組の数 × 生きている大きさ / 載っている大きさ）が、1 つの区画の組の数の上限の半分以上。
+    # いっぱいの区画は、段のまとめ直し（getGramMergeStart）でまとめない（組の数の上限で分かれるだけで、まとめても区画は減らない）
+    #   segment: @{ LiveBytes; ListedBytes; Postings }
+    param (
+        $segment,
+        [long]$limit = ${gramBatchPostings}
+    )
+
+    if ([long]$segment.ListedBytes -le 0) {
+        return $false
+    }
+    $live = [double]$segment.Postings * [long]$segment.LiveBytes / [long]$segment.ListedBytes
+    return ($live * 2 -ge $limit)
+}
+
+function getGramMergeStart {
+    # 区画を足すときに、どの区画をまとめ直すかを決める（まとめ直しを段階的にする）。
+    # まとめるのは、いちばん新しい区画から続く後ろの区画だけ（足すファイルと、その区画に生きている記録のあるファイルを数え直して、
+    # 新しい区画にする。前の区画は書き換えないので、全部を数え直さずに済む）。古い順の番号で、まとめる最初の区画の位置を返す
+    # （segments.Count ならまとめない）。決まりは次の 3 つ（docs/design/index-data/gram-index.md の「作り方」）。
+    #   1. 段: 足す量（addedBytes）とまとめると決めた後ろの区画の生きている大きさの合計を acc とし、すぐ前の区画の生きている大きさが
+    #      ratio × max(acc, floorBytes) 以下ならまとめに入れる（いっぱいの区画・作る細かさより細かい区画の手前で止める）。区画の大きさが古いほど ratio 倍より大きく育つので、
+    #      区画の数は大きさの対数でしか増えず、1 つのファイルを数え直す回数も対数で済む。小さい区画（floorBytes 以下）は毎回まとまる。
+    #   2. 空き: 載っている大きさの半分より多くが生きていない（消えた・新しい区画に移った）区画があれば、そこから後ろをまとめる（作る細かさより細かい区画は見ない）。
+    #   3. 上限: まとめた後の区画の数が、区画の数の上限（testGramMergeNeeded）にかかるなら、かからなくなるまで前へ広げる。
+    #   segments  : 古い順の @{ LiveBytes（生きている記録のファイルの大きさの合計）; ListedBytes（載っているファイルの大きさの合計）; Postings（組の数）;
+    #               Finer（作る細かさより細かい区画か。C# の部品が使えなくなったとき、記録まで の区画を 文書まで に作り直さないため） }
+    #   addedBytes: 足すファイルの大きさの合計（数えられない大きさのファイルは除く）
+    param (
+        [object[]]$segments,
+        [long]$addedBytes,
+        [int]$ratio = ${gramMergeRatio},
+        [long]$floorBytes = ${gramMergeFloorBytes}
+    )
+
+    $count = $segments.Count
+    $start = $count
+    if ($addedBytes -gt 0) {
+        $acc = $addedBytes
+        while ($start -gt 0) {
+            $previous = $segments[$start - 1]
+            if ($previous.Finer -or (testGramSegmentFull $previous) -or [long]$previous.LiveBytes -gt $ratio * [Math]::Max($acc, $floorBytes)) {
+                break
+            }
+            $acc += [long]$previous.LiveBytes
+            $start--
+        }
+    }
+    for ($i = 0; $i -lt $start; $i++) {
+        if (!$segments[$i].Finer -and [long]$segments[$i].LiveBytes * 2 -lt [long]$segments[$i].ListedBytes) {
+            $start = $i
+            break
+        }
+    }
+    if ($addedBytes -le 0 -and $start -eq $count) {
+        return $count
+    }
+    $livePostings = 0L
+    foreach ($segment in $segments) {
+        if ([long]$segment.ListedBytes -gt 0) {
+            $livePostings += [long][Math]::Floor([double]$segment.Postings * [long]$segment.LiveBytes / [long]$segment.ListedBytes)
+        }
+    }
+    while ($start -gt 0 -and (testGramMergeNeeded ($start + 1) $livePostings)) {
+        $start--
+    }
+    return $start
 }
 
 function splitGramBatches {
@@ -485,8 +607,186 @@ function splitGramBatches {
     return , $batches.ToArray()
 }
 
+function getGramBuildGranularity {
+    # 区画を作るときの細かさ。C# の部品が使えるときは 記録まで（行まで絞る）、使えないときは 文書まで（PowerShell が作る。今と同じ）
+    param (
+        [bool]$native
+    )
+
+    if ($native) {
+        return ${gramGranularityRecord}
+    }
+    return ${gramGranularityDocument}
+}
+
+function getGramRecordParts {
+    # 記録まで の区画で、文書の一覧の後ろに足す部分（newGramSegmentLayout の extraParts）。書く順は 記録の一覧・記録の表・場所の表
+    param (
+        [long]$recordListLength,
+        [long]$recordTableLength,
+        [long]$placeTableLength
+    )
+
+    return , @(
+        @{ Tag = ${gramPartRecordList}; Length = $recordListLength }
+        @{ Tag = ${gramPartRecordTable}; Length = $recordTableLength }
+        @{ Tag = ${gramPartPlaceTable}; Length = $placeTableLength }
+    )
+}
+
+function testGramNativeRetry {
+    # C# の部品で 記録まで の区画を作るのに失敗した印（failedMark。失敗したときの DLL の版の印。無ければ空）があるインデックスで、
+    # 今の DLL（版の印 mark）で、細かさをそろえるための作り直しを試すか。印が無い・DLL の版が変わったときだけ試す
+    # （同じ DLL で同じ所で落ち続けて、毎回全部を作り直すのを繰り返さないため）
+    param (
+        [string]$failedMark,
+        [string]$mark
+    )
+
+    return (!$failedMark -or $failedMark -cne $mark)
+}
+
+function getGramNativeFailedText {
+    # C# の部品で gram 索引を作れず、PowerShell の道で作ったことを知らせる 1 行（インデックス作成のログ・画面エラーの記録）
+    param (
+        [string]$name,
+        [string]$reason
+    )
+
+    return "高速化モジュールで gram 索引を作れなかったため、高速化モジュールを使わずに作りました（${name}。高速化モジュールを入れ直すまで、このインデックスは作り直しません）: $reason"
+}
+
+function testGramPartsWritten {
+    # C# の部品が書いた区画の部分の長さ（lengths。文書の表・辞書・文書の一覧・記録の一覧・記録の表・場所の表の順）と、書き終えた位置（end。末尾の印の前）が、
+    # 見出しの並び（layout。newGramSegmentLayout の結果）と合うか。合わない区画は使わない（呼ぶ側は PowerShell の道で作り直す）
+    param (
+        $layout,
+        [long[]]$lengths,
+        [long]$end
+    )
+
+    if ($layout.Parts.Count -ne $lengths.Count -or $layout.Length - 4 -ne $end) {
+        return $false
+    }
+    for ($i = 0; $i -lt $lengths.Count; $i++) {
+        if ($layout.Parts[$i].Length -ne $lengths[$i]) {
+            return $false
+        }
+    }
+    return $true
+}
+
+function getGramUpdatePlan {
+    # 今の区画（segments。新しい順）と本文インデックスのファイル（items）から、何を数えるかを決める。
+    # ふだんは、区画に載っていないファイルを足し、後ろの区画を段階的にまとめ直す（getGramMergeStart。まとめる区画に生きている記録のあるファイルだけを数え直す）。
+    # 全部を作り直すのは、名前が昇順でない区画がある（並び替えの不具合のころに作られたもの）・作る細かさにそろっていない
+    # （C# の部品を後から入れた。testGramGranularityRebuild）ときだけ。
+    # @{ Rebuild（全部を作り直すか）; Merge（今の区画をまとめ直すか）; Keep（残す区画の数。目録の古い順の前から）; Todo（数えるファイル。名前の昇順）;
+    #    Recounted（Todo のうち、今の区画に生きている記録があったファイルの数。数え直す文書の数） } を返す
+    param (
+        [object[]]$items,
+        [object[]]$segments,
+        $toc,
+        [string]$granularity
+    )
+
+    $unsorted = $false
+    $kinds = New-Object System.Collections.Generic.List[string]
+    foreach ($segment in $segments) {
+        $kinds.Add([string]$segment.Header.Granularity)
+        if (!(testGramNamesSorted $segment.Names)) { $unsorted = $true }
+    }
+    $count = if ($toc) { $toc.Segments.Count } else { 0 }
+    $rebuild = [bool]($toc -and ($unsorted -or (testGramGranularityRebuild $granularity $kinds.ToArray())))
+    $live = getGramLiveFiles $items $segments
+    # まとめる区画の数（新しい方から）。作り直すときは全部（まとめた区画が新しい版になるよう、今の区画は使わない）
+    $merged = if ($rebuild) { $count } else { $count - (getGramMergeStart (getGramMergeSegments $segments $live $granularity) (getGramAddedBytes $live.Todo)) }
+    $todo = New-Object System.Collections.Generic.List[object]
+    $todo.AddRange([object[]]$live.Todo)
+    $recounted = 0
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        if ($live.Owners[$i] -ge 0 -and $live.Owners[$i] -lt $merged) {
+            $todo.Add($items[$i])
+            $recounted++
+        }
+    }
+    $sorted = @()
+    if ($todo.Count -gt 0) {
+        $sorted = sortGramItemsByName $todo.ToArray()
+    }
+    return @{ Rebuild = $rebuild; Merge = ($merged -gt 0); Keep = $count - $merged; Todo = $sorted; Recounted = $recounted }
+}
+
+function getGramMergeSegments {
+    # 区画（segments。新しい順。Header.Granularity を持つ）と、getGramLiveFiles の結果（live）と、作る細かさ（granularity）から、
+    # getGramMergeStart に渡す古い順の区画の大きさ（@{ LiveBytes; ListedBytes; Postings; Finer }）を作る
+    param (
+        [object[]]$segments,
+        $live,
+        [string]$granularity
+    )
+
+    $list = New-Object System.Collections.Generic.List[hashtable]
+    for ($k = $segments.Count - 1; $k -ge 0; $k--) {
+        $listed = 0L
+        foreach ($size in $segments[$k].Sizes) { $listed += $size }
+        $finer = ($granularity -cne ${gramGranularityRecord} -and [string]$segments[$k].Header.Granularity -ceq ${gramGranularityRecord})
+        $list.Add(@{ LiveBytes = $live.LiveBytes[$k]; ListedBytes = $listed; Postings = [long]$segments[$k].Header.PostingCount; Finer = $finer })
+    }
+    return , $list.ToArray()
+}
+
+function getGramAddedBytes {
+    # 足すファイル（todo）の大きさの合計。数えられない大きさ（contentIndexSearchMaxBytes を超える）のファイルは、区画に載らず毎回足す側に残るので除く。
+    # 読めない・壊れているファイルは数えてみるまで分からないので入る（当たりは失わず、数え直しが少し増えるだけ）
+    param (
+        [object[]]$todo
+    )
+
+    $bytes = 0L
+    foreach ($item in $todo) {
+        if ([long]$item.Size -le ${contentIndexSearchMaxBytes}) { $bytes += [long]$item.Size }
+    }
+    return $bytes
+}
+
+function newGramTocAfter {
+    # 区画を足した後の目録を作る。今の区画（toc.Segments。古い順）の前から keep 個を残し、その後ろに新しい区画（newSegments。@{ Name; Length }）を足す。
+    # 残さなかった区画（まとめ直した区画）は 1 世代だけ old に残す（前の世代の old は外す。次の回の始めに消える）。目録が無かったときは新しい区画だけ
+    param (
+        $toc,
+        [int]$keep,
+        [object[]]$newSegments,
+        [int]$next
+    )
+
+    $newToc = @{ Segments = New-Object System.Collections.Generic.List[hashtable]; Old = New-Object System.Collections.Generic.List[string]; Next = $next }
+    if ($toc) {
+        for ($i = 0; $i -lt $toc.Segments.Count; $i++) {
+            if ($i -lt $keep) { $newToc.Segments.Add($toc.Segments[$i]) } else { $newToc.Old.Add($toc.Segments[$i].Name) }
+        }
+    }
+    foreach ($segment in $newSegments) { $newToc.Segments.Add($segment) }
+    return $newToc
+}
+
+function testGramGranularityRebuild {
+    # 今の区画の細かさ（granularities）を、作る細かさ（target）にそろえるため、全部を作り直すか。
+    # C# の部品を後から入れたとき（作るのが 記録まで で、文書まで の区画が残っている）だけ $true。
+    # C# の部品が使えなくなったとき（作るのが 文書まで）は、記録まで の区画を作り直さない（PowerShell は文書までの部分だけを読める）
+    param (
+        [string]$target,
+        [string[]]$granularities
+    )
+
+    if ($target -cne ${gramGranularityRecord}) {
+        return $false
+    }
+    return (@($granularities | Where-Object { $_ -cne ${gramGranularityRecord} }).Count -gt 0)
+}
+
 function testGramMergeNeeded {
-    # 区画をまとめ直すか: まとめたあとの区画の数（組の数 / limit の切り上げ）より、区画が上限の分以上に多いとき。
+    # 区画の数が上限にかかるか: まとめたあとの区画の数（組の数 / limit の切り上げ）より、区画が上限の分以上に多いとき（getGramMergeStart が、かからなくなるまでまとめる区画を広げる）。
     # 組が多くて、まとめたあとの数が上限以上になる場合も、まとめた直後に毎回まとめ直さないよう、まとめたあとの数を基準にする
     param (
         [int]$segmentCount,

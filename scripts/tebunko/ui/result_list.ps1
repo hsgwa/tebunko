@@ -10,8 +10,8 @@ $script:fileGroups = New-Object 'System.Collections.Generic.Dictionary[string,ob
 $script:groupList = New-Object 'System.Collections.Generic.List[object]'    # FileGroup（表の順）
 $script:dirtyGroups = New-Object 'System.Collections.Generic.HashSet[object]'  # 検索中にヒットが増えた FileGroup（flushResults で表に反映する）
 $script:resultItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
-$script:traits = @{}             # 行の種類の判定（ファイルの種類・テキストか・セル番地つきの場所か）を、ファイルと場所ごとに覚えておく
-$script:places = @{}             # 場所の表示（describePlace）を、種類（Excel か）と場所ごとに覚えておく
+$script:traits = newNameTable     # 行の種類の判定（ファイルの種類・テキストか・セル番地つきの場所か）を、ファイルと場所ごとに覚えておく
+$script:places = newNameTable     # 場所の表示（describePlace）を、種類（Excel か）と場所ごとに覚えておく
 $script:rowWord = ""             # 表の行の強調に使う検索ワードと正規表現（startSearch が setRowPattern で決める）
 $script:rowPattern = $null
 $script:expandNew = $false       # 検索中に新しく見つかったファイルを開いておくか（［すべて開く］を押したら $true）
@@ -36,8 +36,8 @@ function clearResults {
     $script:fileGroups.Clear()
     $script:groupList.Clear()
     $script:dirtyGroups.Clear()
-    $script:places = @{}
-    $script:traits = @{}
+    $script:places = newNameTable
+    $script:traits = newNameTable
     $script:rowWord = $word
     $script:rowPattern = $pattern
     $script:expandNew = $false
