@@ -359,6 +359,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\text\make_tes
 - 答えには、PC の設定で変わる字がある。システムの長い日付・時刻（`[$-F800]`・`[$-F400]`）は Windows の地域の設定の形で出る（作った PC は `yyyy年M月d日`・`H:mm:ss`）。日本語以外の Excel では、組み込みの書式の字が変わりうる。
 - `display\` の字は列幅に左右されないよう自動調整した後のものだが、日付にできない値は列幅の数だけの `#` になる。`Range.Text` は長い文字を 8,221 文字で切る（`probe_layout` の 32,000 字のセル）。画面の表示を索引の正にするときは、この 2 つを見分けて扱う。
 - 書式の棚卸しの道具 `tools\count_xlsx_formats.ps1` は、現場のブックの書式と「Excel に回す見込みの形」を件数だけで数える（セルの値・名前・書式コードの中身は出さない）。テストはこのブックを数える（`tests\tools\count_xlsx_formats.Tests.ps1`）。
+- 影の運転の道具 `tools\compare_xlsx_paths.ps1` は、現場のブックを今の取り込み（Excel）と C# の読み手の両方で読み、字の不一致と Excel に回す数を件数だけで数える。テストはこのブック（`books\`・`reroute\`）で回し、字の不一致が 0 で、記録にブックの中身が入らないことを確かめる（`tests\tools\compare_xlsx_paths.Tests.ps1`）。
 
 ## 前の版のファイル（`compat\`）
 
