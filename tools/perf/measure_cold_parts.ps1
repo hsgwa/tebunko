@@ -105,8 +105,11 @@ if ($WordFile) {
     }
 
     function getGramInfo($found) {
+        # 値が無いときは $null にする（$() の中で何も出さないと空の配列になり、JSON に {} と書かれる）
         $gram = $found.Gram
-        return @{ Files = @($found.ContentIndexFiles).Count; Ranged = $(if ($gram) { $gram.Ranged }); Records = $(if ($gram) { $gram.Records }) }
+        $ranged = $null; $records = $null
+        if ($gram) { $ranged = $gram.Ranged; $records = $gram.Records }
+        return @{ Files = @($found.ContentIndexFiles).Count; Ranged = $ranged; Records = $records }
     }
 
     function measureWhole([string]$label) {
@@ -156,8 +159,10 @@ if ($WordFile) {
         $rows = $perFile.ToArray()
         $openSum = 0.0; $matchSum = 0.0
         foreach ($row in $rows) { $openSum += $row.OpenMs; $matchSum += $row.MatchMs }
+        $firstMatchMs = $null
+        if ($rows.Count -gt 0) { $firstMatchMs = $rows[0].MatchMs }
         return [ordered]@{ Label = "serial"; EnumMs = (roundMs $enumMs); GramMs = (roundMs $gramPart.Ms); OpenMs = (roundMs $openSum); MatchMs = (roundMs $matchSum)
-            FirstMatchMs = $(if ($rows.Count -gt 0) { $rows[0].MatchMs }); TotalMs = (roundMs ($enumMs + $gramPart.Ms + $openSum + $matchSum))
+            FirstMatchMs = $firstMatchMs; TotalMs = (roundMs ($enumMs + $gramPart.Ms + $openSum + $matchSum))
             Files = $info.Files; Ranged = $info.Ranged; Records = $info.Records; Hits = $hits
             VolumeReadBytes = $io.VolumeReadBytes; ProcessReadBytes = $io.ProcessReadBytes; PerFile = $rows }
     }
@@ -224,7 +229,7 @@ if ($WordFile) {
 
     # 表（語ごと。値は組の中央値）
     function medianOf($items, [scriptblock]$pick) {
-        $values = [double[]]@($items | ForEach-Object { & $pick $_ } | Where-Object { $null -ne $_ })
+        $values = [double[]]@($items | ForEach-Object { & $pick $_ } | Where-Object { $_ -is [System.ValueType] })
         $m = getMedian $values
         if ($null -eq $m) { return "–" }
         return ([Math]::Round($m)).ToString("N0", [System.Globalization.CultureInfo]::InvariantCulture)
