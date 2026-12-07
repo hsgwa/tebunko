@@ -1,4 +1,5 @@
-﻿// Word（.docx・.docm）・PowerPoint（.pptx・.pptm）の文書の読み手（抽出の部品）。
+﻿// Word（.docx・.docm）・PowerPoint（.pptx・.pptm）の文書の読み手（抽出の部品）。Excel（.xlsx・.xlsm）の図形・コメント・ヘッダー/フッターの読み手
+// （種類 "xlsx"）は XlsxObjects.cs にある。
 //
 // scripts\shared\office\office_reader.ps1 の readDocxUnits・readPptxUnits と同じユニット（場所の名前 → 行の並び。場所は出てきた順）を返す。
 // 規則の正本は PowerShell の読み手で、ここはその写し。2 つの読み手が同じ結果を出すことは、tests\tebunko\core\native_office.Tests.ps1 の表で守る。
@@ -29,13 +30,15 @@ namespace Tebunko.Native
         public int Contract;
         // 読むファイル（作業フォルダのコピー。長いパスの形でもよい）
         public string Path;
-        // "docx"（Word）か "pptx"（PowerPoint）
+        // "docx"（Word）・"pptx"（PowerPoint）・"xlsx"（Excel の図形・コメント・ヘッダー/フッター。XlsxObjects.cs）
         public string Kind;
         // ZIP の部品 1 つの展開後の大きさの上限と、1 ファイルの合計の上限（バイト。office_reader.ps1 の zipPartMaxBytes・zipTotalMaxBytes）
         public long PartMaxBytes;
         public long TotalMaxBytes;
         // XML の要素の入れ子の上限（段。根の要素を 1 段と数える。office_reader.ps1 の xmlMaxDepth）。超えた部品があれば読まずに返す
         public int XmlMaxDepth;
+        // シートの部品を流れで読むときの、1 ファイルの合計の上限（バイト。office_reader.ps1 の zipSheetStreamMaxBytes）。"xlsx" だけが使う。超えたら読まずに返す
+        public long SheetStreamMaxBytes;
     }
 
     // 読んだ答え
@@ -62,9 +65,10 @@ namespace Tebunko.Native
                 throw new ArgumentException("口の版が違います（頼み " + request.Contract + "・DLL " + NativeInfo.Contract + "）。", "request");
             }
             bool word = string.Equals(request.Kind, "docx", StringComparison.Ordinal);
-            if (!word && !string.Equals(request.Kind, "pptx", StringComparison.Ordinal))
+            bool book = string.Equals(request.Kind, "xlsx", StringComparison.Ordinal);
+            if (!word && !book && !string.Equals(request.Kind, "pptx", StringComparison.Ordinal))
             {
-                throw new ArgumentException("種類は docx か pptx です: " + request.Kind, "request");
+                throw new ArgumentException("種類は docx・pptx・xlsx のどれかです: " + request.Kind, "request");
             }
             if (request.XmlMaxDepth <= 0)
             {
@@ -76,7 +80,7 @@ namespace Tebunko.Native
                 using (ZipArchive zip = new ZipArchive(stream, ZipArchiveMode.Read))
                 {
                     OfficePackage package = new OfficePackage(zip, request.PartMaxBytes, request.TotalMaxBytes, request.XmlMaxDepth);
-                    OfficeUnits units = word ? WordReader.Read(package) : SlideReader.Read(package);
+                    OfficeUnits units = word ? WordReader.Read(package) : (book ? XlsxObjectReader.Read(package, request.SheetStreamMaxBytes) : SlideReader.Read(package));
                     return units.ToResult();
                 }
             }
@@ -551,9 +555,15 @@ namespace Tebunko.Native
         // 読み込み済みの要素（とその中）を読む（readXmlLines の -node。OuterXml で文字列にし直さない）
         public static List<OfficeLine> ReadLines(XmlNode node, string ns, int maxDepth)
         {
+            return ReadLines(node, ns, null, maxDepth);
+        }
+
+        // 読み込み済みの要素を読み、本文以外の文字の在りかを objects に集める（readXmlLines の -node と $objects）
+        public static List<OfficeLine> ReadLines(XmlNode node, string ns, List<OfficeObject> objects, int maxDepth)
+        {
             using (XmlNodeReader reader = new XmlNodeReader(node))
             {
-                return ReadLines(reader, ns, "none", null, null, false, maxDepth);
+                return ReadLines(reader, ns, "none", null, objects, false, maxDepth);
             }
         }
 

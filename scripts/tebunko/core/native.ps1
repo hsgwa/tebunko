@@ -378,19 +378,21 @@ function importNativeCoreState {
 }
 
 function readNativeOfficeUnits {
-    # C# の部品で Word・PowerPoint の文書を読み、readDocxUnits・readPptxUnits（scripts\shared\office\office_reader.ps1）と同じユニット
+    # C# の部品で Word・PowerPoint の文書（Excel のブックは図形・コメント・ヘッダー/フッター）を読み、readDocxUnits・readPptxUnits・readXlsxObjectUnits
+    # （scripts\shared\office\office_reader.ps1）と同じユニット
     # （場所の名前 → 行の並びの順序付き辞書）を @{ Units; Reason } の Units で返す。C# が読まなかったとき（埋め込みがある・壊れている・
     # 大きさの上限を超えたなど。scripts\native\OfficeReader.cs）は Units が $null で、Reason に理由の種類が入る。
     # 呼ぶ側は PowerShell の読み手で読み直す（例外とログは PowerShell の読み手が作る）。
-    #   core: getNativeCore の結果。kind: "docx" か "pptx"。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限
-    #   （どれも office_reader.ps1 の値を渡す）
+    #   core: getNativeCore の結果。kind: "docx"・"pptx"・"xlsx"。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限、
+    #   sheetStreamMaxBytes: シートの流れ読みの上限（"xlsx" だけが使う）（どれも office_reader.ps1 の値を渡す）
     param (
         $core,
         [string]$path,
         [string]$kind,
         [long]$partMaxBytes,
         [long]$totalMaxBytes,
-        [int]$xmlMaxDepth
+        [int]$xmlMaxDepth,
+        [long]$sheetStreamMaxBytes = 0
     )
 
     $request = New-Object Tebunko.Native.OfficeReadRequest
@@ -400,6 +402,7 @@ function readNativeOfficeUnits {
     $request.PartMaxBytes = $partMaxBytes
     $request.TotalMaxBytes = $totalMaxBytes
     $request.XmlMaxDepth = $xmlMaxDepth
+    $request.SheetStreamMaxBytes = $sheetStreamMaxBytes
     $reader = $core.OfficeReader
     $result = $reader::Read($request)
     if (!$result.Done) {

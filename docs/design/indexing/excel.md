@@ -19,7 +19,7 @@ sequenceDiagram
     S->>T: 作業領域を空にする
     S->>T: 元ブックを同じファイル名（長すぎれば source.#lt;拡張子#gt;）でコピー<br>（copyFileShared。ほかのアプリの読み書きを妨げない共有モードで読む）
     opt コピーが新形式（ZIP）
-        S->>T: 図形・コメント・ヘッダー・フッターの文字を ZIP から直接読む（readXlsxObjectUnits）
+        S->>T: 図形・コメント・ヘッダー・フッターの文字を ZIP から直接読む（readWorkbookObjectUnits。DLL があれば C#、無ければ readXlsxObjectUnits）
     end
     opt コピーが新形式（ZIP）でない
         S->>S: 暗号化の種類を判定する（getOfficeFileProtection）
@@ -109,6 +109,8 @@ flowchart LR
 ## Excel の図形・コメントの読み取り（`readXlsxObjectUnits`）
 
 `.xlsx` `.xlsm` を ZIP として開き（`scripts/shared/office/office_reader.ps1`）、表示シート・表示のグラフシートの図形・コメント・ヘッダー・フッターの文字を、シートとは別の場所（TSV）にする。Excel は使わない。
+
+取り込み（`extract_office.ps1` の `readWorkbookObjectUnits`）は、C# の部品（DLL）があれば C# の読み手（`scripts/native/XlsxObjects.cs`）で読み、DLL が無い・C# が読まなかった（読めない部品がある・上限を超えたなど）ときは、ここに書いた PowerShell の読み手（`readXlsxObjectUnits`）で読む。規則と結果（TSV・ログ）はどちらも同じ（[C# の部品 の「Excel の図形・コメント・ヘッダー/フッターの読み手」](../structure/native.md#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部)）。
 
 | 場所 | 読み取り元 | 1 行 |
 |---|---|---|

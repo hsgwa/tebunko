@@ -1,4 +1,5 @@
 ﻿# Excel のブックを、Office を使わずに ZIP から直接読む部分（readXlsxObjectUnits。シートの流れ読み）の速さを測る。
+# 取り込みの読む所の切り替え（readWorkbookObjectUnits。DLL があれば C# の読み手で読む）がある版は、それを通して測る（無い版は readXlsxObjectUnits）。
 # tools\measure_perf.ps1 が別のプロセスで起動する。測るブックは、その場で作る（tools\perf\xlsx_data.ps1。Office は使わない）。
 #   普通のブック … シート 1 枚。-Repeat 回続けて読み、1 回ごとの時間を出す（比べるのは中央値）
 #   同じ部品を指すブック … <sheet> を -ManySheets 個並べ、すべて同じシートの部品を指す。1 回だけ読む
@@ -22,12 +23,14 @@ $indexerLib = Join-Path (Split-Path -Parent (resolveTebunkoLib $Tool)) "indexer\
 if (!(Test-Path -LiteralPath $indexerLib)) { throw "測る tebunko に indexer\indexer_lib.ps1 がありません。" }
 . ([WildcardPattern]::Escape($indexerLib.Replace('`', '``')))
 assertTebunkoFunctions @("readXlsxObjectUnits")
+$readerName = $(if (Get-Command readWorkbookObjectUnits -CommandType Function -ErrorAction SilentlyContinue) { "readWorkbookObjectUnits" } else { "readXlsxObjectUnits" })
 
 function measureXlsxRead([string]$path) {
     # 1 回読み、時間・場所の数・行の数・読めなかった部品の数を返す
     $failures = New-Object System.Collections.Generic.List[string]
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    $units = readXlsxObjectUnits $path $failures
+    $sizeFailures = New-Object System.Collections.Generic.List[object]
+    $units = & $readerName $path $failures $sizeFailures
     $ms = $watch.Elapsed.TotalMilliseconds
     $lines = 0
     foreach ($key in @($units.Keys)) { $lines += @($units[$key]).Count }
@@ -44,7 +47,7 @@ newXlsxPerfBook $normalPath 1 $Rows
 newXlsxPerfBook $manyPath $ManySheets $ManyRows
 
 $monitor = startResourceMonitor $SampleMs
-$result = [ordered]@{ Repeat = $Repeat; Rows = $Rows; ManySheets = $ManySheets; ManyRows = $ManyRows
+$result = [ordered]@{ Reader = $readerName; Repeat = $Repeat; Rows = $Rows; ManySheets = $ManySheets; ManyRows = $ManyRows
     NormalMB = [Math]::Round(([System.IO.FileInfo]$normalPath).Length / 1MB, 2); ManyMB = [Math]::Round(([System.IO.FileInfo]$manyPath).Length / 1MB, 2); Normal = @(); Many = $null }
 try {
     setMonitorPhase $monitor "普通のブック"

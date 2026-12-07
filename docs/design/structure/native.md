@@ -14,7 +14,7 @@
 
 ## 今の形
 
-C# の部品に切り替えたのは、検索の照合（下の [照合（T5）](#照合t5)）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）と、本文の組み立て（T2。下の [本文の組み立て（T2）](#本文の組み立てt2)）と、gram 索引の作成（T3。下の [索引の作成（T3）](#索引の作成t3)）と、検索結果の出力（T6。下の [出力（T6）](#出力t6)）だけ（どれも DLL があるときだけ）。.xlsx のセルの書式の再現（下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)）とブックの読み手（下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)）は部品だけが入っていて、まだどこからも呼ばない（.xlsx は今も全部 Excel で読む）。画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、ほかにインストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）で使う。
+C# の部品に切り替えたのは、検索の照合（下の [照合（T5）](#照合t5)）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）と、Excel のブックの図形・コメント・ヘッダー/フッターの読み手（T1 抽出のうち .xlsx のセル以外。下の [Excel の図形・コメント・ヘッダー/フッターの読み手](#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部)）と、本文の組み立て（T2。下の [本文の組み立て（T2）](#本文の組み立てt2)）と、gram 索引の作成（T3。下の [索引の作成（T3）](#索引の作成t3)）と、検索結果の出力（T6。下の [出力（T6）](#出力t6)）だけ（どれも DLL があるときだけ）。.xlsx のセルの書式の再現（下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)）とブックの読み手（下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)）は部品だけが入っていて、まだどこからも呼ばない（.xlsx は今も全部 Excel で読む）。画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)）。C# は、ほかにインストーラー版の起動口 `tebunko.exe`（`installer/tebunko.cs`。リリースのときに `tools/new_installer.ps1` がビルドする）で使う。
 
 遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（[検索を速くする仕組み](../search/speed.md)・[取り込みの並列化](../indexing/parallel.md)）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）と、照合（T5）・出力（T6）などの部品が入っている。
 
@@ -264,6 +264,27 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 - 2 つの読み手に同じ規則がある。PowerShell の読み手を直したら、C# も同じ PR で直す（表のテストが落ちて気づく。`tools/run_commit_tests.ps1` は、どちらを変えても表を流す）。
 - 1 件の時間の上限（中止の印）は、まだ無い（PowerShell の読み手と同じ）。
 
+### Excel の図形・コメント・ヘッダー/フッターの読み手（T1 抽出の一部）
+
+**決定:** 新形式（ZIP）の Excel のブック（`.xlsx`・`.xlsm`）の図形（テキストボックス・グループ・グラフ・SmartArt・グラフシート）・コメント（メモとスレッド形式）・ヘッダー/フッターは、DLL があれば C# の読み手（`scripts/native/XlsxObjects.cs`。口は Word・PowerPoint と同じ `OfficeReader.Read` で、種類 `xlsx`）で読む。PowerShell の読み手（`readXlsxObjectUnits`。[Excel の図形・コメントの読み取り](../indexing/excel.md#excel-の図形コメントの読み取りreadxlsxobjectunits)）と同じユニット（`<シート名>[図形]` など → 行の並び）を返し、その先（TSV を書く `writeUnits`）は同じ。セルの値は今までどおり Excel で読む。
+
+**意図:** Excel の取り込みは、セルを Excel で読む前に、ブックごとにこの読み手を通る。PowerShell の読み手は、シートごと・図形ごとの関数の呼び出しと、ヘッダー/フッターの書式コードの 1 文字ずつの読みが重い。C# の読み手にしても読み方の規則は変えないので、本文インデックスの中身は変わらず、取り込み直しも要らない。
+
+**具体的な形:**
+
+- 切り替えの口は 1 つ: `extract_office.ps1` の `readWorkbookObjectUnits` が `getNativeCore` を見て、使えれば `native.ps1` の `readNativeOfficeUnits`（種類 `xlsx`）を呼ぶ。C# が読まなかったとき・DLL が使えないときは、今の PowerShell の読み手で読む。
+- 規則の正本は PowerShell の読み手で、C# はその写し。文字列の比べは [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部) と同じ（`[ordered]` のキー（コメントのセル番地）も CurrentCultureIgnoreCase）。ヘッダー/フッターの書式コードの `"` の検索は、PowerShell と同じく CurrentCulture の `IndexOf`。
+- C# が読まずに返し（`Done` が偽）、PowerShell の読み手で読み直すとき: PowerShell の読み手が読めなかった部品を記録する・例外にする入力（壊れた ZIP・XML、DTD、部品・合計・流れ読み・入れ子の上限を超えた、グラフ・SmartArt・ヘッダー/フッターの一部が読めない。記録（`    一部を読み取れませんでした: <部品名>` など）と例外の文言は PowerShell の読み手が作る）・PowerShell の hashtable や `Sort-Object` の並びで結果が決まる形（1 つのシートに同じ種類（図形・コメント・スレッド形式のコメント）のリレーションシップが 2 つ以上ある・コメントのセル番地の位置が重なる）・ASCII でないリレーションシップの種類・数の書き方が PowerShell の `[int]` の変換に左右される形（図形の位置が ASCII の数字だけで書かれていない・セル番地の列が 7 文字以上か行が 10 桁以上）。どれも PowerShell の読み手が、今と同じユニット・記録か例外にする。
+- 読む量の上限は PowerShell の読み手と同じ値（部品 100 MB・1 ファイルの合計 300 MB・入れ子 256 段に加え、シートの流れ読みの合計 1000 MB。`office_reader.ps1` の値を頼みで渡す。流れ読みの上限は頼みの `SheetStreamMaxBytes`）を、同じ部品の組で数える。シートの部品は文字列にせず `XmlReader` で流して読み、`sheetData` は飛ばす。申告の大きさが流れ読みの残りを超える部品は開かず、申告を偽った部品は読んだ量が残りを超えた所で止める。
+- 口の版（`NativeInfo.Contract`）は上げない（頼みの種類に `xlsx` を、頼みに `SheetStreamMaxBytes` を足しただけで、Word・PowerPoint の頼みと答えの形と意味は前と同じ。古い DLL とは版の印で組み合わさらない）。
+- 2 つの読み手が同じ結果を出すことは、`tests/tebunko/core/native_xlsx_objects.Tests.ps1` の表で守る（`tests/testdata` の Excel の新形式のブックすべてと、細かい形を並べたブックで、ユニット・読めなかった部品と TSV のバイト列を比べる。読まずに返す形は、切り替えを通した結果（ユニット・記録・例外）が PowerShell の読み手と同じこと。巨大な入力（図形 3,000 個・数 MB の `sheetData`・長い書式コード・20 万段の入れ子）・壊れた ZIP でも落ちないこと。「DLL あり」の run だけ流れる）。
+
+**課題:**
+
+- 2 つの読み手に同じ規則がある。PowerShell の読み手を直したら、C# も同じ PR で直す（`tools/run_commit_tests.ps1` は、どちらを変えても表を流す）。
+- C# で読んだか・読み直しの理由の件数は、まだ取り込みの終わりのログに出さない（Word・PowerPoint の件数だけ）。
+- 1 件の時間の上限（中止の印）は、まだ無い（PowerShell の読み手と同じ）。
+
 ### .xlsx の書式の再現（T1 抽出の一部。まだ呼ばない）
 
 **決定:** .xlsx のセルの生の値と書式から、今の取り込みと同じ字を作る計算を、C# の部品（`scripts/native/XlsxFormat.cs` の `XlsxFormatter.Format`）に置く。今の取り込みは Excel のテキスト保存（`SaveAs` の `xlUnicodeText`。`Local` の指定なし）で、英語（米国）の規則の字になる（組み込みの 14 番は `m/d/yyyy`、5〜8 番は `$#,##0_);($#,##0)` など。[Excel の「これからの形」](../indexing/excel.md#字の食い違い)）。作るのはこの字の型だけで、「画面の表示」の字の型はまだ持たない。部品だけを入れ、製品からはまだ呼ばない（ブックの読み手と、取り込みにつなぐのは後の変更）。
@@ -303,7 +324,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 | Excel に回す理由（`Reason`） | `not-zip`（ZIP として開けない）・`strict`（Strict OOXML）・`malformed: <部品>`（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が `cellXfs` の外など）・`size: part`・`size: total`・`xml depth`（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・`sheet-type: <種類>`（ワークシートでもグラフシートでもない表示中のシート）・`show-formulas`（数式を表示するシート）・`no-cached-value`（数式の結果が保存されていないセル）・`rich-value`（値のメタデータのあるセル。データ型・セル内の画像）・`date-cell`（日付の型のセル）・`cell-type: <型>`（知らない型のセル）・`unsupported-format: <部品>`（書式の再現が確かめていない部品）・`<例外の型名>: <文言>`（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない） |
 | 保存された値で読むもの | 揮発性の関数（`RAND`・`NOW`・`TODAY`・`OFFSET`・`INDIRECT` など）のセルと、Excel 以外の道具が作ったブック（`docProps/app.xml` の作ったアプリが Excel でない・`calcPr` が無い・`calcId` が無いか Excel 16 より古い・`fullCalcOnLoad`。Excel は開くと全部の数式を計算し直す）は、決まりどおり保存された値で読み、数と印だけを返す（今の字と違いうる例外。影の運転と性能の計測で別に数える）。この印のあるブックも `Done` が真で返るので、呼ぶ側（取り込みにつなぐ所）は `Done` だけで決めず、必ず印（`VolatileCells`・`ForeignCalc`）を見て扱いを決める。表示形式を変える条件付き書式（`dxf` の `numFmt`）はテキスト保存に効かないので読み、印だけを返す |
 | システムの長い日付・時刻 | `[$-F800]`・`[$-F400]` の字は PC の地域の設定で変わる。PowerShell（`readNativeXlsx`）は今のカルチャの `LongDatePattern`・`LongTimePattern`（.NET の形）をそのまま頼みに入れ、C# が Excel の書式コードに直す（`XlsxNumberFormat.SystemCode`）。直すのは、年（`yy`・`yyyy`）・月（`M`・`MM`）・日（`d`・`dd`）・24 時間の時（`H`・`HH`）・分（`m`・`mm`）・秒（`s`・`ss`）と、`'…'`・`"…"`・`\` で書いた文字・英字でない記号だけ。曜日・月名・午前午後・12 時間の時・年号などがあれば直さず、その書式のセルのあるブックは Excel に回す（`unsupported-format: system:F800` など）。Excel の `m` は前後の部品で月か分かが決まるので、直した形を同じ決め方で読み、元の形と違えば回す。C# は OS の地域の設定を読まない |
-| 図形などの読み手が要るか | 表示しているシートに図形・コメント・スレッドのコメントのリレーションシップ、ヘッダー/フッターの文字があるか、表示しているグラフシートがあれば真（取り込みにつなぐときは、真のときだけ PowerShell の `readXlsxObjectUnits` を呼ぶ） |
+| 図形などの読み手が要るか | 表示しているシートに図形・コメント・スレッドのコメントのリレーションシップ、ヘッダー/フッターの文字があるか、表示しているグラフシートがあれば真（取り込みにつなぐときは、真のときだけ図形などの読み手 `readWorkbookObjectUnits` を呼ぶ。上の [Excel の図形・コメント・ヘッダー/フッターの読み手](#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部)） |
 | 上限 | Word・PowerPoint の読み手と同じ（部品 100 MB・合計 300 MB・入れ子 256 段を頼みで受け取る。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める。DTD を禁じ、外の資源を読まない。シートと共有文字列は `XmlReader` で流して読む） |
 | 口の版 | 公開の口を足しただけで、前の口は変えていないので、`NativeInfo.Contract`・`$script:nativeContract` は上げない |
 | 確かめ | `tests/tebunko/core/native_xlsx.Tests.ps1`（DLL のある run だけ。PR の CI は「DLL あり」の 2 回目）。試験ブック（`tests/testdata/xlsx_answers/books/`）は、読んだシートが Excel の答え（`save/`）と 1 文字も違わないか、決めた理由で回る（書式の総当たりと丸めの境目のブックは、範囲の外の書式をわざと含むので回る。そのセルを外した写しでも読み、残りの全部のセルが答えと同じ）。Excel 以外の道具を模したブック（`calc_*`）は保存された値で読み、印が付く。回す理由ごとの試験ブック（`tests/testdata/xlsx_answers/reroute/`）は、決めた理由が返る。ほかに、ZIP でないもの・上限・偽りの大きさ・入れ子の深さ・システムの長い日付と時刻の形・同時に複数のスレッドから読んでも同じ結果。`Office` タグでは、`tests/testdata/office/Excel` のブックを今の製品の経路（Excel）と比べる（Excel の入った機械で流す） |
@@ -379,7 +400,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 
 | 部品 | すること | 呼ぶ場所（状態層） | DLL が無いとき | 同じ結果の確かめ方 |
 |---|---|---|---|---|
-| T1 抽出（.docx・.pptx・図形など） | 元のファイル 1 つ → 場所ごとの行（TSV） | `ingestFile` の中 | 今の PowerShell の読み手 | TSV がバイト単位で同じ。.docx・.pptx は C# の読み手に切り替えた（上の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)）。.xlsx の図形・コメント・ヘッダー/フッター（`readXlsxObjectUnits`）は、まだ PowerShell |
+| T1 抽出（.docx・.pptx・図形など） | 元のファイル 1 つ → 場所ごとの行（TSV） | `ingestFile` の中 | 今の PowerShell の読み手 | TSV がバイト単位で同じ。.docx・.pptx と .xlsx の図形・コメント・ヘッダー/フッターは C# の読み手に切り替えた（上の [Word・PowerPoint の読み手](#wordpowerpoint-の読み手t1-抽出の一部)・[Excel の図形・コメント・ヘッダー/フッターの読み手](#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部)） |
 | T1 抽出（.xlsx のセル） | 元のファイル 1 つ → TSV、または「Excel に回す」 | `extractWorkbook` の手前 | Excel（COM）。形式と定数の正本の例外（下） | 試験ブックと Excel の答え（[Excel の「これからの形」](../indexing/excel.md#これからの形検討中)）。書式の再現とブックの読み手の部品は入った（上の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)・[.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)。まだ呼ばない）。呼ぶ所はこれから |
 | T2 本文の組み立て | 場所ごとの行・前の本文 → 本文インデックスのファイルの中身 | `convertFolderToContentIndex` | 今の実装 | 本文インデックスがバイト単位で同じ（入った。上の [本文の組み立て（T2）](#本文の組み立てt2)） |
 | T3 索引の作成 | 本文インデックスの並び → 索引の区画 | `updateGramIndexOf`（入った。上の [索引の作成（T3）](#索引の作成t3)。記録の表と場所の表も作る） | PowerShell が「文書まで」の区画を作る | 文書の一覧が同じ |
