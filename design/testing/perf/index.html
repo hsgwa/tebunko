@@ -4637,7 +4637,7 @@
 <p>扱うこと: perf.yml による手動計測（取り込み・インデックス作成・検索・入力しながらの検索の速さとリソース）、手元の Windows での取り込み・入力しながらの検索の計測、取り込みの計測が頼る「計測の口」、性能の目標（G1〜G4）を perf.yml でどう測るか。扱わないこと: 速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）、性能の目標そのものと測る条件（<a href="../../structure/performance/">性能の目標</a>）。先に読むページ: <a href="../ci/">CI</a>。</p>
 <h2 id="perfyml性能とリソースの計測">perf.yml（性能とリソースの計測）<a class="headerlink" href="#perfyml性能とリソースの計測" title="Permanent link">&para;</a></h2>
 <pre class="mermaid"><code>flowchart LR
-    W["gh workflow run perf.yml&lt;br&gt;ref・scale・count・ingest・books・typing・full_export&lt;br&gt;base_ref・rounds・words・reuse_pack・scattered・defender・cold・share・native・gram_steps"] --&gt; DATA["tebunko-perfdata の new_index.ps1&lt;br&gt;でデータを生成"]
+    W["gh workflow run perf.yml&lt;br&gt;ref・scale・count・ingest・books・typing・full_export&lt;br&gt;base_ref・rounds・words・reuse_pack・scattered・defender・cold・share・native・gram_steps・cold_parts"] --&gt; DATA["tebunko-perfdata の new_index.ps1&lt;br&gt;でデータを生成"]
     DATA --&gt; DEF["Defender のリアルタイム保護を有効にする&lt;br&gt;（defender = 1 のときだけ）"]
     DEF -.-&gt; CMP &amp; SEARCH
     W --&gt; SCAT["散らばる語のデータを生成&lt;br&gt;（scattered = 1 のときだけ）"]
@@ -4724,6 +4724,12 @@
 <li>インデックス作成の後: <code>cold</code> が <code>1</code> なら、<code>measure_perf.ps1</code> はインデックス作成（pack と gram 索引）の後、置き場のボリュームの読みが落ち着くまで待ってから検索を測る（<code>Run.IndexSettle</code>。Summary の「冷えた 1 回目」の節に待った秒が出る）。書き出しの後始末や Defender の走査の読みが、1 語目の割合に混ざらないようにするため</li>
 <li>効かない範囲: 空にするのは OS のファイルキャッシュだけで、Defender の検査済みの控え（同じファイルを二度は検査しない）・ほかのプロセスの作業セット・作業フォルダと別のボリューム（<code>C:</code> の .NET や PowerShell）は冷えない。指標も作業フォルダのボリュームの読みだけを見る</li>
 <li>線: 見分けられる語で、冷えた 1 回目の割合が線（<code>measure_perf.ps1 -ColdMinRatio</code>。既定 0.5）を下回る（か測れない）語があれば、結果を書いた後に計測を失敗にする。線の決め方は下の「冷えた 1 回目の線」</li>
+<li>内訳（<code>cold_parts</code> が <code>1</code> のとき。<code>base_ref</code> が空のときだけ）… 計測の段の後に、<code>tools/perf/measure_cold_parts.ps1</code> が <code>words</code> の語ごとに、冷えた 1 回目の時間を分けて測る。司令のスレッドと同じ用意（照合のプール・用意の空の検索）を済ませてから OS のファイルキャッシュを空にし、画面の検索と同じ関数をこのプロセスで呼ぶ。測り方を 3 つ、語と測り方ごとに新しいプロセスで 2 組（2 組目は順を逆にする）測り、組の中央値を Summary の「冷えた 1 回目の内訳」と artifact の <code>cold_parts.md</code>・<code>cold_parts.json</code> に出す。合否は置かない<ul>
+<li><code>asis</code> … 画面と同じ（照合のプールあり）。冷えた 1 回目・温まった 2 回目と 3 回目・キャッシュをもう一度空にした 4 回目（プロセスは温まり、ファイルだけ冷えている）。1 回目と 4 回目の差が、プロセスの中の初めての分（関数・照合のプール・C# の部品の初めての呼び出し）</li>
+<li><code>pool</code> … 照合のプールの全部のスレッドで照合の関数を 1 回動かしてから（ファイルは読まない）、冷えた 1 回目。<code>asis</code> の 1 回目との差が、照合のプールの初めての分</li>
+<li><code>serial</code> … プールを使わず、このスレッドで 1 つずつ照合する。列挙・gram 索引の絞り込み・ファイルごとの「開いて閉じるだけ」の時間と照合の時間を分ける（ファイルごとの値は <code>cold_parts.json</code> の <code>PerFile</code>）</li>
+</ul>
+</li>
 <li>結果: 「検索」の節が「冷えた 1 回目」（語ごとの 1 回目の時間・ボリュームとプロセスが読んだ量・割合・3 回目以降の割合の中央値・冷えていたか）と「温まった 3 回目以降」（今までの表。時間の統計は 3 回目以降だけから作る。2 回目は、1 回目に読まなかった部分がまだ冷えていることがあるので、どちらにも入れない）に分かれる。<code>result.json</code> の <code>Search[].Cold</code>（形式の版 7。版 10 で、列挙が終わるまで <code>ListMs</code>・用意が済むまで <code>ReadyMs</code> を足した。<code>Distinguishable</code>・<code>Ok</code> は見分けられない語で <code>null</code>）、<code>metrics.csv</code> の <code>search_cold_*</code>・<code>search_warm_ratio</code>。<code>count</code> は 3 以上にする</li>
 <li>大きさとメモリの上限（<code>tools/perf/perf_limits.ps1</code>）… <code>-Index</code> を測った run で、次を Summary の「大きさとメモリの上限」の節・<code>result.json</code> の <code>Limits</code>・<code>metrics.csv</code>（<code>content_index_mb</code>・<code>gram_content_ratio</code>・<code>index_peak_working_set_mb</code>・<code>search_peak_working_set_mb</code>・<code>limit_problems</code>）に出し、上限を超えた項目があれば、結果を書いた後に失敗にする（理由は <code>Limits.Problems</code>）。上限が 0 以下の項目と、測れなかった項目（gram 索引を作らなかった版など）は判定せず、理由を <code>Limits.Notes</code> に書く</li>
 <li>索引の大きさ … gram 索引の合計 ÷ 本文インデックスの合計（バイトで求める）。上限は <code>measure_perf.ps1 -MaxGramRatio</code>（既定 1.0。<a href="../../index-data/gram-index/#前提">gram 索引の「前提」</a>の「索引は本文インデックスより大きくしない」。本文インデックスの形は変えないので、分母は今の本文インデックスの大きさ）。判定は丸めないバイトで行い、丸めた比（<code>Limits.GramRatio</code>）は表示だけに使う。本文インデックスの合計は、pack を作らなかった・使い回したときも測る（<code>Index.ContentBytes</code>）。分子は <code>&lt;作業フォルダ&gt;\store\gram</code> の全部（perf の置き場は <code>store\content</code> にインデックスを 1 つだけ置く）<ul>
