@@ -473,6 +473,16 @@ Describe "perf_common.ps1 の gram 索引の計測の部品" -Tag Unit {
         & $noType "C:\perf\ws\store\content\perfdata" | Should -BeNullOrEmpty
     }
 
+    It "1 回目の経路の表示は <expect>" -TestCases @(
+        @{ route = "gram"; records = $null; expect = "gram" }
+        @{ route = "gram"; records = 1234; expect = "gram（行まで 1,234 行）" }
+        @{ route = "all"; records = $null; expect = "all" }
+        @{ route = ""; records = $null; expect = "–" }
+    ) {
+        param ($route, $records, $expect)
+        formatPerfRoute ([pscustomobject]@{ Route = $route; GramRecords = $records }) | Should -BeExactly $expect
+    }
+
     It "経路の回数は <expect>" -TestCases @(
         @{ routes = @("gram", "gram", "all"); expect = "gram 2・all 1" }
         @{ routes = @("narrow", "all"); expect = "all 1・narrow 1" }
@@ -1313,7 +1323,8 @@ Describe "measure_perf.ps1（置き場が <W>\store\content\<名前> の形）" 
         $byName["まれ"].NarrowRatio | Should -Be 1
         @($byName["まれ"].ExpectationWarnings).Count | Should -Be 0
         $md = [System.IO.File]::ReadAllText("$out\summary.md")
-        $md | Should -Match "\| まれ \| gram \| 2 \| 1 \| 1 \| .+ \| 1 \| 合う \|"
+        # DLL のある run では gram 索引を行まで引くので、経路に候補の記録（行）の数が添わる
+        $md | Should -Match "\| まれ \| gram(（行まで [0-9,]+ 行）)? \| 2 \| 1 \| 1 \| .+ \| 1 \| 合う \|"
     }
 }
 

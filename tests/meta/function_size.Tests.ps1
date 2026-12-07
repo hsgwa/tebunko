@@ -32,7 +32,6 @@ BeforeAll {
         @{ Name = "content_index_store.ps1:readContentIndexRange"; Lines = 55; Depth = 5; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "extract_office.ps1:extractDocument"; Lines = 108; Depth = 4; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "extract_office.ps1:extractWorkbook"; Lines = 156; Depth = 5; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
-        @{ Name = "gram_search.ps1:getGramContentIndexFiles"; Lines = 99; Depth = 4; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "gui_main.ps1:startGui"; Lines = 128; Depth = 2; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "index_archive.ps1:exportIndexCore"; Lines = 113; Depth = 4; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "index_archive.ps1:importIndexCore"; Lines = 114; Depth = 5; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
