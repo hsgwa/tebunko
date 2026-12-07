@@ -48,6 +48,10 @@
 # native が both のときは、前の ref（base_ref）にも同じ手順で DLL を置く（どちらも DLL ありの、C# の部品どうしの比べ）。
 # 読み込めることを確かめてから測る（読み込めなければ失敗にする）。既定 0 は DLL を置かない（公式の配布物と同じ「DLL なし」）。
 #   gh workflow run perf.yml -f ref=<ref> -f base_ref=main -f scale=1 -f count=3 -f rounds=4 -f defender=1 -f native=1
+# 取り込み（入力 ingest・books）の読み取りのスレッドの数は入力 threads（既定 2。製品の既定は「コア数 - 1」で、実行機の 4 コアなら 3）。
+# .xlsx の C# の読み手（入力 xlsx_books が 1 のとき。native が 1 か both）は、books の標本ごとに同じフォルダの .xlsx も作り、
+# tools/perf/measure_xlsx_books.ps1 で 1 冊ずつ読んで、1 冊あたりの時間・Excel に回す割合・図形などの読み手が要る割合・同じ中身の .docx との比を出す（結果は xlsx_books.md）:
+#   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=500,1000,2000 -f defender=1 -f native=1 -f threads=3 -f xlsx_books=1
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。
 name: perf
@@ -76,6 +80,16 @@ on:
         description: 本物のブック（perfdata の scale 1 の .xlsx と、同じ中身の .docx）の取り込みを測る標本のおよその冊数（フォルダをまるごと取る。0 は測らない。base_ref があるときは測らない）
         type: choice
         options: ["0", "500", "2000", "500,1000,2000"]
+        default: "0"
+      threads:
+        description: 取り込み（入力 ingest・books）の読み取りのスレッドの数（既定 2。製品の既定は「コア数 - 1」で、実行機の 4 コアなら 3）
+        type: choice
+        options: ["2", "3"]
+        default: "2"
+      xlsx_books:
+        description: 1 で、books の標本ごとに同じフォルダの .xlsx も作り、C# の部品のブックの読み手で 1 冊ずつ読んで、1 冊あたりの時間・Excel に回す割合・図形などの読み手が要る割合を測る（native が 1 か both のときだけ。base_ref があるときは測らない）
+        type: choice
+        options: ["0", "1"]
         default: "0"
       xlsx:
         description: Excel のブックを ZIP から読む部分（Office を使わない。シートの流れ読み）を測る、普通のブックを読む回数（0 は測らない）。同じシートの部品を指す <sheet> を 200 個並べたブックも 1 回読む
@@ -158,9 +172,9 @@ on:
 permissions:
   contents: read
 
-# 同じ ref（と同じ前の ref・perfdata のコミット・測る語・pack の使い回し・DLL の有無）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
+# 同じ ref（と同じ前の ref・perfdata のコミット・測る語・pack の使い回し・DLL の有無・取り込みのスレッドの数・.xlsx の読み手の計測）で続けて起動したときは、前の実行を取り消さず、終わるのを待つ。組が違う起動は互いに待たせない
 concurrency:
-  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.perfdata_ref }}-${{ inputs.words }}-${{ inputs.reuse_pack }}-${{ inputs.native }}
+  group: perf-${{ inputs.ref }}-${{ inputs.base_ref }}-${{ inputs.perfdata_ref }}-${{ inputs.words }}-${{ inputs.reuse_pack }}-${{ inputs.native }}-${{ inputs.threads }}-${{ inputs.xlsx_books }}
   cancel-in-progress: false
 
 env:
@@ -232,16 +246,25 @@ jobs:
         shell: powershell
         env:
           BOOKS: ${{ inputs.books }}
+          XLSX_BOOKS: ${{ inputs.xlsx_books }}
+          NATIVE: ${{ inputs.native }}
+          BASE_REF: ${{ inputs.base_ref }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
+          # the C# xlsx reader is measured only with the DLL (native 1 or both) and without base_ref: stop before the long steps
+          $formats = @("docx")
+          if ($env:XLSX_BOOKS -eq "1" -and $env:BASE_REF -eq "") {
+            if (@("1", "both") -notcontains $env:NATIVE) { throw "xlsx_books=1 needs native=1 or both." }
+            $formats += "xlsx"
+          }
           $all = Join-Path $work "books\index"
           $watch = [System.Diagnostics.Stopwatch]::StartNew()
           & .\perfdata\tools\new_index.ps1 -Dest $all -Scale 1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Write-Host ("new_index.ps1 (scale 1): {0:N0} s" -f $watch.Elapsed.TotalSeconds)
           foreach ($n in $env:BOOKS.Split(",")) {
-            & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample-$n") -Books ([int]$n) -Formats docx
+            & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample-$n") -Books ([int]$n) -Formats $formats
           }
           # .xlsx only proves that the books can be made and that the current product cannot read them without Office: one folder is enough
           & .\tool\tools\perf\new_book_sample.ps1 -Index $all -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "books\sample-xlsx") -Books 1 -Formats xlsx
@@ -351,6 +374,7 @@ jobs:
           REUSE_PACK: ${{ inputs.reuse_pack }}
           COLD: ${{ inputs.cold }}
           SHARE: ${{ inputs.share }}
+          THREADS: ${{ inputs.threads }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
@@ -359,7 +383,7 @@ jobs:
           $short = $sha.Substring(0, 7)
           $data = [double]::Parse([System.IO.File]::ReadAllText((Join-Path $work "data_seconds.txt")), [System.Globalization.CultureInfo]::InvariantCulture)
           $office = @{}
-          if ($env:INGEST -ne "0") { $office.Office = Join-Path $work "office" }
+          if ($env:INGEST -ne "0") { $office.Office = Join-Path $work "office"; $office.Threads = [int]$env:THREADS }
           $xlsx = @{}
           if ($env:XLSX -ne "0") { $xlsx.Xlsx = [int]$env:XLSX }
           $export = @{}
@@ -384,6 +408,8 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           BOOKS: ${{ inputs.books }}
           NATIVE: ${{ inputs.native }}
+          THREADS: ${{ inputs.threads }}
+          XLSX_BOOKS: ${{ inputs.xlsx_books }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
@@ -398,7 +424,7 @@ jobs:
           foreach ($m in $measured) {
             $format = $m[0]; $sample = Join-Path $work $m[1]; $name = $m[2]
             $out = Join-Path $work "result\$name"
-            & .\tool\tools\measure_perf.ps1 -Office (Join-Path $sample $format) -Repeat 1 -Work (Join-Path $work "books\work-$name") -Tool target -Label "$env:REF ($short) $name native=$env:NATIVE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out $out
+            & .\tool\tools\measure_perf.ps1 -Office (Join-Path $sample $format) -Repeat 1 -Threads ([int]$env:THREADS) -Work (Join-Path $work "books\work-$name") -Tool target -Label "$env:REF ($short) $name native=$env:NATIVE threads=$env:THREADS"-RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out $out
             # keep these metrics apart from the replicated-file ingest (input ingest) and from each other: ingest_* -> books_<n>_docx_ingest_* / books_xlsx_ingest_*
             $csv = Join-Path $out "metrics.csv"
             $prefix = $name.Replace("-", "_") + "_ingest_"
@@ -408,6 +434,12 @@ jobs:
             if ($format -eq "docx") { $runs.Add((Join-Path $sample "sample.json") + "=" + (Join-Path $work "books\work-$name\raw\ingest-1.json")) }
           }
           & .\tool\tools\perf\book_estimate.ps1 -Runs $runs.ToArray() -Out (Join-Path $work "result")
+          # the C# xlsx reader on the same folders as the .docx samples (one thread, reader only), in its own process
+          if ($env:XLSX_BOOKS -eq "1") {
+            $samples = @($env:BOOKS.Split(",") | ForEach-Object { Join-Path $work "books\sample-$_" }) -join ","
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_xlsx_books.ps1 -Tool target -Samples $samples -Out (Join-Path $work "result")
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: 本物のブックの取り込みを、前の版・DLL なし・DLL ありで交互に測る（入力 native が compare のとき）
         if: ${{ inputs.books != '0' && inputs.base_ref != '' && inputs.native == 'compare' }}
@@ -497,7 +529,7 @@ jobs:
             [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText($summary, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
           }
           $books = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "perf\result") -Directory -Filter "books-*" -ErrorAction SilentlyContinue | Sort-Object { $d = 0; [void][int]::TryParse($_.Name.Split("-")[1], [ref]$d); if ($d -gt 0) { $d } else { [int]::MaxValue } } | ForEach-Object { "$($_.Name)\summary.md" })
-          foreach ($name in @(@("compare.md", "hit_objects.md", "books.md", "gram_steps.md") + $books)) {
+          foreach ($name in @(@("compare.md", "hit_objects.md", "books.md", "xlsx_books.md", "gram_steps.md") + $books)) {
             $part = Join-Path $env:RUNNER_TEMP "perf\result\$name"
             if (Test-Path -LiteralPath $part) {
               [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "`n" + [System.IO.File]::ReadAllText($part, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))

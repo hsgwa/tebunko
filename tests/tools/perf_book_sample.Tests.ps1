@@ -161,7 +161,35 @@ Describe "perf.yml の本物のブックの入力と段" -Tag Unit {
         $make | Should -Match "-Books 1 -Formats xlsx"
         # 冊数ごと（, で並べた入力）に .docx の標本を作る
         $make | Should -Match "foreach \(\`$n in \`$env:BOOKS\.Split\(`",`"\)\)"
-        $make | Should -Match "-Books \(\[int\]\`$n\) -Formats docx"
+        $make | Should -Match "-Books \(\[int\]\`$n\) -Formats \`$formats"
+        $make | Should -Match ([regex]::Escape('$formats = @("docx")'))
+    }
+
+    It "入力 <name> は既定 <default> の選択肢 <options>" -TestCases @(
+        @{ name = "threads"; default = "2"; options = '["2", "3"]' }
+        @{ name = "xlsx_books"; default = "0"; options = '["0", "1"]' }
+    ) {
+        param ($name, $default, $options)
+        $block = inputBlock $name
+        $block | Should -Match '(?m)^        type: choice$'
+        $block | Should -Match "(?m)^        default: `"$default`"$"
+        $block | Should -Match ("(?m)^        options: " + [regex]::Escape($options) + '$')
+    }
+
+    It "入力 threads は、取り込み（ingest・books）の読み取りのスレッドの数として measure_perf.ps1 に渡す" {
+        (stepNamed "計測する") | Should -Match ([regex]::Escape('$office.Threads = [int]$env:THREADS'))
+        (stepNamed "本物のブックの取り込みを測る") | Should -Match ([regex]::Escape('-Threads ([int]$env:THREADS)'))
+        $script:yml | Should -Match ([regex]::Escape('-${{ inputs.threads }}-${{ inputs.xlsx_books }}'))
+    }
+
+    It "入力 xlsx_books が 1 なら、標本ごとに .xlsx も作り（DLL が無ければ止める）、measure_xlsx_books.ps1 で読み、xlsx_books.md を Summary に足す" {
+        $make = stepNamed "本物のブックの標本を作る"
+        $make | Should -Match ([regex]::Escape('$formats += "xlsx"'))
+        $make | Should -Match ([regex]::Escape('throw "xlsx_books=1 needs native=1 or both."'))
+        $measure = stepNamed "本物のブックの取り込みを測る"
+        $measure | Should -Match ([regex]::Escape('if ($env:XLSX_BOOKS -eq "1")'))
+        $measure | Should -Match 'measure_xlsx_books\.ps1 -Tool target -Samples \$samples'
+        (stepNamed "結果を Summary に書き出す") | Should -Match '"xlsx_books\.md"'
     }
 
     It "取り込みの metrics.csv の指標の名前を、結果の名前から作った books_<冊数>_docx_ingest_・books_xlsx_ingest_ に変える" {
