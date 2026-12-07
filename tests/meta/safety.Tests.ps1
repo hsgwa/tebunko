@@ -448,7 +448,7 @@ BeforeAll {
         )
 
         $text = (@(getCSharpCodeLines $source) | ForEach-Object { $_.Trim() }) -join " "
-        $pattern = '\b(File|Directory)\.(Write\w*|Append\w*|Delete|Move|Copy|Replace|Create\w*|Set\w*|Encrypt|Decrypt|OpenWrite)\s*\(|\bFileMode\.(Create\w*|Append|OpenOrCreate|Truncate)\b|\bFileAccess\.(Write|ReadWrite)\b|\bFileOptions\.DeleteOnClose\b|\bnew\s+StreamWriter\b|(?<!\bXmlReader)\.(Delete|MoveTo|ExtractToFile|ExtractToDirectory|CreateFromDirectory|Save|Create\w*|OpenWrite|AppendText)\s*\(|\bZipArchiveMode\.(Create|Update)\b'
+        $pattern = '\b(File|Directory)\.(Write\w*|Append\w*|Delete|Move|Copy|Replace|Create\w*|Set\w*|Encrypt|Decrypt|OpenWrite)\s*\(|\bFileMode\.(Create\w*|Append|OpenOrCreate|Truncate)\b|\bFileAccess\.(Write|ReadWrite)\b|\bFileOptions\.DeleteOnClose\b|\bnew\s+(StreamWriter|XmlTextWriter)\b|(?<!\bXmlReader)\.(Delete|MoveTo|ExtractToFile|ExtractToDirectory|CreateFromDirectory|Save|Create\w*|OpenWrite|AppendText)\s*\(|\bZipArchiveMode\.(Create|Update)\b'
         $found = New-Object System.Collections.Generic.List[string]
         foreach ($match in [regex]::Matches($text, $pattern)) { $found.Add($match.Value) }
         # ファイルを開くとき（new FileStream・File.Open）は、読むだけ（FileAccess.Read）を書いて開く（既定の開き方は書ける形を含むため）
@@ -627,6 +627,10 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "閉じると消すファイル"; source = "var s = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.DeleteOnClose);" }
         @{ label = "開き方を書かない FileStream"; source = "var s = new FileStream(p, FileMode.Open);" }
         @{ label = "開き方を書かない File.Open"; source = "var s = File.Open(p, FileMode.Open);" }
+        @{ label = "XmlWriter.Create(パス)"; source = "using (var w = XmlWriter.Create(p)) { }" }
+        @{ label = "new XmlTextWriter(パス, 文字コード)"; source = "var w = new XmlTextWriter(p, Encoding.UTF8);" }
+        @{ label = "XmlDocument の Save(パス)"; source = "doc.Save(p);" }
+        @{ label = "名前の末尾が XmlReader の型の Create"; source = "var r = myXmlReader.Create(p);" }
     ) {
         param ($label, $source)
         @(findCSharpFileWrites $source).Count | Should -BeGreaterThan 0
@@ -641,6 +645,8 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         @{ label = "読むだけの File.Open と File.OpenRead"; source = "var s = File.Open(p, FileMode.Open, FileAccess.Read); var r = File.OpenRead(p);" }
         @{ label = "ストリームの CopyTo"; source = "input.CopyTo(output);" }
         @{ label = "文字列から読む XmlReader.Create"; source = "using (XmlReader reader = XmlReader.Create(new StringReader(xml), settings)) { }" }
+        @{ label = "設定を付けて読む XmlReader.Create"; source = "var r = XmlReader.Create(p, settings);" }
+        @{ label = "PowerShell が開いて渡した XmlWriter への書き込み"; source = "void F(XmlWriter w) { w.WriteStartElement(`"a`"); w.WriteEndElement(); }" }
     ) {
         param ($label, $source)
         @(findCSharpFileWrites $source) -join ", " | Should -Be ""
