@@ -957,10 +957,13 @@ function getContentIndexFiles {
     #   ContentIndexFiles  : findContentIndexFiles の結果をつないだもの（入れ子のフォルダを選んでも重複しない）
     #   onProgress: 数えた件数を知らせる { param($count) }
     #   stopSignal: Stop を持つもの（検索の要求。$null は止めない）。Stop が立ったら、検索対象のフォルダ 1 つごとに止め、ここまでの結果を返す
+    #   listing   : 列挙の使い回しの入れ物（newContentIndexListing。$null は使い回さない）。置き場が変わっていないと確かめられる間は、
+    #               同じ検索対象を前に列挙した結果を使う（findListedContentIndexFiles。結果は列挙し直したときと同じ）
     param (
         [object[]]$folders = @($workspace.IndexDir),
         [scriptblock]$onProgress = $null,
-        $stopSignal = $null
+        $stopSignal = $null,
+        $listing = $null
     )
 
     $folderInfo = New-Object System.Collections.Generic.List[object]
@@ -978,7 +981,7 @@ function getContentIndexFiles {
             $folderInfo.Add(@{ Path = $dir; Root = ""; Exists = $false; Count = 0 })
             continue
         }
-        $found = findContentIndexFiles $root $relPath ([bool]$target.Recurse)
+        $found = findListedContentIndexFiles $listing $root $relPath ([bool]$target.Recurse)
         $folderInfo.Add(@{ Path = $dir; Root = $root; Exists = $true; Count = $found.Count })
         foreach ($contentIndexFile in $found) {
             if ($seen.Add($contentIndexFile.Path)) { $contentIndexFiles.Add($contentIndexFile) }
@@ -993,6 +996,102 @@ function getContentIndexFiles {
         $sorted = sortContentIndexEntries $contentIndexFiles
     }
     return @{ Folders = $folderInfo.ToArray(); ContentIndexFiles = $sorted }
+}
+
+function newContentIndexListing {
+    # 本文インデックスのファイルの列挙の結果を、置き場が変わっていないと確かめられる間だけ使い回す入れ物を作る（getContentIndexFiles の listing）。
+    # 検索の司令が、用意の空の検索の前に作り、用意で列挙した結果を 1 回目の検索で使い回す（使い終えたら closeContentIndexListing で閉じる）。
+    # 置き場 indexDir の下の変化（ファイル・フォルダの作成・削除・改名・書き込み・大きさ・作成日時）を FileSystemWatcher で見張り、
+    # 知らせが 1 つでも来たら（見張りの失敗・知らせの溢れを含む）、それからは使い回さない。
+    # 知らせは見張りのスレッドから、PowerShell を動かさずに Changes（ConcurrentDictionary の set_Item）に入れる
+    # （スクリプトブロックを渡すと、ランスペースの無いスレッドで動かせず、プロセスが落ちるため）。
+    # 見張りは置き場のフォルダを開いたままにし、その上のフォルダ（ワークスペース）を移せなくするので、使い終えたらすぐ閉じる。
+    # 置き場が無い・見張りを始められないときは $null（使い回さない）。
+    # 返す: Synchronized の @{ Root（置き場。resolveContentIndexRoot の形）; Watcher; Changes; Closed; Found（検索対象のキー → findContentIndexFiles の結果） }
+    param (
+        [string]$indexDir
+    )
+
+    $root = resolveContentIndexRoot $indexDir
+    if ($null -eq $root) {
+        return $null
+    }
+    $watcher = $null
+    try {
+        $watcher = New-Object System.IO.FileSystemWatcher
+        $watcher.Path = $root
+        $watcher.IncludeSubdirectories = $true
+        $watcher.NotifyFilter = [System.IO.NotifyFilters]"FileName, DirectoryName, LastWrite, Size, CreationTime"
+        $changes = New-Object 'System.Collections.Concurrent.ConcurrentDictionary[object,object]'
+        # set_Item(object, object) は、どの知らせの型（送り手, 中身）にも結べる。送り手（見張り）を鍵にするので、入るのは 1 件だけ
+        $setItem = $changes.GetType().GetMethod("set_Item")
+        $onChange = [System.Delegate]::CreateDelegate([System.IO.FileSystemEventHandler], $changes, $setItem)
+        $watcher.add_Changed($onChange)
+        $watcher.add_Created($onChange)
+        $watcher.add_Deleted($onChange)
+        $watcher.add_Renamed([System.Delegate]::CreateDelegate([System.IO.RenamedEventHandler], $changes, $setItem))
+        $watcher.add_Error([System.Delegate]::CreateDelegate([System.IO.ErrorEventHandler], $changes, $setItem))
+        $watcher.EnableRaisingEvents = $true
+    } catch {
+        if ($null -ne $watcher) { $watcher.Dispose() }
+        return $null
+    }
+    return [hashtable]::Synchronized(@{
+            Root = $root; Watcher = $watcher; Changes = $changes; Closed = $false
+            Found = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::Ordinal)
+        })
+}
+
+function closeContentIndexListing {
+    # 列挙の使い回しの入れ物（newContentIndexListing）の見張りを止め、それからは使い回さない。$null でもよく、何度呼んでもよい（どのスレッドからでもよい）
+    param (
+        $listing
+    )
+
+    if ($null -eq $listing) {
+        return
+    }
+    $listing.Closed = $true
+    $listing.Watcher.Dispose()
+}
+
+function testContentIndexListingFresh {
+    # 入れ物（newContentIndexListing）の列挙の結果を、検索対象（root の下の relPath）に使ってよいか:
+    # 閉じていない・見張りを始めてから置き場の下に変化の知らせが無い・検索対象が見張っている置き場の下（.. を含まない）
+    param (
+        $listing,
+        [string]$root,
+        [string]$relPath
+    )
+
+    if ($null -eq $listing -or $listing.Closed -or !$listing.Changes.IsEmpty -or $relPath.Contains("..")) {
+        return $false
+    }
+    return (testSameName $root $listing.Root) -or $root.StartsWith($listing.Root + "\", [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function findListedContentIndexFiles {
+    # findContentIndexFiles と同じ結果を返す。入れ物 listing（newContentIndexListing。$null 可）を使ってよければ（testContentIndexListingFresh）、
+    # 同じ検索対象（root・relPath・recurse が文字どおり同じ）を前に列挙した結果を、列挙せずに返す。無ければ列挙し、結果を入れ物に残す
+    # （列挙の間に置き場が変われば知らせが来るので、残した結果はそれからは使われない）
+    param (
+        $listing,
+        [string]$root,
+        [string]$relPath,
+        [bool]$recurse
+    )
+
+    $usable = testContentIndexListingFresh $listing $root $relPath
+    $key = "$root`t$relPath`t$recurse"
+    $found = $null
+    if ($usable -and $listing.Found.TryGetValue($key, [ref]$found)) {
+        return , $found
+    }
+    $found = findContentIndexFiles $root $relPath $recurse
+    if ($usable) {
+        $listing.Found[$key] = $found
+    }
+    return , $found
 }
 
 function resolveContentIndexRoot {

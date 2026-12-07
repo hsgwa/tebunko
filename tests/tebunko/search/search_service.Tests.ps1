@@ -830,6 +830,64 @@ Describe "invokeSearchPrewarm（用意の空の検索）" -Tag Io {
             Should -Be @(takeHits $plain | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.LineNumber)|$($_.Line)" })
         [object]::ReferenceEquals($segment, @(getGramSegmentCacheItems $segmentCache)[0].Segment) | Should -BeTrue
     }
+
+    It "用意で列挙した結果を、置き場が変わっていなければ 1 回目の検索が列挙せずに使い（語: <Word>）、結果は用意をしないときと同じ" -TestCases @(
+        @{ Word = "単価" }   # gram 索引で絞れる
+        @{ Word = "単" }     # 1 文字は gram 索引で絞れず、全部を照合する
+    ) {
+        $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_listing_$Word")
+        $folders = @(@{ Root = $ws.IndexDir; RelPath = "営業"; Recurse = $true })
+        $plain = newSearchRequest $Word $true $folders 0 @{} $ws.Dir
+        invokeSearchRequest $plain
+        $segmentCache = newGramSegmentCache
+        $listing = newContentIndexListing $ws.IndexDir
+        try {
+            invokeSearchPrewarm $ws $null $segmentCache @{ Stop = $false } $listing | Should -Be $true
+            $listing.Found.Count | Should -Be 1
+            Mock findContentIndexFiles { throw "列挙し直した" }
+            $warmed = newSearchRequest $Word $true $folders 0 @{} $ws.Dir
+            invokeSearchRequest $warmed $null $null $null $segmentCache $listing
+        } finally {
+            closeContentIndexListing $listing
+        }
+        Should -Invoke -CommandName findContentIndexFiles -Times 0 -Exactly -Scope It
+        $warmed.Error | Should -BeNullOrEmpty
+        $warmed.GramUsed | Should -Be $plain.GramUsed
+        $warmed.IndexTotal | Should -Be $plain.IndexTotal
+        $plainHits = takeHits $plain
+        $plainHits.Count | Should -Be 1
+        @((takeHits $warmed) | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.LineNumber)|$($_.Line)" }) |
+            Should -Be @($plainHits | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.LineNumber)|$($_.Line)" })
+    }
+
+    It "用意の後に置き場が変わったら、1 回目の検索は列挙し直し、結果は変わった後に用意をせずに検索したときと同じ" {
+        $ws = newPrewarmWorkspace (Join-Path $TestDrive "prewarm_listing_changed")
+        $folders = @(@{ Root = $ws.IndexDir; RelPath = "営業"; Recurse = $true })
+        $segmentCache = newGramSegmentCache
+        $listing = newContentIndexListing $ws.IndexDir
+        try {
+            invokeSearchPrewarm $ws $null $segmentCache @{ Stop = $false } $listing | Should -Be $true
+            # 取り込みで、語を含む本文インデックスのファイルが足されたつもり（gram 索引には載っていない）
+            $path = Join-Path $ws.IndexDir "営業\c\content_index.xlsx.001.tsv"
+            [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+            writeContentIndexFile $path (convertToContentIndexText @(@{ Name = "C.xlsx"; Places = @(@{ Place = "S"; Text = "単価 300" }) }))
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($listing.Changes.IsEmpty -and $watch.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 20 }
+            $listing.Changes.IsEmpty | Should -BeFalse
+            $warmed = newSearchRequest "単価" $true $folders 0 @{} $ws.Dir
+            invokeSearchRequest $warmed $null $null $null $segmentCache $listing
+        } finally {
+            closeContentIndexListing $listing
+        }
+        $plain = newSearchRequest "単価" $true $folders 0 @{} $ws.Dir
+        invokeSearchRequest $plain
+        $warmed.Error | Should -BeNullOrEmpty
+        $warmed.IndexTotal | Should -Be $plain.IndexTotal
+        $plainHits = takeHits $plain
+        $plainHits.Count | Should -Be 2
+        @((takeHits $warmed) | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.LineNumber)|$($_.Line)" }) |
+            Should -Be @($plainHits | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.LineNumber)|$($_.Line)" })
+    }
 }
 
 Describe "invokeSearchMatchPrewarm（照合の用意）" -Tag Io {
@@ -1036,6 +1094,54 @@ Describe "SearchService（用意の空の検索）" -Tag Io {
             $request.Error | Should -BeNullOrEmpty
             (takeHits $request).Count | Should -Be 2
             $service.IsReady() | Should -Be $true
+        } finally {
+            $service.Close()
+        }
+    }
+
+    It "用意の列挙を使い回す見張りは、1 回目の検索の後に閉じる（書き出しの要求では閉じない）" {
+        $ws = [Workspace]::new((Join-Path $TestDrive "prewarm_service_listing"))
+        $path = Join-Path $ws.IndexDir "営業\a\content_index.xlsx.001.tsv"
+        [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+        writeContentIndexFile $path (convertToContentIndexText @(@{ Name = "A.xlsx"; Places = @(@{ Place = "S"; Text = "単価 105" }) }))
+        $service = newSearchService (newTsvTextCache) 2 -prewarmDir $ws.Dir
+        try {
+            waitReady $service | Should -Be $true
+            $listing = $service.Prewarm.Listing
+            $listing | Should -Not -BeNullOrEmpty
+            $listing.Closed | Should -BeFalse
+            $listing.Found.Count | Should -Be 1
+            $request = $service.Request((newSearchRequest "単価" $true @(@{ Root = $ws.IndexDir; RelPath = "営業"; Recurse = $true }) 0 @{} $ws.Dir))
+            waitRequest $request | Should -Be $true
+            (takeHits $request).Count | Should -Be 1
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            while (!$listing.Closed -and $watch.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 20 }
+            $listing.Closed | Should -BeTrue
+        } finally {
+            $service.Close()
+        }
+    }
+
+    It "Cancel（ワークスペースを移す前）は、用意の列挙を使い回す見張りを閉じ、ワークスペースのフォルダを移せる" {
+        $dir = Join-Path $TestDrive "prewarm_service_move"
+        $ws = [Workspace]::new($dir)
+        $path = Join-Path $ws.IndexDir "営業\a\content_index.xlsx.001.tsv"
+        [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+        writeContentIndexFile $path (convertToContentIndexText @(@{ Name = "A.xlsx"; Places = @(@{ Place = "S"; Text = "単価 105" }) }))
+        $service = newSearchService (newTsvTextCache) 1 -prewarmDir $ws.Dir
+        try {
+            waitReady $service | Should -Be $true
+            $listing = $service.Prewarm.Listing
+            $listing.Closed | Should -BeFalse
+            $service.Cancel()
+            $listing.Closed | Should -BeTrue
+            $service.Prewarm.Release | Should -BeTrue
+            { [System.IO.Directory]::Move($dir, "$dir.moved") } | Should -Not -Throw
+            # 移した後の検索も答える
+            $moved = [Workspace]::new("$dir.moved")
+            $request = $service.Request((newSearchRequest "単価" $true @(@{ Root = $moved.IndexDir; RelPath = "営業"; Recurse = $true }) 0 @{} $moved.Dir))
+            waitRequest $request | Should -Be $true
+            (takeHits $request).Count | Should -Be 1
         } finally {
             $service.Close()
         }

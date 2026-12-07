@@ -150,11 +150,12 @@ function invokeSearchRequest {
         $pool = $null,
         $cache = $null,
         $narrowState = $null,
-        $segmentCache = $null
+        $segmentCache = $null,
+        $listing = $null
     )
 
     markTrace "search" "司令: 受け取り"
-    invokeSearchRequestBody $request $pool $cache $narrowState $segmentCache
+    invokeSearchRequestBody $request $pool $cache $narrowState $segmentCache $listing
     $reason = if ($request.Error) { "error" } elseif ($request.Cancelled) { "cancelled" } elseif ($request.Narrowed) { "narrow" } else { "done" }
     markTrace "search" "司令: 終わり ($reason)"
     if (testTrace "search") {
@@ -194,15 +195,16 @@ function getSearchedFiles {
 function invokeSearchRequestBody {
     # 検索の要求（newSearchRequest）を実行し、ヒットと進み具合を要求に少しずつ入れる。最後に Finished を立てる。
     # 例外は投げずに Error に入れる。始める前に取り消されていたら（次の要求が来た等）、何もせずに Cancelled にする。
-    #   pool : 照合のプール（newContentIndexWorkerPool）。$null なら searchContentIndex が必要なときだけ作る
-    #   cache: 読んだ本文インデックスのファイルの内容の入れ物（newTsvTextCache）
+    #   pool : 照合のプール（newContentIndexWorkerPool）。$null なら searchContentIndex が必要なときだけ作る・cache: 読んだ本文インデックスのファイルの内容の入れ物（newTsvTextCache）
     #   narrowState: 前の検索の結果の入れ物（@{ Record = $null }。search_narrow.ps1。$null なら使い回さない）・segmentCache: gram 索引の区画の入れ物（newGramSegmentCache。$null 可）
+    #   listing: 列挙の使い回しの入れ物（newContentIndexListing。$null 可。用意の空の検索で列挙した結果を、置き場が変わっていなければ使う）
     param (
         [hashtable]$request,
         $pool = $null,
         $cache = $null,
         $narrowState = $null,
-        $segmentCache = $null
+        $segmentCache = $null,
+        $listing = $null
     )
 
     try {
@@ -221,7 +223,7 @@ function invokeSearchRequestBody {
         # gram 索引で、検索語のすべての 2-gram を含むファイルだけに絞る（使えなければ $null。そのとき中で列挙した結果 enumerated を使い回す）
         $enumerated = @{ Index = $null }
         $index = getGramContentIndexFiles $word $request.SimpleMatch $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir `
-            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request -segmentCache $segmentCache -enumerated $enumerated
+            -onProgress { param ($count) $request.Scanned = $count } -stopSignal $request -segmentCache $segmentCache -enumerated $enumerated -listing $listing
         $request.GramUsed = ($null -ne $index); $request.GramRecords = $(if ($null -ne $index) { $index.Gram.Records })
         markTrace "search" "司令: gram 索引で絞り終え"
         # gram 索引の絞り込みの途中で止められたとき、$null を受けて全部の列挙に進まない
@@ -229,10 +231,9 @@ function invokeSearchRequestBody {
             $request.Cancelled = $true
             return
         }
-        if ($null -eq $index) { $index = $enumerated.Index }
+        if ($null -eq $index) { $index = $enumerated.Index }   # gram 索引で列挙もしなかったら、下で列挙する（途中の件数を画面に伝える）
         if ($null -eq $index) {
-            # 途中の件数を画面に伝える（止まって見えないように）
-            $index = getContentIndexFiles $folders { param ($count) $request.Scanned = $count } -stopSignal $request
+            $index = getContentIndexFiles $folders { param ($count) $request.Scanned = $count } -stopSignal $request -listing $listing
         }
         markTrace "search" "司令: ファイルの列挙の終わり"
         # 列挙の途中で止められたとき、照合に進まない
@@ -285,22 +286,24 @@ function invokeSearchPrewarm {
     #   pool        : 照合のプール（$null 可）
     #   segmentCache: newGramSegmentCache（本当の検索と同じものを渡す）
     #   stopSignal  : Stop を持つもの。立ったら、インデックス名 1 つの列挙・区画を開く切れ目で止める（本当の検索の要求が来たとき・閉じるとき）
+    #   listing     : 列挙の使い回しの入れ物（newContentIndexListing。$null 可）。列挙した結果をここに残し、1 回目の検索が使い回す
     # 失敗しても例外を投げない（本当の検索はそのまま行う）。最後まで通したら $true、止められた・失敗したら $false
     param (
         $own,
         $pool = $null,
         $segmentCache = $null,
-        $stopSignal = $null
+        $stopSignal = $null,
+        $listing = $null
     )
 
     try {
         $folders = @(getSearchPrewarmTargets $own)
         $enumerated = @{ Index = $null }
-        $index = getGramContentIndexFiles ${searchPrewarmWord} $true $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir -stopSignal $stopSignal -segmentCache $segmentCache -enumerated $enumerated
+        $index = getGramContentIndexFiles ${searchPrewarmWord} $true $folders -indexRoot $own.IndexDir -gramRoot $own.GramDir -stopSignal $stopSignal -segmentCache $segmentCache -enumerated $enumerated -listing $listing
         if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
         if ($null -eq $index -and $null -eq $enumerated.Index) {
             # gram 索引を使えない（置き場が無い等）ときも、列挙だけは通しておく
-            [void](getContentIndexFiles $folders -stopSignal $stopSignal)
+            [void](getContentIndexFiles $folders -stopSignal $stopSignal -listing $listing)
             if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
         }
         [void](searchContentIndex ${searchPrewarmWord} ([hashtable[]]@()) $true 1 -pool $pool -stopSignal $stopSignal)

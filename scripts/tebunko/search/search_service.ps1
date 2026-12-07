@@ -25,6 +25,9 @@ ${searchServiceScript} = {
     }
     # 溢れを書いた（かもしれない）tmp の根。ワークスペースを切り替えると、要求の WorkDir が変わるため、起動時の $workspace とは限らない
     $overflowRoots = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    # 用意の空の検索で列挙した結果を、1 回目の検索で使い回す入れ物（newContentIndexListing。置き場が変わっていないと確かめられるときだけ使う）。
+    # 1 回目の検索の後と、画面が SearchService.Cancel を呼んだとき（ワークスペースを移す・閉じる）に閉じる
+    $listing = $null
     try {
         # 用意の空の検索。要求が来たとき・閉じるとき（SearchService.Cancel が Stop を立てる）は、切れ目で止めて要求を先にする。
         # try の中で行い、閉じるときに止められても（PowerShell.Stop）、下の finally で照合のプールを閉じる。
@@ -35,7 +38,11 @@ ${searchServiceScript} = {
             if (testAnyNetworkPath @($prewarmOwn.Dir)) {
                 $prewarm.Skipped = "network"
             } elseif (!$prewarm.Stop) {
-                $prewarm.Completed = invokeSearchPrewarm $prewarmOwn $pool $segmentCache $prewarm
+                $listing = newContentIndexListing $prewarmOwn.IndexDir
+                # 画面が Release を立てた後なら、すぐ閉じる（立てる前なら、画面が Listing を閉じる）
+                $prewarm.Listing = $listing
+                if ($prewarm.Release) { closeContentIndexListing $listing }
+                $prewarm.Completed = invokeSearchPrewarm $prewarmOwn $pool $segmentCache $prewarm $listing
             }
             $prewarm.Ready = $true
         }
@@ -57,13 +64,17 @@ ${searchServiceScript} = {
                 }
             }
             if ($requestRoot) { [void]$overflowRoots.Add($requestRoot) }
-            invokeSearchRequest $request $pool $cache $narrowState $segmentCache
+            invokeSearchRequest $request $pool $cache $narrowState $segmentCache $listing
+            # 使い回すのは 1 回目の検索だけ。見張りは置き場のフォルダを開いたままにするので、すぐ閉じる
+            closeContentIndexListing $listing
+            $listing = $null
             # 絞った要求は何も読まないので、整理しない（直前の全体の検索で使った内容を追い出さないため）
             if ($cache -and !$request.Narrowed) {
                 [void](trimTsvTextCache $cache)
             }
         }
     } finally {
+        closeContentIndexListing $listing
         if ($pool) {
             $pool.Close()
         }
@@ -89,7 +100,7 @@ class SearchService {
     hidden [System.Management.Automation.Runspaces.Runspace]$Runspace
     hidden [powershell]$PowerShell
     hidden [System.IAsyncResult]$Handle
-    # 用意の空の検索の合図（Synchronized。画面が Stop を立て、司令が Ready・Completed を書く）
+    # 用意の空の検索の合図（Synchronized。画面が Stop・Release を立て、司令が Ready・Completed・Listing を書く）
     hidden [hashtable]$Prewarm
     # 用意の空の検索で探すワークスペース（空なら司令のスレッドが読み込んだときのワークスペース）
     hidden [string]$PrewarmDir
@@ -118,7 +129,7 @@ class SearchService {
 
     hidden [void] Start() {
         $this.Requests = New-Object 'System.Collections.Concurrent.BlockingCollection[hashtable]'
-        $this.Prewarm = [hashtable]::Synchronized(@{ Stop = $false; Ready = $false; Completed = $false; Skipped = ""; Dir = $this.PrewarmDir })
+        $this.Prewarm = [hashtable]::Synchronized(@{ Stop = $false; Ready = $false; Completed = $false; Skipped = ""; Dir = $this.PrewarmDir; Listing = $null; Release = $false })
         $rs = [runspacefactory]::CreateRunspace($this.LibLoad.State)
         $rs.Open()
         $ps = [powershell]::Create()
@@ -162,8 +173,9 @@ class SearchService {
     }
 
     [hashtable] Request([hashtable]$request) {
-        # 要求を渡す。実行中の要求は取り消す（次の要求が先に始まる）。司令のスレッドが止まっていれば作り直す
-        $this.Cancel()
+        # 要求を渡す。実行中の要求は取り消す（次の要求が先に始まる）。司令のスレッドが止まっていれば作り直す。
+        # 列挙の使い回しの見張りは閉じない（この要求が、用意の空の検索で列挙した結果を使い回す）
+        $this.StopRunning()
         if (!$this.IsRunning()) {
             $this.Shutdown()
             $this.Start()
@@ -189,6 +201,22 @@ class SearchService {
     }
 
     [void] Cancel() {
+        # 実行中の要求（検索・書き出し）と、用意の空の検索を取り消す（照合の作業の切れ目で止まる）。
+        # 用意の空の検索の列挙を使い回すための見張り（newContentIndexListing）も閉じる。見張りはインデックスの置き場のフォルダを開いたままにし、
+        # その上のフォルダ（ワークスペース）を移せなくするため（ワークスペースを移す startWorkspaceMove と、閉じる Close がここを通る）
+        $this.StopRunning()
+        if ($this.Prewarm) {
+            $this.Prewarm.Release = $true
+            $listing = $this.Prewarm.Listing
+            if ($null -ne $listing) {
+                # closeContentIndexListing と同じ（クラスのメソッドから、画面のランスペースの関数を呼ばない）
+                $listing.Closed = $true
+                $listing.Watcher.Dispose()
+            }
+        }
+    }
+
+    hidden [void] StopRunning() {
         # 実行中の要求（検索・書き出し）と、用意の空の検索を取り消す（照合の作業の切れ目で止まる）
         if ($this.Prewarm) {
             $this.Prewarm.Stop = $true

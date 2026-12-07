@@ -1031,6 +1031,140 @@ Describe "getContentIndexFiles" -Tag Io {
     }
 }
 
+Describe "getContentIndexFiles（列挙の使い回し。newContentIndexListing）" -Tag Io {
+    BeforeAll {
+        function script:newListingStore {
+            # インデックスの置き場に、インデックス「営業」（a・b）と「総務」（c）の本文インデックスのファイルを置き、置き場のパスを返す
+            param ([string]$dir)
+            foreach ($item in @(@("営業\a", "A.xlsx"), @("営業\b", "B.docx"), @("総務\c", "C.xlsx"))) {
+                [void][System.IO.Directory]::CreateDirectory("$dir\$($item[0])")
+                writeContentIndexFile "$dir\$($item[0])\$(getContentIndexFileName (getContentIndexExtension $item[1]))" (convertToContentIndexText @(@{ Name = $item[1]; Places = @(@{ Place = "S"; Text = "x" }) }))
+            }
+            return $dir
+        }
+
+        function script:getListingTargets([string]$dir, [string[]]$names) {
+            return @($names | ForEach-Object { @{ Root = $dir; RelPath = $_; Recurse = $true } })
+        }
+
+        function script:formatListingResult($result) {
+            # 列挙の結果の全部（フォルダごとの情報と、ファイルの要素の全部の項目）を、比べられる文字列の並びにする
+            $folders = @($result.Folders | ForEach-Object { "$($_.Path)|$($_.Root)|$($_.Exists)|$($_.Count)" })
+            $files = @($result.ContentIndexFiles | ForEach-Object { "$($_.Path)|$($_.Root)|$($_.RelPath)|$($_.RelDir)|$($_.Ticks)|$($_.Size)|$(@($_.Keys).Count)" })
+            return @($folders + $files)
+        }
+
+        function script:waitListingChanged($listing, [int]$seconds = 10) {
+            # 見張りの知らせは見張りのスレッドから少し後に届くので、届くまで待つ
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            while ($listing.Changes.IsEmpty -and $watch.Elapsed.TotalSeconds -lt $seconds) {
+                Start-Sleep -Milliseconds 20
+            }
+            return !$listing.Changes.IsEmpty
+        }
+    }
+
+    It "置き場が変わっていなければ、前に列挙した検索対象は列挙せずに使い（一部の検索対象だけの検索も）、結果は列挙し直したときと同じ" {
+        $dir = newListingStore (Join-Path $TestDrive "listing_same")
+        # 比べる相手（使い回さない列挙）。置き場は変えないので、先に作っておく
+        $plain = getContentIndexFiles (getListingTargets $dir @("営業", "総務"))
+        $plainPart = getContentIndexFiles (getListingTargets $dir @("総務"))
+        $listing = newContentIndexListing $dir
+        try {
+            $listing | Should -Not -BeNullOrEmpty
+            $first = getContentIndexFiles (getListingTargets $dir @("営業", "総務")) -listing $listing
+            $listing.Found.Count | Should -Be 2
+            Mock findContentIndexFiles { throw "列挙し直した" }
+            $again = getContentIndexFiles (getListingTargets $dir @("営業", "総務")) -listing $listing
+            $part = getContentIndexFiles (getListingTargets $dir @("総務")) -listing $listing
+            Should -Invoke -CommandName findContentIndexFiles -Times 0 -Exactly -Scope It
+            for ($i = 0; $i -lt $first.ContentIndexFiles.Count; $i++) {
+                [object]::ReferenceEquals($again.ContentIndexFiles[$i], $first.ContentIndexFiles[$i]) | Should -BeTrue
+            }
+        } finally {
+            closeContentIndexListing $listing
+        }
+        $plain.ContentIndexFiles.Count | Should -Be 3
+        formatListingResult $again | Should -Be (formatListingResult $plain)
+        formatListingResult $part | Should -Be (formatListingResult $plainPart)
+    }
+
+    It "置き場の下が変わったら（<Case>）、知らせが届いた後は列挙し直し、結果は列挙し直したときと同じ" -TestCases @(
+        @{ Case = "ファイルを足す"; Change = { param ($dir) [void][System.IO.Directory]::CreateDirectory("$dir\営業\d"); [System.IO.File]::Copy("$dir\営業\a\content_index.xlsx.001.tsv", "$dir\営業\d\content_index.xlsx.001.tsv") } }
+        @{ Case = "ファイルを書き換える"; Change = { param ($dir) [System.IO.File]::AppendAllText("$dir\営業\a\content_index.xlsx.001.tsv", "y") } }
+        @{ Case = "ファイルを消す"; Change = { param ($dir) [System.IO.File]::Delete("$dir\営業\b\content_index.docx.001.tsv") } }
+        @{ Case = "フォルダの名前を変える"; Change = { param ($dir) [System.IO.Directory]::Move("$dir\営業\b", "$dir\営業\e") } }
+        @{ Case = "インデックスを消す"; Change = { param ($dir) [System.IO.Directory]::Delete("$dir\総務", $true) } }
+    ) {
+        $dir = newListingStore (Join-Path $TestDrive "listing_change_$Case")
+        $targets = getListingTargets $dir @("営業", "総務")
+        $listing = newContentIndexListing $dir
+        try {
+            $before = getContentIndexFiles $targets -listing $listing
+            & $Change $dir
+            waitListingChanged $listing | Should -BeTrue
+            $after = getContentIndexFiles $targets -listing $listing
+        } finally {
+            closeContentIndexListing $listing
+        }
+        $plain = getContentIndexFiles $targets
+        formatListingResult $plain | Should -Not -Be (formatListingResult $before)
+        formatListingResult $after | Should -Be (formatListingResult $plain)
+    }
+
+    It "閉じた後は使い回さない（何度閉じてもよい）" {
+        $dir = newListingStore (Join-Path $TestDrive "listing_closed")
+        $targets = getListingTargets $dir @("営業")
+        $listing = newContentIndexListing $dir
+        [void](getContentIndexFiles $targets -listing $listing)
+        closeContentIndexListing $listing
+        closeContentIndexListing $listing
+        closeContentIndexListing $null
+        $listing.Closed | Should -BeTrue
+        # 閉じた後の変化は知らせが来ないが、使い回さないので、列挙し直した結果になる
+        [System.IO.File]::Delete("$dir\営業\b\content_index.docx.001.tsv")
+        (getContentIndexFiles $targets -listing $listing).ContentIndexFiles.Count | Should -Be 1
+    }
+
+    It "使ってよいか: <Case>" -TestCases @(
+        @{ Case = "置き場そのもの"; Root = ""; RelPath = "営業"; Expected = $true }
+        @{ Case = "置き場の下のフォルダ"; Root = "\sub"; RelPath = ""; Expected = $true }
+        @{ Case = "置き場と名前の頭だけ同じ別のフォルダ"; Root = "2"; RelPath = "営業"; Expected = $false }
+        @{ Case = "置き場の外"; Root = "\.."; RelPath = ""; Expected = $false }
+        @{ Case = ".. で置き場の外へ出る"; Root = ""; RelPath = "..\x"; Expected = $false }
+    ) {
+        $dir = Join-Path $TestDrive "listing_fresh"
+        [void][System.IO.Directory]::CreateDirectory("$dir\sub")
+        $listing = newContentIndexListing $dir
+        try {
+            $root = if ($Root -eq "\..") { Split-Path $dir } else { "$($listing.Root)$Root" }
+            testContentIndexListingFresh $listing $root $RelPath | Should -Be $Expected
+        } finally {
+            closeContentIndexListing $listing
+        }
+    }
+
+    It "知らせが来た・閉じた・入れ物が無いときは使わない" {
+        $dir = Join-Path $TestDrive "listing_stale"
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        $listing = newContentIndexListing $dir
+        try {
+            testContentIndexListingFresh $listing $listing.Root "" | Should -BeTrue
+            $listing.Changes[$listing.Watcher] = $null
+            testContentIndexListingFresh $listing $listing.Root "" | Should -BeFalse
+        } finally {
+            closeContentIndexListing $listing
+        }
+        $listing.Changes.Clear()
+        testContentIndexListingFresh $listing $listing.Root "" | Should -BeFalse
+        testContentIndexListingFresh $null $listing.Root "" | Should -BeFalse
+    }
+
+    It "置き場が無いときは入れ物を作らない（`$null。使い回さない）" {
+        newContentIndexListing (Join-Path $TestDrive "listing_missing") | Should -BeNullOrEmpty
+    }
+}
+
 Describe "readContentIndexLines（ヒットの前後の行を、前に読んだファイルの控えを続けて渡して読む）" -Tag Io {
     BeforeAll {
         # 画面の読み方に合わせた、テスト用の呼び出し口。lineNumber の前 before 行・後 after 行を読み、
