@@ -144,6 +144,11 @@ on:
         type: choice
         options: ["0", "1"]
         default: "0"
+      gram_steps:
+        description: インデックス作成を重ねたときの gram 索引の作成を測る回の数（0 は測らない）。perfdata の本文インデックスの写しで gram 索引を作り、そのあと回ごとに 20 個のファイルの更新日時を変えて作成を重ねる（tools/perf/measure_gram_steps.ps1）。base_ref があれば、前と後を 2 組、順を入れ替えて測る
+        type: choice
+        options: ["0", "10", "30"]
+        default: "0"
       native:
         description: C# の部品（DLL）。0（既定）は置かない＝公式の配布物と同じ「DLL なし」。1 は測る ref の scripts\native\build.ps1 でビルドして置いてから測る（base_ref があるときも ref だけに置くので、前と後の比べは「前（DLL なし）と後（DLL あり）」になる）。both は base_ref にも同じ手順で DLL を置き（どちらも「DLL あり」の、C# の部品どうしの比べ）、読み込めなければ失敗にする。compare は books の標本を、base_ref（DLL なし）・ref の DLL なし・ref の DLL ありの 3 つで、同じジョブの中で rounds 組交互に取り込んで比べる（base_ref と books が要る。検索は測らない）。build.ps1 が無い ref では失敗にする
         type: choice
@@ -297,6 +302,36 @@ jobs:
             if ("$reason".Trim() -ne "loaded") { throw "The DLL is not used ($folder): $reason" }
             [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "native ($folder): $reason`n", (New-Object System.Text.UTF8Encoding($false)))
           }
+
+      - name: インデックス作成を重ねたときの gram 索引の作成を測る（入力 gram_steps が 0 でないとき）
+        # perfdata の本文インデックスの写し（TSV なら始めの ref が pack にする）で、ref ごと・組ごとに別の置き場に gram 索引を作り、更新日時を変えながら作成を重ねる。
+        # base_ref があれば 前 -> 後 -> 後 -> 前 の 2 組。更新日時は測るたびに元に戻すので、どの ref も同じ書き換えを受ける
+        if: ${{ inputs.gram_steps != '0' }}
+        shell: powershell
+        env:
+          GRAM_STEPS: ${{ inputs.gram_steps }}
+          BASE_REF: ${{ inputs.base_ref }}
+          REF: ${{ inputs.ref }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $root = Join-Path $work "gramsteps"
+          $index = Join-Path $root "store\content\perfdata"
+          [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $index))
+          Copy-Item -LiteralPath (Join-Path $work "store\content\perfdata") -Destination $index -Recurse
+          $runs = @(,@("target", $env:REF, 1))
+          if ($env:BASE_REF -ne "") { $runs = @(@("base", $env:BASE_REF, 1), @("target", $env:REF, 1), @("target", $env:REF, 2), @("base", $env:BASE_REF, 2)) }
+          $results = @()
+          foreach ($run in $runs) {
+            $out = Join-Path $root ("{0}-{1}.json" -f $run[0], $run[2])
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_gram_steps.ps1 -Tool $run[0] -Index $index -Gram (Join-Path $root ("gram-{0}-{1}" -f $run[0], $run[2])) -Out $out -Side $run[0] -Label $run[1] -Round $run[2] -Steps ([int]$env:GRAM_STEPS)
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $results += $out
+          }
+          $result = Join-Path $work "result"
+          [void][System.IO.Directory]::CreateDirectory($result)
+          & .\tool\tools\perf\measure_gram_steps.ps1 -Report $results -Out (Join-Path $result "gram_steps.md")
+          foreach ($f in $results) { Copy-Item -LiteralPath $f -Destination $result }
 
       - name: 計測する
         if: ${{ inputs.base_ref == '' }}
@@ -462,7 +497,7 @@ jobs:
             [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText($summary, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
           }
           $books = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "perf\result") -Directory -Filter "books-*" -ErrorAction SilentlyContinue | Sort-Object { $d = 0; [void][int]::TryParse($_.Name.Split("-")[1], [ref]$d); if ($d -gt 0) { $d } else { [int]::MaxValue } } | ForEach-Object { "$($_.Name)\summary.md" })
-          foreach ($name in @(@("compare.md", "hit_objects.md", "books.md") + $books)) {
+          foreach ($name in @(@("compare.md", "hit_objects.md", "books.md", "gram_steps.md") + $books)) {
             $part = Join-Path $env:RUNNER_TEMP "perf\result\$name"
             if (Test-Path -LiteralPath $part) {
               [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "`n" + [System.IO.File]::ReadAllText($part, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))

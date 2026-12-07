@@ -749,43 +749,6 @@ function openGramSegmentsOf {
     return @{ Segments = $segments; Toc = $toc; DiscardedNext = $discardedNext }
 }
 
-function getGramUpdatePlan {
-    # 今の区画（segments。新しい順）と本文インデックスのファイル（items）から、何を数えるかを決める。
-    # まとめ直すのは、名前が昇順でない区画がある（並び替えの不具合のころに作られたもの）・作る細かさにそろっていない
-    # （C# の部品を後から入れた。testGramGranularityRebuild）・区画が多すぎる（testGramMergeNeeded）とき。
-    # まとめた後の数の基準は、生きている組の数（古い区画に残った重複と消えたファイルの分を、「今のファイルの数 / 全区画のファイルの数」の割合で除く）。
-    # @{ Merge; Todo（数えるファイル。名前の昇順）; Existing（今の目録の区画の名前） } を返す
-    param (
-        [object[]]$items,
-        [object[]]$segments,
-        $toc,
-        [string]$granularity
-    )
-
-    $postings = 0L
-    $listedFiles = 0L
-    $unsorted = $false
-    $kinds = New-Object System.Collections.Generic.List[string]
-    foreach ($segment in $segments) {
-        $postings += $segment.Header.PostingCount
-        $listedFiles += $segment.Header.FileCount
-        $kinds.Add([string]$segment.Header.Granularity)
-        if (!(testGramNamesSorted $segment.Names)) { $unsorted = $true }
-    }
-    if ($listedFiles -gt $items.Count) {
-        $postings = [long][Math]::Floor([double]$postings * $items.Count / $listedFiles)
-    }
-    $existing = if ($toc) { @($toc.Segments | ForEach-Object { $_.Name }) } else { @() }
-    $merge = [bool]($toc -and ($unsorted -or (testGramGranularityRebuild $granularity $kinds.ToArray()) -or (testGramMergeNeeded ($segments.Count + 1) $postings)))
-    # 作り直すときは、まとめた区画が新しい版になるよう、今の区画は使わない
-    $todo = if ($merge) { $items } else { getGramFilesToAdd $items $segments }
-    $todo = @($todo)
-    if ($todo.Count -gt 0) {
-        $todo = sortGramItemsByName $todo
-    }
-    return @{ Merge = $merge; Todo = $todo; Existing = $existing }
-}
-
 function writeGramSegmentsOf {
     # ファイル（todo。名前の昇順）の 2-gram を数え、組の数で区切って区画を書く（番号は next から）。
     # 数えられたファイルだけを区画に載せる（載せなかったものは必ず照合される）。native（@{ Core; RunPrefix }）なら C# の部品で 記録まで の区画を書く。
@@ -922,12 +885,14 @@ function removeGramRunFiles {
 function updateGramIndexOf {
     # インデックス 1 つ（name）の gram 索引を、本文インデックスのファイルの今の状態に合わせる。
     # 区画に載っていないファイル（新しい・更新日時か大きさが変わった）の 2-gram を数え、区画として足す。
-    # 区画が多くなったとき・作る細かさにそろっていないとき（getGramUpdatePlan）は、すべてのファイルを数え直して作り直す。
+    # 足すときに後ろの区画を段階的にまとめ直し、まとめた区画に生きている記録のあるファイルだけを一緒に数え直す（getGramUpdatePlan）。
+    # 作る細かさにそろっていないとき・名前が昇順でない区画があるときだけ、すべてのファイルを数え直して作り直す。
     # C# の部品が使えるときは 記録まで の区画、使えないときは 文書まで の区画を作る（getGramBuildGranularity）。
     # C# の部品で作るのに失敗したら、印（今の DLL の版の印）を残し、同じ DLL の間は細かさをそろえるための作り直しをしない（testGramNativeRetry）。
     # C# の部品で全部を作り直せたら、印を消す。
     # 目録に載っていない区画は始めに消す。shouldStop が $true を返したら、目録を書かずに止める（書いた区画は次の回に消える）。
-    # @{ Added（足した区画の数）; Files（数えたファイルの数）; Merged（作り直したか）; Stopped; NativeFailed（C# の部品の例外の文面。無ければ $null） } を返す
+    # @{ Added（足した区画の数）; Files（数えたファイルの数）; Recounted（そのうち、まとめ直した区画から数え直したファイルの数）;
+    #    Merged（今の区画をまとめ直したか）; Rebuilt（全部を作り直したか）; Stopped; NativeFailed（C# の部品の例外の文面。無ければ $null） } を返す
     param (
         [string]$indexRoot,
         [string]$gramRoot,
@@ -936,7 +901,7 @@ function updateGramIndexOf {
         [int]$workers = 0
     )
 
-    $result = @{ Added = 0; Files = 0; Merged = $false; Stopped = $false; NativeFailed = $null }
+    $result = @{ Added = 0; Files = 0; Recounted = 0; Merged = $false; Rebuilt = $false; Stopped = $false; NativeFailed = $null }
     $dir = "$($gramRoot.TrimEnd('\'))\$name"
     $items = [object[]](findContentIndexFiles $indexRoot $name $true)
     if ($items.Count -eq 0) {
@@ -952,7 +917,8 @@ function updateGramIndexOf {
         $mark = if ($null -ne $core) { [string]$core.Mark } else { "" }
         $retry = ($null -ne $core) -and (testGramNativeRetry (readGramNativeFailedMark $dir) $mark)
         $plan = getGramUpdatePlan $items $opened.Segments.ToArray() $toc (getGramBuildGranularity $retry)
-        if ($plan.Todo.Count -eq 0) {
+        # 足すものが無くても、生きている記録の無くなった区画をまとめ直すときは目録を書く
+        if ($plan.Todo.Count -eq 0 -and !$plan.Merge) {
             return $result
         }
         if (!(newDirectoryUnder $dir $gramRoot)) {
@@ -964,15 +930,17 @@ function updateGramIndexOf {
             $result.Stopped = $true
             return $result
         }
-        writeGramToc $dir (newGramTocAfter $toc $plan.Merge $plan.Existing $built.Segments.ToArray() $built.Next)
+        writeGramToc $dir (newGramTocAfter $toc $plan.Keep $built.Segments.ToArray() $built.Next)
         if ($built.NativeFailed) {
             writeGramNativeFailedMark $dir $mark
-        } elseif ($null -ne $core -and ($plan.Merge -or $null -eq $toc)) {
+        } elseif ($null -ne $core -and ($plan.Rebuild -or $null -eq $toc)) {
             writeGramNativeFailedMark $dir $null
         }
         $result.Added = $built.Segments.Count
         $result.Files = $built.Files
+        $result.Recounted = $plan.Recounted
         $result.Merged = $plan.Merge
+        $result.Rebuilt = $plan.Rebuild
         $result.NativeFailed = $built.NativeFailed
     } finally {
         closeGramSegments $opened.Segments.ToArray()
@@ -1012,7 +980,8 @@ function testGramIndexWanted {
 function updateGramIndexes {
     # インデックスのフォルダ（indexRoot）の直下にあるインデックスすべての gram 索引を合わせ、無くなったインデックスの索引を消す。
     # インデックス 1 つの失敗は、そのインデックスを飛ばして続ける（索引が古いだけで検索は安全側に倒れる）。
-    # @{ Added; Files; Failed（落ちたインデックスの @{ Name; Reason }）; NativeFailed（C# の部品で作れず PowerShell の道で作ったインデックスの @{ Name; Reason }） } を返す。shouldStop が $true を返したら止める。
+    # @{ Added; Files; Recounted（Files のうち、まとめ直した区画から数え直したファイルの数）; Failed（落ちたインデックスの @{ Name; Reason }）;
+    #    NativeFailed（C# の部品で作れず PowerShell の道で作ったインデックスの @{ Name; Reason }） } を返す。shouldStop が $true を返したら止める。
     #   missingOnly: 目録が無い・読めない（前の版の形を含む）インデックスだけを作る（画面を開いたときの裏の仕事。目録を読むだけで済むので軽い）
     #   pauseMilliseconds: ファイルを数えたインデックスの後に休む時間（画面と同じプロセスで動く裏の仕事が、画面と CPU・ディスク・GC を取り合い続けないため）
     param (
@@ -1024,7 +993,7 @@ function updateGramIndexes {
         [int]$pauseMilliseconds = 0
     )
 
-    $summary = @{ Added = 0; Files = 0; Failed = (New-Object System.Collections.Generic.List[hashtable]); NativeFailed = (New-Object System.Collections.Generic.List[hashtable]) }
+    $summary = @{ Added = 0; Files = 0; Recounted = 0; Failed = (New-Object System.Collections.Generic.List[hashtable]); NativeFailed = (New-Object System.Collections.Generic.List[hashtable]) }
     $longIndex = toLongPath $indexRoot.TrimEnd("\")
     $names = @()
     if ([System.IO.Directory]::Exists($longIndex)) {
@@ -1046,6 +1015,7 @@ function updateGramIndexes {
             $one = updateGramIndexOf $indexRoot $gramRoot $name $shouldStop $workers
             $summary.Added += $one.Added
             $summary.Files += $one.Files
+            $summary.Recounted += $one.Recounted
             if ($one.NativeFailed) {
                 $summary.NativeFailed.Add(@{ Name = $name; Reason = [string]$one.NativeFailed })
             }
