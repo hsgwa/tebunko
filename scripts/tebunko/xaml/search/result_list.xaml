@@ -260,7 +260,7 @@
               </Style>
             </DataGridTextColumn.ElementStyle>
           </DataGridTextColumn>
-          <DataGridTextColumn Header="種別" Binding="{Binding Kind}" Width="48" ElementStyle="{StaticResource Cell.Meta}" />
+          <DataGridTextColumn Header="種別" Binding="{Binding Kind}" Width="80" ElementStyle="{StaticResource Cell.Meta}" />
           <DataGridTemplateColumn Header="該当行" Width="*" SortMemberPath="Line">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>

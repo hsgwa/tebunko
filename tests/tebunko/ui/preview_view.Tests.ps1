@@ -151,3 +151,17 @@ Describe "getPreviewTrim" -Tag Unit {
         $result.Count | Should -Be $Dropped
     }
 }
+
+Describe "ファイル名検索の行のプレビュー" -Tag Unit {
+    It "getPreviewPlaceholderText: 行を選んでいないときと、ファイル名検索の行を選んだときの案内" {
+        getPreviewPlaceholderText | Should -Be "行を選ぶと、その前後を表示します。"
+        getPreviewPlaceholderText $true | Should -Be "ファイル名（フォルダを含む）に一致した行です。ファイルの中身は［開く］で確かめてください。"
+    }
+
+    It "getFileNamePreviewTitle: 相対フォルダ（<RelDir>）があれば前に付け、種別は「ファイル名」" -ForEach @(
+        @{ RelDir = "営業\2024"; Expected = "営業\2024\見積.xlsx ・ ファイル名" }
+        @{ RelDir = ""; Expected = "見積.xlsx ・ ファイル名" }
+    ) {
+        getFileNamePreviewTitle $RelDir "見積.xlsx" | Should -Be $Expected
+    }
+}

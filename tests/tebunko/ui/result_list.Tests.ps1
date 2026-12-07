@@ -305,6 +305,24 @@ Describe "ensureRows" -Tag Unit {
         $group.Rows[2].IsCellPrefixed | Should -Be $false
     }
 
+    It "ファイル名検索の行（<Book>）は、場所を空・種別を「ファイル名」にし、セル番地も「場所」の列も作らない" -ForEach @(
+        @{ Book = "見積.xlsx" }
+        @{ Book = "メモ.txt" }
+        @{ Book = "議事録.docx" }
+    ) {
+        $group = addHit $Book "" "2024\見積\$Book" 0
+        [void](addHit $Book "本文" "見積の件" 2)
+        ensureRows $group
+        $row = $group.Rows[0]
+        $row.IsFileName | Should -Be $true
+        $row.PlaceText | Should -Be ""
+        $row.Kind | Should -Be "ファイル名"
+        prepareHitRow $row
+        $row.MatchCell | Should -Be ""
+        $row.PlaceDisplay | Should -BeNullOrEmpty
+        $group.Rows[1].IsFileName | Should -Be $false
+    }
+
     It "Excel 以外のファイルの行は、IsExcel も IsCellPrefixed も偽" {
         $group = addHit "議事録.docx" "ページ003[図形]" "見積の件" 1
         ensureRows $group

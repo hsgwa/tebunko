@@ -15,6 +15,8 @@ Describe "describeSearchOption" -Tag Unit {
         @{ name = "図形・コメントを含めるなら出さない"; option = @{ CaseSensitive = $false; IncludeShapes = $true; IncludeComments = $true }; expected = "" }
         @{ name = "図形・コメントを外したら出す"; option = @{ CaseSensitive = $false; IncludeShapes = $false; IncludeComments = $false }; expected = "図形を除く・コメントを除く" }
         @{ name = "コメントだけ外したらコメントだけ出す"; option = @{ CaseSensitive = $false; IncludeComments = $false }; expected = "コメントを除く" }
+        @{ name = "ファイル名も検索するなら出す"; option = @{ CaseSensitive = $false; IncludeFileNames = $true }; expected = "ファイル名も検索" }
+        @{ name = "ファイル名を検索しないなら出さない"; option = @{ CaseSensitive = $false; IncludeFileNames = $false }; expected = "" }
     ) {
         param ($name, $option, $expected)
         describeSearchOption $option | Should -Be $expected
@@ -83,12 +85,14 @@ Describe "getTargetCountText" -Tag Unit {
 
 Describe "getScopeButtonText" -Tag Unit {
     It "<name>" -TestCases @(
-        @{ name = "既定のまま（図形もコメントも検索）なら変更の数を付けない"; shapes = $true; comments = $true; expected = "ファイル内の対象"; changed = $false }
-        @{ name = "どちらかを外したら 1 件"; shapes = $true; comments = $false; expected = "ファイル内の対象・1 件変更"; changed = $true }
-        @{ name = "両方外したら 2 件"; shapes = $false; comments = $false; expected = "ファイル内の対象・2 件変更"; changed = $true }
+        @{ name = "既定のまま（図形もコメントも検索・ファイル名は検索しない）なら変更の数を付けない"; shapes = $true; comments = $true; names = $false; expected = "検索の対象"; changed = $false }
+        @{ name = "どちらかを外したら 1 件"; shapes = $true; comments = $false; names = $false; expected = "検索の対象・1 件変更"; changed = $true }
+        @{ name = "両方外したら 2 件"; shapes = $false; comments = $false; names = $false; expected = "検索の対象・2 件変更"; changed = $true }
+        @{ name = "ファイル名を足したら 1 件"; shapes = $true; comments = $true; names = $true; expected = "検索の対象・1 件変更"; changed = $true }
+        @{ name = "全部変えたら 3 件"; shapes = $false; comments = $false; names = $true; expected = "検索の対象・3 件変更"; changed = $true }
     ) {
-        param ($name, $shapes, $comments, $expected, $changed)
-        $view = getScopeButtonText $shapes $comments
+        param ($name, $shapes, $comments, $names, $expected, $changed)
+        $view = getScopeButtonText $shapes $comments $names
         $view.Text | Should -Be $expected
         $view.Changed | Should -Be $changed
     }

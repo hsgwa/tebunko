@@ -152,6 +152,29 @@ function getPreviewFillWidth {
     return [math]::Max($baseWidth, $fill)
 }
 
+function getPreviewPlaceholderText {
+    # プレビューの枠に出す案内。行を選んでいないとき（fileName が偽）と、ファイル名検索の行を選んだとき（本文を読まないので表を出さない）
+    param (
+        [bool]$fileName = $false
+    )
+
+    if ($fileName) {
+        return "ファイル名（フォルダを含む）に一致した行です。ファイルの中身は［開く］で確かめてください。"
+    }
+    return "行を選ぶと、その前後を表示します。"
+}
+
+function getFileNamePreviewTitle {
+    # ファイル名検索の行を選んだときのプレビューの題（「<相対フォルダ>\<ファイル名> ・ ファイル名」）
+    param (
+        [string]$relDir,
+        [string]$book
+    )
+
+    $path = if ($relDir) { "${relDir}\${book}" } else { $book }
+    return "${path} ・ ${fileNameHitKind}"
+}
+
 function toStatusText {
     # ステータスに出す短い文字列（改行・タブはスペースにし、長ければ末尾を省略）
     param (

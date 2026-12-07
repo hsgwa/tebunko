@@ -442,7 +442,7 @@ function writeSearchExportOverflow {
 
     $source = $request.Source
     $request.IndexChanged = (testSearchExportIndexChanged $source.ContentIndexFiles) -or
-        ($source.IncludeFileNames -and (getFileNameStamp ([Workspace]::new($source.WorkDir).StatusFile)) -ne $source.FileNamesStamp)
+        ($source.IncludeFileNames -and (testFileNameStampChanged $source.WorkDir $source.FileNamesStamp))
     $exportRequest = $request
     $exportState = $state
     $exportCtx = @{ Skip = [int]$source.Limit; Cancelled = $false }

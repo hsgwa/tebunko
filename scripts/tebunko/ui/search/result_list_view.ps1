@@ -547,6 +547,8 @@ function prepareHitRow {
 
     $row.Prepare()
     if ($row.PlaceDisplay) { return }
+    # ファイル名検索の行は「場所」の列を空にする
+    if ($row.IsFileName) { return }
     $row.SetPlaceDisplay((formatDisplayText (describeHitPlace $row.PlaceText $row.IsExcel $row.IsObjectPlace $row.MatchCell $row.MatchCount $row.LineNumber $row.IsText)))
 }
 

@@ -214,6 +214,16 @@ function getFileNameStamp {
     }
 }
 
+function testFileNameStampChanged {
+    # ワークスペース workDir の取り込み一覧が、印 stamp（getFileNameStamp）を取った時から変わったか（出力の照合し直し・前の結果の使い回しで使う）
+    param (
+        [string]$workDir,
+        [string]$stamp
+    )
+
+    return !([string]::Equals((getFileNameStamp ([Workspace]::new($workDir).StatusFile)), $stamp, [System.StringComparison]::Ordinal))
+}
+
 function readIngestedRelPaths {
     # 取り込み一覧（readStatusFile）の、状態が「済」の行の相対パスを返す。@{ RelPaths; Stamp } を返す。
     # 取り込み一覧が無い・読めないときは RelPaths が空（ファイル名の照合だけを飛ばし、本文の検索は続ける）
@@ -223,7 +233,8 @@ function readIngestedRelPaths {
 
     $stamp = getFileNameStamp $path
     $cache = $script:searchFileNameCache
-    if ($stamp -ne "" -and $cache.Stamp -eq $stamp -and $cache.Path -eq $path) {
+    if ($stamp -ne "" -and [string]::Equals($cache.Stamp, $stamp, [System.StringComparison]::Ordinal) -and
+        [string]::Equals($cache.Path, $path, [System.StringComparison]::OrdinalIgnoreCase)) {
         return @{ RelPaths = $cache.RelPaths; Stamp = $stamp }
     }
     $relPaths = New-Object System.Collections.Generic.List[string]

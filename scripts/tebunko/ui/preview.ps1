@@ -28,10 +28,31 @@ function clearDetail {
     $ui.DetailTitle.Text = ""
     $ui.DetailTitle.ToolTip = $null
     $ui.PreviewHeaderScroll.Visibility = "Collapsed"
+    $ui.PreviewPlaceholder.Text = getPreviewPlaceholderText
     $ui.PreviewPlaceholder.Visibility = "Visible"
     $ui.OpenButton.IsEnabled = $false
     $ui.OpenMenuButton.IsEnabled = $false
     $ui.OpenFolderButton.IsEnabled = $false
+}
+
+function showFileNameDetail {
+    # ファイル名検索の行を選んだときのプレビュー。本文を読まず（本文インデックスのファイルが無い）、題と案内だけを出す。開く・フォルダを開くは使える
+    param (
+        $row
+    )
+
+    $script:previewRequest++   # 読んでいる途中の前の行の結果は捨てる
+    $script:previewRow = $row
+    $ui.PreviewHeader.ItemsSource = $null
+    $ui.PreviewHeaderPanel.DataContext = $null
+    $ui.PreviewRows.ItemsSource = $null
+    $script:previewTable = $null
+    $title = formatDisplayText (getFileNamePreviewTitle $row.RelDir $row.Book)
+    $ui.DetailTitle.Text = $title
+    $ui.DetailTitle.ToolTip = $title
+    $ui.PreviewHeaderScroll.Visibility = "Collapsed"
+    $ui.PreviewPlaceholder.Text = getPreviewPlaceholderText $true
+    $ui.PreviewPlaceholder.Visibility = "Visible"
 }
 
 function showDetail {
@@ -49,6 +70,10 @@ function showDetail {
     # 閉じている見出しを選んだときの先頭の行は、まだ画面に出ていない（LoadingRow で Prepare されていない）ため、
     # セル番地（MatchCell）・「場所」の列の表記（PlaceDisplay）が空のままになる。ここで作っておく（作り済みなら何もしない）
     prepareHitRow $row
+    if ($row.IsFileName) {
+        showFileNameDetail $row
+        return
+    }
 
     # 前後の行を本文インデックスのファイルから読む。最初は選択行の前後に ${previewFirstLines} 行ずつ（高さを変えても読み直さない。
     # 表は行を仮想化して出すので、高さに入る分より多く読んでも重くならず、縦にスクロールして見られる。端に近づいたら読み足す。updatePreviewReadMore）。

@@ -489,6 +489,7 @@ class HitRow : NotifyBase {
     [bool]$IsText          # テキストの拡張子（.txt 等）の行か（describeHitPlace・open_source.ps1 が使う。呼び出し側が入れる）
     [bool]$IsObjectPlace
     [bool]$IsCellPrefixed   # 行の先頭がセル番地 + タブの場所（Excel の図形・コメント）か（testCellPrefixedPlace。行を作る側が入れる。既定は $false = セル番地を出さない・選ばない）
+    [bool]$IsFileName       # ファイル名検索のヒットの行か（testFileNameHit。行を作る側が入れる。場所・セル番地を出さず、プレビューは本文を読まない）
     [string]$MatchCell
     [int]$MatchCount        # 1 行のうち一致したセルの数（Excel のセルの行だけ。図形・コメントは 0 か 1）
     [string]$DisplayLine
@@ -537,7 +538,8 @@ class HitRow : NotifyBase {
     hidden [void] SetMatchCell() {
         $this.MatchCell = ""
         $this.MatchCount = 0
-        if (-not $this.IsExcel) { return }
+        # ファイル名検索の行は、該当行がパスなのでセル番地を作らない
+        if (-not $this.IsExcel -or $this.IsFileName) { return }
         $cells = [HitRow]::SplitCells($this.Line, $true)
         if ($this.IsObjectPlace) {
             # Excel の図形・コメントの行は、先頭のセルが図形の左上・コメントのセルの番地

@@ -176,8 +176,8 @@ function pumpSearch {
         }
         $last = $tail
         $lastGroup = $group
-        $group.HitCount += $rowCount
-        if ($group.AddLocation($item.Location)) {
+        $group.HitCount += $rowCount   # 見出しの場所の要約には、ファイル名のヒット（場所が無い）を数えない
+        if (!($single -and (testFileNameHit ([string]$item.Location) ([int]$item.LineNumber))) -and $group.AddLocation($item.Location)) {
             addFileGroupLocation $group $item.Book $item.Location
         }
         [void]$script:dirtyGroups.Add($group)

@@ -113,7 +113,7 @@ function invokeNarrowSearch {
     }
     # ファイル名も検索したときは、取り込み一覧が変わっていない（取り込まれた・消えたファイルが無い）ことも確かめる
     if (!(testSearchRecordFiles $record $listing.ContentIndexFiles) -or
-        ($record.IncludeFileNames -and (getFileNameStamp ([Workspace]::new($request.WorkDir).StatusFile)) -ne $record.FileNamesStamp)) {
+        ($record.IncludeFileNames -and (testFileNameStampChanged $request.WorkDir $record.FileNamesStamp))) {
         $request.NarrowReason = "IndexChanged"
         return $false
     }

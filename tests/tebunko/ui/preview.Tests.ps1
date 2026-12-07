@@ -62,7 +62,7 @@ BeforeAll {
         ResultListHost      = $resultListHost
         PreviewHeaderScroll = $headerScroll
         PreviewHeaderPanel  = newFakePart "PreviewHeaderPanel" @{ DataContext = $null }
-        PreviewPlaceholder  = newFakePart "PreviewPlaceholder" @{ Visibility = "Visible" }
+        PreviewPlaceholder  = newFakePart "PreviewPlaceholder" @{ Visibility = "Visible"; Text = "" }
         DetailTitle         = newFakePart "DetailTitle" @{ Text = ""; ToolTip = $null }
         OpenButton          = newFakePart "OpenButton" @{ IsEnabled = $false; Content = "" }
         OpenMenuButton      = newFakePart "OpenMenuButton" @{ IsEnabled = $false }
@@ -281,6 +281,31 @@ Describe "showDetail" -Tag Io {
         $ui.PreviewPlaceholder.Visibility | Should -Be "Visible"
     }
 
+    It "ファイル名検索の行は本文を読まず、題と案内だけを出し、開くボタンは使える" {
+        $row = [HitRow]::Create("営業部", "$TestDrive\index", "", "営業部\2024", "見積.xlsx", "見積.xlsx", "", 0, "2024\見積.xlsx", "見積", [regex]"見積")
+        $row.IsExcel = $true
+        $row.IsFileName = $true
+        $row.Kind = "ファイル名"
+        $fake.Current = $row
+        Mock startJob { }
+
+        showDetail
+
+        Should -Invoke startJob -Times 0 -Exactly -Scope It
+        $ui.DetailTitle.Text | Should -Be "営業部\2024\見積.xlsx ・ ファイル名"
+        $ui.PreviewHeaderScroll.Visibility | Should -Be "Collapsed"
+        $ui.PreviewPlaceholder.Visibility | Should -Be "Visible"
+        $ui.PreviewPlaceholder.Text | Should -Be (getPreviewPlaceholderText $true)
+        $ui.OpenButton.IsEnabled | Should -Be $true
+        $ui.OpenFolderButton.IsEnabled | Should -Be $true
+        $row.MatchCell | Should -Be ""
+        $row.PlaceDisplay | Should -BeNullOrEmpty
+
+        # 行を選ばなくなったら、いつもの案内に戻す
+        $fake.Current = $null
+        showDetail
+        $ui.PreviewPlaceholder.Text | Should -Be (getPreviewPlaceholderText)
+    }
     It "Excel の行は前後の行をセルに分けて出し、見出しにセル番地を出す" {
         # 閉じている見出しを選んだときの先頭の行のように、まだ画面に出ていない（Prepare していない）行でもセル番地を出す
         $row = newHitRow "見積.xlsx" "4月" 3 @("`t品名`t金額", "`tりんご`t100", "`t見積書`t200", "`tみかん`t300")

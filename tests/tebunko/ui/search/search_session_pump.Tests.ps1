@@ -70,4 +70,21 @@ Describe "pumpSearch" -Tag Unit {
         # -BeExactly はカルチャの比べなので、文字コードの並びで比べる
         convertToCharCodes @($other.Runs[0].Location, $other.Runs[1].Location) | Should -Be (convertToCharCodes @("S", "S${soft}"))
     }
+
+    It "ファイル名検索のヒットは、同じファイルの本文のヒットと同じ見出しに入れ、見出しの場所の要約には数えない" {
+        Mock addFileGroupLocation { }
+        $name = newTestHit "見積.xlsx" "" 0
+        $name.RelPath = ""
+        $script:search.Shared.Queue.Enqueue($name)
+        $script:search.Shared.Queue.Enqueue((newTestHit "見積.xlsx" "S" 3))
+
+        pumpSearch
+
+        $script:fileGroups.Count | Should -Be 1
+        $group = $script:fileGroups["C:\索引\営業\見積.xlsx"]
+        $group.HitCount | Should -Be 2
+        $group.Runs.Count | Should -Be 2
+        $group.Runs[0].LineNumbers.ToArray() | Should -Be @(0)
+        Should -Invoke addFileGroupLocation -Times 1 -Exactly -Scope It -ParameterFilter { $location -eq "S" }
+    }
 }

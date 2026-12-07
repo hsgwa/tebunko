@@ -1,4 +1,4 @@
-﻿# 検索バー（検索ワード・種類のチップ・ファイル内の対象・検索条件・検索ボタン）の画面層。
+﻿# 検索バー（検索ワード・種類のチップ・検索の対象・検索条件・検索ボタン）の画面層。
 # 文言と可否の判断は search_bar_view.ps1（テストあり）。検索の実行は search_session.ps1。
 
 # 種類のチップ（${fileKindNames} の値 → ToggleButton）
@@ -34,6 +34,7 @@ function getSearchOptionFromUi {
         FileKinds       = @(getFileKindsFromUi)
         IncludeShapes   = [bool]$ui.ShapeCheck.IsChecked
         IncludeComments = [bool]$ui.CommentCheck.IsChecked
+        IncludeFileNames = [bool]$ui.FileNameCheck.IsChecked
     }
 }
 
@@ -46,6 +47,7 @@ function setSearchOptionToUi {
     $ui.CaseCheck.IsChecked = [bool]$option.CaseSensitive
     $ui.ShapeCheck.IsChecked = [bool]$option.IncludeShapes
     $ui.CommentCheck.IsChecked = [bool]$option.IncludeComments
+    $ui.FileNameCheck.IsChecked = [bool]$option.IncludeFileNames
     updateScopeButton
     setFileKindsToUi (readFileKinds)
 }
@@ -113,8 +115,8 @@ function setSearchKindBalloon {
 }
 
 function updateScopeButton {
-    # ［ファイル内の対象］の文言と、既定から変えているときの線の色
-    $view = getScopeButtonText ([bool]$ui.ShapeCheck.IsChecked) ([bool]$ui.CommentCheck.IsChecked)
+    # ［検索の対象］の文言と、既定から変えているときの線の色
+    $view = getScopeButtonText ([bool]$ui.ShapeCheck.IsChecked) ([bool]$ui.CommentCheck.IsChecked) ([bool]$ui.FileNameCheck.IsChecked)
     $ui.ScopeButton.Content = $view.Text
     $ui.ScopeButton.Tag = if ($view.Changed) { "changed" } else { $null }
 }
@@ -175,7 +177,7 @@ function updateConditionFlow {
             [double]($width + $_.Margin.Left + $_.Margin.Right)
         }
     })
-    # 空きは、［ファイル内の対象］の次（検索条件の前）に置く
+    # 空きは、［検索の対象］の次（検索条件の前）に置く
     $spacerIndex = $items.IndexOf($ui.CaseCheck)
     $flow = getConditionFlow $widths $spacerIndex $panel.ActualWidth
     if ([Math]::Abs($ui.ConditionsSpacer.Width - $flow.SpacerWidth) -gt 0.1) {
@@ -210,8 +212,9 @@ $ui.RegexCheck.Add_Click({
 $ui.CaseCheck.Add_Click({ safe { writeSearchOption @{ CaseSensitive = [bool]$ui.CaseCheck.IsChecked } } })
 $ui.ShapeCheck.Add_Click({ safe { writeSearchOption @{ IncludeShapes = [bool]$ui.ShapeCheck.IsChecked }; updateScopeButton } })
 $ui.CommentCheck.Add_Click({ safe { writeSearchOption @{ IncludeComments = [bool]$ui.CommentCheck.IsChecked }; updateScopeButton } })
+$ui.FileNameCheck.Add_Click({ safe { writeSearchOption @{ IncludeFileNames = [bool]$ui.FileNameCheck.IsChecked }; updateScopeButton } })
 
-# ［ファイル内の対象 ▼］は、押したらボタンの下にメニューを開く
+# ［検索の対象 ▼］は、押したらボタンの下にメニューを開く
 $ui.ScopeButton.Add_Click({
     $menu = $ui.ScopeButton.ContextMenu
     $menu.PlacementTarget = $ui.ScopeButton
