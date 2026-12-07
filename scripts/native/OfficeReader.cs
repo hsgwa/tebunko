@@ -37,7 +37,7 @@ namespace Tebunko.Native
         public long TotalMaxBytes;
         // XML の要素の入れ子の上限（段。根の要素を 1 段と数える。office_reader.ps1 の xmlMaxDepth）。超えた部品があれば読まずに返す
         public int XmlMaxDepth;
-        // シートの部品を流れで読むときの、1 ファイルの合計の上限（バイト。office_reader.ps1 の zipSheetStreamMaxBytes）。"xlsx" だけが使う。超えたら読まずに返す
+        // シートの部品を流れで読むときの、1 ファイルの合計の上限（バイト。office_reader.ps1 の zipSheetStreamMaxBytes）。"xlsx" だけが使い、1 以上が要る。超えたら読まずに返す
         public long SheetStreamMaxBytes;
     }
 
@@ -73,6 +73,11 @@ namespace Tebunko.Native
             if (request.XmlMaxDepth <= 0)
             {
                 throw new ArgumentException("XML の入れ子の上限は 1 以上です: " + request.XmlMaxDepth, "request");
+            }
+            if (book && request.SheetStreamMaxBytes <= 0)
+            {
+                // 0 のままだと、シートのある全部のブックを読まずに返し、DLL を使っていないことに気付けないため、引数の誤りにする
+                throw new ArgumentException("シートの流れ読みの上限は 1 以上です: " + request.SheetStreamMaxBytes, "request");
             }
             try
             {

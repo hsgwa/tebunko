@@ -252,7 +252,7 @@ Describe "C# の読み手と PowerShell の読み手が同じ結果を出す（D
         }
     }
 
-    It "試験のブックの大半を、C# の読み手が読む（読み直しばかりにならない）" {
+    It "office\Excel の ZIP の試験のブックは、全部 C# の読み手が読む（読み直しにならない）" {
         $files = @(Get-ChildItem -LiteralPath (Join-Path $testDataDir "office\Excel") -Recurse -File | Where-Object { $_.Extension -match '(?i)^\.xls[xm]$' -and (isZipFile $_.FullName) })
         $done = @($files | Where-Object { (invokeNativeRead $_.FullName).Done }).Count
         $done | Should -Be $files.Count
@@ -499,6 +499,19 @@ Describe "C# の読み手と PowerShell の読み手が同じ結果を出す（D
         (invokeNativeRead $deep).Reason | Should -Be "xml depth"
         $watch.Stop()
         $watch.Elapsed.TotalSeconds | Should -BeLessThan 20
+    }
+
+    It "流れ読みの上限が 1 未満の頼みは引数の誤りにし、readNativeOfficeUnits は xlsx で上限を渡し忘れたら止める" {
+        $path = newBook @(@{ Name = "S"; Target = "worksheets/sheet1.xml" }) @{ "xl/worksheets/sheet1.xml" = sheetXml }
+        $saved = $script:zipSheetStreamMaxBytes
+        try {
+            $script:zipSheetStreamMaxBytes = 0
+            { invokeNativeRead $path } | Should -Throw -ExpectedMessage "*シートの流れ読みの上限は 1 以上です*"
+        } finally {
+            $script:zipSheetStreamMaxBytes = $saved
+        }
+        { readNativeOfficeUnits $script:core (toLongPath $path) "xlsx" $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth } | Should -Throw -ExpectedMessage "*sheetStreamMaxBytes*"
+        ($null -ne (readNativeOfficeUnits $script:core (toLongPath $path) "xlsx" $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth $script:zipSheetStreamMaxBytes).Units) | Should -BeTrue -Because "上限を渡せば読む"
     }
 
     It "ZIP でない・空・途中で切れたファイルも、例外にせず読まずに返す" {

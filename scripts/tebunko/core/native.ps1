@@ -25,7 +25,7 @@
 # 版の印は「古い DLL と組み合わさらない」ための印で、DLL が改ざんされていないことの確かめではない。
 
 # 口の版（scripts\native\NativeInfo.cs の Contract と同じ値にする）
-$script:nativeContract = 5
+$script:nativeContract = 6
 # DLL の名前（固定。scripts\native\build.ps1 もこの名前で作る）
 $script:nativeDllName = "tebunko.core.dll"
 
@@ -384,7 +384,7 @@ function readNativeOfficeUnits {
     # 大きさの上限を超えたなど。scripts\native\OfficeReader.cs）は Units が $null で、Reason に理由の種類が入る。
     # 呼ぶ側は PowerShell の読み手で読み直す（例外とログは PowerShell の読み手が作る）。
     #   core: getNativeCore の結果。kind: "docx"・"pptx"・"xlsx"。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限、
-    #   sheetStreamMaxBytes: シートの流れ読みの上限（"xlsx" だけが使う）（どれも office_reader.ps1 の値を渡す）
+    #   sheetStreamMaxBytes: シートの流れ読みの上限（"xlsx" のときは必ず渡す。1 以上）（どれも office_reader.ps1 の値を渡す）
     param (
         $core,
         [string]$path,
@@ -394,6 +394,11 @@ function readNativeOfficeUnits {
         [int]$xmlMaxDepth,
         [long]$sheetStreamMaxBytes = 0
     )
+
+    if ($kind -eq "xlsx" -and $sheetStreamMaxBytes -le 0) {
+        # C# は引数の誤りにする（渡し忘れで、DLL が使われないまま気付けないのを防ぐ）
+        throw [System.ArgumentException]::new("xlsx を読むときは、シートの流れ読みの上限（sheetStreamMaxBytes）を渡してください。")
+    }
 
     $request = New-Object Tebunko.Native.OfficeReadRequest
     $request.Contract = $core.Contract
