@@ -226,16 +226,58 @@ namespace Tebunko.Native
             return Walk(text, names.Mark, names.Rules.PlaceKeys, names, null);
         }
 
-        // Read と同じ進め方で場所を区切り、開いてよい名前かによらず全部の場所の区切りとメタ情報の行を返す（版は確かめない）
-        public static List<ContentPlaceSpan> ReadSpans(string text, char mark, string[] placeKeys)
+        // Read と同じ進め方で場所を区切り、開いてよい名前かによらず全部の場所の区切りとメタ情報の行を返す（版の値は確かめない）。
+        // versionElsewhere: 版の行が、全体の頭（記録 0）でない所にもあるか（あれば、版を記録 0 だけで確かめられない）
+        public static List<ContentPlaceSpan> ReadSpans(string text, char mark, string[] placeKeys, out bool versionElsewhere)
         {
             List<ContentPlaceSpan> spans = new List<ContentPlaceSpan>();
-            Walk(text, mark, placeKeys, null, spans);
+            bool[] elsewhere = new bool[1];
+            Walk(text, mark, placeKeys, null, spans, elsewhere);
+            versionElsewhere = elsewhere[0];
             return spans;
         }
 
-        // 場所の進め方（readContentIndexPlaces）。names があれば場所の一覧を作って返し（版も確かめる）、spans があれば全部の場所の区切りを足す
-        static List<ContentPlace> Walk(string text, char mark, string[] placeKeys, ContentNames names, List<ContentPlaceSpan> spans)
+        // 記録 0 の行（本文インデックスの 1 行目。LF を含まない）が、読める版の行か（Read が版を確かめるのと同じ読み方）。
+        // 版の行が記録 0 にしか無い文書（ReadSpans の versionElsewhere が偽）では、Read が版で例外にするかを、この行だけで決められる
+        public static bool IsReadableVersionLine(string line, ContentNames names)
+        {
+            // Read は記録 0 の中の最初の RS だけを、その行の頭として読む（同じ行の 2 つ目の RS は、その行の中身になる）
+            int at = line.IndexOf(names.Mark);
+            if (at < 0)
+            {
+                return false;
+            }
+            string body = line.Substring(Math.Min(at + 2, line.Length));
+            int eq = body.IndexOf("=", StringComparison.CurrentCulture);
+            return eq > 0 && ContentNames.Same(body.Substring(0, eq), VersionKey) &&
+                ContentNames.Contains(names.Rules.Versions, names.Decode(body.Substring(eq + 1)));
+        }
+
+        // 場所の表（PLAC）の場所の文字（ReadSpans の ContentPlaceSpan.Text と同じ形）から、Read が作るのと同じ場所を作る（Start・End は 0）。
+        // 開いてよい名前でない元のファイルの場所は null（Read も一覧に入れない）
+        public static ContentPlace FromSpanText(string spanText, ContentNames names)
+        {
+            string[] lines = spanText.Split('\n');
+            string first = lines[0];
+            int bookEq = first.IndexOf("=", StringComparison.CurrentCulture);
+            ContentPlace place = new ContentPlace { Book = names.Decode(bookEq < 0 ? "" : first.Substring(bookEq + 1)), Location = "", CellPrefixed = false, FirstLine = 1 };
+            Dictionary<string, string> meta = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
+            for (int i = 1; i < lines.Length; i++)
+            {
+                int eq = lines[i].IndexOf("=", StringComparison.CurrentCulture);
+                if (eq > 0)
+                {
+                    meta[lines[i].Substring(0, eq)] = names.Decode(lines[i].Substring(eq + 1));
+                }
+            }
+            List<ContentPlace> places = new List<ContentPlace>(1);
+            Add(places, place, meta, 0, names);
+            return places.Count == 0 ? null : places[0];
+        }
+
+        // 場所の進め方（readContentIndexPlaces）。names があれば場所の一覧を作って返し（版も確かめる）、spans があれば全部の場所の区切りを足す。
+        // elsewhere があれば、版の行が記録 0（最初の LF より前）でない所にあったかを [0] に入れる
+        static List<ContentPlace> Walk(string text, char mark, string[] placeKeys, ContentNames names, List<ContentPlaceSpan> spans, bool[] elsewhere = null)
         {
             List<ContentPlace> places = names == null ? null : new List<ContentPlace>();
             string book = "";
@@ -265,6 +307,10 @@ namespace Tebunko.Native
                             throw new InvalidDataException("古い形式です。");
                         }
                         versionSeen = true;
+                        if (elsewhere != null && pos > 0 && text.LastIndexOf('\n', pos - 1) >= 0)
+                        {
+                            elsewhere[0] = true;
+                        }
                     }
                     else if (ContentNames.Same(key, BookKey) || ContentNames.Contains(placeKeys, key))
                     {

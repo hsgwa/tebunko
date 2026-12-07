@@ -7,6 +7,7 @@
 // 口は「頼みの入れ物」を 1 つ受け取り、「答えの入れ物」を 1 つ返す（docs/design/structure/native.md「インターフェース」）。
 // 照合の条件（正規表現のパターンとオプション・照合のしかた）と、本文インデックスの形の定数（ContentRules）は、PowerShell の判断層が決めて渡す。
 // 静的な変数に書かない。スレッドを作らない。件数の合図（Gate）は Volatile で読み書きする（ほかの作業のスレッドが書くため）。
+// gram 索引で候補の行が分かっているとき（MatchRequest.Range）は、ファイル 1 つ分の文字列を受け取らず、候補の行だけを本文の途中から読む（MatchRange.cs）。
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -107,6 +108,14 @@ namespace Tebunko.Native
         public int CheckEvery = 64;
         // 数えるだけの 1 行ずつの照合で、止める印を見るまでの行の数え（作業の中で続けて数える）
         public int LineTick;
+        // 候補の行だけを本文インデックスの途中から読むときの道しるべ（GramQuery の答え。null は Text の全体を照合する）。
+        // 渡すときは Text を渡さず、読むファイル（Path）と、索引に載っていた更新日時（UTC の Ticks）・大きさを渡す。
+        // 読む前と後で更新日時か大きさが違う・BOM が UTF-16LE でない・1 行目が読める版の行でない・点が行の頭を指さないときは、
+        // 読んだ分を捨てて RangeFailed を返す（呼ぶ側が全体を読んで照合し直す）
+        public RecordRange Range;
+        public string Path;
+        public long Ticks;
+        public long Size;
     }
 
     // 照合の答え
@@ -128,6 +137,8 @@ namespace Tebunko.Native
         public bool TimedOut;
         // 読んだ場所の一覧（一致したか CheckFormat のとき。読まなかったときは null）。呼ぶ側がキャッシュに入れて使い回す
         public ContentPlace[] Places;
+        // 候補の行だけを途中から読めなかった（MatchRequest.Range の条件）。ほかの項目は頼みの件数のまま
+        public bool RangeFailed;
     }
 
     public static class Matcher
@@ -142,7 +153,8 @@ namespace Tebunko.Native
             {
                 throw new ArgumentException("口の版が違います（頼み " + request.Contract + "・DLL " + NativeInfo.Contract + "）。", "request");
             }
-            if (request.Text == null || request.Spec == null || request.Rules == null)
+            bool ranged = request.Range != null;
+            if ((ranged ? request.Path == null : request.Text == null) || request.Spec == null || request.Rules == null)
             {
                 throw new ArgumentException("照合の頼みに、本文・照合の条件・規則のどれかがありません。", "request");
             }
@@ -150,13 +162,19 @@ namespace Tebunko.Native
             {
                 throw new ArgumentException("知らない照合のしかたです: " + request.Spec.Method, "request");
             }
-            return new MatchRun(request).Run();
+            MatchRun run = new MatchRun(request);
+            return ranged ? run.RunRange() : run.Run();
         }
     }
 
-    // 照合 1 回分の状態（呼び出しごとに作る。静的な状態は持たない）
-    internal sealed class MatchRun
+    // 照合 1 回分の状態（呼び出しごとに作る。静的な状態は持たない）。候補の行だけを途中から読む照合は MatchRange.cs
+    internal sealed partial class MatchRun
     {
+        // MatchLine の答え: 続ける・上限を超えたのですぐ返す・止める印で止める
+        const int LineNext = 0;
+        const int LineLimit = 1;
+        const int LineHalt = 2;
+
         readonly MatchRequest request;
         readonly string text;
         readonly ContentRules rules;
@@ -620,45 +638,12 @@ namespace Tebunko.Native
                     number++;
                     string line = text.Substring(pos, n - pos);
                     pos = n + 1;
-                    if (counting)
+                    int step = MatchLine(place, number, line, isTextBook);
+                    if (step == LineLimit)
                     {
-                        // 数えるだけの間は、1,024 行ごとにも止める印を見る
-                        lineTick++;
-                        if (lineTick >= 1024)
-                        {
-                            lineTick = 0;
-                            if (gated && Volatile.Read(ref gate[0]) != 0)
-                            {
-                                halt = true;
-                                break;
-                            }
-                        }
+                        return;
                     }
-                    Match lineMatch = regex.Match(line);
-                    if (!lineMatch.Success)
-                    {
-                        continue;
-                    }
-                    if (place.CellPrefixed && !IsCellPrefixedHit(line))
-                    {
-                        continue;
-                    }
-                    if (counting)
-                    {
-                        total++;
-                    }
-                    else
-                    {
-                        if (isTextBook)
-                        {
-                            line = TruncateHitLine(line, lineMatch.Index);
-                        }
-                        if (AddHit(place, number, line))
-                        {
-                            return;
-                        }
-                    }
-                    if (CheckGate())
+                    if (step == LineHalt)
                     {
                         break;
                     }
@@ -668,6 +653,46 @@ namespace Tebunko.Native
                     break;
                 }
             }
+        }
+
+        // 場所 place の number 行目 line を 1 行だけ照合する（1 行ずつの照合と、候補の行だけを途中から読む照合が使う）
+        int MatchLine(ContentPlace place, int number, string line, bool isTextBook)
+        {
+            if (counting)
+            {
+                // 数えるだけの間は、1,024 行ごとにも止める印を見る
+                lineTick++;
+                if (lineTick >= 1024)
+                {
+                    lineTick = 0;
+                    if (gated && Volatile.Read(ref gate[0]) != 0)
+                    {
+                        halt = true;
+                        return LineHalt;
+                    }
+                }
+            }
+            Match lineMatch = regex.Match(line);
+            if (!lineMatch.Success || (place.CellPrefixed && !IsCellPrefixedHit(line)))
+            {
+                return LineNext;
+            }
+            if (counting)
+            {
+                total++;
+            }
+            else
+            {
+                if (isTextBook)
+                {
+                    line = TruncateHitLine(line, lineMatch.Index);
+                }
+                if (AddHit(place, number, line))
+                {
+                    return LineLimit;
+                }
+            }
+            return CheckGate() ? LineHalt : LineNext;
         }
     }
 }

@@ -269,7 +269,7 @@ BeforeAll {
     function script:getPlaceRecords {
         # 今の照合の場所の文字の範囲 [start, end)（readContentIndexPlaces の Start・End）に文字か LF が 1 つでも入る記録（行）の番号の並びと、
         # そのうち行の中身（LF を除く）が範囲に収まりきらない記録があるか。heads・tails は記録ごとの行の頭と、行の中身の終わり（LF の位置かファイルの終わり）
-        param ([int[]]$heads, [int[]]$tails, [int]$length, [int]$start, [int]$end)
+        param ([int[]]$heads, [int[]]$tails, [int]$length, [int]$start, [int]$end, [string]$text = $null)
         $found = New-Object System.Collections.Generic.List[int]
         $partial = $false
         for ($r = 0; $r -lt $heads.Count; $r++) {
@@ -278,7 +278,28 @@ BeforeAll {
             $found.Add($r)
             if ($heads[$r] -lt $start -or $tails[$r] -gt $end) { $partial = $true }
         }
-        return @{ Records = $found; Partial = $partial }
+        # 場所の中身に頭が RS の行がある（表なしにする文書）
+        $markLine = $false
+        foreach ($r in $found) {
+            if ($null -ne $text -and $heads[$r] -ge $start -and $heads[$r] -lt [Math]::Min($end, $text.Length) -and $text[$heads[$r]] -eq [char]0x1E) { $markLine = $true }
+        }
+        return @{ Records = $found; Partial = $partial; MarkLine = $markLine }
+    }
+
+    function script:testVersionElsewhere {
+        # 版の行（readContentIndexPlaces が読む RS の後の「版=」）が、記録 0（最初の LF より前）でない所にあるか（表なしにする文書）
+        param ([string]$text)
+        $rs = [char]0x1E
+        $pos = $text.IndexOf($rs)
+        while ($pos -ge 0) {
+            $lineEnd = $text.IndexOf([char]10, $pos)
+            if ($lineEnd -lt 0) { $lineEnd = $text.Length }
+            $line = if ($pos + 2 -le $lineEnd) { $text.Substring($pos + 2, $lineEnd - $pos - 2) } else { "" }
+            $eq = $line.IndexOf("=", [System.StringComparison]::CurrentCulture)
+            if ($eq -gt 0 -and $line.Substring(0, $eq) -eq "版" -and $pos -gt 0 -and $text.LastIndexOf([char]10, $pos - 1) -ge 0) { return $true }
+            $pos = if ($lineEnd -lt $text.Length) { $text.IndexOf($rs, $lineEnd + 1) } else { -1 }
+        }
+        return $false
     }
 
     function script:assertTables {
@@ -314,8 +335,8 @@ BeforeAll {
             # 開いてよい名前でない元のファイルの場所も数えるため、名前の判定を外して頭から読む（版の行が無い文書は検索でも読めないので場所を比べない）
             Mock testSourceBookName { $true }
             try { $want = readContentIndexPlaces $text } catch { $want = $null }
-            $spans = @(if ($null -ne $want) { foreach ($place in $want) { getPlaceRecords $heads $tails $text.Length $place.Start $place.End } })
-            $tableless = !$bom -or @($spans | Where-Object { $_.Partial }).Count -gt 0
+            $spans = @(if ($null -ne $want) { foreach ($place in $want) { getPlaceRecords $heads $tails $text.Length $place.Start $place.End $text } })
+            $tableless = !$bom -or @($spans | Where-Object { $_.Partial -or $_.MarkLine }).Count -gt 0 -or (testVersionElsewhere $text)
             $points = $table.Points[$d]
             $points.Count | Should -Be $(if ($tableless) { 0 } else { [int][Math]::Ceiling($records / $s) }) -Because $names[$d]
             for ($k = 0; $k -lt $points.Count; $k++) {

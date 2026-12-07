@@ -364,27 +364,53 @@ namespace Tebunko.Native
         // 場所の区切り（ContentPlaces.ReadSpans。readContentIndexPlaces と同じ進め方）。メタ情報の行の形が崩れていて読めないときは null（表なし）。
         // 場所の終わりが行の途中にある（行の途中の RS で次の場所か元のファイルが始まる）ときも null（表なし）。場所の表は記録（行）の範囲なので、
         // 行の途中で分かれる場所を表せない（今の照合は、その行の RS より前を前の場所の中身にする）。正規の書き手は本文の制御文字を消すので、
-        // 書き換えた・取り込んだインデックスだけで起きる
+        // 書き換えた・取り込んだインデックスだけで起きる。
+        // 版の行が記録 0 でない所にもある文書も null（表なし）。途中から読む照合は版を記録 0 の行だけで確かめるので、
+        // ほかの所の版の行で今の照合が読まずに飛ばす文書を、途中から読んで当ててしまわないようにする（正規の書き手は 1 行目にだけ書く）。
+        // 場所の中身に、頭が RS の行（「=」の無いメタ情報の行など。場所を区切らずに中身に残る）がある文書も null（表なし）。その行は 2-gram を持たず
+        // 候補の記録にならないが、今の 1 行ずつの照合（filter・scan）は照合するため、途中から読むと当たりが欠ける
         List<ContentPlaceSpan> ReadSpans(string text)
         {
             List<ContentPlaceSpan> spans;
+            bool versionElsewhere;
             try
             {
-                spans = ContentPlaces.ReadSpans(text, request.Mark[0], request.PlaceKeys);
+                spans = ContentPlaces.ReadSpans(text, request.Mark[0], request.PlaceKeys, out versionElsewhere);
             }
             catch (ArgumentOutOfRangeException)
+            {
+                return null;
+            }
+            if (versionElsewhere)
             {
                 return null;
             }
             // End は Start 以上で、Start はメタ情報の行の LF の次（1 以上）なので、End − 1 は読める
             foreach (ContentPlaceSpan span in spans)
             {
-                if (span.End < text.Length && text[span.End - 1] != '\n')
+                if ((span.End < text.Length && text[span.End - 1] != '\n') || HasMarkLine(text, span))
                 {
                     return null;
                 }
             }
             return spans;
+        }
+
+        // 場所の中身（Start から End の前まで）に、頭が RS の行があるか（Start は行の頭）
+        bool HasMarkLine(string text, ContentPlaceSpan span)
+        {
+            char mark = request.Mark[0];
+            int end = Math.Min(span.End, text.Length);
+            int pos = span.Start < end ? text.IndexOf(mark, span.Start, end - span.Start) : -1;
+            while (pos >= 0)
+            {
+                if (pos == span.Start || text[pos - 1] == '\n')
+                {
+                    return true;
+                }
+                pos = pos + 1 < end ? text.IndexOf(mark, pos + 1, end - pos - 1) : -1;
+            }
+            return false;
         }
 
         // 場所の表の材料（gram-index.md「場所の表（PLAC）」）。場所ごとに、中身の頭の行と終わりの行の記録の番号・場所の文字（UTF-8）の長さを

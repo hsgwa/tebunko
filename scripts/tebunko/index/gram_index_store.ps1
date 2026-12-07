@@ -356,7 +356,9 @@ function getGramQueryCandidates {
     # C# の部品 core があり、区画を行まで引けるとき（getGramRecordQueryLayout）は、同じ記録（行）が全部の節を満たす文書だけにし、
     # segment.Records に候補の記録の数を入れる（当たりは 1 行に収まるので、結果は文書まで で絞ったときと同じ）。
     # 引けない区画・C# が記録の一覧を読めなかった（決まりに合わない）・C# が例外を出したときは、文書の一覧だけで絞る（segment.Records は $null）。
-    # 記録の一覧を読めなかった区画は覚えて、次の検索でも C# に渡さない（区画は書き終えてから名前を付けるので、同じ区画の中身は変わらない）
+    # 記録の一覧を読めなかった区画は覚えて、次の検索でも C# に渡さない（区画は書き終えてから名前を付けるので、同じ区画の中身は変わらない）。
+    # 行まで引けたときは、segment.Ranges に、候補の文書の番号 → 候補の行だけを本文の途中から読む道しるべ（C# の RecordRange）を入れる
+    # （道しるべの無い文書は入れない。頭から全部読む）。記録の表か場所の表が読めなかった区画は覚えて、次から表を渡さない
     param (
         $segment,
         $filter,
@@ -364,23 +366,46 @@ function getGramQueryCandidates {
     )
 
     $segment.Records = $null
-    $layout = $(if ($null -ne $core -and !$segment.RecordUnreadable) { getGramRecordQueryLayout $segment.Header })
+    $segment.Ranges = $null
+    $layout = $(if ($null -ne $core -and !$segment.RecordUnreadable) { getGramRecordQueryLayout $segment.Header (!$segment.TablesUnreadable) })
     if ($null -ne $layout) {
         try {
             $clauses = @($filter.Clauses | ForEach-Object { , [uint32[]]$_.Grams })
             $answer = queryNativeGramSegment $core $segment.Stream $layout $clauses (!$segment.RecordChecked)
             if ($answer.Done) {
                 $segment.RecordChecked = $true
+                if ($answer.TablesUnreadable) { $segment.TablesUnreadable = $true }
                 $segment.Records = [long]$answer.RecordCount
+                $segment.Ranges = getGramRecordRanges $answer
                 return , ([System.Collections.Generic.HashSet[int]]::new([int[]]$answer.Documents))
             }
             $segment.RecordUnreadable = $true
         } catch {
             # 読めなかった（ファイルの読み取りの失敗など）。この検索は文書の一覧だけで絞る
             $segment.Records = $null
+            $segment.Ranges = $null
         }
     }
     return , (getGramFilterCandidates $segment $filter)
+}
+
+function getGramRecordRanges {
+    # 区画を行まで引いた答え（GramQueryResult）から、候補の文書の番号 → 候補の行だけを途中から読む道しるべ（RecordRange）の表を作る。
+    # 道しるべの無い文書（全部の記録が候補・表なし・表が決まりに合わない）は入れない（頭から全部読む）
+    param (
+        $answer
+    )
+
+    $ranges = New-Object 'System.Collections.Generic.Dictionary[int,object]'
+    if ($null -eq $answer.Ranges) {
+        return , $ranges
+    }
+    for ($k = 0; $k -lt $answer.Documents.Length; $k++) {
+        if ($null -ne $answer.Ranges[$k]) {
+            $ranges[[int]$answer.Documents[$k]] = $answer.Ranges[$k]
+        }
+    }
+    return , $ranges
 }
 
 function readGramToc {

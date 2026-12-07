@@ -78,6 +78,46 @@ Describe "getGramRecordQueryLayout（行まで引ける区画か）" -Tag Unit {
         $got.PostingsPos | Should -Be $layout.Parts[2].Offset
         $got.RecordListPos | Should -Be $layout.Parts[3].Offset
         $got.RecordListLength | Should -Be 45
+        # 記録の表と場所の表が無い区画は、表の場所が -1（照合はその区画の文書を頭から全部読む）
+        $got.RecordTablePos | Should -Be -1
+        $got.PlaceTablePos | Should -Be -1
+    }
+
+    It "記録の表と場所の表があれば、その場所と長さも返す（tables が偽なら返さない: <tables>）" -TestCases @(
+        @{ tables = $true }
+        @{ tables = $false }
+    ) {
+        param ($tables)
+        $layout = newGramSegmentLayout 2 10 3 4 "record" (getGramRecordParts 45 24 30)
+        $header = convertFromGramSegmentHeader (convertToGramSegmentHeader $layout)
+        $got = getGramRecordQueryLayout $header $tables
+        $got.RecordListLength | Should -Be 45
+        if ($tables) {
+            $got.RecordTablePos | Should -Be $layout.Parts[4].Offset
+            $got.RecordTableLength | Should -Be 24
+            $got.PlaceTablePos | Should -Be $layout.Parts[5].Offset
+            $got.PlaceTableLength | Should -Be 30
+        } else {
+            $got.RecordTablePos | Should -Be -1
+            $got.RecordTableLength | Should -Be 0
+            $got.PlaceTablePos | Should -Be -1
+            $got.PlaceTableLength | Should -Be 0
+        }
+    }
+
+    It "記録の表か場所の表の片方が無い・文書の一覧より前を指す区画は、表の場所を返さない（<name>）" -TestCases @(
+        @{ name = "場所の表が無い"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "RECT"; Length = 24 }); move = "" }
+        @{ name = "記録の表が無い"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "PLAC"; Length = 30 }); move = "" }
+        @{ name = "記録の表が文書の一覧より前"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "RECT"; Length = 24 }, @{ Tag = "PLAC"; Length = 30 }); move = "RECT" }
+        @{ name = "場所の表が文書の一覧より前"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "RECT"; Length = 24 }, @{ Tag = "PLAC"; Length = 30 }); move = "PLAC" }
+    ) {
+        param ($name, $parts, $move)
+        $header = convertFromGramSegmentHeader (convertToGramSegmentHeader (newGramSegmentLayout 2 10 3 4 "record" $parts))
+        if ($move) { $header.Parts[$move].Offset = $header.Layout.PostingsPos }
+        $got = getGramRecordQueryLayout $header
+        $got | Should -Not -BeNullOrEmpty
+        $got.RecordTablePos | Should -Be -1
+        $got.PlaceTablePos | Should -Be -1
     }
 
     It "行まで引けない区画は null: <name>" -TestCases @(
@@ -309,6 +349,16 @@ Describe "共通部分と選び方" -Tag Unit {
     It "selectGramFiles は名前の大文字と小文字を区別しない" {
         $segment = newSegment @("A.tsv") 5 7 @()
         (selectGramFiles @((newItem "a.tsv")) @($segment)).Files.Count | Should -Be 0
+    }
+
+    It "selectGramFiles は残したファイルごとに、決めた区画の番号と区画の中の番号を返す（区画で決めなかったものは -1）" {
+        $newer = newSegment @("b.tsv", "c.tsv") 5 7 @(1)
+        $older = newSegment @("a.tsv", "b.tsv", "d.tsv") 5 7 @(0, 1)
+        $items = @((newItem "a.tsv"), (newItem "b.tsv"), (newItem "c.tsv"), (newItem "d.tsv" 6 7), (newItem "z.tsv"))
+        $selected = selectGramFiles $items @($newer, $older)
+        @($selected.Files | ForEach-Object { $_.RelPath }) -join "," | Should -Be "a.tsv,c.tsv,d.tsv,z.tsv"
+        @($selected.Segments) -join "," | Should -Be "1,0,-1,-1"
+        @($selected.Positions) -join "," | Should -Be "0,1,-1,-1"
     }
 
     It "getGramLiveFiles は載っていない・版の違うファイルを足す側に分け、区画ごとの生きている記録を数える" {

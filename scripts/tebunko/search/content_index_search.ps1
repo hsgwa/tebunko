@@ -271,6 +271,61 @@ function matchNativeContentIndexFile {
 }
 
 
+function matchNativeContentIndexRange {
+    # C# の部品で、本文インデックスのファイル 1 件の候補の行だけを本文の途中から読んで照合し、答え（MatchResult）を返す
+    # （gram 索引を行まで引いた道しるべ。getGramContentIndexFiles が要素に足した Range）。全体を照合したときと同じ結果になる。
+    # 道しるべが無い・全体が読んだ内容の使い回し（cache）にある・読む大きさの上限を超える・C# が途中から読めなかった（読む間に置き換わった・
+    # BOM が UTF-16LE でない・1 行目が読める版の行でないなど。MatchResult の RangeFailed）ときは $null（呼ぶ側が全体を読んで照合する。
+    # 大きすぎる・読めない・形が崩れたファイルを飛ばすのも、そちらの道に任せる）。途中から読んだ中身は、使い回しに入れない（全体ではないため）
+    param (
+        $native,
+        $request,
+        $contentIndexFile,
+        $cache,
+        [int]$hitsBefore,
+        [bool]$counting,
+        [int]$total,
+        [int]$lineTick
+    )
+
+    $range = $contentIndexFile.Range
+    if ($null -eq $range -or $contentIndexFile.Size -gt ${contentIndexSearchMaxBytes}) {
+        return $null
+    }
+    $entry = $null
+    if ($null -ne $cache -and $cache.Texts.TryGetValue($contentIndexFile.Path, [ref]$entry) -and $entry[0] -eq $contentIndexFile.Ticks -and $entry[1] -eq $contentIndexFile.Size) {
+        return $null
+    }
+    $request.Range = $range
+    $request.Path = $contentIndexFile.Path
+    $request.Ticks = $contentIndexFile.Ticks
+    $request.Size = $contentIndexFile.Size
+    $request.Root = $contentIndexFile.Root
+    $request.RelPath = $contentIndexFile.RelPath
+    $request.RelDir = $contentIndexFile.RelDir
+    $request.CheckFormat = $false
+    $request.HitsBefore = $hitsBefore
+    $request.Counting = $counting
+    $request.Total = $total
+    $request.LineTick = $lineTick
+    try {
+        $found = $native.Matcher::Run($request)
+    } catch {
+        # C# の部品の誤りは、ファイルを飛ばして隠さず、検索の失敗として伝える（matchNativeContentIndexFile と同じ）
+        $inner = $_.Exception.InnerException
+        if ($null -eq $inner) { $_.Exception.Data[${nativeMatchFailureKey}] = $true } else { $inner.Data[${nativeMatchFailureKey}] = $true }
+        throw
+    } finally {
+        $request.Range = $null
+        $request.Path = $null
+    }
+    if ($found.RangeFailed) {
+        return $null
+    }
+    return $found
+}
+
+
 # C# の部品の誤りで照合が失敗したことの印（例外の Data のキー）
 ${nativeMatchFailureKey} = "TebunkoNativeMatchFailure"
 
@@ -369,12 +424,14 @@ function searchContentIndexFiles {
         $fileTotal = $total
         $fileCounting = $counting
         try {
-            $read = readContentIndexSearchText $contentIndexFile $cache
+            # 候補の行が分かっているファイルは、C# の部品で候補の行だけを途中から読む（読めなければ $null で、全体を読んで照合する）
+            $found = if ($null -ne $nativeRequest) { matchNativeContentIndexRange $native $nativeRequest $contentIndexFile $cache $hits.Count $counting $total $lineTick }
+            $read = if ($null -eq $found) { readContentIndexSearchText $contentIndexFile $cache } else { @{} }
             $text = $read.Text
             $places = $read.Places
             $cached = $read.Cached
             if ($null -ne $nativeRequest) {
-                $found = matchNativeContentIndexFile $native $nativeRequest $contentIndexFile $text $hits.Count $counting $total $lineTick $cache $cached
+                $found = if ($null -ne $found) { $found } else { matchNativeContentIndexFile $native $nativeRequest $contentIndexFile $text $hits.Count $counting $total $lineTick $cache $cached }
                 if (!$found.Matched) { continue }
                 # PowerShell の道と同じ List[psobject] に入れる（List[object] は @() に渡すと 5.1 で落ちるため。C# のヒットは PSObject に包まれる）。包まないときは Hits が NativeHits と同じ一覧
                 if ($wrap) { $hits.AddRange([psobject[]]$found.Hits) }
@@ -697,7 +754,7 @@ function newContentIndexWorkerPool {
         [int]$workers = (getWorkerCount)
     )
 
-    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits", "newNativeMatchRequest", "newNativeContentRules", "addContentIndexCacheEntry", "readContentIndexSearchText", "matchNativeContentIndexFile", "testNativeMatchFailure") `
+    $state = newWorkerState @("searchContentIndexFiles", "testCellPrefixedHit", "readContentIndexPlaces", "addContentIndexPlace", "getIndexRebuildMessage", "testContentIndexCellPrefixed", "testCellPrefixedPlace", "convertContentIndexMetaToPlace", "decodeContentIndexValue", "getContentIndexFileKind", "getOfficeFileKind", "testTextExtension", "testPdfExtension", "truncateHitLine", "testSourceBookName", "testContentIndexCountable", "newContentIndexCountRegex", "countContentIndexLineHits", "newNativeMatchRequest", "newNativeContentRules", "addContentIndexCacheEntry", "readContentIndexSearchText", "matchNativeContentIndexFile", "matchNativeContentIndexRange", "testNativeMatchFailure") `
         @("contentIndexMark", "contentIndexVersion", "contentIndexSplitVersion", "indexRebuildMessage", "officeFileKinds", "contentIndexPlaceKeys", "placeKindShape", "placeKindComment", "placeKindHeaderFooter", "placeKindEmbed", "textExtensions", "pdfExtensions", "officeExtensions", "displayControlChars", "hitLineMaxChars", "hitLineBeforeMatchChars", "contentIndexSearchMaxBytes", "nativeMatchFailureKey")
     return [WorkerPool]::new($workers, $state, $Host, "Normal")
 }

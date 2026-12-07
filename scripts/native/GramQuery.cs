@@ -6,10 +6,12 @@
 // 区画の中の部分の場所（見出しから求めたもの）は、形の正本（scripts\tebunko\index\gram_index.ps1）を持つ PowerShell が頼みで渡す。
 // 返すのは候補まで。当たりかどうかは照合（T5）が本文を読んで決める（索引が広めに候補を出しても、結果は欠けず、増えもしない）。
 // 記録の一覧が決まりに合わない（gram-index.md「読めないときの扱い」）ときは Done = false を返し、呼ぶ側が文書の一覧だけで絞る（安全側）。
+// 記録の表と場所の表があれば、候補の文書ごとに、候補の行だけを本文の途中から読む道しるべ（RecordRange）も返す（照合 Matcher が使う）。
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Text;
 
 namespace Tebunko.Native
 {
@@ -31,10 +33,31 @@ namespace Tebunko.Native
         public long PostingsPos;
         public long RecordListPos;
         public long RecordListLength;
+        // 記録の表（RECT）と場所の表（PLAC）の場所と長さ。負の場所は、無い（または前に読めなかった）ので、候補の行だけを読む道しるべを返さない
+        public long RecordTablePos = -1;
+        public long RecordTableLength;
+        public long PlaceTablePos = -1;
+        public long PlaceTableLength;
         // 絞りの条件の節ごとの 2-gram（どの節も、集まりを全部含む記録だけが節を満たす。全部の節を満たす記録が候補）
         public uint[][] Clauses;
-        // 記録の一覧の塊の始まりを全部確かめるか（区画を初めて引くとき。確かめた区画は、呼ぶ側が覚えて次から false で渡す）
+        // 記録の一覧の塊の始まりを全部確かめるか（区画を初めて引くとき。確かめた区画は、呼ぶ側が覚えて次から false で渡す）。
+        // 記録の表と場所の表の文書ごとの始まりの表全部も、このとき確かめる
         public bool CheckStarts;
+    }
+
+    // 候補の行だけを本文インデックスの途中から読む道しるべ（文書 1 つ分。照合の頼み MatchRequest.Range に渡す）。
+    // 形は docs/design/index-data/gram-index.md「記録の表（RECT）」「場所の表（PLAC）」
+    public sealed class RecordRange
+    {
+        // 候補の記録の番号（昇順。どの場所にも入らない記録は除いてある）
+        public int[] Records;
+        // 記録の表の点の間隔と、文書の点（記録 Interval × k の行の頭の、BOM の後の文字の位置）
+        public int Interval;
+        public int[] Points;
+        // 候補の記録を含む場所だけの、始まりの記録・終わりの記録（含まない）・場所の文字（場所の順）
+        public int[] PlaceStarts;
+        public int[] PlaceEnds;
+        public string[] PlaceTexts;
     }
 
     // 区画 1 つを引いた答え
@@ -49,6 +72,12 @@ namespace Tebunko.Native
         public int[][] Records;
         // 候補の記録の数の合計（全部の記録が候補の文書は、その文書の記録の数）
         public long RecordCount;
+        // Documents と同じ並びの、候補の行だけを途中から読む道しるべ。null は、その文書を頭から全部読む
+        // （全部の記録が候補・記録の表が無い（表なしの文書・表の無い区画）・その文書の表が決まりに合わない）
+        public RecordRange[] Ranges;
+        // 記録の表か場所の表の、文書ごとの始まりの表が決まりに合わない（CheckStarts のときだけ確かめる）。
+        // 呼ぶ側は覚えて、次から表の場所を渡さない（その区画の文書は頭から全部読む。記録の一覧で絞るのはそのまま）
+        public bool TablesUnreadable;
     }
 
     public static class GramQuery
@@ -121,6 +150,7 @@ namespace Tebunko.Native
             result.Done = true;
             result.Documents = new int[0];
             result.Records = new int[0][];
+            result.Ranges = new RecordRange[0];
 
             // 全部の節の 2-gram（同じ記録が全部の節を満たす = 全部の節の 2-gram を全部含む）
             List<uint> grams = new List<uint>();
@@ -164,6 +194,20 @@ namespace Tebunko.Native
             if (request.CheckStarts)
             {
                 CheckStarts(g, head[1], blocksLength);
+            }
+            GramRangeReader tables = HasTables() ? new GramRangeReader(request, stream) : null;
+            if (tables != null && request.CheckStarts)
+            {
+                try
+                {
+                    tables.CheckAll();
+                }
+                catch (InvalidDataException)
+                {
+                    // 表だけが壊れている。記録の一覧で絞るのはそのままにし、この区画の文書は頭から全部読む
+                    result.TablesUnreadable = true;
+                    tables = null;
+                }
             }
 
             // 辞書で引き、文書の一覧の行を読む。載っていない 2-gram があれば候補は無い
@@ -252,15 +296,25 @@ namespace Tebunko.Native
             found.Sort();
             result.Documents = found.ToArray();
             result.Records = new int[found.Count][];
+            result.Ranges = new RecordRange[found.Count];
             long total = 0;
             for (int k = 0; k < found.Count; k++)
             {
                 int[] records = candidates[found[k]];
                 result.Records[k] = records;
                 total += records == null ? recordCounts[found[k]] : records.Length;
+                if (tables != null && records != null)
+                {
+                    result.Ranges[k] = tables.Read(found[k], records, recordCounts[found[k]]);
+                }
             }
             result.RecordCount = total;
             return result;
+        }
+
+        bool HasTables()
+        {
+            return request.RecordTablePos >= 0 && request.PlaceTablePos >= 0;
         }
 
         // 塊の中身（文書の一覧の行の順に、文書ごとの項目）を読み、候補の文書の記録を、この 2-gram を含む記録との積にする。
@@ -508,6 +562,214 @@ namespace Tebunko.Native
                 }
                 done += read;
             }
+        }
+    }
+
+    // 記録の表（RECT）と場所の表（PLAC）を読み、候補の文書の、候補の行だけを途中から読む道しるべ（RecordRange）を作る
+    // （docs/design/index-data/gram-index.md「記録の表（RECT）」「場所の表（PLAC）」「読めないときの扱い」）。
+    // 文書ごとの始まりの表全部は、区画を初めて引くときだけ確かめる（CheckAll）。文書ごとの点と場所は、引くたびにその文書の分だけ確かめ、
+    // 合わなければその文書は道しるべを返さない（頭から全部読む。候補が広くなるだけで、結果は変わらない）
+    sealed class GramRangeReader
+    {
+        readonly GramQueryRequest request;
+        readonly Stream stream;
+        readonly long files;
+
+        public GramRangeReader(GramQueryRequest request, Stream stream)
+        {
+            this.request = request;
+            this.stream = stream;
+            files = request.FileCount;
+        }
+
+        // 2 つの表の長さと、文書ごとの始まりの表（0 から始まり減らない）を確かめる。合わなければ InvalidDataException
+        public void CheckAll()
+        {
+            if (request.RecordTableLength < 8 + 4 * files || request.PlaceTableLength < 4 * (files + 1))
+            {
+                throw new InvalidDataException("記録の表か場所の表が短すぎます。");
+            }
+            if (ReadInts(request.RecordTablePos, 1)[0] <= 0)
+            {
+                throw new InvalidDataException("記録の表の点の間隔が正の数ではありません。");
+            }
+            int[] points = ReadStarts(request.RecordTablePos + 4);
+            if (8 + 4 * files + 4L * points[files] != request.RecordTableLength)
+            {
+                throw new InvalidDataException("記録の表の長さが点の数と合いません。");
+            }
+            int[] places = ReadStarts(request.PlaceTablePos);
+            if (4 * (files + 1) + 16L * places[files] > request.PlaceTableLength)
+            {
+                throw new InvalidDataException("場所の表の長さが場所の数と合いません。");
+            }
+        }
+
+        int[] ReadStarts(long position)
+        {
+            int[] starts = ReadInts(position, (int)files + 1);
+            if (starts[0] != 0)
+            {
+                throw new InvalidDataException("表の始まりが 0 から始まっていません。");
+            }
+            for (int d = 0; d < files; d++)
+            {
+                if (starts[d + 1] < starts[d])
+                {
+                    throw new InvalidDataException("表の始まりが減っています。");
+                }
+            }
+            return starts;
+        }
+
+        // 文書 document の候補の記録 records（昇順）の道しるべ。記録の数は count。表なしの文書・表が決まりに合わない文書は null
+        public RecordRange Read(int document, int[] records, int count)
+        {
+            try
+            {
+                int interval = ReadInts(request.RecordTablePos, 1)[0];
+                int[] points = ReadPoints(document, interval, count);
+                if (points == null)
+                {
+                    return null;
+                }
+                RecordRange range = new RecordRange();
+                range.Interval = interval;
+                range.Points = points;
+                SelectPlaces(range, ReadPlaces(document, count), records);
+                return range;
+            }
+            catch (InvalidDataException)
+            {
+                return null;
+            }
+            catch (OverflowException)
+            {
+                return null;
+            }
+        }
+
+        // 文書の点（数は 切り上げ(記録の数 / 間隔)。0 は表なしで null）。頭の点は 0 で、点は増え続ける
+        int[] ReadPoints(int document, int interval, int count)
+        {
+            if (interval <= 0)
+            {
+                throw new InvalidDataException("記録の表の点の間隔が正の数ではありません。");
+            }
+            int[] starts = ReadInts(request.RecordTablePos + 4 + 4L * document, 2);
+            long tableEnd = request.RecordTablePos + request.RecordTableLength;
+            long pointsPos = request.RecordTablePos + 8 + 4 * files;
+            if (starts[0] < 0 || starts[1] < starts[0] || pointsPos + 4L * starts[1] > tableEnd)
+            {
+                throw new InvalidDataException("記録の表の文書の点の始まりが合いません。");
+            }
+            int number = starts[1] - starts[0];
+            if (number == 0)
+            {
+                return null;
+            }
+            if (number != ((long)count + interval - 1) / interval)
+            {
+                throw new InvalidDataException("記録の表の点の数が記録の数と合いません。");
+            }
+            int[] points = ReadInts(pointsPos + 4L * starts[0], number);
+            for (int k = 0; k < number; k++)
+            {
+                if (k == 0 ? points[0] != 0 : points[k] <= points[k - 1])
+                {
+                    throw new InvalidDataException("記録の表の点の文字の位置が合いません。");
+                }
+            }
+            return points;
+        }
+
+        // 文書の場所（始まりの記録・終わりの記録・文字の始まり・文字の長さを 4 つずつ）。記録の範囲が減らず記録の数の中にあり、文字が文字の並びの中にあるか確かめる
+        int[] ReadPlaces(int document, int count)
+        {
+            int[] starts = ReadInts(request.PlaceTablePos + 4L * document, 2);
+            int total = ReadInts(request.PlaceTablePos + 4 * files, 1)[0];
+            long entriesPos = request.PlaceTablePos + 4 * (files + 1);
+            long textLength = request.PlaceTableLength - 4 * (files + 1) - 16L * total;
+            if (starts[0] < 0 || starts[1] < starts[0] || starts[1] > total || textLength < 0)
+            {
+                throw new InvalidDataException("場所の表の文書の場所の始まりが合いません。");
+            }
+            int[] places = ReadInts(entriesPos + 16L * starts[0], 4 * (starts[1] - starts[0]));
+            int previous = 0;
+            for (int k = 0; k < places.Length; k += 4)
+            {
+                if (places[k] < previous || places[k + 1] < places[k] || places[k + 1] > count ||
+                    places[k + 2] < 0 || places[k + 3] < 0 || (long)places[k + 2] + places[k + 3] > textLength)
+                {
+                    throw new InvalidDataException("場所の表の場所の範囲が合いません。");
+                }
+                previous = places[k + 1];
+            }
+            return places;
+        }
+
+        // 候補の記録を含む場所だけを残し、どの場所にも入らない候補の記録（照合がヒットにしない行）を除く
+        void SelectPlaces(RecordRange range, int[] places, int[] records)
+        {
+            List<int> kept = new List<int>();
+            List<int> starts = new List<int>();
+            List<int> ends = new List<int>();
+            List<string> texts = new List<string>();
+            long textsPos = request.PlaceTablePos + 4 * (files + 1) + 16L * ReadInts(request.PlaceTablePos + 4 * files, 1)[0];
+            int r = 0;
+            for (int k = 0; k < places.Length && r < records.Length; k += 4)
+            {
+                while (r < records.Length && records[r] < places[k])
+                {
+                    r++;
+                }
+                int before = kept.Count;
+                while (r < records.Length && records[r] < places[k + 1])
+                {
+                    kept.Add(records[r]);
+                    r++;
+                }
+                if (kept.Count > before)
+                {
+                    starts.Add(places[k]);
+                    ends.Add(places[k + 1]);
+                    texts.Add(Encoding.UTF8.GetString(ReadBytes(textsPos + places[k + 2], places[k + 3])));
+                }
+            }
+            range.Records = kept.ToArray();
+            range.PlaceStarts = starts.ToArray();
+            range.PlaceEnds = ends.ToArray();
+            range.PlaceTexts = texts.ToArray();
+        }
+
+        int[] ReadInts(long position, int count)
+        {
+            byte[] bytes = ReadBytes(position, 4L * count);
+            int[] values = new int[count];
+            Buffer.BlockCopy(bytes, 0, values, 0, bytes.Length);
+            return values;
+        }
+
+        // 区画の position から count バイト（区画の外・途中で終わるときは InvalidDataException）
+        byte[] ReadBytes(long position, long count)
+        {
+            if (position < 0 || count < 0 || count > int.MaxValue || count > stream.Length - position)
+            {
+                throw new InvalidDataException("区画のファイルの外を読もうとしました。");
+            }
+            byte[] buffer = new byte[count];
+            stream.Seek(position, SeekOrigin.Begin);
+            int done = 0;
+            while (done < count)
+            {
+                int read = stream.Read(buffer, done, (int)count - done);
+                if (read <= 0)
+                {
+                    throw new InvalidDataException("区画のファイルが途中で終わっています。");
+                }
+                done += read;
+            }
+            return buffer;
         }
     }
 }
