@@ -3937,6 +3937,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（Office）
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -3953,6 +3971,36 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#xlsx-の-2-つの読み手の突き合わせ影の運転" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        .xlsx の 2 つの読み手の突き合わせ（影の運転）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -4304,6 +4352,25 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#xlsx-の-2-つの読み手の突き合わせ影の運転" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        .xlsx の 2 つの読み手の突き合わせ（影の運転）
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -4323,7 +4390,7 @@
 
 
 <h1 id="単体テストoffice">単体テスト（Office）<a class="headerlink" href="#単体テストoffice" title="Permanent link">&para;</a></h1>
-<p>扱うこと: Office ファイルの読み取り（ZIP を直接読む）・COM を使う処理の単体テストが何を確かめるか。扱わないこと: インデックス作成の流れそのもののテスト（<a href="../unit-indexer/">単体テスト（インデックス作成）</a>）。先に読むページ: <a href="../unit-index/">単体テスト（インデックスと検索）</a>。</p>
+<p>扱うこと: Office ファイルの読み取り（ZIP を直接読む）・COM を使う処理の単体テストが何を確かめるか。.xlsx の 2 つの読み手を手元のブックで突き合わせる道具（影の運転）。扱わないこと: インデックス作成の流れそのもののテスト（<a href="../unit-indexer/">単体テスト（インデックス作成）</a>）。先に読むページ: <a href="../unit-index/">単体テスト（インデックスと検索）</a>。</p>
 <pre class="mermaid"><code>flowchart LR
     src["scripts/shared/office/office_reader.ps1"] --&gt; test["tests/shared/office/office_reader.Tests.ps1"]
     src2["scripts/tebunko/indexer/extract_office.ps1&lt;br&gt;scripts/shared/office/office_app.ps1"] --&gt; test2["tests/tebunko/indexer/extract_office.Tests.ps1&lt;br&gt;tests/shared/office/office_app.Tests.ps1"]
@@ -4441,6 +4508,113 @@
 <tr>
 <td><code>tests/shared/office/office_app.Tests.ps1</code></td>
 <td>起動時の設定（非表示・警告なし・イベントなし・リンクを更新しない・マクロ無効。PowerPoint は <code>Visible</code> を変えない）、起動済みのアプリを使い回す、自分で起動したアプリだけを制限時間の強制終了の対象にする、Quit して終わらなければ強制終了する（Excel は 1 秒、Word・PowerPoint は 5 秒待つ）、止める前に控えた名前・起動時刻と照らし、起動時刻が違う（PID が使い回された）・読めないものは待たず止めない（Quit の直後に自分で終わったものは終わったとして扱う）、見張りも起動時刻が違うものを止めない、利用者の Excel・Word・利用者が文書を開いたアプリは終了させない、ほかのセッションのプロセスを自分のものと取り違えない、制限時間の監視（利用者が使い始めた PowerPoint は、制限時間を過ぎても止めずにワーカーを諦める。窓が消えても印は残る。境目で利用者のファイルが 0 件と分かれば印を消し、そのあと固まれば止める。印の起動時刻が違えば止める。窓の判定は <code>testOfficeProcessHasWindow</code> の表で確かめる）、起動した Office の優先度は変えない。<strong>PowerPoint</strong>: 自分のセッションに既に起動していれば <code>New-Object</code> を呼ばずに例外にする、起動後に新しいプロセスが増えなければ設定を変える前に解放して例外にする、ほかのセッションにだけ起動していれば接続せず新しく起動する</td>
+</tr>
+</tbody>
+</table>
+<h2 id="xlsx-の-2-つの読み手の突き合わせ影の運転">.xlsx の 2 つの読み手の突き合わせ（影の運転）<a class="headerlink" href="#xlsx-の-2-つの読み手の突き合わせ影の運転" title="Permanent link">&para;</a></h2>
+<p>C# の部品のブックの読み手（<code>readNativeXlsx</code>）が、今の取り込み（<code>extractWorkbook</code>。Excel のテキスト保存 → <code>formatTsv</code>）と同じ字を出すかを、メンテナの手元のブックで確かめる道具が <code>tools\compare_xlsx_paths.ps1</code>。試験ブック（<code>tests\testdata\xlsx_answers</code>）に無い書式・ブックの作りを見つけることと、C# が読まずに Excel に回すブックの割合を測ることが目的。製品の動きは変えない。</p>
+<p><strong>回し方</strong>（Excel と C# の部品のある Windows で）</p>
+<div class="highlight"><pre><span></span><code>.\scripts\native\build.ps1
+.\tools\compare_xlsx_paths.ps1 -Path D:\共有\営業部 -Out C:\Users\test\shadow.tsv
+</code></pre></div>
+<ul>
+<li><code>-Path</code> はフォルダかブック（いくつでも）。下のフォルダの <code>.xlsx</code>・<code>.xlsm</code> を全部回す（<code>~$</code> で始まる Office の一時ファイルは除く）。</li>
+<li>ブックは <code>%TEMP%</code> の下の作業フォルダにコピーしてから読み、元のファイルには触らない。</li>
+<li>Excel は道具が自分で 1 本だけ起動し、終わりにそれだけを止める（<code>office_app.ps1</code> の <code>getApp</code>・<code>stopAllApps</code>。利用者が開いている Excel は止めない）。1 冊の制限時間は取り込みと同じで、過ぎたら自分の Excel を止めて次のブックに進む。</li>
+<li>C# が Excel に回すと決めたブックは、今の道では読まずに理由だけを数える。両方で読めたブックは、シートごと・セルごとに字を比べる。</li>
+<li>速さの目安: 試験ブック 23 冊で約 8 秒。Excel で読むブックは 1 冊 1〜2 秒ほど。大きいフォルダは数時間かかる。</li>
+</ul>
+<p><strong>止めて続ける</strong></p>
+<ul>
+<li>記録は 1 冊ごとに書き直す。Ctrl+C や PC の再起動で止まっても、同じ <code>-Path</code>・<code>-Out</code> でもう一度流せば、続きのブックから回る（ブックのフルパスを序数の順に並べた何冊目まで済んだかで続ける）。</li>
+<li><code>-MaxBooks &lt;冊数&gt;</code> を付けると、その冊数を回したところで止まる（分けて回すとき）。</li>
+<li>対象のブックの数が前の記録と違うと止まる（フォルダのブックが増えた・減ったとき）。<code>-Restart</code> で始め直す。</li>
+<li>別のフォルダは別の <code>-Out</code> で回す。記録の数は足し合わせられる（<code>進み:</code> の行を除く）。</li>
+</ul>
+<p><strong>出す記録と、出さないもの</strong></p>
+<p>記録（<code>-Out</code>）は 4 列の TSV（項目・ブック・セル・ミリ秒）で、件数だけを書く。</p>
+<table>
+<thead>
+<tr>
+<th>出す</th>
+<th>出さない</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ブックの数・C# で読んだ数・Excel に回す数（理由ごと）</td>
+<td>ファイル名・フォルダ名・パス</td>
+</tr>
+<tr>
+<td>比べたセル・一致したセル・不一致のセルの数</td>
+<td>セルの値（どちらの道の字も）</td>
+</tr>
+<tr>
+<td>不一致の内訳: セルの型・数式か・組み込みの書式の番号・ユーザー定義の書式の部品の種類（<code>tools\xlsx_format_parts.ps1</code> の <code>getFormatParts</code>）</td>
+<td>シート名・定義された名前</td>
+</tr>
+<tr>
+<td>例外の数（揮発性の関数・Excel 以外の道具が作ったブックの数式）と、C# の道が返した印の数</td>
+<td>書式コードの中身（ユーザー定義の書式の <code>"…"</code> に中身が入りうる）</td>
+</tr>
+<tr>
+<td>1 冊の時間の分布（区切りごとのブックの数と時間の合計）</td>
+<td>セルの位置・ハッシュ</td>
+</tr>
+</tbody>
+</table>
+<p>Excel に回す理由は、C# の部品の決まった語（<a href="../../structure/native/">C# の部品</a>）と英数字の短い語だけを書き、例外の文言は型の名前だけにする（文言にブックの中身が入りうるため）。画面に出す途中の経過も冊数だけ。</p>
+<p><strong>記録の見方</strong></p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>見ること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>全体:不一致のセル</code></td>
+<td>0 であること（例外を除く）。0 でなければ、<code>不一致:型:</code>・<code>不一致:組み込み:</code>・<code>不一致:ユーザー定義:</code> の内訳から試験ブックを作り、C# の読み手を直すか、そのブックを Excel に回す形に寄せる</td>
+</tr>
+<tr>
+<td><code>全体:Excel に回すブック</code> ÷ <code>全体:ブック</code></td>
+<td>Excel に回る割合。目安は 3% 以下（インデックスを一から作る時間の見込みの線）。超えたら、<code>Excel に回す:&lt;理由&gt;</code> の多い理由から読める範囲を広げる</td>
+</tr>
+<tr>
+<td><code>例外:&lt;名前&gt;</code></td>
+<td>同じにできないと決めている違い（揮発性の関数・Excel 以外の道具が作ったブックの数式）。不一致には入れない。多ければ、そのブックを Excel に回すかを見直す</td>
+</tr>
+<tr>
+<td><code>今の道:読めない:&lt;型&gt;</code>・<code>C# の道:例外:&lt;型&gt;</code>・<code>比べられない:&lt;型&gt;</code></td>
+<td>どちらかの道で読めなかったブック（比べていない）</td>
+</tr>
+<tr>
+<td><code>時間:&lt;道&gt;:&lt;区切り&gt;</code></td>
+<td>1 冊の時間の分布。中央値は、ブックの数を区切りの順に足して半分を超える区切り</td>
+</tr>
+</tbody>
+</table>
+<p><strong>テスト</strong>（<code>tests\tools\compare_xlsx_paths.Tests.ps1</code>）</p>
+<table>
+<thead>
+<tr>
+<th>タグ</th>
+<th>主な確認内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Unit</code></td>
+<td>理由・時間の項目の作り方（ブックから来る語を英数字の短い語と型の名前に限る）、セルごとの比べ方、記録の書き読み</td>
+</tr>
+<tr>
+<td><code>Io</code>（C# の部品のある run）</td>
+<td>今の道を答え（<code>save\</code>）に差し替えて試験ブックで回し、字の不一致が 0・Excel に回す数と理由が C# の読み手のテストと同じ。字が違うセルを型と書式の種類で数え、例外を別に数える。途中で止めて続けても同じ数になる。字を全部違えても、記録に試験ブックのファイル名・シート名・セルの字・書式コード・パスが入らず、項目は決まった形だけ</td>
+</tr>
+<tr>
+<td><code>Office</code>（Excel と C# の部品のある機械）</td>
+<td>本物の Excel で試験ブックを回し、字の不一致が 0・今の道で読めないブックが 0・Excel に回す数と理由が同じ。自分で起動した Excel だけを止める</td>
 </tr>
 </tbody>
 </table>
