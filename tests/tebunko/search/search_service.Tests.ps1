@@ -832,6 +832,160 @@ Describe "invokeSearchPrewarm（用意の空の検索）" -Tag Io {
     }
 }
 
+Describe "invokeSearchMatchPrewarm（照合の用意）" -Tag Io {
+    BeforeAll {
+        function script:newFakePool([int]$size) {
+            # 渡された仕事を数えるだけのプール（仕事は動かさない）
+            $fake = [pscustomobject]@{ Size = $size; Submitted = (New-Object System.Collections.Generic.List[object]); Received = 0; Cancelled = 0 }
+            # Handle は終わった仕事の形（IsCompleted が立っている）。Pending を渡すと、終わらない仕事にする
+            $fake | Add-Member -NotePropertyName Pending -NotePropertyValue $null
+            $fake | Add-Member -MemberType ScriptMethod -Name Submit -Value {
+                param ($script, $arguments)
+                $this.Submitted.Add($arguments)
+                $handle = if ($null -ne $this.Pending) { $this.Pending } else { [pscustomobject]@{ IsCompleted = $true; AsyncWaitHandle = $null } }
+                return @{ Arguments = $arguments; Handle = $handle }
+            }
+            $fake | Add-Member -MemberType ScriptMethod -Name Receive -Value { param ($job) $this.Received++; return $null }
+            $fake | Add-Member -MemberType ScriptMethod -Name Cancel -Value { param ($job) $this.Cancelled++ }
+            return $fake
+        }
+
+        function script:getHitKeys($hits) {
+            return @($hits | ForEach-Object { "$($_.RelPath)|$($_.Book)|$($_.Location)|$($_.LineNumber)|$($_.Line)" })
+        }
+
+        function script:newMatchPrewarmIndex([string]$dir) {
+            # 照合するファイルを 2 つ置いた本文インデックスのフォルダ
+            foreach ($item in @(@("a", "A.xlsx", "単価 105`n単価 200"), @("b", "B.xlsx", "見積書 単価"))) {
+                $path = Join-Path $dir "営業\$($item[0])\content_index.xlsx.001.tsv"
+                [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+                writeContentIndexFile $path (convertToContentIndexText @(@{ Name = $item[1]; Places = @(@{ Place = "S"; Text = $item[2] }) }))
+            }
+            return (getContentIndexFiles @($dir)).ContentIndexFiles
+        }
+    }
+
+    It "照合するのはメモリの中の正しい形の本文で、用意の語の行を 1 件見つける（<Way>の道）。ファイルは開かない" -TestCases @(
+        @{ Way = "PowerShell"; Native = $false }
+        @{ Way = "C# の部品（DLL がある run だけ）"; Native = $true }
+    ) {
+        $native = $null
+        if ($Native) {
+            $native = getNativeCore
+            if ($null -eq $native) { Set-ItResult -Skipped -Because "C# の部品が無い"; return }
+        }
+        $prewarmInput = newSearchPrewarmMatchInput
+        [System.IO.File]::Exists($prewarmInput.Files[0].Path) | Should -BeFalse
+        $search = $prewarmInput.Search
+        $found = searchContentIndexFiles $prewarmInput.Files 0 1 $search.Regex -1 $search.TextRegex $search.ScanMode $prewarmInput.Cache $null $null $null $null $null 0 64 $native
+        @($found.Skipped).Count | Should -Be 0
+        $found.Hits.Count | Should -Be 1
+        $found.Hits[0].Line | Should -BeLike "*${searchPrewarmWord}*"
+    }
+
+    It "司令のスレッドで照合したあと、プールのスレッドの数だけ仕事を渡し、全部受け取って `$true" {
+        $pool = newFakePool 3
+        invokeSearchMatchPrewarm $pool @{ Stop = $false } | Should -Be $true
+        $pool.Submitted.Count | Should -Be 3
+        $pool.Received | Should -Be 3
+        $pool.Cancelled | Should -Be 0
+        @($pool.Submitted | Where-Object { $_[0][0].Path -ne ${searchPrewarmMatchPath} }).Count | Should -Be 0
+    }
+
+    It "プールが無ければ、司令のスレッドだけで照合して `$true" {
+        invokeSearchMatchPrewarm $null @{ Stop = $false } | Should -Be $true
+    }
+
+    It "止める合図が立っていれば、プールに仕事を渡さずに `$false" {
+        $pool = newFakePool 3
+        invokeSearchMatchPrewarm $pool @{ Stop = $true } | Should -Be $false
+        $pool.Submitted.Count | Should -Be 0
+    }
+
+    It "プールの仕事が失敗したら例外にし、受け取っていない仕事は止めて捨てる（invokeSearchPrewarm は `$false）" {
+        $pool = newFakePool 3
+        $pool | Add-Member -MemberType ScriptMethod -Name Receive -Value { param ($job) $this.Received++; throw "失敗" } -Force
+        { invokeSearchMatchPrewarm $pool @{ Stop = $false } } | Should -Throw
+        $pool.Cancelled | Should -Be 2
+        Mock invokeSearchMatchPrewarm { throw "失敗" }
+        $ws = [Workspace]::new((Join-Path $TestDrive "match_prewarm_fail"))
+        invokeSearchPrewarm $ws $null (newGramSegmentCache) @{ Stop = $false } | Should -Be $false
+    }
+
+    It "プールの仕事が終わるのを待つ間に止める合図が立つと、待たずに残りの仕事を止めて捨て、`$false を返す" {
+        $pool = newFakePool 3
+        $script:waitSignal = @{ Stop = $false }
+        # 終わらない仕事。終わったかを 2 回目に見たときに、要求が来たつもりで合図を立てる
+        $pending = [pscustomobject]@{ Seen = 0; AsyncWaitHandle = (New-Object System.Threading.ManualResetEvent($false)) }
+        $pending | Add-Member -MemberType ScriptProperty -Name IsCompleted -Value { $this.Seen++; if ($this.Seen -ge 2) { $script:waitSignal.Stop = $true }; return $false }
+        $pool.Pending = $pending
+        try {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            invokeSearchMatchPrewarm $pool $script:waitSignal | Should -Be $false
+            $watch.ElapsedMilliseconds | Should -BeLessThan 1000
+        } finally {
+            $pending.AsyncWaitHandle.Dispose()
+        }
+        $pool.Submitted.Count | Should -Be 3
+        $pool.Received | Should -Be 0
+        $pool.Cancelled | Should -Be 3
+    }
+
+    It "プールの各スレッドの仕事は、ほかの仕事がそろうのを、止める合図が<Case>（そろわないまま照合する）" -TestCases @(
+        @{ Case = "立っていれば待たない"; Stop = $true; Min = 0; Max = 1000 }
+        @{ Case = "立っていなければ 2 秒まで待つ"; Stop = $false; Min = 1900; Max = 10000 }
+    ) {
+        $prewarmInput = newSearchPrewarmMatchInput
+        $search = $prewarmInput.Search
+        # 2 つの仕事のうち 1 つしか来ない（到着がそろわない）
+        $arrived = [System.Threading.CountdownEvent]::new(2)
+        try {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            & ${searchPrewarmWorkerScript} $prewarmInput.Files $search.Regex $search.TextRegex $search.ScanMode $prewarmInput.Cache $null $arrived @{ Stop = $Stop }
+            $elapsed = $watch.ElapsedMilliseconds
+        } finally {
+            $arrived.Dispose()
+        }
+        $elapsed | Should -BeGreaterOrEqual $Min
+        $elapsed | Should -BeLessThan $Max
+    }
+
+    It "本物のプールで用意を<Case>あと、同じプールでの照合は用意をしないときと同じ結果になる" -TestCases @(
+        @{ Case = "最後まで通した"; Stop = "none" }
+        @{ Case = "司令のスレッドの照合の後に止めた"; Stop = "thread" }
+        @{ Case = "プールに仕事を渡し終えたところで止めた"; Stop = "pool" }
+    ) {
+        $files = newMatchPrewarmIndex (Join-Path $TestDrive "match_prewarm_same_$Stop")
+        $plain = searchContentIndex "単価" $files $true 0 -taskBytes 1
+        $script:matchSignal = @{ Stop = $false }
+        if ($Stop -eq "thread") {
+            # 司令のスレッドの照合が終わったところで、要求が来たつもりで合図を立てる
+            Mock searchContentIndexFiles { $script:matchSignal.Stop = $true; @{ Hits = (New-Object System.Collections.Generic.List[psobject]); Skipped = @(); Count = 0; Timeout = $false } } -ParameterFilter { $contentIndexFiles[0].Path -eq ${searchPrewarmMatchPath} }
+        }
+        $pool = newContentIndexWorkerPool 2
+        $given = $pool
+        if ($Stop -eq "pool") {
+            # 本物のプールに仕事を渡し、全部渡し終えたところで合図を立てる（仕事は動いている途中か、スレッドを作るのを待っている）
+            $given = [pscustomobject]@{ Size = $pool.Size; Inner = $pool; Count = 0 }
+            $given | Add-Member -MemberType ScriptMethod -Name Submit -Value { param ($script, $arguments) $job = $this.Inner.Submit($script, $arguments); $this.Count++; if ($this.Count -ge $this.Size) { $script:matchSignal.Stop = $true }; return $job }
+            $given | Add-Member -MemberType ScriptMethod -Name Receive -Value { param ($job) return $this.Inner.Receive($job) }
+            $given | Add-Member -MemberType ScriptMethod -Name Cancel -Value { param ($job) $this.Inner.Cancel($job) }
+        }
+        try {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            invokeSearchMatchPrewarm $given $script:matchSignal | Should -Be ($Stop -eq "none")
+            # 止めたときは、仕事がそろうのを待つ 2 秒を待たない
+            if ($Stop -ne "none") { $watch.ElapsedMilliseconds | Should -BeLessThan 2000 }
+            $warmed = searchContentIndex "単価" $files $true 0 -taskBytes 1 -pool $pool
+        } finally {
+            $pool.Close()
+        }
+        $warmed.Total | Should -Be $plain.Total
+        getHitKeys $warmed.Hits | Should -Be (getHitKeys $plain.Hits)
+        $plain.Hits.Count | Should -Be 3
+    }
+}
+
 Describe "SearchService（用意の空の検索）" -Tag Io {
     BeforeAll {
         $tsvRoot = Join-Path $TestDrive "prewarm_service_tsv"
