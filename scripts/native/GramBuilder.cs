@@ -413,7 +413,7 @@ namespace Tebunko.Native
             return false;
         }
 
-        // 場所の表の材料（gram-index.md「場所の表（PLAC）」）。場所ごとに、中身の頭の行と終わりの行の記録の番号・場所の文字（UTF-8）の長さを
+        // 場所の表の材料（gram-index.md「場所の表（PLA2）」）。場所ごとに、中身の頭の行と終わりの行の記録の番号・場所の文字（UTF-8）の長さを
         // places に 3 つずつ並べ、場所の文字をつないで texts にする。spans が null（表なし）なら、どちらも空
         static void MakePlaces(string lower, List<ContentPlaceSpan> spans, int records, out int[] places, out byte[] texts)
         {
@@ -501,7 +501,7 @@ namespace Tebunko.Native
         //   記録の 2-gram: メタ情報の行（頭が mark）でない行の、行の中で隣り合う 2 文字（table）
         //   文書の 2-gram: メタ情報の行を除いた中身（getContentIndexBodyText）の隣り合う 2 文字の全部。行の中の組は table と同じなので、
         //                  ここでは LF をまたぐ組（行の終わりと LF・LF と次の行の頭）だけを crossing に足す
-        //   記録の表の点: found が null でなければ、記録 Interval × k の行の頭の文字の位置を足す（gram-index.md「記録の表（RECT）」）
+        //   記録の表の点: found が null でなければ、記録 Interval × k の行の頭の文字の位置を足す（gram-index.md「記録の表（REC2）」）
         int CountGrams(string lower, char mark, List<int> found)
         {
             int interval = request.Interval;
@@ -893,7 +893,7 @@ namespace Tebunko.Native
             }
         }
 
-        // 記録の表（RECT）: 点の間隔・文書ごとの点の始まり（int32 × (F + 1)）・点の文字の位置（int32）
+        // 記録の表（REC2）: 点の間隔・文書ごとの点の始まり（int32 × (F + 1)）・点の文字の位置（int32）
         void WriteRecordTable(Stream output)
         {
             int n = request.Points.Length;
@@ -910,7 +910,7 @@ namespace Tebunko.Native
             }
         }
 
-        // 場所の表（PLAC）: 文書ごとの場所の始まり（int32 × (F + 1)）・場所ごとの 4 つ（始まりの記録・終わりの記録・文字の始まり・文字の長さ）・
+        // 場所の表（PLA2）: 文書ごとの場所の始まり（int32 × (F + 1)）・場所ごとの 4 つ（始まりの記録・終わりの記録・文字の始まり・文字の長さ）・
         // 文字の並び（UTF-8）
         void WritePlaceTable(Stream output)
         {

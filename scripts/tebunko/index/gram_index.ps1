@@ -25,8 +25,8 @@ ${gramPartDocuments} = "DOCS"     # 文書の表: 更新日時（int64 × 文書
 ${gramPartDictionary} = "DICT"    # 辞書: 2-gram の値（uint32 × 2-gram の数。昇順）・文書の一覧の始まり（int32 × (2-gram の数 + 1)）
 ${gramPartDocumentList} = "DOCL"  # 文書の一覧: 2-gram ごとの、それを含む文書の番号（int32 × 組の数。固定幅のまま。PowerShell が BlockCopy で読む）
 ${gramPartRecordList} = "RECL"    # 記録の一覧: 2-gram ごと・文書ごとの、その 2-gram を含む記録（行）の番号（記録まで の区画だけ。C# の部品が書く。PowerShell は読まない）
-${gramPartRecordTable} = "RECT"   # 記録の表: 文書ごとの、点の間隔ごとの記録の行の頭の文字の位置（本文の途中から読むため。記録まで の区画だけ。C# の部品が書く）
-${gramPartPlaceTable} = "PLAC"    # 場所の表: 文書ごとの、場所ごとの記録の範囲と、場所を決めたメタ情報の行（記録まで の区画だけ。C# の部品が書く）
+${gramPartRecordTable} = "REC2"   # 記録の表: 文書ごとの、点の間隔ごとの記録の行の頭の文字の位置（本文の途中から読むため。記録まで の区画だけ。C# の部品が書く）
+${gramPartPlaceTable} = "PLA2"    # 場所の表: 文書ごとの、場所ごとの記録の範囲と、場所を決めたメタ情報の行（記録まで の区画だけ。C# の部品が書く）
 
 # よく出る 2-gram（記録の一覧を持たず、文書までにする 2-gram）の線。区画の 2-gram の数の千分率（切り上げ。今は上位 0.5%）。
 # C# の部品には作る頼みで渡す（C# は写しを持たない）
@@ -94,7 +94,7 @@ function getGramRecordQueryLayout {
     # C# の部品（queryNativeGramSegment）に渡す部分の場所を返す。引けないとき（細かさが 記録まで でない・記録の一覧が無いか、
     # 文書の一覧より前にある・長さが塊の始まりの表より短い）は $null（その区画は文書の一覧だけで、ファイルまで絞る）。
     # 記録の一覧の中身が決まりに合うか（塊の始まり・項目・記録の番号）は、引くときに C# が確かめ、合わなければ文書まで に倒す。
-    # 記録の表（RECT）と場所の表（PLAC）が両方あり、文書の一覧より後ろにあって、tables が真なら、その場所と長さも返す
+    # 記録の表（REC2）と場所の表（PLA2）が両方あり、文書の一覧より後ろにあって、tables が真なら、その場所と長さも返す
     # （候補の行だけを本文の途中から読む道しるべ。無い・前に読めなかった区画は RecordTablePos・PlaceTablePos が -1 で、その区画の文書は頭から全部読む）
     param (
         $header,

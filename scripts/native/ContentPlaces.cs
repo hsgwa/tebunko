@@ -253,7 +253,7 @@ namespace Tebunko.Native
                 ContentNames.Contains(names.Rules.Versions, names.Decode(body.Substring(eq + 1)));
         }
 
-        // 場所の表（PLAC）の場所の文字（ReadSpans の ContentPlaceSpan.Text と同じ形）から、Read が作るのと同じ場所を作る（Start・End は 0）。
+        // 場所の表（PLA2）の場所の文字（ReadSpans の ContentPlaceSpan.Text と同じ形）から、Read が作るのと同じ場所を作る（Start・End は 0）。
         // 開いてよい名前でない元のファイルの場所は null（Read も一覧に入れない）
         public static ContentPlace FromSpanText(string spanText, ContentNames names)
         {

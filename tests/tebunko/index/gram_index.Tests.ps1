@@ -106,10 +106,10 @@ Describe "getGramRecordQueryLayout（行まで引ける区画か）" -Tag Unit {
     }
 
     It "記録の表か場所の表の片方が無い・文書の一覧より前を指す区画は、表の場所を返さない（<name>）" -TestCases @(
-        @{ name = "場所の表が無い"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "RECT"; Length = 24 }); move = "" }
-        @{ name = "記録の表が無い"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "PLAC"; Length = 30 }); move = "" }
-        @{ name = "記録の表が文書の一覧より前"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "RECT"; Length = 24 }, @{ Tag = "PLAC"; Length = 30 }); move = "RECT" }
-        @{ name = "場所の表が文書の一覧より前"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "RECT"; Length = 24 }, @{ Tag = "PLAC"; Length = 30 }); move = "PLAC" }
+        @{ name = "場所の表が無い"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "REC2"; Length = 24 }); move = "" }
+        @{ name = "記録の表が無い"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "PLA2"; Length = 30 }); move = "" }
+        @{ name = "記録の表が文書の一覧より前"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "REC2"; Length = 24 }, @{ Tag = "PLA2"; Length = 30 }); move = "REC2" }
+        @{ name = "場所の表が文書の一覧より前"; parts = @(@{ Tag = "RECL"; Length = 45 }, @{ Tag = "REC2"; Length = 24 }, @{ Tag = "PLA2"; Length = 30 }); move = "PLA2" }
     ) {
         param ($name, $parts, $move)
         $header = convertFromGramSegmentHeader (convertToGramSegmentHeader (newGramSegmentLayout 2 10 3 4 "record" $parts))
@@ -458,7 +458,7 @@ Describe "作る細かさと 記録まで の区画の書き方の決まり" -Ta
 
     It "記録まで の区画は、文書の一覧の後ろに 記録の一覧・記録の表・場所の表 の順で部分を足す" {
         $layout = newGramSegmentLayout 2 10 3 4 "record" (getGramRecordParts 50 20 30)
-        (@($layout.Parts | ForEach-Object { "$($_.Tag)=$($_.Length)" }) -join ",") | Should -Be "DOCS=50,DICT=28,DOCL=16,RECL=50,RECT=20,PLAC=30"
+        (@($layout.Parts | ForEach-Object { "$($_.Tag)=$($_.Length)" }) -join ",") | Should -Be "DOCS=50,DICT=28,DOCL=16,RECL=50,REC2=20,PLA2=30"
         $layout.Length | Should -Be ($layout.HeaderBytes + 50 + 28 + 16 + 50 + 20 + 30 + 4)
     }
 

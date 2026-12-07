@@ -1,5 +1,5 @@
 ﻿# 照合が候補の行だけを本文インデックスの途中から読む道（scripts\native\MatchRange.cs。gram 索引の記録の表・場所の表を使う）のテスト
-# （docs/design/search/speed.md「候補の行だけを読む」・docs/design/index-data/gram-index.md「記録の表（RECT）」「場所の表（PLAC）」）。
+# （docs/design/search/speed.md「候補の行だけを読む」・docs/design/index-data/gram-index.md「記録の表（REC2）」「場所の表（PLA2）」）。
 #   ・候補の行だけを読んだ結果（C# の部品）と、同じファイルの全部を照合した結果（PowerShell の道）が、ヒットの 8 項目の値と並び・総数・打ち切り・
 #     飛ばしたファイルまで同じ（場所の境目・分けた塊の開始行・場所の除外・セル番地の行・最後の行に改行が無い・サロゲートペア・長い段落・上限で打ち切る語）
 #   ・読めないとき（読む間に置き換わった・点が行の頭を指さない・BOM が無い・版が読めない・表が壊れている）は、全体を読んで照合する（結果は同じ）
@@ -71,6 +71,9 @@ BeforeAll {
         putIndexText "$root\f\content_index.xlsx.001.tsv" (toText "{RS} 版=2{LF}{RS} ファイル名=版2つ.xlsx{LF}{RS} シート=S{LF}{RS} 対象=本文{LF}$body{LF}{RS} 版=2{LF}")
         putIndexText "$root\g\content_index.xlsx.001.tsv" (toText "{RS} 版=2{LF}{RS} ファイル名=印の行.xlsx{LF}{RS} シート=S{LF}{RS} 対象=本文{LF}$body{LF}{RS}見積 確定 印の行{LF}見積 印の後")
         writeRawIndexFile "$root\h\content_index.xlsx.001.tsv" (toText "{RS} 版=2{LF}{RS} ファイル名=BOMなし.xlsx{LF}{RS} シート=S{LF}{RS} 対象=本文{LF}$body{LF}") $false
+        # 場所の中身の途中に、場所を開かないメタ情報の行（場所の中身の頭がその後ろにずれる）・正規表現の時間切れを起こす行
+        putIndexText "$root\i\content_index.xlsx.001.tsv" (toText (
+                "{RS} 版=2{LF}{RS} ファイル名=途中のメタ.xlsx{LF}{RS} シート=M{LF}{RS} 対象=本文{LF}見積 前{LF}{RS} foo=bar{LF}見積 後{LF}" + ("a" * 30) + "!{LF}見積 末行{LF}"))
         [void](updateGramIndexOf $index "$base\gram" "営業")
         return @{ Index = $index; Gram = "$base\gram" }
     }
@@ -140,7 +143,7 @@ Describe "照合が候補の行だけを本文の途中から読む" -Tag Io -Sk
         $files = getRangedFiles "見積" $true
         $files | Should -Not -BeNullOrEmpty
         $ranged = @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range } | ForEach-Object { ($_.RelPath -split '\\')[1] } | Sort-Object -Unique)
-        ($ranged -join ",") | Should -Be "a,b,c,d,e"
+        ($ranged -join ",") | Should -Be "a,b,c,d,e,i"
         $files.Gram.Ranged | Should -Be @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range }).Count
         # 列挙した要素そのもの（All）は書き換えない
         @($files.All | Where-Object { $_.ContainsKey("Range") }).Count | Should -Be 0
@@ -149,7 +152,7 @@ Describe "照合が候補の行だけを本文の途中から読む" -Tag Io -Sk
         $request = newNativeMatchRequest $core ([regex]"見積") ([regex]"(?m)見積") "lines" $null $null $null -1 $null 0 64
         $read = @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range } | Where-Object { $null -ne (matchNativeContentIndexRange $core $request $_ $null 0 $false 0 0) } |
             ForEach-Object { ($_.RelPath -split '\\')[1] } | Sort-Object -Unique)
-        ($read -join ",") | Should -Be "a,b,c"
+        ($read -join ",") | Should -Be "a,b,c,i"
     }
 
     It "「<word>」（文字どおり=<simple>・大小を区別=<case>）: 上限・並列・対象ファイル・図形とコメントの組み合わせで、全部を照合した結果と同じ" -ForEach @(
@@ -288,7 +291,7 @@ Describe "照合が候補の行だけを本文の途中から読む" -Tag Io -Sk
         $toc = readGramToc $dir
         $segment = openGramSegment "$dir\$($toc.Segments[0].Name)" $toc.Segments[0].Length
         try {
-            $position = $segment.Header.Parts["RECT"].Offset
+            $position = $segment.Header.Parts[${gramPartRecordTable}].Offset
         } finally {
             closeGramSegments @($segment)
         }
@@ -306,6 +309,93 @@ Describe "照合が候補の行だけを本文の途中から読む" -Tag Io -Sk
         $again = getGramContentIndexFiles "見積 末尾" $true @($script:tree.Index) $script:tree.Index "$copy\gram" -segmentCache $cache
         @($again.ContentIndexFiles | Where-Object { $null -ne $_.Range }).Count | Should -Be 0
         [void](assertSameAsFull @{ word = "見積 末尾"; contentIndexFiles = $files.ContentIndexFiles; simpleMatch = $true; workerCount = 1 } "表が壊れた")
+    }
+
+    It "場所の中身の途中にある、場所を開かないメタ情報の行の前は場所の外（全体の照合と同じ）" {
+        $files = getRangedFiles "見積" $true
+        $target = @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range -and $_.RelPath -like "*\i\*" })[0]
+        $target | Should -Not -BeNullOrEmpty
+        $result = assertSameAsFull @{ word = "見積"; contentIndexFiles = @($target); simpleMatch = $true; workerCount = 1 } "途中のメタ"
+        $result | Should -Match "\|M\|1\|Int32\|見積 後"
+        $result | Should -Match "\|M\|3\|Int32\|見積 末行"
+        $result | Should -Not -Match "見積 前"
+    }
+
+    It "照合のときに頭の BOM が UTF-16LE でなければ、全体を読む道に任せる（大きさと更新日時は索引と同じ）" {
+        $core = getNativeCore
+        $files = getRangedFiles "見積" $true
+        $target = @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range -and $_.RelPath -like "*\a\*" })[0]
+        $copy = "$TestDrive\bom_copy.tsv"
+        $bytes = [System.IO.File]::ReadAllBytes($target.Path)
+        $request = newNativeMatchRequest $core ([regex]"見積") ([regex]"(?m)見積") "lines" $null $null $null -1 $null 0 64
+        foreach ($case in @(@{ Head = [byte[]](0xFF, 0xFE); Read = $true }, @{ Head = [byte[]](0xFE, 0xFF); Read = $false })) {
+            $bytes[0] = $case.Head[0]; $bytes[1] = $case.Head[1]
+            [System.IO.File]::WriteAllBytes($copy, $bytes)
+            $item = $target.Clone()
+            $item.Path = $copy
+            $item.Ticks = [System.IO.File]::GetLastWriteTimeUtc($copy).Ticks
+            $found = matchNativeContentIndexRange $core $request $item $null 0 $false 0 0
+            ($null -ne $found) | Should -Be $case.Read
+        }
+    }
+
+    It "読んだ後に更新日時が索引と違えば（大きさは同じ）、全体を読む道に任せる" {
+        $core = getNativeCore
+        $files = getRangedFiles "見積" $true
+        $target = @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range -and $_.RelPath -like "*\a\*" })[0]
+        $request = newNativeMatchRequest $core ([regex]"見積") ([regex]"(?m)見積") "lines" $null $null $null -1 $null 0 64
+        matchNativeContentIndexRange $core $request $target $null 0 $false 0 0 | Should -Not -BeNullOrEmpty
+        $stale = $target.Clone()
+        $stale.Ticks = $target.Ticks + 1
+        matchNativeContentIndexRange $core $request $stale $null 0 $false 0 0 | Should -BeNullOrEmpty
+    }
+
+    It "候補の行の照合が時間切れになったら、それまでの行を付けて時間切れを返す" {
+        $core = getNativeCore
+        $files = getRangedFiles "見積" $true
+        $target = @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range -and $_.RelPath -like "*\i\*" })[0]
+        $range = $target.Range
+        # 場所の中身の全部の行を候補にする（時間切れを起こす a…! の行を含める）
+        $target.Range.Records = [int[]]@($range.PlaceStarts[0]..($range.PlaceEnds[0] - 1))
+        $options = [System.Text.RegularExpressions.RegexOptions]::CultureInvariant
+        $timeout = [timespan]::FromMilliseconds(1)
+        $regex = [regex]::new('見積|(a+)+$', $options, $timeout)
+        $text = [regex]::new('見積|(a+)+$', $options -bor [System.Text.RegularExpressions.RegexOptions]::Multiline, $timeout)
+        $request = newNativeMatchRequest $core $regex $text "scan" $null $null $null -1 $null 0 64
+        $found = matchNativeContentIndexRange $core $request $target $null 0 $false 0 0
+        $found | Should -Not -BeNullOrEmpty
+        $found.TimedOut | Should -Be $true
+        @($found.Hits | ForEach-Object { $_.Line }) -join "," | Should -Be "見積 後"
+    }
+
+    It "前の名前の表（RECT・PLAC）を持つ区画は、表を読まずに文書を頭から全部読む（記録の一覧で絞るのはそのまま。結果は同じ）" {
+        $copy = "$TestDrive\range_old_tables"
+        [void](New-Item -ItemType Directory $copy)
+        Copy-Item -Recurse $script:tree.Gram "$copy\gram"
+        $dir = "$copy\gram\営業"
+        $toc = readGramToc $dir
+        $path = "$dir\$($toc.Segments[0].Name)"
+        $bytes = [System.IO.File]::ReadAllBytes($path)
+        $headerBytes = [System.BitConverter]::ToInt32($bytes, 8)
+        $ascii = [System.Text.Encoding]::ASCII
+        foreach ($rename in @(@("REC2", "RECT"), @("PLA2", "PLAC"))) {
+            $at = $ascii.GetString($bytes, 0, $headerBytes).IndexOf($rename[0])
+            $at | Should -BeGreaterThan 0
+            [System.Array]::Copy($ascii.GetBytes($rename[1]), 0, $bytes, $at, 4)
+        }
+        [System.IO.File]::WriteAllBytes($path, $bytes)
+        $files = getGramContentIndexFiles "見積 末尾" $true @($script:tree.Index) $script:tree.Index "$copy\gram"
+        $files | Should -Not -BeNullOrEmpty
+        $files.Gram.Records | Should -Not -BeNullOrEmpty
+        $files.Gram.Ranged | Should -Be 0
+        [void](assertSameAsFull @{ word = "見積 末尾"; contentIndexFiles = $files.ContentIndexFiles; simpleMatch = $true; workerCount = 1 } "前の名前の表")
+    }
+
+    It "道しるべは、開いた区画の入れ物に次の検索まで残さない" {
+        $cache = newGramSegmentCache
+        $files = getGramContentIndexFiles "見積" $true @($script:tree.Index) $script:tree.Index $script:tree.Gram -segmentCache $cache
+        @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range }).Count | Should -BeGreaterThan 0
+        foreach ($item in @(getGramSegmentCacheItems $cache)) { $item.Segment.Ranges | Should -BeNullOrEmpty }
     }
 
     It "C# の部品の誤り（形の崩れでない例外）は、ファイルを飛ばして隠さず、検索の失敗にする" {

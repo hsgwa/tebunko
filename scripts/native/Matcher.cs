@@ -110,7 +110,7 @@ namespace Tebunko.Native
         public int LineTick;
         // 候補の行だけを本文インデックスの途中から読むときの道しるべ（GramQuery の答え。null は Text の全体を照合する）。
         // 渡すときは Text を渡さず、読むファイル（Path）と、索引に載っていた更新日時（UTC の Ticks）・大きさを渡す。
-        // 読む前と後で更新日時か大きさが違う・BOM が UTF-16LE でない・1 行目が読める版の行でない・点が行の頭を指さないときは、
+        // 開いたときの大きさか、読んだ後の更新日時と大きさが違う・BOM が UTF-16LE でない・1 行目が読める版の行でない・点が行の頭を指さないときは、
         // 読んだ分を捨てて RangeFailed を返す（呼ぶ側が全体を読んで照合し直す）
         public RecordRange Range;
         public string Path;

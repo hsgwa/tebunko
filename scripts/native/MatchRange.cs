@@ -5,9 +5,9 @@
 // 場所と行番号は場所の表から引く（場所の中の行番号 = 開始行 ＋（記録の番号 − 場所の始まりの記録））。
 // 全体を照合したとき（Matcher.cs の Run）と同じ結果になることは tests\tebunko\search\native_match_range.Tests.ps1 の表のテストで守る:
 //   ・当たる行は必ず候補の記録に入っている（索引は広めに候補を出す）。候補の行だけを 1 行ずつ照合すると、全体の照合と同じ行が当たる
-//   ・lines の照合は、全体ではメタ情報の行（頭が RS）の中の一致を捨てるので、ここでも捨てる（filter・scan は捨てない。全体の照合と同じ）
+//   ・場所の中身に頭が RS の行（lines の照合が捨て、filter・scan が照合する行）がある文書は、索引が表なしにする（GramBuilder.cs）ので、ここには来ない
 //   ・版は 1 行目だけで確かめる（版の行が 1 行目でない所にもある文書は、索引が表なしにする。GramBuilder.cs）
-// 読むファイルは読むだけ（共有モード ReadWrite|Delete）。読む前と後で更新日時か大きさが索引と違う・BOM が UTF-16LE でない・
+// 読むファイルは読むだけ（共有モード ReadWrite|Delete）。開いたときの大きさか、読んだ後の更新日時と大きさが索引と違う・BOM が UTF-16LE でない・
 // 点が行の頭を指さない・候補の行の前でファイルが終わるときは、読んだ分を捨てて RangeFailed を返す（呼ぶ側が全体を読んで照合し直す）。
 // 文字は、全体を読むとき（StreamReader・UTF-16LE）と同じ Decoder で戻す（不正なサロゲートの置き換え・最後の半端なバイトの扱いが同じになる）。
 using System;
@@ -60,10 +60,7 @@ namespace Tebunko.Native
         // 候補の行を読んで照合する。読めなかった（呼ぶ側が全体を読み直す）ときは false
         bool MatchRange(RecordRange range, ref bool timedOut)
         {
-            if (!SameFile())
-            {
-                return false;
-            }
+            // 更新日時と大きさは読んだ後に確かめる（読む前に置き換わったものも、読む間に置き換わったものも、ここで分かる）
             using (FileStream stream = new FileStream(request.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.RandomAccess))
             {
                 if (stream.Length != request.Size)
@@ -106,7 +103,6 @@ namespace Tebunko.Native
             int built = -1;             // place を作った場所の番号
             ContentPlace place = null;
             bool isTextBook = false;
-            bool lines = scanMode == "lines";
             foreach (int record in range.Records)
             {
                 string line = record == 0 ? first : ReadRecord(range, reader, interval, record, ref current);
@@ -128,8 +124,8 @@ namespace Tebunko.Native
                     isTextBook = place != null && names.Kind(place.Book) == "テキスト";
                     built = p;
                 }
-                // 開いてよい名前でない元のファイルの場所・除く場所・（lines の照合の）メタ情報の行はヒットにしない
-                if (place == null || IsSkipped(place) || (lines && line.Length > 0 && line[0] == names.Mark))
+                // 開いてよい名前でない元のファイルの場所・除く場所はヒットにしない
+                if (place == null || IsSkipped(place))
                 {
                     continue;
                 }

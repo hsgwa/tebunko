@@ -221,9 +221,9 @@ BeforeAll {
     }
 
     function script:readRecordTable {
-        # 記録の表（RECT）を戻す。@{ Interval; Points（文書ごとの、点の文字の位置の配列） }
-        param ($segment)
-        $rect = $segment.Parts["RECT"]
+        # 記録の表（今は REC2。前の名前の見本は tag に RECT を渡す）を戻す。@{ Interval; Points（文書ごとの、点の文字の位置の配列） }
+        param ($segment, [string]$tag = ${gramPartRecordTable})
+        $rect = $segment.Parts[$tag]
         $f = $segment.Header.FileCount
         $starts = New-Object 'int[]' ($f + 1)
         [System.Buffer]::BlockCopy($rect, 4, $starts, 0, 4 * ($f + 1))
@@ -239,9 +239,9 @@ BeforeAll {
     }
 
     function script:readPlaceTable {
-        # 場所の表（PLAC）を戻す。文書ごとの、場所（@{ Start（始まりの記録）; End（終わりの記録）; Text（場所の文字） }）の並び
-        param ($segment)
-        $plac = $segment.Parts["PLAC"]
+        # 場所の表（PLA2）を戻す。文書ごとの、場所（@{ Start（始まりの記録）; End（終わりの記録）; Text（場所の文字） }）の並び
+        param ($segment, [string]$tag = ${gramPartPlaceTable})
+        $plac = $segment.Parts[$tag]
         $f = $segment.Header.FileCount
         $starts = New-Object 'int[]' ($f + 1)
         [System.Buffer]::BlockCopy($plac, 0, $starts, 0, 4 * ($f + 1))
@@ -303,7 +303,7 @@ BeforeAll {
     }
 
     function script:assertTables {
-        # 区画 1 つの記録の表と場所の表が、本文から求めた答えと同じか（gram-index.md「記録の表（RECT）」「場所の表（PLAC）」）。
+        # 区画 1 つの記録の表と場所の表が、本文から求めた答えと同じか（gram-index.md「記録の表（REC2）」「場所の表（PLA2）」）。
         #   記録の表: 点の数は 切り上げ(R / S)（表なしの文書は 0）。点 k の文字の位置へ（ファイルの中のバイトの位置 2 + 2 × 値で）飛んで読んだ行が、
         #             本文を頭から LF で分けた記録 S × k の行と同じ
         #   場所の表: readContentIndexPlaces が開いた順の全部の場所（開いてよい名前でない元のファイルの場所も含む）と同じ並びで、場所ごとの記録の範囲が、
@@ -387,7 +387,7 @@ BeforeAll {
             (hexOf (documentsWithoutRecords $cs)) | Should -Be (hexOf (documentsWithoutRecords $ps))
             (hexOf $cs.Parts["DICT"]) | Should -Be (hexOf $ps.Parts["DICT"])
             (hexOf $cs.Parts["DOCL"]) | Should -Be (hexOf $ps.Parts["DOCL"])
-            @($cs.Header.Parts.Keys | Sort-Object) -join "," | Should -Be "DICT,DOCL,DOCS,PLAC,RECL,RECT"
+            @($cs.Header.Parts.Keys | Sort-Object) -join "," | Should -Be "DICT,DOCL,DOCS,PLA2,REC2,RECL"
             $segment = openGramSegment "$($built.Cs)\$($csToc.Segments[$i].Name)" $csToc.Segments[$i].Length
             $segment | Should -Not -BeNullOrEmpty
             try { $names = $segment.Names } finally { closeGramSegments @($segment) }
@@ -644,9 +644,14 @@ Describe "記録まで の区画の見本（tests\testdata\compat\gram\v2-record
     }
 }
 
-Describe "記録の表・場所の表を持つ区画の見本（tests\testdata\compat\gram\v2-record-table）" -Tag Io {
+Describe "記録の表・場所の表を持つ区画の見本（tests\testdata\compat\gram\<sample>）" -Tag Io -ForEach @(
+    # 前の名前（RECT・PLAC）の表は、表なしの決まりを変える前に作ったもの。照合は読まず、その区画の文書を頭から全部読む
+    @{ sample = "v2-record-table"; recordTag = "RECT"; placeTag = "PLAC"; read = $false }
+    # 今の名前（REC2・PLA2）の表。照合は候補の行だけを途中から読む
+    @{ sample = "v2-record-table2"; recordTag = "REC2"; placeTag = "PLA2"; read = $true }
+) {
     It "PowerShell は文書までの部分を読んで絞れ、記録の表と場所の表はこの形で戻せる（この見本は変えない・消さない。形を変えるなら新しい見本を足す）" {
-        $dir = "${testDataDir}\compat\gram\v2-record-table"
+        $dir = "${testDataDir}\compat\gram\$sample"
         $toc = readGramToc $dir
         $toc.Segments.Count | Should -Be 1
         $path = "$dir\$($toc.Segments[0].Name)"
@@ -657,13 +662,18 @@ Describe "記録の表・場所の表を持つ区画の見本（tests\testdata\c
             $candidates = getGramCandidates $segment (getSearchGramValues "モニター")
             (@($candidates | ForEach-Object { $segment.Names[$_] }) -join ";") | Should -Be "営業\a\content_index.xlsx.001.tsv"
             ($segment.Names -join ";") | Should -Be "営業\a\content_index.xlsx.001.tsv;営業\b\content_index.docx.001.tsv"
+            # 行まで引け、表の場所を返すのは今の名前の表だけ（前の名前の表は読まない）
+            $layout = getGramRecordQueryLayout $segment.Header
+            $layout | Should -Not -BeNullOrEmpty
+            ($layout.RecordTablePos -ge 0) | Should -Be $read
+            ($layout.PlaceTablePos -ge 0) | Should -Be $read
         } finally {
             closeGramSegments @($segment)
         }
         $file = readSegmentFile $path
-        @($file.Header.Parts.Keys | Sort-Object) -join "," | Should -Be "DICT,DOCL,DOCS,PLAC,RECL,RECT"
+        @($file.Header.Parts.Keys | Sort-Object) -join "," | Should -Be ((@("DICT", "DOCL", "DOCS", $placeTag, "RECL", $recordTag) | Sort-Object) -join ",")
         # 文書 0（営業\a）: 記録 82 個で点 2 つ（記録 0 と 64）。記録 64 は「品目 61」の行（版・ファイル名・種類・シートの 4 行の後ろが品目 1）
-        $table = readRecordTable $file
+        $table = readRecordTable $file $recordTag
         $table.Interval | Should -Be 64
         $table.Points[0].Count | Should -Be 2
         $table.Points[0][0] | Should -Be 0
@@ -671,7 +681,7 @@ Describe "記録の表・場所の表を持つ区画の見本（tests\testdata\c
         $table.Points[0][1] | Should -Be $text.Length
         # 文書 1（営業\b）: BOM が無いので表なし（点も場所も 0）
         $table.Points[1].Count | Should -Be 0
-        $places = readPlaceTable $file
+        $places = readPlaceTable $file $placeTag
         $places[1].Count | Should -Be 0
         # 場所は開いた順に 3 つ。開いてよい名前でない .hta の場所も載る。文字は %XX のまま・書かれた順
         @($places[0] | ForEach-Object { "$($_.Start)-$($_.End)" }) -join "," | Should -Be "4-74,76-77,80-82"

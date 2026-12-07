@@ -145,6 +145,8 @@ function dropGramIndexFiles {
     } finally {
         # 入れ物に入れた区画も、ファイルは検索ごとに閉じる（開いたままにすると、ワークスペースの移動・インデックスの削除・まとめ直しで消す区画を妨げる）
         closeGramSegments $segments.ToArray()
+        # 道しるべは ranges に写したので、入れ物に残る区画から外す（次の検索まで持ち続けない）
+        foreach ($segment in $segments) { $segment.Ranges = $null }
     }
 }
 

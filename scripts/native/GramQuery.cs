@@ -33,7 +33,7 @@ namespace Tebunko.Native
         public long PostingsPos;
         public long RecordListPos;
         public long RecordListLength;
-        // 記録の表（RECT）と場所の表（PLAC）の場所と長さ。負の場所は、無い（または前に読めなかった）ので、候補の行だけを読む道しるべを返さない
+        // 記録の表（REC2）と場所の表（PLA2）の場所と長さ。負の場所は、無い（または前に読めなかった）ので、候補の行だけを読む道しるべを返さない
         public long RecordTablePos = -1;
         public long RecordTableLength;
         public long PlaceTablePos = -1;
@@ -46,7 +46,7 @@ namespace Tebunko.Native
     }
 
     // 候補の行だけを本文インデックスの途中から読む道しるべ（文書 1 つ分。照合の頼み MatchRequest.Range に渡す）。
-    // 形は docs/design/index-data/gram-index.md「記録の表（RECT）」「場所の表（PLAC）」
+    // 形は docs/design/index-data/gram-index.md「記録の表（REC2）」「場所の表（PLA2）」
     public sealed class RecordRange
     {
         // 候補の記録の番号（昇順。どの場所にも入らない記録は除いてある）
@@ -565,8 +565,8 @@ namespace Tebunko.Native
         }
     }
 
-    // 記録の表（RECT）と場所の表（PLAC）を読み、候補の文書の、候補の行だけを途中から読む道しるべ（RecordRange）を作る
-    // （docs/design/index-data/gram-index.md「記録の表（RECT）」「場所の表（PLAC）」「読めないときの扱い」）。
+    // 記録の表（REC2）と場所の表（PLA2）を読み、候補の文書の、候補の行だけを途中から読む道しるべ（RecordRange）を作る
+    // （docs/design/index-data/gram-index.md「記録の表（REC2）」「場所の表（PLA2）」「読めないときの扱い」）。
     // 文書ごとの始まりの表全部は、区画を初めて引くときだけ確かめる（CheckAll）。文書ごとの点と場所は、引くたびにその文書の分だけ確かめ、
     // 合わなければその文書は道しるべを返さない（頭から全部読む。候補が広くなるだけで、結果は変わらない）
     sealed class GramRangeReader
