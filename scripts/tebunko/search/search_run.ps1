@@ -305,7 +305,11 @@ function invokeSearchPrewarm {
         }
         [void](searchContentIndex ${searchPrewarmWord} ([hashtable[]]@()) $true 1 -pool $pool -stopSignal $stopSignal)
         if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
-        return (invokeSearchMatchPrewarm $pool $stopSignal)
+        if (!(invokeSearchMatchPrewarm $pool $stopSignal)) { return $false }
+        # 用意で作った一時のもの（関数を初めて動かしたときのもの・照合の用意の中身）を、利用者が語を打つ前に片付ける
+        # （残すと、1 回目と 2 回目以降の検索の途中でガベージコレクションが起き、その分だけ遅くなる）
+        [System.GC]::Collect()
+        return $true
     } catch {
         return $false
     }
