@@ -157,13 +157,20 @@ function getPreviewPlaceholderText {
     #   ""         : 行を選んでいない
     #   "fileEmpty": ファイル名検索の行で、本文インデックスに中身が無い（検索できる文字が無い）
     #   "fileFailed": ファイル名検索の行で、中身を読めなかった
+    #   "ingestFailed": ファイル名検索の行で、取り込みに失敗したファイル。reason は取り込み一覧の「エラー」の列（空なら理由を書かない）
     param (
-        [string]$state = ""
+        [string]$state = "",
+        [string]$reason = ""
     )
 
     switch ($state) {
         "fileEmpty" { return "このファイルには、検索できる文字がありません。ファイルの中身は［開く］で確かめてください。" }
         "fileFailed" { return "中身を読めませんでした。ファイルの中身は［開く］で確かめてください。" }
+        "ingestFailed" {
+            $reason = $reason.Trim().TrimEnd("。")
+            $because = if ($reason -eq "") { "" } else { "（$reason）" }
+            return "このファイルは取り込めなかったため、中身を表示できません$because。ファイルの中身は［開く］で確かめてください。"
+        }
     }
     return "行を選ぶと、その前後を表示します。"
 }

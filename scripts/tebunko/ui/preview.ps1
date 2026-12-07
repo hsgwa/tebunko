@@ -45,6 +45,11 @@ function showFileNameDetail {
 
     $script:previewRequest++   # 読んでいる途中の前の行の結果は捨てる
     $script:previewRow = $row
+    if ($row.IngestFailed) {
+        # 取り込みに失敗したファイルは本文インデックスが無いので、読まずに失敗の理由を出す
+        showFileNamePlaceholder $row "ingestFailed"
+        return
+    }
     startJob {
         param ($id, $root, $relDir, $book, $count, $cache, $marks)
         try {
@@ -107,7 +112,7 @@ function showFileNamePlaceholder {
     $ui.DetailTitle.Text = $title
     $ui.DetailTitle.ToolTip = $title
     $ui.PreviewHeaderScroll.Visibility = "Collapsed"
-    $ui.PreviewPlaceholder.Text = getPreviewPlaceholderText $state
+    $ui.PreviewPlaceholder.Text = getPreviewPlaceholderText $state $row.IngestError
     $ui.PreviewPlaceholder.Visibility = "Visible"
 }
 

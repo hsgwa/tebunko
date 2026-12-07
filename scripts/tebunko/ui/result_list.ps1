@@ -6,6 +6,7 @@
 # 並べる項目・絞り込み・並べ替えの判断は search\result_list_view.ps1（getResultItems・getGroupRowTarget・sortFileGroups）。
 
 $script:hitCount = 0             # すべてのヒットの数
+$script:fileNameHitCount = 0     # そのうち、ファイル名検索のヒットの数（件数の内訳）
 $script:fileGroups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)  # 元のファイルのフルパス → FileGroup
 $script:groupList = New-Object 'System.Collections.Generic.List[object]'    # FileGroup（表の順）
 $script:dirtyGroups = New-Object 'System.Collections.Generic.HashSet[object]'  # 検索中にヒットが増えた FileGroup（flushResults で表に反映する）
@@ -33,6 +34,7 @@ function clearResults {
 
     stopUiWork "resultTable"
     $script:hitCount = 0
+    $script:fileNameHitCount = 0
     $script:fileGroups.Clear()
     $script:groupList.Clear()
     $script:dirtyGroups.Clear()
@@ -187,9 +189,13 @@ function ensureRows {
         $row = [HitRow]::Create($indexName, $run.Root, $run.RelPath, $relDir, $run.FileName,
                 $run.Book, $run.Location, $run.LineNumbers[$offset], $run.Lines[$offset], $script:rowWord, $script:rowPattern)
         $traits = getRowTraits $run.Book $run.Location
-        # ファイル名検索の行は、場所を空・種別を「ファイル名」にする（describePlace は通さない）
+        # ファイル名検索の行は、場所を「名前」か「フォルダ名」・種別を「ファイル名」にする（describePlace は通さない）
         $row.IsFileName = testFileNameHit $run.Location $row.LineNumber
-        $described = if ($row.IsFileName) { @{ Place = ""; Kind = ${fileNameHitKind} } } else { getPlace $run.Book $run.Location $traits.FileKind }
+        $described = if ($row.IsFileName) {
+            $row.IngestError = [string]$run.IngestError
+            $row.IngestFailed = $group.IngestFailed
+            @{ Place = (getFileNamePlaceText ([bool]$run.FolderMatch)); Kind = ${fileNameHitKind} }
+        } else { getPlace $run.Book $run.Location $traits.FileKind }
         $row.PlaceText = $described.Place
         $row.Kind = $described.Kind
         $row.IsExcel = ($traits.FileKind -eq "Excel")

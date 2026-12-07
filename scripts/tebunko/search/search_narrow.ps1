@@ -47,7 +47,7 @@ function newSearchRecord {
     return @{
         Word = $request.Word; SimpleMatch = $request.SimpleMatch; CaseSensitive = $request.CaseSensitive; FileFilter = $request.FileFilter
         IncludeShapes = $request.IncludeShapes; IncludeComments = $request.IncludeComments; Folders = $folders; WorkDir = $request.WorkDir; Limit = $request.Limit
-        IncludeFileNames = [bool]$request.IncludeFileNames; FileNamesStamp = [string]$request.FileNamesStamp
+        IncludeFileNames = [bool]$request.IncludeFileNames; IncludeFolderNames = [bool]$request.IncludeFolderNames; FileNamesStamp = [string]$request.FileNamesStamp
         Paths = $paths; Ticks = $ticks; Sizes = $sizes; Hits = $hits
     }
 }
@@ -73,7 +73,8 @@ function testSearchRecordFiles {
 
 function selectNarrowHits {
     # 記録のヒットのうち、新しい語の正規表現に一致する行だけを、順番を保って返す。判定は全体の検索の 1 行ずつの照合と同じ
-    # （Excel の図形・コメントの行は、区切りのタブより後から始まる一致だけをヒットにする）
+    # （Excel の図形・コメントの行は、区切りのタブより後から始まる一致だけをヒットにする）。
+    # ファイル名のヒットは、フォルダ名だけに一致したか（FolderMatch）を新しい語で決め直した写しにする（記録のヒットは画面に渡したものなので変えない）
     param (
         $record,
         [string]$word,
@@ -89,6 +90,10 @@ function selectNarrowHits {
         }
         if ((testCellPrefixedPlace $hit.Book (splitObjectPlace $hit.Location).Kind) -and !(testCellPrefixedHit $regex $line)) {
             continue
+        }
+        if (testFileNameHit ([string]$hit.Location) ([int]$hit.LineNumber)) {
+            $hit = $hit.PSObject.Copy()
+            $hit.FolderMatch = testFileNameFolderMatch $regex $hit.Book
         }
         $selected.Add($hit)
     }

@@ -30,7 +30,7 @@
         @{ File = "shell\notice_banner.xaml"; Slot = "IndexNoticeHost"; Prefix = "Index"; Names = $noticeBannerNames }
         @{ File = "shell\notice_banner.xaml"; Slot = "WorkspaceNoticeHost"; Prefix = "Workspace"; Names = $noticeBannerNames }
         @{ File = "search\search_bar.xaml"; Slot = "SearchBarHost"; Names = @(
-            "WordBox", "SearchButton", "RegexCheck", "CaseCheck", "ShapeCheck", "CommentCheck", "FileNameCheck", "ScopeButton",
+            "WordBox", "SearchButton", "RegexCheck", "CaseCheck", "ShapeCheck", "CommentCheck", "FileNameCheck", "FileNameOnlyRadio", "FolderNameRadio", "ScopeButton",
             "ConditionsPanel", "ConditionsSpacer","KindChipExcel", "KindChipWord", "KindChipPowerPoint", "KindChipText", "KindChipPdf",
             "WordPlaceholder", "WordErrorRing",
             "BalloonLayer", "SearchKindBalloon", "SearchKindBalloonText", "RegexBalloon", "RegexBalloonText") }

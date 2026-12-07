@@ -129,7 +129,7 @@ function newSearchRequest {
         Word = $word; SimpleMatch = $simpleMatch; Folders = $folders; Limit = $limit; WorkDir = $workDir
         CaseSensitive = [bool]$option.CaseSensitive; FileFilter = (newFileKindFilter $option.FileKinds)
         IncludeShapes = ($option.IncludeShapes -ne $false); IncludeComments = ($option.IncludeComments -ne $false)
-        IncludeFileNames = [bool]$option.IncludeFileNames; FileNames = $null; FileNamesStamp = ""
+        IncludeFileNames = [bool]$option.IncludeFileNames; IncludeFolderNames = [bool]$option.IncludeFolderNames; FileNames = $null; FileNamesStamp = ""
         GramUsed = $false; GramStale = $false; Narrowed = $false; NarrowReason = $null
         Queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
         Stop = $false; Finished = $false; Done = 0; Total = -1; IndexTotal = -1; Scanned = 0
@@ -196,8 +196,8 @@ function getSearchedFiles {
     return , $allFiles
 }
 
-# ファイル名検索で読んだ取り込み一覧の「済」の相対パス（検索の司令のスレッドが持つ。取り込み一覧の場所と更新日時・大きさが同じあいだ使い回す）
-$script:searchFileNameCache = @{ Path = ""; Stamp = ""; RelPaths = $null }
+# ファイル名検索で読んだ取り込み一覧の「済」「失敗」の相対パスと失敗の理由（検索の司令のスレッドが持つ。取り込み一覧の場所と更新日時・大きさが同じあいだ使い回す）
+$script:searchFileNameCache = @{ Path = ""; Stamp = ""; RelPaths = $null; Errors = $null }
 
 function getFileNameStamp {
     # ファイル名検索が読んだ取り込み一覧が変わったかを比べる印（"更新日時の Ticks|大きさ"）。無い・読めないときは空
@@ -225,7 +225,8 @@ function testFileNameStampChanged {
 }
 
 function readIngestedRelPaths {
-    # 取り込み一覧（readStatusFile）の、状態が「済」の行の相対パスを返す。@{ RelPaths; Stamp } を返す。
+    # 取り込み一覧（readStatusFile）の、状態が「済」と「失敗」の行の相対パスを返す。@{ RelPaths; Errors; Stamp } を返す。
+    # Errors は「失敗」の行の相対パス → 取り込み一覧の「エラー」の列（大文字・小文字を区別しない）。
     # 取り込み一覧が無い・読めないときは RelPaths が空（ファイル名の照合だけを飛ばし、本文の検索は続ける）
     param (
         [string]$path
@@ -235,18 +236,24 @@ function readIngestedRelPaths {
     $cache = $script:searchFileNameCache
     if ($stamp -ne "" -and [string]::Equals($cache.Stamp, $stamp, [System.StringComparison]::Ordinal) -and
         [string]::Equals($cache.Path, $path, [System.StringComparison]::OrdinalIgnoreCase)) {
-        return @{ RelPaths = $cache.RelPaths; Stamp = $stamp }
+        return @{ RelPaths = $cache.RelPaths; Errors = $cache.Errors; Stamp = $stamp }
     }
     $relPaths = New-Object System.Collections.Generic.List[string]
+    $errors = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
     try {
         foreach ($row in (readStatusFile $path).Rows.Values) {
-            if ($row.状態 -eq ${stateDone}) { $relPaths.Add($row.相対パス) }
+            if ($row.状態 -eq ${stateDone}) {
+                $relPaths.Add($row.相対パス)
+            } elseif ($row.状態 -eq ${stateFailed}) {
+                $relPaths.Add($row.相対パス)
+                $errors[$row.相対パス] = [string]$row.エラー
+            }
         }
     } catch {
-        return @{ RelPaths = [string[]]@(); Stamp = "" }
+        return @{ RelPaths = [string[]]@(); Errors = $errors; Stamp = "" }
     }
-    $script:searchFileNameCache = @{ Path = $path; Stamp = $stamp; RelPaths = $relPaths.ToArray() }
-    return @{ RelPaths = $script:searchFileNameCache.RelPaths; Stamp = $stamp }
+    $script:searchFileNameCache = @{ Path = $path; Stamp = $stamp; RelPaths = $relPaths.ToArray(); Errors = $errors }
+    return @{ RelPaths = $script:searchFileNameCache.RelPaths; Errors = $errors; Stamp = $stamp }
 }
 
 function searchRequestFileNames {
@@ -264,9 +271,10 @@ function searchRequestFileNames {
     $root = resolveContentIndexRoot $own.IndexDir
     if ($null -eq $root) { return 0 }
     $ingested = readIngestedRelPaths $own.StatusFile
-    $request.FileNames = selectFileNameTargets $ingested.RelPaths $folders $own.IndexDir
+    $request.FileNames = selectFileNameTargets $ingested.RelPaths $folders $own.IndexDir $ingested.Errors
     $request.FileNamesStamp = $ingested.Stamp
-    $found = searchFileNames $request.FileNames $request.Word $request.SimpleMatch $request.CaseSensitive $request.FileFilter $root $request.Limit $request
+    $found = searchFileNames $request.FileNames $request.Word $request.SimpleMatch $request.CaseSensitive $request.FileFilter $root $request.Limit $request `
+        -folderNames ([bool]$request.IncludeFolderNames)
     if ($found.Cancelled) { return 0 }
     foreach ($hit in $found.Hits) {
         $request.Queue.Enqueue($hit)

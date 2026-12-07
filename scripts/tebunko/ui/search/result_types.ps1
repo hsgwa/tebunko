@@ -369,7 +369,9 @@ class FileGroup : NotifyBase {
     [string]$LocationPrefix # 見出しの右端の件数の前に付ける場所（「[シート]4月 ほか 2 か所 ・ 」）。場所が 1 か所だけのときは空（行の「場所」列と重なるため）
     [bool]$IsExpanded       # 見出しの下にヒットした行を並べるか（検索した直後は閉じている）
     [int]$ShownCount        # 見出しに出す件数（絞り込みに合うヒットの数）
-    # 検索のヒット。1 つの場所で続けて一致した行のまとまり（@{ Root; RelPath; RelDir; FileName; Book; Location; LineNumbers; Lines }）の一覧で、
+    [bool]$IngestFailed     # 取り込みに失敗したファイルか（ファイル名検索のヒットで分かる。見出しに「取り込み失敗」の札を付ける）
+    # 検索のヒット。1 つの場所で続けて一致した行のまとまり（@{ Root; RelPath; RelDir; FileName; Book; Location; LineNumbers; Lines }。
+    # ファイル名のヒットは FolderMatch・IngestError も持つ）の一覧で、
     # 見つかった順のまま（並べ替えない。出力で上限を超えた分の前に書く順がこの順のため）。RunStarts はまとまりごとの先頭のヒットの番号、HitCount は行の数の合計。
     # ヒットの番号（見つかった順の 0 始まり）→ 1 件は getGroupHit で読む
     [System.Collections.Generic.List[object]]$Runs = [System.Collections.Generic.List[object]]::new()
@@ -492,6 +494,8 @@ class HitRow : NotifyBase {
     [bool]$IsFileName       # ファイル名検索のヒットの行か（testFileNameHit。行を作る側が入れる。場所・セル番地を出さず、プレビューはファイルの最初の場所の 1 行目から出す）
     [string]$PreviewPath    # ファイル名検索の行のプレビューで読む本文インデックスのファイル（findContentIndexBookHead。プレビューが入れる。ほかの行は空）
     [string]$PreviewLocation # 同じく、読む場所（最初の場所。行の Location は空のまま）
+    [bool]$IngestFailed     # ファイル名検索の行で、取り込みに失敗したファイルか（matchFileNames。行を作る側が入れる。プレビューに失敗の理由を出す）
+    [string]$IngestError    # 同じく、取り込み一覧の「エラー」の列（失敗の理由）
     [string]$MatchCell
     [int]$MatchCount        # 1 行のうち一致したセルの数（Excel のセルの行だけ。図形・コメントは 0 か 1）
     [string]$DisplayLine

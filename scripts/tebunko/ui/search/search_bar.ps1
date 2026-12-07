@@ -35,6 +35,7 @@ function getSearchOptionFromUi {
         IncludeShapes   = [bool]$ui.ShapeCheck.IsChecked
         IncludeComments = [bool]$ui.CommentCheck.IsChecked
         IncludeFileNames = [bool]$ui.FileNameCheck.IsChecked
+        IncludeFolderNames = [bool]$ui.FolderNameRadio.IsChecked
     }
 }
 
@@ -48,6 +49,14 @@ function setSearchOptionToUi {
     $ui.ShapeCheck.IsChecked = [bool]$option.IncludeShapes
     $ui.CommentCheck.IsChecked = [bool]$option.IncludeComments
     $ui.FileNameCheck.IsChecked = [bool]$option.IncludeFileNames
+    # 照合の範囲は Checked で保存するので、読み込んだ値を入れる間は保存しない
+    $script:loadingSearchOption = $true
+    try {
+        $ui.FolderNameRadio.IsChecked = [bool]$option.IncludeFolderNames
+        $ui.FileNameOnlyRadio.IsChecked = ![bool]$option.IncludeFolderNames
+    } finally {
+        $script:loadingSearchOption = $false
+    }
     updateScopeButton
     setFileKindsToUi (readFileKinds)
 }
@@ -119,6 +128,9 @@ function updateScopeButton {
     $view = getScopeButtonText ([bool]$ui.ShapeCheck.IsChecked) ([bool]$ui.CommentCheck.IsChecked) ([bool]$ui.FileNameCheck.IsChecked)
     $ui.ScopeButton.Content = $view.Text
     $ui.ScopeButton.Tag = if ($view.Changed) { "changed" } else { $null }
+    # ファイル名の照合の範囲は、ファイル名を検索するときだけ選べる
+    $ui.FileNameOnlyRadio.IsEnabled = [bool]$ui.FileNameCheck.IsChecked
+    $ui.FolderNameRadio.IsEnabled = [bool]$ui.FileNameCheck.IsChecked
 }
 
 function getCurrentWordNotice {
@@ -213,6 +225,13 @@ $ui.CaseCheck.Add_Click({ safe { writeSearchOption @{ CaseSensitive = [bool]$ui.
 $ui.ShapeCheck.Add_Click({ safe { writeSearchOption @{ IncludeShapes = [bool]$ui.ShapeCheck.IsChecked }; updateScopeButton } })
 $ui.CommentCheck.Add_Click({ safe { writeSearchOption @{ IncludeComments = [bool]$ui.CommentCheck.IsChecked }; updateScopeButton } })
 $ui.FileNameCheck.Add_Click({ safe { writeSearchOption @{ IncludeFileNames = [bool]$ui.FileNameCheck.IsChecked }; updateScopeButton } })
+# 照合の範囲を選べるかは、チェックの変わり方（クリック・UI Automation の切り替え）によらず合わせる
+$ui.FileNameCheck.Add_Checked({ safe { updateScopeButton } })
+$ui.FileNameCheck.Add_Unchecked({ safe { updateScopeButton } })
+# 照合の範囲は、クリック・キーボード・読み上げソフトのどれで選んでも保存する（Click は矢印キーや UI Automation の選択では起きない）
+$script:loadingSearchOption = $false
+$ui.FileNameOnlyRadio.Add_Checked({ safe { if (!$script:loadingSearchOption) { writeSearchOption @{ IncludeFolderNames = $false } } } })
+$ui.FolderNameRadio.Add_Checked({ safe { if (!$script:loadingSearchOption) { writeSearchOption @{ IncludeFolderNames = $true } } } })
 
 # ［検索の対象 ▼］は、押したらボタンの下にメニューを開く
 $ui.ScopeButton.Add_Click({

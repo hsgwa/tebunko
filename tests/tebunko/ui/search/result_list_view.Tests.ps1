@@ -64,6 +64,18 @@ Describe "getSearchProgressText / getSearchSummaryText" -Tag Unit {
         param ($name, $seconds, $expected)
         getSearchSummaryText 1234 5 @seconds | Should -Match $expected
     }
+
+    It "ファイル名のヒットがあれば、ファイル数の後ろに内訳を出す" {
+        getSearchSummaryText 4 3 0.3 3 | Should -Be "一致 4 件（3 ファイル・うちファイル名 3 件）・0.3 秒"
+        getSearchSummaryText 4 3 0.3 0 | Should -Be "一致 4 件（3 ファイル）・0.3 秒"
+    }
+}
+
+Describe "getFileNamePlaceText" -Tag Unit {
+    It "フォルダ名だけに一致したかで「名前」か「フォルダ名」" {
+        getFileNamePlaceText $false | Should -Be "名前"
+        getFileNamePlaceText $true | Should -Be "フォルダ名"
+    }
 }
 
 Describe "getSearchCountingText" -Tag Unit {
@@ -81,9 +93,12 @@ Describe "getSearchFinishSummaryText" -Tag Unit {
         @{ name = "絞り込みを消したときは秒を付けない"; a = @(10000, 1234, -1, $true, 234567); expected = "全 234,567 件中 10,000 件を表示（1,234 ファイル）" }
         @{ name = "数えている間に止まった（総数 -1）"; a = @(10000, 1234, 2.3, $true, -1); expected = "該当 10,000 件以上（総数は数えていません）（1,234 ファイル）・2.3 秒" }
         @{ name = "数えている間に止まった・秒なし"; a = @(10000, 1234, -1, $true, -1); expected = "該当 10,000 件以上（総数は数えていません）（1,234 ファイル）" }
+        @{ name = "ファイル名のヒットの内訳"; a = @(9, 5, 0.3, $false, -1, 2); expected = "一致 9 件（5 ファイル・うちファイル名 2 件）・0.3 秒" }
+        @{ name = "上限を超えてもファイル名の内訳を出す"; a = @(10000, 1234, -1, $true, 10001, 2); expected = "全 10,001 件中 10,000 件を表示（1,234 ファイル・うちファイル名 2 件）" }
     ) {
         param ($name, $a, $expected)
-        getSearchFinishSummaryText $a[0] $a[1] $a[2] $a[3] $a[4] | Should -Be $expected
+        $fileNameHits = if ($a.Count -gt 5) { $a[5] } else { 0 }
+        getSearchFinishSummaryText $a[0] $a[1] $a[2] $a[3] $a[4] $fileNameHits | Should -Be $expected
     }
 }
 

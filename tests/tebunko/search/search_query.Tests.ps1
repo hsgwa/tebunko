@@ -236,6 +236,7 @@ Describe "getNarrowSearchReason" -Tag Unit {
         @{ name = "コメントを外した"; prev = @{}; next = @{ Word = "見積書"; IncludeComments = $false }; expected = "Condition" }
         @{ name = "ファイル名を足した"; prev = @{}; next = @{ Word = "見積書"; IncludeFileNames = $true }; expected = "Condition" }
         @{ name = "ファイル名も検索したまま"; prev = @{ IncludeFileNames = $true }; next = @{ Word = "見積書"; IncludeFileNames = $true }; expected = "Narrow" }
+        @{ name = "フォルダ名も照合するかが違う"; prev = @{ IncludeFileNames = $true }; next = @{ Word = "見積書"; IncludeFileNames = $true; IncludeFolderNames = $true }; expected = "Condition" }
         @{ name = "検索対象を足した"; prev = @{}; next = @{ Word = "見積書"; Folders = @(@{ Root = "C:\idx"; RelPath = ""; Recurse = $true }, @{ Root = "C:\other"; RelPath = ""; Recurse = $true }) }; expected = "Condition" }
         @{ name = "検索対象の Recurse が違う"; prev = @{}; next = @{ Word = "見積書"; Folders = @(@{ Root = "C:\idx"; RelPath = ""; Recurse = $false }) }; expected = "Condition" }
         @{ name = "ワークスペースが違う"; prev = @{}; next = @{ Word = "見積書"; WorkDir = "C:\ws2" }; expected = "Condition" }
@@ -293,6 +294,18 @@ Describe "selectFileNameTargets" -Tag Unit {
         $targets[0].Text | Should -Be "2024\見積\A社.xlsx"
         $targets[0].Book | Should -Be "A社.xlsx"
         $targets[0].RelDir | Should -Be "営業\2024\見積"
+        $targets[0].Failed | Should -Be $false
+        $targets[0].Error | Should -Be ""
+    }
+
+    It "失敗の行は、取り込み一覧の「エラー」の列を理由に持つ（相対パスの大文字と小文字は区別しない）" {
+        $errors = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $errors["営業\B社.DOCX"] = "読み取りパスワードが設定されているため開けません"
+        $targets = selectFileNameTargets $script:relPaths @("C:\ws\store\content") "C:\ws\store\content" $errors
+        $failed = @($targets | Where-Object { $_.Failed })
+        $failed.Count | Should -Be 1
+        $failed[0].Book | Should -Be "B社.docx"
+        $failed[0].Error | Should -Be "読み取りパスワードが設定されているため開けません"
     }
 }
 
@@ -302,22 +315,27 @@ Describe "matchFileNames" -Tag Unit {
     }
 
     It "<name>" -TestCases @(
-        @{ name = "フォルダ名にも一致し、1 ファイル 1 件"; word = "見積"; simple = $true; case = $false; filter = ""; limit = 0; books = @("A社見積.xlsx", "B社.docx", "見積メモ.txt"); count = 3 }
-        @{ name = "インデックス名には一致しない"; word = "営業"; simple = $true; case = $false; filter = ""; limit = 0; books = @(); count = 0 }
-        @{ name = "種類のチップ（元のファイル名で判定）"; word = "見積"; simple = $true; case = $false; filter = "*.xlsx"; limit = 0; books = @("A社見積.xlsx"); count = 1 }
-        @{ name = "正規表現"; word = "^請求\\.+社"; simple = $false; case = $false; filter = ""; limit = 0; books = @("C社.xlsx"); count = 1 }
-        @{ name = "大文字と小文字の区別"; word = "XLSX"; simple = $true; case = $true; filter = ""; limit = 0; books = @(); count = 0 }
-        @{ name = "区別しなければ一致"; word = "XLSX"; simple = $true; case = $false; filter = ""; limit = 0; books = @("A社見積.xlsx", "C社.xlsx"); count = 2 }
-        @{ name = "上限を超えた分は数えるだけ"; word = "見積"; simple = $true; case = $false; filter = ""; limit = 2; books = @("A社見積.xlsx", "B社.docx"); count = 3 }
+        @{ name = "フォルダ名にも一致し、1 ファイル 1 件"; folders = $true; word = "見積"; simple = $true; case = $false; filter = ""; limit = 0; books = @("A社見積.xlsx", "B社.docx", "見積メモ.txt"); count = 3 }
+        @{ name = "名前だけなら、フォルダ名には一致しない"; folders = $false; word = "見積"; simple = $true; case = $false; filter = ""; limit = 0; books = @("A社見積.xlsx", "見積メモ.txt"); count = 2 }
+        @{ name = "インデックス名には一致しない"; folders = $true; word = "営業"; simple = $true; case = $false; filter = ""; limit = 0; books = @(); count = 0 }
+        @{ name = "種類のチップ（元のファイル名で判定）"; folders = $true; word = "見積"; simple = $true; case = $false; filter = "*.xlsx"; limit = 0; books = @("A社見積.xlsx"); count = 1 }
+        @{ name = "正規表現"; folders = $true; word = "^請求\\.+社"; simple = $false; case = $false; filter = ""; limit = 0; books = @("C社.xlsx"); count = 1 }
+        @{ name = "名前だけなら、フォルダからの正規表現は一致しない"; folders = $false; word = "^請求\\.+社"; simple = $false; case = $false; filter = ""; limit = 0; books = @(); count = 0 }
+        @{ name = "大文字と小文字の区別"; folders = $true; word = "XLSX"; simple = $true; case = $true; filter = ""; limit = 0; books = @(); count = 0 }
+        @{ name = "区別しなければ一致"; folders = $true; word = "XLSX"; simple = $true; case = $false; filter = ""; limit = 0; books = @("A社見積.xlsx", "C社.xlsx"); count = 2 }
+        @{ name = "上限を超えた分は数えるだけ"; folders = $true; word = "見積"; simple = $true; case = $false; filter = ""; limit = 2; books = @("A社見積.xlsx", "B社.docx"); count = 3 }
     ) {
-        $found = matchFileNames $script:targets (newSearchRegex $word $simple $case) (newFileFilter $filter) "C:\c" $limit
+        $found = matchFileNames $script:targets (newSearchRegex $word $simple $case) (newFileFilter $filter) "C:\c" $limit -folderNames $folders
         @($found.Hits | ForEach-Object { $_.Book }) | Should -Be $books
         $found.Count | Should -Be $count
         $found.Cancelled | Should -Be $false
     }
 
-    It "ヒットは本文と同じ項目で、場所は空・行番号は 0・該当行は照合した文字" {
-        $hit = (matchFileNames $script:targets (newSearchRegex "B社") (newFileFilter "") "C:\c").Hits[0]
+    It "ヒットは本文と同じ項目で、場所は空・行番号は 0・該当行は照合した文字（<name>）" -TestCases @(
+        @{ name = "名前だけ"; folders = $false; line = "B社.docx" }
+        @{ name = "フォルダ名も含む"; folders = $true; line = "見積\B社.docx" }
+    ) {
+        $hit = (matchFileNames $script:targets (newSearchRegex "B社") (newFileFilter "") "C:\c" -folderNames $folders).Hits[0]
         $hit.Root | Should -Be "C:\c"
         $hit.RelPath | Should -Be ""
         $hit.RelDir | Should -Be "営業\見積"
@@ -325,7 +343,23 @@ Describe "matchFileNames" -Tag Unit {
         $hit.Book | Should -Be "B社.docx"
         $hit.Location | Should -Be ""
         $hit.LineNumber | Should -Be 0
-        $hit.Line | Should -Be "見積\B社.docx"
+        $hit.Line | Should -Be $line
+        $hit.FolderMatch | Should -Be $false
+        $hit.IngestFailed | Should -Be $false
+        $hit.IngestError | Should -Be ""
+    }
+
+    It "FolderMatch: フォルダ名だけに一致したヒットだけが立つ" {
+        $found = matchFileNames $script:targets (newSearchRegex "見積") (newFileFilter "") "C:\c" -folderNames $true
+        @($found.Hits | ForEach-Object { "$($_.Book)=$($_.FolderMatch)" }) | Should -Be @("A社見積.xlsx=False", "B社.docx=True", "見積メモ.txt=False")
+    }
+
+    It "取り込みに失敗したファイルのヒットは、失敗と理由を持つ" {
+        $errors = @{ "営業\請求\C社.xlsx" = "開けません" }
+        $targets = selectFileNameTargets ([string[]]@("営業\請求\C社.xlsx")) @("C:\c") "C:\c" $errors
+        $hit = (matchFileNames $targets (newSearchRegex "C社") (newFileFilter "") "C:\c").Hits[0]
+        $hit.IngestFailed | Should -Be $true
+        $hit.IngestError | Should -Be "開けません"
     }
 
     It "止める印が立っていれば照合せずに Cancelled" {

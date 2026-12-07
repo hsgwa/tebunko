@@ -343,6 +343,22 @@ Describe "showDetail" -Tag Io {
         showDetail
         $ui.PreviewPlaceholder.Text | Should -Be (getPreviewPlaceholderText)
     }
+
+    It "取り込みに失敗したファイルの行は、本文インデックスを読まずに失敗の理由を出し、開くボタンは使える" {
+        $row = newFileNameRow "パスワード付き.xlsx"
+        $row.IngestFailed = $true
+        $row.IngestError = "読み取りパスワードが設定されているため開けません"
+        $fake.Current = $row
+        Mock findContentIndexBookHead { throw "読まない" }
+
+        showDetail
+
+        Should -Invoke findContentIndexBookHead -Times 0
+        $ui.DetailTitle.Text | Should -Be "営業部\2024\パスワード付き.xlsx ・ ファイル名"
+        $ui.PreviewPlaceholder.Visibility | Should -Be "Visible"
+        $ui.PreviewPlaceholder.Text | Should -Be "このファイルは取り込めなかったため、中身を表示できません（読み取りパスワードが設定されているため開けません）。ファイルの中身は［開く］で確かめてください。"
+        $ui.OpenButton.IsEnabled | Should -Be $true
+    }
     It "Excel の行は前後の行をセルに分けて出し、見出しにセル番地を出す" {
         # 閉じている見出しを選んだときの先頭の行のように、まだ画面に出ていない（Prepare していない）行でもセル番地を出す
         $row = newHitRow "見積.xlsx" "4月" 3 @("`t品名`t金額", "`tりんご`t100", "`t見積書`t200", "`tみかん`t300")

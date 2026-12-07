@@ -22,9 +22,9 @@ function describeSearchOption {
     if ($option.ContainsKey("IncludeComments") -and -not $option.IncludeComments) {
         $items += "コメントを除く"
     }
-    # ファイル名は既定で検索しない
+    # ファイル名は既定で検索しない。フォルダ名も照合するときは、そのことも書く
     if ($option.IncludeFileNames) {
-        $items += "ファイル名も検索"
+        $items += $(if ($option.IncludeFolderNames) { "ファイル名（フォルダ名を含む）も検索" } else { "ファイル名も検索" })
     }
     return ($items -join "・")
 }

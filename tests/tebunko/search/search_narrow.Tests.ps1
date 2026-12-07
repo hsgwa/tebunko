@@ -228,6 +228,16 @@ Describe "前の結果の使い回しの部品" -Tag Unit {
             $selected[0].LineNumber | Should -Be 2
         }
 
+        It "selectNarrowHits: ファイル名のヒットは、フォルダ名だけに一致したかを新しい語で決め直した写しにする" {
+            $hit = [pscustomobject]@{ Root = "C:\idx"; RelPath = ""; RelDir = "x\見積"; FileName = "見積表.xlsx"; Book = "見積表.xlsx"; Location = ""; LineNumber = 0
+                Line = "見積\見積表.xlsx"; FolderMatch = $false; IngestFailed = $false; IngestError = "" }
+            $record = newSearchRecord $script:req @("C:\idx") $script:files @($hit)
+            $selected = selectNarrowHits $record "見積\見" $false
+            $selected.Count | Should -Be 1
+            $selected[0].FolderMatch | Should -Be $true
+            $hit.FolderMatch | Should -Be $false
+        }
+
         It "selectNarrowHits: 一致する行だけ選ぶ" {
             $record = newSearchRecord $script:req @("C:\idx") $script:files $script:hits
             $selected = selectNarrowHits $record "見積書" $false

@@ -3,6 +3,34 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\load.ps1"
 }
 
+Describe "readIngestedRelPaths" -Tag Io {
+    It "状態が「済」と「失敗」の行を返し、「失敗」の行は「エラー」の列を理由に持つ" {
+        $path = Join-Path $TestDrive "status_names.tsv"
+        writeStatusFile @([pscustomobject]@{ Path = "C:\data"; Name = "data" }) @(
+            (newStatusRow "data\済.xlsx" -state ${stateDone})
+            (newStatusRow "data\失敗.xlsx" -state ${stateFailed} -errorMessage "読み取りパスワードが設定されているため開けません")
+            (newStatusRow "data\新規.xlsx" -state ${stateNew})
+        ) $path
+        $script:searchFileNameCache = @{ Path = ""; Stamp = ""; RelPaths = $null; Errors = $null }
+
+        $ingested = readIngestedRelPaths $path
+
+        # 取り込み一覧の行の順のまま（並べるのは selectFileNameTargets）
+        @($ingested.RelPaths) | Should -Be @("data\済.xlsx", "data\失敗.xlsx")
+        $ingested.Errors.Count | Should -Be 1
+        $ingested.Errors["DATA\失敗.xlsx"] | Should -Be "読み取りパスワードが設定されているため開けません"
+        $ingested.Stamp | Should -Not -Be ""
+        # 取り込み一覧が変わらなければ使い回す（理由も同じ）
+        (readIngestedRelPaths $path).Errors["data\失敗.xlsx"] | Should -Be "読み取りパスワードが設定されているため開けません"
+    }
+
+    It "取り込み一覧が無ければ空" {
+        $ingested = readIngestedRelPaths (Join-Path $TestDrive "none.tsv")
+        $ingested.RelPaths.Count | Should -Be 0
+        $ingested.Errors.Count | Should -Be 0
+    }
+}
+
 Describe "toResultLine" -Tag Io {
     It "ブック名・場所・種別・行番号・該当行をタブ区切りにする（場所・種別は画面と同じ表示）" {
         toResultLine "book.xlsx" "Sheet1" 12 "時刻`t12:34:56" | Should -Be "book.xlsx`t[シート]Sheet1`tセル`t12`t時刻`t12:34:56"

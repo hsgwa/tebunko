@@ -161,6 +161,14 @@ Describe "ファイル名検索の行のプレビュー" -Tag Unit {
         getPreviewPlaceholderText $State | Should -Be $Expected
     }
 
+    It "getPreviewPlaceholderText: 取り込みに失敗したファイルは理由（<Reason>）を括弧に入れる" -ForEach @(
+        @{ Reason = "読み取りパスワードが設定されているため開けません"; Expected = "このファイルは取り込めなかったため、中身を表示できません（読み取りパスワードが設定されているため開けません）。ファイルの中身は［開く］で確かめてください。" }
+        @{ Reason = " 開けません。 "; Expected = "このファイルは取り込めなかったため、中身を表示できません（開けません）。ファイルの中身は［開く］で確かめてください。" }
+        @{ Reason = ""; Expected = "このファイルは取り込めなかったため、中身を表示できません。ファイルの中身は［開く］で確かめてください。" }
+    ) {
+        getPreviewPlaceholderText "ingestFailed" $Reason | Should -Be $Expected
+    }
+
     It "getFileNamePreviewTitle: 相対フォルダ（<RelDir>）があれば前に付け、最初の場所（<Place>）があれば間に入れ、種別は「ファイル名」" -ForEach @(
         @{ RelDir = "営業\2024"; Place = "[シート]見積書"; Expected = "営業\2024\見積.xlsx ・ [シート]見積書 ・ ファイル名" }
         @{ RelDir = "営業\2024"; Place = ""; Expected = "営業\2024\見積.xlsx ・ ファイル名" }

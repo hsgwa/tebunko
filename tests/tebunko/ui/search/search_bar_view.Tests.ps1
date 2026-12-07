@@ -16,6 +16,8 @@ Describe "describeSearchOption" -Tag Unit {
         @{ name = "図形・コメントを外したら出す"; option = @{ CaseSensitive = $false; IncludeShapes = $false; IncludeComments = $false }; expected = "図形を除く・コメントを除く" }
         @{ name = "コメントだけ外したらコメントだけ出す"; option = @{ CaseSensitive = $false; IncludeComments = $false }; expected = "コメントを除く" }
         @{ name = "ファイル名も検索するなら出す"; option = @{ CaseSensitive = $false; IncludeFileNames = $true }; expected = "ファイル名も検索" }
+        @{ name = "フォルダ名も照合するなら、そのことも出す"; option = @{ IncludeFileNames = $true; IncludeFolderNames = $true }; expected = "ファイル名（フォルダ名を含む）も検索" }
+        @{ name = "ファイル名を検索しなければ、フォルダ名の設定は出さない"; option = @{ IncludeFileNames = $false; IncludeFolderNames = $true }; expected = "" }
         @{ name = "ファイル名を検索しないなら出さない"; option = @{ CaseSensitive = $false; IncludeFileNames = $false }; expected = "" }
     ) {
         param ($name, $option, $expected)

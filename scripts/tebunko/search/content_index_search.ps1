@@ -903,12 +903,13 @@ function searchFileNames {
         [string]$fileFilter,
         [string]$root,
         [int]$limit = 0,
-        $stopSignal = $null
+        $stopSignal = $null,
+        [bool]$folderNames = $false   # フォルダ名も照合する（matchFileNames）
     )
 
     $search = newSearchRegex $word $simpleMatch $caseSensitive
     try {
-        return (matchFileNames $targets $search (newFileFilter $fileFilter) $root $limit $stopSignal)
+        return (matchFileNames $targets $search (newFileFilter $fileFilter) $root $limit $stopSignal $folderNames)
     } catch [System.Text.RegularExpressions.RegexMatchTimeoutException] {
         throw ${contentIndexTimeoutMessage}
     }

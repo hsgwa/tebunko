@@ -159,7 +159,20 @@
             <MenuItem StaysOpenOnClick="True">
               <MenuItem.Header>
                 <CheckBox x:Name="FileNameCheck" Content="ファイル名"
-                          ToolTip="オンにすると、取り込めたファイルの名前とフォルダ（インデックス名の下からのパス）も検索します（種別が「ファイル名」の結果）" />
+                          ToolTip="オンにすると、ファイルの名前も検索します（種別が「ファイル名」の結果。取り込みに失敗したファイルも含みます）" />
+              </MenuItem.Header>
+            </MenuItem>
+            <!-- ファイル名の照合の範囲。［ファイル名］がオフのときは押せない（search_bar.ps1 の updateScopeButton） -->
+            <MenuItem StaysOpenOnClick="True">
+              <MenuItem.Header>
+                <RadioButton x:Name="FileNameOnlyRadio" GroupName="FileNameScope" Content="名前だけ　（既定）" Margin="20,0,0,0"
+                             ToolTip="ファイルの名前だけを照合します（例: 見積書.xlsx）" />
+              </MenuItem.Header>
+            </MenuItem>
+            <MenuItem StaysOpenOnClick="True">
+              <MenuItem.Header>
+                <RadioButton x:Name="FolderNameRadio" GroupName="FileNameScope" Content="フォルダ名も含む" Margin="20,0,0,0"
+                             ToolTip="インデックス名の下からのフォルダ名も照合します（例: 2024\見積\単価表.xlsx）。結果の「場所」の列で、どちらに一致したかが分かります" />
               </MenuItem.Header>
             </MenuItem>
           </ContextMenu>
