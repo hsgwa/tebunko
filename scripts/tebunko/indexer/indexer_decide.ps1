@@ -442,6 +442,47 @@ function convertFromIngestJournal {
     return $result
 }
 
+function getIngestJournalUnmerged {
+    # 前回のジャーナルの行と、そのときの取り込み一覧の相対パス（convertFromIngestJournal と同じもの）と、その復旧の内容（recovery。convertFromIngestJournal の戻り値）から、
+    # 前の回に取り込みを終えた（この回の行がある）のに、そのフォルダを本文インデックスに書き出す前に止まった元のファイルの相対パスを、始の順に返す。
+    # 取り込んだ本文を置き場に置かずにメモリで持っていたときは、その本文は消えているので、呼ぶ側が置き場を見て取り込み直しにする。
+    # 読まない（Valid が偽）・終がある（書き出せなかったフォルダの本文は置き場に残す決まり）・この回の行を決められない（Aligned が偽。始の仕事は Resume で全部やり直す）ときは空
+    param (
+        [string[]]$lines,
+        [string[]]$statusRelPaths,
+        $recovery
+    )
+
+    $unmerged = New-Object System.Collections.Generic.List[string]
+    if (!$recovery.Valid -or $recovery.Finished -or !$recovery.Aligned) {
+        return , $unmerged.ToArray()
+    }
+    $records = @($lines | Where-Object { $null -ne $_ -and $_.Trim() -ne "" } | ForEach-Object { , $_.Split("`t") })
+    $round = -1
+    for ($i = 0; $i -lt $records.Count; $i++) {
+        if ($records[$i][0] -ceq "回") { $round = $i }
+    }
+    $paths = @($statusRelPaths)
+    $roundRows = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    for ($i = [int]$records[$round][2]; $i -lt $paths.Count; $i++) {
+        [void]$roundRows.Add($paths[$i])
+    }
+    $folders = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($folder in @($recovery.Folders)) { [void]$folders.Add([string]$folder) }
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $checkedNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    for ($i = $round + 1; $i -lt $records.Count; $i++) {
+        $fields = $records[$i]
+        # 使えない相対パス（convertFromIngestJournal が読み飛ばすもの）は返さない
+        if ($fields[0] -cne "始" -or $fields.Count -lt 2 -or (testIndexRelPath $fields[1] $false $checkedNames)) { continue }
+        $rel = $fields[1]
+        if ($roundRows.Contains($rel) -and $folders.Contains([string][System.IO.Path]::GetDirectoryName($rel)) -and $seen.Add($rel)) {
+            $unmerged.Add($rel)
+        }
+    }
+    return , $unmerged.ToArray()
+}
+
 function convertToPendingRemoveLines {
     # 本文インデックスから外し終えていない、無くなった元のファイルの記録（pending_remove.tsv）の行を組み立てる。
     # 1 行 = "<置き場からのフォルダの相対パス><TAB><元のファイル名>"。entries は @{ Folder; Name } の並び（空のものは書かない）

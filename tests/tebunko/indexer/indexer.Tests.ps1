@@ -2543,6 +2543,26 @@ Describe "取り込みのジャーナルの復旧と書き出し（flushPendingP
         Should -Invoke publishIndexFolders -Times 1 -Exactly -Scope It -ParameterFilter { ((@($pending.Keys) | Sort-Object) -join "|") -eq $script:expectedKeys }
     }
 
+    It "取り込みを終えたのに書き出す前に止まった仕事のうち、置き場に TSV が無いものを取り込み直しにする（<name>）" -TestCases @(
+        @{ name = "行が「済」のものだけ。失敗の行はエラーを残す"; withStatus = $true; expected = @("営業\b.xlsx") }
+        @{ name = "取り込み一覧の前回の行を渡さないときは、行の状態を見ない"; withStatus = $false; expected = @("営業\b.xlsx", "営業\c.xlsx") }
+    ) {
+        param ($name, $withStatus, $expected)
+        # a は置き場に TSV がある（今の取り込み）。b・c は無い（本文をメモリで持っていて消えた）。d はこの回の行が無い（取り込み中に止まった）
+        $rc = newRecoverEnv @("始`t営業\a.xlsx`t1", "始`t営業\b.xlsx`t1", "始`t営業\c.xlsx`t1", "始`t営業\d.xlsx`t1")
+        $workspace = $rc.Workspace
+        writeStatusFile @([pscustomobject]@{ Path = "C:\共有\営業部"; Name = "営業" }) @(
+            (newStatusRow "営業\a.xlsx" "2024/01/01 00:00:00" "100" ${stateDone} "1" "2024/01/01 00:00:00" "" "1")
+            (newStatusRow "営業\b.xlsx" "2024/01/01 00:00:00" "100" ${stateDone} "1" "2024/01/01 00:00:00" "" "1")
+            (newStatusRow "営業\c.xlsx" "2024/01/01 00:00:00" "100" ${stateFailed} "0" "2024/01/01 00:00:00" "読めない" "1")
+        ) "$($workspace.Dir)\ingest_status.tsv"
+        $status = if ($withStatus) { readStatusFile "$($workspace.Dir)\ingest_status.tsv" } else { $null }
+        $result = recoverIngestJournal $rc.Ledger $rc.Journal $rc.Pending $rc.Channel $rc.Reporter $status
+        @($rc.Pending.Requeued | Sort-Object) | Should -Be $expected
+        @($result.Resume | ForEach-Object { $_.RelPath }) | Should -Be @("営業\d.xlsx")
+        Should -Invoke publishIndexFolders -Times 1 -Exactly -Scope It
+    }
+
     It "applyStartupRequeued: 取り込み直しの元のファイルの行をすぐ「未取り込み」・エラー空にして保存し、印を空にする（行が無いものは無視する）" {
         $rc = newRecoverEnv -folders @()
         $ledger = [StatusLedger]::new([pscustomobject]@{ StatusFile = "$TestDrive\apply_status.tsv" })
