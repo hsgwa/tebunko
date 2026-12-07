@@ -25,7 +25,7 @@
 # 版の印は「古い DLL と組み合わさらない」ための印で、DLL が改ざんされていないことの確かめではない。
 
 # 口の版（scripts\native\NativeInfo.cs の Contract と同じ値にする）
-$script:nativeContract = 4
+$script:nativeContract = 5
 # DLL の名前（固定。scripts\native\build.ps1 もこの名前で作る）
 $script:nativeDllName = "tebunko.core.dll"
 

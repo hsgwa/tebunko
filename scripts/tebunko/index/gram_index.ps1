@@ -25,8 +25,8 @@ ${gramPartDocuments} = "DOCS"     # 文書の表: 更新日時（int64 × 文書
 ${gramPartDictionary} = "DICT"    # 辞書: 2-gram の値（uint32 × 2-gram の数。昇順）・文書の一覧の始まり（int32 × (2-gram の数 + 1)）
 ${gramPartDocumentList} = "DOCL"  # 文書の一覧: 2-gram ごとの、それを含む文書の番号（int32 × 組の数。固定幅のまま。PowerShell が BlockCopy で読む）
 ${gramPartRecordList} = "RECL"    # 記録の一覧: 2-gram ごと・文書ごとの、その 2-gram を含む記録（行）の番号（記録まで の区画だけ。C# の部品が書く。PowerShell は読まない）
-${gramPartRecordTable} = "RECT"   # 記録の表: 文書ごとの、点の間隔ごとの記録の行の頭の文字の位置（本文の途中から読むため。記録まで の区画だけ。C# の部品が書く）
-${gramPartPlaceTable} = "PLAC"    # 場所の表: 文書ごとの、場所ごとの記録の範囲と、場所を決めたメタ情報の行（記録まで の区画だけ。C# の部品が書く）
+${gramPartRecordTable} = "REC2"   # 記録の表: 文書ごとの、点の間隔ごとの記録の行の頭の文字の位置（本文の途中から読むため。記録まで の区画だけ。C# の部品が書く）
+${gramPartPlaceTable} = "PLA2"    # 場所の表: 文書ごとの、場所ごとの記録の範囲と、場所を決めたメタ情報の行（記録まで の区画だけ。C# の部品が書く）
 
 # よく出る 2-gram（記録の一覧を持たず、文書までにする 2-gram）の線。区画の 2-gram の数の千分率（切り上げ。今は上位 0.5%）。
 # C# の部品には作る頼みで渡す（C# は写しを持たない）
@@ -93,9 +93,12 @@ function getGramRecordQueryLayout {
     # 区画（見出し header。convertFromGramSegmentHeader の結果）を、行まで（同じ記録が全部の節を満たす文書だけ）引けるときに、
     # C# の部品（queryNativeGramSegment）に渡す部分の場所を返す。引けないとき（細かさが 記録まで でない・記録の一覧が無いか、
     # 文書の一覧より前にある・長さが塊の始まりの表より短い）は $null（その区画は文書の一覧だけで、ファイルまで絞る）。
-    # 記録の一覧の中身が決まりに合うか（塊の始まり・項目・記録の番号）は、引くときに C# が確かめ、合わなければ文書まで に倒す
+    # 記録の一覧の中身が決まりに合うか（塊の始まり・項目・記録の番号）は、引くときに C# が確かめ、合わなければ文書まで に倒す。
+    # 記録の表（REC2）と場所の表（PLA2）が両方あり、文書の一覧より後ろにあって、tables が真なら、その場所と長さも返す
+    # （候補の行だけを本文の途中から読む道しるべ。無い・前に読めなかった区画は RecordTablePos・PlaceTablePos が -1 で、その区画の文書は頭から全部読む）
     param (
-        $header
+        $header,
+        [bool]$tables = $true
     )
 
     if ($null -eq $header -or $header.Granularity -cne ${gramGranularityRecord}) {
@@ -103,13 +106,19 @@ function getGramRecordQueryLayout {
     }
     $list = $header.Parts[${gramPartRecordList}]
     $layout = $header.Layout
-    if ($null -eq $list -or $list.Offset -lt $layout.PostingsPos + 4L * $header.PostingCount -or $list.Length -lt 16L + 8L * $header.GramCount) {
+    $postingsEnd = $layout.PostingsPos + 4L * $header.PostingCount
+    if ($null -eq $list -or $list.Offset -lt $postingsEnd -or $list.Length -lt 16L + 8L * $header.GramCount) {
         return $null
     }
+    $recordTable = $header.Parts[${gramPartRecordTable}]
+    $placeTable = $header.Parts[${gramPartPlaceTable}]
+    $hasTables = $tables -and $null -ne $recordTable -and $null -ne $placeTable -and $recordTable.Offset -ge $postingsEnd -and $placeTable.Offset -ge $postingsEnd
     return @{
         FileCount = [int]$header.FileCount; GramCount = [int]$header.GramCount; RecordsPos = [long]$layout.RecordsPos
         GramsPos = [long]$layout.GramsPos; OffsetsPos = [long]$layout.OffsetsPos; PostingsPos = [long]$layout.PostingsPos
         RecordListPos = [long]$list.Offset; RecordListLength = [long]$list.Length
+        RecordTablePos = $(if ($hasTables) { [long]$recordTable.Offset } else { -1L }); RecordTableLength = $(if ($hasTables) { [long]$recordTable.Length } else { 0L })
+        PlaceTablePos = $(if ($hasTables) { [long]$placeTable.Offset } else { -1L }); PlaceTableLength = $(if ($hasTables) { [long]$placeTable.Length } else { 0L })
     }
 }
 
@@ -408,7 +417,8 @@ function selectGramFiles {
     # 外してよいのは、新しい区画から順に探して最初に載っていた区画で、更新日時と大きさが同じで、検索語の 2-gram を含まないファイルだけ。
     # どの区画にも載っていない・更新日時か大きさが違うファイルは、必ず照合する。
     #   segments: 新しい順の区画（@{ Names（相対パス。大文字と小文字を区別せず昇順）; Ticks; Sizes; Candidates（HashSet[int]。Names の番号） }）
-    # @{ Files; Excluded（外した数） } を返す
+    # @{ Files; Excluded（外した数）; Segments・Positions（Files と同じ並び。そのファイルを候補と決めた区画の segments の番号と、その区画の Names の番号。
+    #   区画で決めなかった（どの区画にも無い・更新日時か大きさが違う）ファイルは -1） } を返す
     param (
         [object[]]$items,
         [object[]]$segments
@@ -416,26 +426,35 @@ function selectGramFiles {
 
     $comparer = [System.StringComparer]::OrdinalIgnoreCase
     $kept = New-Object System.Collections.Generic.List[object]
+    $keptSegments = New-Object System.Collections.Generic.List[int]
+    $keptPositions = New-Object System.Collections.Generic.List[int]
     $excluded = 0
     foreach ($item in $items) {
         $keep = $true
-        foreach ($segment in $segments) {
+        $decided = -1
+        $at = -1
+        for ($s = 0; $s -lt $segments.Count; $s++) {
+            $segment = $segments[$s]
             $position = [Array]::BinarySearch($segment.Names, [string]$item.RelPath, $comparer)
             if ($position -lt 0) {
                 continue
             }
             if ($segment.Ticks[$position] -eq [long]$item.Ticks -and $segment.Sizes[$position] -eq [long]$item.Size) {
                 $keep = $segment.Candidates.Contains($position)
+                $decided = $s
+                $at = $position
             }
             break
         }
         if ($keep) {
             $kept.Add($item)
+            $keptSegments.Add($decided)
+            $keptPositions.Add($at)
         } else {
             $excluded++
         }
     }
-    return @{ Files = $kept.ToArray(); Excluded = $excluded }
+    return @{ Files = $kept.ToArray(); Excluded = $excluded; Segments = $keptSegments.ToArray(); Positions = $keptPositions.ToArray() }
 }
 
 function sortGramItemsByName {
