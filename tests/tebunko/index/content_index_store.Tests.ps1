@@ -585,4 +585,39 @@ Describe "分けた塊のファイルの部品（writeContentIndexPart・readCon
 
         @($chain | ForEach-Object { $_.Path } | Sort-Object) | Should -Be @($own | ForEach-Object { $_.FullName } | Sort-Object)
     }
+
+    It "findContentIndexBookHead: 元のファイル（<Book>）の最初の場所の、本文インデックスのファイルと場所を返す。無ければ null" -ForEach @(
+        @{ Book = "A.csv"; Part = 1; Found = $true }
+        @{ Book = "B.csv"; Part = 0; Found = $true }
+        @{ Book = "無い.csv"; Part = 0; Found = $false }
+        @{ Book = "A.xlsx"; Part = 0; Found = $false }
+    ) {
+        $dir = newSplitFolder "book_head"
+
+        $head = findContentIndexBookHead $TestDrive "book_head" $Book
+
+        if (!$Found) {
+            $head | Should -BeNullOrEmpty
+            return
+        }
+        $head.Location | Should -Be "S"
+        # 分けた元のファイル（B.csv）は、場所の 1 行目がある塊のファイル
+        $places = readContentIndexPlaces (readContentIndexText $head.Path)
+        @($places | Where-Object { $_.Book -eq $Book -and $_.FirstLine -eq 1 }).Count | Should -Be 1
+        if ($Part -gt 0) { [System.IO.Path]::GetFileName($head.Path) | Should -Be (getContentIndexFileName "csv" $Part) }
+        [System.IO.Path]::GetDirectoryName($head.Path) | Should -Be $dir
+    }
+
+    It "findContentIndexBookHead: 検索のキャッシュに内容があれば、ファイルを読み直さない。フォルダが無ければ null" {
+        $dir = newSplitFolder "book_head_cache"
+        $cache = newTsvTextCache
+        $path = Join-Path $dir (getContentIndexFileName "csv" 1)
+        $info = [System.IO.FileInfo]::new($path)
+        $rs = [string][char]0x1E
+        $text = ((@("$rs 版=2", "$rs ファイル名=A.csv", "$rs 部分=キャッシュ", "x") -join "`n") + "`n")
+        [void]$cache.Texts.TryAdd((toLongPath $path), [object[]]@($info.LastWriteTimeUtc.Ticks, $info.Length, $text, $null, 0))
+
+        (findContentIndexBookHead $TestDrive "book_head_cache" "A.csv" $cache).Location | Should -Be "キャッシュ"
+        findContentIndexBookHead $TestDrive "無いフォルダ" "A.csv" | Should -BeNullOrEmpty
+    }
 }

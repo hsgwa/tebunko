@@ -153,15 +153,19 @@ Describe "getPreviewTrim" -Tag Unit {
 }
 
 Describe "ファイル名検索の行のプレビュー" -Tag Unit {
-    It "getPreviewPlaceholderText: 行を選んでいないときと、ファイル名検索の行を選んだときの案内" {
-        getPreviewPlaceholderText | Should -Be "行を選ぶと、その前後を表示します。"
-        getPreviewPlaceholderText $true | Should -Be "ファイル名（フォルダを含む）に一致した行です。ファイルの中身は［開く］で確かめてください。"
+    It "getPreviewPlaceholderText: 案内（<State>）" -ForEach @(
+        @{ State = ""; Expected = "行を選ぶと、その前後を表示します。" }
+        @{ State = "fileEmpty"; Expected = "このファイルには、検索できる文字がありません。ファイルの中身は［開く］で確かめてください。" }
+        @{ State = "fileFailed"; Expected = "中身を読めませんでした。ファイルの中身は［開く］で確かめてください。" }
+    ) {
+        getPreviewPlaceholderText $State | Should -Be $Expected
     }
 
-    It "getFileNamePreviewTitle: 相対フォルダ（<RelDir>）があれば前に付け、種別は「ファイル名」" -ForEach @(
-        @{ RelDir = "営業\2024"; Expected = "営業\2024\見積.xlsx ・ ファイル名" }
-        @{ RelDir = ""; Expected = "見積.xlsx ・ ファイル名" }
+    It "getFileNamePreviewTitle: 相対フォルダ（<RelDir>）があれば前に付け、最初の場所（<Place>）があれば間に入れ、種別は「ファイル名」" -ForEach @(
+        @{ RelDir = "営業\2024"; Place = "[シート]見積書"; Expected = "営業\2024\見積.xlsx ・ [シート]見積書 ・ ファイル名" }
+        @{ RelDir = "営業\2024"; Place = ""; Expected = "営業\2024\見積.xlsx ・ ファイル名" }
+        @{ RelDir = ""; Place = ""; Expected = "見積.xlsx ・ ファイル名" }
     ) {
-        getFileNamePreviewTitle $RelDir "見積.xlsx" | Should -Be $Expected
+        getFileNamePreviewTitle $RelDir "見積.xlsx" $Place | Should -Be $Expected
     }
 }

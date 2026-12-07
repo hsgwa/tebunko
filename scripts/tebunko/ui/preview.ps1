@@ -36,13 +36,69 @@ function clearDetail {
 }
 
 function showFileNameDetail {
-    # ファイル名検索の行を選んだときのプレビュー。本文を読まず（本文インデックスのファイルが無い）、題と案内だけを出す。開く・フォルダを開くは使える
+    # ファイル名検索の行を選んだときのプレビュー。ファイルの最初の場所（Excel は最初のシート、Word は 1 ページ目など）を 1 行目から出す。
+    # 一致した行は無いので、色の付いた行は無い。下へスクロールすると、ほかの行と同じく続きを読む。
+    # 読む本文インデックスのファイルと場所は、別のスレッドで探す（findContentIndexBookHead）。読み終わったら applyFileNameDetail
     param (
         $row
     )
 
     $script:previewRequest++   # 読んでいる途中の前の行の結果は捨てる
     $script:previewRow = $row
+    startJob {
+        param ($id, $root, $relDir, $book, $count, $cache, $marks)
+        try {
+            $head = findContentIndexBookHead $root $relDir $book $cache
+            if ($null -eq $head) {
+                @{ Id = $id; Empty = $true }
+            } else {
+                $result = readContentIndexLinesAcrossParts $head.Path $book $head.Location 1 $count $cache $marks
+                @{ Id = $id; Path = $head.Path; Location = $head.Location; Context = @($result.Rows); End = $result.End; Marks = $result.Marks }
+            }
+        } catch {
+            @{ Id = $id; Failed = $true }
+        }
+    } @($script:previewRequest, $row.Root, $row.RelDir, $row.Book, (${previewFirstLines} * 2), $script:tsvCache, $script:previewMarks) {
+        param ($output, $errorText)
+        applyFileNameDetail $output $errorText
+    }
+}
+
+function applyFileNameDetail {
+    # showFileNameDetail の読み込みの結果を出す。中身があれば表（applyDetail）、無ければ案内（showFileNamePlaceholder）
+    param (
+        $output,
+        $errorText
+    )
+
+    $hasOutput = $output -and $output.Count -gt 0
+    if ($hasOutput -and $output[0].Id -ne $script:previewRequest) {
+        return
+    }
+    $row = $script:previewRow
+    if ($null -eq $row -or (!$hasOutput -and !$errorText)) { return }
+    $result = $(if ($hasOutput) { $output[0] } else { $null })
+    if ($null -ne $result -and !$result.Failed -and !$result.Empty -and @($result.Context).Count -gt 0) {
+        $row.PreviewPath = $result.Path
+        $row.PreviewLocation = $result.Location
+        $script:previewMarks = $result.Marks
+        applyDetail $row $result.Context $result.Marks $result.End
+        return
+    }
+    $state = $(if ($null -ne $result -and !$result.Failed) { "fileEmpty" } else { "fileFailed" })
+    showFileNamePlaceholder $row $state
+}
+
+function showFileNamePlaceholder {
+    # ファイル名検索の行で、中身を出せないときのプレビュー。表を出さず、題と案内（getPreviewPlaceholderText の state）だけを出す。開く・フォルダを開くは使える
+    param (
+        $row,
+        [string]$state
+    )
+
+    if (!$row.Equals((getCurrentHitRow))) {
+        return
+    }
     $ui.PreviewHeader.ItemsSource = $null
     $ui.PreviewHeaderPanel.DataContext = $null
     $ui.PreviewRows.ItemsSource = $null
@@ -51,8 +107,20 @@ function showFileNameDetail {
     $ui.DetailTitle.Text = $title
     $ui.DetailTitle.ToolTip = $title
     $ui.PreviewHeaderScroll.Visibility = "Collapsed"
-    $ui.PreviewPlaceholder.Text = getPreviewPlaceholderText $true
+    $ui.PreviewPlaceholder.Text = getPreviewPlaceholderText $state
     $ui.PreviewPlaceholder.Visibility = "Visible"
+}
+
+function getPreviewSource {
+    # 行のプレビューで読む本文インデックスのファイルと場所（@{ Path; Location }）。ファイル名検索の行は、最初の場所（showFileNameDetail が入れた値）
+    param (
+        $row
+    )
+
+    if ($row.IsFileName) {
+        return @{ Path = $row.PreviewPath; Location = $row.PreviewLocation }
+    }
+    return @{ Path = [System.IO.Path]::Combine($row.Root, $row.RelPath); Location = $row.Location }
 }
 
 function showDetail {
@@ -125,7 +193,11 @@ function applyDetail {
     $path = if ($row.RelDir) { "$($row.RelDir)\$($row.Book)" } else { $row.Book }
     $table = $row.BuildPreview([int[]]@($context | ForEach-Object { $_.LineNumber }), [string[]]@($context | ForEach-Object { $_.Line }))
 
-    $title = formatDisplayText "${path} ・ $($row.PlaceDisplay) ・ $($row.Kind)"
+    $title = if ($row.IsFileName) {
+        formatDisplayText (getFileNamePreviewTitle $row.RelDir $row.Book (describePlace $row.Book $row.PreviewLocation).Place)
+    } else {
+        formatDisplayText "${path} ・ $($row.PlaceDisplay) ・ $($row.Kind)"
+    }
     $ui.DetailTitle.Text = $title
     $ui.DetailTitle.ToolTip = $title
 
@@ -236,6 +308,7 @@ function startReadMore {
     # 読む行・番号は、読み足す表のもの（行を切り替えている間も、古い表に別の行の番号を混ぜない）
     $table = $script:previewTable
     $row = $table.Owner
+    $source = getPreviewSource $row
     markTrace "preview" "続きを読む: 始め ($($request.Side))"
     $table.ShowMessage($request.Side, "読み込み中…")
     startJob {
@@ -246,7 +319,7 @@ function startReadMore {
         } catch {
             @{ Id = $id; Side = $side; Failed = $true }
         }
-    } @($table.Request, $request.Side, [System.IO.Path]::Combine($row.Root, $row.RelPath), $row.Book, $row.Location, $request.FirstLine, $request.Count, $script:tsvCache, $table.Marks) {
+    } @($table.Request, $request.Side, $source.Path, $row.Book, $source.Location, $request.FirstLine, $request.Count, $script:tsvCache, $table.Marks) {
         param ($output, $errorText)
         applyReadMore $output $errorText
     }

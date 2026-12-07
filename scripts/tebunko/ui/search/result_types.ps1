@@ -489,7 +489,9 @@ class HitRow : NotifyBase {
     [bool]$IsText          # テキストの拡張子（.txt 等）の行か（describeHitPlace・open_source.ps1 が使う。呼び出し側が入れる）
     [bool]$IsObjectPlace
     [bool]$IsCellPrefixed   # 行の先頭がセル番地 + タブの場所（Excel の図形・コメント）か（testCellPrefixedPlace。行を作る側が入れる。既定は $false = セル番地を出さない・選ばない）
-    [bool]$IsFileName       # ファイル名検索のヒットの行か（testFileNameHit。行を作る側が入れる。場所・セル番地を出さず、プレビューは本文を読まない）
+    [bool]$IsFileName       # ファイル名検索のヒットの行か（testFileNameHit。行を作る側が入れる。場所・セル番地を出さず、プレビューはファイルの最初の場所の 1 行目から出す）
+    [string]$PreviewPath    # ファイル名検索の行のプレビューで読む本文インデックスのファイル（findContentIndexBookHead。プレビューが入れる。ほかの行は空）
+    [string]$PreviewLocation # 同じく、読む場所（最初の場所。行の Location は空のまま）
     [string]$MatchCell
     [int]$MatchCount        # 1 行のうち一致したセルの数（Excel のセルの行だけ。図形・コメントは 0 か 1）
     [string]$DisplayLine

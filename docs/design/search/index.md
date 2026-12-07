@@ -105,7 +105,7 @@ flowchart TD
 
 ## ファイル名検索
 
-検索の要求の `IncludeFileNames` が立っていれば、本文に加えて、元のファイルの名前とフォルダを照合する。画面では、検索条件の［検索の対象 ▾］の［ファイル名］で切り替え、`setting.config` の `includeFileNames` に保存する（[検索タブ](../gui/search-tab.md)）。結果の表・プレビュー・開くでは、ファイル名のヒットの行（`HitRow.IsFileName`）は場所を空・種別を `ファイル名` にし、本文を読まず、場所へは飛ばない（[選択行のプレビュー](../gui/preview.md)・[元のファイルを開く](../gui/open-file.md)）。
+検索の要求の `IncludeFileNames` が立っていれば、本文に加えて、元のファイルの名前とフォルダを照合する。画面では、検索条件の［検索の対象 ▾］の［ファイル名］で切り替え、`setting.config` の `includeFileNames` に保存する（[検索タブ](../gui/search-tab.md)）。結果の表・プレビュー・開くでは、ファイル名のヒットの行（`HitRow.IsFileName`）は場所を空・種別を `ファイル名` にする。プレビューはファイルの最初の場所を 1 行目から出し、開くときは場所へは飛ばない（[選択行のプレビュー](../gui/preview.md)・[元のファイルを開く](../gui/open-file.md)）。
 
 | 項目 | 仕様 |
 |---|---|

@@ -168,6 +168,16 @@ BeforeAll {
         $row.IsExcel = ((getContentIndexFileKind $book) -eq "Excel")
         return $row
     }
+
+    function newFileNameRow {
+        # ファイル名検索のヒットの行（営業部\2024 の book。場所は空・行番号は 0）
+        param ([string]$book)
+        $row = [HitRow]::Create("営業部", "$TestDrive\index", "", "営業部\2024", $book, $book, "", 0, "2024\$book", "見積", [regex]"見積")
+        $row.IsExcel = ((getContentIndexFileKind $book) -eq "Excel")
+        $row.IsFileName = $true
+        $row.Kind = "ファイル名"
+        return $row
+    }
 }
 
 Describe "clearDetail" -Tag Unit {
@@ -281,21 +291,48 @@ Describe "showDetail" -Tag Io {
         $ui.PreviewPlaceholder.Visibility | Should -Be "Visible"
     }
 
-    It "ファイル名検索の行は本文を読まず、題と案内だけを出し、開くボタンは使える" {
-        $row = [HitRow]::Create("営業部", "$TestDrive\index", "", "営業部\2024", "見積.xlsx", "見積.xlsx", "", 0, "2024\見積.xlsx", "見積", [regex]"見積")
-        $row.IsExcel = $true
-        $row.IsFileName = $true
-        $row.Kind = "ファイル名"
+    It "ファイル名検索の行（Excel）は、そのファイルの最初のシートを 1 行目から出し、色の付いた行は無い。題は最初の場所と「ファイル名」" {
+        # 同じフォルダの本文インデックスのファイルに、ほかの元のファイルと、2 つのシートを持つ見積.xlsx を入れる
+        $path = "$TestDrive\index\営業部\2024\content_index.xlsx.001.tsv"
+        [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path))
+        writeContentIndexFile $path (convertToContentIndexText @(
+            @{ Name = "別.xlsx"; Places = @(@{ Place = "別のシート"; Text = "`t別の行`r`n" }) }
+            @{ Name = "見積.xlsx"; Places = @(@{ Place = "見積書"; Text = "`t品名`t金額`r`n`tりんご`t100`r`n" }, @{ Place = "明細"; Text = "`t明細の行`r`n" }) }
+        ))
+        $row = newFileNameRow "見積.xlsx"
         $fake.Current = $row
-        Mock startJob { }
 
         showDetail
 
-        Should -Invoke startJob -Times 0 -Exactly -Scope It
-        $ui.DetailTitle.Text | Should -Be "営業部\2024\見積.xlsx ・ ファイル名"
+        $ui.DetailTitle.Text | Should -Be "営業部\2024\見積.xlsx ・ [シート]見積書 ・ ファイル名"
+        $ui.PreviewPlaceholder.Visibility | Should -Be "Collapsed"
+        $ui.PreviewHeaderScroll.Visibility | Should -Be "Visible"
+        @($script:previewTable.Rows | ForEach-Object { $_.LineNumber }) | Should -Be @(1, 2)
+        @($script:previewTable.Rows | Where-Object { $_.IsHitRow }).Count | Should -Be 0
+        $ui.OpenButton.IsEnabled | Should -Be $true
+        $ui.OpenFolderButton.IsEnabled | Should -Be $true
+        $row.Location | Should -Be ""
+        # 続きを読むときも、同じファイル・場所を読む
+        $source = getPreviewSource $row
+        $source.Path | Should -Be $path
+        $source.Location | Should -Be "見積書"
+    }
+
+    It "ファイル名検索の行は、中身が無ければ「<State>」の案内を出し、開くボタンは使える" -ForEach @(
+        @{ State = "fileEmpty"; Fail = $false }
+        @{ State = "fileFailed"; Fail = $true }
+    ) {
+        $row = newFileNameRow "空のメモ.txt"
+        $fake.Current = $row
+        if ($Fail) { Mock findContentIndexBookHead { throw "読めない" } }
+
+        showDetail
+
+        $ui.DetailTitle.Text | Should -Be "営業部\2024\空のメモ.txt ・ ファイル名"
         $ui.PreviewHeaderScroll.Visibility | Should -Be "Collapsed"
         $ui.PreviewPlaceholder.Visibility | Should -Be "Visible"
-        $ui.PreviewPlaceholder.Text | Should -Be (getPreviewPlaceholderText $true)
+        $ui.PreviewPlaceholder.Text | Should -Be (getPreviewPlaceholderText $State)
+        $script:previewTable | Should -BeNullOrEmpty
         $ui.OpenButton.IsEnabled | Should -Be $true
         $ui.OpenFolderButton.IsEnabled | Should -Be $true
         $row.MatchCell | Should -Be ""
