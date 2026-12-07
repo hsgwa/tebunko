@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-    W["gh workflow run perf.yml<br>ref・scale・count・ingest・books・typing・full_export<br>base_ref・rounds・words・reuse_pack・scattered・defender・cold・share・native・gram_steps"] --> DATA["tebunko-perfdata の new_index.ps1<br>でデータを生成"]
+    W["gh workflow run perf.yml<br>ref・scale・count・ingest・books・typing・full_export<br>base_ref・rounds・words・reuse_pack・scattered・defender・cold・share・native・gram_steps・cold_parts"] --> DATA["tebunko-perfdata の new_index.ps1<br>でデータを生成"]
     DATA --> DEF["Defender のリアルタイム保護を有効にする<br>（defender = 1 のときだけ）"]
     DEF -.-> CMP & SEARCH
     W --> SCAT["散らばる語のデータを生成<br>（scattered = 1 のときだけ）"]
@@ -92,6 +92,10 @@ gh workflow run perf.yml -f ref=<測る ref> -f scale=0.1 -f ingest=200
   - インデックス作成の後: `cold` が `1` なら、`measure_perf.ps1` はインデックス作成（pack と gram 索引）の後、置き場のボリュームの読みが落ち着くまで待ってから検索を測る（`Run.IndexSettle`。Summary の「冷えた 1 回目」の節に待った秒が出る）。書き出しの後始末や Defender の走査の読みが、1 語目の割合に混ざらないようにするため
   - 効かない範囲: 空にするのは OS のファイルキャッシュだけで、Defender の検査済みの控え（同じファイルを二度は検査しない）・ほかのプロセスの作業セット・作業フォルダと別のボリューム（`C:` の .NET や PowerShell）は冷えない。指標も作業フォルダのボリュームの読みだけを見る
   - 線: 見分けられる語で、冷えた 1 回目の割合が線（`measure_perf.ps1 -ColdMinRatio`。既定 0.5）を下回る（か測れない）語があれば、結果を書いた後に計測を失敗にする。線の決め方は下の「冷えた 1 回目の線」
+  - 内訳（`cold_parts` が `1` のとき。`base_ref` が空のときだけ）… 計測の段の後に、`tools/perf/measure_cold_parts.ps1` が `words` の語ごとに、冷えた 1 回目の時間を分けて測る。司令のスレッドと同じ用意（照合のプール・用意の空の検索）を済ませてから OS のファイルキャッシュを空にし、画面の検索と同じ関数をこのプロセスで呼ぶ。測り方を 3 つ、語と測り方ごとに新しいプロセスで 2 組（2 組目は順を逆にする）測り、組の中央値を Summary の「冷えた 1 回目の内訳」と artifact の `cold_parts.md`・`cold_parts.json` に出す。合否は置かない
+    - `asis` … 画面と同じ（照合のプールあり）。冷えた 1 回目・温まった 2 回目と 3 回目・キャッシュをもう一度空にした 4 回目（プロセスは温まり、ファイルだけ冷えている）。1 回目と 4 回目の差が、プロセスの中の初めての分（関数・照合のプール・C# の部品の初めての呼び出し）
+    - `pool` … 照合のプールの全部のスレッドで照合の関数を 1 回動かしてから（ファイルは読まない）、冷えた 1 回目。`asis` の 1 回目との差が、照合のプールの初めての分
+    - `serial` … プールを使わず、このスレッドで 1 つずつ照合する。列挙・gram 索引の絞り込み・ファイルごとの「開いて閉じるだけ」の時間と照合の時間を分ける（ファイルごとの値は `cold_parts.json` の `PerFile`）
   - 結果: 「検索」の節が「冷えた 1 回目」（語ごとの 1 回目の時間・ボリュームとプロセスが読んだ量・割合・3 回目以降の割合の中央値・冷えていたか）と「温まった 3 回目以降」（今までの表。時間の統計は 3 回目以降だけから作る。2 回目は、1 回目に読まなかった部分がまだ冷えていることがあるので、どちらにも入れない）に分かれる。`result.json` の `Search[].Cold`（形式の版 7。版 10 で、列挙が終わるまで `ListMs`・用意が済むまで `ReadyMs` を足した。`Distinguishable`・`Ok` は見分けられない語で `null`）、`metrics.csv` の `search_cold_*`・`search_warm_ratio`。`count` は 3 以上にする
 - 大きさとメモリの上限（`tools/perf/perf_limits.ps1`）… `-Index` を測った run で、次を Summary の「大きさとメモリの上限」の節・`result.json` の `Limits`・`metrics.csv`（`content_index_mb`・`gram_content_ratio`・`index_peak_working_set_mb`・`search_peak_working_set_mb`・`limit_problems`）に出し、上限を超えた項目があれば、結果を書いた後に失敗にする（理由は `Limits.Problems`）。上限が 0 以下の項目と、測れなかった項目（gram 索引を作らなかった版など）は判定せず、理由を `Limits.Notes` に書く
   - 索引の大きさ … gram 索引の合計 ÷ 本文インデックスの合計（バイトで求める）。上限は `measure_perf.ps1 -MaxGramRatio`（既定 1.0。[gram 索引の「前提」](../index-data/gram-index.md#前提)の「索引は本文インデックスより大きくしない」。本文インデックスの形は変えないので、分母は今の本文インデックスの大きさ）。判定は丸めないバイトで行い、丸めた比（`Limits.GramRatio`）は表示だけに使う。本文インデックスの合計は、pack を作らなかった・使い回したときも測る（`Index.ContentBytes`）。分子は `<作業フォルダ>\store\gram` の全部（perf の置き場は `store\content` にインデックスを 1 つだけ置く）
