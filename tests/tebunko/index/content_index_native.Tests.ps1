@@ -72,6 +72,54 @@ BeforeAll {
         return @{ Built = $built; Native = $native; PowerShell = $ps; NativeError = $nativeError; PowerShellError = $psError; NativeFiles = (readFolderBytes $a); PowerShellFiles = (readFolderBytes $b) }
     }
 
+    function script:moveBooksToMemory {
+        # フォルダ folder の直下の元のファイルごとのフォルダ（<元のファイル名>\<場所>.tsv）を読み、本文のまとめにメモリで渡す形
+        # （convertFolderToContentIndex の memoryBooks）にして返し、読んだフォルダを消す
+        param ([string]$folder)
+        $books = New-Object System.Collections.Generic.List[hashtable]
+        foreach ($sub in [System.IO.Directory]::GetDirectories($folder)) {
+            if (!(testIndexBookDir $sub)) { continue }
+            $places = New-Object System.Collections.Generic.List[hashtable]
+            foreach ($path in [System.IO.Directory]::GetFiles($sub, "*.tsv")) {
+                $places.Add(@{ Place = (convertIndexFileNameToPlace ([System.IO.Path]::GetFileNameWithoutExtension($path))); Text = [System.IO.File]::ReadAllText($path) })
+            }
+            $books.Add(@{ Name = [System.IO.Path]::GetFileName($sub); Places = $places.ToArray() })
+            [System.IO.Directory]::Delete($sub, $true)
+        }
+        return , $books.ToArray()
+    }
+
+    function script:invokeMemoryWays {
+        # 置き場 source を 3 つに写し、1 つは置き場の TSV のまま C# の道で、残りの 2 つは元のファイルごとのフォルダを読んでメモリの本文にし（moveBooksToMemory）、
+        # C# の道と PowerShell の道でまとめる。@{ Disk（置き場の TSV のときの assertSame の形）; Memory（メモリで渡したときの C# と PowerShell）; MemoryBuilt } を返す
+        param ([string]$source, [string[]]$removeBooks = @(), [long]$maxBytes = ${contentIndexFileMaxBytes})
+        $disk = invokeBothWays $source $removeBooks $maxBytes
+        $a = "$source-mcs"
+        $b = "$source-mps"
+        copyFolder $source $a
+        copyFolder $source $b
+        $memoryA = moveBooksToMemory $a
+        $memoryB = moveBooksToMemory $b
+        $core = getNativeCore
+        $built = [bool](buildNativeContentIndex $core (newContentIndexRequestFields $a $a $removeBooks $maxBytes $memoryA)).Done
+        $native = convertFolderToContentIndex $a $a $removeBooks $true $maxBytes $memoryA
+        setNativeCoreEnabled $false
+        try {
+            $ps = convertFolderToContentIndex $b $b $removeBooks $true $maxBytes $memoryB
+        } finally {
+            setNativeCoreEnabled $true
+        }
+        $memory = @{ Native = $native; PowerShell = $ps; NativeError = ""; PowerShellError = ""; NativeFiles = (readFolderBytes $a); PowerShellFiles = (readFolderBytes $b) }
+        return @{ Disk = $disk; Memory = $memory; MemoryBuilt = $built }
+    }
+
+    function script:assertMemorySame {
+        # メモリで渡した C# と PowerShell の道が同じで、置き場の TSV で渡したときとも同じ（ファイルの中身と戻り値）
+        param ($ways)
+        assertSame $ways.Memory
+        assertSame @{ Native = $ways.Memory.Native; PowerShell = $ways.Disk.PowerShell; NativeError = ""; PowerShellError = ""; NativeFiles = $ways.Memory.NativeFiles; PowerShellFiles = $ways.Disk.PowerShellFiles }
+    }
+
     function script:assertSame {
         param ($both)
         # 文字列は序数で比べる（Should -Be・-BeExactly はカルチャの比べで、ソフトハイフンなどだけが違う文字列を同じとみなすため）
@@ -366,6 +414,87 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         $seen | Should -Be $culture
         $both.Built | Should -Be $true
         assertSame $both
+    }
+
+    It "メモリで渡した本文も、C# の道と PowerShell の道で同じで、置き場の TSV で渡したときと同じ（<case>）" -TestCases @(
+        @{ case = "作りたて" }
+        @{ case = "前の本文インデックスとまぜる" }
+        @{ case = "名前がハイフンだけ違う" }
+    ) {
+        param ($case)
+        $dir = Join-Path $TestDrive ("memory-" + [guid]::NewGuid().ToString("N"))
+        $remove = @()
+        $maxBytes = ${contentIndexFileMaxBytes}
+        switch ($case) {
+            "作りたて" { newMixedFolder $dir }
+            "前の本文インデックスとまぜる" {
+                foreach ($i in 1..6) { newBookTsv $dir ("資料{0}.xlsx" -f $i) "S" (("行 $i " + ("あ" * 600)) + "`r`n単価 $i`r`n") }
+                [void](convertFolderToContentIndex $dir $dir @() $true 2048)
+                newBookTsv $dir "資料1.xlsx" "S" "更新した単価`r`n"
+                newBookTsv $dir "資料7.xlsx" "S" "足した`r`n"
+                $remove = @("資料3.xlsx")
+                $maxBytes = 2048
+            }
+            "名前がハイフンだけ違う" {
+                newBookTsv $dir "a-b.xlsx" "A" "一`r`n"
+                newBookTsv $dir "a-b.xlsx" "B" "二`r`n"
+                newBookTsv $dir "ab.xlsx" "A" "三`r`n"
+                newBookTsv $dir "ab.xlsx" "C" "四`r`n"
+            }
+        }
+        $ways = invokeMemoryWays $dir $remove $maxBytes
+        $ways.Disk.Built | Should -Be $true
+        $ways.MemoryBuilt | Should -Be $true
+        assertMemorySame $ways
+        $ways.Memory.Native.Native | Should -Be "built"
+    }
+
+    It "メモリで渡した本文が検索の上限に近いときも、C# は組み立てずに PowerShell の道でやり直し、結果は置き場の TSV のときと同じ" {
+        $dir = Join-Path $TestDrive "memory-large"
+        newBookTsv $dir "A.xlsx" "S" "a`r`n"
+        newBookTsv $dir "大.xlsx" "S" (("う" * 300) + "`r`n" + ("え" * 300) + "`r`n")
+        # 上限は、この It の中だけで小さくする（呼んだ関数は、この値を見る）
+        ${contentIndexSearchMaxBytes} = 1024
+        $ways = invokeMemoryWays $dir
+        $ways.Disk.Built | Should -Be $false
+        $ways.MemoryBuilt | Should -Be $false
+        assertMemorySame $ways
+        $ways.Memory.Native.NativeReason | Should -Be $ways.Disk.Native.NativeReason
+    }
+
+    It "同じ名前の前の回の残りのフォルダ（大文字と小文字だけ違う）は読まずに消し、メモリの本文を入れる。場所の無いメモリの本文は、残りのフォルダを消すだけ" {
+        $dir = Join-Path $TestDrive "memory-stale"
+        # 前の本文インデックスに 空.xlsx がある。前の回の残りのフォルダは a.XLSX（メモリの A.xlsx と大文字と小文字だけ違う）と 空.xlsx
+        newBookTsv $dir "空.xlsx" "S" "前の空`r`n"
+        [void](convertFolderToContentIndex $dir $dir @() $true)
+        newBookTsv $dir "a.XLSX" "古い" "古い a`r`n"
+        newBookTsv $dir "空.xlsx" "S" "古い空`r`n"
+        newBookTsv $dir "B.docx" "ページ001" "b`r`n"
+        $memory = @(
+            @{ Name = "A.xlsx"; Places = @(@{ Place = "S"; Text = "新しい a`r`n" }) }
+            @{ Name = "空.xlsx"; Places = @() }
+        )
+        $a = "$dir-cs"
+        $b = "$dir-ps"
+        copyFolder $dir $a
+        copyFolder $dir $b
+        $native = convertFolderToContentIndex $a $a @() $true ${contentIndexFileMaxBytes} $memory
+        setNativeCoreEnabled $false
+        try {
+            $ps = convertFolderToContentIndex $b $b @() $true ${contentIndexFileMaxBytes} $memory
+        } finally {
+            setNativeCoreEnabled $true
+        }
+        $both = @{ Native = $native; PowerShell = $ps; NativeError = ""; PowerShellError = ""; NativeFiles = (readFolderBytes $a); PowerShellFiles = (readFolderBytes $b) }
+        assertSame $both
+        $native.Native | Should -Be "built"
+        # 残りのフォルダは消え、TSV は B.docx も含めて残らない。前の本文インデックスの 空.xlsx はそのまま
+        @($both.NativeFiles.Keys | Where-Object { $_ -notlike "\content_index.*" }).Count | Should -Be 0
+        $text = $native.Texts -join ""
+        $text | Should -Match "新しい a"
+        $text | Should -Match "前の空"
+        $text | Should -Not -Match "古い"
+        $native.Books | Should -Be 3
     }
 
     It "足す・入れ替える・外すを乱数で繰り返しても、毎回同じ（種 <seed>）" -TestCases @(

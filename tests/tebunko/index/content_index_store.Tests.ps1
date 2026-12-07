@@ -19,6 +19,23 @@ BeforeAll {
         return publishIndexFolders $pending "$root\index"
     }
 
+    function script:moveBooksToMemory {
+        # フォルダ folder の直下の元のファイルごとのフォルダ（<元のファイル名>\<場所>.tsv）を読み、本文のまとめにメモリで渡す形
+        # （convertFolderToContentIndex の memoryBooks）にして返し、読んだフォルダを消す
+        param ([string]$folder)
+        $books = New-Object System.Collections.Generic.List[hashtable]
+        foreach ($sub in [System.IO.Directory]::GetDirectories($folder)) {
+            if (!(testIndexBookDir $sub)) { continue }
+            $places = New-Object System.Collections.Generic.List[hashtable]
+            foreach ($path in [System.IO.Directory]::GetFiles($sub, "*.tsv")) {
+                $places.Add(@{ Place = (convertIndexFileNameToPlace ([System.IO.Path]::GetFileNameWithoutExtension($path))); Text = [System.IO.File]::ReadAllText($path) })
+            }
+            $books.Add(@{ Name = [System.IO.Path]::GetFileName($sub); Places = $places.ToArray() })
+            [System.IO.Directory]::Delete($sub, $true)
+        }
+        return , $books.ToArray()
+    }
+
     function script:getFileHash {
         param ([string]$path)
         return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
@@ -436,6 +453,58 @@ Describe "名前がハイフン・全角半角・かな・アクセントなど�
         [void](updateFolderContentIndex $dir)
 
         convertToCharCodes (readBookNames "$dir\content_index.xlsx.001.tsv") | Should -Be (convertToCharCodes $names)
+    }
+}
+
+Describe "メモリで渡した元のファイルの本文（PowerShell の道）" -Tag Io {
+    BeforeAll {
+        $script:savedState = $script:nativeCoreState
+        $script:savedDisabled = $script:nativeCoreDisabled
+        setNativeCoreEnabled $false
+    }
+    AfterAll {
+        $script:nativeCoreState = $script:savedState
+        $script:nativeCoreDisabled = $script:savedDisabled
+    }
+
+    It "置き場の TSV のときと同じ本文インデックスのファイルと戻り値になる（前の本文インデックスとまぜる・外す）" {
+        $results = @{}
+        foreach ($way in "disk", "memory") {
+            $dir = Join-Path $TestDrive "memory_same\$way"
+            newTsv "$dir\前.xlsx\$(toIndexFileName "S")" @("前の単価")
+            newTsv "$dir\外す.docx\$(toIndexFileName "ページ001")" @("外す")
+            [void](convertFolderToContentIndex $dir $dir @() $true)
+            newTsv "$dir\見積.xlsx\$(toIndexFileName "S")" @("品名`t数量", "鉛筆`t3")
+            newTsv "$dir\見積.xlsx\$(toIndexFileName "売上[図形]")" @("B2`t注意")
+            newTsv "$dir\報告.docx\$(toIndexFileName "ページ001")" @("本文")
+            newTsv "$dir\前.xlsx\$(toIndexFileName "S")" @("入れ替えた単価")
+            $memory = if ($way -eq "memory") { moveBooksToMemory $dir } else { $null }
+            $result = convertFolderToContentIndex $dir $dir @("外す.docx") $true ${contentIndexFileMaxBytes} $memory
+            $files = [ordered]@{}
+            foreach ($path in @([System.IO.Directory]::GetFiles($dir, "*", [System.IO.SearchOption]::AllDirectories) | Sort-Object)) {
+                $files[$path.Substring($dir.Length)] = [System.IO.File]::ReadAllText($path)
+            }
+            $results[$way] = @{ Result = $result; Files = $files }
+        }
+        $results.memory.Files.Keys -join "|" | Should -BeExactly ($results.disk.Files.Keys -join "|")
+        foreach ($name in $results.disk.Files.Keys) { $results.memory.Files[$name] | Should -BeExactly $results.disk.Files[$name] }
+        foreach ($key in @("Books", "Tsv", "Chars", "Files", "Written")) {
+            $results.memory.Result[$key] | Should -Be $results.disk.Result[$key] -Because $key
+        }
+        $results.memory.Result.Tsv | Should -Be 4
+    }
+
+    It "publishIndexFolders は、フォルダごとのメモリの本文（memory）を渡し、無いフォルダは置き場の TSV だけでまとめる" {
+        $root = Join-Path $TestDrive "memory_publish"
+        $pending = newPublishTree $root
+        $memory = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $memory["$root\index\A"] = @(@{ Name = "メモリ.xlsx"; Places = @(@{ Place = "S"; Text = "メモリの単価`r`n" }) })
+        $result = publishIndexFolders $pending "$root\index" $memory
+        $result.Count | Should -Be 3
+        $a = readContentIndexText "$root\index\A\$(getContentIndexFileName "xlsx" 1)"
+        $a | Should -Match "メモリの単価"
+        $a | Should -Match "A の単価"
+        readContentIndexText "$root\index\B\$(getContentIndexFileName "xlsx" 1)" | Should -Not -Match "メモリの単価"
     }
 }
 
