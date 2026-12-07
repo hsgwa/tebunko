@@ -30,6 +30,7 @@ BeforeAll {
         @{ Pattern = '^PDF.+読めません。$'; Reason = "PDF の読み取りの失敗の文言。errors.md の「PDF で始まる文言」の行にまとめて載せている" }
         @{ Text = "Windows のあるドライブを取れない"; Reason = "開発者向けの内部エラー（Office の入っているかを調べる処理が、環境の異常で止まる。利用者の画面・ログに出る前に別の文言になる）" }
         @{ Text = "newAppMutex: ツールの名前（app）が空です"; Reason = "開発者向けの内部エラー（呼び出し側の書き間違いを知らせる）" }
+        @{ Text = "xlsx を読むときは、シートの流れ読みの上限（sheetStreamMaxBytes）を渡してください。"; Reason = "開発者向けの内部エラー（readNativeOfficeUnits の呼び出し側の渡し忘れを知らせる。取り込みの呼び出し readWorkbookObjectUnits はいつも渡す）" }
         @{ Text = "joinWorkerScript: つなぐ本体の構文エラーです: {}"; Reason = "開発者向けの内部エラー（単一 .ps1 版を作るときの確かめ）" }
         @{ Text = "WorkerPool は閉じています。"; Reason = "開発者向けの内部エラー（閉じたあとの呼び出しを知らせる）" }
         @{ Text = "C# の部品が書いた gram 索引の区画の長さが、見出しと合いません"; Reason = "内部の合図（C# の部品が書いた区画の確かめ。newGramSegmentsOf が受けて、PowerShell の道で区画を作り直す。利用者には出ない）" }
