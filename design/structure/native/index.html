@@ -2035,6 +2035,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#索引の問い合わせt4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        索引の問い合わせ（T4）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#照合t5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4664,6 +4675,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#索引の問い合わせt4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        索引の問い合わせ（T4）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#照合t5" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5096,7 +5118,7 @@
 </tbody>
 </table>
 <h3 id="索引の作成t3">索引の作成（T3）<a class="headerlink" href="#索引の作成t3" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> gram 索引を本文インデックスに合わせるとき（<code>updateGramIndexOf</code>。<a href="../../index-data/gram-index/#作り方">gram 索引 の「作り方」</a>）、DLL があれば、2-gram を数えるのと区画を書くのを C# の部品（<code>scripts/native/GramBuilder.cs</code>）で行い、行まで絞れる 記録まで の区画（<a href="../../index-data/gram-index/#記録まで-の区画の部分">gram 索引 の「記録まで の区画の部分」</a>）を作る。DLL が無いときは、今の PowerShell の道で 文書まで の区画を作る。検索はまだ記録の一覧を読まない（どの区画も文書の一覧でファイルまで絞る。行まで絞るのは T4。下の <a href="#これからの形検討中">これからの形</a>）。</p>
+<p><strong>決定:</strong> gram 索引を本文インデックスに合わせるとき（<code>updateGramIndexOf</code>。<a href="../../index-data/gram-index/#作り方">gram 索引 の「作り方」</a>）、DLL があれば、2-gram を数えるのと区画を書くのを C# の部品（<code>scripts/native/GramBuilder.cs</code>）で行い、行まで絞れる 記録まで の区画（<a href="../../index-data/gram-index/#記録まで-の区画の部分">gram 索引 の「記録まで の区画の部分」</a>）を作る。DLL が無いときは、今の PowerShell の道で 文書まで の区画を作る。検索で記録の一覧を引いて行まで絞るのは、下の <a href="#索引の問い合わせt4">索引の問い合わせ（T4）</a>。</p>
 <p><strong>意図:</strong> 記録まで の区画は、PowerShell で作ると遅すぎる（全部の行の 2-gram を数えて並べる）。DLL が無い環境は今の 文書まで の区画のままにし、遅くしない。</p>
 <p><strong>具体的な形:</strong></p>
 <table>
@@ -5134,6 +5156,52 @@
 <tr>
 <td>同じ結果の確かめ</td>
 <td><code>tests/tebunko/index/gram_native.Tests.ps1</code>（DLL のある run だけ）。同じ本文インデックスのファイルから両方の道で区画を作り、見出しの数・文書の表（記録の数を除く）・辞書・文書の一覧をバイト単位で比べる。記録の一覧は、テストの中の PowerShell の読み手で戻し、本文を 1 行ずつ数えた答えと比べる（よく出る 2-gram は塊が空で K 個ちょうど）。記録の表は、点の文字の位置へ飛んで読んだ行が頭から数えた同じ記録の行と同じことを、場所の表は、開いてよい名前でない元のファイルの場所も含めて <code>readContentIndexPlaces</code> が開いた順と記録の範囲が同じで、場所の文字だけから同じ場所の名前・セル番地の行か・開始行が求まることを確かめる。表は文字のそろえ方（大文字・トルコ語の İ・デザレット文字など）・区切り（タブ・U+2028・行頭でない RS・CR・空の行・最後に改行が無い）・不正なサロゲート（2 つ目の点より前にあるものも）・BOM が無い・頭が <code>FF FE 00 00</code>（UTF-16LE として読み、表を作る）・場所の中の行の途中の RS（表なし）・奇数の長さ・同じ 2-gram を多くの文書が持つ（並べ替えで文書の順が入れ替わる）・区画が複数・大きすぎる・読めないファイル。PR の CI は「DLL あり」の 2 回目で、この表と gram 索引のテスト（<code>gram_index_store.Tests.ps1</code>・<code>gram_build.Tests.ps1</code>）を流す</td>
+</tr>
+</tbody>
+</table>
+<h3 id="索引の問い合わせt4">索引の問い合わせ（T4）<a class="headerlink" href="#索引の問い合わせt4" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 検索で gram 索引を引くとき（<code>getGramContentIndexFiles</code>。<a href="../../index-data/gram-index/#使う条件と順序">gram 索引 の「使う条件と順序」</a>）、DLL があり、区画が 記録まで のときは、C# の部品（<code>scripts/native/GramQuery.cs</code>）で記録の一覧を引き、同じ記録（行）が絞りの条件の全部の節を満たす文書だけを候補にする。照合は今と同じく、候補の文書（本文インデックスのファイル）を頭から全部読む。DLL が無い・区画が 文書まで・記録の一覧が読めないときは、今の PowerShell の道で文書の一覧だけで絞る（ファイルまで）。</p>
+<p><strong>意図:</strong> 語の 2-gram を全部含むが、同じ行には含まない文書（散らばる語）を、本文を読む前に外す。照合する本文の量が減り、冷えた 1 回目の時間が候補の大きさに比例して延びるのを抑える。当たりは 1 行に収まるので、結果は文書まで で絞ったときと同じ。</p>
+<p><strong>具体的な形:</strong></p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>呼ぶ所</td>
+<td><code>getGramContentIndexFiles</code>（状態層）→ インデックスごとに <code>dropGramIndexFiles</code> が区画を開き、区画ごとに <code>getGramQueryCandidates</code>（<code>gram_index_store.ps1</code>）が <code>getNativeCore</code> と <code>getGramRecordQueryLayout</code>（判断層。行まで引ける区画か）を見て、<code>queryNativeGramSegment</code>（<code>native.ps1</code>。型名を書くのはここだけ）を呼ぶ</td>
+</tr>
+<tr>
+<td>頼み・答え</td>
+<td><code>GramQueryRequest</code>（区画のストリーム・文書の数・2-gram の数・部分の場所・節ごとの 2-gram・塊の始まりを全部確かめるか）→ <code>GramQueryResult</code>（読めたか・理由・候補の文書の番号・文書ごとの候補の記録の番号（全部の記録のときは null）・候補の記録の数）</td>
+</tr>
+<tr>
+<td>C# が読むもの</td>
+<td>PowerShell が開いて渡した区画のストリームだけ（読むだけ。閉じるのも PowerShell。ハンドルは検索ごとに閉じる今の決まりのまま）。読むのは、辞書の二分探索・引く 2-gram の文書の一覧の行・記録の一覧の頭と塊の始まりと塊・文書の表の記録の数</td>
+</tr>
+<tr>
+<td>形式の定数</td>
+<td>部分の場所は、PowerShell（<code>gram_index.ps1</code>）が見出しから求めて頼みで渡す。2 つの実装（C# の読み手と、テストの中の PowerShell の読み手）にあるのは記録の一覧の読み方（<a href="../../index-data/gram-index/#記録の一覧recl">gram 索引 の「記録の一覧（RECL）」</a>）: 塊の縮め方・可変長の符号・記録の番号の差分</td>
+</tr>
+<tr>
+<td>記録の一覧が決まりに合わないとき</td>
+<td>C# は <code>Done = false</code> を返し、PowerShell がその区画を文書の一覧だけで引く。読めなかった区画は、開いた区画の入れ物に覚えて次の検索でも C# に渡さない。塊の始まりの表全部の確かめ（0 から減らない・長さ 0 の塊の数が K）は、区画を初めて引くときだけ行い、通った区画を覚える</td>
+</tr>
+<tr>
+<td>C# が例外を出したとき</td>
+<td>その検索は、その区画を文書の一覧だけで引く（覚えない）</td>
+</tr>
+<tr>
+<td>返すもの</td>
+<td>検索の結果に足すのは、候補の記録の数（<code>Gram.Records</code>。検索の要求の <code>GramRecords</code>。計測が読む）だけ。文書ごとの候補の記録の番号は、候補の行だけを本文の途中から読む変更で使う</td>
+</tr>
+<tr>
+<td>同じ結果の確かめ</td>
+<td><code>tests/tebunko/search/gram_query_native.Tests.ps1</code>（C# を使う表は DLL のある run だけ）。語の種類（1 節・空白で区切った語・英字の大小・全角と半角・数字・タブをまたぐ語・よく出る 2-gram を含む語・よく出る 2-gram だけの語・行をまたぐ語・0 件・取り出せる正規表現・取り出せない正規表現・1 文字）ごとに、行まで絞った結果・文書まで絞った結果（<code>setNativeCoreEnabled $false</code>）・全部を照合した結果の、ファイル名・場所・行番号が同じ。候補の記録が、本文を 1 行ずつ見た答え（語を含む行）を必ず含む。複数の節・記録の一覧が壊れた区画・C# が使えない・例外の表。DLL のある run では <code>gram_index_store.Tests.ps1</code> の絞り込みの表も行まで引く道を通る</td>
 </tr>
 </tbody>
 </table>
@@ -5572,9 +5640,9 @@
 <tr>
 <td>T4 索引の問い合わせ</td>
 <td>絞りの条件 → 候補（ファイルと記録の範囲）</td>
-<td><code>getGramContentIndexFiles</code></td>
+<td><code>getGramContentIndexFiles</code>（入った。上の <a href="#索引の問い合わせt4">索引の問い合わせ（T4）</a>。候補の記録の番号を照合に渡すのは、途中から読む変更で足す）</td>
 <td>PowerShell が文書まで絞る</td>
-<td>最後は照合を通るので結果は同じ</td>
+<td>最後は照合を通るので結果は同じ（<code>gram_query_native.Tests.ps1</code>）</td>
 </tr>
 <tr>
 <td>T5 照合</td>
