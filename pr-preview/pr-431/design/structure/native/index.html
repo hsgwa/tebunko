@@ -5513,7 +5513,7 @@
 </tr>
 <tr>
 <td>Excel に回す理由（<code>Reason</code>）</td>
-<td><code>not-zip</code>（ZIP として開けない）・<code>strict</code>（Strict OOXML）・<code>malformed: &lt;部品&gt;</code>（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が <code>cellXfs</code> の外など）・<code>size: part</code>・<code>size: total</code>・<code>xml depth</code>（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・<code>sheet-type: &lt;種類&gt;</code>（ワークシートでもグラフシートでもない表示中のシート）・<code>show-formulas</code>（数式を表示するシート）・<code>no-cached-value</code>（数式の結果が保存されていないセル）・<code>rich-value</code>（値のメタデータのあるセル。データ型・セル内の画像）・<code>date-cell</code>（日付の型のセル）・<code>cell-type: &lt;型&gt;</code>（知らない型のセル）・<code>unsupported-format: &lt;部品&gt;</code>（書式の再現が確かめていない部品）・<code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない）</td>
+<td><code>not-zip</code>（ZIP として開けない）・<code>strict</code>（Strict OOXML）・<code>malformed: &lt;部品&gt;</code>（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が <code>cellXfs</code> の外など）・<code>size: part</code>・<code>size: total</code>・<code>xml depth</code>（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・<code>sheet-type: &lt;種類&gt;</code>（ワークシートでもグラフシートでもない表示中のシート）・<code>show-formulas</code>（数式を表示するシート）・<code>no-cached-value</code>（数式の結果が保存されていないセル。数値の数式の空の保存値 <code>&lt;v&gt;&lt;/v&gt;</code>・<code>&lt;v/&gt;</code> と、Excel 以外の道具が作ったブックの文字の数式の空の保存値も。Excel が保存した文字の数式の空の保存値は空の文字の結果なので読む）・<code>rich-value</code>（値のメタデータのあるセル。データ型・セル内の画像）・<code>date-cell</code>（日付の型のセル）・<code>cell-type: &lt;型&gt;</code>（知らない型のセル）・<code>unsupported-format: &lt;部品&gt;</code>（書式の再現が確かめていない部品）・<code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない）</td>
 </tr>
 <tr>
 <td>保存された値で読むもの</td>
@@ -5529,7 +5529,7 @@
 </tr>
 <tr>
 <td>上限</td>
-<td>Word・PowerPoint の読み手と同じ（部品 100 MB・合計 300 MB・入れ子 256 段を頼みで受け取る。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める。DTD を禁じ、外の資源を読まない。シートと共有文字列は <code>XmlReader</code> で流して読む）</td>
+<td>Word・PowerPoint の読み手と同じ（部品 100 MB・合計 300 MB・入れ子 256 段を頼みで受け取る。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める。DTD を禁じ、外の資源を読まない。シートと共有文字列は、部品を丸ごと文字列にしてから <code>XmlReader</code> で読む（要素の木は作らない）。部品を丸ごと持つので、取り込みは図形などの読み手より小さい上限（部品 32 MB・合計 96 MB。<code>extract_office.ps1</code> の <code>getXlsxNativeReadLimits</code>）を渡し、超えたブックは <code>size</code> で Excel に回す）</td>
 </tr>
 <tr>
 <td>口の版</td>

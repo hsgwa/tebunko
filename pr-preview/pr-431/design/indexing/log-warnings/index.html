@@ -4391,6 +4391,10 @@
 <td>1 つの部品を読めなかった（XML が壊れている、「サイズの上限」を超える等）。部品は、図形の中の 1 つのグラフ・SmartArt（<code>xl/charts/chartN.xml</code>・<code>xl/diagrams/dataN.xml</code>。<a href="../excel/#グラフsmartart-の読み取り">グラフ・SmartArt の読み取り</a>）か、シートのヘッダー・フッター（<code>xl/worksheets/sheetN.xml</code>。<a href="../excel/#ヘッダーフッターの読み取り">ヘッダー・フッターの読み取り</a>）。その部品だけを空にし、ほかの文字・図形・コメント・セルの値は取り込む</td>
 </tr>
 <tr>
+<td><code>Excel で読みます（高速化モジュールで読めない作り: &lt;理由&gt;）</code></td>
+<td>高速化モジュール（DLL）がある PC で、<code>.xlsx</code>・<code>.xlsm</code> のブックが、C# の部品の読み手で今と同じ字になると確かめていない作りだった（色なし。理由は C# の読み手が返した理由（例 <code>unsupported-format: dbnumdate</code>・<code>no-cached-value</code>・<code>size: part</code>）か、Excel に回すと決めた印の名前）。そのブックは Excel で読む（Office を持たないワーカーでは Excel の持ち主に回す）。<a href="../excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a></td>
+</tr>
+<tr>
 <td><code>予備の読み取りに失敗しました: &lt;元のメッセージ&gt;</code></td>
 <td>「形式の分からないバイナリ」（<a href="../office-apps/#暗号化されたファイルの判定office_protectionps1office_protection_viewps1">暗号化されたファイルの判定</a>）を予備でWord・PowerPointに開かせたが失敗した。取り込み一覧には <code>暗号化されているか壊れているため取り込めません。</code> に言い換えて記録する</td>
 </tr>
