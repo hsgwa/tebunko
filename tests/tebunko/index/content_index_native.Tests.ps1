@@ -497,6 +497,48 @@ Describe "本文の組み立て: C# の道と PowerShell の道が同じ本文�
         $native.Books | Should -Be 3
     }
 
+    It "同じ名前（大文字と小文字だけ違う）の元のファイルの本文をメモリで 2 つ渡すと、C# は組み立てず、どちらの道も同じ例外にする" {
+        $dir = Join-Path $TestDrive "memory-duplicate"
+        newBookTsv $dir "B.xlsx" "S" "b`r`n"
+        $memory = @(
+            @{ Name = "A.xlsx"; Places = @(@{ Place = "S"; Text = "一`r`n" }) }
+            @{ Name = "a.XLSX"; Places = @(@{ Place = "T"; Text = "二`r`n" }) }
+        )
+        $built = buildNativeContentIndex (getNativeCore) (newContentIndexRequestFields $dir $dir @() ${contentIndexFileMaxBytes} $memory)
+        $built.Done | Should -Be $false
+        $built.Reason | Should -Match "同じ名前"
+        $errors = foreach ($enabled in $true, $false) {
+            setNativeCoreEnabled $enabled
+            try {
+                try { [void](convertFolderToContentIndex $dir $dir @() $true ${contentIndexFileMaxBytes} $memory); "" } catch { $_.Exception.Message }
+            } finally {
+                setNativeCoreEnabled $true
+            }
+        }
+        $errors[0] | Should -Match "同じ名前の元のファイルの本文がメモリで 2 つ"
+        $errors[1] | Should -BeExactly $errors[0]
+        # 何も書かず、置き場の TSV も残る
+        [System.IO.File]::Exists("$dir\B.xlsx\$(toIndexFileName "S")") | Should -Be $true
+        @([System.IO.Directory]::GetFiles($dir, "content_index.*")).Count | Should -Be 0
+    }
+
+    It "メモリで渡す本文の頼みの形が崩れている（<case>）ときは、C# は落ちずに組み立てない" -TestCases @(
+        @{ case = "場所の並びが短い"; field = "MemoryPlaces"; value = @() }
+        @{ case = "中身の並びが長い"; field = "MemoryTexts"; value = @("a", "b") }
+        @{ case = "元のファイルの番号が範囲の外"; field = "MemoryPlaceBooks"; value = [int[]]@(1) }
+        @{ case = "元のファイルの番号が負"; field = "MemoryPlaceBooks"; value = [int[]]@(-1) }
+        @{ case = "元のファイル名が空"; field = "MemoryBookNames"; value = @("") }
+    ) {
+        param ($case, $field, $value)
+        $dir = Join-Path $TestDrive ("memory-bad-" + [guid]::NewGuid().ToString("N"))
+        newBookTsv $dir "B.xlsx" "S" "b`r`n"
+        $fields = newContentIndexRequestFields $dir $dir @() ${contentIndexFileMaxBytes} @(@{ Name = "A.xlsx"; Places = @(@{ Place = "S"; Text = "a`r`n" }) })
+        $fields[$field] = $value
+        $built = buildNativeContentIndex (getNativeCore) $fields
+        $built.Done | Should -Be $false
+        $built.Reason | Should -Not -Match "例外"
+    }
+
     It "足す・入れ替える・外すを乱数で繰り返しても、毎回同じ（種 <seed>）" -TestCases @(
         @{ seed = 1 }
         @{ seed = 2 }

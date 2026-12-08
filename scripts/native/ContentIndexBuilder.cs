@@ -407,29 +407,47 @@ namespace Tebunko.Native
             firstKeys.Add(keys[order[0]]);
         }
 
-        // メモリで渡した元のファイルの本文（元のファイル名 → 場所の並び。渡した順）。場所の無い元のファイルも入れる（同じ名前の置き場のフォルダを読まないため）
+        // メモリで渡した元のファイルの本文（元のファイル名 → 場所の並び。渡した順）。場所の無い元のファイルも入れる（同じ名前の置き場のフォルダを読まないため）。
+        // 頼みの形が崩れている（並びの長さが違う・元のファイルの番号が範囲の外・名前が空）、同じ名前（大文字と小文字を区別しない）が 2 つあるときは組み立てない
+        // （PowerShell の道でやり直す。同じ名前が 2 つのときは、PowerShell の道も呼び出しの誤りとして例外にする）
         Dictionary<string, List<SourcePlace>> MemoryBooks()
         {
             var books = new Dictionary<string, List<SourcePlace>>(StringComparer.OrdinalIgnoreCase);
             var names = r.MemoryBookNames ?? new string[0];
+            var placeBooks = r.MemoryPlaceBooks ?? new int[0];
+            var places = r.MemoryPlaces ?? new string[0];
+            var texts = r.MemoryTexts ?? new string[0];
+            if (places.Length != placeBooks.Length || texts.Length != placeBooks.Length)
+            {
+                throw new ContentIndexFallback("メモリで渡した本文の並びの長さが合わない");
+            }
             var lists = new List<SourcePlace>[names.Length];
             for (int i = 0; i < names.Length; i++)
             {
-                if (!books.TryGetValue(names[i], out lists[i]))
+                if (string.IsNullOrEmpty(names[i]))
                 {
-                    lists[i] = new List<SourcePlace>();
-                    books[names[i]] = lists[i];
+                    throw new ContentIndexFallback("メモリで渡した本文の元のファイル名が空");
                 }
+                if (books.ContainsKey(names[i]))
+                {
+                    throw new ContentIndexFallback("メモリで渡した本文に、同じ名前の元のファイルが 2 つある: " + names[i]);
+                }
+                lists[i] = new List<SourcePlace>();
+                books[names[i]] = lists[i];
             }
-            var placeBooks = r.MemoryPlaceBooks ?? new int[0];
             for (int i = 0; i < placeBooks.Length; i++)
             {
-                lists[placeBooks[i]].Add(new SourcePlace { Place = r.MemoryPlaces[i], Text = r.MemoryTexts[i] ?? "" });
+                if (placeBooks[i] < 0 || placeBooks[i] >= names.Length || places[i] == null)
+                {
+                    throw new ContentIndexFallback("メモリで渡した本文の元のファイルの番号か場所が正しくない");
+                }
+                lists[placeBooks[i]].Add(new SourcePlace { Place = places[i], Text = texts[i] ?? "" });
             }
             return books;
         }
 
         // 場所 1 つの TSV のファイルの大きさ（UTF-8 のバイト数・BOM を含む）。メモリで渡した本文は、BOM 付きの UTF-8 で書いたときの大きさ
+        // （取り込みは TSV を BOM 付きの UTF-8 で書くので、同じ本文を置き場の TSV で渡したときと、組み立てない判定がそろう）
         static long SourceBytes(SourcePlace place)
         {
             if (place.Text != null)

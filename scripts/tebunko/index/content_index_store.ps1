@@ -154,8 +154,9 @@ function getIndexFolderBooks {
     $books = New-Object System.Collections.Generic.List[hashtable]
     $bookKeys = New-Object System.Collections.Generic.List[string]
     $memoryNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($book in @($memoryBooks)) {
-        if ($null -ne $book) { [void]$memoryNames.Add([string]$book.Name) }
+    foreach ($book in @($memoryBooks | Where-Object { $null -ne $_ })) {
+        # 同じ名前（大文字と小文字を区別しない）が 2 つあるのは呼び出しの誤り（C# の部品も組み立てない）
+        if (!$memoryNames.Add([string]$book.Name)) { throw "getIndexFolderBooks: 同じ名前の元のファイルの本文がメモリで 2 つ渡されました: $($book.Name)" }
     }
     $staleDirs = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($sub in [System.IO.Directory]::EnumerateDirectories($longDir)) {
