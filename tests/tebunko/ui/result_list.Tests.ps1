@@ -277,6 +277,29 @@ Describe "getPlace・addFileGroupLocation" -Tag Unit {
 Describe "ensureRows" -Tag Unit {
     BeforeEach { resetResults }
 
+    It "ファイル名検索の行は、場所を「<Place>」・種別を「ファイル名」にし、取り込みの失敗を行に渡す" -ForEach @(
+        @{ FolderMatch = $false; Failed = $false; Place = "名前" }
+        @{ FolderMatch = $true; Failed = $true; Place = "フォルダ名" }
+    ) {
+        $group = newFileGroup "C:\共有\営業部\2024\見積.xlsx" "営業部\2024" "見積.xlsx"
+        $run = newRun "営業部\2024" "見積.xlsx" "" 0 "2024\見積.xlsx"
+        $run.FolderMatch = $FolderMatch
+        $run.IngestError = $(if ($Failed) { "開けません" } else { "" })
+        $group.IngestFailed = $Failed
+        $group.RunStarts.Add(0)
+        $group.Runs.Add($run)
+        $group.HitCount = 1
+
+        ensureRows $group
+
+        $row = $group.Rows[0]
+        $row.IsFileName | Should -Be $true
+        $row.PlaceText | Should -Be $Place
+        $row.Kind | Should -Be "ファイル名"
+        $row.IngestFailed | Should -Be $Failed
+        $row.IngestError | Should -Be $run.IngestError
+    }
+
     It "ヒットを表の行にし、場所・種別・見出しを入れる" {
         $group = addHit "見積.xlsx" "4月" "`t見積書" 3
         [void](addHit "見積.xlsx" "4月[図形]" "B2`t見積の注記" 5)
@@ -303,6 +326,24 @@ Describe "ensureRows" -Tag Unit {
         $group.Rows[0].IsCellPrefixed | Should -Be $false
         $group.Rows[1].IsCellPrefixed | Should -Be $true
         $group.Rows[2].IsCellPrefixed | Should -Be $false
+    }
+
+    It "ファイル名検索の行（<Book>）は、場所を「名前」・種別を「ファイル名」にし、セル番地を作らない" -ForEach @(
+        @{ Book = "見積.xlsx" }
+        @{ Book = "メモ.txt" }
+        @{ Book = "議事録.docx" }
+    ) {
+        $group = addHit $Book "" "2024\見積\$Book" 0
+        [void](addHit $Book "本文" "見積の件" 2)
+        ensureRows $group
+        $row = $group.Rows[0]
+        $row.IsFileName | Should -Be $true
+        $row.PlaceText | Should -Be "名前"
+        $row.Kind | Should -Be "ファイル名"
+        prepareHitRow $row
+        $row.MatchCell | Should -Be ""
+        $row.PlaceDisplay | Should -Be "名前"
+        $group.Rows[1].IsFileName | Should -Be $false
     }
 
     It "Excel 以外のファイルの行は、IsExcel も IsCellPrefixed も偽" {

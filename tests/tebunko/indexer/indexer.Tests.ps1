@@ -2549,10 +2549,14 @@ Describe "取り込みのジャーナルの復旧と書き出し（flushPendingP
     ) {
         param ($name, $withStatus, $expected)
         # a は置き場に TSV がある（今の取り込み。書き出しの中で TSV を消しても取り込み直さない）。b・c は TSV が無い（本文をメモリで持っていて消えた）。
-        # c は失敗の行。d は取り込み一覧に行が無い（取り込み中に止まった）。e は TSV が無いが本文インデックスにある（まとめの途中で止まった）
+        # c は失敗の行。d は取り込み一覧に行が無い（取り込み中に止まった）。e は TSV が無いが本文インデックスにある（まとめの途中で止まった）。
+        # 本文インデックスには e のほかのブック（z）も入れる（名前が 2 つ以上のファイルから e を見つけられること）
         $rc = newRecoverEnv @("始`t営業\a.xlsx`t1", "始`t営業\b.xlsx`t1", "始`t営業\c.xlsx`t1", "始`t営業\d.xlsx`t1", "始`t営業\e.xlsx`t1")
         $workspace = $rc.Workspace
-        writeContentIndexFile "$($workspace.IndexDir)\営業\content_index.xlsx.001.tsv" (convertToContentIndexText @(@{ Name = "e.xlsx"; Places = @(@{ Place = "S"; Text = "e`n" }) }))
+        writeContentIndexFile "$($workspace.IndexDir)\営業\content_index.xlsx.001.tsv" (convertToContentIndexText @(
+            @{ Name = "e.xlsx"; Places = @(@{ Place = "S"; Text = "e`n" }) }
+            @{ Name = "z.xlsx"; Places = @(@{ Place = "S"; Text = "z`n" }) }
+        ))
         $statusFile = "$($workspace.Dir)\ingest_status.tsv"
         writeStatusFile @([pscustomobject]@{ Path = "C:\共有\営業部"; Name = "営業" }) @(
             (newStatusRow "営業\a.xlsx" "2024/01/01 00:00:00" "100" ${stateDone} "1" "2024/01/01 00:00:00" "" "1")

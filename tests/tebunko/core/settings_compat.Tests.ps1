@@ -53,6 +53,14 @@ BeforeAll {
         # 関数の戻り値のうち、見本の expected.json に書いてあるプロパティだけを残す。後の版で足したプロパティ（getTargetFolders の Subfolders など）が、
         # 足す前の見本を変えずに済むようにするため。足したプロパティの値は、足した版の見本（subfolders など）で確かめる
         param ($actual, $expected)
+        # 戻り値が hashtable（readSearchOption など）でも、見本にあるキーだけを残す（後の版で足したキー IncludeFileNames など）
+        if ($actual -is [System.Collections.IDictionary] -and $expected -is [System.Management.Automation.PSCustomObject]) {
+            $shaped = [ordered]@{}
+            foreach ($name in @($expected.PSObject.Properties.Name)) {
+                if ($actual.Contains($name)) { $shaped[$name] = selectExpectedShape $actual[$name] $expected.$name }
+            }
+            return [pscustomobject]$shaped
+        }
         if ($actual -is [System.Management.Automation.PSCustomObject] -and $expected -is [System.Management.Automation.PSCustomObject]) {
             $shaped = [ordered]@{}
             foreach ($name in @($expected.PSObject.Properties.Name)) {

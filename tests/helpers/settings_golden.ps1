@@ -29,6 +29,7 @@ function writeGoldenSettings {
         FileFilter      = "*.xlsx;!~$*"   # 前の版にだけある項目（今の版の writeSearchOption は無視する）
         IncludeShapes   = $false
         IncludeComments = $false
+        IncludeFileNames = $true          # ファイル名も検索する（この版より前の版の writeSearchOption は知らない項目を無視する）
     } $path
 
     # 検索の対象にするファイルの種類（この版より前の版には無いので、関数があるときだけ書く）

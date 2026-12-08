@@ -1,11 +1,11 @@
 ﻿# 画面のスモークテスト: 検索条件の行（共通の関数は gui_helpers.ps1）。
-# ［ファイル内の対象 ▾］は、既定から変えて「・N 件変更」が付いても幅が変わらない（176 で固定）。
+# ［検索の対象 ▾］は、既定から変えて「・N 件変更」が付いても幅が変わらない（176 で固定）。
 BeforeAll {
     . "$PSScriptRoot\..\helpers\load.ps1"
     . "$PSScriptRoot\gui_helpers.ps1"
 }
 
-Describe "検索条件の［ファイル内の対象 ▾］の幅" -Tag Gui {
+Describe "検索条件の［検索の対象 ▾］の幅" -Tag Gui {
     BeforeAll {
         $script:envBefore = getGuiEnvSnapshot
         $script:tool = newGuiTool $TestDrive
@@ -74,7 +74,7 @@ Describe "検索条件の行の折り返し" -Tag Gui {
             closeGui $S
         }
         $script:narrowBalloon.Text.Right | Should -BeLessOrEqual $script:narrowBalloon.Window.Right -Because "最小の幅でも、吹き出しが窓の右端からはみ出さない"
-        # ファイル内の対象・検索条件も同じ 1 行に残る
+        # 検索の対象・検索条件も同じ 1 行に残る
         $script:narrow.Regex.Top | Should -BeLessThan ($script:narrow.Scope.Bottom)
         $script:narrow.Regex.Right | Should -BeLessOrEqual $script:narrow.Window.Right
         # 項目の間は 8（チップの間）
@@ -144,7 +144,7 @@ Describe "検索条件の行の折り返し" -Tag Gui {
             }
             closeGui $S
         }
-        # 検索条件はファイル内の対象より右で、同じ行
+        # 検索条件は検索の対象より右で、同じ行
         $script:wide.Regex.Top | Should -BeLessThan ($script:wide.Scope.Bottom)
     }
 

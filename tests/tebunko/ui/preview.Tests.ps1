@@ -62,7 +62,7 @@ BeforeAll {
         ResultListHost      = $resultListHost
         PreviewHeaderScroll = $headerScroll
         PreviewHeaderPanel  = newFakePart "PreviewHeaderPanel" @{ DataContext = $null }
-        PreviewPlaceholder  = newFakePart "PreviewPlaceholder" @{ Visibility = "Visible" }
+        PreviewPlaceholder  = newFakePart "PreviewPlaceholder" @{ Visibility = "Visible"; Text = "" }
         DetailTitle         = newFakePart "DetailTitle" @{ Text = ""; ToolTip = $null }
         OpenButton          = newFakePart "OpenButton" @{ IsEnabled = $false; Content = "" }
         OpenMenuButton      = newFakePart "OpenMenuButton" @{ IsEnabled = $false }
@@ -166,6 +166,16 @@ BeforeAll {
         $row.PlaceText = $described.Place
         $row.Kind = $described.Kind
         $row.IsExcel = ((getContentIndexFileKind $book) -eq "Excel")
+        return $row
+    }
+
+    function newFileNameRow {
+        # ファイル名検索のヒットの行（営業部\2024 の book。場所は空・行番号は 0）
+        param ([string]$book)
+        $row = [HitRow]::Create("営業部", "$TestDrive\index", "", "営業部\2024", $book, $book, "", 0, "2024\$book", "見積", [regex]"見積")
+        $row.IsExcel = ((getContentIndexFileKind $book) -eq "Excel")
+        $row.IsFileName = $true
+        $row.Kind = "ファイル名"
         return $row
     }
 }
@@ -281,6 +291,74 @@ Describe "showDetail" -Tag Io {
         $ui.PreviewPlaceholder.Visibility | Should -Be "Visible"
     }
 
+    It "ファイル名検索の行（Excel）は、そのファイルの最初のシートを 1 行目から出し、色の付いた行は無い。題は最初の場所と「ファイル名」" {
+        # 同じフォルダの本文インデックスのファイルに、ほかの元のファイルと、2 つのシートを持つ見積.xlsx を入れる
+        $path = "$TestDrive\index\営業部\2024\content_index.xlsx.001.tsv"
+        [void][System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path))
+        writeContentIndexFile $path (convertToContentIndexText @(
+            @{ Name = "別.xlsx"; Places = @(@{ Place = "別のシート"; Text = "`t別の行`r`n" }) }
+            @{ Name = "見積.xlsx"; Places = @(@{ Place = "見積書"; Text = "`t品名`t金額`r`n`tりんご`t100`r`n" }, @{ Place = "明細"; Text = "`t明細の行`r`n" }) }
+        ))
+        $row = newFileNameRow "見積.xlsx"
+        $fake.Current = $row
+
+        showDetail
+
+        $ui.DetailTitle.Text | Should -Be "営業部\2024\見積.xlsx ・ [シート]見積書 ・ ファイル名"
+        $ui.PreviewPlaceholder.Visibility | Should -Be "Collapsed"
+        $ui.PreviewHeaderScroll.Visibility | Should -Be "Visible"
+        @($script:previewTable.Rows | ForEach-Object { $_.LineNumber }) | Should -Be @(1, 2)
+        @($script:previewTable.Rows | Where-Object { $_.IsHitRow }).Count | Should -Be 0
+        $ui.OpenButton.IsEnabled | Should -Be $true
+        $ui.OpenFolderButton.IsEnabled | Should -Be $true
+        $row.Location | Should -Be ""
+        # 続きを読むときも、同じファイル・場所を読む
+        $source = getPreviewSource $row
+        $source.Path | Should -Be $path
+        $source.Location | Should -Be "見積書"
+    }
+
+    It "ファイル名検索の行は、中身が無ければ「<State>」の案内を出し、開くボタンは使える" -ForEach @(
+        @{ State = "fileEmpty"; Fail = $false }
+        @{ State = "fileFailed"; Fail = $true }
+    ) {
+        $row = newFileNameRow "空のメモ.txt"
+        $fake.Current = $row
+        if ($Fail) { Mock findContentIndexBookHead { throw "読めない" } }
+
+        showDetail
+
+        $ui.DetailTitle.Text | Should -Be "営業部\2024\空のメモ.txt ・ ファイル名"
+        $ui.PreviewHeaderScroll.Visibility | Should -Be "Collapsed"
+        $ui.PreviewPlaceholder.Visibility | Should -Be "Visible"
+        $ui.PreviewPlaceholder.Text | Should -Be (getPreviewPlaceholderText $State)
+        $script:previewTable | Should -BeNullOrEmpty
+        $ui.OpenButton.IsEnabled | Should -Be $true
+        $ui.OpenFolderButton.IsEnabled | Should -Be $true
+        $row.MatchCell | Should -Be ""
+        $row.PlaceDisplay | Should -BeNullOrEmpty
+
+        # 行を選ばなくなったら、いつもの案内に戻す
+        $fake.Current = $null
+        showDetail
+        $ui.PreviewPlaceholder.Text | Should -Be (getPreviewPlaceholderText)
+    }
+
+    It "取り込みに失敗したファイルの行は、本文インデックスを読まずに失敗の理由を出し、開くボタンは使える" {
+        $row = newFileNameRow "パスワード付き.xlsx"
+        $row.IngestFailed = $true
+        $row.IngestError = "読み取りパスワードが設定されているため開けません"
+        $fake.Current = $row
+        Mock findContentIndexBookHead { throw "読まない" }
+
+        showDetail
+
+        Should -Invoke findContentIndexBookHead -Times 0
+        $ui.DetailTitle.Text | Should -Be "営業部\2024\パスワード付き.xlsx ・ ファイル名"
+        $ui.PreviewPlaceholder.Visibility | Should -Be "Visible"
+        $ui.PreviewPlaceholder.Text | Should -Be "このファイルは取り込めなかったため、中身を表示できません（読み取りパスワードが設定されているため開けません）。ファイルの中身は［開く］で確かめてください。"
+        $ui.OpenButton.IsEnabled | Should -Be $true
+    }
     It "Excel の行は前後の行をセルに分けて出し、見出しにセル番地を出す" {
         # 閉じている見出しを選んだときの先頭の行のように、まだ画面に出ていない（Prepare していない）行でもセル番地を出す
         $row = newHitRow "見積.xlsx" "4月" 3 @("`t品名`t金額", "`tりんご`t100", "`t見積書`t200", "`tみかん`t300")

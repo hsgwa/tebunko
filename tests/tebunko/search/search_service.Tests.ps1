@@ -199,6 +199,99 @@ Describe "invokeSearchRequest" -Tag Io {
     }
 }
 
+Describe "invokeSearchRequest（ファイル名も検索する）" -Tag Io {
+    BeforeAll {
+        $script:nameWork = Join-Path $TestDrive "name_ws"
+        $script:nameOwn = [Workspace]::new($script:nameWork)
+        $tsvRoot = Join-Path $TestDrive "name_tsv"
+        newTsv "$tsvRoot\営業\単価表.xlsx\Sheet1.tsv" @("品名`t単価")
+        newTsv "$tsvRoot\営業\sub\見積.docx\ページ001.tsv" @("単価は別紙")
+        [void](newContentIndexFiles $tsvRoot $script:nameOwn.IndexDir)
+        writeStatusFile @([pscustomobject]@{ Path = "C:\data\営業"; Name = "営業" }) @(
+            (newStatusRow "営業\単価表.xlsx" -state ${stateDone})
+            (newStatusRow "営業\sub\見積.docx" -state ${stateDone})
+            (newStatusRow "営業\単価の失敗.xlsx" -state ${stateFailed})
+            (newStatusRow "営業\sub\単価メモ.txt" -state ${stateDone} -tsvCount "0")
+        ) $script:nameOwn.StatusFile
+
+        function invokeNameRequest([string]$word, [int]$limit, [hashtable]$option = @{ IncludeFileNames = $true }, $folders = @($script:nameOwn.IndexDir)) {
+            $request = newSearchRequest $word $true $folders $limit $option $script:nameWork
+            invokeSearchRequest $request
+            $request.Error | Should -BeNullOrEmpty
+            return $request
+        }
+    }
+
+    It "済と失敗のファイルの名前のヒットを、本文のヒットより前に入れる（既定はファイルの名前だけを照合する）" {
+        $request = invokeNameRequest "単価" 0
+        $hits = takeHits $request
+        @($hits | ForEach-Object { "$($_.Book)|$($_.LineNumber)" }) | Should -Be @("単価メモ.txt|0", "単価の失敗.xlsx|0", "単価表.xlsx|0", "単価表.xlsx|1", "見積.docx|1")
+        $hits[0].Line | Should -Be "単価メモ.txt"
+        $hits[0].Location | Should -Be ""
+        $hits[0].IngestFailed | Should -Be $false
+        $hits[1].IngestFailed | Should -Be $true
+        $request.HitTotal | Should -Be 5
+        $request.FileNames.Count | Should -Be 4
+        $request.FileNamesStamp | Should -Not -BeNullOrEmpty
+    }
+
+    It "フォルダ名も含むなら、該当行はインデックス名の下からの相対パス" {
+        $request = invokeNameRequest "sub" 0 @{ IncludeFileNames = $true; IncludeFolderNames = $true }
+        # 名前の並びはカルチャで変わる（selectFileNameTargets は CurrentCulture で並べる）ので、序数で並べ直して比べる
+        $lines = [string[]]@((takeHits $request) | ForEach-Object { "$($_.Line)|$($_.FolderMatch)" })
+        [System.Array]::Sort($lines, [System.StringComparer]::Ordinal)
+        $expected = [string[]]@("sub\見積.docx|True", "sub\単価メモ.txt|True")
+        [System.Array]::Sort($expected, [System.StringComparer]::Ordinal)
+        $lines | Should -Be $expected
+    }
+
+    It "オフなら名前を照合しない" {
+        $request = invokeNameRequest "単価" 0 @{}
+        @((takeHits $request) | Where-Object { $_.LineNumber -eq 0 }).Count | Should -Be 0
+        $request.HitTotal | Should -Be 2
+        $request.FileNames | Should -BeNullOrEmpty
+    }
+
+    It "名前のヒットも上限と件数に数える" {
+        $request = invokeNameRequest "単価" 1
+        @((takeHits $request) | ForEach-Object { $_.Book }) | Should -Be @("単価メモ.txt")
+        $request.Truncated | Should -Be $true
+        $request.HitTotal | Should -Be 5
+    }
+
+    It "検索対象のフォルダの外の名前は照合しない" {
+        $request = invokeNameRequest "単価" 0 @{ IncludeFileNames = $true } @(@{ Root = $script:nameOwn.IndexDir; RelPath = "営業"; Recurse = $false })
+        @((takeHits $request) | ForEach-Object { "$($_.Book)|$($_.LineNumber)" }) | Should -Be @("単価の失敗.xlsx|0", "単価表.xlsx|0", "単価表.xlsx|1")
+    }
+
+    It "ファイル名の照合の途中で中止されたら、ヒットを列に入れず、本文を照合しない" {
+        $script:nameStop = newSearchRequest "単価" $true @($script:nameOwn.IndexDir) 0 @{ IncludeFileNames = $true } $script:nameWork
+        Mock searchFileNames {
+            $script:nameStop.Stop = $true
+            return @{ Hits = @([pscustomobject]@{ Book = "x" }); Count = 1; Cancelled = $true }
+        }
+        Mock searchContentIndex { return @{ Hits = @(); Total = 0; Truncated = $false; HitTotal = -1; Cancelled = $true; Skipped = @() } }
+
+        invokeSearchRequest $script:nameStop
+
+        $script:nameStop.Cancelled | Should -Be $true
+        $script:nameStop.Queue.IsEmpty | Should -Be $true
+        Should -Invoke -CommandName searchContentIndex -Times 1 -Exactly -Scope It -ParameterFilter { $headCount -eq 0 }
+    }
+
+    It "取り込み一覧が無ければ、本文だけを検索する" {
+        $work = Join-Path $TestDrive "name_ws_nostatus"
+        $own = [Workspace]::new($work)
+        newTsv "$TestDrive\name_tsv_nostatus\営業\単価表.xlsx\Sheet1.tsv" @("品名`t単価")
+        [void](newContentIndexFiles "$TestDrive\name_tsv_nostatus" $own.IndexDir)
+        $request = newSearchRequest "単価" $true @($own.IndexDir) 0 @{ IncludeFileNames = $true } $work
+        invokeSearchRequest $request
+        $request.Error | Should -BeNullOrEmpty
+        @((takeHits $request) | ForEach-Object { "$($_.Book)|$($_.LineNumber)" }) | Should -Be @("単価表.xlsx|1")
+        $request.HitTotal | Should -Be 1
+    }
+}
+
 Describe "invokeSearchRequest（どの段で中止されても、先の段に進まない）" -Tag Io {
     BeforeDiscovery {
         # invokeSearchRequest が順に呼ぶ段。段を足したら（呼ぶ関数を足したら）ここに行を足し、下の Mock にも足す
@@ -257,6 +350,7 @@ Describe "invokeSearchRequest（どの段で中止されても、先の段に進
             tryNarrowSearch = "絞る段。列挙の後と選んだ後で自分で中止を見る（search_narrow.Tests.ps1）"
             updateSearchRecord = "最後まで終えた後に、次の要求のための記録を置き換えるだけ"
             setSearchResult = "searchContentIndex の結果を要求に入れるだけ（照合は終わっている）"
+            searchRequestFileNames = "ファイル名の照合。中で 1,024 件ごとに中止を見て（matchFileNames）、中止ならヒットを列に入れない。後の searchContentIndex は始めに中止を見て照合しない（ファイル名も検索する、の It）"
             getSearchedFiles = "列挙の後に 1 回、照合するファイルの一覧を作り、絞れなかったときだけ gram 索引の目録のファイルがあるかを見る（索引が無いことを画面に伝える）"
         }
         $parse = { param ($path) [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null) }

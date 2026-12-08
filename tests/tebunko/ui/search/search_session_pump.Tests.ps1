@@ -6,8 +6,10 @@ BeforeAll {
     $tokens = $null
     $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile("${scriptsDir}\tebunko\ui\search\search_session.ps1", [ref]$tokens, [ref]$errors)
-    $definition = $ast.Find({ param ($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "pumpSearch" }, $true)
-    . ([scriptblock]::Create($definition.Extent.Text))
+    foreach ($name in @("pumpSearch", "addFileNameRun")) {
+        $definition = $ast.Find({ param ($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }.GetNewClosure(), $true)
+        . ([scriptblock]::Create($definition.Extent.Text))
+    }
 
     function flushResults {}
     function showSearchProgress { param ($s) }
@@ -18,7 +20,7 @@ BeforeAll {
         # 元のファイルの見出しの偽物（pumpSearch が使う項目だけ）を作って覚える
         param ([string]$key, [string]$relDir, [string]$book)
         $group = [pscustomobject]@{
-            Key = $key; Book = $book; HitCount = 0
+            Key = $key; Book = $book; HitCount = 0; IngestFailed = $false
             Runs = New-Object 'System.Collections.Generic.List[object]'
             RunStarts = New-Object 'System.Collections.Generic.List[int]'
         }
@@ -42,6 +44,7 @@ Describe "pumpSearch" -Tag Unit {
         $script:fileGroups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
         $script:dirtyGroups = New-Object 'System.Collections.Generic.HashSet[object]'
         $script:hitCount = 0
+        $script:fileNameHitCount = 0
         $queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
         $script:search = @{ Shared = @{ Queue = $queue; Finished = $true; Total = 0 }; TraceFirstRow = $true }
     }
@@ -69,5 +72,41 @@ Describe "pumpSearch" -Tag Unit {
         $other.Runs.Count | Should -Be 2
         # -BeExactly はカルチャの比べなので、文字コードの並びで比べる
         convertToCharCodes @($other.Runs[0].Location, $other.Runs[1].Location) | Should -Be (convertToCharCodes @("S", "S${soft}"))
+    }
+
+    It "ファイル名検索のヒットは、同じファイルの本文のヒットと同じ見出しに入れ、見出しの場所の要約には数えない" {
+        Mock addFileGroupLocation { }
+        $name = newTestHit "見積.xlsx" "" 0
+        $name.RelPath = ""
+        $script:search.Shared.Queue.Enqueue($name)
+        $script:search.Shared.Queue.Enqueue((newTestHit "見積.xlsx" "S" 3))
+
+        pumpSearch
+
+        $script:fileGroups.Count | Should -Be 1
+        $group = $script:fileGroups["C:\索引\営業\見積.xlsx"]
+        $group.HitCount | Should -Be 2
+        $group.Runs.Count | Should -Be 2
+        $group.Runs[0].LineNumbers.ToArray() | Should -Be @(0)
+        Should -Invoke addFileGroupLocation -Times 1 -Exactly -Scope It -ParameterFilter { $location -eq "S" }
+        $script:fileNameHitCount | Should -Be 1
+        $group.IngestFailed | Should -Be $false
+    }
+
+    It "ファイル名検索のヒットの、フォルダ名だけに一致したか・取り込みの失敗をまとまりと見出しに渡す" {
+        $name = newTestHit "パスワード付き.xlsx" "" 0
+        $name.RelPath = ""
+        $name | Add-Member FolderMatch $true
+        $name | Add-Member IngestFailed $true
+        $name | Add-Member IngestError "開けません"
+        $script:search.Shared.Queue.Enqueue($name)
+
+        pumpSearch
+
+        $group = $script:fileGroups["C:\索引\営業\パスワード付き.xlsx"]
+        $group.IngestFailed | Should -Be $true
+        $group.Runs[0].FolderMatch | Should -Be $true
+        $group.Runs[0].IngestError | Should -Be "開けません"
+        $script:fileNameHitCount | Should -Be 1
     }
 }
