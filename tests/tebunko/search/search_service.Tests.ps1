@@ -1099,7 +1099,7 @@ Describe "SearchService（用意の空の検索）" -Tag Io {
         }
     }
 
-    It "用意の列挙を使い回す見張りは、1 回目の検索の後に閉じる（書き出しの要求では閉じない）" {
+    It "用意の列挙を使い回す見張りは、書き出しの要求では閉じず、1 回目の検索が使い回した後に閉じる" {
         $ws = [Workspace]::new((Join-Path $TestDrive "prewarm_service_listing"))
         $path = Join-Path $ws.IndexDir "営業\a\content_index.xlsx.001.tsv"
         [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
@@ -1111,15 +1111,44 @@ Describe "SearchService（用意の空の検索）" -Tag Io {
             $listing | Should -Not -BeNullOrEmpty
             $listing.Closed | Should -BeFalse
             $listing.Found.Count | Should -Be 1
+            # 書き出しの要求を先に挟む（出力先は置き場の外）。書き出しでは閉じない
+            $source = newSearchRequest "単価" $true @(@{ Root = $ws.IndexDir; RelPath = "営業"; Recurse = $true }) 0 @{} $ws.Dir
+            $export = $service.Export((newExportRequest $source (Join-Path $TestDrive "prewarm_service_listing_out.csv") @() "" "単価" "csv"))
+            waitRequest $export | Should -Be $true
+            $listing.Closed | Should -BeFalse
+            # 使い回したことが分かるよう、残した一覧を空にしておく（列挙し直せば 1 件当たる）
+            foreach ($key in @($listing.Found.Keys)) { $listing.Found[$key] = [hashtable[]]@() }
             $request = $service.Request((newSearchRequest "単価" $true @(@{ Root = $ws.IndexDir; RelPath = "営業"; Recurse = $true }) 0 @{} $ws.Dir))
             waitRequest $request | Should -Be $true
-            (takeHits $request).Count | Should -Be 1
+            $request.Error | Should -BeNullOrEmpty
+            $request.IndexTotal | Should -Be 0
+            (takeHits $request).Count | Should -Be 0
             $watch = [System.Diagnostics.Stopwatch]::StartNew()
             while (!$listing.Closed -and $watch.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 20 }
             $listing.Closed | Should -BeTrue
         } finally {
             $service.Close()
         }
+    }
+
+    It "画面が先に Release を立てていたら（<Release>）、司令は作った見張りを空の検索の前に閉じる" -TestCases @(
+        @{ Release = $true }
+        @{ Release = $false }
+    ) {
+        $ws = [Workspace]::new((Join-Path $TestDrive "prewarm_service_release_$Release"))
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $ws.IndexDir "営業"))
+        $prewarm = [hashtable]::Synchronized(@{ Stop = $false; Ready = $false; Completed = $false; Skipped = ""; Dir = $ws.Dir; Listing = $null; Release = $Release })
+        $script:closedAtPrewarm = $null
+        Mock invokeSearchPrewarm { $script:closedAtPrewarm = $listing.Closed; $true }
+        $requests = New-Object 'System.Collections.Concurrent.BlockingCollection[hashtable]'
+        $requests.CompleteAdding()
+
+        & ${searchServiceScript} $requests (newTsvTextCache) 1 $null $prewarm
+
+        Should -Invoke -CommandName invokeSearchPrewarm -Times 1 -Exactly -Scope It
+        $script:closedAtPrewarm | Should -Be $Release
+        # 終わるときは、どちらも閉じる
+        $prewarm.Listing.Closed | Should -BeTrue
     }
 
     It "Cancel（ワークスペースを移す前）は、用意の列挙を使い回す見張りを閉じ、ワークスペースのフォルダを移せる" {

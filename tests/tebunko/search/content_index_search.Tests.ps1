@@ -1160,6 +1160,22 @@ Describe "getContentIndexFiles（列挙の使い回し。newContentIndexListing�
         testContentIndexListingFresh $null $listing.Root "" | Should -BeFalse
     }
 
+    It "見張りの失敗（知らせの溢れ）の知らせが来たら、使わない" {
+        $dir = Join-Path $TestDrive "listing_error"
+        [void][System.IO.Directory]::CreateDirectory($dir)
+        $listing = newContentIndexListing $dir
+        try {
+            testContentIndexListingFresh $listing $listing.Root "" | Should -BeTrue
+            # 溢れたときに見張りが呼ぶ OnError を直に呼び、結んだ受け手（Error）を通す
+            $onError = [System.IO.FileSystemWatcher].GetMethod("OnError", [System.Reflection.BindingFlags]"NonPublic, Instance")
+            [void]$onError.Invoke($listing.Watcher, @([System.IO.ErrorEventArgs]::new([System.IO.InternalBufferOverflowException]::new())))
+            $listing.Changes.IsEmpty | Should -BeFalse
+            testContentIndexListingFresh $listing $listing.Root "" | Should -BeFalse
+        } finally {
+            closeContentIndexListing $listing
+        }
+    }
+
     It "置き場が無いときは入れ物を作らない（`$null。使い回さない）" {
         newContentIndexListing (Join-Path $TestDrive "listing_missing") | Should -BeNullOrEmpty
     }
