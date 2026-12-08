@@ -75,7 +75,22 @@ function writeIngestStartLog {
     # （docs/design/structure/native.md「読み込みと経路の切り替え」）
     writeIndexerLog ""
     $nativeStatus = getNativeCoreStatus
-    writeIndexerLog $(if ($nativeStatus.Used) { "Word・PowerPoint の文書は、C# の部品（DLL）で読みます。" } else { "C# の部品（DLL）は使いません（理由: $($nativeStatus.Reason)）。" })
+    writeIndexerLog $(if ($nativeStatus.Used) { "Word・PowerPoint の文書と Excel のブック（.xlsx・.xlsm）は、C# の部品（DLL）で読みます。" } else { "C# の部品（DLL）は使いません（理由: $($nativeStatus.Reason)）。" })
+}
+
+function getIngestApps {
+    # 取り込むファイル（targets。取り込み一覧の行）ごとに、最初に要る Office のアプリ（getIngestApp）を決めて、同じ並びの配列で返す。
+    # C# の部品で .xlsx・.xlsm を読めるか（getNativeCore）は、司令が 1 回だけ決めて渡す（取り込みのワーカーは同じ結果を受け取る。importNativeCoreState）
+    param (
+        $targets
+    )
+
+    $nativeXlsx = $null -ne (getNativeCore)
+    $apps = New-Object string[] $targets.Count
+    for ($i = 0; $i -lt $targets.Count; $i++) {
+        $apps[$i] = getIngestApp $targets[$i].相対パス $nativeXlsx
+    }
+    return , $apps
 }
 
 # 司令が並びの先を見る件数（空いているワーカー向けのファイルを先に渡すため）。大きくすると、本文インデックスのファイルの書き出しが遅れるフォルダが増える
@@ -159,8 +174,12 @@ function invokeTimedIngest {
     } finally {
         $watch.Stop()
         $copyMs = [double]$timing.CopyMs
-        # Native は Word・PowerPoint の文書を C# の部品で読んだか（"C#"）・読み直しの理由の種類（readDocumentUnits。使わないときは無い）
-        $result.Timing = @{ CopyMs = $copyMs; ExtractMs = [Math]::Max(0.0, $watch.Elapsed.TotalMilliseconds - $copyMs); PublishMs = 0.0; Native = $timing['Native'] }
+        # Native は Word・PowerPoint の文書を C# の部品で読んだか（"C#"）・読み直しの理由の種類（readDocumentUnits。使わないときは無い）。
+        # NativeXlsx は Excel のブックを C# の部品で読んだか（"C#"）・Excel に回した理由の名前（readWorkbookWithNative。使わないときは無い）
+        $result.Timing = @{
+            CopyMs = $copyMs; ExtractMs = [Math]::Max(0.0, $watch.Elapsed.TotalMilliseconds - $copyMs); PublishMs = 0.0
+            Native = $timing['Native']; NativeXlsx = $timing['NativeXlsx']
+        }
     }
 }
 
@@ -189,10 +208,8 @@ function invokeIngestTask {
     # Postponed: 利用者のPowerPointが起動していて使えなかった。司令が「未取り込み」のまま次回に回す
     # Stopped: 中止を求められて取り込まなかった・取り込みを打ち切った。失敗にせず、司令が「未取り込み」のまま次回に回す（インデックスは変えない）
     $result = @{ RelPath = $task.RelPath; Ok = $false; Reroute = $false; Postponed = $false; Stopped = $false; TsvCount = 0; Message = ""; TimedOut = $false; ExtractVersion = ""; Log = ""; Timing = $null }
-    if ($task.ContainsKey("Office")) {
-        # 取り込みのワーカーでは、Office が要らないファイルは Office を使わずに読み、読めなければ Office が要ると返す（Reroute）
-        $script:officeUnavailable = !$task.Office
-    }
+    # 取り込みのワーカーでは、Office が要らないファイルは Office を使わずに読み、読めなければ Office が要ると返す（Reroute）
+    setIngestOfficeMode $task
     if ($null -ne $channel -and $channel.Stop) {
         $result.Stopped = $true
         return $result
@@ -404,6 +421,9 @@ function addIngestResultTiming {
     $script:ingestTiming.AddFile((getIngestKind ([string]$result.RelPath)), (getIngestOutcome $result), [double]$time.CopyMs, [double]$time.ExtractMs, [double]$time.PublishMs)
     if ($time.Native) {
         $script:ingestTiming.AddNative([string]$time.Native)
+    }
+    if ($time.NativeXlsx) {
+        $script:ingestTiming.AddNativeXlsx([string]$time.NativeXlsx)
     }
 }
 
@@ -1316,11 +1336,10 @@ function invokeIndexerBody {
 
     $total = $targets.Count
     # 取り込みのワーカーの数 = Office を使わずに読む仕事の数（今までの読み取りのスレッドの数の決め方）＋この回に要る Office のアプリの数（最大 3）
-    $apps = New-Object string[] $total
+    $apps = getIngestApps $targets
     $bookFolders = New-Object string[] $total
     $appNames = @{}
     for ($i = 0; $i -lt $total; $i++) {
-        $apps[$i] = getIngestApp $targets[$i].相対パス
         if ($apps[$i]) {
             $appNames[$apps[$i]] = $true
         }

@@ -286,6 +286,7 @@ BeforeAll {
         @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "extractWithPowerPoint"; Calls = @("Open", "SaveAs"); Reason = "作業フォルダの写しを開き、作業フォルダへ保存する（元は開かない）" }
         @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "extractWithWord"; Calls = @("Open", "SaveAs2"); Reason = "作業フォルダの写しを開き、作業フォルダへ保存する（元は開かない）" }
         @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "extractWorkbook"; Calls = @("Delete", "Open", "Remove-Item", "SaveAs"); Reason = "作業フォルダの写しを開き、作業フォルダへ保存する（元は開かない）。作業用シートと作業フォルダの TSV を消す" }
+        @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "readWorkbookWithNative"; Calls = @("WriteAllText"); Reason = "C# の部品が読んだシートの本文を作業フォルダへ書く（元のファイルは作業フォルダの写しを読むだけ）" }
         @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "writeUnits"; Calls = @("WriteAllLines"); Reason = "取り出した本文を作業フォルダへ書く" }
         @{ File = "tebunko\indexer\extract_text.ps1"; Owner = "extractTextFile"; Calls = @("WriteAllLines"); Reason = "取り出した本文を作業フォルダへ書く（元は copyFileShared の写しから読む）" }
         @{ File = "tebunko\indexer\indexer_run.ps1"; Owner = "invokeIndexer"; Calls = @("New-Object StreamWriter"); Reason = "インデックス作成のログを書く（ワークスペース）" }

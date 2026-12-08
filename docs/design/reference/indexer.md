@@ -116,7 +116,8 @@
 | `Finish` | [ms] | – | 全体の時間を決める（画面の返事を待った `Wait` は引く） |
 | `AddFile` | kind, outcome（Ok／Failed／Reroute／Postponed）, copyMs, extractMs, publishMs | – | 取り込みの結果 1 件の時間を種類に足す |
 | `AddPostponed` | kind | – | 結果を受け取らずに後回しにした分の件数だけを足す（時間は足さない） |
-| `ToHashtable` | – | `@{ Stages; Kinds }` | 受け渡しの口の `StageTimings`。段は秒、種類ごとは件数・秒・成功の 1 件の平均 ms。その他は全体から段の合計を引いた残り |
+| `AddNative` / `AddNativeXlsx` | reason | – | Word・PowerPoint の文書 / Excel のブック 1 件を、C# の部品で読んだ（`C#`）か、読み直した・Excel に回した理由の名前で数える |
+| `ToHashtable` | – | `@{ Stages; Kinds; Native; NativeXlsx }` | 受け渡しの口の `StageTimings`。段は秒、種類ごとは件数・秒・成功の 1 件の平均 ms。その他は全体から段の合計を引いた残り。`Native`・`NativeXlsx` は `C#` を先にした理由ごとの件数 |
 | `FormatLogLines` | – | string の配列 | インデックス作成ログの行（段階の 1 行と、抽出の長い順の種類ごとの行） |
 
 結果を Ok・Reroute・Postponed・Failed に分ける `getIngestOutcome` と、種類（拡張子。小文字）を返す `getIngestKind` は、同じファイルの関数にする（クラスの静的メソッドにしない。[クラスと関数の使い分け](../structure/classes.md#クラスと関数の使い分け)）。司令の側の関数は `indexer_run.ps1` にある。`addStageTiming`（Stopwatch の経過を段に足す）・`addIngestResultTiming`（取り込みの結果の `Timing`〔`invokeTimedIngest`・`publishTsvTimed` が測ったコピー・抽出・置き場への移し〕を種類に足す）・`addPostponedTiming`・`addReceivedTiming`（受け取った結果の時間を足す）・`postponeAbandonedEntries`・`postponeUndispatched`・`dropVanishedFile`（取り込みの司令の分け出し）・`writeStageTimingLog`（回の終わりに受け渡しの口の `StageTimings` に入れ、ログに書く）。`flushPendingPublish` は段階（既定は仕上げのまとめ。起動の中・取り込みの中は別の段）を受け取り、中身は `publishFlushable`。測る側の `getIngestStageTimings`（`tools/perf/ingest_common.ps1`）は口の `StageTimings` を読む（無い版は `$null`）。
@@ -158,8 +159,10 @@
 | `getIndexSelectableExtensions` | – | string[] | 取り込み対象として選べる拡張子の全部（小文字。Office 10 個・PDF・テキスト 75 個の 86 個。並びは Office・PDF・テキスト） | [取り込み対象の決定](../indexing/target-decision.md) | `getIndexTargetExtensions`・`getTargetExtensionCounts`・取り込み対象の拡張子のダイアログ |
 | `getIndexTargetExtensions` | excluded（省略可） | string[] | 選べる 86 個から excluded（取り込まないと選んだ拡張子。大文字・小文字を区別せず、86 個に無いものは無視）を除いた一覧 | 同上 | `getTargetExtensionList`（`IngestPlanner.Crawl`） |
 | `getTargetExtensionCounts` | names（ファイル名・パスの並び） | ハッシュテーブル（拡張子 → 件数） | 86 個の拡張子ごとの件数（小文字。86 個に無い拡張子は数えない） | 同上 | `findTargetFiles`（`TextCounts`） |
-| `getIngestApp` | relPath | string | 取り込みに最初に要る Office のアプリ（表（`$officeFileKinds`）の Excel の拡張子は `Excel`、`.doc` は `Word`、`.ppt` は `PowerPoint`。それ以外（`.docx`・`.docm`・`.pptx`・`.pptm`、テキストの拡張子、`.pdf`）は Office が要らず空） | [取り込みの並列化](../indexing/parallel.md) | インデックス作成（司令） |
-| `getRerouteApp` | relPath | string | Office を使わずに読めず、Office が要ると分かったファイルの回し先のアプリ（`getOfficeFileKind` が `PowerPoint`（`.pptx` `.pptm` `.ppt`）なら `PowerPoint`、ほかは `Word`） | 同上 | インデックス作成（司令） |
+| `getIngestApp` | relPath, nativeXlsx（既定 `$false`） | string | 取り込みに最初に要る Office のアプリ（表（`$officeFileKinds`）の Excel の拡張子は `Excel`。ただし nativeXlsx（C# の部品でブックを読める。司令が `getNativeCore` で決める）が真なら `.xlsx`・`.xlsm` は空。`.doc` は `Word`、`.ppt` は `PowerPoint`。それ以外（`.docx`・`.docm`・`.pptx`・`.pptm`、テキストの拡張子、`.pdf`）は Office が要らず空） | [取り込みの並列化](../indexing/parallel.md) | インデックス作成（司令。`getIngestApps`） |
+| `getRerouteApp` | relPath | string | Office を使わずに読めず、Office が要ると分かったファイルの回し先のアプリ（`getOfficeFileKind` が `PowerPoint`（`.pptx` `.pptm` `.ppt`）なら `PowerPoint`、`Excel` なら `Excel`、ほかは `Word`） | 同上 | インデックス作成（司令） |
+| `testNativeXlsxExtension` | relPath | bool | C# の部品のブックの読み手で読む拡張子（`.xlsx`・`.xlsm`。大文字小文字は区別しない。名前に使えない文字があっても例外にしない）か | [Excel](../indexing/excel.md#excel-の取り込みの入口ingestworkbook) | `getIngestApp`・`ingestWorkbook` |
+| `getXlsxNativeRoute` | read（`readNativeXlsx` の戻り値）, excelMarks（既定 `$xlsxExcelMarks`） | string | C# が読んだブックを C# の字で取り込むなら空、Excel に回すなら理由の名前（C# が読まなかった理由の種類（`:` より前）か、回すと決めた印（`volatile`・`foreign-calc`・`conditional-number-format`）の名前）。既定の回す印は空（C# の読み手の範囲をそのまま使う） | 同上 | `readWorkbookWithNative` |
 | `selectIngestWorker` | workers（ワーカーごとの `@{Busy; Owns; Abandoned}`）, app, capacity | `@{Kind=Worker／Wait／Abandoned; Index}` | 取り込むファイルの渡し先を決める。Office が要るファイルは、そのアプリの持ち主へ（満杯なら `Wait`、持ち主が諦めていれば `Abandoned`）。持ち主がいなければ、持ち主のいないワーカーのうちいちばん空いているもの。Office が要らないファイルは、持ち主のいないワーカーのうちいちばん空いているもの（無ければ、諦めていないいちばん空いているもの）。すべて諦めていれば `Abandoned` | 同上 | `IngestDispatcher` |
 | `getFullyIngestedIndexNames` | ranPaths（その回で取り込みを回したフォルダのパス）, folders（`@{Name; Path; Enabled}`） | 名前の配列 | 名前の有効なフォルダをすべて回したインデックス名（同じ名前のフォルダの 1 つだけを回した回では、取り込んだときの取り込まない拡張子を更新しない）。有効なフォルダが無い名前は返さない | 同上 | recordIngestedTextExtensions |
 

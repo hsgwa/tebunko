@@ -42,7 +42,7 @@ BeforeAll {
         @{ Text = "getGuiErrorLogHeader: setGuiErrorLogSource で登録されていない"; Reason = "開発者向けの内部エラー（起動の順番の間違いを知らせる）" }
         @{ Text = "ensureNetworkQueue: setNetworkQueueFactory が呼ばれていない"; Reason = "開発者向けの内部エラー（起動の順番の間違いを知らせる）" }
         @{ Text = "単一 .ps1 版に {} の部品が入っていません。"; Reason = "開発者向けの内部エラー（単一 .ps1 版のビルドの確かめ）" }
-        @{ Text = "このファイルの更新には Word・PowerPoint が要ります。"; Reason = "内部の合図（Office を使わない読み取りから、Office を使う読み取りへ切り替える）。取り込みの指揮が受けて続け、利用者には出ない" }
+        @{ Text = "このファイルの更新には Excel・Word・PowerPoint が要ります。"; Reason = "内部の合図（Office を使わない読み取りから、Office を使う読み取りへ切り替える）。取り込みの指揮が受けて続け、利用者には出ない" }
         @{ Text = "IngestPlanner: kinds に {} がありません"; Reason = "開発者向けの内部エラー（部品の渡し忘れを知らせる）" }
         @{ Text = "IngestPlanner: Crawl の前に AssignNames を呼んでください"; Reason = "開発者向けの内部エラー（呼ぶ順番の間違いを知らせる）" }
         @{ Text = "パスワード|password"; Reason = "describeIngestError が、例外のメッセージを分類するために使う語（利用者に出す文言ではない）" }

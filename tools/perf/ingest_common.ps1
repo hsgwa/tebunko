@@ -163,6 +163,8 @@ function newIngestResult {
         # Word・PowerPoint の文書を C# で読んだ件数・読み直しの理由の種類ごとの件数（1 回目の分）
         Native = [string]@($runs | ForEach-Object { $_.PSObject.Properties["Native"] } | Where-Object { $null -ne $_ } | ForEach-Object { $_.Value } | Select-Object -First 1)
         NativeReads = $first.NativeReads
+        # Excel のブックを C# で読んだ件数・Excel に回した理由ごとの件数（1 回目の分。無い版は $null）
+        NativeXlsxReads = $(if ($null -ne $first.PSObject.Properties["NativeXlsxReads"]) { $first.NativeXlsxReads } else { $null })
         Seconds = (getStats ([double[]]@($runs | ForEach-Object { $_.Seconds })))
         PhaseSeconds = $phases.ToArray()
         PerFileMs = (getStats ([double[]]@($runs | Where-Object { $null -ne $_.PerFileMs } | ForEach-Object { $_.PerFileMs })))
@@ -339,23 +341,39 @@ function getBookSampleSpread {
 
 function formatNativeReads {
     # C# の部品を使ったか（getNativeCoreStatus の理由。無い版は "none"）と、Word・PowerPoint の文書を C# で読んだ件数・
-    # PowerShell の読み手で読み直した理由の種類ごとの件数を、1 行の文字列にする。reads は JSON を読んだもの（PSCustomObject）か辞書
+    # PowerShell の読み手で読み直した理由の種類ごとの件数（reads）、Excel のブックを C# で読んだ件数・Excel に回した理由ごとの件数（xlsxReads）を、
+    # 1 行の文字列にする。reads・xlsxReads は JSON を読んだもの（PSCustomObject）か辞書（無い版・C# の部品を使わない回は $null か空）
     param (
         $native,
-        $reads
+        $reads,
+        $xlsxReads = $null
     )
 
     $text = "C# の部品: $(if ($native) { $native } else { '—' })"
+    $pairs = getNativeReadPairs $reads
+    if ($pairs.Count -gt 0) {
+        $text += "（Word・PowerPoint の文書: $($pairs -join '・')。C# は C# の部品で読んだ件数、ほかは読み直しの理由）"
+    }
+    $pairs = getNativeReadPairs $xlsxReads
+    if ($pairs.Count -gt 0) {
+        $text += "（Excel のブック: $($pairs -join '・')。C# は C# の部品で読んだ件数、ほかは Excel に回した理由）"
+    }
+    return $text
+}
+
+function getNativeReadPairs {
+    # 件数の表（辞書か、JSON を読んだ PSCustomObject）を「<名前> <件数>」の並びにする
+    param (
+        $reads
+    )
+
     $pairs = New-Object System.Collections.Generic.List[string]
     if ($reads -is [System.Collections.IDictionary]) {
         foreach ($key in $reads.Keys) { $pairs.Add("$key $($reads[$key])") }
     } elseif ($null -ne $reads) {
         foreach ($p in @($reads.PSObject.Properties)) { $pairs.Add("$($p.Name) $($p.Value)") }
     }
-    if ($pairs.Count -gt 0) {
-        $text += "（Word・PowerPoint の文書: $($pairs -join '・')。C# は C# の部品で読んだ件数、ほかは読み直しの理由）"
-    }
-    return $text
+    return , $pairs
 }
 
 function formatBookEstimateMarkdown {

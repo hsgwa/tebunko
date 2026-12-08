@@ -367,4 +367,12 @@ Describe "formatNativeReads（どの経路で読んだか）" -Tag Unit {
         param ($name, $native, $reads, $expected)
         formatNativeReads $native $reads | Should -Be $expected
     }
+
+    It "Excel のブックの件数（<name>）は、Word・PowerPoint の後ろに分けて書く" -TestCases @(
+        @{ name = "両方"; reads = ([ordered]@{ "C#" = 2 }); xlsxReads = ([ordered]@{ "C#" = 95; "show-formulas" = 1 }); expected = "C# の部品: loaded（Word・PowerPoint の文書: C# 2。C# は C# の部品で読んだ件数、ほかは読み直しの理由）（Excel のブック: C# 95・show-formulas 1。C# は C# の部品で読んだ件数、ほかは Excel に回した理由）" }
+        @{ name = "Excel のブックだけ（JSON を読んだもの）"; reads = $null; xlsxReads = ([pscustomobject]@{ "C#" = 100 }); expected = "C# の部品: loaded（Excel のブック: C# 100。C# は C# の部品で読んだ件数、ほかは Excel に回した理由）" }
+    ) {
+        param ($name, $reads, $xlsxReads, $expected)
+        formatNativeReads "loaded" $reads $xlsxReads | Should -Be $expected
+    }
 }

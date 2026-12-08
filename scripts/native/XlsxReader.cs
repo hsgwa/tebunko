@@ -1,4 +1,4 @@
-﻿// .xlsx のブックの読み手（抽出の部品。まだどこからも呼ばない）。
+﻿// .xlsx のブックの読み手（抽出の部品。取り込みは native.ps1 の readNativeXlsx を通して呼ぶ）。
 //
 // 作業フォルダにコピーしたブック（ZIP）の workbook.xml・styles.xml・共有文字列・シートを読み、今の取り込みと同じ字
 // （Excel のテキスト保存（SaveAs の xlUnicodeText）を formatTsv で整えたもの）で、シートごとの TSV の中身を返す。セルの書式の再現は XlsxFormat.cs。

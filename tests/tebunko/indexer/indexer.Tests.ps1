@@ -6,6 +6,11 @@
 # 画面とのやり取りは受け渡しの口（newIndexerChannel）で行う。途中に割り込むテストは、取り込みのスレッドを使わない
 # （Workers = 0。ブレークポイントはテストと同じスレッドでしか止まらないため）。取り込みのスレッドを使う場合は別に確かめる。
 # Excel は COM が要るため使わない。Word・PowerPoint の新形式（.docx・.pptx）はファイルを直接読むため、そのまま取り込む。
+# .xlsx は、置き場（scripts\native）に DLL を置いた run（CI の「DLL あり」・手元でビルドしたとき）だけ、C# の部品の読み手で取り込む。
+BeforeDiscovery {
+    $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\..\scripts\native\tebunko.core.dll")
+}
+
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\load.ps1"
     # findLine・newRoot・writeTestSettings・runIndexer・readTestStatus・readTestError・readTestProgress は
@@ -1549,6 +1554,77 @@ Describe "indexer.ps1（取り込みのスレッド）" -Tag Io {
         }
         runIndexer $root @{ Workers = 2 } @($broken) | Should -Be 1
         readTestError | Should -Match "indexerLib の部品が入っていません"
+    }
+}
+
+Describe "indexer.ps1（.xlsx を C# の部品の読み手で取り込む。DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
+    # Excel は起動しない（C# で読めるブックだけを置く）。Excel に回すブックの回し直しは、invokeIngestTask と ingestWorkbook のテストで確かめる
+    BeforeAll {
+        $source = Join-Path $TestDrive "ブック"
+        [System.IO.Directory]::CreateDirectory("$source\資料") | Out-Null
+        Copy-Item -LiteralPath "${testDataDir}\xlsx_answers\books\cond_format.xlsx" -Destination "$source\条件.xlsx"
+        Copy-Item -LiteralPath "${testDataDir}\xlsx_answers\books\objects.xlsx" -Destination "$source\資料\図形.xlsx"
+        Copy-Item -LiteralPath "${testDataDir}\xlsx_answers\books\probe_layout.xlsx" -Destination "$source\資料\配置.xlsm"
+        Copy-Item -LiteralPath $docxSource -Destination "$source\議事録.docx"
+        function script:newNativeRoot {
+            # テスト用の置き場所に、リポジトリの置き場の DLL とソース（版の印の元）を置く。
+            # 起動口はツールの置き場所（${rootDir}）をテスト用のフォルダに差し替えて、そこの scripts\native を見る（getNativeDir）
+            $root = newRoot
+            $native = "$root\scripts\native"
+            [System.IO.Directory]::CreateDirectory($native) | Out-Null
+            Copy-Item -Path "${scriptsDir}\native\*.cs" -Destination $native
+            Copy-Item -LiteralPath "${scriptsDir}\native\tebunko.core.dll" -Destination $native
+            return $root
+        }
+
+        function script:readXlsxContentLines([string]$root) {
+            # 本文インデックスのファイルの中身を、パスの順に並べて返す
+            $lines = New-Object System.Collections.Generic.List[string]
+            foreach ($file in @([System.IO.Directory]::GetFiles("$root\work\store\content", ${contentIndexFilePattern}, "AllDirectories") | Sort-Object)) {
+                $lines.Add($file.Substring("$root\work\store\content".Length))
+                $lines.AddRange([string[]]@([System.IO.File]::ReadAllLines($file)))
+            }
+            return , $lines.ToArray()
+        }
+    }
+    It "取り込みのスレッドを使っても使わなくても（Workers = <workers>）、.xlsx・.xlsm を Excel なしで取り込み、C# で読んだ件数をログと受け渡しの口に出す" -TestCases @(
+        @{ workers = 0 }
+        @{ workers = 2 }
+    ) {
+        param ($workers)
+        $root = newNativeRoot
+        writeTestSettings $root @(@{ name = "ブック"; path = $source; enabled = $true })
+        runIndexer $root @{ Workers = $workers } | Should -Be 0
+
+        $timings = $script:lastChannel.StageTimings
+        (@($timings.NativeXlsx.Keys | ForEach-Object { "$_ $($timings.NativeXlsx[$_])" }) -join "・") | Should -Be "C# 3"
+        $status = readTestStatus $root
+        foreach ($relPath in @("ブック\条件.xlsx", "ブック\資料\図形.xlsx", "ブック\資料\配置.xlsm", "ブック\議事録.docx")) {
+            $status.Rows[$relPath].状態 | Should -Be ${stateDone} -Because "$relPath $($status.Rows[$relPath].エラー)"
+        }
+        $timings.Kinds[".xlsx"].Ok | Should -Be 2
+        $timings.Kinds[".xlsx"].Reroute | Should -Be 0
+        $timings.Kinds[".xlsm"].Ok | Should -Be 1
+        $log = [System.IO.File]::ReadAllText("$root\work\indexing_log.txt")
+        $log | Should -Match "Word・PowerPoint の文書と Excel のブック（\.xlsx・\.xlsm）は、C# の部品（DLL）で読みます。"
+        $log | Should -Match "Excel のブック: C# の部品で読んだ 3 件 / Excel に回した 0 件"
+        # シートの字（Excel のテキスト保存と同じ字。tests\testdata\xlsx_answers\save）と、図形などの場所が本文インデックスに入る
+        $lines = (readXlsxContentLines $root) -join "`n"
+        $lines | Should -Match "条件付き"
+        $lines | Should -Match "ヘッダーだけ"
+    }
+
+    It "取り込みのスレッドで取り込んでも、本文インデックスのファイルはスレッドを使わないときと同じになる" {
+        $single = newNativeRoot
+        writeTestSettings $single @(@{ name = "ブック"; path = $source; enabled = $true })
+        runIndexer $single @{ Workers = 0 } | Should -Be 0
+        $parallel = newNativeRoot
+        writeTestSettings $parallel @(@{ name = "ブック"; path = $source; enabled = $true })
+        runIndexer $parallel @{ Workers = 2 } | Should -Be 0
+        $script:lastChannel.StageTimings.NativeXlsx["C#"] | Should -Be 3
+        (readXlsxContentLines $parallel) -join "`n" | Should -BeExactly ((readXlsxContentLines $single) -join "`n")
+        # Excel が要るファイルが無いので、Office の持ち主のスレッドは作らない
+        (Get-Content -LiteralPath "$parallel\work\indexing_log.txt" -Raw) | Should -Match "2 個のスレッド"
     }
 }
 

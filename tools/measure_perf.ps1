@@ -774,7 +774,7 @@ if ($ingestResult) {
     if ($ig.Native) {
         # どの経路で読んだか（C# の部品の情報の無い版の結果では出さない）
         add
-        add (formatNativeReads $ig.Native $ig.NativeReads)
+        add (formatNativeReads $ig.Native $ig.NativeReads $ig.NativeXlsxReads)
     }
     if ($ig.Failed -gt 0) {
         add
