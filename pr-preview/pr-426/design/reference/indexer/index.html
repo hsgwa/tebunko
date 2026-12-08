@@ -4831,15 +4831,15 @@
 <td><code>requeueUnmergedIngested</code></td>
 <td>pending, relPaths, status</td>
 <td>–</td>
-<td><code>getIngestJournalUnmerged</code> の仕事のうち、取り込み一覧の行が「済」で、本文が置き場の元のファイルごとのフォルダにも、そのフォルダの本文インデックス（<code>testContentIndexHasBook</code>）にも無いものを <code>pending.Requeued</code> に足す（本文が消えたので取り込み直す）</td>
+<td><code>getIngestJournalUnmerged</code> の仕事のうち、取り込み一覧の行が「済」で、本文が置き場の元のファイルごとのフォルダに無いものを <code>pending.Requeued</code> に足す（本文が消えたので取り込み直す。本文インデックスにある名前は古い本文のことがあるので見ない）</td>
 <td>同上</td>
 <td>インデックス作成</td>
 </tr>
 <tr>
-<td><code>testContentIndexHasBook</code></td>
-<td>rel</td>
-<td>bool</td>
-<td>元のファイルが、そのフォルダ・その拡張子の本文インデックスのファイル（分けた塊を含む）に入っているか（名前だけを流れで読む。読めなければ偽）</td>
+<td><code>addPublishedRecord</code></td>
+<td>journal, pending, written, folder</td>
+<td>–</td>
+<td>本文インデックスに書き終えたフォルダを written に入れ、ジャーナルに「出」を 1 回だけ足す（置き場そのものと <code>pending.SpillFailed</code> のフォルダには足さない）。<code>publishFlushable</code> が、<code>publishIndexFolders</code> の <code>onPublished</code> からフォルダを書き終えた直後に呼ぶ</td>
 <td>同上</td>
 <td>インデックス作成</td>
 </tr>

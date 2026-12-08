@@ -4419,7 +4419,7 @@
 </tr>
 <tr>
 <td>取り込んだ本文をメモリで司令に渡す（<code>indexer_run.Tests.ps1</code>）</td>
-<td><code>writeIngestTsv</code> が作業フォルダの TSV を書かずにファイルと同じ中身で集める（ほかのフォルダには書く）、<code>collectIngestBook</code> の本文と検索の上限の確かめ（置き場の TSV のときと同じ例外）、<code>limitPendingMemory</code> が上限を超えている間いちばん多いフォルダを置き場の TSV に書き出す、<code>spillMemoryBooks</code> が書けなかった元のファイルを返して続ける、<code>publishFlushable</code> が本文をまとめに渡し書き出せなかったフォルダだけを書き出す</td>
+<td><code>writeIngestTsv</code> が作業フォルダの TSV を書かずにファイルと同じ中身で集める（ほかのフォルダには書く）、<code>collectIngestBook</code> の本文と検索の上限の確かめ（置き場の TSV のときと同じ例外）、<code>limitPendingMemory</code> が上限を超えている間いちばん多いフォルダを置き場の TSV に書き出す、<code>spillMemoryBooks</code> が書けなかった元のファイルを返して続ける、<code>publishFlushable</code> が本文をまとめに渡し書き出せなかったフォルダだけを書き出す、作業フォルダの書き方（<code>.</code>・<code>..</code>・末尾の区切り・<code>\\?\</code>）が違っても集める、場所を書いたのに集まっていなければ失敗、上限を超えて書き出したフォルダの置き場の TSV と残りのメモリの本文を一緒にまとめる、フォルダを書き終えた直後に「出」を足す、まとめの途中の例外で書き終えたフォルダは「出」を足し残りだけ書き出して Failed に足す、置き場に書き出せなかった元のファイルを取り込み直しにしてそのフォルダに「出」を足さず終わりに未取り込みへ戻す</td>
 </tr>
 <tr>
 <td>取り込まない拡張子（<code>indexer_plan.Tests.ps1</code>）</td>
