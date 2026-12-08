@@ -31,6 +31,26 @@ Describe "applyRemovedPaths" -Tag Io {
     }
 }
 
+Describe "testContentIndexHasBook" -Tag Io {
+    It "本文インデックスのファイルに元のファイルが複数入っていても、どの名前も見つける（<name>）" -TestCases @(
+        @{ name = "1 つ目"; rel = "src\A社.xlsx"; expected = $true }
+        @{ name = "2 つ目"; rel = "src\見積B.xlsx"; expected = $true }
+        @{ name = "入っていない"; rel = "src\無い.xlsx"; expected = $false }
+    ) {
+        param ($rel, $expected)
+        ${indexDir} = Join-Path $TestDrive "index_has_book"
+        $workspace = newTestWorkspace @{ IndexDir = ${indexDir} }
+        $folder = [System.IO.Path]::GetDirectoryName((getBookDir $rel))
+        [System.IO.Directory]::CreateDirectory($folder) | Out-Null
+        $head = getContentIndexBookHeadPrefix
+        $text = "${head}A社.xlsx`n本文`n${head}見積B.xlsx`n本文2`n"
+        $file = Join-Path $folder "${contentIndexFileNamePrefix}.$(getContentIndexExtension $rel).0001.tsv"
+        [System.IO.File]::WriteAllText($file, $text, [System.Text.Encoding]::Unicode)
+
+        testContentIndexHasBook $rel | Should -Be $expected
+    }
+}
+
 Describe "restorePendingRemovals" -Tag Io {
     It "名前がソフトハイフンだけ違うフォルダの外し待ちを、別のフォルダのまま戻す" {
         ${indexDir} = Join-Path $TestDrive "index_restore"
