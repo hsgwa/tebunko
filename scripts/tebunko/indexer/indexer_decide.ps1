@@ -335,7 +335,7 @@ function newIngestJournalHead {
 
 function convertFromIngestJournal {
     # 前回のジャーナルの行と、そのときの取り込み一覧の相対パス（ファイルの順。同じ相対パスの追記も数える）から、
-    # 始めの復旧の内容を決める。戻り値: @{ Valid; Finished; Aligned; Folders; Resume }
+    # 始めの復旧の内容を決める。戻り値: @{ Valid; Finished; Aligned; Folders; Resume; Started（読んだ始の相対パス。初めて出た順） }
     #   Valid   : 版が合い、回の記録がある（無い・違うなら、読まない＝何も復旧しない）
     #   Finished: 回の後に「終」がある（取り込み一覧の書き直しまで済んだ。Resume は空。Folders は、終があっても出の無いものを返す）
     #   Aligned : 取り込み一覧の行数で「この回の行」を決められた（書の印が無く、行数が合う）
@@ -349,7 +349,7 @@ function convertFromIngestJournal {
         [int]$version
     )
 
-    $result = @{ Valid = $false; Finished = $false; Aligned = $true; Folders = [string[]]@(); Resume = @() }
+    $result = @{ Valid = $false; Finished = $false; Aligned = $true; Folders = [string[]]@(); Resume = @(); Started = [string[]]@() }
     $records = New-Object System.Collections.Generic.List[string[]]
     foreach ($line in @($lines)) {
         if ($null -ne $line -and $line.Trim() -ne "") {
@@ -411,7 +411,7 @@ function convertFromIngestJournal {
         }
     }
 
-    $result.Folders = [string[]]@($unpublished.Keys)
+    $result.Folders = [string[]]@($unpublished.Keys); $result.Started = [string[]]@($started.Keys)
     if ($result.Finished) {
         return $result
     }
@@ -443,40 +443,22 @@ function convertFromIngestJournal {
 }
 
 function getIngestJournalUnmerged {
-    # 前回のジャーナルの行と、そのときの取り込み一覧の相対パス（convertFromIngestJournal と同じもの）と、その復旧の内容（recovery。convertFromIngestJournal の戻り値）から、
-    # 前の回に取り込みを終えた（この回の行がある）のに、そのフォルダを本文インデックスに書き出す前に止まった元のファイルの相対パスを、始の順に返す。
-    # 取り込んだ本文を置き場に置かずにメモリで持っていたときは、その本文は消えているので、呼ぶ側が置き場を見て取り込み直しにする。
-    # 読まない（Valid が偽）・終がある（書き出せなかったフォルダの本文は置き場に残す決まり）・この回の行を決められない（Aligned が偽。始の仕事は Resume で全部やり直す）ときは空
+    # 始めの復旧の内容（recovery。convertFromIngestJournal の戻り値）から、前の回に取り込みを始め、そのフォルダを本文インデックスに書き出していない
+    # （出が無い）元のファイルの相対パスを、始の順に返す。本文が消えたかもしれない候補で、呼ぶ側（requeueUnmergedIngested）が、取り込み一覧の行・
+    # 置き場の TSV・本文インデックスを見て、取り込みを終えたのに本文がどこにも無いものだけを取り込み直しにする。
+    # 行の対応（Aligned）・終（Finished）は見ない（どちらでも、本文が消えていれば取り込み直しが要る）。読まない（Valid が偽）ときは空
     param (
-        [string[]]$lines,
-        [string[]]$statusRelPaths,
         $recovery
     )
 
     $unmerged = New-Object System.Collections.Generic.List[string]
-    if (!$recovery.Valid -or $recovery.Finished -or !$recovery.Aligned) {
+    if (!$recovery.Valid) {
         return , $unmerged.ToArray()
-    }
-    $records = @($lines | Where-Object { $null -ne $_ -and $_.Trim() -ne "" } | ForEach-Object { , $_.Split("`t") })
-    $round = -1
-    for ($i = 0; $i -lt $records.Count; $i++) {
-        if ($records[$i][0] -ceq "回") { $round = $i }
-    }
-    $paths = @($statusRelPaths)
-    $roundRows = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-    for ($i = [int]$records[$round][2]; $i -lt $paths.Count; $i++) {
-        [void]$roundRows.Add($paths[$i])
     }
     $folders = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($folder in @($recovery.Folders)) { [void]$folders.Add([string]$folder) }
-    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-    $checkedNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
-    for ($i = $round + 1; $i -lt $records.Count; $i++) {
-        $fields = $records[$i]
-        # 使えない相対パス（convertFromIngestJournal が読み飛ばすもの）は返さない
-        if ($fields[0] -cne "始" -or $fields.Count -lt 2 -or (testIndexRelPath $fields[1] $false $checkedNames)) { continue }
-        $rel = $fields[1]
-        if ($roundRows.Contains($rel) -and $folders.Contains([string][System.IO.Path]::GetDirectoryName($rel)) -and $seen.Add($rel)) {
+    foreach ($rel in @($recovery.Started)) {
+        if ($folders.Contains([string][System.IO.Path]::GetDirectoryName($rel))) {
             $unmerged.Add($rel)
         }
     }

@@ -123,9 +123,9 @@ Describe "convertFromIngestJournal" -Tag Unit {
     }
 
     It "getIngestJournalUnmerged: <name>" -TestCases @(
-        @{ name = "この回の行があり、フォルダに出が無い仕事を、始の順に返す（重ねない・大文字と小文字を区別しない）"
-           lines = (round 1 @((j "始" @("営業\b.xlsx", 1)), (j "始" @("営業\a.xlsx", 1)), (j "始" @("営業\A.xlsx", 1)), (j "始" @("営業\c.xlsx", 1)))); rows = @("営業\old.xlsx", "営業\a.xlsx", "営業\b.xlsx")
-           unmerged = @("営業\b.xlsx", "営業\a.xlsx") }
+        @{ name = "フォルダに出が無い仕事を、始が初めて出た順に返す（重ねない・大文字と小文字を区別しない。この回の行の有無は見ない）"
+           lines = (round 1 @((j "始" @("営業\b.xlsx", 1)), (j "始" @("営業\a.xlsx", 1)), (j "始" @("営業\A.xlsx", 2)), (j "始" @("営業\c.xlsx", 1)))); rows = @("営業\old.xlsx", "営業\a.xlsx", "営業\b.xlsx")
+           unmerged = @("営業\b.xlsx", "営業\a.xlsx", "営業\c.xlsx") }
         @{ name = "出の付いたフォルダの仕事は返さない。出の後にまた始まったフォルダの仕事は返す"
            lines = (round 0 @((j "始" @("営業\a.xlsx", 1)), (j "始" @("開発\b.xlsx", 1)), (j "出" @("営業")), (j "出" @("開発")), (j "始" @("開発\c.xlsx", 1)))); rows = @("営業\a.xlsx", "開発\b.xlsx", "開発\c.xlsx")
            unmerged = @("開発\b.xlsx", "開発\c.xlsx") }
@@ -135,25 +135,25 @@ Describe "convertFromIngestJournal" -Tag Unit {
         @{ name = "サブフォルダの仕事は、元のファイルのフォルダで見る"
            lines = (round 0 @((j "始" @("営業\サブ\a.xlsx", 1)), (j "始" @("営業\b.xlsx", 1)), (j "出" @("営業")))); rows = @("営業\サブ\a.xlsx", "営業\b.xlsx")
            unmerged = @("営業\サブ\a.xlsx") }
-        @{ name = "使えない相対パスは返さない"
-           lines = (round 0 @((j "始" @("..\外\a.xlsx", 1)), (j "始" @("営業", 1)), (j "始" @("営業\a.xlsx", 1)))); rows = @("..\外\a.xlsx", "営業", "営業\a.xlsx")
+        @{ name = "使えない相対パス・回数が数でない始は返さない（convertFromIngestJournal と同じ受け方）"
+           lines = (round 0 @((j "始" @("..\外\a.xlsx", 1)), (j "始" @("営業", 1)), (j "始" @("営業\x.xlsx", "x")), (j "始" @("営業\a.xlsx", 1)))); rows = @()
            unmerged = @("営業\a.xlsx") }
-        @{ name = "終があれば返さない（書き出せなかったフォルダの本文は置き場に残す）"
+        @{ name = "終があっても、出の無いフォルダの仕事は返す（呼ぶ側が置き場と本文インデックスを見る）"
            lines = (round 0 @((j "始" @("営業\a.xlsx", 1)), (j "終"))); rows = @("営業\a.xlsx")
-           unmerged = @() }
-        @{ name = "書の印があれば返さない（始の仕事は全部やり直す）"
+           unmerged = @("営業\a.xlsx") }
+        @{ name = "書の印があっても返す"
            lines = (round 0 @((j "始" @("営業\a.xlsx", 1)), (j "書"))); rows = @("営業\a.xlsx")
-           unmerged = @() }
-        @{ name = "回の行数が取り込み一覧の行数より多いときは返さない"
+           unmerged = @("営業\a.xlsx") }
+        @{ name = "回の行数が取り込み一覧の行数より多いときも返す"
            lines = (round 5 @((j "始" @("営業\a.xlsx", 1)))); rows = @("営業\a.xlsx")
-           unmerged = @() }
+           unmerged = @("営業\a.xlsx") }
         @{ name = "版が違えば返さない"
            lines = @((j "版" @(1)), (j "回" @("2026/10/17 10:00:00", 0)), (j "始" @("営業\a.xlsx", 1))); rows = @("営業\a.xlsx")
            unmerged = @() }
     ) {
         param ($name, $lines, $rows, $unmerged)
         $recovery = convertFromIngestJournal ([string[]]$lines) ([string[]]$rows) 2
-        $got = getIngestJournalUnmerged ([string[]]$lines) ([string[]]$rows) $recovery
+        $got = getIngestJournalUnmerged $recovery
         $got.GetType() | Should -Be ([string[]])
         @($got) | Should -Be @($unmerged)
     }
