@@ -6,7 +6,204 @@ BeforeAll {
     . "${scriptsDir}\tebunko\indexer\index_migrate.ps1"  # findDroppedIndexes（IngestPlanner）
     . "${scriptsDir}\tebunko\indexer\pending_publish.ps1"  # PendingPublish
     . "${scriptsDir}\tebunko\indexer\ingest_timing.ps1"  # IngestTiming
+    . "${scriptsDir}\tebunko\indexer\extract_office.ps1"  # writeIngestTsv
     . "${scriptsDir}\tebunko\indexer\indexer_run.ps1"
+}
+
+Describe "取り込んだ本文をメモリで司令に渡す（writeIngestTsv・collectIngestBook・limitPendingMemory・spillMemoryBooks・publishFlushable）" -Tag Io {
+    BeforeEach {
+        Mock writeIndexerLog {}
+        $root = Join-Path $TestDrive ([guid]::NewGuid().ToString("N"))
+        $workspace = newTestWorkspace @{} "$root\work"
+        [System.IO.Directory]::CreateDirectory($workspace.IndexDir) | Out-Null
+        [System.IO.Directory]::CreateDirectory($workspace.PublishDir) | Out-Null
+        ${tmpDir} = "$root\tmp"
+        [System.IO.Directory]::CreateDirectory(${tmpDir}) | Out-Null
+    }
+    AfterEach {
+        $script:ingestTsvSink = $null
+    }
+
+    It "writeIngestTsv は、集めている間は作業フォルダの TSV を書かずに、ファイルに書いたときと同じ中身で集める（ほかのフォルダには書く）" {
+        $units = [ordered]@{ "Sheet1" = @("品名`t数量  ", "", "鉛筆`t3"); "空" = @("  ") }
+        $fileCount = writeUnits $units ${tmpDir}
+        $files = @{}
+        foreach ($path in [System.IO.Directory]::GetFiles(${tmpDir}, "*.tsv")) { $files[[System.IO.Path]::GetFileName($path)] = [System.IO.File]::ReadAllText($path); [System.IO.File]::Delete($path) }
+        $script:ingestTsvSink = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        (writeUnits $units ${tmpDir}) | Should -Be $fileCount
+        writeIngestTsv "$root\ほか.tsv" "書く`r`n"
+        @([System.IO.Directory]::GetFiles(${tmpDir})).Count | Should -Be 0
+        [System.IO.File]::ReadAllText("$root\ほか.tsv") | Should -BeExactly "書く`r`n"
+        $script:ingestTsvSink.Count | Should -Be $files.Count
+        foreach ($name in $files.Keys) { [string]::CompareOrdinal($script:ingestTsvSink[$name], $files[$name]) | Should -Be 0 }
+    }
+
+    It "collectIngestBook は、集めた本文から元のファイルの本文を作り、1 行が検索の上限を超えるときは置き場に移すときと同じ例外にする" {
+        $script:ingestTsvSink = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $script:ingestTsvSink[(toIndexFileName "Sheet1")] = "a`r`n"
+        $result = @{ Timing = @{ PublishMs = 0.0 } }
+        collectIngestBook "営業\見積.xlsx" $result
+        $result.Book.Name | Should -Be "見積.xlsx"
+        @($result.Book.Places).Count | Should -Be 1
+        $result.Book.Places[0].Place | Should -Be "Sheet1"
+        $result.Book.Places[0].File | Should -Be (toIndexFileName "Sheet1")
+        ${contentIndexSearchMaxBytes} = 1KB
+        $script:ingestTsvSink[(toIndexFileName "Sheet1")] = ("あ" * 600) + "`r`n"
+        [System.IO.File]::WriteAllText((Join-Path ${tmpDir} (toIndexFileName "Sheet1")), ("あ" * 600) + "`r`n", ${utf8Bom})
+        $expected = ""
+        try { assertContentIndexBookFits ${tmpDir} "見積.xlsx" } catch { $expected = $_.Exception.Message }
+        $expected | Should -Not -BeNullOrEmpty
+        { collectIngestBook "営業\見積.xlsx" @{ Timing = @{} } } | Should -Throw $expected
+        # 上限に近いだけ（1 行は入る）なら落ちない
+        $script:ingestTsvSink[(toIndexFileName "Sheet1")] = (("い" * 100) + "`r`n") * 8
+        { collectIngestBook "営業\見積.xlsx" @{ Timing = @{} } } | Should -Not -Throw
+    }
+
+    It "limitPendingMemory は、上限を超えている間、いちばん多いフォルダの本文を今の形で置き場の TSV に書き出し、フォルダは書き出し待ちのまま残す" {
+        $pending = [PendingPublish]::new()
+        $pending.AddBook("営業\a.xlsx", @{ Name = "a.xlsx"; Places = @(@{ Place = "S"; Text = ("a" * 100) + "`r`n"; File = (toIndexFileName "S") }, @{ Place = "T"; Text = "t`r`n"; File = (toIndexFileName "T") }) })
+        $pending.AddBook("総務\b.xlsx", @{ Name = "b.xlsx"; Places = @(@{ Place = "S"; Text = "b`r`n"; File = (toIndexFileName "S") }) })
+        limitPendingMemory $pending 100
+        $pending.MemoryBytes | Should -Be 6
+        $bookDir = getBookDir "営業\a.xlsx"
+        [System.IO.File]::ReadAllText((Join-Path $bookDir (toIndexFileName "S"))) | Should -BeExactly (("a" * 100) + "`r`n")
+        [System.IO.File]::ReadAllBytes((Join-Path $bookDir (toIndexFileName "T")))[0..2] | Should -Be @(0xEF, 0xBB, 0xBF)
+        [System.IO.Directory]::Exists((getBookDir "総務\b.xlsx")) | Should -Be $false
+        $pending.TakeAll().Count | Should -Be 2
+        $pending.Requeued.Count | Should -Be 0
+    }
+
+    It "spillMemoryBooks は、書けなかった元のファイルを返して続け、2 回呼んでも 2 回は書かない" {
+        $folder = [System.IO.Path]::GetDirectoryName((getBookDir "営業\a.xlsx"))
+        $memory = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $memory[$folder] = @(@{ Name = "a.xlsx"; Places = @(@{ Place = "S"; Text = "a`r`n"; File = (toIndexFileName "S") }) }, @{ Name = "b.xlsx"; Places = @(@{ Place = "S"; Text = "b`r`n"; File = "無効な名前|.tsv" }) })
+        $failed = spillMemoryBooks $memory @()
+        @($failed) | Should -Be @("営業\b.xlsx")
+        [System.IO.File]::Exists((Join-Path (getBookDir "営業\a.xlsx") (toIndexFileName "S"))) | Should -Be $true
+        $memory.Count | Should -Be 0
+        $again = spillMemoryBooks $memory @()
+        $again.Count | Should -Be 0
+        Should -Invoke writeIndexerLog -Times 1 -Exactly -ParameterFilter { $color -eq "Yellow" -and $text -like "*取り込んだ本文を置き場に書き出せませんでした*営業\b.xlsx*" }
+    }
+
+    It "writeIngestTsv は、作業フォルダの書き方（. や .. ・末尾の区切り・\\?\）が違っても集める。collectIngestBook は、場所を書いたのに 1 つも集まっていなければ失敗にする" {
+        $script:ingestTsvSink = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        ${tmpDir} = "$root\x\..\tmp\"
+        writeIngestTsv ((toLongPath "$root\tmp") + "\a.tsv") "a`r`n"
+        writeIngestTsv "$root\.\tmp\b.tsv" "b`r`n"
+        @($script:ingestTsvSink.Keys | Sort-Object) | Should -Be @("a.tsv", "b.tsv")
+        @([System.IO.Directory]::GetFiles("$root\tmp")).Count | Should -Be 0
+        $script:ingestTsvSink.Clear()
+        { collectIngestBook "営業\a.xlsx" @{ TsvCount = 2; Timing = @{} } } | Should -Throw "取り込んだ本文を集められませんでした*"
+        $empty = @{ TsvCount = 0; Timing = @{} }
+        collectIngestBook "営業\a.xlsx" $empty
+        @($empty.Book.Places).Count | Should -Be 0
+    }
+
+    It "上限を超えて置き場に書き出したフォルダに、残りの本文がメモリで来たら、置き場の TSV とメモリの本文を一緒にまとめる" {
+        $journal = [pscustomobject]@{ Lines = (New-Object System.Collections.Generic.List[string]) }
+        $journal | Add-Member -MemberType ScriptMethod -Name AddRecord -Value { param ($line) $this.Lines.Add($line) }
+        Mock savePendingRemovals {}
+        $script:pendingMemoryMaxBytes = 10
+        try {
+            $pending = [PendingPublish]::new()
+            $pending.AddPending([System.IO.Path]::GetDirectoryName((getBookDir "営業\a.xlsx")))
+            addIngestedBook $pending @{ RelPath = "営業\a.xlsx"; Book = @{ Name = "a.xlsx"; Places = @(@{ Place = "S"; Text = "置き場の単価`r`n"; File = (toIndexFileName "S") }) } }
+            $pending.MemoryBytes | Should -Be 0
+            [System.IO.Directory]::Exists((getBookDir "営業\a.xlsx")) | Should -Be $true
+            $script:pendingMemoryMaxBytes = 1MB
+            addIngestedBook $pending @{ RelPath = "営業\b.xlsx"; Book = @{ Name = "b.xlsx"; Places = @(@{ Place = "S"; Text = "メモリの単価`r`n"; File = (toIndexFileName "S") }) } }
+            $pending.MemoryBytes | Should -BeGreaterThan 0
+            publishFlushable $pending $journal -All
+        } finally {
+            $script:pendingMemoryMaxBytes = 128MB
+        }
+        $text = readContentIndexText "$($workspace.IndexDir)\営業\$(getContentIndexFileName "xlsx" 1)"
+        $text | Should -Match "置き場の単価"
+        $text | Should -Match "メモリの単価"
+        [System.IO.Directory]::Exists((getBookDir "営業\a.xlsx")) | Should -Be $false
+        @($journal.Lines) | Should -Be @("出`t営業")
+    }
+
+    It "publishFlushable は、フォルダを書き終えた直後に「出」を足す（次のフォルダを書くときには、前のフォルダの「出」がある）" {
+        $journal = [pscustomobject]@{ Lines = (New-Object System.Collections.Generic.List[string]) }
+        $journal | Add-Member -MemberType ScriptMethod -Name AddRecord -Value { param ($line) $this.Lines.Add($line) }
+        Mock savePendingRemovals {}
+        $script:journalForMock = $journal
+        $script:linesAtUpdate = New-Object System.Collections.Generic.List[string]
+        Mock updateFolderContentIndex { $script:linesAtUpdate.Add((@($script:journalForMock.Lines) -join "|")); return @{ Native = ""; Requeued = @(); Dropped = @() } }
+        $pending = [PendingPublish]::new()
+        $pending.AddBook("営業\a.xlsx", @{ Name = "a.xlsx"; Places = @(@{ Place = "S"; Text = "a`r`n"; File = (toIndexFileName "S") }) })
+        $pending.AddBook("総務\b.xlsx", @{ Name = "b.xlsx"; Places = @(@{ Place = "S"; Text = "b`r`n"; File = (toIndexFileName "S") }) })
+        publishFlushable $pending $journal -All
+        @($journal.Lines | Sort-Object) | Should -Be @("出`t営業", "出`t総務")
+        $script:linesAtUpdate.Count | Should -Be 2
+        $script:linesAtUpdate[0] | Should -Be ""
+        $script:linesAtUpdate[1] | Should -Be $journal.Lines[0]
+    }
+
+    It "publishFlushable は、まとめの途中で例外になったら、書き終えたフォルダは「出」を足して本文を書き出さず、残りのフォルダの本文を置き場の TSV に書き出して Failed に足す" {
+        $journal = [pscustomobject]@{ Lines = (New-Object System.Collections.Generic.List[string]) }
+        $journal | Add-Member -MemberType ScriptMethod -Name AddRecord -Value { param ($line) $this.Lines.Add($line) }
+        Mock savePendingRemovals {}
+        $script:firstFolder = [System.IO.Path]::GetDirectoryName((getBookDir "営業\a.xlsx"))
+        Mock publishIndexFolders { & $onPublished $script:firstFolder; throw "壊れた" }
+        $pending = [PendingPublish]::new()
+        $pending.AddBook("営業\a.xlsx", @{ Name = "a.xlsx"; Places = @(@{ Place = "S"; Text = "a`r`n"; File = (toIndexFileName "S") }) })
+        $pending.AddBook("総務\b.xlsx", @{ Name = "b.xlsx"; Places = @(@{ Place = "S"; Text = "b`r`n"; File = (toIndexFileName "S") }) })
+        $failed = New-Object System.Collections.Generic.List[string]
+        publishFlushable $pending $journal -All -Failed $failed
+        @($journal.Lines) | Should -Be @("出`t営業")
+        @($failed) | Should -Be @("総務")
+        [System.IO.Directory]::Exists((getBookDir "営業\a.xlsx")) | Should -Be $false
+        [System.IO.File]::ReadAllText((Join-Path (getBookDir "総務\b.xlsx") (toIndexFileName "S"))) | Should -BeExactly "b`r`n"
+        Should -Invoke writeIndexerLog -Times 1 -Exactly -ParameterFilter { $color -eq "Yellow" -and $text -like "*インデックスをまとめられませんでした*" }
+    }
+
+    It "置き場に書き出せなかった元のファイルは取り込み直しにし、終わりの取り込み一覧で未取り込みに戻す。そのフォルダは書き出せても「出」を足さない" {
+        $journal = [pscustomobject]@{ Lines = (New-Object System.Collections.Generic.List[string]) }
+        $journal | Add-Member -MemberType ScriptMethod -Name AddRecord -Value { param ($line) $this.Lines.Add($line) }
+        Mock savePendingRemovals {}
+        Mock publishTsv { throw "書けない" }
+        $pending = [PendingPublish]::new()
+        $pending.AddBook("営業\a.xlsx", @{ Name = "a.xlsx"; Places = @(@{ Place = "S"; Text = ("a" * 100) + "`r`n"; File = (toIndexFileName "S") }) })
+        limitPendingMemory $pending 10
+        @($pending.Requeued) | Should -Be @("営業\a.xlsx")
+        $pending.SpillFailed.Contains([System.IO.Path]::GetDirectoryName((getBookDir "営業\a.xlsx"))) | Should -Be $true
+        $pending.AddBook("営業\b.xlsx", @{ Name = "b.xlsx"; Places = @(@{ Place = "S"; Text = "b`r`n"; File = (toIndexFileName "S") }) })
+        $failed = New-Object System.Collections.Generic.List[string]
+        publishFlushable $pending $journal -All -Failed $failed
+        # 本文インデックスは書けた（Failed に入らない）が、「出」は足さない
+        [System.IO.File]::Exists("$($workspace.IndexDir)\営業\$(getContentIndexFileName "xlsx" 1)") | Should -Be $true
+        @($journal.Lines).Count | Should -Be 0
+        $failed.Count | Should -Be 0
+        $ledger = [pscustomobject]@{ DroppedRows = (New-Object 'System.Collections.Generic.HashSet[string]') }
+        $rows = @((newStatusRow "営業\a.xlsx" "2024/01/01 00:00:00" "100" ${stateDone} "1" "2024/01/01 00:00:00" "" "1"), (newStatusRow "営業\b.xlsx" "2024/01/01 00:00:00" "100" ${stateDone} "1" "2024/01/01 00:00:00" "" "1"))
+        $selected = selectFinishStatusRows $rows $ledger $pending
+        $selected[0].状態 | Should -Be ${stateNew}
+        $selected[1].状態 | Should -Be ${stateDone}
+    }
+
+    It "publishFlushable は、持っている本文をまとめに渡し、書き出せなかったフォルダの本文だけを置き場の TSV に書き出す" {
+        $journal = [pscustomobject]@{ Lines = (New-Object System.Collections.Generic.List[string]) }
+        $journal | Add-Member -MemberType ScriptMethod -Name AddRecord -Value { param ($line) $this.Lines.Add($line) }
+        $pending = [PendingPublish]::new()
+        $pending.AddBook("営業\a.xlsx", @{ Name = "a.xlsx"; Places = @(@{ Place = "S"; Text = "a`r`n"; File = (toIndexFileName "S") }) })
+        $pending.AddBook("総務\b.xlsx", @{ Name = "b.xlsx"; Places = @(@{ Place = "S"; Text = "b`r`n"; File = (toIndexFileName "S") }) })
+        $script:seenMemory = $null
+        Mock savePendingRemovals {}
+        Mock publishIndexFolders {
+            $script:seenMemory = @{}
+            foreach ($key in $memory.Keys) { $script:seenMemory[$key] = @($memory[$key] | ForEach-Object { $_.Name }) }
+            return @{ Count = 1; Skipped = @(); Published = @($pending.Keys | Where-Object { $_ -like "*\営業" }); Requeued = @() }
+        }
+        publishFlushable $pending $journal -All
+        $script:seenMemory.Count | Should -Be 2
+        @($journal.Lines) | Should -Be @("出`t営業")
+        [System.IO.Directory]::Exists((getBookDir "営業\a.xlsx")) | Should -Be $false
+        [System.IO.File]::ReadAllText((Join-Path (getBookDir "総務\b.xlsx") (toIndexFileName "S"))) | Should -BeExactly "b`r`n"
+        $pending.MemoryBytes | Should -Be 0
+    }
 }
 
 Describe "applyRemovedPaths" -Tag Io {

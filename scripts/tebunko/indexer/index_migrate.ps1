@@ -6,12 +6,14 @@ function publishTsv {
     # 出力用のフォルダ（work\publish\<PID>）に集めてからフォルダごと入れ替える（publishIndexFiles）。
     # 移す前に、この元のファイルだけの本文インデックスのファイルが検索の上限を超えないかを確かめ、超えるなら例外にする（取り込みの失敗として取り込み一覧に残る。
     # 超えたまま置くと、同じ本文インデックスのファイルの小さな元のファイルまで検索に出なくなる）
+    # fromDir は TSV のあるフォルダ（既定は作業フォルダ。司令がメモリの本文を書き出すときは出力用のフォルダの下の spill。spillMemoryBooks）
     param (
-        [string]$bookDir
+        [string]$bookDir,
+        [string]$fromDir = ${tmpDir}
     )
 
-    assertContentIndexBookFits $tmpDir ([System.IO.Path]::GetFileName($bookDir))
-    publishIndexFiles $tmpDir $bookDir (Join-Path $workspace.PublishDir ([System.IO.Path]::GetFileName($bookDir))) $workspace.IndexDir $workspace.PublishDir
+    assertContentIndexBookFits $fromDir ([System.IO.Path]::GetFileName($bookDir))
+    publishIndexFiles $fromDir $bookDir (Join-Path $workspace.PublishDir ([System.IO.Path]::GetFileName($bookDir))) $workspace.IndexDir $workspace.PublishDir
 }
 
 function clearTmpDir {

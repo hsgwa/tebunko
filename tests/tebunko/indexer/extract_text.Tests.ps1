@@ -2,6 +2,8 @@
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\load.ps1"
     . "${scriptsDir}\tebunko\indexer\extract_text.ps1"
+    # TSV を書く口（writeIngestTsv）は extract_office.ps1 にある
+    . "${scriptsDir}\tebunko\indexer\extract_office.ps1"
 
     function newSourceFile([string]$name, [byte[]]$bytes) {
         $path = Join-Path $TestDrive $name

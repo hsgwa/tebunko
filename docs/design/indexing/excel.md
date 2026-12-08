@@ -46,10 +46,10 @@ sequenceDiagram
     end
     S->>WB: Close(SaveChanges=False)
     loop 保存した各シート
-        S->>T: prettyTsv(UsedRange の行・列) → #lt;場所#gt;.tsv（内容が空なら出力しない）
+        S->>T: formatTsvFile(UsedRange の行・列) → #lt;場所#gt;.tsv の本文をメモリに集める（writeExcelSheetTsv・writeIngestTsv。内容が空なら集めない）
     end
-    S->>T: 図形・コメント・ヘッダー・フッター → #lt;シート名#gt;[shape].tsv・#lt;シート名#gt;[comment].tsv・#lt;シート名#gt;[header_footer].tsv
-    S->>I: 作業領域の *.tsv を work/publish/#lt;PID#gt; に集め、<br>インデックスのフォルダ（#lt;ファイル名#gt;）ごと入れ替える（publishTsv）<br>本文インデックスへは、フォルダの取り込みが終わってから入れる（publishIndexFolders）
+    S->>T: 図形・コメント・ヘッダー・フッター → #lt;シート名#gt;[shape].tsv・#lt;シート名#gt;[comment].tsv・#lt;シート名#gt;[header_footer].tsv の本文をメモリに集める
+    S->>I: 集めた本文を司令にメモリで渡す（collectIngestBook）<br>本文インデックスへは、フォルダの取り込みが終わってから入れる（publishIndexFolders）
     S->>L: 当該ファイルの行（状態 = 済、TSV数、抽出版）を追記
     alt 途中で例外が発生
         S->>L: 当該ファイルの行（状態 = 失敗、エラー）を追記

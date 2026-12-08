@@ -32,4 +32,14 @@ Describe "prettyTsv" -Tag Io {
         prettyTsv $in $out | Should -Be $false
         Test-Path -LiteralPath $out | Should -Be $false
     }
+
+    It "formatTsvFile は、prettyTsv が書く中身（最後の CRLF を除く）を返し、書かない。空なら空" {
+        $in = "$TestDrive\sheet3.tmp"
+        [System.IO.File]::WriteAllText($in, "`"a`nb`"`tc`t`r`nx`r`n", [System.Text.Encoding]::Unicode)
+        $content = formatTsvFile $in 2 1
+        prettyTsv $in "$TestDrive\sheet3.tsv" 2 1 | Should -Be $true
+        "${content}`r`n" | Should -BeExactly ([System.IO.File]::ReadAllText("$TestDrive\sheet3.tsv"))
+        [System.IO.File]::WriteAllText("$TestDrive\empty3.tmp", "`t`r`n", [System.Text.Encoding]::Unicode)
+        formatTsvFile "$TestDrive\empty3.tmp" | Should -Be ""
+    }
 }

@@ -530,6 +530,8 @@ Describe "indexer.ps1（後回しの司令の流れ。実際のPowerPointは使�
             if ($global:testUserPptOpen) {
                 throw (New-Object System.InvalidOperationException "PowerPoint$global:testOfficeAppInUseMessage")
             }
+            # 取り込んだことにする本文を 1 つ集める（本物の抽出と同じ書き口）
+            writeIngestTsv (Join-Path ${tmpDir} (toIndexFileName "スライド001")) "スライドの文字`r`n"
             return 1
         } -ParameterFilter { $sourcePath -like "*.ppt" }
         Mock stopAllApps {}
@@ -1612,8 +1614,11 @@ Describe "取り込みのスレッドのスクリプト（ingestWorkerScript）"
         $done.RelPath | Should -Be "営業\議事録.docx"
         $done.Ok | Should -Be $true
         $done.TsvCount | Should -BeGreaterThan 0
-        # 取り込んだ TSV は、渡したインデックスのフォルダの、元のファイルごとのフォルダに置く
-        @([System.IO.Directory]::GetFiles("$root\store\content\営業\議事録.docx", "*.tsv")).Count | Should -Be $done.TsvCount
+        # 取り込んだ本文はファイルに書かず、結果に載せて司令に渡す（置き場にも作業フォルダにも TSV を置かない）
+        @($done.Book.Places).Count | Should -Be $done.TsvCount
+        $done.Book.Name | Should -Be "議事録.docx"
+        [System.IO.Directory]::Exists("$root\store\content\営業\議事録.docx") | Should -Be $false
+        @([System.IO.Directory]::GetFiles("$root\tmp", "*.tsv", [System.IO.SearchOption]::AllDirectories)).Count | Should -Be 0
         # 一時フォルダはスレッドごとに分ける
         [System.IO.Directory]::Exists("$root\tmp\w7") | Should -Be $true
         $failed = $results.Take()
@@ -1900,7 +1905,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         $channel = [hashtable]::Synchronized(@{ Stop = $false })
         $global:testWaitChannel = $channel
         Mock ingestFile { $global:testWaitChannel.Stop = $true; 3 }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "dir" }
         Mock getExtractVersion { "1" }
         Mock stopApp { }
@@ -1970,7 +1975,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         [System.IO.Directory]::Exists("$($workspace.IndexDir)\営業\fit_task.txt") | Should -Be $false
     }
 
-    It "元のファイルの文字が検索の上限を超えても、1 行ずつが上限以内なら失敗にせず置き場へ移す（書き出しで塊に分ける）" {
+    It "元のファイルの文字が検索の上限を超えても、1 行ずつが上限以内なら失敗にせず司令に本文を渡す（書き出しで塊に分ける）" {
         . "${scriptsDir}\tebunko\indexer\extract_text.ps1"
         $workspace = newTestWorkspace @{} "$TestDrive\fit_task_split_ws"
         ${tmpDir} = Join-Path $TestDrive "fit_task_split_tmp"
@@ -1982,7 +1987,8 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         $result = invokeIngestTask @{ RelPath = "営業\fit_task_split.txt"; SourcePath = $source } 10
 
         $result.Ok | Should -Be $true
-        [System.IO.Directory]::Exists("$($workspace.IndexDir)\営業\fit_task_split.txt") | Should -Be $true
+        $result.Book.Name | Should -Be "fit_task_split.txt"
+        ([string]$result.Book.Places[0].Text).Length | Should -BeGreaterThan 1KB
     }
 
     It "本文（word/document.xml）が部品のサイズの上限を超えた .docx は、Office を使わず簡潔なメッセージで失敗にする" {
@@ -2047,7 +2053,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
             $script:apps[$global:handoverApp] = @{ Com = $global:handoverFake; Pid = 4242; Shared = $false }
             return 1
         }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "x" }
         Mock getExtractVersion { "1" }
         try {
@@ -2089,7 +2095,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         }
         Mock New-Object { $global:handoverFake } -ParameterFilter { $ComObject -eq "PowerPoint.Application" }
         Mock ingestFile { [void](getApp "PowerPoint"); return 1 }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "x" }
         Mock getExtractVersion { "1" }
         try {
@@ -2132,7 +2138,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
             $script:apps["Excel"] = @{ Com = $global:handoverFake; Pid = 4242; Shared = $false }
             return 1
         }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "x" }
         Mock getExtractVersion { "1" }
         Mock Stop-Process { }
@@ -2167,7 +2173,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
             $script:apps["Word"] = @{ Com = $global:handoverFake; Pid = 4242; Shared = $false }
             return 1
         }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "x" }
         Mock getExtractVersion { "1" }
         Mock Stop-Process { }
@@ -2226,7 +2232,7 @@ Describe "諦めたワーカー（制限時間を過ぎても利用者が使っ�
             if ($global:testWorkerWhen -eq "after") { $global:testWorkerState.Abandoned = $true }
             return 1
         }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock stopApp { }
         Mock handOverForeignApp { }
         if ($when -eq "before") { $global:testWorkerState.Abandoned = $true }
@@ -2238,7 +2244,7 @@ Describe "諦めたワーカー（制限時間を過ぎても利用者が使っ�
         $result.Postponed | Should -Be $true
         $result.Ok | Should -Be $false
         $result.Message | Should -BeNullOrEmpty
-        Should -Invoke publishTsv -Times 0 -Exactly -Scope It
+        Should -Invoke collectIngestBook -Times 0 -Exactly -Scope It
         Should -Invoke stopApp -Times 0 -Exactly -Scope It
         Should -Invoke handOverForeignApp -Times 0 -Exactly -Scope It
         Should -Invoke ingestFile -Times $(if ($when -eq "before") { 0 } else { 1 }) -Exactly -Scope It
@@ -2246,14 +2252,14 @@ Describe "諦めたワーカー（制限時間を過ぎても利用者が使っ�
 
     It "諦めていないワーカーは、今までどおり書き出して成功にする" {
         Mock ingestFile { return 1 }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getExtractVersion { return "1" }
         Mock handOverForeignApp { }
         $script:officeUnavailable = $true
         $result = invokeIngestTask @{ RelPath = "資料\発表.pptx"; SourcePath = "C:\data\発表.pptx" } 10
         $result.Ok | Should -Be $true
         $result.Postponed | Should -Be $false
-        Should -Invoke publishTsv -Times 1 -Exactly -Scope It
+        Should -Invoke collectIngestBook -Times 1 -Exactly -Scope It
     }
 }
 
@@ -2543,14 +2549,14 @@ Describe "取り込みのジャーナルの復旧と書き出し（flushPendingP
         Should -Invoke publishIndexFolders -Times 1 -Exactly -Scope It -ParameterFilter { ((@($pending.Keys) | Sort-Object) -join "|") -eq $script:expectedKeys }
     }
 
-    It "取り込みを終えたのに書き出す前に止まった仕事のうち、本文が置き場の TSV にも本文インデックスにも無いものを取り込み直しにする（<name>）" -TestCases @(
-        @{ name = "行が「済」のものだけ。書き出して「出」を足す前に、取り込み一覧に未取り込み・エラー空で残す"; withStatus = $true; expected = @("営業\b.xlsx") }
-        @{ name = "取り込み一覧の前回の行を渡さないときは、行の状態を見ず、取り込み一覧は直さない"; withStatus = $false; expected = @("営業\b.xlsx", "営業\c.xlsx", "営業\d.xlsx") }
+    It "取り込みを終えたのに書き出す前に止まった仕事のうち、本文が置き場の TSV に無いものを取り込み直しにする（<name>）" -TestCases @(
+        @{ name = "行が「済」のものだけ。書き出して「出」を足す前に、取り込み一覧に未取り込み・エラー空で残す"; withStatus = $true; expected = @("営業\b.xlsx", "営業\e.xlsx") }
+        @{ name = "取り込み一覧の前回の行を渡さないときは、行の状態を見ず、取り込み一覧は直さない"; withStatus = $false; expected = @("営業\b.xlsx", "営業\c.xlsx", "営業\d.xlsx", "営業\e.xlsx") }
     ) {
         param ($name, $withStatus, $expected)
-        # a は置き場に TSV がある（今の取り込み。書き出しの中で TSV を消しても取り込み直さない）。b・c は TSV が無い（本文をメモリで持っていて消えた）。
-        # c は失敗の行。d は取り込み一覧に行が無い（取り込み中に止まった）。e は TSV が無いが本文インデックスにある（まとめの途中で止まった）。
-        # 本文インデックスには e のほかのブック（z）も入れる（名前が 2 つ以上のファイルから e を見つけられること）
+        # a は置き場に TSV がある（書き出しの中で TSV を消しても取り込み直さない）。b・c は TSV が無い（本文をメモリで持っていて消えた）。
+        # c は失敗の行。d は取り込み一覧に行が無い（取り込み中に止まった）。e は TSV が無く、本文インデックスには更新する前の古い本文がある（［更新］で変わり、新しい本文が消えた）。
+        # 本文インデックスには e のほかのブック（z）も入れる（z は取り込み一覧にも始にも無いので、取り込み直しにしない）
         $rc = newRecoverEnv @("始`t営業\a.xlsx`t1", "始`t営業\b.xlsx`t1", "始`t営業\c.xlsx`t1", "始`t営業\d.xlsx`t1", "始`t営業\e.xlsx`t1")
         $workspace = $rc.Workspace
         writeContentIndexFile "$($workspace.IndexDir)\営業\content_index.xlsx.001.tsv" (convertToContentIndexText @(
@@ -2582,11 +2588,13 @@ Describe "取り込みのジャーナルの復旧と書き出し（flushPendingP
             # 取り込み一覧に残したので、印は空。書き出しの前に保存してある
             $rc.Pending.Requeued.Count | Should -Be 0
             $script:stateAtPublish | Should -Be ${stateNew}
-            $saved.Rows["営業\b.xlsx"].状態 | Should -Be ${stateNew}
-            $saved.Rows["営業\b.xlsx"].エラー | Should -Be ""
+            foreach ($rel in $expected) {
+                $saved.Rows[$rel].状態 | Should -Be ${stateNew} -Because $rel
+                $saved.Rows[$rel].エラー | Should -Be "" -Because $rel
+            }
             $saved.Rows["営業\c.xlsx"].状態 | Should -Be ${stateFailed}
             $saved.Rows["営業\c.xlsx"].エラー | Should -Be "読めない"
-            foreach ($rel in @("営業\a.xlsx", "営業\e.xlsx")) { $saved.Rows[$rel].状態 | Should -Be ${stateDone} -Because $rel }
+            $saved.Rows["営業\a.xlsx"].状態 | Should -Be ${stateDone}
         } else {
             @($rc.Pending.Requeued | Sort-Object) | Should -Be $expected
             $saved.Rows["営業\b.xlsx"].状態 | Should -Be ${stateDone}
