@@ -566,7 +566,7 @@ Describe "perf.yml の比べと散らばる語の入力" -Tag Unit {
             $run = [regex]::Match($step, "(?ms)^        run: \|\n(.*)$")
             if ($run.Success) { $run.Groups[1].Value | Should -Not -Match "[^\x00-\x7F]" -Because "$name の run は ASCII だけ" }
         }
-        $script:yml | Should -Match '(?m)^  group: perf-\$\{\{ inputs\.ref \}\}-\$\{\{ inputs\.base_ref \}\}-\$\{\{ inputs\.perfdata_ref \}\}-\$\{\{ inputs\.words \}\}-\$\{\{ inputs\.reuse_pack \}\}-\$\{\{ inputs\.native \}\}$'
+        $script:yml | Should -Match '(?m)^  group: perf-\$\{\{ inputs\.ref \}\}-\$\{\{ inputs\.base_ref \}\}-\$\{\{ inputs\.perfdata_ref \}\}-\$\{\{ inputs\.words \}\}-\$\{\{ inputs\.reuse_pack \}\}-\$\{\{ inputs\.native \}\}-\$\{\{ inputs\.threads \}\}-\$\{\{ inputs\.xlsx_books \}\}$'
         # 結果の Summary には、比べと PSCustomObject の節があれば足す
         (stepNamed "結果を Summary に書き出す") | Should -Match "compare\.md"
         (stepNamed "結果を Summary に書き出す") | Should -Match "hit_objects\.md"
