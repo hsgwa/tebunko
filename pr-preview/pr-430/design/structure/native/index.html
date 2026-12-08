@@ -5462,7 +5462,7 @@
 </tr>
 <tr>
 <td>字の規則</td>
-<td>組み込みの書式の英語の定義・日本語の組み込みの書式コードと同じユーザー定義の書式は組み込みとして扱う・<code>"¥"</code> だけ <code>$</code> にする・有効数字 15 桁の丸め・標準（General）の 11 文字の規則・分数（連分数の近似）・条件付きの書式（<code>[&lt;0]</code> など）・日付と時刻（1900 年 2 月 29 日・1904 年起点・和暦・曜日・月名・午前午後・経過時間）・漢数字（<code>[DBNum1]</code>〜<code>[DBNum3]</code>）・文字の書式（4 つ目の区切り）。画面の表示の字の型では、組み込みの書式を日本語の定義（<code>DisplayBuiltinCode</code>）で読み、日本語の組み込みの書式と同じユーザー定義の書式は書いてあるまま読み、<code>"¥"</code> も <code>¥</code> のまま出す。ほかの規則は同じ</td>
+<td>組み込みの書式の英語の定義・日本語の組み込みの書式コードと同じユーザー定義の書式は組み込みとして扱う・組み込みの番号（164 未満）に <code>formatCode</code> も書いてあれば、書いてある方を使う（Excel と同じ。試験ブック <code>builtin_override</code>）・<code>[$-411]</code> の区切りの月名と曜日は日本語の名前（<code>mmm</code> は <code>1</code>、<code>mmmm</code> は <code>1月</code>、<code>ddd</code> は <code>水</code>、<code>dddd</code> は <code>水曜日</code>。試験ブック <code>locale_names</code>）・<code>"¥"</code> だけ <code>$</code> にする・有効数字 15 桁の丸め・標準（General）の 11 文字の規則・分数（連分数の近似）・条件付きの書式（<code>[&lt;0]</code> など）・日付と時刻（1900 年 2 月 29 日・1904 年起点・和暦・曜日・月名・午前午後・経過時間）・漢数字（<code>[DBNum1]</code>〜<code>[DBNum3]</code>）・文字の書式（4 つ目の区切り）。画面の表示の字の型では、組み込みの書式を日本語の定義（<code>DisplayBuiltinCode</code>）で読み、日本語の組み込みの書式と同じユーザー定義の書式は書いてあるまま読み、<code>"¥"</code> も <code>¥</code> のまま出す。ほかの規則は同じ</td>
 </tr>
 <tr>
 <td>読めないもの</td>
@@ -5513,7 +5513,7 @@
 </tr>
 <tr>
 <td>Excel に回す理由（<code>Reason</code>）</td>
-<td><code>not-zip</code>（ZIP として開けない）・<code>strict</code>（Strict OOXML）・<code>malformed: &lt;部品&gt;</code>（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が <code>cellXfs</code> の外など）・<code>size: part</code>・<code>size: total</code>・<code>xml depth</code>（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・<code>sheet-type: &lt;種類&gt;</code>（ワークシートでもグラフシートでもない表示中のシート）・<code>show-formulas</code>（数式を表示するシート）・<code>no-cached-value</code>（数式の結果が保存されていないセル）・<code>rich-value</code>（値のメタデータのあるセル。データ型・セル内の画像）・<code>date-cell</code>（日付の型のセル）・<code>cell-type: &lt;型&gt;</code>（知らない型のセル）・<code>unsupported-format: &lt;部品&gt;</code>（書式の再現が確かめていない部品）・<code>locale: &lt;名前&gt;</code>（画面の表示の字の型で、PC の地域の設定が日本語 <code>ja-JP</code> でない。Excel の <code>Local:=True</code> は地域の設定に従うので、Excel に回して 2 つの道の字をそろえる。<code>readNativeXlsx</code> は今のカルチャの名前を渡す）・<code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない）</td>
+<td><code>not-zip</code>（ZIP として開けない）・<code>strict</code>（Strict OOXML）・<code>malformed: &lt;部品&gt;</code>（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が <code>cellXfs</code> の外など）・<code>size: part</code>・<code>size: total</code>・<code>xml depth</code>（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・<code>sheet-type: &lt;種類&gt;</code>（ワークシートでもグラフシートでもない表示中のシート）・<code>show-formulas</code>（数式を表示するシート）・<code>no-cached-value</code>（数式の結果が保存されていないセル）・<code>rich-value</code>（値のメタデータのあるセル。データ型・セル内の画像）・<code>date-cell</code>（日付の型のセル）・<code>cell-type: &lt;型&gt;</code>（知らない型のセル）・<code>unsupported-format: &lt;部品&gt;</code>（書式の再現が確かめていない部品）・<code>locale: &lt;名前&gt;</code>（画面の表示の字の型で、PC の地域の設定が日本語 <code>ja-JP</code> でない。Excel の <code>Local:=True</code> は地域の設定に従うので、Excel に回して 2 つの道の字をそろえる。<code>readNativeXlsx</code> は今のカルチャの名前を渡す。比べは名前が <code>ja-JP</code> と同じか（大文字と小文字は区別しない）だけで、中立の <code>ja</code> や、並べ替えの違う名前（<code>ja-JP_</code> で始まるもの）も Excel に回す。製品は <code>-cultureName</code> と <code>-dateFormat</code>（システムの長い日付と時刻の形）を同じカルチャから作る（どちらも既定の今のカルチャのまま渡す）・<code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない）</td>
 </tr>
 <tr>
 <td>保存された値で読むもの</td>
