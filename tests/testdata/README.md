@@ -347,7 +347,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\text\make_tes
 
 | フォルダ | 中身 |
 |---|---|
-| `books\` | 試験ブック。書式の総当たり（組み込み 55・ユーザー定義 147 の書式 × 数値 24 個。1900 年起点 `matrix_number`・1904 年起点 `matrix_number_1904`、文字 5 個 `matrix_text`）、丸めの境目（`precision`。374 値 × 9 書式）、テキスト保存の規則（`probe_layout`。囲み・前後の空白・長い文字・非表示の行と列・結合・真偽・エラー・ゼロを表示しないシート・フィルタ・アウトライン・非表示のシート（Excel に回す形を持つが、出さないので回さない））、開いたときの再計算（`calc_*`。`calcPr` の違い）、表示形式を変える条件付き書式（`cond_format`）、図形・コメント・ヘッダー/フッター（`objects`。Excel で作ったもの） |
+| `books\` | 試験ブック。書式の総当たり（組み込み 55・ユーザー定義 147 の書式 × 数値 24 個。1900 年起点 `matrix_number`・1904 年起点 `matrix_number_1904`、文字 5 個 `matrix_text`）、丸めの境目（`precision`。374 値 × 9 書式）、テキスト保存の規則（`probe_layout`。囲み・前後の空白・長い文字・非表示の行と列・結合・真偽・エラー・ゼロを表示しないシート・フィルタ・アウトライン・非表示のシート（Excel に回す形を持つが、出さないので回さない））、開いたときの再計算（`calc_*`。`calcPr` の違い）、表示形式を変える条件付き書式（`cond_format`）、図形・コメント・ヘッダー/フッター（`objects`。Excel で作ったもの）、言語を指定した月名・曜日（`locale_names`。`[$-411]`・`[$-409]` × `mmm`〜`dddd`）、組み込みの番号に書式コードも書いたブック（`builtin_override`。Excel は書いてある方で出す） |
 | `save\<ブック>\<シート名>.tsv` | 今の製品の経路の字。Excel のテキスト保存（`SaveAs` の `xlUnicodeText`。英語（米国）の規則で書かれる。例: 組み込みの 14 番は `1/1/2025`）を `formatTsv` で整えたもの |
 | `reroute\` | Excel なしの読み手（`scripts\native\XlsxReader.cs`）が読まずに Excel に回すブック。回す理由ごとに 1 冊（数式の結果が無い・数式を表示するシート・値のメタデータ・日付の型のセル・知らない型のセル・数でない値・`[DBNum1]` の日付・分子の大きい仮分数・マクロのシート・Strict OOXML・壊れた XML。`system_date` はシステムの長い日付・時刻の形を直せないときだけ回る）。答えは作らない。確かめるテストは `tests\tebunko\core\native_xlsx.Tests.ps1` |
 | `local\<ブック>\<シート名>.tsv` | 索引の正を画面の表示に切り替えた後の字。Excel のテキスト保存に `Local:=True` を付けたもの（地域の設定の規則で書かれる。例: 組み込みの 14 番は `2025/1/1`）を `formatTsv` で整えたもの |

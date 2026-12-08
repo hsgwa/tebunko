@@ -236,6 +236,8 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
     It "画面の表示の字の型は、地域の設定が <culture> なら読まずに「locale: <culture>」を返す（今の字の型は読む）" -TestCases @(
         @{ culture = "en-US" }
         @{ culture = "zh-CN" }
+        @{ culture = "ja" }
+        @{ culture = "ja-JP_radstr" }
         @{ culture = "" }
     ) {
         param ($culture)

@@ -644,6 +644,7 @@ namespace Tebunko.Native
         }
 
         // 日付の部品がある区切りの [$-xxx] の言語は、日本語（411）・英語（米国）（409）・指定なしだけを読む。
+        // 日本語の区切りの曜日・月の名前は日本語で出す（FormatDate。試験ブック locale_names で確かめた）。
         // ほかの言語（例 [$-407] のドイツ語）は曜日・月の名前がその言語で出るので、英語の名前を返さずに読めないにする
         static void CheckDateLocale(List<FormatToken> tokens)
         {
@@ -1024,6 +1025,8 @@ namespace Tebunko.Native
             bool hasAmPm = tokens.Exists(t => t.Kind == FormatTokenKind.AmPm);
             bool[] minute = FindMinutes(tokens);
             int era = EraOf(p.Date);
+            // [$-411]（日本語）を指定した区切りは、月名・曜日を日本語の名前で出す（mmm は 1、mmmm は 1月、ddd は 水、dddd は 水曜日）
+            bool japaneseNames = tokens.Exists(t => t.Kind == FormatTokenKind.Locale && t.Text == "411");
             StringBuilder sb = new StringBuilder();
             for (int k = 0; k < tokens.Count; k++)
             {
@@ -1049,7 +1052,7 @@ namespace Tebunko.Native
                         sb.Append(((decimal)val).ToString(new string('0', t.Text.Length), inv));
                         break;
                     case FormatTokenKind.Date:
-                        AppendDatePart(sb, t.Text, p, minute[k], hasAmPm, era);
+                        AppendDatePart(sb, t.Text, p, minute[k], hasAmPm, era, japaneseNames);
                         break;
                     case FormatTokenKind.General: throw new XlsxFormatUnsupportedException("dategeneral", "日付の書式に General");
                     case FormatTokenKind.At: throw new XlsxFormatUnsupportedException("dateat", "日付の書式に @");
@@ -1079,7 +1082,7 @@ namespace Tebunko.Native
             return j - 1;
         }
 
-        void AppendDatePart(StringBuilder sb, string x, DateParts p, bool isMinute, bool hasAmPm, int era)
+        void AppendDatePart(StringBuilder sb, string x, DateParts p, bool isMinute, bool hasAmPm, int era, bool japaneseNames)
         {
             switch (x[0])
             {
@@ -1089,12 +1092,14 @@ namespace Tebunko.Native
                 case 'm':
                     if (isMinute) sb.Append(Pad(p.Minute, x.Length));
                     else if (x.Length <= 2) sb.Append(Pad(p.Month, x.Length));
+                    else if (japaneseNames) sb.Append(p.Month.ToString(inv)).Append(x.Length == 4 ? "月" : "");
                     else if (x.Length == 3) sb.Append(MonthsShort, (p.Month - 1) * 3, 3);
                     else if (x.Length == 5) sb.Append(MonthsShort[(p.Month - 1) * 3]);
                     else sb.Append(MonthsLong.Split(',')[p.Month - 1]);
                     break;
                 case 'd':
                     if (x.Length <= 2) sb.Append(Pad(p.Day, x.Length));
+                    else if (japaneseNames) sb.Append(DaysJa[p.Dow]).Append(x.Length == 3 ? "" : "曜日");
                     else if (x.Length == 3) sb.Append(DaysShort, p.Dow * 3, 3);
                     else sb.Append(DaysLong.Split(',')[p.Dow]);
                     break;

@@ -428,7 +428,9 @@ function readNativeXlsx {
     #   dateFormat: システムの長い日付（[$-F800]）・時刻（[$-F400]）の形の元（既定は今のカルチャ = PC の地域の設定）。.NET の形のまま渡し、
     #               Excel の書式コードへの直しは C# が行う（書式の規則は C# にだけ置く。docs/design/structure/native.md）
     #   display: 画面の表示の字の型（Excel のテキスト保存に Local:=True を付けた字）で読む。まだ製品からは付けない
-    #   cultureName: PC の地域の設定の名前（既定は今のカルチャ）。display のときに ja-JP でなければ読まない（Reason は locale: <名前>）
+    #   cultureName: PC の地域の設定の名前（既定は今のカルチャ）。display のときに ja-JP でなければ読まない（Reason は locale: <名前>。
+    #               中立の ja・ja-JP_ で始まる並べ替えの違う名前も回す）。製品は cultureName と dateFormat を同じカルチャから作る
+    #               （どちらも既定のまま渡す。テストだけが別々に渡す）
     # 返すもの: @{ Done; Reason; Sheets（@{ Name; Text } の並び。空のシートは入らない）; NeedsObjectReader; Cells; VolatileCells; ForeignCalc;
     # ConditionalNumberFormat }。Done が $false のとき（今の字と同じになると確かめていないブック）は Reason に理由が入り、呼ぶ側はそのブックを Excel に回す。
     # 揮発性の関数のセル（VolatileCells）・Excel 以外の道具が作ったブック（ForeignCalc）は、保存された値で読んで Done が $true で返る
