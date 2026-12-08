@@ -4447,6 +4447,10 @@
 <td><code>&lt;相対フォルダ\ファイル名&gt; ・ &lt;場所（行ごとの表記）&gt; ・ &lt;種別&gt;</code>（例: <code>営業部\見積.xlsx ・ [シート]4月!B3 ・ セル</code>。Excel はセル番地が場所に含まれる）。右に［開く］（右の［▾］のメニューで開き方を選ぶ。<a href="../open-file/">元のファイルを開く</a>）と［フォルダを開く］を置く。動作は <a href="../open-file/">元のファイルを開く</a> の［元のファイルを開く］・［フォルダを開く］と同じ</td>
 </tr>
 <tr>
+<td>ファイル名検索の行</td>
+<td>一致した行が無いので、<strong>ファイルの最初の場所を 1 行目から出す</strong>（Excel は最初のシート、Word は 1 ページ目、PowerPoint は 1 枚目のスライド、テキストは 1 行目から）。読む本文インデックスのファイルと場所は、行のフォルダ（<code>RelDir</code>）にある、ファイルの拡張子の本文インデックスのファイルを番号の順に見て、そのファイルの場所のうち 1 行目があるものの最初を使う（<code>findContentIndexBookHead</code>。検索のキャッシュがあれば使う。画面の裏の仕事のスレッドで探す）。見つけたファイルと場所は行に覚え（<code>HitRow.PreviewPath</code>・<code>PreviewLocation</code>。行の <code>Location</code> は空のまま）、読み足しもそこから読む。最初に読むのは <code>previewFirstLines</code> の 2 倍（100 行）。読み足し・列の仮想化・コピーはほかの行と同じ<br>・色の付いた行は無い（行番号が 0 なので、選択行に当たる行が無い）。表を出したときは一番上・左端から見せる<br>・見出しは <code>&lt;相対フォルダ\ファイル名&gt; ・ &lt;最初の場所&gt; ・ ファイル名</code>（<code>getFileNamePreviewTitle</code>。例: <code>営業部4\見積\A社_見積書.xlsx ・ [シート]見積書 ・ ファイル名</code>。最初の場所の表記は <code>describePlace</code>。テキストのように場所の表記が無いときは <code>&lt;相対フォルダ\ファイル名&gt; ・ ファイル名</code>）<br>・本文インデックスにそのファイルが無い（検索できる文字が無い）・読んだ行が無いときは、表を出さず、見出し <code>&lt;相対フォルダ\ファイル名&gt; ・ ファイル名</code> と案内 <code>このファイルには、検索できる文字がありません。ファイルの中身は［開く］で確かめてください。</code> を出す<br>・読めなかった（例外・仕事の失敗）ときは、表を出さず、同じ見出しと案内 <code>中身を読めませんでした。ファイルの中身は［開く］で確かめてください。</code> を出す（案内の文言は <code>getPreviewPlaceholderText</code>）<br>・取り込みに失敗したファイル（<code>HitRow.IngestFailed</code>）は本文インデックスが無いので、読まずに、表を出さず、同じ見出しと案内 <code>このファイルは取り込めなかったため、中身を表示できません（&lt;理由&gt;）。ファイルの中身は［開く］で確かめてください。</code> を出す。理由は取り込み一覧の「エラー」の列（<code>HitRow.IngestError</code>）で、前後の空白と末尾の <code>。</code> を外す。空なら <code>（&lt;理由&gt;）</code> を付けない<br>・どの場合も［開く］［フォルダを開く］は使える</td>
+</tr>
+<tr>
 <td>表示する行</td>
 <td><strong>最初は選択行の前後 50 行ずつ（最大 101 行。<code>previewFirstLines</code>）</strong>を読んで出す。高さに入る行数より多く読み、縦にスクロールして見られる。高さを変えても読み直さない。選択行は、プレビューの上から 3 行目に来るよう縦にスクロールする（位置は判断層の <code>getPreviewTopRow</code>。選択行の前が 2 行に満たなければ先頭から）<br>行は<strong>仮想化</strong>して、見えている行（と前後の余白）だけ画面の要素を作る（<code>PreviewRows</code> のテンプレートの中のスクロール <code>PreviewScroll</code> に <code>VirtualizingStackPanel</code>。<code>Recycling</code>・縦のスクロールは行の単位）。行の数が増えても要素の数は増えない<br>本文インデックスのファイルから、ヒットの元のファイル・場所（<code>Book</code>・<code>Location</code>）の中の該当の行だけを取り出す（<code>readContentIndexLines</code>、<a href="../implementation/#実装構成">実装構成</a>）。Excel は場所の N 行目がシートの N 行目なので、元のシートの前後の行になる。場所の先頭・末尾では、ある行だけを表示する<br>64MB を超える元のファイルは複数の本文インデックスのファイルに分けて入っている（<a href="../../index-data/format/#分けた塊版-3">分けた塊</a>）。その場合は、選んだ行の前後や読み足しが塊の切れ目をまたぐとき、前の塊・続きの塊のファイルも読み、行の番号は場所の中の通しの番号で出す（<code>readContentIndexLinesAcrossParts</code>。ファイルの先頭だけを読んで、同じ場所の塊を見つける）</td>
 </tr>
@@ -4514,7 +4518,7 @@
 <tbody>
 <tr>
 <td>見出し</td>
-<td>元のファイル 1 つに 1 行。左から、開閉の印（閉じている <code>▸</code> / 開いている <code>▾</code>）、アプリのアイコン（Excel は緑の <code>X</code>、Word は青の <code>W</code>、PowerPoint は赤の <code>P</code>）、ファイル名（太字）、フォルダ（インデックスフォルダからの相対パス。閉じていても開いていても出す。ルート直下のファイルは出さない）。右端に、ヒットした場所が 2 か所以上のときは場所と件数（<code>[シート]4月 ほか 2 か所</code> ・ <code>3 件</code>）、1 か所だけのときは件数だけ（<code>3 件</code>。場所は行の「場所」列に出るため重ねない）。ツールチップは元のファイルのフルパス</td>
+<td>元のファイル 1 つに 1 行。左から、開閉の印（閉じている <code>▸</code> / 開いている <code>▾</code>）、アプリのアイコン（Excel は緑の <code>X</code>、Word は青の <code>W</code>、PowerPoint は赤の <code>P</code>）、ファイル名（太字）、フォルダ（インデックスフォルダからの相対パス。閉じていても開いていても出す。ルート直下のファイルは出さない）。ファイル名検索で取り込みに失敗したファイル（<code>FileGroup.IngestFailed</code>）が当たったときは、フォルダの後ろに札 <code>取り込み失敗</code>（白地に赤の枠と文字）を付け、行の状態（<code>AutomationProperties.ItemStatus</code>）も <code>取り込み失敗</code> にして読み上げで伝える。右端に、ヒットした場所が 2 か所以上のときは場所と件数（<code>[シート]4月 ほか 2 か所</code> ・ <code>3 件</code>）、1 か所だけのときは件数だけ（<code>3 件</code>。場所は行の「場所」列に出るため重ねない）。ツールチップは元のファイルのフルパス</td>
 </tr>
 <tr>
 <td>場所の表記</td>
@@ -4522,7 +4526,7 @@
 </tr>
 <tr>
 <td>件数</td>
-<td>見出しの件数は、そのファイルで<strong>絞り込みに合うヒットの数</strong>（行を作らずに分かる）。No.5 の件数は <code>一致 N 件（M ファイル）</code>（行の数と、ファイルの数）</td>
+<td>見出しの件数は、そのファイルで<strong>絞り込みに合うヒットの数</strong>（行を作らずに分かる）。No.5 の件数は <code>一致 N 件（M ファイル）</code>（行の数と、ファイルの数）。表に出したヒットにファイル名のヒットがあれば、その数を <code>一致 N 件（M ファイル・うちファイル名 K 件）</code> と添える（<code>getSummaryFilesText</code>）</td>
 </tr>
 <tr>
 <td>開く・閉じる</td>
