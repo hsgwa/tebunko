@@ -384,6 +384,20 @@ function ingestWorkbook {
     return (extractWorkbook $sourcePath -timing $timing)
 }
 
+# C# の部品のブックの読み手（readNativeXlsx）に渡す、部品 1 つと 1 冊の合計の展開後の大きさの上限（バイト）。
+# 読み手はシートの部品を丸ごと文字列にしてから読むので、取り込みのワーカーが並んでもメモリが膨らみすぎないよう、
+# 図形などの読み手の上限（office_reader.ps1 の zipPartMaxBytes・zipTotalMaxBytes）より小さくする。超えたブックは理由 size で Excel に回す
+$script:xlsxNativePartMaxBytes = 32MB
+$script:xlsxNativeTotalMaxBytes = 96MB
+
+function getXlsxNativeReadLimits {
+    # C# の部品のブックの読み手に渡す上限 @{ PartMaxBytes; TotalMaxBytes }（上の値と、図形などの読み手の上限の小さい方）
+    return @{
+        PartMaxBytes = [Math]::Min([long]$script:xlsxNativePartMaxBytes, [long]$script:zipPartMaxBytes)
+        TotalMaxBytes = [Math]::Min([long]$script:xlsxNativeTotalMaxBytes, [long]$script:zipTotalMaxBytes)
+    }
+}
+
 function readWorkbookWithNative {
     # 新形式のブックを C# の部品のブックの読み手（readNativeXlsx）で読み、シートの TSV（今の取り込みの Excel のテキスト保存 → formatTsv と同じ字）と、
     # 図形・コメント・ヘッダー/フッターの TSV（要るときだけ readWorkbookObjects）を作業フォルダに出力して、出力した数を返す。
@@ -398,18 +412,21 @@ function readWorkbookWithNative {
     # 元のファイルに影響を出さないよう、作業フォルダにコピーしてからコピーを読む（Word・PowerPoint と同じ。名前は字に効かないので決まった名前にする）
     $copyPath = Join-Path $tmpDir ("source" + [System.IO.Path]::GetExtension($sourcePath))
     $read = invokeWithSourceCopy $sourcePath $copyPath {
-        $native = readNativeXlsx $core (toLongPath $copyPath) $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth
+        $limits = getXlsxNativeReadLimits
+        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth
         $route = getXlsxNativeRoute $native
         $objectUnits = $null
         if (!$route -and $native.NeedsObjectReader) {
             $objectUnits = readWorkbookObjects $copyPath
         }
-        @{ Route = $route; Sheets = $native.Sheets; ObjectUnits = $objectUnits }
+        @{ Route = $route; Detail = [string]$native.Reason; Sheets = $native.Sheets; ObjectUnits = $objectUnits }
     } $null $timing
     if ($null -ne $timing) {
         $timing['NativeXlsx'] = $(if ($read.Route) { $read.Route } else { "C#" })
     }
     if ($read.Route) {
+        # どの作り・書式で回したかを、ファイルごとに 1 行残す（影の運転の結果で Excel に回す条件を直すときの手がかり）
+        writeIndexerLog "    Excel で読みます（高速化モジュールで読めない作り: $(if ($read.Detail) { $read.Detail } else { $read.Route })）"
         return -1
     }
 

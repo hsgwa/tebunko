@@ -228,6 +228,7 @@ function invokeIngestTask {
     $log = New-Object System.IO.StringWriter
     $previousLog = $script:indexerLog
     $script:indexerLog = $log
+    if ($task.RerouteLog) { $log.Write($task.RerouteLog) }
     try {
         clearTmpDir
         $script:officeWatchdog.State.TimedOut = $false

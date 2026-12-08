@@ -16,7 +16,7 @@
 //   xml depth                   XML の入れ子の上限を超えた
 //   sheet-type: <種類>          表示しているシートが、ワークシートでもグラフシートでもない（マクロのシートなど）
 //   show-formulas               数式を表示するシート
-//   no-cached-value             数式の結果が保存されていないセル
+//   no-cached-value             数式の結果が保存されていないセル（数値の数式の空の保存値と、Excel 以外の道具が作ったブックの文字の数式の空の保存値も）
 //   rich-value                  値のメタデータのあるセル（vm。データ型・セル内の画像）
 //   date-cell                   日付の型のセル（t="d"）
 //   cell-type: <型>             知らない型のセル
@@ -396,6 +396,13 @@ namespace Tebunko.Native
         {
             if (cell.Vm != null) throw new OfficeFallbackException("rich-value");
             if (cell.HasFormula && !cell.HasValue) throw new OfficeFallbackException("no-cached-value");
+            if (cell.HasFormula && string.IsNullOrEmpty(cell.Value))
+            {
+                // 空の保存値（<v></v>・<v/>）。数値の数式（型が無いか n）は結果が保存されていないのと同じ。
+                // 文字の数式（str）は Excel が空の文字の結果をこの形で書くので、Excel 以外の道具が作ったブックのときだけ回す
+                if (cell.Type == null || cell.Type == "n") throw new OfficeFallbackException("no-cached-value");
+                if (cell.Type == "str" && result.ForeignCalc) throw new OfficeFallbackException("no-cached-value");
+            }
             switch (cell.Type)
             {
                 case "s":

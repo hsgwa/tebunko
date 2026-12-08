@@ -1897,6 +1897,19 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         Should -Invoke getApp -Times 0 -Exactly -Scope It
     }
 
+    It "回し直されたファイルは、回す前のワーカーのログ（RerouteLog）を、結果のログの頭に付ける" {
+        ${tmpDir} = Join-Path $TestDrive "reroute_log_tmp"
+        [System.IO.Directory]::CreateDirectory(${tmpDir}) | Out-Null
+        Mock ingestFile { writeIndexerLog "    Excel で読んだ"; 1 }
+        Mock publishTsv { }
+        Mock getBookDir { "x" }
+        Mock getExtractVersion { "1" }
+        Mock handOverForeignApp { $false }
+        $result = invokeIngestTask @{ RelPath = "資料\a.xlsx"; SourcePath = "C:\data\a.xlsx"; Office = $true; RerouteLog = "    回した理由`r`n" } 10
+        $result.Ok | Should -Be $true
+        @($result.Log -split "\r?\n" | Where-Object { $_ }) | Should -Be @("    回した理由", "    Excel で読んだ")
+    }
+
     It "「Office が要る」の例外なら、失敗にせず回し直し（Reroute）として返し、Office も終了しない" {
         ${tmpDir} = Join-Path $TestDrive "reroute_tmp"
         [System.IO.Directory]::CreateDirectory(${tmpDir}) | Out-Null

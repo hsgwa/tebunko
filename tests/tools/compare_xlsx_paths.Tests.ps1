@@ -61,7 +61,7 @@ BeforeAll {
     # C# の部品の .xlsx の読み手のテストで、試験ブックが Excel に回る理由（system_date を除く）
     $script:expectedReroutes = [ordered]@{
         "Excel に回す:unsupported-format: fractionlarge" = 4
-        "Excel に回す:no-cached-value" = 1
+        "Excel に回す:no-cached-value" = 3
         "Excel に回す:show-formulas" = 1
         "Excel に回す:rich-value" = 1
         "Excel に回す:date-cell" = 1
@@ -167,7 +167,7 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
     }
 
     It "試験ブック全部で、字の不一致が 0（Excel 以外の道具が作ったブックの数式は例外に数える）" {
-        $full["全体:ブック"].ブック | Should -Be 23
+        $full["全体:ブック"].ブック | Should -Be 25
         $full["全体:C# で読んだブック"].ブック | Should -Be 9
         $full["全体:比べたブック"].ブック | Should -Be 9
         $full.ContainsKey("全体:不一致のセル") | Should -BeFalse
@@ -178,7 +178,7 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
     }
 
     It "Excel に回すブックの数と理由が、C# の読み手のテストと同じ" {
-        $full["全体:Excel に回すブック"].ブック | Should -Be 14
+        $full["全体:Excel に回すブック"].ブック | Should -Be 16
         $actual = @($full.Keys | Where-Object { $_ -like "Excel に回す:*" } | Sort-Object | ForEach-Object { "$_=$($full[$_].ブック)" })
         $actual | Should -Be @($expectedReroutes.Keys | Sort-Object | ForEach-Object { "$_=$($expectedReroutes[$_])" })
     }
@@ -198,7 +198,7 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
         try {
             { invokeShadowRun @($books) $out $false 0 } | Should -Throw "*対象のブックの数が前の記録と違います*"
             [void](invokeWithAnswerCulture { invokeShadowRun @($books) $out $true 1 })
-            (readShadowRecord $out).Target | Should -Be 24
+            (readShadowRecord $out).Target | Should -Be 26
         } finally {
             Remove-Item -LiteralPath (Join-Path $books "system_date.xlsx")
         }

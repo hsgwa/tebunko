@@ -239,6 +239,10 @@ function newRerouteBooks {
     $books = [ordered]@{
         # 数式の結果が保存されていないセル（数値の数式と、文字の数式）
         "no_cached_value" = @{ Sheets = @(@{ Name = "結果なし"; Xml = (& $sheet '<c r="C1"><f>3*3</f></c><c r="D1" t="str"><f>"x"&amp;"y"</f></c>') }) }
+        # 数値の数式の保存値が空（<v></v>・<v/>。Excel 以外の道具が書くことがある）
+        "empty_cached_value" = @{ Sheets = @(@{ Name = "空の結果"; Xml = (& $sheet '<c r="C1"><f>3*3</f><v></v></c><c r="D1"><f>1+1</f><v/></c>') }) }
+        # 文字の数式の保存値が空で、Excel 以外の道具が作ったブック（calcPr が無い。Excel が保存したブックの空の文字の結果は読む）
+        "empty_cached_text" = @{ Sheets = @(@{ Name = "空の文字"; Xml = (& $sheet '<c r="C1" t="str"><f>"x"&amp;"y"</f><v></v></c>') }) }
         # 数式を表示するシート
         "show_formulas" = @{ Sheets = @(@{ Name = "数式表示"; Xml = (& $sheet '<c r="C1"><f>1+1</f><v>2</v></c>' '<sheetViews><sheetView showFormulas="1" workbookViewId="0"/></sheetViews>') }) }
         # 値のメタデータのあるセル（データ型・セル内の画像。キャッシュ値は #VALUE!）

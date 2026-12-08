@@ -868,11 +868,14 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         @{ dir = "books"; book = "matrix_number"; reason = "unsupported-format" }
         @{ dir = "reroute"; book = "show_formulas"; reason = "show-formulas" }
         @{ dir = "reroute"; book = "no_cached_value"; reason = "no-cached-value" }
+        @{ dir = "reroute"; book = "empty_cached_value"; reason = "no-cached-value" }
+        @{ dir = "reroute"; book = "empty_cached_text"; reason = "no-cached-value" }
         @{ dir = "reroute"; book = "macro_sheet"; reason = "sheet-type" }
         @{ dir = "reroute"; book = "strict"; reason = "strict" }
         @{ dir = "reroute"; book = "broken_xml"; reason = "XmlException" }
     ) {
         param ($dir, $book, $reason)
+        Mock writeIndexerLog { }
         $source = Join-Path $TestDrive "$book.xlsx"
         Copy-Item -LiteralPath (Join-Path $answersDir "$dir\$book.xlsx") -Destination $source -Force
         $timing = @{ CopyMs = 0.0 }
@@ -881,6 +884,7 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         $caught -is [System.OperationCanceledException] | Should -Be $true
         $caught.Message | Should -Be ${officeRequiredMessage}
         $timing.NativeXlsx | Should -Be $reason
+        Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It -ParameterFilter { $text -like "    Excel で読みます（高速化モジュールで読めない作り: $reason*）" }
         @(Get-ChildItem -LiteralPath $tmpDir -Force).Count | Should -Be 0
         Should -Invoke getApp -Times 0 -Exactly -Scope It
     }

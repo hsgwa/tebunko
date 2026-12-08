@@ -16,7 +16,9 @@
 # 項目の読み方（ブック = その項目に当たったブックの数、セル = セルの数、ミリ秒 = 時間の合計）:
 #   全体:ブック・全体:C# で読んだブック・全体:Excel に回すブック・全体:比べたブック
 #   全体:比べたセル・全体:一致したセル・全体:不一致のセル（例外を除く）
-#   Excel に回す:<理由> … C# が読まずに Excel に回すと決めた理由（XlsxReader.cs の Reason。例外の文言は型の名前だけにする）
+#   Excel に回す:<理由> … C# が読まずに Excel に回すと決めた理由（XlsxReader.cs の Reason。例外の文言は型の名前だけにする）。
+#     取り込みと同じ上限（getXlsxNativeReadLimits）と決め方（getXlsxNativeRoute）で決める。回す印に当たったブックは Excel に回す:印:<印の名前>
+#     （C# の道は C# で読む・Excel に回すの数え方が取り込みと同じになる）
 #   不一致:型:<数値・文字・真偽・エラー・値の無いセル>・不一致:数式のセル・不一致:組み込み:<番号>・不一致:ユーザー定義:<部品の種類>
 #     … 字が違ったセルの型と書式（書式の種類の分け方は tools\xlsx_format_parts.ps1 の getFormatParts）
 #   不一致:シートの有無 … 片方の道にしか無いシート（セル = シートの数）
@@ -363,16 +365,20 @@ function invokeShadowBook {
     addShadowCount $counts "全体:ブック"
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        $native = readNativeXlsx $core $copyPath $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth
+        # 取り込みと同じ上限・同じ決め方（getXlsxNativeReadLimits・getXlsxNativeRoute）で、C# で読むか Excel に回すかを決める
+        $limits = getXlsxNativeReadLimits
+        $native = readNativeXlsx $core $copyPath $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth
     } catch {
         addShadowCount $counts "C# の道:例外:$($_.Exception.GetBaseException().GetType().Name)"
         return $counts
     }
     $ms = [long]$watch.Elapsed.TotalMilliseconds
     addShadowCount $counts (getShadowTimeItem "C# の道" $ms) 0 $ms
-    if (-not $native.Done) {
+    $route = getXlsxNativeRoute $native
+    if ($route) {
         addShadowCount $counts "全体:Excel に回すブック"
-        addShadowCount $counts (getShadowRerouteItem $native.Reason)
+        # 読まなかったブックは C# の理由、読んだが回す印に当たったブックは印の名前（決まった語）
+        addShadowCount $counts $(if (-not $native.Done) { getShadowRerouteItem $native.Reason } else { "Excel に回す:印:$route" })
         return $counts
     }
     addShadowCount $counts "全体:C# で読んだブック"

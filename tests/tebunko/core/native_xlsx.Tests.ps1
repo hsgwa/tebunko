@@ -13,6 +13,8 @@ BeforeDiscovery {
     # Excel に回す理由ごとの試験ブックと、返す理由（* はその後に例外の文言が続く）
     $rerouteCases = @(
         @{ book = "no_cached_value"; reason = "no-cached-value" }
+        @{ book = "empty_cached_value"; reason = "no-cached-value" }
+        @{ book = "empty_cached_text"; reason = "no-cached-value" }
         @{ book = "show_formulas"; reason = "show-formulas" }
         @{ book = "rich_value"; reason = "rich-value" }
         @{ book = "date_cell"; reason = "date-cell" }
@@ -255,6 +257,19 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         $result = readBook (Join-Path $testDataDir $file)
         $result.Done | Should -BeFalse
         $result.Reason | Should -Be "not-zip"
+    }
+
+    It "Excel が保存したブックの、文字の数式の空の保存値（空の文字の結果）は、回さずに空のセルとして読む" {
+        $path = Join-Path $TestDrive "空の文字の結果.xlsx"
+        $entries = bookEntries ('<sheetData><row r="1"><c r="A1" t="str"><f>""</f><v></v></c><c r="B1"><v>1</v></c></row></sheetData>')
+        $entries["xl/workbook.xml"] = $entries["xl/workbook.xml"].Replace("</sheets>", '</sheets><calcPr calcId="191029"/>')
+        $entries["_rels/.rels"] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>'
+        $entries["docProps/app.xml"] = '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application></Properties>'
+        newZip $path $entries
+        $result = readBook $path
+        $result.Reason | Should -Be ""
+        $result.ForeignCalc | Should -BeFalse
+        $result.Sheets[0].Text | Should -BeExactly "`t1"
     }
 
     It "ブックの部品が無い ZIP は malformed: workbook を返す" {

@@ -24,13 +24,15 @@ flowchart TD
 - **Excel に回すかの決め方:** C# の読み手が読まなかった（`Done` が偽）ブックは、理由の種類（`Reason` の `:` より前。例 `not-zip`・`strict`・`unsupported-format`・`show-formulas`・`size`・`XmlException`）を名前にして回す。読んだブックの印（揮発性の関数のセル・Excel 以外の道具が作ったブック・表示形式を変える条件付き書式）は、今は回さず C# の字で取り込む（揮発性の関数と Excel 以外の道具は、保存された値で読むと決まっている）。回す範囲は判断層の `getXlsxNativeRoute` と、回す印の一覧 `$xlsxExcelMarks`（`indexer_decide.ps1`。今は空）で決める。印のあるブックも回すときは、印の名前（`volatile`・`foreign-calc`・`conditional-number-format`）を一覧に足す。C# で読む範囲を広げるときは、先に試験ブックと答えを足してから C# の読み手の見分けを直す。
 - **回し方:** Office を持たないワーカーは「Office が要る」の例外（`${officeRequiredMessage}`）にし、司令が同じファイルを Excel の持ち主（`getRerouteApp`）に渡し直す（Word・PowerPoint の回し直しと同じ仕組み）。Excel の持ち主は、回されたブックを C# で読み直さずに Excel で読む（`Task.Office` が真のファイル。`$script:officeAssigned`）。司令のスレッドで取り込むとき（ワーカーの数が 0）は、その場で Excel で読む。Office の無い PC では、回したブックは今までと同じ文言で失敗になる。
 - **書くもの:** シートの TSV は、C# が返した中身（`formatTsv` の後と同じ字）の末尾に CRLF を足し、BOM 付きの UTF-8 で、シート名（`toIndexFileName`）のファイルに書く（`prettyTsv` が書くのと同じバイト列）。空のシートは書かない。図形・コメント・ヘッダー/フッターは、C# の読み手が要ると返したとき（`NeedsObjectReader`）だけ、今の道と同じ読み手（`readWorkbookObjects` → `readWorkbookObjectUnits`）で読んで書く。作業フォルダのコピーは、読んだ後に消す（`invokeWithSourceCopy`）。
-- **ログ:** 取り込みの始めの 1 行は、DLL を使うとき `Word・PowerPoint の文書と Excel のブック（.xlsx・.xlsm）は、C# の部品（DLL）で読みます。`。取り込みの終わりに、C# で読んだ件数と Excel に回した件数（理由の名前ごと）を 1 行書く（`Excel のブック: C# の部品で読んだ <数> 件 / Excel に回した <数> 件（<理由> <数>・…）`。`IngestTiming` の `AddNativeXlsx`）。受け渡しの口の `StageTimings.NativeXlsx` と perf の取り込みの結果（`NativeXlsxReads`）にも同じ件数を出す。
+- **ログ:** 取り込みの始めの 1 行は、DLL を使うとき `Word・PowerPoint の文書と Excel のブック（.xlsx・.xlsm）は、C# の部品（DLL）で読みます。`。Excel に回したブックは、ファイルごとに `    Excel で読みます（高速化モジュールで読めない作り: <理由>）` を 1 行書く（理由は C# の読み手の理由の全文か印の名前。Excel の持ち主に回したときは、回し直し先の結果のログの頭に付ける。[警告・お知らせ](log-warnings.md)）。取り込みの終わりに、C# で読んだ件数と Excel に回した件数（理由の名前ごと）を 1 行書く（`Excel のブック: C# の部品で読んだ <数> 件 / Excel に回した <数> 件（<理由> <数>・…）`。`IngestTiming` の `AddNativeXlsx`）。受け渡しの口の `StageTimings.NativeXlsx` と perf の取り込みの結果（`NativeXlsxReads`）にも同じ件数を出す。
 - **確かめ:** `tests/tebunko/indexer/extract_office.Tests.ps1`（道の選び方は Mock で DLL の有無によらず。DLL のある run では、試験ブック（`tests/testdata/xlsx_answers`）を取り込んで、書いた TSV が Excel の答え（`save/`）とバイト単位で同じか、決めた理由で Excel の持ち主に回るか）と、`tests/tebunko/indexer/indexer.Tests.ps1`（DLL のある run で、起動口から .xlsx・.xlsm を Excel なしで取り込む。取り込みのスレッドの有無で本文インデックスが同じ）。
 
 **課題:**
 
 - 回す範囲は、試験ブックで確かめた範囲だけで決めている。メンテナの手元のブックでの突き合わせ（影の運転。下の [字の食い違い](#字の食い違い)）の結果を見て、Excel に回す条件を直す。
 - 前に「Excel が無い」などで失敗した `.xlsx` は、ほかの失敗と同じく、再取り込みを選んだときに読み直す（自動では読み直さない）。
+- C# の読み手はシートの部品を丸ごと文字列にして読むので、取り込みは小さい上限（部品 32 MB・合計 96 MB。`getXlsxNativeReadLimits`）を渡し、超えたブックは Excel に回す。大きいブック 1 冊のメモリのピークは、まだ perf で測っていない。
+- 回すブックは、C# の道と Excel の道で元のファイルを 2 回コピーする（Excel の持ち主に回すときも、司令のスレッドでその場で Excel で読むときも）。
 - 1 件の時間の上限（中止の印）は C# の読み手にはまだ無い（Word・PowerPoint の C# の読み手と同じ）。Excel の見張り（制限時間）は Office を使うファイルの間だけ働く。
 
 ### 字の食い違い
