@@ -581,6 +581,27 @@ function assertContentIndexBookFits {
     }
 }
 
+function assertContentIndexBookTextsFit {
+    # assertContentIndexBookFits のメモリの本文の版。元のファイル bookName 1 つぶんの場所の並び（places。@{ Place; Text }）で、
+    # 1 行がそれだけで本文インデックスのファイルを検索の上限（maxBytes）より大きくするなら例外にする（数え方・文言は同じ）
+    param (
+        [string]$bookName,
+        $places,
+        [long]$maxBytes = ${contentIndexSearchMaxBytes}
+    )
+
+    $headBytes = measureContentIndexPartBytes @(@{ Block = (convertBookToContentIndexBlock @{ Name = $bookName; Places = @() }) })
+    foreach ($place in @($places)) {
+        $fixedBytes = $headBytes + (getContentIndexPlaceMetaText $bookName ([string]$place.Place)).Length * 2L
+        $text = [string]$place.Text
+        if ($fixedBytes + $text.Length * 2L + 2L -le $maxBytes) { continue }
+        $reader = New-Object System.IO.StringReader($text)
+        while ($null -ne ($line = $reader.ReadLine())) {
+            if ($fixedBytes + ($line.Length + 1L) * 2L -gt $maxBytes) { throw (getContentIndexTooLargeMessage) }
+        }
+    }
+}
+
 function updateFolderContentIndex {
     # インデックスのフォルダ 1 つで、置かれた TSV（追加・更新した元のファイル）を本文インデックスのファイルに入れ、TSV を消す。
     # removeBooks に挙げた元のファイル（無くなったもの）は本文インデックスのファイルから外す。
@@ -754,6 +775,8 @@ function publishIndexFolders {
         $rel = if ($isRoot) { "" } else { $fullFolder.Substring($fullRoot.Length).TrimStart("\") }
         try {
             $memoryBooks = if ($null -ne $memory -and $memory.ContainsKey($folder)) { $memory[$folder] } else { $null }
+            # メモリの本文だけのフォルダは、置き場にまだ無い（置き場の TSV を置かないため）。本文インデックスを書く前に作る（置き場の下で途中にリンクが無いときだけ）
+            if ($null -ne $memoryBooks -and !(newDirectoryUnder $folder $indexRoot)) { throw "インデックスの置き場の外か、途中にリンクがあるため、インデックスのファイルを置けません: ${folder}" }
             $result = updateFolderContentIndex $folder ([string[]]@($pending[$folder])) $memoryBooks
             # 本文インデックスのファイルを書き終えたフォルダ
             $published.Add($folder)

@@ -5,6 +5,33 @@ BeforeAll {
     . "${scriptsDir}\tebunko\indexer\pending_publish.ps1"
 }
 
+Describe "PendingPublish（メモリで持つ本文）" -Tag Unit {
+    It "AddBook はフォルダを書き出し待ちにして本文を持ち、同じ元のファイルは入れ替える。TakeMemory で取り出すと持つのをやめる" {
+        $pending = [PendingPublish]::new()
+        $pending.AddBook("営業\a.xlsx", @{ Name = "a.xlsx"; Places = @(@{ Place = "S"; Text = "1234" }) })
+        $pending.AddBook("営業\b.xlsx", @{ Name = "b.xlsx"; Places = @(@{ Place = "S"; Text = "12" }, @{ Place = "T"; Text = "3" }) })
+        $pending.MemoryBytes | Should -Be 14
+        $pending.AddBook("営業\A.xlsx", @{ Name = "A.xlsx"; Places = @(@{ Place = "S"; Text = "1" }) })
+        $pending.MemoryBytes | Should -Be 8
+        $folder = [System.IO.Path]::GetDirectoryName((getBookDir "営業\a.xlsx"))
+        $pending.TakeAll().ContainsKey($folder) | Should -Be $true
+        $taken = $pending.TakeMemory([string[]]@($folder, "C:\無い"))
+        $taken.Count | Should -Be 1
+        @($taken[$folder] | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @("A.xlsx", "b.xlsx")
+        $pending.MemoryBytes | Should -Be 0
+        $pending.TakeMemory([string[]]@($folder)).Count | Should -Be 0
+    }
+
+    It "GetLargestMemoryFolder は、持っている本文がいちばん大きいフォルダを返す（持っていなければ空）" {
+        $pending = [PendingPublish]::new()
+        $pending.GetLargestMemoryFolder() | Should -Be ""
+        $pending.AddBook("営業\a.xlsx", @{ Name = "a.xlsx"; Places = @(@{ Place = "S"; Text = "12345" }) })
+        $pending.AddBook("総務\b.xlsx", @{ Name = "b.xlsx"; Places = @(@{ Place = "S"; Text = "123" }) })
+        $pending.AddBook("総務\c.xlsx", @{ Name = "c.xlsx"; Places = @(@{ Place = "S"; Text = "123" }) })
+        $pending.GetLargestMemoryFolder() | Should -Be ([System.IO.Path]::GetDirectoryName((getBookDir "総務\b.xlsx")))
+    }
+}
+
 Describe "PendingPublish" -Tag Unit {
     It "取り込んだファイルのフォルダは、無くなったファイル名を記録せずに書き出し待ちにする" {
         $pending = [PendingPublish]::new()

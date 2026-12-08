@@ -97,7 +97,7 @@
 |---|---|---|---|---|---|
 | `getIndexTsvCounts` | dir（既定 `$workspace.IndexDir`） | 相対パス → 数の辞書 / `$null` | インデックスの中のファイルを 1 回列挙して数える。本文インデックスのファイルはそのファイルの相対パス → 1（0 バイトなら -1）、本文インデックスに入れる前の TSV は元のファイルのフォルダの相対パス（取り込み一覧の相対パスと同じ）→ TSV の数（0 バイトの TSV があれば -1。TSV の無いフォルダは 0）。列挙できなければ `$null` | [取り込み対象の決定](../indexing/target-decision.md#取り込み対象の決定createtargetlist) | インデックス作成（取り込み対象の決定） |
 | `testIndexComplete` | row, relPath, counts | bool | 取り込み一覧の「済」の行に対して、インデックスがそろっているかを返す。そのフォルダ・その拡張子の本文インデックスのファイルがあれば（0 バイトでなければ）`$true`。無ければ本文インデックスに入れる前の TSV を見て、行の TSV 数より少ない・0 バイトなら `$false`（取り込み直す）。TSV 数が空・counts が `$null` のときは確認しない | 同上 | インデックス作成（取り込み対象の決定） |
-| `publishIndexFiles` | fromDir, bookDir, stagingDir, indexRoot, publishRoot | – | 書き出した TSV を stagingDir に集めてから、`bookDir` をフォルダごと入れ替える（作りかけのインデックスを残さない）。別ドライブでフォルダごと移せない場合は 1 件ずつ移す | [入れ替えと書き出し](../index-data/publish.md#インデックスへの入れ替えpublishtsv--publishindexfiles) | インデックス作成（publishTsv） |
+| `publishIndexFiles` | fromDir, bookDir, stagingDir, indexRoot, publishRoot | – | 書き出した TSV を stagingDir に集めてから、`bookDir` をフォルダごと入れ替える（作りかけのインデックスを残さない）。別ドライブでフォルダごと移せない場合は 1 件ずつ移す | [入れ替えと書き出し](../index-data/publish.md#置き場への入れ替えpublishtsv--publishindexfiles) | インデックス作成（publishTsv） |
 
 ## 本文インデックスの形式（`tebunko/index/content_index_format.ps1`）
 
@@ -151,6 +151,7 @@
 | `measureContentIndexPlaceChars` | book, place, text | long | 場所 1 つ分（メタ情報の行＋中身）の本文インデックスの文字数（`convertBookToContentIndexBlock` と同じ作り方） | 同上 | assertContentIndexBookFits |
 | `getContentIndexTooLargeMessage` / `getContentIndexDroppedText` | – / rel, count | string | 1 つの元のファイルで検索の上限を超えるときの取り込み一覧の文言 / 上限超えのファイルを外したときの黄色のログの 1 行 | [取り込み一覧のエラー](../indexing/errors-ingest.md) | assertContentIndexBookFits, publishIndexFolders |
 | `assertContentIndexBookFits` | dir, bookName, maxBytes | – | 作業フォルダの TSV（元のファイル 1 つぶん）の 1 行が、それだけで本文インデックスのファイルを検索の上限より大きくするなら例外にする（元のファイルが大きいだけなら塊に分けて入れるので通す。バイト数から届かないと分かれば読まない） | [本文インデックスへの書き出し](../index-data/publish.md) | publishTsv |
+| `assertContentIndexBookTextsFit` | bookName, places, maxBytes | – | `assertContentIndexBookFits` のメモリの本文の版（場所の並び `@{ Place; Text }`。数え方・文言は同じ） | [取り込んだ本文をメモリで司令に渡す](../index-data/publish.md#取り込んだ本文をメモリで司令に渡す) | collectIngestBook |
 | `readNewContentIndexBooks` / `readPreviousContentIndexParts` / `getOversizeRequeueNames` | books / longDest, keep / path, keep | `@{Books; TooLarge; Tsv}` / `@{Parts; Texts; Requeue; Remove; Dropped}` / string[] | 入れる元のファイルの TSV を読み、1 つで上限を超えるものは塊に分ける（`Books` の `Chunks`）。分けても入らないものは `TooLarge` に入れる / 前の本文インデックスのファイルを読み（`Parts` の各要素に `Version`）、上限を超えるファイルは名前だけ流れで読んで消す対象と取り込み直しにする | 同上 | convertFolderToContentIndex |
 | `findOversizeContentIndexFolders` | root | string[] | 本文インデックスのファイルが検索の上限を超えるフォルダ（フルパス）を返す（ファイルの大きさだけで見る） | 同上 | recoverIngestJournal |
 | `convertFolderToContentIndex` | folder, destFolder, removeBooks, removeTsv | `@{Books; Tsv; Chars; Files; Texts; Requeued; Dropped}` | フォルダ 1 つの TSV から拡張子ごとの本文インデックスのファイルを書く。前の本文インデックスのファイルとまぜ（TSV のある元のファイルは入れ替え、removeBooks は外し、ほかは写す）、元のファイルが無くなった拡張子の本文インデックスのファイルは消す。removeTsv なら書き終えた後に TSV のフォルダを消す。Texts は書いた中身 | 同上 | updateFolderContentIndex |

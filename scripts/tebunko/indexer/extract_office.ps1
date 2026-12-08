@@ -107,10 +107,28 @@ function writeUnits {
         }
 
         $path = Join-Path $outDir (toIndexFileName $unitName)
-        [System.IO.File]::WriteAllLines((toLongPath $path), $lines, ${utf8Bom})
+        writeIngestTsv $path (([string]::Join("`r`n", $lines.ToArray())) + "`r`n")
         $count++
     }
     return $count
+}
+
+function writeIngestTsv {
+    # 取り込みで作る場所 1 つの TSV（中身 text。改行は CRLF・最後の行も CRLF で終わる）を、BOM 付きの UTF-8 で path に書く。
+    # 取り込みのワーカーが本文をメモリで集めている間（$script:ingestTsvSink。invokeIngestTask）は、作業フォルダ（${tmpDir}）の直下の TSV を書かずに、
+    # ファイル名 → 中身（ファイルを ReadAllText で読んだときと同じ文字列。BOM を除く）として集める（司令にメモリで渡す。docs/design/index-data/publish.md）。
+    # 同じ名前は後から書いたもので上書きする（ファイルに書いたときと同じ）
+    param (
+        [string]$path,
+        [string]$text
+    )
+
+    $sink = $script:ingestTsvSink
+    if ($null -ne $sink -and ${tmpDir} -and (testSameName ([System.IO.Path]::GetDirectoryName($path)) ${tmpDir})) {
+        $sink[[System.IO.Path]::GetFileName($path)] = $text
+        return
+    }
+    [System.IO.File]::WriteAllText((toLongPath $path), $text, ${utf8Bom})
 }
 
 function copyDataRangeToTempSheet {
@@ -335,9 +353,9 @@ function extractWorkbook {
         if (!(testOfficeOutput (readFileHead $sheet[0]) "UnicodeText")) {
             throw ${officeOutputEncryptedMessage}
         }
-        if (prettyTsv $sheet[0] $sheet[1] $sheet[2] $sheet[3]) {
-            $count++
-        }
+        # Excel が出力した TSV（UTF-16）を整える（prettyTsv と同じ。書くのは writeIngestTsv。空なら書かない）
+        $content = formatTsv ([System.IO.File]::ReadAllText((toLongPath $sheet[0]))) $sheet[2] $sheet[3]
+        if ($content -ne "") { writeIngestTsv $sheet[1] "${content}`r`n"; $count++ }
         Remove-Item -LiteralPath $sheet[0] -Force
     }
     if ($null -ne $objectUnits) {

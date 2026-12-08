@@ -153,6 +153,8 @@ function invokeTimedIngest {
     )
 
     $timing = @{ CopyMs = 0.0 }
+    # 本文は作業フォルダに書かず、メモリに集めて司令に渡す（writeIngestTsv・collectIngestBook。invokeIngestTask の終わりで空にする）
+    $script:ingestTsvSink = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         return (ingestFile $sourcePath -timing $timing)
@@ -164,20 +166,30 @@ function invokeTimedIngest {
     }
 }
 
-function publishTsvTimed {
-    # publishTsv を測って呼び、置き場への移しの時間（ミリ秒）を返す（呼び側が $result.Timing.PublishMs に入れる）
+function collectIngestBook {
+    # 取り込みで集めた本文（$script:ingestTsvSink。ファイル名 → 中身）から、司令にメモリで渡す元のファイルの本文
+    # @{ Name（元のファイル名）; Places（@{ Place; Text; File（TSV のファイル名。置き場に書き出すとき使う） } の並び） } を作り、
+    # result.Book に入れる。置き場に移す前と同じく、この元のファイルだけで検索の上限を超える行があれば例外にする（assertContentIndexBookTextsFit）。
+    # かかった時間（ミリ秒）を result.Timing.PublishMs に入れる
     param (
-        [string]$bookDir
+        [string]$relPath,
+        [hashtable]$result
     )
 
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    publishTsv $bookDir
+    $name = [System.IO.Path]::GetFileName($relPath)
+    $places = New-Object System.Collections.Generic.List[hashtable]
+    foreach ($entry in $script:ingestTsvSink.GetEnumerator()) {
+        $places.Add(@{ Place = (convertIndexFileNameToPlace ([System.IO.Path]::GetFileNameWithoutExtension($entry.Key))); Text = [string]$entry.Value; File = [string]$entry.Key })
+    }
+    assertContentIndexBookTextsFit $name $places
+    $result.Book = @{ Name = $name; Places = $places.ToArray() }
     $watch.Stop()
-    return $watch.Elapsed.TotalMilliseconds
+    $result.Timing.PublishMs = $watch.Elapsed.TotalMilliseconds
 }
 
 function invokeIngestTask {
-    # 1 ファイルを取り込み、結果 @{ RelPath; Ok; Reroute; Postponed; Stopped; TsvCount; Message; TimedOut; ExtractVersion; Log; Timing } を返す（例外は投げない）。Timing は取り込みを始めなかったときは $null。
+    # 1 ファイルを取り込み、結果 @{ RelPath; Ok; Reroute; Postponed; Stopped; TsvCount; Message; TimedOut; ExtractVersion; Log; Timing; Book } を返す（例外は投げない）。Timing は取り込みを始めなかったときは $null。Book は成功したとき司令にメモリで渡す本文（collectIngestBook）。
     # 取り込みのワーカー、またはワーカーの数が 0 のときは司令のスレッドで動く。表示内容は Log に貯め、司令がログに書く
     param (
         [hashtable]$task,
@@ -188,7 +200,7 @@ function invokeIngestTask {
     # Reroute: Office を使わずに読めなかった（中身が旧形式・パスワード付き）。司令が Word・PowerPoint の持ち主に回し直す
     # Postponed: 利用者のPowerPointが起動していて使えなかった。司令が「未取り込み」のまま次回に回す
     # Stopped: 中止を求められて取り込まなかった・取り込みを打ち切った。失敗にせず、司令が「未取り込み」のまま次回に回す（インデックスは変えない）
-    $result = @{ RelPath = $task.RelPath; Ok = $false; Reroute = $false; Postponed = $false; Stopped = $false; TsvCount = 0; Message = ""; TimedOut = $false; ExtractVersion = ""; Log = ""; Timing = $null }
+    $result = @{ RelPath = $task.RelPath; Ok = $false; Reroute = $false; Postponed = $false; Stopped = $false; TsvCount = 0; Message = ""; TimedOut = $false; ExtractVersion = ""; Log = ""; Timing = $null; Book = $null }
     if ($task.ContainsKey("Office")) {
         # 取り込みのワーカーでは、Office が要らないファイルは Office を使わずに読み、読めなければ Office が要ると返す（Reroute）
         $script:officeUnavailable = !$task.Office
@@ -236,7 +248,7 @@ function invokeIngestTask {
             $result.Postponed = $true
             return $result
         }
-        $result.Timing.PublishMs = publishTsvTimed (getBookDir $task.RelPath)
+        collectIngestBook $task.RelPath $result
         $result.ExtractVersion = [string](getExtractVersion $task.RelPath)
         $result.Ok = $true
     } catch {
@@ -281,7 +293,7 @@ function invokeIngestTask {
         if (!$script:officeUnavailable -and $appName -and !(testWorkerAbandoned)) {
             try { [void](handOverForeignApp $appName) } catch {}
         }
-        $result.TimedOut = [bool]$script:officeWatchdog.State.TimedOut
+        $result.TimedOut = [bool]$script:officeWatchdog.State.TimedOut; $script:ingestTsvSink = $null
         $script:indexerLog = $previousLog
         $result.Log = $log.ToString()
     }
@@ -508,6 +520,58 @@ function flushPendingPublish {
     }
 }
 
+# 司令がメモリで持つ本文の上限（UTF-16 のバイト数）。超えたら、いちばん多く持っているフォルダの本文を置き場の TSV に書き出す（limitPendingMemory）
+$script:pendingMemoryMaxBytes = 128MB
+
+function limitPendingMemory {
+    # 司令がメモリで持つ本文（pending.MemoryBytes）が上限（maxBytes）を超えている間、いちばん多く持っているフォルダの本文を、
+    # 今の形で置き場の TSV に書き出す（spillMemoryBooks）。フォルダは書き出し待ちのまま残り、取り込みが揃ったときに TSV からまとめる
+    param (
+        $pending,
+        [long]$maxBytes = $script:pendingMemoryMaxBytes
+    )
+
+    while ($pending.MemoryBytes -gt $maxBytes) {
+        $folder = $pending.GetLargestMemoryFolder()
+        if (!$folder) { break }
+        $pending.AddRequeued((spillMemoryBooks ($pending.TakeMemory([string[]]@($folder))) @()))
+    }
+}
+
+function spillMemoryBooks {
+    # メモリで持っていた本文（memory。フォルダ → 本文 @{ Name; Places（@{ Place; Text; File }） } の配列）のうち、keep に無いフォルダの分を、
+    # 今の形で置き場の元のファイルごとのフォルダ（TSV）に書き出し、memory から外す（2 回呼んでも 2 回は書かない）。
+    # 書くのは、出力用のフォルダの下の spill に TSV を書いてから、取り込みと同じ入れ替え（publishTsv）で置き場に入れる。
+    # 書けなかった元のファイルはログに出して続け、そのインデックスからの相対パスを返す（呼ぶ側が取り込み直しにする。pending.AddRequeued）
+    param (
+        $memory,
+        [string[]]$keep
+    )
+
+    $failed = New-Object System.Collections.Generic.List[string]
+    if ($null -eq $memory -or $memory.Count -eq 0) { return , $failed.ToArray() }
+    $kept = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($folder in @($keep)) { if ($folder) { [void]$kept.Add($folder) } }
+    $spillDir = Join-Path $workspace.PublishDir "spill"
+    foreach ($folder in @($memory.Keys)) {
+        if ($kept.Contains($folder)) { continue }
+        foreach ($book in @($memory[$folder])) {
+            try {
+                [void](removeDirectoryUnder $spillDir $workspace.PublishDir)
+                if (!(newDirectoryUnder $spillDir $workspace.PublishDir)) { throw "置き場の外か、途中にリンクがあるため、インデックスを置けません: ${spillDir}" }
+                foreach ($place in @($book.Places)) { [System.IO.File]::WriteAllText((toLongPath (Join-Path $spillDir $place.File)), [string]$place.Text, ${utf8Bom}) }
+                publishTsv (Join-Path $folder $book.Name) $spillDir
+            } catch {
+                $rel = getIndexFolderRel ([string](Join-Path $folder $book.Name))
+                writeIndexerLog "    取り込んだ本文を置き場に書き出せませんでした（次の更新で取り込み直します）: ${rel}: $($_.Exception.Message)" "Yellow"
+                $failed.Add($rel)
+            }
+        }
+        [void]$memory.Remove($folder)
+    }
+    return , $failed.ToArray()
+}
+
 function publishFlushable {
     # 書き出し待ちのフォルダを本文インデックスへまとめる（書き出しは司令が呼ぶ。PendingPublish は決めて返すだけ）。
     # -All は、取り込み中・まだ渡していない数を見ずに、書き出し待ちのフォルダをすべて書き出す（クロールの前後・インデックス作成の終わり）
@@ -527,10 +591,13 @@ function publishFlushable {
         return
     }
     $publishedRels = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    # 取り込みのワーカーがメモリで渡した本文も、まとめに渡す。書き出せなかったフォルダの本文は、置き場の TSV に書き出す（次の回にまとめ直す今の決まりのまま）
+    $memory = $pending.TakeMemory([string[]]@($flush.Keys))
     try {
         # 外す予定の記録を先に残す（書き出しが落ちる・強制終了しても、次の回に外し直せるように）
         savePendingRemovals $pending
-        $published = publishIndexFolders $flush
+        $published = publishIndexFolders $flush $workspace.IndexDir $memory
+        $pending.AddRequeued((spillMemoryBooks $memory ([string[]]@($published.Published))))
         $pending.AddRequeued([string[]]@($published.Requeued))
         # 書き終えたフォルダの分だけ記録から外す（飛ばしたフォルダの分は残る）
         $pending.MarkPublished([string[]]@($published.Published), $flush)
@@ -540,6 +607,7 @@ function publishFlushable {
         }
     } catch {
         writeIndexerLog "    インデックスをまとめられませんでした（次のインデックス作成でまとめ直します）: $($_.Exception.Message)" "Yellow"
+        $pending.AddRequeued((spillMemoryBooks $memory @()))
         foreach ($folder in $flush.Keys) {
             $rel = getIndexFolderRel $folder
             if ($rel -ne "" -and $null -ne $Failed) {
@@ -909,7 +977,7 @@ function completeIngestJob {
             }
         }
         if ($result.Ok) {
-            $pending.Add($result.RelPath, $false)
+            if ($null -ne $result.Book) { $pending.AddBook($result.RelPath, $result.Book); limitPendingMemory $pending } else { $pending.Add($result.RelPath, $false) }
             writeIndexerLog "    TSV $($result.TsvCount) 件を作成しました。"
             $row.状態 = ${stateDone}
             $row.TSV数 = [string]$result.TsvCount

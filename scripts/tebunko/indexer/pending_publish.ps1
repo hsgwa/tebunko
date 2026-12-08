@@ -15,8 +15,13 @@ class PendingPublish {
     # 本文インデックスのファイルが上限を超えていて外し、取り込み直しにする元のファイルの、インデックスからの相対パス。
     # インデックス作成の終わりの取り込み一覧で「未取り込み」に戻す（次の更新で取り込み直す）
     [System.Collections.Generic.HashSet[string]]$Requeued
+    # フォルダ（フルパス）→（元のファイル名 → 取り込みのワーカーがメモリで渡した本文 @{ Name; Places }）。書き出すときまとめにメモリで渡す（TakeMemory）。
+    # MemoryBytes は持っている本文の大きさの合計（文字数 × 2。UTF-16 のバイト数）
+    hidden [System.Collections.Generic.Dictionary[string,object]]$Memory
+    [long]$MemoryBytes = 0
 
     PendingPublish() {
+        $this.Memory = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
         $this.Requeued = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
         $this.Unpublished = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
         $this.Folders = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -69,6 +74,55 @@ class PendingPublish {
                 [void]$this.Unpublished.Remove($folder)
             }
         }
+    }
+
+    [void] AddBook([string]$relPath, $book) {
+        # 取り込んだ元のファイルの本文（book。@{ Name; Places }）をメモリで持ち、そのフォルダを書き出し待ちにする。
+        # 同じ元のファイルを持っていれば入れ替える
+        $this.Add($relPath, $false)
+        $folder = [System.IO.Path]::GetDirectoryName((getBookDir $relPath))
+        if (!$this.Memory.ContainsKey($folder)) {
+            $this.Memory[$folder] = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
+        }
+        $books = $this.Memory[$folder]
+        $name = [string]$book.Name
+        if ($books.ContainsKey($name)) {
+            $this.MemoryBytes -= $this.measureBook($books[$name])
+        }
+        $books[$name] = $book
+        $this.MemoryBytes += $this.measureBook($book)
+    }
+
+    [System.Collections.Generic.Dictionary[string,object]] TakeMemory([string[]]$folders) {
+        # フォルダごとに持っている本文を取り出して返し、持つのをやめる（フォルダ → 本文の配列。持っていないフォルダは入れない）
+        $taken = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($folder in $folders) {
+            if (!$this.Memory.ContainsKey($folder)) { continue }
+            $books = $this.Memory[$folder]
+            foreach ($book in $books.Values) { $this.MemoryBytes -= $this.measureBook($book) }
+            $taken[$folder] = [object[]]@($books.Values)
+            [void]$this.Memory.Remove($folder)
+        }
+        return $taken
+    }
+
+    [string] GetLargestMemoryFolder() {
+        # 持っている本文がいちばん大きいフォルダ（持っていなければ空）
+        $largest = ""
+        $largestBytes = -1L
+        foreach ($folder in $this.Memory.Keys) {
+            $bytes = 0L
+            foreach ($book in $this.Memory[$folder].Values) { $bytes += $this.measureBook($book) }
+            if ($bytes -gt $largestBytes) { $largest = $folder; $largestBytes = $bytes }
+        }
+        return $largest
+    }
+
+    hidden [long] measureBook($book) {
+        # 本文 1 つの大きさ（文字数 × 2）
+        $bytes = 0L
+        foreach ($place in @($book.Places)) { $bytes += ([string]$place.Text).Length * 2L }
+        return $bytes
     }
 
     [void] AddRequeued([string[]]$relPaths) {

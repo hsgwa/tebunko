@@ -1612,8 +1612,11 @@ Describe "取り込みのスレッドのスクリプト（ingestWorkerScript）"
         $done.RelPath | Should -Be "営業\議事録.docx"
         $done.Ok | Should -Be $true
         $done.TsvCount | Should -BeGreaterThan 0
-        # 取り込んだ TSV は、渡したインデックスのフォルダの、元のファイルごとのフォルダに置く
-        @([System.IO.Directory]::GetFiles("$root\store\content\営業\議事録.docx", "*.tsv")).Count | Should -Be $done.TsvCount
+        # 取り込んだ本文はファイルに書かず、結果に載せて司令に渡す（置き場にも作業フォルダにも TSV を置かない）
+        @($done.Book.Places).Count | Should -Be $done.TsvCount
+        $done.Book.Name | Should -Be "議事録.docx"
+        [System.IO.Directory]::Exists("$root\store\content\営業\議事録.docx") | Should -Be $false
+        @([System.IO.Directory]::GetFiles("$root\tmp", "*.tsv", [System.IO.SearchOption]::AllDirectories)).Count | Should -Be 0
         # 一時フォルダはスレッドごとに分ける
         [System.IO.Directory]::Exists("$root\tmp\w7") | Should -Be $true
         $failed = $results.Take()
@@ -1900,7 +1903,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         $channel = [hashtable]::Synchronized(@{ Stop = $false })
         $global:testWaitChannel = $channel
         Mock ingestFile { $global:testWaitChannel.Stop = $true; 3 }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "dir" }
         Mock getExtractVersion { "1" }
         Mock stopApp { }
@@ -1970,7 +1973,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         [System.IO.Directory]::Exists("$($workspace.IndexDir)\営業\fit_task.txt") | Should -Be $false
     }
 
-    It "元のファイルの文字が検索の上限を超えても、1 行ずつが上限以内なら失敗にせず置き場へ移す（書き出しで塊に分ける）" {
+    It "元のファイルの文字が検索の上限を超えても、1 行ずつが上限以内なら失敗にせず司令に本文を渡す（書き出しで塊に分ける）" {
         . "${scriptsDir}\tebunko\indexer\extract_text.ps1"
         $workspace = newTestWorkspace @{} "$TestDrive\fit_task_split_ws"
         ${tmpDir} = Join-Path $TestDrive "fit_task_split_tmp"
@@ -1982,7 +1985,8 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         $result = invokeIngestTask @{ RelPath = "営業\fit_task_split.txt"; SourcePath = $source } 10
 
         $result.Ok | Should -Be $true
-        [System.IO.Directory]::Exists("$($workspace.IndexDir)\営業\fit_task_split.txt") | Should -Be $true
+        $result.Book.Name | Should -Be "fit_task_split.txt"
+        ([string]$result.Book.Places[0].Text).Length | Should -BeGreaterThan 1KB
     }
 
     It "本文（word/document.xml）が部品のサイズの上限を超えた .docx は、Office を使わず簡潔なメッセージで失敗にする" {
@@ -2047,7 +2051,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
             $script:apps[$global:handoverApp] = @{ Com = $global:handoverFake; Pid = 4242; Shared = $false }
             return 1
         }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "x" }
         Mock getExtractVersion { "1" }
         try {
@@ -2089,7 +2093,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         }
         Mock New-Object { $global:handoverFake } -ParameterFilter { $ComObject -eq "PowerPoint.Application" }
         Mock ingestFile { [void](getApp "PowerPoint"); return 1 }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "x" }
         Mock getExtractVersion { "1" }
         try {
@@ -2132,7 +2136,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
             $script:apps["Excel"] = @{ Com = $global:handoverFake; Pid = 4242; Shared = $false }
             return 1
         }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "x" }
         Mock getExtractVersion { "1" }
         Mock Stop-Process { }
@@ -2167,7 +2171,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
             $script:apps["Word"] = @{ Com = $global:handoverFake; Pid = 4242; Shared = $false }
             return 1
         }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getBookDir { "x" }
         Mock getExtractVersion { "1" }
         Mock Stop-Process { }
@@ -2226,7 +2230,7 @@ Describe "諦めたワーカー（制限時間を過ぎても利用者が使っ�
             if ($global:testWorkerWhen -eq "after") { $global:testWorkerState.Abandoned = $true }
             return 1
         }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock stopApp { }
         Mock handOverForeignApp { }
         if ($when -eq "before") { $global:testWorkerState.Abandoned = $true }
@@ -2238,7 +2242,7 @@ Describe "諦めたワーカー（制限時間を過ぎても利用者が使っ�
         $result.Postponed | Should -Be $true
         $result.Ok | Should -Be $false
         $result.Message | Should -BeNullOrEmpty
-        Should -Invoke publishTsv -Times 0 -Exactly -Scope It
+        Should -Invoke collectIngestBook -Times 0 -Exactly -Scope It
         Should -Invoke stopApp -Times 0 -Exactly -Scope It
         Should -Invoke handOverForeignApp -Times 0 -Exactly -Scope It
         Should -Invoke ingestFile -Times $(if ($when -eq "before") { 0 } else { 1 }) -Exactly -Scope It
@@ -2246,14 +2250,14 @@ Describe "諦めたワーカー（制限時間を過ぎても利用者が使っ�
 
     It "諦めていないワーカーは、今までどおり書き出して成功にする" {
         Mock ingestFile { return 1 }
-        Mock publishTsv { }
+        Mock collectIngestBook { }
         Mock getExtractVersion { return "1" }
         Mock handOverForeignApp { }
         $script:officeUnavailable = $true
         $result = invokeIngestTask @{ RelPath = "資料\発表.pptx"; SourcePath = "C:\data\発表.pptx" } 10
         $result.Ok | Should -Be $true
         $result.Postponed | Should -Be $false
-        Should -Invoke publishTsv -Times 1 -Exactly -Scope It
+        Should -Invoke collectIngestBook -Times 1 -Exactly -Scope It
     }
 }
 
