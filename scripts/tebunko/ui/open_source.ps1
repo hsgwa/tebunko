@@ -759,8 +759,8 @@ function openFoundSource {
             $copied = if ($errorText) { @{ Path = ""; Reason = "Failed" } } else { $output[0] }
             & $finish $path $isText ([string]$copied.Path) ([string]$copied.Reason)
         }.GetNewClosure() (getWorkspaceJobQueue @([System.IO.Path]::GetDirectoryName($path), $copyDir))
-    } elseif ($row.IsExcel) {
-        setStatus "Excel で開いています：${shownPath}"
+    } elseif ($row.IsExcel -and !$row.IsFileName) {
+        setStatus "Excel で開いています：${shownPath}"   # ファイル名検索の行は場所が無いので、ここに来ず下の既定のアプリで開く
         $window.Cursor = [System.Windows.Input.Cursors]::Wait
         try {
             # 図形・コメントの場所（"<シート名>[図形]" 等）は、そのシートの図形の左上・コメントのセルを選ぶ
