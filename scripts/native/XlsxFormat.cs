@@ -2,7 +2,9 @@
 //
 // セルの生の値（シートの <v> の文字・文字のセルの中身）と書式（styles.xml の numFmtId と formatCode）と 1904 年起点かから、
 // 今の取り込みと同じ字を作る。今の取り込みは Excel のテキスト保存（SaveAs の xlUnicodeText。Local の指定なし）で、
-// 英語（米国）の規則の字になる（組み込みの 14 番は m/d/yyyy、5〜8 番は $#,##0_);($#,##0) など）。画面の表示の字の型は、まだ持たない。
+// 英語（米国）の規則の字になる（組み込みの 14 番は m/d/yyyy、5〜8 番は $#,##0_);($#,##0) など）。
+// 頼みの Display を真にすると、画面の表示の字の型で作る（日本語の Excel のテキスト保存に Local:=True を付けた字。組み込みの 14 番は yyyy/m/d、
+// 5〜8 番は "¥"#,##0;"¥"\-#,##0 など。答えは tests\testdata\xlsx_answers\local）。製品からは、まだ画面の表示の字の型では呼ばない。
 //
 // 書式の規則の正本はここだけにある（docs/design/structure/native.md「形式と定数の正本」の例外）。DLL が無いときの代わりは Excel（COM）で、
 // 2 つの道の字が同じことは、試験ブックと Excel の答え（tests\testdata\xlsx_answers）を使う tests\tebunko\core\native_xlsx_format.Tests.ps1 の表で守る。
@@ -38,6 +40,9 @@ namespace Tebunko.Native
         public int[] FormatIds;
         // styles.xml の numFmts にあるその番号の formatCode。無ければ null か空（組み込みの書式）
         public string[] FormatCodes;
+        // 画面の表示の字の型で作るか（日本語の Excel のテキスト保存に Local:=True を付けた字。日付・通貨などが日本語の規則になる）。
+        // 偽なら今の字の型（テキスト保存の英語（米国）の規則）
+        public bool Display;
     }
 
     // 書式の再現の答え。頼みと同じ添字
@@ -70,7 +75,7 @@ namespace Tebunko.Native
             {
                 throw new ArgumentException("書式の再現の頼みの、値・文字か・書式の番号・書式コードの数がそろっていません。", "request");
             }
-            XlsxNumberFormat engine = new XlsxNumberFormat(request.Date1904, request.LongDateCode, request.LongTimeCode);
+            XlsxNumberFormat engine = new XlsxNumberFormat(request.Date1904, request.LongDateCode, request.LongTimeCode, request.Display);
             XlsxFormatResult result = new XlsxFormatResult();
             result.Texts = new string[count];
             result.Reasons = new string[count];
@@ -154,8 +159,8 @@ namespace Tebunko.Native
     }
 
     // 書式の再現の本体（呼び出しごとに作る。解析した書式コードを覚えるのは、このオブジェクトの中だけ）。
-    // 字の型は今の取り込みの字（テキスト保存の英語（米国）の規則）だけ。組み込みの書式の表（SaveBuiltinCode）と、
-    // 日本語の組み込みの書式コードの見分け（JapaneseBuiltinId）は、字の型ごとの表として足せる形にしてある
+    // 字の型は 2 つ。今の取り込みの字（テキスト保存の英語（米国）の規則。組み込みの書式の表は SaveBuiltinCode、日本語の組み込みの書式コードは
+    // 英語の定義に読み替える）と、画面の表示の字（組み込みの書式の表は DisplayBuiltinCode、書式コードは書いてあるまま、" で囲んだ ¥ もそのまま）
     internal sealed class XlsxNumberFormat
     {
         const int HashFill = 255;
@@ -178,15 +183,18 @@ namespace Tebunko.Native
         readonly bool date1904;
         readonly string longDateCode;
         readonly string longTimeCode;
+        // 画面の表示の字の型か（偽なら今の字の型）
+        readonly bool display;
         readonly CultureInfo inv = CultureInfo.InvariantCulture;
         readonly Dictionary<string, FormatSection[]> parsed = new Dictionary<string, FormatSection[]>(StringComparer.Ordinal);
         readonly Dictionary<string, int> japaneseBuiltin;
 
-        public XlsxNumberFormat(bool date1904, string longDateCode, string longTimeCode)
+        public XlsxNumberFormat(bool date1904, string longDateCode, string longTimeCode, bool display)
         {
             this.date1904 = date1904;
             this.longDateCode = longDateCode;
             this.longTimeCode = longTimeCode;
+            this.display = display;
             japaneseBuiltin = NewJapaneseBuiltinTable();
         }
 
@@ -198,20 +206,20 @@ namespace Tebunko.Native
 
         // ---------------------------------------------------------------- 書式コードを決める
 
-        // セルの書式コード。styles.xml の formatCode があればそれ（日本語の組み込みの書式と同じ文字なら、その組み込みの英語の定義）、
-        // 無ければ組み込みの書式の表から引く。表に無い番号は読めない
+        // セルの書式コード。styles.xml の formatCode があればそれ（今の字の型では、日本語の組み込みの書式と同じ文字なら、その組み込みの
+        // 英語の定義。画面の表示の字の型では、書いてあるまま）、無ければ組み込みの書式の表から引く。表に無い番号は読めない
         public string ResolveCode(int id, string code)
         {
             if (!string.IsNullOrEmpty(code))
             {
                 int japaneseId;
-                if (japaneseBuiltin.TryGetValue(code, out japaneseId))
+                if (!display && japaneseBuiltin.TryGetValue(code, out japaneseId))
                 {
                     return SaveBuiltinCode(japaneseId);
                 }
                 return code;
             }
-            string builtin = SaveBuiltinCode(id);
+            string builtin = display ? DisplayBuiltinCode(id) : SaveBuiltinCode(id);
             if (builtin == null)
             {
                 throw new XlsxFormatUnsupportedException("builtin:" + id, "組み込みの書式 " + id + " は表に無い");
@@ -269,6 +277,35 @@ namespace Tebunko.Native
                 case 48: return "##0.0E+0";
                 case 49: return "@";
                 default: return null;
+            }
+        }
+
+        // 画面の表示（日本語の Excel。テキスト保存の Local:=True と同じ）での組み込みの書式。日本語の Excel が組み込みの書式を numFmts に
+        // 書くときの書式コード（下の表）と同じ定義。ここに無い番号は、今の字の型と同じ
+        static string DisplayBuiltinCode(int id)
+        {
+            switch (id)
+            {
+                case 5: return "\"¥\"#,##0;\"¥\"\\-#,##0";
+                case 6: return "\"¥\"#,##0;[Red]\"¥\"\\-#,##0";
+                case 7: return "\"¥\"#,##0.00;\"¥\"\\-#,##0.00";
+                case 8: return "\"¥\"#,##0.00;[Red]\"¥\"\\-#,##0.00";
+                case 14: return "yyyy/m/d";
+                case 22: return "yyyy/m/d h:mm";
+                case 27: case 36: case 50: case 57: return "[$-411]ge.m.d";
+                case 28: case 29: case 51: case 54: case 58: return "[$-411]ggge\"年\"m\"月\"d\"日\"";
+                case 31: return "yyyy\"年\"m\"月\"d\"日\"";
+                case 34: case 52: case 55: return "yyyy\"年\"m\"月\"";
+                case 35: case 53: case 56: return "m\"月\"d\"日\"";
+                case 37: return "#,##0;-#,##0";
+                case 38: return "#,##0;[Red]-#,##0";
+                case 39: return "#,##0.00;-#,##0.00";
+                case 40: return "#,##0.00;[Red]-#,##0.00";
+                case 41: return "_ * #,##0_ ;_ * \\-#,##0_ ;_ * \"-\"_ ;_ @_ ";
+                case 42: return "_ \"¥\"* #,##0_ ;_ \"¥\"* \\-#,##0_ ;_ \"¥\"* \"-\"_ ;_ @_ ";
+                case 43: return "_ * #,##0.00_ ;_ * \\-#,##0.00_ ;_ * \"-\"??_ ;_ @_ ";
+                case 44: return "_ \"¥\"* #,##0.00_ ;_ \"¥\"* \\-#,##0.00_ ;_ \"¥\"* \"-\"??_ ;_ @_ ";
+                default: return SaveBuiltinCode(id);
             }
         }
 
@@ -384,7 +421,7 @@ namespace Tebunko.Native
         }
 
         // "…"・\x・_x・*x。当たらなければ -1
-        static int TokenizeQuotedOrEscaped(string s, int i, List<FormatToken> tokens)
+        int TokenizeQuotedOrEscaped(string s, int i, List<FormatToken> tokens)
         {
             int n = s.Length;
             char c = s[i];
@@ -396,8 +433,9 @@ namespace Tebunko.Native
                     j = n;
                 }
                 string quoted = s.Substring(i + 1, j - i - 1);
-                // テキスト保存では、" で囲んだ ¥（U+00A5）だけが $ になる（¥・\¥・[$¥-411]・全角の ￥ はそのまま）
-                if (quoted == "¥")
+                // 今の字（テキスト保存）では、" で囲んだ ¥（U+00A5）だけが $ になる（¥・\¥・[$¥-411]・全角の ￥ はそのまま）。
+                // 画面の表示の字では、そのまま ¥
+                if (!display && quoted == "¥")
                 {
                     quoted = "$";
                 }

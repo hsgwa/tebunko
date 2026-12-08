@@ -2,6 +2,7 @@
 //
 // 作業フォルダにコピーしたブック（ZIP）の workbook.xml・styles.xml・共有文字列・シートを読み、今の取り込みと同じ字
 // （Excel のテキスト保存（SaveAs の xlUnicodeText）を formatTsv で整えたもの）で、シートごとの TSV の中身を返す。セルの書式の再現は XlsxFormat.cs。
+// 頼みの Display を真にすると、画面の表示の字の型（テキスト保存に Local:=True を付けた字）で返す。シートの出し方の規則は同じ。
 // テキスト保存の規則（試験ブックと Excel の答え tests\testdata\xlsx_answers で確かめたもの）:
 //   表示しているワークシートだけを出す（非表示・完全に非表示のシートと、グラフシートは出さない）。非表示の行と列・フィルタで隠れた行・
 //   結合で隠れたセルの値も出す。ゼロを表示しないシートの 0 は空。,・"・タブ・改行を含むセルは " で囲み、中の " は "" にする。
@@ -21,6 +22,7 @@
 //   date-cell                   日付の型のセル（t="d"）
 //   cell-type: <型>             知らない型のセル
 //   unsupported-format: <部品>  確かめていない書式の部品（XlsxFormat.cs。システムの長い日付・時刻の形を直せなかったときの system:F800 などを含む）
+//   locale: <名前>              画面の表示の字の型（頼みの Display）で、PC の地域の設定が日本語（ja-JP）でない
 //   <例外の型名>: <文言>        そのほかの例外（壊れた XML・数でない値など）
 // 揮発性の関数のセルと、Excel 以外の道具が作ったブック（開くと Excel が全部の数式を計算し直す）は、決まりどおり保存された値で読み、
 // 数と印だけを返す（VolatileCells・ForeignCalc。今の字と違いうる例外として数える）。この印のあるブックも Done = true で返るので、
@@ -57,6 +59,11 @@ namespace Tebunko.Native
         // 空か、直せない形なら、その書式のセルが 1 つでもあるブックは読まない
         public string LongDatePattern;
         public string LongTimePattern;
+        // 画面の表示の字の型で読むか（XlsxFormatRequest.Display と同じ。偽なら今の字の型）
+        public bool Display;
+        // PC の地域の設定の名前（CultureInfo.Name。例 ja-JP）。画面の表示の字の型は日本語の規則だけを持つので、Display のときに
+        // ja-JP でなければ読まない（Reason は locale: <名前>。Excel の Local:=True は地域の設定に従うため、Excel に回して字をそろえる）
+        public string CultureName;
     }
 
     // 読んだ答え
@@ -83,6 +90,9 @@ namespace Tebunko.Native
 
     public static class XlsxReader
     {
+        // 画面の表示の字の型が規則を持つ地域の設定
+        const string JapaneseCulture = "ja-JP";
+
         public static XlsxReadResult Read(XlsxReadRequest request)
         {
             if (request == null)
@@ -96,6 +106,10 @@ namespace Tebunko.Native
             if (request.XmlMaxDepth <= 0)
             {
                 throw new ArgumentException("XML の入れ子の上限は 1 以上です: " + request.XmlMaxDepth, "request");
+            }
+            if (request.Display && !string.Equals(request.CultureName, JapaneseCulture, StringComparison.OrdinalIgnoreCase))
+            {
+                return NotDone("locale: " + (request.CultureName ?? ""));
             }
             try
             {
@@ -119,7 +133,7 @@ namespace Tebunko.Native
                     using (zip)
                     {
                         OfficePackage package = new OfficePackage(zip, request.PartMaxBytes, request.TotalMaxBytes, request.XmlMaxDepth);
-                        return new XlsxBook(package, request.LongDatePattern, request.LongTimePattern).Read();
+                        return new XlsxBook(package, request.LongDatePattern, request.LongTimePattern, request.Display).Read();
                     }
                 }
             }
@@ -186,6 +200,7 @@ namespace Tebunko.Native
         readonly OfficePackage package;
         readonly string longDatePattern;
         readonly string longTimePattern;
+        readonly bool display;
         readonly CultureInfo inv = CultureInfo.InvariantCulture;
         readonly XlsxReadResult result = new XlsxReadResult();
         readonly Regex volatileRegex = new Regex(VolatilePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
@@ -197,11 +212,12 @@ namespace Tebunko.Native
         string sharedStringsPart;
         List<string> sharedStrings;
 
-        public XlsxBook(OfficePackage package, string longDatePattern, string longTimePattern)
+        public XlsxBook(OfficePackage package, string longDatePattern, string longTimePattern, bool display)
         {
             this.package = package;
             this.longDatePattern = longDatePattern;
             this.longTimePattern = longTimePattern;
+            this.display = display;
         }
 
         public XlsxReadResult Read()
@@ -228,7 +244,7 @@ namespace Tebunko.Native
             ReadStyles(stylesPart);
             XmlElement pr = Child(workbook, "workbookPr");
             bool date1904 = pr != null && IsTrue(pr.GetAttribute("date1904"));
-            format = new XlsxNumberFormat(date1904, XlsxNumberFormat.SystemCode(longDatePattern), XlsxNumberFormat.SystemCode(longTimePattern));
+            format = new XlsxNumberFormat(date1904, XlsxNumberFormat.SystemCode(longDatePattern), XlsxNumberFormat.SystemCode(longTimePattern), display);
             List<string> names = new List<string>();
             List<string> texts = new List<string>();
             XmlElement sheets = Child(workbook, "sheets");
