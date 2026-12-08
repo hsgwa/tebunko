@@ -18,15 +18,29 @@ function getSearchProgressText {
     return "検索中…　該当 $($hits.ToString('N0')) 件"
 }
 
+function getSummaryFilesText {
+    # 要約欄の件数の後ろに付ける内訳「（3 ファイル・うちファイル名 2 件）」。ファイル名のヒットが無ければ「（3 ファイル）」
+    param (
+        [int]$files,
+        [int]$fileNameHits = 0
+    )
+
+    if ($fileNameHits -le 0) {
+        return "（$($files.ToString('N0')) ファイル）"
+    }
+    return "（$($files.ToString('N0')) ファイル・うちファイル名 $($fileNameHits.ToString('N0')) 件）"
+}
+
 function getSearchSummaryText {
-    # 検索が終わったときの要約欄（ヒットがあるとき。秒を渡さなければ時間は付けない）
+    # 検索が終わったときの要約欄（ヒットがあるとき。秒を渡さなければ時間は付けない）。fileNameHits は表に出したうちのファイル名のヒットの数
     param (
         [int]$hits,
         [int]$files,
-        [double]$seconds = -1
+        [double]$seconds = -1,
+        [int]$fileNameHits = 0
     )
 
-    $text = "一致 $($hits.ToString('N0')) 件（$($files.ToString('N0')) ファイル）"
+    $text = "一致 $($hits.ToString('N0')) 件$(getSummaryFilesText $files $fileNameHits)"
     if ($seconds -lt 0) {
         return $text
     }
@@ -46,22 +60,24 @@ function getSearchCountingText {
 function getSearchFinishSummaryText {
     # 検索が終わったときの要約欄（ヒットがあるとき）。$hits は表に出した件数。
     # 上限を超えた（$truncated）ときは、数え終えていれば総数（$hitTotal）を添え、数えている間に止まった（-1）ときは総数を数えていないと伝える。
-    # 秒を渡さなければ時間は付けない
+    # 秒を渡さなければ時間は付けない。fileNameHits は表に出したうちのファイル名のヒットの数（getSummaryFilesText）
     param (
         [int]$hits,
         [int]$files,
         [double]$seconds = -1,
         [bool]$truncated = $false,
-        [int]$hitTotal = -1
+        [int]$hitTotal = -1,
+        [int]$fileNameHits = 0
     )
 
     if (!$truncated) {
-        return getSearchSummaryText $hits $files $seconds
+        return getSearchSummaryText $hits $files $seconds $fileNameHits
     }
+    $filesText = getSummaryFilesText $files $fileNameHits
     if ($hitTotal -ge 0) {
-        $text = "全 $($hitTotal.ToString('N0')) 件中 $($hits.ToString('N0')) 件を表示（$($files.ToString('N0')) ファイル）"
+        $text = "全 $($hitTotal.ToString('N0')) 件中 $($hits.ToString('N0')) 件を表示$filesText"
     } else {
-        $text = "該当 $($hits.ToString('N0')) 件以上（総数は数えていません）（$($files.ToString('N0')) ファイル）"
+        $text = "該当 $($hits.ToString('N0')) 件以上（総数は数えていません）$filesText"
     }
     if ($seconds -ge 0) {
         $text += "・$($seconds.ToString('0.0')) 秒"
@@ -539,6 +555,16 @@ function getShownHitRows {
     return , $rows
 }
 
+function getFileNamePlaceText {
+    # ファイル名検索の行の「場所」の列。folderMatch はフォルダ名だけに一致したか（testFileNameFolderMatch）
+    param (
+        [bool]$folderMatch
+    )
+
+    if ($folderMatch) { return "フォルダ名" }
+    return "名前"
+}
+
 function prepareHitRow {
     # 画面に出る行の表示用の値（強調セグメント・セル番地・「場所」の列の表記）を作る。作り済みなら何もしない
     param (
@@ -547,6 +573,11 @@ function prepareHitRow {
 
     $row.Prepare()
     if ($row.PlaceDisplay) { return }
+    # ファイル名検索の行は「場所」の列に、どこに一致したか（getFileNamePlaceText）だけを出す
+    if ($row.IsFileName) {
+        $row.SetPlaceDisplay($row.PlaceText)
+        return
+    }
     $row.SetPlaceDisplay((formatDisplayText (describeHitPlace $row.PlaceText $row.IsExcel $row.IsObjectPlace $row.MatchCell $row.MatchCount $row.LineNumber $row.IsText)))
 }
 

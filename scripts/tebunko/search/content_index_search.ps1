@@ -806,7 +806,7 @@ function searchContentIndex {
     # 本文インデックスのファイルをワードで検索し、ヒットした行を返す（画面の検索処理）。
     #   contentIndexFiles        : findContentIndexFiles・getContentIndexFiles の結果
     #   simpleMatch  : $true なら文字どおりに検索する。$false なら正規表現として検索し、正規表現として不正なら文字どおりに検索する
-    #   limit        : 件数の上限（0 は上限なし）。表（Hits）には上限までを入れ、超えた分は止めずに数え続けて HitTotal に入れる。
+    #   limit        : 件数の上限（0 は上限なし）。表（Hits）には上限までを入れ、超えた分は止めずに数え続けて HitTotal に入れる。headCount は先に照合したファイル名のヒットの数（matchFileNames。上限と HitTotal に含める）
     #   stopSignal   : Stop を持つもの（検索の要求。$null は止めない）。Stop が立ったら、本文インデックスのファイル 1 件ごとに止める（作業スレッドにも同じものを渡す）
     #   caseSensitive: 英字の大文字・小文字を区別する（newSearchRegex）
     #   fileFilter   : 対象ファイル（newFileFilter）。元のファイル名が一致しないものは検索しない
@@ -838,7 +838,7 @@ function searchContentIndex {
         [scriptblock]$onProgress = $null,
         $pool = $null,
         [int]$checkEvery = 64,
-        [bool]$keepHits = $true
+        [bool]$keepHits = $true, [int]$headCount = 0
     )
 
     $search = newSearchRegex $word $simpleMatch $caseSensitive
@@ -847,7 +847,7 @@ function searchContentIndex {
     $native = getNativeCore
     $hits = New-Object System.Collections.Generic.List[psobject]
     $skipped = New-Object System.Collections.Generic.List[string]
-    $result = @{ Hits = $hits; SimpleMatch = $search.SimpleMatch; Total = $contentIndexFiles.Count; Truncated = $false; HitTotal = 0; CountTimeout = $false; Cancelled = $false; Skipped = $skipped }
+    $result = @{ Hits = $hits; SimpleMatch = $search.SimpleMatch; Total = $contentIndexFiles.Count; Truncated = ($limit -gt 0 -and $headCount -gt $limit); HitTotal = $headCount; CountTimeout = $false; Cancelled = $false; Skipped = $skipped }
     $timeoutMessage = ${contentIndexTimeoutMessage}
     $tasks = splitContentIndexTasks $contentIndexFiles $taskBytes $(if ($limit -gt 0) { [long]($taskBytes / 64) } else { 0 })
     $workers = if ($pool) { $pool.Size } elseif ($workerCount -gt 0) { $workerCount } else { getWorkerCount }
@@ -856,7 +856,7 @@ function searchContentIndex {
     $gate = $null
     if ($limit -gt 0) {
         $gate = [int[]]::new(2 + 2 * $tasks.Count)
-        $gate[1] = $limit
+        $gate[1] = [Math]::Max(0, $limit - $headCount)
     }
     $ownPool = $null
     $pending = New-Object System.Collections.Generic.Queue[hashtable]
@@ -877,7 +877,7 @@ function searchContentIndex {
             }
             if ($pool) {
                 while ($pending.Count -lt $workers * 2 -and $next -lt $tasks.Count) {
-                    $max = if ($limit -gt 0) { $limit - $hits.Count } else { -1 }
+                    $max = if ($limit -gt 0) { [Math]::Max(0, $limit - $headCount - $hits.Count) } else { -1 }
                     $task = $tasks[$next]
                     $job = $pool.Submit(${contentIndexWorkerScript}.ToString(), @($contentIndexFiles, $task.Start, $task.Count, $search.Regex, $max, $search.TextRegex,
                             $search.ScanMode, $cache, $filter.Include, $filter.Exclude, $excludePlace, $stopSignal, $gate, $next, $checkEvery, $native, $keepHits))
@@ -897,7 +897,7 @@ function searchContentIndex {
                 $slot = $next
                 $next++
                 $done = $task.Start + $task.Count
-                $max = if ($limit -gt 0) { $limit - $hits.Count } else { -1 }
+                $max = if ($limit -gt 0) { [Math]::Max(0, $limit - $headCount - $hits.Count) } else { -1 }
                 try {
                     $found = searchContentIndexFiles $contentIndexFiles $task.Start $task.Count $search.Regex $max $search.TextRegex $search.ScanMode $cache $filter.Include $filter.Exclude $excludePlace $stopSignal $gate $slot $checkEvery $native $keepHits
                 } catch [System.Text.RegularExpressions.RegexMatchTimeoutException] {
@@ -916,7 +916,7 @@ function searchContentIndex {
             $skipped.AddRange([string[]]@($newSkipped))
             $result.HitTotal += $found.Count
             # 表に入りきらない行は捨てる（総数は数えてある。全件が要る出力は、照合し直して書く）
-            $max = if ($limit -gt 0) { $limit - $hits.Count } else { -1 }
+            $max = if ($limit -gt 0) { [Math]::Max(0, $limit - $headCount - $hits.Count) } else { -1 }
             if ($max -ge 0 -and $newHits.Count -gt $max) {
                 $newHits.RemoveRange($max, $newHits.Count - $max)
             }
@@ -948,6 +948,29 @@ function searchContentIndex {
     return $result
 }
 
+
+function searchFileNames {
+    # ファイル名検索の対象（selectFileNameTargets）を検索条件で照合する（matchFileNames）。検索の条件は searchContentIndex と同じ形で受け取る。
+    # 照合の時間切れは、本文の照合と同じ文言の例外にする。@{ Hits; Count; Cancelled } を返す
+    param (
+        $targets,
+        [string]$word,
+        [bool]$simpleMatch,
+        [bool]$caseSensitive,
+        [string]$fileFilter,
+        [string]$root,
+        [int]$limit = 0,
+        $stopSignal = $null,
+        [bool]$folderNames = $false   # フォルダ名も照合する（matchFileNames）
+    )
+
+    $search = newSearchRegex $word $simpleMatch $caseSensitive
+    try {
+        return (matchFileNames $targets $search (newFileFilter $fileFilter) $root $limit $stopSignal $folderNames)
+    } catch [System.Text.RegularExpressions.RegexMatchTimeoutException] {
+        throw ${contentIndexTimeoutMessage}
+    }
+}
 
 function getContentIndexFiles {
     # 検索対象の本文インデックスのファイルを集め、@{ Folders; ContentIndexFiles } を返す。
