@@ -62,6 +62,13 @@ namespace Tebunko.Native
         // 拡張子（小文字・先頭の . 付き）と、本文インデックスの種類（Excel・Word・PowerPoint・テキスト・PDF。同じ並び）
         public string[] KindExtensions;
         public string[] KindNames;
+        // メモリで渡す元のファイルの本文（置き場の TSV の代わり。無ければ null か空）。MemoryBookNames は元のファイル名、
+        // MemoryPlaceBooks・MemoryPlaces・MemoryTexts は同じ並びで、場所ごとの元のファイルの番号（MemoryBookNames の添字）・場所・TSV のファイルの中身（BOM を除く）。
+        // 同じ名前の置き場のフォルダ（大文字と小文字を区別しない）があれば、メモリの本文を使い、フォルダは消す対象（BookDirs）にだけ入れる
+        public string[] MemoryBookNames;
+        public int[] MemoryPlaceBooks;
+        public string[] MemoryPlaces;
+        public string[] MemoryTexts;
     }
 
     // 本文インデックスのファイル 1 つ分（計画の並びの順）
@@ -128,6 +135,14 @@ namespace Tebunko.Native
         {
             public string Name;
             public string Block;
+        }
+
+        // 入れる元のファイルの場所 1 つ（置き場の TSV は Path、メモリで渡した本文は Text）
+        sealed class SourcePlace
+        {
+            public string Place;
+            public string Path;
+            public string Text;
         }
 
         sealed class PlanBook
@@ -222,10 +237,10 @@ namespace Tebunko.Native
 
         public ContentIndexResult Run()
         {
-            // 置き場の TSV（getIndexFolderBooks・readNewContentIndexBooks）
+            // 置き場の TSV とメモリで渡した本文（getIndexFolderBooks・readNewContentIndexBooks）
             var bookNames = new List<string>();
             var bookDirs = new List<string>();
-            var places = new List<List<KeyValuePair<string, string>>>();
+            var places = new List<List<SourcePlace>>();
             ReadFolderBooks(bookNames, bookDirs, places);
             var newBooks = new List<NewBook>();
             int tsv = 0;
@@ -237,7 +252,7 @@ namespace Tebunko.Native
                 long tsvBytes = 0;
                 foreach (var place in places[i])
                 {
-                    tsvBytes += new FileInfo(place.Value).Length;
+                    tsvBytes += SourceBytes(place);
                 }
                 if (tsvBytes > r.SearchMaxBytes / 2)
                 {
@@ -246,7 +261,7 @@ namespace Tebunko.Native
                 var texts = new List<KeyValuePair<string, string>>();
                 foreach (var place in places[i])
                 {
-                    texts.Add(new KeyValuePair<string, string>(place.Key, File.ReadAllText(place.Value)));
+                    texts.Add(new KeyValuePair<string, string>(place.Place, place.Text ?? File.ReadAllText(place.Path)));
                     tsv++;
                 }
                 string block = BookBlock(bookNames[i], texts);
@@ -317,7 +332,7 @@ namespace Tebunko.Native
             }
             return new ContentIndexResult
             {
-                Done = true, Parts = result.ToArray(), BookDirs = bookDirs.ToArray(), Books = inIndex.Count, Tsv = tsv
+                Done = true, Parts = result.ToArray(), BookDirs = bookDirs.FindAll(d => d != null).ToArray(), Books = inIndex.Count, Tsv = tsv
             };
         }
 
@@ -325,40 +340,40 @@ namespace Tebunko.Native
 
         // 元のファイルは、フォルダごとに分けてから並べる（名前がハイフン・ソフトハイフン・全角と半角などだけ違う元のファイルでも、
         // 場所が混ざらず、1 つにもまとまらない）。元のファイルの中の場所は鍵の順、元のファイルは最初の場所の鍵の順（どちらも SortedOrder）
-        void ReadFolderBooks(List<string> bookNames, List<string> bookDirs, List<List<KeyValuePair<string, string>>> places)
+        // メモリで渡した元のファイルは、同じ名前の置き場のフォルダがあるときと同じ鍵で並べる。同じ名前の置き場のフォルダは読まず、消す対象（bookDirs）にだけ入れる。
+        // bookDirs は、入れ終えたら消すフォルダ（メモリで渡した元のファイルで、残りのフォルダが無いものは入れない）
+        void ReadFolderBooks(List<string> bookNames, List<string> bookDirs, List<List<SourcePlace>> places)
         {
             var names = new List<string>();
             var dirs = new List<string>();
-            var bookPlaces = new List<List<KeyValuePair<string, string>>>();
+            var bookPlaces = new List<List<SourcePlace>>();
             var firstKeys = new List<string>();
+            var memory = MemoryBooks();
+            var staleDirs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var sub in Directory.EnumerateDirectories(r.Folder))
             {
                 if (!IsBookDir(sub))
                 {
                     continue;
                 }
-                var keys = new List<string>();
-                var entries = new List<KeyValuePair<string, string>>();
-                foreach (var path in Directory.GetFiles(sub, "*.tsv", SearchOption.TopDirectoryOnly))
+                string name = Path.GetFileName(sub);
+                if (memory.ContainsKey(name))
                 {
-                    string place = FileNameToPlace(Path.GetFileNameWithoutExtension(path));
-                    keys.Add(Path.Combine(sub, EncodeIndexPlace(place) + ".tsv"));
-                    entries.Add(new KeyValuePair<string, string>(place, path));
-                }
-                if (entries.Count == 0)
-                {
+                    staleDirs[name] = sub;
                     continue;
                 }
-                var order = SortedOrder(keys, "置き場の TSV");
-                var sorted = new List<KeyValuePair<string, string>>();
-                foreach (int i in order)
+                var entries = new List<SourcePlace>();
+                foreach (var path in Directory.GetFiles(sub, "*.tsv", SearchOption.TopDirectoryOnly))
                 {
-                    sorted.Add(entries[i]);
+                    entries.Add(new SourcePlace { Place = FileNameToPlace(Path.GetFileNameWithoutExtension(path)), Path = path });
                 }
-                names.Add(Path.GetFileName(sub));
-                dirs.Add(Path.GetDirectoryName(sorted[0].Value));
-                bookPlaces.Add(sorted);
-                firstKeys.Add(keys[order[0]]);
+                AddFolderBook(names, dirs, bookPlaces, firstKeys, sub, name, entries, sub);
+            }
+            foreach (var book in memory)
+            {
+                string stale;
+                staleDirs.TryGetValue(book.Key, out stale);
+                AddFolderBook(names, dirs, bookPlaces, firstKeys, Path.Combine(r.Folder, book.Key), book.Key, book.Value, stale);
             }
             foreach (int i in SortedOrder(firstKeys, "元のファイル"))
             {
@@ -366,6 +381,80 @@ namespace Tebunko.Native
                 bookDirs.Add(dirs[i]);
                 places.Add(bookPlaces[i]);
             }
+        }
+
+        // 元のファイル 1 つの場所を鍵（sub + encodeIndexPlace 場所 + ".tsv"）の順に並べて足す（場所が無ければ足さない。addIndexFolderBook）
+        void AddFolderBook(List<string> names, List<string> dirs, List<List<SourcePlace>> bookPlaces, List<string> firstKeys, string sub, string name, List<SourcePlace> entries, string dir)
+        {
+            if (entries.Count == 0)
+            {
+                return;
+            }
+            var keys = new List<string>();
+            foreach (var entry in entries)
+            {
+                keys.Add(Path.Combine(sub, EncodeIndexPlace(entry.Place) + ".tsv"));
+            }
+            var order = SortedOrder(keys, "置き場の TSV");
+            var sorted = new List<SourcePlace>();
+            foreach (int i in order)
+            {
+                sorted.Add(entries[i]);
+            }
+            names.Add(name);
+            dirs.Add(dir);
+            bookPlaces.Add(sorted);
+            firstKeys.Add(keys[order[0]]);
+        }
+
+        // メモリで渡した元のファイルの本文（元のファイル名 → 場所の並び。渡した順）。場所の無い元のファイルも入れる（同じ名前の置き場のフォルダを読まないため）。
+        // 頼みの形が崩れている（並びの長さが違う・元のファイルの番号が範囲の外・名前が空）、同じ名前（大文字と小文字を区別しない）が 2 つあるときは組み立てない
+        // （PowerShell の道でやり直す。同じ名前が 2 つのときは、PowerShell の道も呼び出しの誤りとして例外にする）
+        Dictionary<string, List<SourcePlace>> MemoryBooks()
+        {
+            var books = new Dictionary<string, List<SourcePlace>>(StringComparer.OrdinalIgnoreCase);
+            var names = r.MemoryBookNames ?? new string[0];
+            var placeBooks = r.MemoryPlaceBooks ?? new int[0];
+            var places = r.MemoryPlaces ?? new string[0];
+            var texts = r.MemoryTexts ?? new string[0];
+            if (places.Length != placeBooks.Length || texts.Length != placeBooks.Length)
+            {
+                throw new ContentIndexFallback("メモリで渡した本文の並びの長さが合わない");
+            }
+            var lists = new List<SourcePlace>[names.Length];
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (string.IsNullOrEmpty(names[i]))
+                {
+                    throw new ContentIndexFallback("メモリで渡した本文の元のファイル名が空");
+                }
+                if (books.ContainsKey(names[i]))
+                {
+                    throw new ContentIndexFallback("メモリで渡した本文に、同じ名前の元のファイルが 2 つある: " + names[i]);
+                }
+                lists[i] = new List<SourcePlace>();
+                books[names[i]] = lists[i];
+            }
+            for (int i = 0; i < placeBooks.Length; i++)
+            {
+                if (placeBooks[i] < 0 || placeBooks[i] >= names.Length || places[i] == null)
+                {
+                    throw new ContentIndexFallback("メモリで渡した本文の元のファイルの番号か場所が正しくない");
+                }
+                lists[placeBooks[i]].Add(new SourcePlace { Place = places[i], Text = texts[i] ?? "" });
+            }
+            return books;
+        }
+
+        // 場所 1 つの TSV のファイルの大きさ（UTF-8 のバイト数・BOM を含む）。メモリで渡した本文は、BOM 付きの UTF-8 で書いたときの大きさ
+        // （取り込みは TSV を BOM 付きの UTF-8 で書くので、同じ本文を置き場の TSV で渡したときと、組み立てない判定がそろう）
+        static long SourceBytes(SourcePlace place)
+        {
+            if (place.Text != null)
+            {
+                return Encoding.UTF8.GetPreamble().Length + Encoding.UTF8.GetByteCount(place.Text);
+            }
+            return new FileInfo(place.Path).Length;
         }
 
         bool IsBookDir(string dir)
