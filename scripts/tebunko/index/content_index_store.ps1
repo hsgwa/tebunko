@@ -130,7 +130,8 @@ function testIndexBookDir {
 }
 
 function getIndexFolderBooks {
-    # 今の形式のインデックスのフォルダ 1 つ（直下の <ファイル名.xlsx>\<場所>.tsv）から、本文インデックスのファイルに入れる元のファイルの並びを作る。
+    # 今の形式のインデックスのフォルダ 1 つ（直下の <ファイル名.xlsx>\<場所>.tsv）と、メモリで渡された元のファイルの本文（memoryBooks）から、
+    # 本文インデックスのファイルに入れる元のファイルの並びを作る。
     # 並びは今の検索結果と同じ順（前の名前の付け方（フォルダのパス + encodeIndexPlace 場所 + ".tsv"）で並べたときと同じ順に
     # なるよう、実際のファイル名（英語の固定名・符号化したシート名）から場所を戻し、その前の名前の付け方の文字列を並べ替えの鍵にする）。
     # 元のファイルは、フォルダの名前（序数の比べ）で先に分けてから並べる。名前がハイフン・全角と半角・かな・アクセント・ソフトハイフンなどだけ違う元のファイルでも、
@@ -139,42 +140,77 @@ function getIndexFolderBooks {
     #   ・元のファイルは、最初の場所の鍵の順（sortByCultureThenOrdinal）。場所が混ざらない名前なら、鍵を通しで並べたときと同じ順
     # 本文インデックスのファイルに書かれる順として効くのは、元のファイルの中の場所の順だけ。元のファイルの順は、TSV を読む順（readNewContentIndexBooks）で、
     # 新しく足す元のファイルを本文インデックスのファイルに書く順は planContentIndexParts が元のファイル名で決め直す（同じ sortByCultureThenOrdinal）
-    # @{ Name; Places（@{ Place; Path } の並び） } の並びを返す
+    #   memoryBooks: @{ Name（元のファイル名）; Places（@{ Place; Text（その場所の TSV のファイルの中身。BOM を除く） } の並び） } の並び。
+    #                置き場のフォルダがあるときと同じ鍵で並べる。同じ名前の置き場のフォルダ（大文字と小文字を区別しない）があれば、メモリの本文を使い、
+    #                そのフォルダは消す対象（Dir）にだけ残す（前の回の残り。中身はメモリの本文より古い）
+    # @{ Name; Dir（入れ終えたら消す元のファイルごとのフォルダ。無ければ $null）;
+    #    Places（@{ Place; Path; Text } の並び。置き場の TSV は Text が無く、メモリの本文は Path が $null） } の並びを返す
     param (
-        [string]$folder
+        [string]$folder,
+        $memoryBooks = $null
     )
 
     $longDir = toLongPath $folder
     $books = New-Object System.Collections.Generic.List[hashtable]
     $bookKeys = New-Object System.Collections.Generic.List[string]
+    $memoryNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($book in @($memoryBooks | Where-Object { $null -ne $_ })) {
+        # 同じ名前（大文字と小文字を区別しない）が 2 つあるのは呼び出しの誤り（C# の部品も組み立てない）
+        if (!$memoryNames.Add([string]$book.Name)) { throw "getIndexFolderBooks: 同じ名前の元のファイルの本文がメモリで 2 つ渡されました: $($book.Name)" }
+    }
+    $staleDirs = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($sub in [System.IO.Directory]::EnumerateDirectories($longDir)) {
         if (!(testIndexBookDir $sub)) {
             continue
         }
         $name = [System.IO.Path]::GetFileName($sub)
+        if ($memoryNames.Contains($name)) {
+            $staleDirs[$name] = $sub
+            continue
+        }
         $places = New-Object System.Collections.Generic.List[hashtable]
-        $keys = New-Object System.Collections.Generic.List[string]
         foreach ($path in [System.IO.Directory]::GetFiles($sub, "*.tsv", [System.IO.SearchOption]::TopDirectoryOnly)) {
             # 長いパス（\\?\ 付き）は [System.IO.Path]::GetDirectoryName で崩れることがあるため、
             # ここで分かっている $sub・$name をそのまま使い、$path から作り直さない。
-            $place = convertIndexFileNameToPlace ([System.IO.Path]::GetFileNameWithoutExtension($path))
-            $legacyName = "{0}.tsv" -f (encodeIndexPlace $place)
-            # Join-Path は \\?\ 付きの長いパスで「drive」が null というエラーになるため、
-            # プロバイダーを介さない [System.IO.Path]::Combine で組み立てる。
-            $keys.Add([System.IO.Path]::Combine($sub, $legacyName))
-            $places.Add(@{ Place = $place; Path = $path })
+            $places.Add(@{ Place = (convertIndexFileNameToPlace ([System.IO.Path]::GetFileNameWithoutExtension($path))); Path = $path })
         }
-        if ($places.Count -eq 0) { continue }
-        $keyArray = $keys.ToArray()
-        $placeArray = $places.ToArray()
-        sortByCultureThenOrdinal $keyArray $placeArray
-        $books.Add(@{ Name = $name; Places = [System.Collections.Generic.List[hashtable]]$placeArray })
-        $bookKeys.Add($keyArray[0])
+        addIndexFolderBook $books $bookKeys $sub $name $places
+    }
+    foreach ($book in @($memoryBooks)) {
+        if ($null -eq $book) { continue }
+        $name = [string]$book.Name
+        $places = New-Object System.Collections.Generic.List[hashtable]
+        foreach ($place in @($book.Places | Where-Object { $null -ne $_ })) { $places.Add(@{ Place = [string]$place.Place; Path = $null; Text = [string]$place.Text }) }
+        $stale = if ($staleDirs.ContainsKey($name)) { $staleDirs[$name] } else { "" }
+        addIndexFolderBook $books $bookKeys ([System.IO.Path]::Combine($longDir, $name)) $name $places $stale
     }
     $bookKeyArray = $bookKeys.ToArray()
     $bookArray = $books.ToArray()
     sortByCultureThenOrdinal $bookKeyArray $bookArray
     return , [System.Collections.Generic.List[hashtable]]$bookArray
+}
+
+function addIndexFolderBook {
+    # getIndexFolderBooks の元のファイル 1 つ（場所の並び places）を、場所を鍵の順に並べて books に足し、最初の場所の鍵を bookKeys に足す（場所が無ければ足さない）。
+    # 鍵は sub（元のファイルごとのフォルダのパス）+ encodeIndexPlace 場所 + ".tsv"。Join-Path は \\?\ 付きの長いパスで「drive」が null という
+    # エラーになるため、プロバイダーを介さない [System.IO.Path]::Combine で組み立てる。dir は入れ終えたら消すフォルダ（既定は sub。空なら消すものは無い）
+    param (
+        $books,
+        $bookKeys,
+        [string]$sub,
+        [string]$name,
+        $places,
+        [string]$dir = $sub
+    )
+
+    if ($places.Count -eq 0) { return }
+    $keys = New-Object System.Collections.Generic.List[string]
+    foreach ($place in $places) { $keys.Add([System.IO.Path]::Combine($sub, ("{0}.tsv" -f (encodeIndexPlace $place.Place)))) }
+    $keyArray = $keys.ToArray()
+    $placeArray = $places.ToArray()
+    sortByCultureThenOrdinal $keyArray $placeArray
+    $books.Add(@{ Name = $name; Dir = $(if ($dir) { $dir } else { $null }); Places = [System.Collections.Generic.List[hashtable]]$placeArray })
+    $bookKeys.Add($keyArray[0])
 }
 
 
@@ -198,21 +234,24 @@ function convertFolderToContentIndex {
     #    Requeued（取り込み直しにする元のファイル名）; Dropped（消した上限超えのファイル @{ File; Count（取り込み直しにする数） }）;
     #    Native（C# の部品で組み立てたら "built"、C# が組み立てずに PowerShell の道でやり直したら "fallback"、DLL を使わないなら ""）;
     #    NativeReason（やり直した理由） } を返す
+    # memoryBooks: 置き場の TSV の代わりにメモリで渡す本文（getIndexFolderBooks。TSV と同じ中身なら結果も同じ。Tsv はメモリの場所も数える）
     param (
         [string]$folder,
         [string]$destFolder,
         [string[]]$removeBooks = @(),
         [bool]$removeTsv = $false,
-        [long]$maxBytes = ${contentIndexFileMaxBytes}
+        [long]$maxBytes = ${contentIndexFileMaxBytes},
+        $memoryBooks = $null
     )
 
+    if ($removeTsv) { removeEmptyMemoryBookDirs $folder $memoryBooks }
     # C# の部品（DLL）が使えるときは、中身の組み立てを C# で行う。組み立てなかったときは、下の PowerShell の道でやり直す
-    $nativeTry = invokeNativeContentIndex $folder $destFolder $removeBooks $removeTsv $maxBytes
+    $nativeTry = invokeNativeContentIndex $folder $destFolder $removeBooks $removeTsv $maxBytes $memoryBooks
     if ($null -ne $nativeTry.Result) {
         return $nativeTry.Result
     }
 
-    $books = getIndexFolderBooks $folder
+    $books = getIndexFolderBooks $folder $memoryBooks
     $new = readNewContentIndexBooks $books
     $keep = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($name in (@($removeBooks) + @($new.Books | ForEach-Object { $_.Name }))) { [void]$keep.Add($name) }
@@ -248,12 +287,29 @@ function convertFolderToContentIndex {
     }
     if ($removeTsv) {
         foreach ($book in $books) {
-            $bookDir = [System.IO.Path]::GetDirectoryName($book.Places[0].Path)
-            # 消すのは、元のフォルダ（folder）の下で途中にリンクが無いものだけ。偽なら消さずに続ける（TSV が残るだけで、中身は本文インデックスのファイルにある）
-            [void](removeDirectoryUnder $bookDir $folder)
+            # 消すのは、元のフォルダ（folder）の下で途中にリンクが無いものだけ。偽なら消さずに続ける（TSV が残るだけで、中身は本文インデックスのファイルにある）。
+            # メモリで渡した元のファイルは、同じ名前の前の回の残りのフォルダがあるときだけ消す
+            if ($book.Dir) { [void](removeDirectoryUnder $book.Dir $folder) }
         }
     }
     return @{ Books = $bookNames.Count; Tsv = $new.Tsv; Chars = $chars; Files = $texts.Count; Written = $written; Texts = [string[]]$texts.ToArray(); Requeued = [string[]]$requeue; Dropped = $previous.Dropped; Native = $nativeTry.State; NativeReason = $nativeTry.Reason }
+}
+
+function removeEmptyMemoryBookDirs {
+    # メモリで渡した元のファイルのうち、場所が 1 つも無いもの（中身が空）と同じ名前の、前の回の残りの元のファイルごとのフォルダ（TSV）を消す
+    # （置き場の TSV で取り込んだときに空のフォルダで入れ替わるのと同じく、古い TSV を後で本文インデックスに入れないため。本文インデックスのファイルは変えない）。
+    # 消すのは、元のフォルダ（folder）の下で途中にリンクが無いものだけ
+    param (
+        [string]$folder,
+        $memoryBooks
+    )
+
+    foreach ($book in @($memoryBooks | Where-Object { $null -ne $_ -and @($_.Places | Where-Object { $null -ne $_ }).Count -eq 0 })) {
+        $dir = [System.IO.Path]::Combine((toLongPath $folder), [string]$book.Name)
+        if ([System.IO.Directory]::Exists($dir) -and (testIndexBookDir $dir $false)) {
+            [void](removeDirectoryUnder $dir $folder)
+        }
+    }
 }
 
 function invokeNativeContentIndex {
@@ -265,14 +321,15 @@ function invokeNativeContentIndex {
         [string]$destFolder,
         [string[]]$removeBooks,
         [bool]$removeTsv,
-        [long]$maxBytes
+        [long]$maxBytes,
+        $memoryBooks = $null
     )
 
     $native = getNativeCore
     if ($null -eq $native) {
         return @{ Result = $null; State = ""; Reason = "" }
     }
-    $built = buildNativeContentIndex $native (newContentIndexRequestFields $folder $destFolder $removeBooks $maxBytes)
+    $built = buildNativeContentIndex $native (newContentIndexRequestFields $folder $destFolder $removeBooks $maxBytes $memoryBooks)
     if ($built.Done) {
         return @{ Result = (saveBuiltContentIndex $built $folder $destFolder $removeTsv); State = "built"; Reason = "" }
     }
@@ -315,12 +372,27 @@ function newContentIndexRequestFields {
     # C# の部品の本文の組み立て（buildNativeContentIndex）に渡す頼みの項目（名前 → 値）。
     # 形式の定数は判断層（content_index_format.ps1・index_name.ps1・office_file_kind_view.ps1 など）の値をそのまま渡す（C# は定数を持たない）。
     #   maxBytes: この大きさ以上の本文インデックスのファイルにはもう足さない（convertFolderToContentIndex の maxBytes）
+    #   memoryBooks: メモリで渡す元のファイルの本文（getIndexFolderBooks の memoryBooks）。C# には、元のファイル名・場所ごとの元のファイルの番号・場所・中身の 4 つの並びで渡す
     param (
         [string]$folder,
         [string]$destFolder,
         [string[]]$removeBooks,
-        [long]$maxBytes
+        [long]$maxBytes,
+        $memoryBooks = $null
     )
+
+    $memoryNames = New-Object System.Collections.Generic.List[string]
+    $memoryPlaceBooks = New-Object System.Collections.Generic.List[int]
+    $memoryPlaces = New-Object System.Collections.Generic.List[string]
+    $memoryTexts = New-Object System.Collections.Generic.List[string]
+    foreach ($book in @($memoryBooks | Where-Object { $null -ne $_ })) {
+        foreach ($place in @($book.Places | Where-Object { $null -ne $_ })) {
+            $memoryPlaceBooks.Add($memoryNames.Count)
+            $memoryPlaces.Add([string]$place.Place)
+            $memoryTexts.Add([string]$place.Text)
+        }
+        $memoryNames.Add([string]$book.Name)
+    }
 
     # 拡張子 → 種類（getContentIndexFileKind と同じ。Office の表・テキスト・PDF の順）
     $kindExtensions = New-Object System.Collections.Generic.List[string]
@@ -340,6 +412,7 @@ function newContentIndexRequestFields {
         PlaceKinds = $kindsOfPlace.ToArray(); PlaceKindFileNames = $fileNamesOfPlace.ToArray()
         PlaceKindShape = ${placeKindShape}; PlaceKindComment = ${placeKindComment}; PlaceKindHeaderFooter = ${placeKindHeaderFooter}; PlaceKindEmbed = ${placeKindEmbed}
         KindExtensions = $kindExtensions.ToArray(); KindNames = $kindNames.ToArray()
+        MemoryBookNames = $memoryNames.ToArray(); MemoryPlaceBooks = $memoryPlaceBooks.ToArray(); MemoryPlaces = $memoryPlaces.ToArray(); MemoryTexts = $memoryTexts.ToArray()
     }
 }
 
@@ -394,7 +467,8 @@ function readNewContentIndexBooks {
     $tsvCount = 0
     foreach ($book in $books) {
         foreach ($place in $book.Places) {
-            $place.Text = [System.IO.File]::ReadAllText($place.Path)
+            # メモリで渡した本文（Text がある）は読まない
+            if (!$place.ContainsKey("Text")) { $place.Text = [System.IO.File]::ReadAllText($place.Path) }
             $tsvCount++
         }
         try {
@@ -509,13 +583,15 @@ function assertContentIndexBookFits {
 
 function updateFolderContentIndex {
     # インデックスのフォルダ 1 つで、置かれた TSV（追加・更新した元のファイル）を本文インデックスのファイルに入れ、TSV を消す。
-    # removeBooks に挙げた元のファイル（無くなったもの）は本文インデックスのファイルから外す
+    # removeBooks に挙げた元のファイル（無くなったもの）は本文インデックスのファイルから外す。
+    # memoryBooks は、置き場の TSV の代わりにメモリで渡す元のファイルの本文（convertFolderToContentIndex の memoryBooks）
     param (
         [string]$folder,
-        [string[]]$removeBooks = @()
+        [string[]]$removeBooks = @(),
+        $memoryBooks = $null
     )
 
-    return convertFolderToContentIndex $folder $folder $removeBooks $true
+    return convertFolderToContentIndex $folder $folder $removeBooks $true ${contentIndexFileMaxBytes} $memoryBooks
 }
 
 function findContentIndexFiles {
@@ -649,13 +725,15 @@ function publishIndexFolders {
     #    Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）} を返す。
     # 高速化モジュール（DLL）が組み立てず PowerShell の道でやり直したフォルダは、理由をログに 1 行（色なし。1 回のインデックス作成で同じフォルダ・理由は 1 行）出す。
     #   pending: フォルダ（フルパス）→ 無くなった元のファイル名の集まり
+    #   memory : フォルダ（フルパス。pending と同じキー）→ メモリで渡す元のファイルの本文（updateFolderContentIndex の memoryBooks）。無いフォルダは置き場の TSV だけ
     # 例外はフォルダごとに受け止め、失敗したフォルダは飛ばして残りを続ける（飛ばしたことはログに黄色で出す）:
     #   ・前の本文インデックスのファイルを読む所（書く前。壊れている・読めないなど）で落ちたら、何も消さず・書き換えない
     #     （TSV も壊れたファイルも残る。次のインデックス作成の始めに、またまとめ直しを試す）。
     #     書き込みの途中（置き場所が作れない・ファイルを書けない）や TSV の削除で落ちたときは、書いたものと残った TSV が混ざるが、次の回に TSV を入れ直して直る
     param (
         $pending,
-        [string]$indexRoot = $workspace.IndexDir
+        [string]$indexRoot = $workspace.IndexDir,
+        $memory = $null
     )
 
     $skipped = New-Object System.Collections.Generic.List[hashtable]
@@ -675,7 +753,8 @@ function publishIndexFolders {
         $stage = "インデックスの書き出し"
         $rel = if ($isRoot) { "" } else { $fullFolder.Substring($fullRoot.Length).TrimStart("\") }
         try {
-            $result = updateFolderContentIndex $folder ([string[]]@($pending[$folder]))
+            $memoryBooks = if ($null -ne $memory -and $memory.ContainsKey($folder)) { $memory[$folder] } else { $null }
+            $result = updateFolderContentIndex $folder ([string[]]@($pending[$folder])) $memoryBooks
             # 本文インデックスのファイルを書き終えたフォルダ
             $published.Add($folder)
             # 高速化モジュール（DLL）が組み立てず、PowerShell の道でやり直したときは、理由をログに 1 行出す（色なしの記録）。
