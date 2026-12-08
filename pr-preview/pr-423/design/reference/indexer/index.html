@@ -4814,16 +4814,16 @@
 <tr>
 <td><code>convertFromIngestJournal</code></td>
 <td>lines, statusRelPaths, 上限</td>
-<td><code>@{Valid; Finished; Aligned; Folders; Resume}</code></td>
-<td>前回のジャーナルの行と取り込み一覧の相対パスから、始めの復旧の内容（先に書き出すフォルダ・やり直す仕事）を決める。ファイルには触らない（判断層）</td>
+<td><code>@{Valid; Finished; Aligned; Folders; Resume; Started}</code></td>
+<td>前回のジャーナルの行と取り込み一覧の相対パスから、始めの復旧の内容（先に書き出すフォルダ・やり直す仕事・読んだ始の仕事）を決める。ファイルには触らない（判断層）</td>
 <td>同上</td>
 <td>インデックス作成</td>
 </tr>
 <tr>
 <td><code>getIngestJournalUnmerged</code></td>
-<td>lines, statusRelPaths, recovery</td>
+<td>recovery</td>
 <td>string の配列</td>
-<td>前の回に取り込みを終えた（この回の行がある）のに、そのフォルダを書き出す前に止まった仕事の相対パスを、始の順に返す（<code>recovery</code> は <code>convertFromIngestJournal</code> の戻り値。読まない・<code>終</code> がある・行の対応が崩れたときは空）。ファイルには触らない（判断層）</td>
+<td><code>convertFromIngestJournal</code> の戻り値から、始があり、そのフォルダを書き出していない（出が無い）仕事の相対パスを、始の順に返す（本文が消えたかもしれない候補。読まないときは空）。ファイルには触らない（判断層）</td>
 <td>同上</td>
 <td>インデックス作成</td>
 </tr>
@@ -4831,7 +4831,15 @@
 <td><code>requeueUnmergedIngested</code></td>
 <td>pending, relPaths, status</td>
 <td>–</td>
-<td><code>getIngestJournalUnmerged</code> の仕事のうち、取り込み一覧の行が「済」で、置き場に元のファイルごとのフォルダが無いものを <code>pending.Requeued</code> に足す（本文が消えたので取り込み直す）</td>
+<td><code>getIngestJournalUnmerged</code> の仕事のうち、取り込み一覧の行が「済」で、本文が置き場の元のファイルごとのフォルダにも、そのフォルダの本文インデックス（<code>testContentIndexHasBook</code>）にも無いものを <code>pending.Requeued</code> に足す（本文が消えたので取り込み直す）</td>
+<td>同上</td>
+<td>インデックス作成</td>
+</tr>
+<tr>
+<td><code>testContentIndexHasBook</code></td>
+<td>rel</td>
+<td>bool</td>
+<td>元のファイルが、そのフォルダ・その拡張子の本文インデックスのファイル（分けた塊を含む）に入っているか（名前だけを流れで読む。読めなければ偽）</td>
 <td>同上</td>
 <td>インデックス作成</td>
 </tr>
@@ -4839,7 +4847,7 @@
 <td><code>recoverIngestJournal</code></td>
 <td>ledger, journal, pending, channel, reporter, status</td>
 <td><code>@{Resume; Unpublished}</code></td>
-<td>始めの復旧。前回のジャーナル（と前の版の <code>ingesting.txt</code>）から、やり直す仕事を決め、書き出していないフォルダを先に書き出す。書き出す前に、取り込みを終えたのに本文が置き場に無い仕事を取り込み直しにする（<code>requeueUnmergedIngested</code>）。ジャーナルが読めないときは今ある書き出し前のフォルダを書き出す。検索の上限を超える本文インデックスのファイルがあるフォルダも書き出し待ちに足す（<code>findOversizeContentIndexFolders</code>）。書き出せなかった・中止で飛ばしたフォルダは Unpublished に入れ、次の回のジャーナルへ「未」で持ち越す</td>
+<td>始めの復旧。前回のジャーナル（と前の版の <code>ingesting.txt</code>）から、やり直す仕事を決め、書き出していないフォルダを先に書き出す。書き出す前に、取り込みを終えたのに本文がどこにも無い仕事を取り込み直しにし（<code>requeueUnmergedIngested</code>）、status があれば「出」を足す前に取り込み一覧に保存する（<code>applyStartupRequeued</code>）。ジャーナルが読めないときは今ある書き出し前のフォルダを書き出す。検索の上限を超える本文インデックスのファイルがあるフォルダも書き出し待ちに足す（<code>findOversizeContentIndexFolders</code>）。書き出せなかった・中止で飛ばしたフォルダは Unpublished に入れ、次の回のジャーナルへ「未」で持ち越す</td>
 <td>同上</td>
 <td>インデックス作成</td>
 </tr>
