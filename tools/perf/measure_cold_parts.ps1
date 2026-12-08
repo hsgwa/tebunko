@@ -57,7 +57,7 @@ if ($WordFile) {
     $word = [string]$spec.Word
     $simple = ![bool]$spec.Regex
     $gramWork = getPerfGramWorkDir $Index
-    if (!$gramWork) { throw "-Index が <W>\store\content\<名前> の形ではありません（gram 索引を探せません）。" }
+    if (!$gramWork) { throw "-Index がワークスペースの本文インデックスの置き場の直下のフォルダではありません（gram 索引を探せません）。" }
     $own = [Workspace]::new($gramWork)
     $folders = @(@{ Root = $own.IndexDir; RelPath = [System.IO.Path]::GetFileName($Index.TrimEnd("\", "/")); Recurse = $true })
     # 読んだ量の数え（WMI）の 1 回目と、キャッシュを空にする型のコンパイルは遅いので、先に済ませる
