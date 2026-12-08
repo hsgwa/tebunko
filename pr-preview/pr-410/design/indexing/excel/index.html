@@ -4605,7 +4605,7 @@
     S-&gt;&gt;T: 作業領域を空にする
     S-&gt;&gt;T: 元ブックを同じファイル名（長すぎれば source.#lt;拡張子#gt;）でコピー&lt;br&gt;（copyFileShared。ほかのアプリの読み書きを妨げない共有モードで読む）
     opt コピーが新形式（ZIP）
-        S-&gt;&gt;T: 図形・コメント・ヘッダー・フッターの文字を ZIP から直接読む（readXlsxObjectUnits）
+        S-&gt;&gt;T: 図形・コメント・ヘッダー・フッターの文字を ZIP から直接読む（readWorkbookObjectUnits。DLL があれば C#、無ければ readXlsxObjectUnits）
     end
     opt コピーが新形式（ZIP）でない
         S-&gt;&gt;S: 暗号化の種類を判定する（getOfficeFileProtection）
@@ -4685,6 +4685,7 @@
 </code></pre></div>
 <h2 id="excel-の図形コメントの読み取りreadxlsxobjectunits">Excel の図形・コメントの読み取り（<code>readXlsxObjectUnits</code>）<a class="headerlink" href="#excel-の図形コメントの読み取りreadxlsxobjectunits" title="Permanent link">&para;</a></h2>
 <p><code>.xlsx</code> <code>.xlsm</code> を ZIP として開き（<code>scripts/shared/office/office_reader.ps1</code>）、表示シート・表示のグラフシートの図形・コメント・ヘッダー・フッターの文字を、シートとは別の場所（TSV）にする。Excel は使わない。</p>
+<p>取り込み（<code>extract_office.ps1</code> の <code>readWorkbookObjectUnits</code>）は、C# の部品（DLL）があれば C# の読み手（<code>scripts/native/XlsxObjects.cs</code>）で読み、DLL が無い・C# が読まなかった（読めない部品がある・上限を超えたなど）ときは、ここに書いた PowerShell の読み手（<code>readXlsxObjectUnits</code>）で読む。規則と結果（TSV・ログ）はどちらも同じ（<a href="../../structure/native/#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部">C# の部品 の「Excel の図形・コメント・ヘッダー/フッターの読み手」</a>）。</p>
 <table>
 <thead>
 <tr>
@@ -4760,6 +4761,7 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 <ul>
 <li>C# の読み手は、ZIP の中の XML からセルを読み、書式を再現して文字にする。書式の規則は C# にしか無い（形式と定数の正本は PowerShell という決まりの例外。DLL が無いときの代わりは Excel）。</li>
 <li>書式の再現（今の索引の字の型）は、C# の部品として入った。まだどこからも呼ばない（<a href="../../structure/native/#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">C# の部品（DLL）の「.xlsx の書式の再現」</a>）。CI（Office なし・DLL あり）で、試験ブックのセルを答え（<code>save/</code>）と毎回比べている（下の「テストの形」のうち、書式の分）。</li>
+<li>ブックの読み手（テキスト保存の規則でシートの TSV の中身を作り、範囲の外のブックを見分けて「Excel に回す」と理由を返す）も、C# の部品として入った。まだどこからも呼ばない（<a href="../../structure/native/#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">C# の部品（DLL）の「.xlsx のブックの読み手」</a>）。CI で、試験ブックが答えと同じか、決めた理由で回ること（回す理由ごとの試験ブック <code>tests/testdata/xlsx_answers/reroute/</code>）を毎回確かめている。</li>
 <li>呼ぶ場所は <code>extractWorkbook</code> の手前。出力は今と同じ形の TSV か、「Excel に回す」。</li>
 <li>C# で読めずに Excel に回るブックは、1 件 1.66 秒かかる。回る割合が数 % を超えると、インデックス作成の目標（<a href="../parallel/#これからの形検討中">取り込みの並列化 の「これからの形」</a>）に、それだけで届かない。</li>
 </ul>
@@ -4816,7 +4818,7 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 <ul>
 <li><strong>C# が読むのは、テストで Excel と同じ字になると確かめた範囲だけ。</strong> 範囲は「書式・関数・ブックの作り」の一覧として持ち、ブックの中身から見分ける。範囲の外のブックは、DLL があっても Excel に回す。どちらの環境でも Excel が読むので、字は同じになる。</li>
 <li><strong>テストの形:</strong> 試験ブックと、Excel が出した答えをリポジトリに置く。CI（Office なし）で、C# の読み手の出力を答えと毎回比べる。Office のある PC では、同じ試験ブックを Excel の経路でも流し、答えと合うことを確かめる（答えの作り直しもここで行う）。範囲を広げるときは、先に試験ブックと答えを足す。</li>
-<li><strong>現場での確かめ（影の運転）:</strong> メンテナの手元のブックで、同じブックを両方で読み、不一致の件数と「どの書式でずれたか」だけを見る（決定）。試験ブックに無い書式を見つけるため。C# で読めずに Excel に回る割合も、ここで測る。</li>
+<li><strong>現場での確かめ（影の運転）:</strong> メンテナの手元のブックで、同じブックを両方で読み、不一致の件数と「どの書式でずれたか」だけを見る（決定）。試験ブックに無い書式を見つけるため。C# で読めずに Excel に回る割合も、ここで測る。道具は <code>tools\compare_xlsx_paths.ps1</code>（回し方と記録の見方は <a href="../../testing/unit-office/#xlsx-の-2-つの読み手の突き合わせ影の運転">単体テスト（Office）の「影の運転」</a>）。</li>
 <li><strong>同じにできないと分かっているもの（例外として書く）:</strong></li>
 <li>揮発性の関数（<code>TODAY</code> など）: C# は保存された値、Excel は開いたときの値。保存された値でよいと決まっている。</li>
 <li>Excel 以外の部品が作ったブック: 同じ。</li>

@@ -4599,7 +4599,7 @@
 <li>Word のページは、Word が保存したときのページ区切りから数えた目安のため「（目安）」を付ける（<a href="../../indexing/word/">Word</a>・<a href="../../indexing/known-issues/#word-の注意点既知の問題">既知の問題</a>）。</li>
 <li>Excel の図形・コメントは、該当行の 1 列目が図形の左上・コメントのセル番地、2 列目が文字（<a href="../../indexing/excel/#excel-の図形コメントの読み取りreadxlsxobjectunits">Excel の図形・コメントの読み取り</a>）。Excel のヘッダー・フッターは、該当行が文字だけ（セル番地の列は無い。行番号はその場所の中の何行目か）。</li>
 <li>シート名にタブ・改行が入っている場合（Excel は付けられる）は、列・行が分かれないようスペースにする。</li>
-<li><strong>行番号</strong> は場所の中の行番号（<code>searchContentIndex</code> の <code>LineNumber</code>。元の TSV の行番号と同じ）。Excel ではシートの行番号、Word・PowerPoint では場所（ページ・スライド等）の中で何行目か。ファイル名検索のヒットは空にし、該当行には照合した相対パスを出す（判定は <code>testFileNameHit</code>。C# の部品の道も同じ）。</li>
+<li><strong>行番号</strong> は場所の中の行番号（<code>searchContentIndex</code> の <code>LineNumber</code>。元の TSV の行番号と同じ）。Excel ではシートの行番号、Word・PowerPoint では場所（ページ・スライド等）の中で何行目か。ファイル名検索のヒットは空にし、該当行には照合した文字（ファイル名の照合が［名前だけ］ならファイルの名前、［フォルダ名も含む］なら相対パス）を出す（判定は <code>testFileNameHit</code>。C# の部品の道も同じ）。</li>
 <li><strong>該当行</strong> は、CSV・TSV では 5 列目以降に元の列の順（5 列目 = A 列）でセルが並ぶように出力する（Excel ブックでは 1 セルにつなぐ）。見出しの列名（A, B, C…）と行番号で、元のセル位置が分かる。</li>
 <li>Excel: TSV の行をそのまま出力し、セル内改行（U+2028）だけを LF に戻す。改行を含むセルは Excel の出力時点で <code>"</code> で囲まれているため、貼り付けても 1 セル内の改行となり、右隣のセル・後続の行はずれない。このため結果ファイルをテキストエディタで開くと、改行を含むセルは複数行に見える。</li>
 <li>Word・PowerPoint: 行（段落、または表の 1 行をタブ区切りにしたもの）は <code>"</code> で囲まれていない。Excel は <code>"</code> で始まるセルを囲みの <code>"</code> と解釈して後続がずれるため、<code>"</code> で始まるセルだけを <code>"</code> で囲み、中の <code>"</code> を <code>""</code> にする。途中に <code>"</code> を含むセルはそのままで、貼り付けても文字どおりになる。</li>

@@ -4411,56 +4411,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#ファイル名検索の画面と設定" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ファイル名検索の画面と設定
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="ファイル名検索の画面と設定">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#画面" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        画面
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#設定" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        設定
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#総数全-n-件の数え方" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        総数（「全 N 件」）の数え方
-      
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -4586,6 +4536,7 @@
 <li><strong>先頭の作業を小さくする</strong>: 数えるだけの照合は、作業の中の全体を照合し終えるまで戻らないため、先頭の作業が大きいと表が埋まるのが遅れる。上限があるときは、先頭の作業を taskBytes の 1/64 にして、作業ごとに 2 倍にして taskBytes まで大きくする（<code>splitContentIndexTasks</code> の <code>headBytes</code>）。</li>
 <li><strong>件数</strong>: 検索の結果の <code>HitTotal</code> は、上限を超えた分も含む件数。進行中は今までの件数で、画面は「上限 N 件を超えました。M 件を数えています」のように出す。数えている間の中止は、本文インデックスのファイル 1 件ごと・数えるだけの間はヒット <code>checkEvery</code> 件ごと（行ごとの照合では 1,024 行ごと）に見る。中止したときと、数えている間に正規表現の照合が時間切れになったとき（<code>CountTimeout</code>。表は埋まっているので、総数だけが分からない）の <code>HitTotal</code> は -1。</li>
 <li><strong>数え方（.NET の中で数える）</strong>: lines の照合（<code>getRegexScanMode</code>）では、数えるだけに切り替わった時点から、本文インデックスのファイル 1 件の残りを、ヒット 1 件ごとの PowerShell の繰り返しでなく、1 行 1 件で数える正規表現（<code>newContentIndexCountRegex</code>。一致のあと、その行の残りと改行までを食べる）の一致の数として数える（<code>countContentIndexLineHits</code>）。メタ情報の行の一致と、文字列の終わりの空の一致は引く。元のファイル名の条件・除く場所・セル番地の行（Excel の図形・コメント）があるファイル、場所の外にメタ情報でない行（数えない行）があるファイルと、filter・scan の照合は、今までどおり 1 件ずつ数える（<code>testContentIndexCountable</code>）。件数の数え方は 1 件ずつ数えたときと同じ（1 行に複数一致しても 1 件）。1 回の呼び出しは本文インデックスのファイル 1 件までで、ファイル 1 件ごとに中止の印を見る。照合が時間切れなら、そのファイルは今どおり 1 行ずつに戻す。</li>
+<li><strong>候補の行だけで数える</strong>: C# の部品（DLL）があり、gram 索引を行まで引けたファイルは、本文を頭から読まずに候補の記録（行）だけを読んで照合する（<a href="speed/#候補の行だけを読むdll-があるとき">検索を速くする仕組み の「候補の行だけを読む」</a>）。総数（「全 N 件」）も、候補の行だけを 1 行ずつ数える。索引は候補を広めに出すだけで、当たる行は必ず候補に入っているので、総数はファイル全体を数えたときと同じ。「本文を読まずに件数を数える」はできない（索引は文字の位置を持たないため）。</li>
 <li><strong>溢れは書き溜めない</strong>: 表に入らなかった行は捨てる（総数は数えてある）。出力（［出力 ▾］）で全件が要るときだけ、出力の司令（<code>invokeSearchExport</code>）が、元の検索の条件（語・文字どおりか・大文字小文字・対象ファイル・図形・コメント）と本文インデックスのファイルの一覧（要求の <code>ContentIndexFiles</code>。gram 索引の絞り込みはやり直さない）で、上限なしに照合し直して書く（<code>writeSearchExportOverflow</code>）。表は作業の順で先頭から <code>Limit</code> 件なので、照合し直した結果の先頭から <code>Limit</code> 件を飛ばし、残りを書く。ヒットは作業ごとに受け取って書き、溜めない（<code>searchContentIndex</code> の <code>keepHits</code>）。</li>
 <li><strong>照合し直す間の変化</strong>: 照合し直す前に、元の検索の本文インデックスのファイルの一覧（<code>Path</code>・<code>Ticks</code>・<code>Size</code>）と今のファイルを比べ、違えば出力の終わりに「検索の後にインデックスが変わったため、件数が検索の結果と違うことがあります」を出す（要求の <code>IndexChanged</code>）。照合し直す間に正規表現の照合が時間切れになったら、そこまでに書いた分は捨てて表の分だけで書き直し、理由 <code>ExportTimeout</code> を出す。</li>
 <li><strong>後始末</strong>: <code>search_overflow\&lt;PID&gt;\</code> には、出力（CSV・TSV）の本文の一時ファイルだけが入る。次の検索の始めに消し、画面を閉じるとき（検索の司令のスレッドの終わり）に自分の <code>&lt;PID&gt;</code> のフォルダごと消す。ワークスペースを切り替えて検索したときは、前のワークスペースの <code>TmpRoot</code> の分も、次の検索の始めと閉じるときに消す（司令のスレッドが、使った根を覚えている）。強制終了で残ったものは、次の起動時に、動いていないプロセスの <code>&lt;PID&gt;</code> のフォルダだけを裏で消す（<code>removeStaleSearchOverflow</code>。ほかの PC の鍵の下・数字でない名前のものは消さない）。作る・消すときは、根が <code>TmpRoot\&lt;PC の鍵&gt;\search_overflow</code> そのものでリンクでないことを確かめる（<code>testSearchOverflowRoot</code>）。</li>
@@ -4696,7 +4647,7 @@
 </tbody>
 </table>
 <h2 id="ファイル名検索">ファイル名検索<a class="headerlink" href="#ファイル名検索" title="Permanent link">&para;</a></h2>
-<p>検索の要求の <code>IncludeFileNames</code> が立っていれば、本文に加えて、元のファイルの名前とフォルダを照合する。画面の切り替えと結果の表の見せ方は、下の「これからの形」の「ファイル名検索の画面と設定」。</p>
+<p>検索の要求の <code>IncludeFileNames</code> が立っていれば、本文に加えて、元のファイルの名前を照合する。<code>IncludeFolderNames</code> も立っていれば、フォルダ名も照合する。画面では、検索条件の［検索の対象 ▾］の［ファイル名］と、その下の［名前だけ　（既定）］［フォルダ名も含む］で切り替え、<code>setting.config</code> の <code>includeFileNames</code>・<code>includeFolderNames</code> に保存する（<a href="../gui/search-tab/">検索タブ</a>）。結果の表では、ファイル名のヒットの行（<code>HitRow.IsFileName</code>）は種別を <code>ファイル名</code>、場所をどこに一致したか（<code>名前</code> / <code>フォルダ名</code>。<code>getFileNamePlaceText</code>）にする。プレビューはファイルの最初の場所を 1 行目から出し（取り込みに失敗したファイルは、中身を出さずに失敗の理由を出す）、開くときは場所へは飛ばない（<a href="../gui/preview/">選択行のプレビュー</a>・<a href="../gui/open-file/">元のファイルを開く</a>）。</p>
 <table>
 <thead>
 <tr>
@@ -4707,11 +4658,15 @@
 <tbody>
 <tr>
 <td>照合する文字</td>
-<td>元のファイルの、クロール対象フォルダからの相対パス（例 <code>2024\見積\A社.xlsx</code>）。取り込み一覧の相対パスから先頭の <code>&lt;インデックス名&gt;\</code> を外したもの。インデックス名は照合しない（どのファイルにも当たる語を作らないため）。フォルダ名に一致すれば、そのフォルダの中のファイルがすべて当たる</td>
+<td>名前だけ（<code>IncludeFolderNames</code> がオフ。既定）: 元のファイルの名前（例 <code>A社.xlsx</code>）。フォルダ名も含む（オン）: 元のファイルの、クロール対象フォルダからの相対パス（例 <code>2024\見積\A社.xlsx</code>）。取り込み一覧の相対パスから先頭の <code>&lt;インデックス名&gt;\</code> を外したもの。どちらもインデックス名は照合しない（どのファイルにも当たる語を作らないため）。フォルダ名も含むときは、フォルダ名に一致すれば、そのフォルダの中のファイルがすべて当たる</td>
+</tr>
+<tr>
+<td>一致した所</td>
+<td>ファイルの名前に一致しないヒット（フォルダ名だけに一致した）は <code>FolderMatch</code> を立てる（<code>testFileNameFolderMatch</code>）。結果の表の「場所」の列を <code>フォルダ名</code> にする（一致していれば <code>名前</code>）。名前だけのときは、いつも <code>名前</code></td>
 </tr>
 <tr>
 <td>対象のファイル</td>
-<td>取り込み一覧（<a href="../indexing/ingest-list/">取り込み一覧</a>）で状態が <code>済</code> の行だけ（<code>readIngestedRelPaths</code>）。<code>未取り込み</code>・<code>失敗</code> は対象にしない。中身が空のファイル（<code>済</code> で TSV数 が 0）も対象。同じ相対パスの行が複数あれば、後の行を使う（<code>readStatusFile</code>）</td>
+<td>取り込み一覧（<a href="../indexing/ingest-list/">取り込み一覧</a>）で状態が <code>済</code> と <code>失敗</code> の行（<code>readIngestedRelPaths</code>）。<code>未取り込み</code> は対象にしない。中身が空のファイル（<code>済</code> で TSV数 が 0）も対象。<code>失敗</code> の行のヒットは <code>IngestFailed</code> を立て、取り込み一覧の「エラー」の列を <code>IngestError</code> に持つ（結果の表の見出しに <code>取り込み失敗</code> の札を付け、プレビューに理由を出す。<a href="../gui/preview/">選択行のプレビュー</a>）。同じ相対パスの行が複数あれば、後の行を使う（<code>readStatusFile</code>）</td>
 </tr>
 <tr>
 <td>対象のインデックス・フォルダ</td>
@@ -4727,7 +4682,7 @@
 </tr>
 <tr>
 <td>ヒットの形</td>
-<td>本文のヒットと同じ項目。場所（<code>Location</code>）は空、行番号（<code>LineNumber</code>）は 0、該当行（<code>Line</code>）は照合した相対パス、本文インデックスのファイル（<code>RelPath</code>）は空。本文のヒットは行番号が 1 から始まるので、行番号 0 で区別できる</td>
+<td>本文のヒットと同じ項目。場所（<code>Location</code>）は空、行番号（<code>LineNumber</code>）は 0、該当行（<code>Line</code>）は照合した文字（名前だけならファイルの名前、フォルダ名も含むなら相対パス）、本文インデックスのファイル（<code>RelPath</code>）は空。ほかに <code>FolderMatch</code>・<code>IngestFailed</code>・<code>IngestError</code> を持つ。本文のヒットは行番号が 1 から始まるので、行番号 0 で区別できる</td>
 </tr>
 <tr>
 <td>時間切れ・中止</td>
@@ -4739,7 +4694,7 @@
 </tr>
 <tr>
 <td>読み込みの使い回し</td>
-<td>取り込み一覧から読んだ <code>済</code> の相対パスは、検索の司令のスレッドが持ち、取り込み一覧の更新日時と大きさ（<code>getFileNameStamp</code>）が同じあいだ使い回す</td>
+<td>取り込み一覧から読んだ <code>済</code>・<code>失敗</code> の相対パスと失敗の理由は、検索の司令のスレッドが持ち、取り込み一覧の更新日時と大きさ（<code>getFileNameStamp</code>）が同じあいだ使い回す</td>
 </tr>
 <tr>
 <td>索引</td>
@@ -4752,8 +4707,8 @@
 <li>ファイル名の照合は、本文の照合より前に行う（<code>searchRequestFileNames</code>）。ヒットは本文のヒットより先に列に入る。</li>
 <li>ファイル名のヒットも件数（<code>HitTotal</code>）と上限（<code>Limit</code>）に数える。表に入るのは上限までで、超えた分は数えるだけ。本文の照合には、ファイル名のヒットの数を <code>headCount</code> として渡し、本文の表に入る数（照合の合図の上限 <code>gate[1]</code> を含む）をその分だけ減らし、<code>HitTotal</code> に足す（<code>searchContentIndex</code>）。</li>
 <li>出力で上限を超えた分を照合し直すときは、検索で照合した対象（要求の <code>FileNames</code>）を先に照合し直してから、本文を照合し直す（<code>writeSearchExportOverflow</code>）。取り込み一覧の印（<code>FileNamesStamp</code>）が検索の時と違えば、本文インデックスのファイルが変わったときと同じく <code>IndexChanged</code> を立てる。</li>
-<li>出力（Excel ブック・CSV・TSV）とコピーでは、ファイル名のヒットの行は場所と行番号を空、種別を <code>ファイル名</code>、該当行を照合した相対パスにする（<code>testFileNameHit</code>・<code>fileNameHitKind</code>。C# の部品の道も同じ。<a href="output/">検索結果ファイル</a>）。</li>
-<li>前の検索の結果の使い回し（<code>tryNarrowSearch</code>）では、<code>IncludeFileNames</code> も同じ条件のときだけ絞る（<code>getNarrowSearchReason</code>）。ファイル名も検索したときは、取り込み一覧の印が記録と違えば絞らない（<code>IndexChanged</code>）。ファイル名のヒットも、該当行（相対パス）を新しい語で照合し直して選ぶ。</li>
+<li>出力（Excel ブック・CSV・TSV）とコピーでは、ファイル名のヒットの行は場所と行番号を空、種別を <code>ファイル名</code>、該当行を照合した文字にする（<code>testFileNameHit</code>・<code>fileNameHitKind</code>。C# の部品の道も同じ。<a href="output/">検索結果ファイル</a>）。</li>
+<li>前の検索の結果の使い回し（<code>tryNarrowSearch</code>）では、<code>IncludeFileNames</code>・<code>IncludeFolderNames</code> も同じ条件のときだけ絞る（<code>getNarrowSearchReason</code>）。ファイル名も検索したときは、取り込み一覧の印が記録と違えば絞らない（<code>IndexChanged</code>）。ファイル名のヒットも、該当行（照合した文字）を新しい語で照合し直して選び、<code>FolderMatch</code> は新しい語で決め直す（<code>selectNarrowHits</code>。記録のヒットは変えず、写しに入れる）。</li>
 </ul>
 <h2 id="実装上の注意点既知の問題">実装上の注意点・既知の問題<a class="headerlink" href="#実装上の注意点既知の問題" title="Permanent link">&para;</a></h2>
 <p>確度: ◎ = 動作確認済み、○ = コード上明らか、△ = 推定。</p>
@@ -4789,7 +4744,7 @@
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、決めたがまだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「上限を超えた分の数え上げと書き溜め」の「件数」と、「実装上の注意点・既知の問題」の 1・1-3（索引で速くならない語）の文が変わる。</p>
+<p>ここは、決めたがまだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。総数を候補の行だけで数える形は、上の「上限を超えた分の数え上げと書き溜め」に入った。</p>
 <h3 id="決めたこと">決めたこと<a class="headerlink" href="#決めたこと" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -4804,87 +4759,11 @@
 <td>作らない</td>
 </tr>
 <tr>
-<td>ファイル名検索</td>
-<td>作る。対象は、取り込めたファイルだけ。本文と同じ仕組み（索引・絞りの条件・照合）で扱う。ファイル名は取り込み一覧から取り、最初は索引なし（全部を照合）で作り、遅ければ索引に「ファイル名」の欄を足す（<a href="../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。部品とインターフェースの数は変わらない（<a href="../structure/native/">C# の部品（DLL）</a>）。照合は上の「<a href="#ファイル名検索">ファイル名検索</a>」、画面と設定は下の「ファイル名検索の画面と設定」</td>
+<td>ファイル名の索引</td>
+<td>今は索引なし（全部を照合）。遅ければ gram 索引に「ファイル名」の欄を足す（<a href="../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。部品とインターフェースの数は変わらない（<a href="../structure/native/">C# の部品（DLL）</a>）。照合の決まりは上の「<a href="#ファイル名検索">ファイル名検索</a>」</td>
 </tr>
 </tbody>
 </table>
-<h3 id="ファイル名検索の画面と設定">ファイル名検索の画面と設定<a class="headerlink" href="#ファイル名検索の画面と設定" title="Permanent link">&para;</a></h3>
-<p>照合と出力の列は上の「<a href="#ファイル名検索">ファイル名検索</a>」に入った。画面と設定はまだ無い（検索の要求の <code>IncludeFileNames</code> は、今は画面から立たない）。入れる PR で、画面は <a href="../gui/search-tab/">検索タブ</a>・<a href="../gui/preview/">選択行のプレビュー</a>・<a href="../gui/open-file/">元のファイルを開く</a> へ、設定は <a href="../structure/settings-file/">設定ファイル（setting.config）</a> へ移す。</p>
-<h4 id="画面">画面<a class="headerlink" href="#画面" title="Permanent link">&para;</a></h4>
-<table>
-<thead>
-<tr>
-<th>項目</th>
-<th>仕様</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>切り替え</td>
-<td>［ファイル内の対象 ▾］のメニューを［検索の対象 ▾］に改め、項目［ファイル名］を足す。既定はオフ（今までの検索の結果を変えないため）。オンにすると、ボタンは既定から外した数に入れる（「検索の対象・N 件変更」）</td>
-</tr>
-<tr>
-<td>結果の表</td>
-<td>ファイル名のヒットは、元のファイルごとの見出しの下に 1 行出す。場所は空、種別は <code>ファイル名</code>、該当行は照合した相対パス（一致箇所を黄色で強調する）。同じファイルに本文のヒットもあれば、同じ見出しの下の先頭に置く</td>
-</tr>
-<tr>
-<td>プレビュー</td>
-<td>ファイル名のヒットの行を選んだときは、相対パスを強調して出すだけにする（シートの表は出さない）</td>
-</tr>
-<tr>
-<td>開く</td>
-<td>ファイル名のヒットの行を開くと、元のファイルを先頭で開く（場所へは飛ばない）。［フォルダを開く］は本文の行と同じ</td>
-</tr>
-<tr>
-<td>条件の表示</td>
-<td>［ファイル名］がオンなら、ほかの既定から変えた条件と同じく、ステータスに添える</td>
-</tr>
-</tbody>
-</table>
-<p>画面の部品のうち、今はファイル名のヒット（場所が空・行番号が 0）を本文のヒットとして扱うもの。どれも <code>testFileNameHit</code> で分ける。</p>
-<table>
-<thead>
-<tr>
-<th>部品</th>
-<th>今の扱い</th>
-<th>直す形</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>結果の表の場所・種別（<code>result_list.ps1</code> の <code>getPlace</code>・<code>getRowTraits</code>）</td>
-<td><code>describePlace</code> を通すので、Excel では <code>[シート]</code>・セルになる</td>
-<td>場所は空、種別は <code>ファイル名</code></td>
-</tr>
-<tr>
-<td>見出しの場所の要約（<code>search_session.ps1</code> の <code>addFileGroupLocation</code>、<code>describeFileLocations</code>・<code>getFileHeaderLocationPrefix</code>）</td>
-<td>空の場所を 1 か所として数える</td>
-<td>ファイル名のヒットは場所に数えない</td>
-</tr>
-<tr>
-<td>表の「場所」の列（<code>describeHitPlace</code>、<code>HitRow</code> の <code>MatchCell</code>）</td>
-<td>行番号 0 からセル番地（<code>A0</code> など）を作る</td>
-<td>セル番地を作らない</td>
-</tr>
-<tr>
-<td>プレビュー（<code>preview.ps1</code>）</td>
-<td><code>RelPath</code>（空）から本文インデックスのファイルを読もうとする</td>
-<td>本文を読まず、相対パスを強調して出す</td>
-</tr>
-<tr>
-<td>開く（<code>open_source.ps1</code>）</td>
-<td>場所（空）と行番号へ飛ぼうとする</td>
-<td>場所へは飛ばずに開く</td>
-</tr>
-</tbody>
-</table>
-<h4 id="設定">設定<a class="headerlink" href="#設定" title="Permanent link">&para;</a></h4>
-<ul>
-<li>［ファイル名］の状態は <code>setting.config</code> の <code>includeFileNames</code>（true / false。既定 false）に保存する。キーが無い前の版の設定ファイルは false として読む。前の版の tebunko は知らないキーを読み飛ばす。</li>
-</ul>
-<h3 id="総数全-n-件の数え方">総数（「全 N 件」）の数え方<a class="headerlink" href="#総数全-n-件の数え方" title="Permanent link">&para;</a></h3>
-<p>総数は、索引が出した候補の記録（行）だけで数える。今は上限を超えた後に、本文インデックスのファイル全体の文字列を数えている（<code>countContentIndexLineHits</code>）。候補だけで数えても、索引が欠けない限り総数は同じ（索引は候補を広めに出すだけなので）。「本文を読まずに件数を数える」はできない（索引は文字の位置を持たないため）。</p>
 
 
 

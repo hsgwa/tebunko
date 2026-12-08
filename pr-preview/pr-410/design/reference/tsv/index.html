@@ -5532,6 +5532,14 @@
 <td>readContentIndexLinesAcrossParts</td>
 </tr>
 <tr>
+<td><code>findContentIndexBookHead</code></td>
+<td>root, relDir, book, cache</td>
+<td><code>@{Path; Location}</code> / null</td>
+<td>元のファイルの最初の場所（1 行目がある場所）を、<code>root\relDir</code> の、その拡張子の本文インデックスのファイルから番号の順に探す（ファイル名検索の行のプレビュー）。キャッシュに内容があれば使う。無ければ <code>$null</code>、読めなければ例外</td>
+<td>同上</td>
+<td>画面</td>
+</tr>
+<tr>
 <td><code>getContentIndexBookHeadPrefix</code></td>
 <td>–</td>
 <td>string</td>
