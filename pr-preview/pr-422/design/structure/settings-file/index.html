@@ -4495,6 +4495,8 @@
 <span class="w">    </span><span class="nt">"fileKinds"</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span>
 <span class="w">    </span><span class="nt">"includeShapes"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"includeComments"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"includeFileNames"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">"includeFolderNames"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"openMode"</span><span class="p">:</span><span class="w"> </span><span class="s2">"normal"</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"cloudFiles"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ask"</span><span class="p">,</span>
 <span class="w">    </span><span class="nt">"workspaceFolder"</span><span class="p">:</span><span class="w"> </span><span class="s2">""</span><span class="p">,</span>
@@ -4571,6 +4573,20 @@
 <td>true / false</td>
 <td>true</td>
 <td>［コメントも検索］の状態。オフならコメントの場所（<code>&lt;元の場所&gt;[コメント]</code>）を検索しない（同上）</td>
+<td><code>readSearchOption</code> / <code>writeSearchOption</code></td>
+</tr>
+<tr>
+<td><code>includeFileNames</code></td>
+<td>true / false</td>
+<td>false</td>
+<td>［検索の対象 ▾］の［ファイル名］の状態。オンなら、取り込み一覧で <code>済</code>・<code>失敗</code> のファイルの名前も検索する（<a href="../../search/#ファイル名検索">検索 の「ファイル名検索」</a>）。キーが無い前の版の設定ファイルは false として読む</td>
+<td><code>readSearchOption</code> / <code>writeSearchOption</code></td>
+</tr>
+<tr>
+<td><code>includeFolderNames</code></td>
+<td>true / false</td>
+<td>false</td>
+<td>［検索の対象 ▾］の［ファイル名］の下の照合の範囲。false は［名前だけ］（ファイルの名前だけを照合する）、true は［フォルダ名も含む］（インデックス名の下からの相対パスを照合する）（同上）。キーが無い前の版の設定ファイルは false として読む</td>
 <td><code>readSearchOption</code> / <code>writeSearchOption</code></td>
 </tr>
 <tr>
@@ -4679,7 +4695,7 @@
 <tbody>
 <tr>
 <td>保存のタイミング</td>
-<td>インデックス一覧：追加・編集・削除・チェックの変更のたび。検索対象のツリー：チェックを変えたとき。検索条件のチェックボックス（正規表現・大文字と小文字・図形・コメント）・種類のチップ：クリックしたとき（検索したときは検索条件をまとめて保存する）。［開き方］：選び直したとき（起動時の読み込みでは保存しない）。ワークスペース：［設定］で変えたとき（<a href="../../gui/settings-tab/">［設定］タブ</a>）。インデックスの元のフォルダ：詳細のフォルダパスの欄で変えたとき・検索結果からフォルダを選んで見つかったとき。インデックス名：インデックスを作成したとき・詳細の名前の欄で変えたとき（名前の無い設定を読み込んだときは、読み込み時に割り当てて保存する）</td>
+<td>インデックス一覧：追加・編集・削除・チェックの変更のたび。検索対象のツリー：チェックを変えたとき。検索条件のチェックボックス（正規表現・大文字と小文字・図形・コメント・ファイル名）・種類のチップ：クリックしたとき（検索したときは検索条件をまとめて保存する）。ファイル名の照合の範囲（名前だけ・フォルダ名も含む）・［開き方］：選び直したとき（起動時の読み込みでは保存しない）。ワークスペース：［設定］で変えたとき（<a href="../../gui/settings-tab/">［設定］タブ</a>）。インデックスの元のフォルダ：詳細のフォルダパスの欄で変えたとき・検索結果からフォルダを選んで見つかったとき。インデックス名：インデックスを作成したとき・詳細の名前の欄で変えたとき（名前の無い設定を読み込んだときは、読み込み時に割り当てて保存する）</td>
 </tr>
 <tr>
 <td>外部での編集</td>

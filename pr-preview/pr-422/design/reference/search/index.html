@@ -4670,11 +4670,51 @@
 </tr>
 <tr>
 <td><code>searchContentIndex</code></td>
-<td>word, contentIndexFiles, simpleMatch, limit, stopSignal（検索の要求など <code>Stop</code> を持つもの。ファイル 1 件ごとに見て、作業スレッドにも渡す。<code>$null</code> は止めない）, caseSensitive, fileFilter, workerCount（並列のスレッド数。0 は自動で最大 4）, cache（<code>newTsvTextCache</code>）, includeShapes, includeComments（図形・コメントの場所も検索するか。<code>newPlaceExclude</code>）, taskBytes, onProgress（<code>{ param($done, $total, $newHits, $hitTotal) }</code>。done・total は本文インデックスのファイルの数、hitTotal は今までの件数）, pool（照合のプール <code>newContentIndexWorkerPool</code>。<code>$null</code> なら並列にするときだけ作って最後に閉じる）, checkEvery（作業が合図を見るヒットの間隔）, keepHits（偽なら Hits に溜めず、onProgress だけで受け取る。出力の照合し直し用）</td>
+<td>word, contentIndexFiles, simpleMatch, limit, stopSignal（検索の要求など <code>Stop</code> を持つもの。ファイル 1 件ごとに見て、作業スレッドにも渡す。<code>$null</code> は止めない）, caseSensitive, fileFilter, workerCount（並列のスレッド数。0 は自動で最大 4）, cache（<code>newTsvTextCache</code>）, includeShapes, includeComments（図形・コメントの場所も検索するか。<code>newPlaceExclude</code>）, taskBytes, onProgress（<code>{ param($done, $total, $newHits, $hitTotal) }</code>。done・total は本文インデックスのファイルの数、hitTotal は今までの件数）, pool（照合のプール <code>newContentIndexWorkerPool</code>。<code>$null</code> なら並列にするときだけ作って最後に閉じる）, checkEvery（作業が合図を見るヒットの間隔）, keepHits（偽なら Hits に溜めず、onProgress だけで受け取る。出力の照合し直し用）, headCount（先に照合したファイル名のヒットの数。表に入る数をその分減らし、<code>HitTotal</code> に足す）</td>
 <td><code>@{Hits; SimpleMatch; Total; Truncated; HitTotal; CountTimeout; Cancelled; Skipped}</code>（<code>Truncated</code> は上限を超えたこと、<code>HitTotal</code> は上限を超えた分も含む件数で、中止・総数の時間切れは -1。<code>Skipped</code> は飛ばした本文インデックスのファイルのパスの一覧）</td>
 <td>本文インデックスを検索する（照合は <code>searchContentIndexFiles</code>＝.NET の <code>StreamReader</code>＋<code>[regex]</code>）。Hits は PSCustomObject（Root・RelPath（本文インデックスのファイル）・RelDir・FileName・Book・Location・LineNumber・Line）。Total は本文インデックスのファイルの数。作業（約 16MB）ごとに進捗を知らせ、中止に対応する。件数の上限（<code>limit</code>）を超えても打ち切らず、表（Hits）には上限までを入れ、超えた分は数え続けて <code>HitTotal</code> にする（表に入らない分は書かない。出力のときに照合し直す）。作業が 2 つ以上なら複数スレッドで並行して検索する（結果の順は変わらない）。照合が時間切れになれば例外にする</td>
 <td><a href="../../search/">検索</a></td>
 <td>検索・画面</td>
+</tr>
+<tr>
+<td><code>selectFileNameTargets</code></td>
+<td>relPaths（取り込み一覧の <code>済</code>・<code>失敗</code> の相対パス）, folders（検索対象）, indexDir（取り込み一覧の相対パスの基準）, errors（<code>失敗</code> の行の相対パス → 取り込み一覧の「エラー」の列。<code>$null</code> は失敗の行なし）</td>
+<td><code>@{RelDir; Book; Text; Failed; Error}</code> の配列</td>
+<td>ファイル名検索の対象を、検索対象の中のファイルだけ、相対パスの順に選ぶ。Text はインデックス名を外した相対パス。Failed は取り込みに失敗したファイルか、Error はその理由（失敗していなければ空）。判断層</td>
+<td><a href="../../search/#ファイル名検索">検索 の「ファイル名検索」</a></td>
+<td><code>searchRequestFileNames</code></td>
+</tr>
+<tr>
+<td><code>testFileNameInScope</code></td>
+<td>relDir, scopes（<code>@{RelPath; Recurse}</code> の並び）</td>
+<td>bool</td>
+<td>フォルダ relDir のファイルが、検索対象のどれかに入るか。判断層</td>
+<td>同上</td>
+<td><code>selectFileNameTargets</code></td>
+</tr>
+<tr>
+<td><code>matchFileNames</code></td>
+<td>targets, search（<code>newSearchRegex</code>）, filter（<code>newFileFilter</code>）, root, limit, stopSignal, folderNames</td>
+<td><code>@{Hits; Count; Cancelled}</code></td>
+<td>ファイル名検索の対象を照合する（1 ファイル 1 件）。folderNames が <code>$false</code> ならファイルの名前（Book）だけ、<code>$true</code> なら相対パス（Text）を照合する。Hits は本文のヒットと同じ項目で、Location は空・LineNumber は 0・Line は照合した文字。ほかに FolderMatch（フォルダ名だけに一致した。<code>testFileNameFolderMatch</code>）・IngestFailed・IngestError（取り込みに失敗したファイルか・その理由）を持つ。上限を超えた分は Count にだけ数える。1,024 件ごとに中止を見る。判断層</td>
+<td>同上</td>
+<td><code>searchFileNames</code></td>
+</tr>
+<tr>
+<td><code>testFileNameFolderMatch</code></td>
+<td>regex, book</td>
+<td>bool</td>
+<td>ファイル名検索のヒットが、フォルダ名だけに一致したか（ファイルの名前 book には一致しない）。結果の表の「場所」の列を決める。判断層</td>
+<td>同上</td>
+<td><code>matchFileNames</code>・<code>selectNarrowHits</code></td>
+</tr>
+<tr>
+<td><code>searchFileNames</code></td>
+<td>targets, word, simpleMatch, caseSensitive, fileFilter, root, limit, stopSignal, folderNames</td>
+<td><code>@{Hits; Count; Cancelled}</code></td>
+<td>検索条件から正規表現と対象ファイルの条件を作って <code>matchFileNames</code> を呼ぶ。照合の時間切れは本文と同じ文言の例外にする</td>
+<td>同上</td>
+<td><code>searchRequestFileNames</code>・<code>writeSearchExportOverflow</code></td>
 </tr>
 <tr>
 <td><code>newTsvTextCache</code></td>
@@ -4704,9 +4744,33 @@
 <td><code>newSearchRequest</code></td>
 <td>word, simpleMatch, folders, limit, option, workDir（既定 <code>$workspace.Dir</code>）</td>
 <td>検索の要求（<code>[hashtable]::Synchronized</code>）</td>
-<td>検索 1 回分の要求を作る。画面が条件と <code>Stop</code>（取り消し）を書き、検索の司令がヒット（<code>Queue</code>）・進み具合・<code>Finished</code>・<code>Narrowed</code>（前の結果から絞って答えたか）・<code>NarrowReason</code>（絞るかの判定の符号）を書く</td>
+<td>検索 1 回分の要求を作る。画面が条件（option の <code>IncludeFileNames</code>・<code>IncludeFolderNames</code> を含む）と <code>Stop</code>（取り消し）を書き、検索の司令がヒット（<code>Queue</code>）・進み具合・<code>Finished</code>・<code>Narrowed</code>（前の結果から絞って答えたか）・<code>NarrowReason</code>（絞るかの判定の符号）・<code>FileNames</code>・<code>FileNamesStamp</code>（ファイル名検索で照合した対象と取り込み一覧の印）を書く</td>
 <td><a href="../../structure/threads/#寿命">プロセスとスレッド</a></td>
 <td>画面</td>
+</tr>
+<tr>
+<td><code>getFileNameStamp</code></td>
+<td>path</td>
+<td>string</td>
+<td>取り込み一覧が変わったかを比べる印（更新日時の Ticks と大きさ）。無い・読めないときは空</td>
+<td><a href="../../search/#ファイル名検索">検索 の「ファイル名検索」</a></td>
+<td><code>readIngestedRelPaths</code>・<code>invokeNarrowSearch</code>・<code>writeSearchExportOverflow</code></td>
+</tr>
+<tr>
+<td><code>readIngestedRelPaths</code></td>
+<td>path</td>
+<td><code>@{RelPaths; Errors; Stamp}</code></td>
+<td>取り込み一覧の状態が <code>済</code> と <code>失敗</code> の行の相対パスを返す。Errors は <code>失敗</code> の行の相対パス → 取り込み一覧の「エラー」の列（大文字・小文字を区別しない）。印が同じあいだは、検索の司令のスレッドが前に読んだものを使い回す。読めないときは空</td>
+<td>同上</td>
+<td><code>searchRequestFileNames</code></td>
+</tr>
+<tr>
+<td><code>searchRequestFileNames</code></td>
+<td>request, folders, own, collected</td>
+<td>int</td>
+<td>要求の <code>IncludeFileNames</code> がオンなら、ファイル名を（<code>IncludeFolderNames</code> がオンならフォルダ名も）照合して表に入る分のヒットを <code>Queue</code> に入れ、<code>FileNames</code>・<code>FileNamesStamp</code>・<code>HitTotal</code>・<code>Truncated</code> を書く。ヒットの数（上限を超えた分を含む）を返す。オフ・中止のときは 0</td>
+<td>同上</td>
+<td><code>invokeSearchRequestBody</code></td>
 </tr>
 <tr>
 <td><code>testLiteralSearchWord</code></td>
@@ -4760,7 +4824,7 @@
 <td><code>selectNarrowHits</code></td>
 <td>record, word, caseSensitive</td>
 <td>List</td>
-<td>記録のヒットのうち新しい語に一致する行を、順番を保って返す</td>
+<td>記録のヒットのうち新しい語に一致する行を、順番を保って返す。ファイル名のヒットは、FolderMatch を新しい語で決め直した写しにする（記録のヒットは変えない）</td>
 <td>同上</td>
 <td><code>invokeNarrowSearch</code></td>
 </tr>
@@ -4768,7 +4832,7 @@
 <td><code>invokeNarrowSearch</code></td>
 <td>request, state</td>
 <td>bool</td>
-<td>絞った検索を実行する。一覧が変わっていれば <code>$false</code>（全体の検索に進む）</td>
+<td>絞った検索を実行する。一覧が変わっていれば（ファイル名も検索したときは、取り込み一覧の印が変わっていても）<code>$false</code>（全体の検索に進む）</td>
 <td>同上</td>
 <td><code>tryNarrowSearch</code></td>
 </tr>
@@ -4896,7 +4960,7 @@
 <td><code>writeSearchExportOverflow</code></td>
 <td>request, state</td>
 <td>bool</td>
-<td>上限を超えて表に入らなかった分を、上限なしに照合し直して書く（先頭から <code>Source.Limit</code> 件は表の分なので飛ばす。作業ごとに受け取って書き、溜めない）。照合の時間切れは <code>state.TimedOut</code> を立てて <code>$true</code>、中止は <code>$false</code>。照合し直す前に <code>IndexChanged</code> を決める</td>
+<td>上限を超えて表に入らなかった分を、上限なしに照合し直して書く（先頭から <code>Source.Limit</code> 件は表の分なので飛ばす。作業ごとに受け取って書き、溜めない）。ファイル名も検索した検索では、<code>Source.FileNames</code> を先に照合し直して書く。照合の時間切れは <code>state.TimedOut</code> を立てて <code>$true</code>、中止は <code>$false</code>。照合し直す前に <code>IndexChanged</code>（取り込み一覧の印の違いを含む）を決める</td>
 <td><a href="../../search/#上限を超えた分の数え上げと書き溜め">上限を超えた分</a></td>
 <td><code>writeSearchExportBody</code></td>
 </tr>
@@ -5203,9 +5267,9 @@
 <tbody>
 <tr>
 <td><code>readSearchOption</code> / <code>writeSearchOption</code></td>
-<td>path（既定 <code>$settingsFile</code>） / option（<code>@{UseRegex; CaseSensitive; IncludeShapes; IncludeComments}</code> のうち変える項目）, path</td>
-<td><code>@{UseRegex; CaseSensitive; IncludeShapes; IncludeComments}</code> / –</td>
-<td>画面の検索条件（<code>setting.config</code> の <code>useRegex</code> / <code>caseSensitive</code> / <code>fileFilter</code> / <code>includeShapes</code> / <code>includeComments</code>。無ければオフ・空、図形とコメントはオン）。保存は option にある項目だけを変える</td>
+<td>path（既定 <code>$settingsFile</code>） / option（<code>@{UseRegex; CaseSensitive; IncludeShapes; IncludeComments; IncludeFileNames; IncludeFolderNames}</code> のうち変える項目）, path</td>
+<td><code>@{UseRegex; CaseSensitive; IncludeShapes; IncludeComments; IncludeFileNames; IncludeFolderNames}</code> / –</td>
+<td>画面の検索条件（<code>setting.config</code> の <code>useRegex</code> / <code>caseSensitive</code> / <code>fileFilter</code> / <code>includeShapes</code> / <code>includeComments</code> / <code>includeFileNames</code> / <code>includeFolderNames</code>。無ければオフ・空、図形とコメントはオン、ファイル名はオフ、ファイル名の照合は名前だけ）。保存は option にある項目だけを変える</td>
 <td><a href="../../structure/settings-file/">設定ファイル（setting.config）</a></td>
 <td>画面</td>
 </tr>
@@ -5283,11 +5347,27 @@
 </tr>
 <tr>
 <td><code>getSearchFinishSummaryText</code></td>
-<td>hits, files, seconds, truncated, hitTotal</td>
+<td>hits, files, seconds, truncated, hitTotal, fileNameHits</td>
 <td>string</td>
-<td>検索が終わったときの要約欄の文。上限を超えたときは、数え終えていれば総数を添え（<code>全 N 件中 M 件を表示</code>）、数えている間に止まった（<code>hitTotal</code> が -1）ときは総数を数えていないと伝える。上限以下は <code>getSearchSummaryText</code></td>
+<td>検索が終わったときの要約欄の文。上限を超えたときは、数え終えていれば総数を添え（<code>全 N 件中 M 件を表示</code>）、数えている間に止まった（<code>hitTotal</code> が -1）ときは総数を数えていないと伝える。上限以下は <code>getSearchSummaryText</code>。ファイルの数の内訳は <code>getSummaryFilesText</code></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td><code>getSummaryFilesText</code></td>
+<td>files, fileNameHits</td>
+<td>string</td>
+<td>要約欄の件数の後ろに付ける内訳。fileNameHits（表に出したうちのファイル名のヒットの数）が 1 以上なら <code>（F ファイル・うちファイル名 M 件）</code>、0 なら <code>（F ファイル）</code></td>
 <td><a href="../../gui/messages/">画面のメッセージ</a></td>
-<td>検索タブ（画面層）</td>
+<td><code>getSearchSummaryText</code>・<code>getSearchFinishSummaryText</code></td>
+</tr>
+<tr>
+<td><code>getFileNamePlaceText</code></td>
+<td>folderMatch</td>
+<td>string</td>
+<td>ファイル名検索の行の「場所」の列。フォルダ名だけに一致したら <code>フォルダ名</code>、そうでなければ <code>名前</code></td>
+<td><a href="../../gui/search-tab/#結果の表">［検索］タブ の「結果の表」</a></td>
+<td><code>ensureRows</code></td>
 </tr>
 <tr>
 <td><code>getSearchFinishStatusText</code></td>
