@@ -4696,8 +4696,8 @@
 </tr>
 <tr>
 <td>公開前の中間 TSV（本文・シート・図形などの TSV。テキストファイルの <code>doc_body.tsv</code> を含む）</td>
-<td>同上の下</td>
-<td><code>index_migrate.ps1</code> の <code>publishTsv</code>、<code>extract_text.ps1</code> の <code>extractTextFile</code></td>
+<td>同上の下（インデックス作成の取り込みでは書かず、メモリで司令に渡す。司令が置き場に書き出すときは <code>work/publish/&lt;PID&gt;/spill</code> に書く）</td>
+<td><code>extract_office.ps1</code> の <code>writeIngestTsv</code>、<code>indexer_run.ps1</code> の <code>spillMemoryBooks</code>、<code>index_migrate.ps1</code> の <code>publishTsv</code></td>
 </tr>
 </tbody>
 </table>
