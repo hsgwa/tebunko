@@ -5523,7 +5523,7 @@
 <td>インデックス作成</td>
 <td>インデックス作成</td>
 <td>–</td>
-<td>1 ファイル分の TSV（<code>&lt;元のファイル名&gt;/&lt;場所&gt;.tsv</code>）。集め終わったら <code>work/content_index</code> の中へフォルダごと移す（<code>publishIndexFiles</code>）</td>
+<td>司令がメモリの本文を置き場に書き出すとき（持つ量の上限を超えた・まとめに失敗した）の、1 ファイル分の TSV（<code>spill/&lt;場所&gt;.tsv</code> に書き、<code>&lt;元のファイル名&gt;/&lt;場所&gt;.tsv</code> に集める）。集め終わったら置き場の中へフォルダごと移す（<code>spillMemoryBooks</code>・<code>publishIndexFiles</code>）</td>
 </tr>
 <tr>
 <td><code>work/tmp/&lt;PC の鍵&gt;/&lt;PID&gt;/</code>（ワークスペースのパスに <code>[</code> <code>]</code> があるか長すぎるときは作らない。どのファイルも中間 TSV などをこのフォルダに作るため、テキストファイルを含めすべての取り込みをスキップする）</td>

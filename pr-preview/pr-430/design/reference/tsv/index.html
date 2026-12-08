@@ -4979,6 +4979,14 @@
 <td>bool</td>
 <td>入力（UTF-16）を読み、<code>formatTsv</code> して UTF-8（BOM 付き）で保存。内容が空なら保存せず <code>$false</code></td>
 <td>同上</td>
+<td>テスト・テストデータの答え</td>
+</tr>
+<tr>
+<td><code>formatTsvFile</code></td>
+<td>入力パス, firstRow（既定 1）, firstColumn（既定 1）</td>
+<td>string</td>
+<td>入力（UTF-16）を読み、<code>formatTsv</code> した中身を返す（書かない。空なら ""）。<code>prettyTsv</code> と、取り込みの <code>writeExcelSheetTsv</code>（<code>extract_office.ps1</code>。中身を <code>writeIngestTsv</code> でメモリに集める）が使う</td>
+<td>同上</td>
 <td>インデックス作成</td>
 </tr>
 </tbody>
@@ -5144,7 +5152,7 @@
 <td>fromDir, bookDir, stagingDir, indexRoot, publishRoot</td>
 <td>–</td>
 <td>書き出した TSV を stagingDir に集めてから、<code>bookDir</code> をフォルダごと入れ替える（作りかけのインデックスを残さない）。別ドライブでフォルダごと移せない場合は 1 件ずつ移す</td>
-<td><a href="../../index-data/publish/#インデックスへの入れ替えpublishtsv--publishindexfiles">入れ替えと書き出し</a></td>
+<td><a href="../../index-data/publish/#置き場への入れ替えpublishtsv--publishindexfiles">入れ替えと書き出し</a></td>
 <td>インデックス作成（publishTsv）</td>
 </tr>
 </tbody>
@@ -5436,6 +5444,14 @@
 <td>publishTsv</td>
 </tr>
 <tr>
+<td><code>assertContentIndexBookTextsFit</code></td>
+<td>bookName, places, maxBytes</td>
+<td>–</td>
+<td><code>assertContentIndexBookFits</code> のメモリの本文の版（場所の並び <code>@{ Place; Text }</code>。数え方・文言は同じ）</td>
+<td><a href="../../index-data/publish/#取り込んだ本文をメモリで司令に渡す">取り込んだ本文をメモリで司令に渡す</a></td>
+<td>collectIngestBook</td>
+</tr>
+<tr>
 <td><code>readNewContentIndexBooks</code> / <code>readPreviousContentIndexParts</code> / <code>getOversizeRequeueNames</code></td>
 <td>books / longDest, keep / path, keep</td>
 <td><code>@{Books; TooLarge; Tsv}</code> / <code>@{Parts; Texts; Requeue; Remove; Dropped}</code> / string[]</td>
@@ -5493,7 +5509,7 @@
 </tr>
 <tr>
 <td><code>publishIndexFolders</code></td>
-<td>pending（フォルダ → 無くなった元のファイル名）, indexRoot</td>
+<td>pending（フォルダ → 無くなった元のファイル名）, indexRoot, memory（フォルダ → メモリの本文）, onPublished（フォルダを書き終えた直後に呼ぶ）</td>
 <td><code>@{ Count（書き出したフォルダの数）; Skipped（飛ばしたフォルダの</code>@{ Rel; Stage; Reason }<code>）; Published（本文インデックスのファイルを書き終えたフォルダ）; Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）}</code></td>
 <td>フォルダごとに、本文インデックスに書き（<code>updateFolderContentIndex</code>）、TSV を消し。フォルダの 1 つが失敗しても例外にせず、そのフォルダを飛ばして残りを続け、ログに黄色で出す（本文インデックスを書き終える前なら何も書き換えない）</td>
 <td>同上</td>

@@ -4431,8 +4431,8 @@
 <td>行末の空セル・末尾の空行の除去（途中の空行は保持）、セル内改行を含む行を 1 行にまとめる、使用範囲の左上に合わせた先頭の空行・空セルの補完、空白だけなら空</td>
 </tr>
 <tr>
-<td><code>prettyTsv</code></td>
-<td>UTF-16 → UTF-8（BOM 付き）、<code>[</code> <code>]</code> を含む出力パス、使用範囲の左上の指定、空なら出力しない</td>
+<td><code>prettyTsv</code> / <code>formatTsvFile</code></td>
+<td>UTF-16 → UTF-8（BOM 付き）、<code>[</code> <code>]</code> を含む出力パス、使用範囲の左上の指定、空なら出力しない。<code>formatTsvFile</code> は <code>prettyTsv</code> が書く中身を返して書かない</td>
 </tr>
 <tr>
 <td><code>countTsvFields</code></td>
