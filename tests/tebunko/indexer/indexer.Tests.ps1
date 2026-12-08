@@ -2543,6 +2543,52 @@ Describe "取り込みのジャーナルの復旧と書き出し（flushPendingP
         Should -Invoke publishIndexFolders -Times 1 -Exactly -Scope It -ParameterFilter { ((@($pending.Keys) | Sort-Object) -join "|") -eq $script:expectedKeys }
     }
 
+    It "取り込みを終えたのに書き出す前に止まった仕事のうち、本文が置き場の TSV にも本文インデックスにも無いものを取り込み直しにする（<name>）" -TestCases @(
+        @{ name = "行が「済」のものだけ。書き出して「出」を足す前に、取り込み一覧に未取り込み・エラー空で残す"; withStatus = $true; expected = @("営業\b.xlsx") }
+        @{ name = "取り込み一覧の前回の行を渡さないときは、行の状態を見ず、取り込み一覧は直さない"; withStatus = $false; expected = @("営業\b.xlsx", "営業\c.xlsx", "営業\d.xlsx") }
+    ) {
+        param ($name, $withStatus, $expected)
+        # a は置き場に TSV がある（今の取り込み。書き出しの中で TSV を消しても取り込み直さない）。b・c は TSV が無い（本文をメモリで持っていて消えた）。
+        # c は失敗の行。d は取り込み一覧に行が無い（取り込み中に止まった）。e は TSV が無いが本文インデックスにある（まとめの途中で止まった）
+        $rc = newRecoverEnv @("始`t営業\a.xlsx`t1", "始`t営業\b.xlsx`t1", "始`t営業\c.xlsx`t1", "始`t営業\d.xlsx`t1", "始`t営業\e.xlsx`t1")
+        $workspace = $rc.Workspace
+        writeContentIndexFile "$($workspace.IndexDir)\営業\content_index.xlsx.001.tsv" (convertToContentIndexText @(@{ Name = "e.xlsx"; Places = @(@{ Place = "S"; Text = "e`n" }) }))
+        $statusFile = "$($workspace.Dir)\ingest_status.tsv"
+        writeStatusFile @([pscustomobject]@{ Path = "C:\共有\営業部"; Name = "営業" }) @(
+            (newStatusRow "営業\a.xlsx" "2024/01/01 00:00:00" "100" ${stateDone} "1" "2024/01/01 00:00:00" "" "1")
+            (newStatusRow "営業\b.xlsx" "2024/01/01 00:00:00" "100" ${stateDone} "1" "2024/01/01 00:00:00" "" "1")
+            (newStatusRow "営業\c.xlsx" "2024/01/01 00:00:00" "100" ${stateFailed} "0" "2024/01/01 00:00:00" "読めない" "1")
+            (newStatusRow "営業\e.xlsx" "2024/01/01 00:00:00" "100" ${stateDone} "1" "2024/01/01 00:00:00" "" "1")
+        ) $statusFile
+        $status = if ($withStatus) { readStatusFile $statusFile } else { $null }
+        # 書き出しの中で a の TSV を消し、そのときの取り込み一覧の b の状態を控える
+        $script:mockBookDir = "$($workspace.IndexDir)\営業\a.xlsx"
+        $script:mockStatusFile = $statusFile
+        $script:stateAtPublish = ""
+        Mock publishIndexFolders {
+            [System.IO.Directory]::Delete($script:mockBookDir, $true)
+            $script:stateAtPublish = (readStatusFile $script:mockStatusFile).Rows["営業\b.xlsx"].状態
+            return @{ Count = 1; Skipped = @(); Published = @($pending.Keys) }
+        }
+        $result = recoverIngestJournal $rc.Ledger $rc.Journal $rc.Pending $rc.Channel $rc.Reporter $status
+        @($result.Resume | ForEach-Object { $_.RelPath }) | Should -Be @("営業\d.xlsx")
+        Should -Invoke publishIndexFolders -Times 1 -Exactly -Scope It
+        $saved = readStatusFile $statusFile
+        if ($withStatus) {
+            # 取り込み一覧に残したので、印は空。書き出しの前に保存してある
+            $rc.Pending.Requeued.Count | Should -Be 0
+            $script:stateAtPublish | Should -Be ${stateNew}
+            $saved.Rows["営業\b.xlsx"].状態 | Should -Be ${stateNew}
+            $saved.Rows["営業\b.xlsx"].エラー | Should -Be ""
+            $saved.Rows["営業\c.xlsx"].状態 | Should -Be ${stateFailed}
+            $saved.Rows["営業\c.xlsx"].エラー | Should -Be "読めない"
+            foreach ($rel in @("営業\a.xlsx", "営業\e.xlsx")) { $saved.Rows[$rel].状態 | Should -Be ${stateDone} -Because $rel }
+        } else {
+            @($rc.Pending.Requeued | Sort-Object) | Should -Be $expected
+            $saved.Rows["営業\b.xlsx"].状態 | Should -Be ${stateDone}
+        }
+    }
+
     It "applyStartupRequeued: 取り込み直しの元のファイルの行をすぐ「未取り込み」・エラー空にして保存し、印を空にする（行が無いものは無視する）" {
         $rc = newRecoverEnv -folders @()
         $ledger = [StatusLedger]::new([pscustomobject]@{ StatusFile = "$TestDrive\apply_status.tsv" })
