@@ -667,7 +667,7 @@ function testContentIndexHasBook {
     $pattern = "${contentIndexFileNamePrefix}.$(getContentIndexExtension $rel).*.tsv"
     foreach ($file in [System.IO.Directory]::GetFiles($folder, $pattern)) {
         $bookNames = readContentIndexBookNamesStreaming $file
-        foreach ($bookName in $bookNames) {
+        foreach ($bookName in @($bookNames)) {
             if ([string]::Equals([string]$bookName, $name, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
         }
     }
