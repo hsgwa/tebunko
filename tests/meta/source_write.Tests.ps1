@@ -286,9 +286,8 @@ BeforeAll {
         @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "extractWithPowerPoint"; Calls = @("Open", "SaveAs"); Reason = "作業フォルダの写しを開き、作業フォルダへ保存する（元は開かない）" }
         @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "extractWithWord"; Calls = @("Open", "SaveAs2"); Reason = "作業フォルダの写しを開き、作業フォルダへ保存する（元は開かない）" }
         @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "extractWorkbook"; Calls = @("Delete", "Open", "Remove-Item", "SaveAs"); Reason = "作業フォルダの写しを開き、作業フォルダへ保存する（元は開かない）。作業用シートと作業フォルダの TSV を消す" }
-        @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "readWorkbookWithNative"; Calls = @("WriteAllText"); Reason = "C# の部品が読んだシートの本文を作業フォルダへ書く（元のファイルは作業フォルダの写しを読むだけ）" }
-        @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "writeUnits"; Calls = @("WriteAllLines"); Reason = "取り出した本文を作業フォルダへ書く" }
-        @{ File = "tebunko\indexer\extract_text.ps1"; Owner = "extractTextFile"; Calls = @("WriteAllLines"); Reason = "取り出した本文を作業フォルダへ書く（元は copyFileShared の写しから読む）" }
+        @{ File = "tebunko\indexer\extract_office.ps1"; Owner = "writeIngestTsv"; Calls = @("WriteAllText"); Reason = "取り出した本文を出力先のフォルダ（作業フォルダ）へ書く（取り込みのワーカーはメモリに集めて書かない）" }
+        @{ File = "tebunko\indexer\indexer_run.ps1"; Owner = "spillMemoryBooks"; Calls = @("WriteAllText"); Reason = "司令がメモリで持つ本文を、出力用のフォルダの下の spill に書いてから置き場へ入れる（インデックスの置き場。元のファイルではない）" }
         @{ File = "tebunko\indexer\indexer_run.ps1"; Owner = "invokeIndexer"; Calls = @("New-Object StreamWriter"); Reason = "インデックス作成のログを書く（ワークスペース）" }
         @{ File = "tebunko\indexer\indexer_state.ps1"; Owner = "addStatusRow"; Calls = @("AppendAllText"); Reason = "取り込み一覧（ingest_status.tsv）に追記する（ワークスペース）" }
         @{ File = "tebunko\indexer\indexer_state.ps1"; Owner = "writePendingRemovals"; Calls = @("Remove-Item"); Reason = "取り込み一覧の消し待ちの記録を消す（ワークスペース）" }

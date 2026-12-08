@@ -86,6 +86,8 @@ function newSettings {
         caseSensitive      = $false   # 英字の大文字と小文字を区別する
         includeShapes      = $true    # 図形（テキストボックス等）の文字も検索する（場所 "<元の場所>[図形]"。index_name.ps1 の objectPlacePattern）
         includeComments    = $true    # コメントも検索する（場所 "<元の場所>[コメント]"）
+        includeFileNames   = $false   # ファイル名も検索する（取り込み一覧で「済」と「失敗」のファイル。matchFileNames）
+        includeFolderNames = $false   # ファイル名の検索で、フォルダ名（クロール対象フォルダからの相対パス）も照合する。false はファイルの名前だけ
         openMode           = ${openModeNormal}  # 検索結果の元のファイルの開き方: 通常（編集する）/ 読み取り専用 / 新規（元のファイルを基にした無題の文書。占有しない）
         workspaceFolder    = ""       # ワークスペース（インデックス・取り込み一覧・ログを置くフォルダ）。空なら既定（%USERPROFILE%\Documents\tebunko_ws。getDefaultWorkDir）
         cloudFiles         = ${cloudFilesAsk}  # クラウドにだけあるファイルの扱い: ask（ダウンロードせずに残す。確認の画面で選べる）/ download（ダウンロードして取り込む）。知らない値は ask（readCloudFiles）
@@ -469,13 +471,15 @@ function setIndexSourceFolder {
 
 ${searchOptionKeys} = [ordered]@{
     UseRegex = "useRegex"; CaseSensitive = "caseSensitive"
-    IncludeShapes = "includeShapes"; IncludeComments = "includeComments"
+    IncludeShapes = "includeShapes"; IncludeComments = "includeComments"; IncludeFileNames = "includeFileNames"
+    IncludeFolderNames = "includeFolderNames"
 }
 
 
 function readSearchOption {
-    # 画面の検索オプションを @{ UseRegex; CaseSensitive; IncludeShapes; IncludeComments } で返す。
-    # 設定が無ければ、文字どおり・大文字と小文字を区別しない・図形とコメントも検索する（検索するファイルの種類は readFileKinds）
+    # 画面の検索オプションを @{ UseRegex; CaseSensitive; IncludeShapes; IncludeComments; IncludeFileNames; IncludeFolderNames } で返す。
+    # 設定が無ければ、文字どおり・大文字と小文字を区別しない・図形とコメントも検索する・ファイル名は検索しない・ファイル名の検索はファイルの名前だけ
+    # （検索するファイルの種類は readFileKinds）
     param (
         [string]$path = ${settingsFile}
     )

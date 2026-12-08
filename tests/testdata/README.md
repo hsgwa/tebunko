@@ -350,10 +350,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\text\make_tes
 | `books\` | 試験ブック。書式の総当たり（組み込み 55・ユーザー定義 147 の書式 × 数値 24 個。1900 年起点 `matrix_number`・1904 年起点 `matrix_number_1904`、文字 5 個 `matrix_text`）、丸めの境目（`precision`。374 値 × 9 書式）、テキスト保存の規則（`probe_layout`。囲み・前後の空白・長い文字・非表示の行と列・結合・真偽・エラー・ゼロを表示しないシート・フィルタ・アウトライン・非表示のシート（Excel に回す形を持つが、出さないので回さない））、開いたときの再計算（`calc_*`。`calcPr` の違い）、表示形式を変える条件付き書式（`cond_format`）、図形・コメント・ヘッダー/フッター（`objects`。Excel で作ったもの） |
 | `save\<ブック>\<シート名>.tsv` | 今の製品の経路の字。Excel のテキスト保存（`SaveAs` の `xlUnicodeText`。英語（米国）の規則で書かれる。例: 組み込みの 14 番は `1/1/2025`）を `formatTsv` で整えたもの |
 | `reroute\` | Excel なしの読み手（`scripts\native\XlsxReader.cs`）が読まずに Excel に回すブック。回す理由ごとに 1 冊（数式の結果が無い・数式を表示するシート・値のメタデータ・日付の型のセル・知らない型のセル・数でない値・`[DBNum1]` の日付・分子の大きい仮分数・マクロのシート・Strict OOXML・壊れた XML。`system_date` はシステムの長い日付・時刻の形を直せないときだけ回る）。答えは作らない。確かめるテストは `tests\tebunko\core\native_xlsx.Tests.ps1` |
-| `display\<ブック>\<シート名>.tsv` | 画面の表示の字。`Range.Text`（列を表示して自動調整した後）を、テキスト保存と同じ囲みの規則で TSV にして `formatTsv` で整えたもの（例: 組み込みの 14 番は `2025/1/1`） |
+| `local\<ブック>\<シート名>.tsv` | 索引の正を画面の表示に切り替えた後の字。Excel のテキスト保存に `Local:=True` を付けたもの（地域の設定の規則で書かれる。例: 組み込みの 14 番は `2025/1/1`）を `formatTsv` で整えたもの |
+| `display\<ブック>\<シート名>.tsv` | 画面の表示の字（`local\` と差が出たときに理由を確かめる資料）。`Range.Text`（列を表示して自動調整した後）を、テキスト保存と同じ囲みの規則で TSV にして `formatTsv` で整えたもの（例: 組み込みの 14 番は `2025/1/1`） |
 
 - 答えは、製品が書くシートの TSV と同じ形（BOM 付き UTF-8・行末 CRLF・空のシートと表示していないシートは書かない）。改行を変えないよう、`.gitattributes` で `-text` にしてある。
-- 確かめるテストは `tests\tebunko\indexer\xlsx_answers.Tests.ps1`。`Office` タグは、試験ブックを製品の `extractWorkbook` で読み、`save\` と 1 文字も違わないことを確かめる（`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\xlsx_answers.Tests.ps1`）。`Io` タグは、ブックと答えがそろっていることを CI で毎回確かめる。
+- 確かめるテストは `tests\tebunko\indexer\xlsx_answers.Tests.ps1`。`Office` タグは、試験ブックを製品の `extractWorkbook` で読み、`save\` と 1 文字も違わないことと、`local\` の字で Excel の検索（`Range.Find`）をすると同じセルに当たること（当たらないセルは、テストの表に理由つきで載せたものだけ）を確かめる（`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\xlsx_answers.Tests.ps1`）。`Io` タグは、ブックと答えがそろっていることを CI で毎回確かめる。
 - 作り直しは、Excel の入った PC で `powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_answers.ps1`（約 2 分。`-AnswersOnly` を付けるとブックは作り直さず答えだけ。`-ZipBooksOnly` を付けると、Excel を使わずに ZIP を直に書くブック（`objects.xlsx` のほかと `reroute\`）だけを作り直し、答えは作らない）。`objects.xlsx` は Excel が保存するため、スクリプトが最後に `scrub_personal.ps1` を呼び、作成者名・スレッドのコメントの作成者の表示名・保存先のパス（`absPath`）・プリンターの設定（`printerSettings`）を取り除く（上の「生成」）。`Io` のテストが、残っていないことを確かめる。ほかのブックは ZIP を直に書くので、個人の情報は入らない。作り直した差分は PR に載せ、変わった字が意図どおりかを確かめる。
 - 揮発性の関数（`TODAY`・`RAND` など）は、開くたびに答えが変わるので入れていない。
 - 答えには、PC の設定で変わる字がある。システムの長い日付・時刻（`[$-F800]`・`[$-F400]`）は Windows の地域の設定の形で出る（作った PC は `yyyy年M月d日`・`H:mm:ss`）。日本語以外の Excel では、組み込みの書式の字が変わりうる。
@@ -395,7 +396,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\text\make_tes
 
 前の版が作った `setting.config` を、今のコードがそのまま読めることを確かめるための見本（golden）。[前の版との互換](../../docs/design/structure/settings-file.md#前の版との互換) も参照。
 
-一覧（`tests\testdata\compat\settings\<見本の名前>\`。`v0.3.1` は、その版が作った設定ファイル。`searchLimit`（件数の上限を 20,000 にしたもの）と `searchLimitNone`（0 = 制限なし）は、`searchLimit` のキーの読み方の見本）:
+一覧（`tests\testdata\compat\settings\<見本の名前>\`。`v0.3.1` は、その版が作った設定ファイル。`searchLimit`（件数の上限を 20,000 にしたもの）と `searchLimitNone`（0 = 制限なし）は、`searchLimit` のキーの読み方の見本。`includeFileNames` は、ファイル名も検索するキー（`includeFileNames`）と、フォルダ名も照合するキー（`includeFolderNames`）を書いた見本）:
 
 | 中身 | 内容 |
 |---|---|

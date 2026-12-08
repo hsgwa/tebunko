@@ -66,7 +66,8 @@
 
 | 関数 | 入力 | 出力 | 概要 | 詳細 | 使用元 |
 |---|---|---|---|---|---|
-| `prettyTsv` | 入力パス, 出力パス, firstRow（既定 1）, firstColumn（既定 1） | bool | 入力（UTF-16）を読み、`formatTsv` して UTF-8（BOM 付き）で保存。内容が空なら保存せず `$false` | 同上 | インデックス作成 |
+| `prettyTsv` | 入力パス, 出力パス, firstRow（既定 1）, firstColumn（既定 1） | bool | 入力（UTF-16）を読み、`formatTsv` して UTF-8（BOM 付き）で保存。内容が空なら保存せず `$false` | 同上 | テスト・テストデータの答え |
+| `formatTsvFile` | 入力パス, firstRow（既定 1）, firstColumn（既定 1） | string | 入力（UTF-16）を読み、`formatTsv` した中身を返す（書かない。空なら ""）。`prettyTsv` と、取り込みの `writeExcelSheetTsv`（`extract_office.ps1`。中身を `writeIngestTsv` でメモリに集める）が使う | 同上 | インデックス作成 |
 
 ## テキストファイルの読み取り（`shared/core/text_file.ps1`）
 
@@ -97,7 +98,7 @@
 |---|---|---|---|---|---|
 | `getIndexTsvCounts` | dir（既定 `$workspace.IndexDir`） | 相対パス → 数の辞書 / `$null` | インデックスの中のファイルを 1 回列挙して数える。本文インデックスのファイルはそのファイルの相対パス → 1（0 バイトなら -1）、本文インデックスに入れる前の TSV は元のファイルのフォルダの相対パス（取り込み一覧の相対パスと同じ）→ TSV の数（0 バイトの TSV があれば -1。TSV の無いフォルダは 0）。列挙できなければ `$null` | [取り込み対象の決定](../indexing/target-decision.md#取り込み対象の決定createtargetlist) | インデックス作成（取り込み対象の決定） |
 | `testIndexComplete` | row, relPath, counts | bool | 取り込み一覧の「済」の行に対して、インデックスがそろっているかを返す。そのフォルダ・その拡張子の本文インデックスのファイルがあれば（0 バイトでなければ）`$true`。無ければ本文インデックスに入れる前の TSV を見て、行の TSV 数より少ない・0 バイトなら `$false`（取り込み直す）。TSV 数が空・counts が `$null` のときは確認しない | 同上 | インデックス作成（取り込み対象の決定） |
-| `publishIndexFiles` | fromDir, bookDir, stagingDir, indexRoot, publishRoot | – | 書き出した TSV を stagingDir に集めてから、`bookDir` をフォルダごと入れ替える（作りかけのインデックスを残さない）。別ドライブでフォルダごと移せない場合は 1 件ずつ移す | [入れ替えと書き出し](../index-data/publish.md#インデックスへの入れ替えpublishtsv--publishindexfiles) | インデックス作成（publishTsv） |
+| `publishIndexFiles` | fromDir, bookDir, stagingDir, indexRoot, publishRoot | – | 書き出した TSV を stagingDir に集めてから、`bookDir` をフォルダごと入れ替える（作りかけのインデックスを残さない）。別ドライブでフォルダごと移せない場合は 1 件ずつ移す | [入れ替えと書き出し](../index-data/publish.md#置き場への入れ替えpublishtsv--publishindexfiles) | インデックス作成（publishTsv） |
 
 ## 本文インデックスの形式（`tebunko/index/content_index_format.ps1`）
 
@@ -151,6 +152,7 @@
 | `measureContentIndexPlaceChars` | book, place, text | long | 場所 1 つ分（メタ情報の行＋中身）の本文インデックスの文字数（`convertBookToContentIndexBlock` と同じ作り方） | 同上 | assertContentIndexBookFits |
 | `getContentIndexTooLargeMessage` / `getContentIndexDroppedText` | – / rel, count | string | 1 つの元のファイルで検索の上限を超えるときの取り込み一覧の文言 / 上限超えのファイルを外したときの黄色のログの 1 行 | [取り込み一覧のエラー](../indexing/errors-ingest.md) | assertContentIndexBookFits, publishIndexFolders |
 | `assertContentIndexBookFits` | dir, bookName, maxBytes | – | 作業フォルダの TSV（元のファイル 1 つぶん）の 1 行が、それだけで本文インデックスのファイルを検索の上限より大きくするなら例外にする（元のファイルが大きいだけなら塊に分けて入れるので通す。バイト数から届かないと分かれば読まない） | [本文インデックスへの書き出し](../index-data/publish.md) | publishTsv |
+| `assertContentIndexBookTextsFit` | bookName, places, maxBytes | – | `assertContentIndexBookFits` のメモリの本文の版（場所の並び `@{ Place; Text }`。数え方・文言は同じ） | [取り込んだ本文をメモリで司令に渡す](../index-data/publish.md#取り込んだ本文をメモリで司令に渡す) | collectIngestBook |
 | `readNewContentIndexBooks` / `readPreviousContentIndexParts` / `getOversizeRequeueNames` | books / longDest, keep / path, keep | `@{Books; TooLarge; Tsv}` / `@{Parts; Texts; Requeue; Remove; Dropped}` / string[] | 入れる元のファイルの TSV を読み、1 つで上限を超えるものは塊に分ける（`Books` の `Chunks`）。分けても入らないものは `TooLarge` に入れる / 前の本文インデックスのファイルを読み（`Parts` の各要素に `Version`）、上限を超えるファイルは名前だけ流れで読んで消す対象と取り込み直しにする | 同上 | convertFolderToContentIndex |
 | `findOversizeContentIndexFolders` | root | string[] | 本文インデックスのファイルが検索の上限を超えるフォルダ（フルパス）を返す（ファイルの大きさだけで見る） | 同上 | recoverIngestJournal |
 | `convertFolderToContentIndex` | folder, destFolder, removeBooks, removeTsv | `@{Books; Tsv; Chars; Files; Texts; Requeued; Dropped}` | フォルダ 1 つの TSV から拡張子ごとの本文インデックスのファイルを書く。前の本文インデックスのファイルとまぜ（TSV のある元のファイルは入れ替え、removeBooks は外し、ほかは写す）、元のファイルが無くなった拡張子の本文インデックスのファイルは消す。removeTsv なら書き終えた後に TSV のフォルダを消す。Texts は書いた中身 | 同上 | updateFolderContentIndex |
@@ -158,11 +160,12 @@
 | `updateFolderContentIndex` | folder, removeBooks | 同上 | `convertFolderToContentIndex` を同じフォルダに書き、TSV を消す形で呼ぶ | 同上 | publishIndexFolders |
 | `findContentIndexFiles` | root, relPath, recurse | `@{Path; Root; RelDir; RelPath; Ticks; Size}` の配列 | フォルダ以下の本文インデックスのファイルを列挙し、フォルダの順・フォルダの中は名前の順に並べる（Path は `\\?\` 付き。Ticks・Size は読んだ内容を使い回してよいかの判定に使う） | [検索を速くする仕組み](../search/speed.md) | getContentIndexFiles |
 | `findIndexFoldersWithBooks` | root | string[] | 元のファイルごとのフォルダ（本文インデックスに入れる前の TSV）が直下にあるフォルダを返す（インデックス作成が途中で止まったとき） | [インデックスのファイルの形](../index-data/format.md#配置命名規則) | インデックス作成（開始時） |
-| `publishIndexFolders` | pending（フォルダ → 無くなった元のファイル名）, indexRoot | `@{ Count（書き出したフォルダの数）; Skipped（飛ばしたフォルダの `@{ Rel; Stage; Reason }`）; Published（本文インデックスのファイルを書き終えたフォルダ）; Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）}` | フォルダごとに、本文インデックスに書き（`updateFolderContentIndex`）、TSV を消し。フォルダの 1 つが失敗しても例外にせず、そのフォルダを飛ばして残りを続け、ログに黄色で出す（本文インデックスを書き終える前なら何も書き換えない） | 同上 | インデックス作成（indexer_run.ps1 の flushPending） |
+| `publishIndexFolders` | pending（フォルダ → 無くなった元のファイル名）, indexRoot, memory（フォルダ → メモリの本文）, onPublished（フォルダを書き終えた直後に呼ぶ） | `@{ Count（書き出したフォルダの数）; Skipped（飛ばしたフォルダの `@{ Rel; Stage; Reason }`）; Published（本文インデックスのファイルを書き終えたフォルダ）; Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）}` | フォルダごとに、本文インデックスに書き（`updateFolderContentIndex`）、TSV を消し。フォルダの 1 つが失敗しても例外にせず、そのフォルダを飛ばして残りを続け、ログに黄色で出す（本文インデックスを書き終える前なら何も書き換えない） | 同上 | インデックス作成（indexer_run.ps1 の flushPending） |
 | `readContentIndexLines` | path, book, location, firstLine, count, cache, marks | `@{Rows; End; Marks}` | 本文インデックスのファイルの中の元のファイル book・場所 location の firstLine 行目から count 行を返す（行の数え方は検索と同じ。`Rows` は `@{LineNumber; Line}` の並び。`End` は count 行に満たなかった＝その先にもう行が無い）。cache（`newTsvTextCache`）に同じ本文インデックスのファイルの内容があれば読み直さない。無ければ、`marks`（前に読んだときの控え。ファイルのパス・更新日時・サイズ・場所の一覧・場所ごとの 200 行ごとの文字の位置）が今のファイルのものである間は、場所の一覧を使い回し、控えのうち目当てに一番近い所から必要な行までだけを読む（`readContentIndexRange`）。`marks` が無い・別のファイルのもの・更新日時かサイズが違うとき、範囲を読めないとき、読んでいる間にファイルが置き換わったときは、ファイルの全体を読む（初めて開くファイルの最初の読みはこれに当たる）。更新した控えを `Marks` で返す（引数で渡し戻り値で受ける。複数のスレッドで動くため `$script:` に持たない。渡された控えは書き換えない）。更新日時もサイズも同じまま中身だけが書き換わったファイルは、控えが古いことを見分けられない。読めない・見つからなければ空 | [選択行のプレビュー](../gui/preview.md) | readContentIndexLinesAcrossParts |
 | `readContentIndexLinesAcrossParts` | path, book, location, firstLine, count, cache, marks | `@{Rows; End; Marks}` | `readContentIndexLines` と同じだが、場所が複数の塊のファイル（版 3）に分かれているときは、前の塊・続きの塊のファイルも読み、行の番号を場所の中の通しの番号で返す。分けたファイルでなければ `readContentIndexLines` をそのまま呼ぶ | [選択行のプレビュー](../gui/preview.md) | 画面 |
 | `readContentIndexHeadPlace` | path, chars（既定 8192） | `@{Split; Place}` / null | 本文インデックスのファイルの先頭だけを読み、分けた塊のファイルか（版 3）と、最初の場所（`readContentIndexPlaces` の 1 件。頭の場所が開いてよい名前でなく一覧に無いときは `$null`）を返す。読めなければ `$null` | 同上 | readContentIndexLinesAcrossParts, getContentIndexSplitChain |
 | `getContentIndexSplitChain` | path, book, location, head | `@{Path; FirstLine}` の並び | 分けた場所のすべての塊のファイル（同じフォルダ・同じ拡張子で、先頭の場所が同じ元のファイル・場所のもの）を、場所の中の位置の順に返す | 同上 | readContentIndexLinesAcrossParts |
+| `findContentIndexBookHead` | root, relDir, book, cache | `@{Path; Location}` / null | 元のファイルの最初の場所（1 行目がある場所）を、`root\relDir` の、その拡張子の本文インデックスのファイルから番号の順に探す（ファイル名検索の行のプレビュー）。キャッシュに内容があれば使う。無ければ `$null`、読めなければ例外 | 同上 | 画面 |
 | `getContentIndexBookHeadPrefix` | – | string | 本文インデックスで元のファイル 1 つの始まりを表す行の、値の前までの部分（`<RS> ファイル名=`）。書き出し・分割・名前の取り出しが同じ書式を使うための 1 か所 | 同上 | `convertToContentIndexText`・`splitContentIndexTextByBook`・`readContentIndexBookNamesStreaming` |
 | `readContentIndexBookNamesStreaming` | path, maxLineChars（既定 32768） | string の配列 | 本文インデックスのファイルに入っている元のファイルの名前（`ファイル名=` の行の値）を、全体を読み込まずに区切り読みで集める。上限を超える行は改行まで読み捨てる。読めなければ空の配列。エクスポートが、大きすぎて含めなかったファイルの元のファイルを知らせるために使う | `writeContentIndexFilesToArchive` |
 | `readContentIndexRange` | path, start, end, firstLine, lines, baseLine（既定 1）, checkpoints | string / null | 本文インデックスのファイル（UTF-16LE・BOM 付き）の、文字の位置 `start`（含む）から `end`（含まない）までを `start` から数え、`firstLine` 行目の先頭から `lines` 個目の改行までを文字列で返す（それより前の行は持たない）。`baseLine` は `start` の行の番号。`checkpoints`（ハッシュテーブル）を渡すと、通った 200 行ごとの行の先頭（行の番号 → 文字の位置）を足す。BOM が無ければ `$null`（呼び出し側がファイルの全体を読む）。置き換え・削除を妨げない共有モードで開く | 同上 | readContentIndexLines |

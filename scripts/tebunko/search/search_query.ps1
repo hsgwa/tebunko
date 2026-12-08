@@ -278,7 +278,7 @@ function toSearchFolderKeys {
 function getNarrowSearchReason {
     # 検索語が前の検索の語より長くなったとき、前の検索のヒットの行だけを照合し直してよいかを返す（前の結果の使い回し）。
     # "Narrow"（絞ってよい）か、絞らない理由の符号を返す。インデックスが変わっていないこと（今の列挙が前と同じ）は、状態層で確かめる。
-    #   previous: 前の検索の記録（Word; SimpleMatch; CaseSensitive; FileFilter; IncludeShapes; IncludeComments; Folders; WorkDir; Limit）。無ければ $null
+    #   previous: 前の検索の記録（Word; SimpleMatch; CaseSensitive; FileFilter; IncludeShapes; IncludeComments; IncludeFileNames; IncludeFolderNames; Folders; WorkDir; Limit）。無ければ $null
     #   request : 新しい要求（同じ項目を持つ）
     # 符号: NoRecord（記録なし）/ NoLimit（上限なし）/ Regex（どちらかの語が正規表現）/ NotLonger（新しい語が前の語より長くない）/
     #       NotContained（新しい語の中に前の語が無い）/ Condition（語以外の条件が違う）
@@ -297,6 +297,8 @@ function getNarrowSearchReason {
         ([string]$previous.FileFilter -ceq [string]$request.FileFilter) -and
         ([bool]$previous.IncludeShapes -eq [bool]$request.IncludeShapes) -and
         ([bool]$previous.IncludeComments -eq [bool]$request.IncludeComments) -and
+        ([bool]$previous.IncludeFileNames -eq [bool]$request.IncludeFileNames) -and
+        ([bool]$previous.IncludeFolderNames -eq [bool]$request.IncludeFolderNames) -and
         ([string]$previous.WorkDir).Equals([string]$request.WorkDir, [System.StringComparison]::OrdinalIgnoreCase) -and
         ([int]$previous.Limit -eq [int]$request.Limit)
     if (!$same) { return "Condition" }
@@ -310,4 +312,127 @@ function getNarrowSearchReason {
     if (![bool]$request.CaseSensitive) { $options = $options -bor [System.Text.RegularExpressions.RegexOptions]::IgnoreCase }
     if (![regex]::new([regex]::Escape($previousWord), $options).IsMatch($word)) { return "NotContained" }
     return "Narrow"
+}
+
+# ファイル名検索のヒット（matchFileNames）の種別（結果の表・出力の「種別」の列）
+${fileNameHitKind} = "ファイル名"
+
+function testFileNameHit {
+    # ヒットがファイル名検索のヒットか。ファイル名のヒットは場所が空・行番号が 0（本文のヒットの行番号は 1 から始まる）。
+    # 出力の 1 件ごとの組み立て（toResultCsvLine）は、呼び出しを増やさないよう同じ判定を直に書く。C# の部品（ExportWriter.cs）も同じ判定
+    param (
+        [string]$location,
+        [int]$lineNumber
+    )
+
+    return ($lineNumber -eq 0 -and $location -eq "")
+}
+
+function selectFileNameTargets {
+    # ファイル名検索の対象を、取り込めたファイルの相対パスから選ぶ。検索対象（getContentIndexFiles と同じ形）の中にあるファイルだけを、パスの順に返す。
+    #   relPaths: 取り込み一覧で状態が「済」「失敗」の行の相対パス（"インデックス名\フォルダからの相対パス"）
+    #   folders : 検索対象（文字列、または @{ Root; RelPath; Recurse }）。Root が indexDir と同じものだけを使う（取り込み一覧の相対パスの基準のため）
+    #   indexDir: 取り込み一覧の相対パスの基準（work\store\content）
+    #   errors  : 「失敗」の行の相対パス → 取り込み一覧の「エラー」の列（IDictionary。$null は失敗の行なし）
+    # 各要素は @{ RelDir（indexDir からのフォルダ）; Book（元のファイル名）; Text（先頭のインデックス名を外した相対パス）;
+    #   Failed（取り込みに失敗したファイルか）; Error（失敗の理由。失敗していなければ空） }
+    param (
+        [string[]]$relPaths,
+        $folders,
+        [string]$indexDir,
+        $errors = $null
+    )
+
+    $base = $indexDir.TrimEnd("\")
+    $scopes = New-Object System.Collections.Generic.List[object]
+    foreach ($target in @($folders)) {
+        if ($target -is [string]) { $target = @{ Root = $target; RelPath = ""; Recurse = $true } }
+        if (([string]$target.Root).TrimEnd("\").Equals($base, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $scopes.Add(@{ RelPath = ([string]$target.RelPath).Trim("\"); Recurse = [bool]$target.Recurse })
+        }
+    }
+    $keys = New-Object System.Collections.Generic.List[string]
+    $targets = New-Object System.Collections.Generic.List[hashtable]
+    foreach ($relPath in $relPaths) {
+        $first = $relPath.IndexOf("\")
+        $last = $relPath.LastIndexOf("\")
+        if ($first -le 0) { continue }
+        $relDir = $relPath.Substring(0, $last)
+        if (!(testFileNameInScope $relDir $scopes)) { continue }
+        $keys.Add($relPath)
+        $failed = ($null -ne $errors -and $errors.ContainsKey($relPath))
+        $reason = if ($failed) { [string]$errors[$relPath] } else { "" }
+        $targets.Add(@{ RelDir = $relDir; Book = $relPath.Substring($last + 1); Text = $relPath.Substring($first + 1); Failed = $failed; Error = $reason })
+    }
+    $sorted = $targets.ToArray()
+    [System.Array]::Sort($keys.ToArray(), $sorted, [System.StringComparer]::CurrentCultureIgnoreCase)
+    return , $sorted
+}
+
+function testFileNameInScope {
+    # フォルダ relDir（取り込み一覧の基準からのフォルダ）のファイルが、検索対象のどれかに入るか（selectFileNameTargets）
+    #   scopes: @{ RelPath（空は基準そのもの）; Recurse（$false はそのフォルダ直下だけ） } の並び
+    param (
+        [string]$relDir,
+        $scopes
+    )
+
+    foreach ($scope in $scopes) {
+        $relPath = $scope.RelPath
+        if ($relDir.Equals($relPath, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+        if ($scope.Recurse -and ($relPath -eq "" -or $relDir.StartsWith("${relPath}\", [System.StringComparison]::OrdinalIgnoreCase))) { return $true }
+    }
+    return $false
+}
+
+function testFileNameFolderMatch {
+    # ファイル名検索のヒットが、フォルダ名だけに一致したか（ファイルの名前 book には一致しない）。結果の表の「場所」の列を決める
+    param (
+        [regex]$regex,
+        [string]$book
+    )
+
+    return !$regex.IsMatch($book)
+}
+
+function matchFileNames {
+    # ファイル名検索の対象（selectFileNameTargets）を照合し、ヒットを返す。1 ファイルで 1 件（相対パスの中に何回一致しても 1 件）。
+    #   search : newSearchRegex の結果 / filter: newFileFilter の結果（元のファイル名で判定。ファイルの種類のチップ）
+    #   root   : ヒットの Root（本文インデックスの根。本文のヒットと同じ）
+    #   limit  : Hits に入れる数の上限（0 は上限なし）。超えた分は Count にだけ数える
+    #   stopSignal: Stop を持つもの（$null は止めない）。1,024 件ごとに見て、立っていれば Cancelled にして返す
+    #   folderNames: $true はフォルダ名も照合する（対象の Text）。$false はファイルの名前（Book）だけ
+    # @{ Hits; Count; Cancelled } を返す。ヒットは本文のヒットと同じ項目で、場所（Location）は空・行番号（LineNumber）は 0・該当行（Line）は照合した文字。
+    # ほかに FolderMatch（フォルダ名だけに一致した。testFileNameFolderMatch）・IngestFailed・IngestError（取り込みに失敗したファイルか・その理由）を持つ。
+    # 照合の時間切れは RegexMatchTimeoutException のまま投げる
+    param (
+        $targets,
+        $search,
+        $filter,
+        [string]$root,
+        [int]$limit = 0,
+        $stopSignal = $null,
+        [bool]$folderNames = $false
+    )
+
+    $hits = New-Object System.Collections.Generic.List[psobject]
+    $result = @{ Hits = $hits; Count = 0; Cancelled = $false }
+    for ($i = 0; $i -lt $targets.Count; $i++) {
+        if (($i % 1024) -eq 0 -and $null -ne $stopSignal -and $stopSignal.Stop) {
+            $result.Cancelled = $true
+            break
+        }
+        $target = $targets[$i]
+        if (($null -ne $filter.Include -and !$filter.Include.IsMatch($target.Book)) -or ($null -ne $filter.Exclude -and $filter.Exclude.IsMatch($target.Book))) { continue }
+        $text = if ($folderNames) { $target.Text } else { $target.Book }
+        if (!$search.Regex.IsMatch($text)) { continue }
+        $result.Count++
+        if ($limit -gt 0 -and $hits.Count -ge $limit) { continue }
+        $hits.Add([pscustomobject]@{
+            Root = $root; RelPath = ""; RelDir = $target.RelDir; FileName = $target.Book
+            Book = $target.Book; Location = ""; LineNumber = 0; Line = $text
+            FolderMatch = (testFileNameFolderMatch $search.Regex $target.Book); IngestFailed = [bool]$target.Failed; IngestError = [string]$target.Error
+        })
+    }
+    return $result
 }

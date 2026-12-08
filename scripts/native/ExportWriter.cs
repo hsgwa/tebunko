@@ -55,6 +55,8 @@ namespace Tebunko.Native
         public string ObjectPlacePattern;
         // セル内改行の文字（shared\core\text.ps1 の cellNewLine）
         public string CellNewLine;
+        // ファイル名検索のヒット（場所が空・行番号が 0。search_query.ps1 の testFileNameHit）の種別（search_query.ps1 の fileNameHitKind）
+        public string FileNameKind;
         // 何件ごとに、書いた件数を要求に出すか（search_export.ps1 の searchExportCheckLines）
         public int CheckLines = 1000;
         // 書き手と、書くヒット・書き始める番号・絞り込み（元のファイル名の一部。空は絞らない）
@@ -192,6 +194,7 @@ namespace Tebunko.Native
         readonly ContentNames names;
         readonly bool isXlsx;
         readonly string cellNewLine;
+        readonly string fileNameKind;
         readonly int checkLines;
         readonly StringBuilder builder = new StringBuilder(1024);
         // 文字列の一部を書き手に渡すための写し場所（TextWriter には文字列の一部を書く口が無いため）
@@ -200,6 +203,7 @@ namespace Tebunko.Native
         string lastRelDir;
         string lastBook;
         string lastLocation;
+        bool lastFileName;
         PlaceInfo lastInfo;
         // 今の Write の書き手
         ExportSink sink;
@@ -221,6 +225,7 @@ namespace Tebunko.Native
             }
             objectPlaceRegex = new Regex(request.ObjectPlacePattern, RegexOptions.IgnoreCase);
             cellNewLine = request.CellNewLine;
+            fileNameKind = request.FileNameKind ?? "";
             oddChars = new char[] { cellNewLine[0], '\r' };
             checkLines = request.CheckLines;
         }
@@ -282,24 +287,32 @@ namespace Tebunko.Native
             }
         }
 
-        // getResultCellsPlaceInfo（組ごとに 1 回だけ求める）
-        PlaceInfo GetPlaceInfo(string relDir, string book, string location)
+        // ファイル名検索のヒットか（testFileNameHit。場所が空・行番号が 0）
+        static bool IsFileNameHit(string location, int lineNumber)
         {
-            if (lastInfo != null && string.Equals(location, lastLocation) && string.Equals(book, lastBook) && string.Equals(relDir, lastRelDir))
+            return lineNumber == 0 && location.Length == 0;
+        }
+
+        // getResultCellsPlaceInfo（組ごとに 1 回だけ求める）。fileName はファイル名検索のヒット（場所は空・種別は FileNameKind）
+        PlaceInfo GetPlaceInfo(string relDir, string book, string location, bool fileName)
+        {
+            if (lastInfo != null && fileName == lastFileName && string.Equals(location, lastLocation) && string.Equals(book, lastBook) && string.Equals(relDir, lastRelDir))
             {
                 return lastInfo;
             }
-            PlaceInfo info = LookUpPlaceInfo(relDir, book, location);
+            PlaceInfo info = LookUpPlaceInfo(relDir, book, location, fileName);
             lastRelDir = relDir;
             lastBook = book;
             lastLocation = location;
+            lastFileName = fileName;
             lastInfo = info;
             return info;
         }
 
-        PlaceInfo LookUpPlaceInfo(string relDir, string book, string location)
+        PlaceInfo LookUpPlaceInfo(string relDir, string book, string location, bool fileName)
         {
-            string key = relDir + "\0" + book + "\0" + location;
+            // ファイル名のヒットは、本文の組と分けるため末尾に NUL を足す（getResultCellsPlaceInfo と同じ）
+            string key = relDir + "\0" + book + "\0" + location + (fileName ? "\0" : "");
             PlaceInfo info;
             if (places.TryGetValue(key, out info))
             {
@@ -311,9 +324,12 @@ namespace Tebunko.Native
             {
                 name = controlRegex.Replace(relDir, " ") + "\\" + name;
             }
-            string place;
-            string kind;
-            DescribePlace(cleanBook, location, out place, out kind);
+            string place = "";
+            string kind = fileNameKind;
+            if (!fileName)
+            {
+                DescribePlace(cleanBook, location, out place, out kind);
+            }
             info = new PlaceInfo();
             info.Name = name;
             info.Place = controlRegex.Replace(place, " ");
@@ -455,7 +471,8 @@ namespace Tebunko.Native
         // toResultCsvLine（search_run.ps1）の 1 行を、文字列にせずに書き手へ直に書く（改行まで）。ヒットの列の数を返す
         int WriteCsvRow(string relDir, string book, string location, int lineNumber, string line)
         {
-            PlaceInfo info = GetPlaceInfo(relDir, book, location);
+            bool fileName = IsFileNameHit(location, lineNumber);
+            PlaceInfo info = GetPlaceInfo(relDir, book, location, fileName);
             TextWriter writer = sink.Body;
             string delimiter = sink.Delimiter;
             if (info.CsvPrefix == null)
@@ -471,7 +488,11 @@ namespace Tebunko.Native
                 info.CsvPrefix = sb.ToString();
             }
             writer.Write(info.CsvPrefix);
-            WriteNumberCell(writer, lineNumber, delimiter);
+            // ファイル名検索のヒットは行番号を空にする
+            if (!fileName)
+            {
+                WriteNumberCell(writer, lineNumber, delimiter);
+            }
             int hitCellCount;
             if (info.IsExcel)
             {
@@ -598,7 +619,8 @@ namespace Tebunko.Native
         // toResultCells（search_run.ps1）の xlsx の 5 列
         string[] ResultCells(string relDir, string book, string location, int lineNumber, string line)
         {
-            PlaceInfo info = GetPlaceInfo(relDir, book, location);
+            bool fileName = IsFileNameHit(location, lineNumber);
+            PlaceInfo info = GetPlaceInfo(relDir, book, location, fileName);
             string[] hitCells;
             if (info.IsExcel)
             {
@@ -616,7 +638,8 @@ namespace Tebunko.Native
                     hitCells[i] = hitCells[i].Replace("\r\n", "\n").Replace("\r", "\n");
                 }
             }
-            return new string[] { info.Name, info.Place, info.Kind, lineNumber.ToString(CultureInfo.InvariantCulture), string.Join(XlsxCellJoin, hitCells) };
+            string number = fileName ? "" : lineNumber.ToString(CultureInfo.InvariantCulture);
+            return new string[] { info.Name, info.Place, info.Kind, number, string.Join(XlsxCellJoin, hitCells) };
         }
 
         // limitXlsxCellText（xlsx_writer.ps1）。XML に入れられない文字と CR が無ければ、正規表現を通さない（結果は同じ）

@@ -7,7 +7,8 @@
 #   books\   … 試験ブック。objects.xlsx（図形など）だけ Excel で作り（作成者名・保存先のパス・プリンターの設定は scrub_personal.ps1 が取り除く）、ほかは Excel を使わずに ZIP を直に書く（書式・値・シートの形を思いどおりに置くため）
 #   reroute\ … Excel なしの読み手（scripts\native\XlsxReader.cs）が読まずに Excel に回すブック。回す理由ごとに 1 冊（ZIP を直に書く。答えは作らない）
 #   save\    … 今の製品の経路の字。Excel のテキスト保存（SaveAs の 42 = xlUnicodeText）を formatTsv で整えたもの（ブックごとのフォルダに <シート名>.tsv）
-#   display\ … 画面の表示の字。Range.Text（列は表示してから自動調整）を、テキスト保存と同じ囲みの規則で TSV にし、formatTsv で整えたもの
+#   local\   … 画面の表示に切り替えた後の字（索引の正）。テキスト保存に Local:=True を付けたもの（地域の設定の規則で書かれる）を formatTsv で整えたもの
+#   display\ … 画面の表示の字（local\ と差が出たときに理由を確かめる資料）。Range.Text（列は表示してから自動調整）を、テキスト保存と同じ囲みの規則で TSV にし、formatTsv で整えたもの
 # 答えのファイルは、製品が書く TSV と同じ形（BOM 付き UTF-8、行末 CRLF）。空のシート・表示していないシートは書かない。
 # Excel はこのスクリプトが起動したものだけを使い、終わりにその Process を止める（名前では止めない）。
 param (
@@ -401,8 +402,9 @@ function openBook {
 }
 
 function writeSaveAnswers {
-    # 今の製品の経路: 表示しているシートごとに SaveAs(42) し、使用範囲の左上を formatTsv に渡して A1 からの位置に戻す
-    param ($app, [string]$bookPath, [string]$outDir, [string]$tmpDir)
+    # 今の製品の経路: 表示しているシートごとに SaveAs(42) し、使用範囲の左上を formatTsv に渡して A1 からの位置に戻す。
+    # $local を付けると SaveAs の Local（10 番目の引数）を True にする（local\ の答え。日付・通貨などが地域の設定の規則で書かれる）
+    param ($app, [string]$bookPath, [string]$outDir, [string]$tmpDir, [bool]$local = $false)
 
     $sheets = New-Object System.Collections.Generic.List[object]
     $wb = openBook $app $bookPath
@@ -418,7 +420,12 @@ function writeSaveAnswers {
                 $sheetName = $ws.Name
                 $tmpPath = Join-Path $tmpDir ("sheet{0}.tmp" -f $ws.Index)
                 [void]$ws.Activate()
-                [void]$ws.SaveAs($tmpPath, 42)
+                if ($local) {
+                    $missing = [Type]::Missing
+                    [void]$ws.SaveAs($tmpPath, 42, $missing, $missing, $missing, $missing, $missing, $missing, $missing, $true)
+                } else {
+                    [void]$ws.SaveAs($tmpPath, 42)
+                }
                 $sheets.Add(@($sheetName, $tmpPath, $first[0], $first[1]))
             } finally {
                 releaseCom $ws
@@ -499,7 +506,7 @@ try {
         # Excel が保存したブックには、作成者名・コメントの作成者の表示名・保存先のパス・プリンターの設定が入る。取り除いてから答えを作る
         & "$PSScriptRoot\scrub_personal.ps1" -Path $booksDir
     }
-    foreach ($kind in @("save", "display")) {
+    foreach ($kind in @("save", "local", "display")) {
         $dir = Join-Path $OutDir $kind
         if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
     }
@@ -509,6 +516,7 @@ try {
         $copy = Join-Path $tmpDir $book.Name
         Copy-Item -LiteralPath $book.FullName -Destination $copy -Force
         writeSaveAnswers $excel.App $copy (Join-Path $OutDir "save\$($book.BaseName)") $tmpDir
+        writeSaveAnswers $excel.App $copy (Join-Path $OutDir "local\$($book.BaseName)") $tmpDir $true
         writeDisplayAnswers $excel.App $copy (Join-Path $OutDir "display\$($book.BaseName)")
         Remove-Item -LiteralPath $copy -Force
     }

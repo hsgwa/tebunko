@@ -581,6 +581,27 @@ function assertContentIndexBookFits {
     }
 }
 
+function assertContentIndexBookTextsFit {
+    # assertContentIndexBookFits のメモリの本文の版。元のファイル bookName 1 つぶんの場所の並び（places。@{ Place; Text }）で、
+    # 1 行がそれだけで本文インデックスのファイルを検索の上限（maxBytes）より大きくするなら例外にする（数え方・文言は同じ）
+    param (
+        [string]$bookName,
+        $places,
+        [long]$maxBytes = ${contentIndexSearchMaxBytes}
+    )
+
+    $headBytes = measureContentIndexPartBytes @(@{ Block = (convertBookToContentIndexBlock @{ Name = $bookName; Places = @() }) })
+    foreach ($place in @($places)) {
+        $fixedBytes = $headBytes + (getContentIndexPlaceMetaText $bookName ([string]$place.Place)).Length * 2L
+        $text = [string]$place.Text
+        if ($fixedBytes + $text.Length * 2L + 2L -le $maxBytes) { continue }
+        $reader = New-Object System.IO.StringReader($text)
+        while ($null -ne ($line = $reader.ReadLine())) {
+            if ($fixedBytes + ($line.Length + 1L) * 2L -gt $maxBytes) { throw (getContentIndexTooLargeMessage) }
+        }
+    }
+}
+
 function updateFolderContentIndex {
     # インデックスのフォルダ 1 つで、置かれた TSV（追加・更新した元のファイル）を本文インデックスのファイルに入れ、TSV を消す。
     # removeBooks に挙げた元のファイル（無くなったもの）は本文インデックスのファイルから外す。
@@ -733,7 +754,9 @@ function publishIndexFolders {
     param (
         $pending,
         [string]$indexRoot = $workspace.IndexDir,
-        $memory = $null
+        $memory = $null,
+        # フォルダの本文インデックスのファイルを書き終えた直後に、そのフォルダ（引数のキーのまま）を渡して呼ぶ（呼ぶ側がジャーナルに「出」を足す。無ければ呼ばない）
+        [scriptblock]$onPublished = $null
     )
 
     $skipped = New-Object System.Collections.Generic.List[hashtable]
@@ -754,9 +777,12 @@ function publishIndexFolders {
         $rel = if ($isRoot) { "" } else { $fullFolder.Substring($fullRoot.Length).TrimStart("\") }
         try {
             $memoryBooks = if ($null -ne $memory -and $memory.ContainsKey($folder)) { $memory[$folder] } else { $null }
+            # メモリの本文だけのフォルダは、置き場にまだ無い（置き場の TSV を置かないため）。本文インデックスを書く前に作る（置き場の下で途中にリンクが無いときだけ）
+            if ($null -ne $memoryBooks -and !(newDirectoryUnder $folder $indexRoot)) { throw "インデックスの置き場の外か、途中にリンクがあるため、インデックスのファイルを置けません: ${folder}" }
             $result = updateFolderContentIndex $folder ([string[]]@($pending[$folder])) $memoryBooks
             # 本文インデックスのファイルを書き終えたフォルダ
             $published.Add($folder)
+            if ($null -ne $onPublished) { & $onPublished $folder }
             # 高速化モジュール（DLL）が組み立てず、PowerShell の道でやり直したときは、理由をログに 1 行出す（色なしの記録）。
             # 同じフォルダ・同じ理由は、1 回のインデックス作成で 1 行だけ（ずっとやり直しになるフォルダで、まとめのたびに出さない）
             if ($result.Native -eq "fallback") {
@@ -1041,6 +1067,45 @@ function readContentIndexLinesAcrossParts {
         }
     }
     return @{ Rows = $rows.ToArray(); End = ($rows.Count -lt $count); Marks = $newMarks }
+}
+
+
+function findContentIndexBookHead {
+    # 元のファイル book の最初の場所（その場所の 1 行目がある所）を、本文インデックスのファイルから探す（ファイル名検索の行のプレビュー）。
+    # 探すのは root\relDir の、book の拡張子の本文インデックスのファイルだけ（番号の順）。cache（検索のキャッシュ）に内容があれば、ファイルを読み直さない。
+    # 見つかれば @{ Path（本文インデックスのファイル）; Location（場所の名前） }、無ければ $null（本文インデックスに入っていない＝検索できる文字が無い）。
+    # 読めないときは例外のまま投げる
+    param (
+        [string]$root,
+        [string]$relDir,
+        [string]$book,
+        $cache = $null
+    )
+
+    $dir = if ($relDir) { Join-Path $root.TrimEnd("\") $relDir } else { $root.TrimEnd("\") }
+    $longDir = toLongPath $dir
+    $extension = getContentIndexExtension $book
+    if (!$extension -or ![System.IO.Directory]::Exists($longDir)) { return $null }
+    $files = New-Object System.Collections.Generic.List[hashtable]
+    foreach ($file in [System.IO.Directory]::GetFiles($longDir, ${contentIndexFilePattern})) {
+        $name = readContentIndexFileName ([System.IO.Path]::GetFileName($file))
+        if ($null -ne $name -and [string]::Equals($name.Extension, $extension, [System.StringComparison]::Ordinal)) { $files.Add(@{ Path = $file; Part = $name.Part }) }
+    }
+    foreach ($file in @($files | Sort-Object { $_.Part })) {
+        $places = $null
+        $entry = $null
+        if ($null -ne $cache -and $cache.Texts.TryGetValue($file.Path, [ref]$entry) -and $entry.Count -ge 4) {
+            $info = [System.IO.FileInfo]::new($file.Path)
+            if ($entry[0] -eq $info.LastWriteTimeUtc.Ticks -and $entry[1] -eq $info.Length) { $places = getCachedContentIndexPlaces $entry }
+        }
+        if ($null -eq $places) { $places = readContentIndexPlaces (readContentIndexText $file.Path) }
+        foreach ($place in $places) {
+            if ((testSameName $place.Book $book) -and $place.FirstLine -eq 1) {
+                return @{ Path = (fromLongPath $file.Path); Location = $place.Location }
+            }
+        }
+    }
+    return $null
 }
 
 

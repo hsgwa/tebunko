@@ -23,7 +23,7 @@ flowchart TD
 - **渡し先:** 司令は、C# の部品を使えるか（`getNativeCore`）を 1 回だけ決め、`getIngestApp` に渡す（`getIngestApps`）。使えるなら `.xlsx`・`.xlsm` は Office を持たないワーカーに渡し、使えないなら今までどおり Excel の持ち主に渡す（[取り込みの並列化](parallel.md)）。取り込みのワーカーは司令の結果を受け取る（決め直さない）。
 - **Excel に回すかの決め方:** C# の読み手が読まなかった（`Done` が偽）ブックは、理由の種類（`Reason` の `:` より前。例 `not-zip`・`strict`・`unsupported-format`・`show-formulas`・`size`・`XmlException`）を名前にして回す。読んだブックの印（揮発性の関数のセル・Excel 以外の道具が作ったブック・表示形式を変える条件付き書式）は、今は回さず C# の字で取り込む（揮発性の関数と Excel 以外の道具は、保存された値で読むと決まっている）。回す範囲は判断層の `getXlsxNativeRoute` と、回す印の一覧 `$xlsxExcelMarks`（`indexer_decide.ps1`。今は空）で決める。印のあるブックも回すときは、印の名前（`volatile`・`foreign-calc`・`conditional-number-format`）を一覧に足す。C# で読む範囲を広げるときは、先に試験ブックと答えを足してから C# の読み手の見分けを直す。
 - **回し方:** Office を持たないワーカーは「Office が要る」の例外（`${officeRequiredMessage}`）にし、司令が同じファイルを Excel の持ち主（`getRerouteApp`）に渡し直す（Word・PowerPoint の回し直しと同じ仕組み）。Excel の持ち主は、回されたブックを C# で読み直さずに Excel で読む（`Task.Office` が真のファイル。`$script:officeAssigned`）。司令のスレッドで取り込むとき（ワーカーの数が 0）は、その場で Excel で読む。Office の無い PC では、回したブックは今までと同じ文言で失敗になる。
-- **書くもの:** シートの TSV は、C# が返した中身（`formatTsv` の後と同じ字）の末尾に CRLF を足し、BOM 付きの UTF-8 で、シート名（`toIndexFileName`）のファイルに書く（`prettyTsv` が書くのと同じバイト列）。空のシートは書かない。図形・コメント・ヘッダー/フッターは、C# の読み手が要ると返したとき（`NeedsObjectReader`）だけ、今の道と同じ読み手（`readWorkbookObjects` → `readWorkbookObjectUnits`）で読んで書く。作業フォルダのコピーは、読んだ後に消す（`invokeWithSourceCopy`）。
+- **書くもの:** シートの TSV は、C# が返した中身（`formatTsv` の後と同じ字）の末尾に CRLF を足し、シート名（`toIndexFileName`）の取り込みの TSV として書く（`writeIngestTsv`。Excel の道の `writeExcelSheetTsv` と同じ中身。取り込みのワーカーでは作業フォルダに書かずメモリに集めて司令に渡す。[入れ替えと書き出し](../index-data/publish.md#取り込んだ本文をメモリで司令に渡す)）。空のシートは書かない。図形・コメント・ヘッダー/フッターは、C# の読み手が要ると返したとき（`NeedsObjectReader`）だけ、今の道と同じ読み手（`readWorkbookObjects` → `readWorkbookObjectUnits`）で読んで書く。作業フォルダのコピーは、読んだ後に消す（`invokeWithSourceCopy`）。
 - **ログ:** 取り込みの始めの 1 行は、DLL を使うとき `Word・PowerPoint の文書と Excel のブック（.xlsx・.xlsm）は、C# の部品（DLL）で読みます。`。Excel に回したブックは、ファイルごとに `    Excel で読みます（高速化モジュールで読めない作り: <理由>）` を 1 行書く（理由は C# の読み手の理由の全文か印の名前。Excel の持ち主に回したときは、回し直し先の結果のログの頭に付ける。[警告・お知らせ](log-warnings.md)）。取り込みの終わりに、C# で読んだ件数と Excel に回した件数（理由の名前ごと）を 1 行書く（`Excel のブック: C# の部品で読んだ <数> 件 / Excel に回した <数> 件（<理由> <数>・…）`。`IngestTiming` の `AddNativeXlsx`）。受け渡しの口の `StageTimings.NativeXlsx` と perf の取り込みの結果（`NativeXlsxReads`）にも同じ件数を出す。
 - **確かめ:** `tests/tebunko/indexer/extract_office.Tests.ps1`（道の選び方は Mock で DLL の有無によらず。DLL のある run では、試験ブック（`tests/testdata/xlsx_answers`）を取り込んで、書いた TSV が Excel の答え（`save/`）とバイト単位で同じか、決めた理由で Excel の持ち主に回るか）と、`tests/tebunko/indexer/indexer.Tests.ps1`（DLL のある run で、起動口から .xlsx・.xlsm を Excel なしで取り込む。取り込みのスレッドの有無で本文インデックスが同じ）。
 
@@ -45,7 +45,7 @@ flowchart TD
 | 組み込みの通貨の書式 | `¥-1` | `($1)` | どちらにも作れる |
 | `=TODAY()` | 今日の日付（開くと計算し直す） | 今日の日付 | 最後に保存したときの日付 |
 | 列の幅が足りないセル | `####` や指数の表示 | 幅に関係ない値 | 幅に関係ない値 |
-| 表示形式を変える条件付き書式 | 条件に合う書式 | 元の書式 | 元の書式（印だけ付ける） |
+| 表示形式を変える条件付き書式 | 条件に合う書式 | 元の書式 | 元の書式（テキスト保存と同じ。Excel に回さない。印だけ付ける） |
 
 - 困ること: 索引の文字が違うと、同じ語で探しても当たる・当たらないが変わる。DLL のある PC では `2025/1/1` で当たり、無い PC では当たらない、ということが起きることがある。
 - 今の製品にも、もう食い違いがある: 画面は `2025/1/1`、索引は `1/1/2025`。[これからの形](#これからの形検討中) の「画面の表示」への切り替えは、これを直すための決定。
@@ -107,10 +107,10 @@ sequenceDiagram
     end
     S->>WB: Close(SaveChanges=False)
     loop 保存した各シート
-        S->>T: prettyTsv(UsedRange の行・列) → #lt;場所#gt;.tsv（内容が空なら出力しない）
+        S->>T: formatTsvFile(UsedRange の行・列) → #lt;場所#gt;.tsv の本文をメモリに集める（writeExcelSheetTsv・writeIngestTsv。内容が空なら集めない）
     end
-    S->>T: 図形・コメント・ヘッダー・フッター → #lt;シート名#gt;[shape].tsv・#lt;シート名#gt;[comment].tsv・#lt;シート名#gt;[header_footer].tsv
-    S->>I: 作業領域の *.tsv を work/publish/#lt;PID#gt; に集め、<br>インデックスのフォルダ（#lt;ファイル名#gt;）ごと入れ替える（publishTsv）<br>本文インデックスへは、フォルダの取り込みが終わってから入れる（publishIndexFolders）
+    S->>T: 図形・コメント・ヘッダー・フッター → #lt;シート名#gt;[shape].tsv・#lt;シート名#gt;[comment].tsv・#lt;シート名#gt;[header_footer].tsv の本文をメモリに集める
+    S->>I: 集めた本文を司令にメモリで渡す（collectIngestBook）<br>本文インデックスへは、フォルダの取り込みが終わってから入れる（publishIndexFolders）
     S->>L: 当該ファイルの行（状態 = 済、TSV数、抽出版）を追記
     alt 途中で例外が発生
         S->>L: 当該ファイルの行（状態 = 失敗、エラー）を追記
@@ -237,3 +237,6 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
   - 注意: `Local:=True` は Excel の言語と地域の設定に従うので、日本語以外の設定の PC では字が変わることがある。
   - CSV UTF-8（62）は、長いセル（32,000 字）が空になるので使わない。
   - この字は、試験ブックと Excel の答え（`tests/testdata/xlsx_answers/`。`tests/tebunko/indexer/xlsx_answers.Tests.ps1`）で確かめる。
+  - 答えは入った。`local/` が切り替えた後の字の正（`SaveAs(…, 42, …, Local:=True)` を `formatTsv` で整えたもの）。`display/`（Range.Text）は、差が出たときに理由を確かめる資料として残す。
+  - `Range.Find` との突き合わせも入った（`Office` タグ）。`local/` の空でないセルの字で、同じ行を Excel の検索（値で探す・セル全体の一致・大文字と小文字と全角と半角を区別する）で探し、そのセルに当たることを確かめる。比べる前に、フィルタを外し、行と列を表示して列幅を自動調整する（Range.Find は画面に見えている字で探し、隠れたセルには当たらないため）。当たらないのは、表示できない値（`#` だけ）・`*` の埋め・わざと違う保存値・条件付き書式・セルの中の CR・結合で隠れたセルの値だけで、テストの表に理由つきで載せる。
+  - 日本語以外の地域の設定の PC では、C# は読まずに Excel に回す（C# の表は日本語の規則だけを持つため。OS の地域の名前を頼みで渡す）。条件付き書式で表示形式が変わるブックは、Excel に回さない（`Local:=True` のテキスト保存も条件付き書式を効かせないので、回しても字は変わらない）。

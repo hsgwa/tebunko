@@ -10,11 +10,23 @@ function prettyTsv {
         [int]$firstColumn = 1
     )
 
-    $content = formatTsv ([System.IO.File]::ReadAllText((toLongPath $inputFilePath))) $firstRow $firstColumn
+    $content = formatTsvFile $inputFilePath $firstRow $firstColumn
     if ($content -eq "") {
         return $false
     }
 
     [System.IO.File]::WriteAllText((toLongPath $outputFilePath), "${content}`r`n", ${utf8Bom})
     return $true
+}
+
+function formatTsvFile {
+    # Excelが出力したTSV（UTF-16）を読んで整形した中身を返す（書かない。空なら ""）。prettyTsv と、取り込み（tebunko の writeExcelSheetTsv）が使う
+    #   firstRow, firstColumn: Excelが出力した範囲の左上のセルの行・列番号
+    param (
+        [string]$inputFilePath,
+        [int]$firstRow = 1,
+        [int]$firstColumn = 1
+    )
+
+    return (formatTsv ([System.IO.File]::ReadAllText((toLongPath $inputFilePath))) $firstRow $firstColumn)
 }
