@@ -66,7 +66,8 @@
 
 | 関数 | 入力 | 出力 | 概要 | 詳細 | 使用元 |
 |---|---|---|---|---|---|
-| `prettyTsv` | 入力パス, 出力パス, firstRow（既定 1）, firstColumn（既定 1） | bool | 入力（UTF-16）を読み、`formatTsv` して UTF-8（BOM 付き）で保存。内容が空なら保存せず `$false` | 同上 | インデックス作成 |
+| `prettyTsv` | 入力パス, 出力パス, firstRow（既定 1）, firstColumn（既定 1） | bool | 入力（UTF-16）を読み、`formatTsv` して UTF-8（BOM 付き）で保存。内容が空なら保存せず `$false` | 同上 | テスト・テストデータの答え |
+| `formatTsvFile` | 入力パス, firstRow（既定 1）, firstColumn（既定 1） | string | 入力（UTF-16）を読み、`formatTsv` した中身を返す（書かない。空なら ""）。`prettyTsv` と、取り込みの `writeExcelSheetTsv`（`extract_office.ps1`。中身を `writeIngestTsv` でメモリに集める）が使う | 同上 | インデックス作成 |
 
 ## テキストファイルの読み取り（`shared/core/text_file.ps1`）
 
@@ -159,7 +160,7 @@
 | `updateFolderContentIndex` | folder, removeBooks | 同上 | `convertFolderToContentIndex` を同じフォルダに書き、TSV を消す形で呼ぶ | 同上 | publishIndexFolders |
 | `findContentIndexFiles` | root, relPath, recurse | `@{Path; Root; RelDir; RelPath; Ticks; Size}` の配列 | フォルダ以下の本文インデックスのファイルを列挙し、フォルダの順・フォルダの中は名前の順に並べる（Path は `\\?\` 付き。Ticks・Size は読んだ内容を使い回してよいかの判定に使う） | [検索を速くする仕組み](../search/speed.md) | getContentIndexFiles |
 | `findIndexFoldersWithBooks` | root | string[] | 元のファイルごとのフォルダ（本文インデックスに入れる前の TSV）が直下にあるフォルダを返す（インデックス作成が途中で止まったとき） | [インデックスのファイルの形](../index-data/format.md#配置命名規則) | インデックス作成（開始時） |
-| `publishIndexFolders` | pending（フォルダ → 無くなった元のファイル名）, indexRoot | `@{ Count（書き出したフォルダの数）; Skipped（飛ばしたフォルダの `@{ Rel; Stage; Reason }`）; Published（本文インデックスのファイルを書き終えたフォルダ）; Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）}` | フォルダごとに、本文インデックスに書き（`updateFolderContentIndex`）、TSV を消し。フォルダの 1 つが失敗しても例外にせず、そのフォルダを飛ばして残りを続け、ログに黄色で出す（本文インデックスを書き終える前なら何も書き換えない） | 同上 | インデックス作成（indexer_run.ps1 の flushPending） |
+| `publishIndexFolders` | pending（フォルダ → 無くなった元のファイル名）, indexRoot, memory（フォルダ → メモリの本文）, onPublished（フォルダを書き終えた直後に呼ぶ） | `@{ Count（書き出したフォルダの数）; Skipped（飛ばしたフォルダの `@{ Rel; Stage; Reason }`）; Published（本文インデックスのファイルを書き終えたフォルダ）; Requeued（取り込み直しにする元のファイルの、インデックスからの相対パス）}` | フォルダごとに、本文インデックスに書き（`updateFolderContentIndex`）、TSV を消し。フォルダの 1 つが失敗しても例外にせず、そのフォルダを飛ばして残りを続け、ログに黄色で出す（本文インデックスを書き終える前なら何も書き換えない） | 同上 | インデックス作成（indexer_run.ps1 の flushPending） |
 | `readContentIndexLines` | path, book, location, firstLine, count, cache, marks | `@{Rows; End; Marks}` | 本文インデックスのファイルの中の元のファイル book・場所 location の firstLine 行目から count 行を返す（行の数え方は検索と同じ。`Rows` は `@{LineNumber; Line}` の並び。`End` は count 行に満たなかった＝その先にもう行が無い）。cache（`newTsvTextCache`）に同じ本文インデックスのファイルの内容があれば読み直さない。無ければ、`marks`（前に読んだときの控え。ファイルのパス・更新日時・サイズ・場所の一覧・場所ごとの 200 行ごとの文字の位置）が今のファイルのものである間は、場所の一覧を使い回し、控えのうち目当てに一番近い所から必要な行までだけを読む（`readContentIndexRange`）。`marks` が無い・別のファイルのもの・更新日時かサイズが違うとき、範囲を読めないとき、読んでいる間にファイルが置き換わったときは、ファイルの全体を読む（初めて開くファイルの最初の読みはこれに当たる）。更新した控えを `Marks` で返す（引数で渡し戻り値で受ける。複数のスレッドで動くため `$script:` に持たない。渡された控えは書き換えない）。更新日時もサイズも同じまま中身だけが書き換わったファイルは、控えが古いことを見分けられない。読めない・見つからなければ空 | [選択行のプレビュー](../gui/preview.md) | readContentIndexLinesAcrossParts |
 | `readContentIndexLinesAcrossParts` | path, book, location, firstLine, count, cache, marks | `@{Rows; End; Marks}` | `readContentIndexLines` と同じだが、場所が複数の塊のファイル（版 3）に分かれているときは、前の塊・続きの塊のファイルも読み、行の番号を場所の中の通しの番号で返す。分けたファイルでなければ `readContentIndexLines` をそのまま呼ぶ | [選択行のプレビュー](../gui/preview.md) | 画面 |
 | `readContentIndexHeadPlace` | path, chars（既定 8192） | `@{Split; Place}` / null | 本文インデックスのファイルの先頭だけを読み、分けた塊のファイルか（版 3）と、最初の場所（`readContentIndexPlaces` の 1 件。頭の場所が開いてよい名前でなく一覧に無いときは `$null`）を返す。読めなければ `$null` | 同上 | readContentIndexLinesAcrossParts, getContentIndexSplitChain |

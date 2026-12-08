@@ -754,7 +754,9 @@ function publishIndexFolders {
     param (
         $pending,
         [string]$indexRoot = $workspace.IndexDir,
-        $memory = $null
+        $memory = $null,
+        # フォルダの本文インデックスのファイルを書き終えた直後に、そのフォルダ（引数のキーのまま）を渡して呼ぶ（呼ぶ側がジャーナルに「出」を足す。無ければ呼ばない）
+        [scriptblock]$onPublished = $null
     )
 
     $skipped = New-Object System.Collections.Generic.List[hashtable]
@@ -780,6 +782,7 @@ function publishIndexFolders {
             $result = updateFolderContentIndex $folder ([string[]]@($pending[$folder])) $memoryBooks
             # 本文インデックスのファイルを書き終えたフォルダ
             $published.Add($folder)
+            if ($null -ne $onPublished) { & $onPublished $folder }
             # 高速化モジュール（DLL）が組み立てず、PowerShell の道でやり直したときは、理由をログに 1 行出す（色なしの記録）。
             # 同じフォルダ・同じ理由は、1 回のインデックス作成で 1 行だけ（ずっとやり直しになるフォルダで、まとめのたびに出さない）
             if ($result.Native -eq "fallback") {

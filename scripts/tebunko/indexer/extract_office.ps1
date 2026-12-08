@@ -124,11 +124,42 @@ function writeIngestTsv {
     )
 
     $sink = $script:ingestTsvSink
-    if ($null -ne $sink -and ${tmpDir} -and (testSameName ([System.IO.Path]::GetDirectoryName($path)) ${tmpDir})) {
+    if ($null -ne $sink -and (testIngestTmpDir ([System.IO.Path]::GetDirectoryName($path)))) {
         $sink[[System.IO.Path]::GetFileName($path)] = $text
         return
     }
     [System.IO.File]::WriteAllText((toLongPath $path), $text, ${utf8Bom})
+}
+
+function testIngestTmpDir {
+    # フォルダ dir が作業フォルダ（${tmpDir}）か。どちらも完全なパスにそろえてから比べる（\\?\ の有無・. や .. ・区切りの違いで外さないため）
+    param (
+        [string]$dir
+    )
+
+    if (!${tmpDir} -or !$dir) {
+        return $false
+    }
+    $full = { param ($path) [System.IO.Path]::GetFullPath((fromLongPath $path)).TrimEnd("\") }
+    return (testSameName (& $full $dir) (& $full ${tmpDir}))
+}
+
+function writeExcelSheetTsv {
+    # Excel が保存したシートの TSV（UTF-16。inputPath）を整え（formatTsvFile。prettyTsv と同じ）、取り込みの TSV（outputPath）として書く（writeIngestTsv）。
+    # 中身が空なら書かずに $false を返す
+    param (
+        [string]$inputPath,
+        [string]$outputPath,
+        [int]$firstRow,
+        [int]$firstColumn
+    )
+
+    $content = formatTsvFile $inputPath $firstRow $firstColumn
+    if ($content -eq "") {
+        return $false
+    }
+    writeIngestTsv $outputPath "${content}`r`n"
+    return $true
 }
 
 function copyDataRangeToTempSheet {
@@ -353,9 +384,9 @@ function extractWorkbook {
         if (!(testOfficeOutput (readFileHead $sheet[0]) "UnicodeText")) {
             throw ${officeOutputEncryptedMessage}
         }
-        # Excel が出力した TSV（UTF-16）を整える（prettyTsv と同じ。書くのは writeIngestTsv。空なら書かない）
-        $content = formatTsv ([System.IO.File]::ReadAllText((toLongPath $sheet[0]))) $sheet[2] $sheet[3]
-        if ($content -ne "") { writeIngestTsv $sheet[1] "${content}`r`n"; $count++ }
+        if (writeExcelSheetTsv $sheet[0] $sheet[1] $sheet[2] $sheet[3]) {
+            $count++
+        }
         Remove-Item -LiteralPath $sheet[0] -Force
     }
     if ($null -ne $objectUnits) {

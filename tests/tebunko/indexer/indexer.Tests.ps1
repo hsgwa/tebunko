@@ -530,6 +530,8 @@ Describe "indexer.ps1（後回しの司令の流れ。実際のPowerPointは使�
             if ($global:testUserPptOpen) {
                 throw (New-Object System.InvalidOperationException "PowerPoint$global:testOfficeAppInUseMessage")
             }
+            # 取り込んだことにする本文を 1 つ集める（本物の抽出と同じ書き口）
+            writeIngestTsv (Join-Path ${tmpDir} (toIndexFileName "スライド001")) "スライドの文字`r`n"
             return 1
         } -ParameterFilter { $sourcePath -like "*.ppt" }
         Mock stopAllApps {}
@@ -2547,13 +2549,13 @@ Describe "取り込みのジャーナルの復旧と書き出し（flushPendingP
         Should -Invoke publishIndexFolders -Times 1 -Exactly -Scope It -ParameterFilter { ((@($pending.Keys) | Sort-Object) -join "|") -eq $script:expectedKeys }
     }
 
-    It "取り込みを終えたのに書き出す前に止まった仕事のうち、本文が置き場の TSV にも本文インデックスにも無いものを取り込み直しにする（<name>）" -TestCases @(
-        @{ name = "行が「済」のものだけ。書き出して「出」を足す前に、取り込み一覧に未取り込み・エラー空で残す"; withStatus = $true; expected = @("営業\b.xlsx") }
-        @{ name = "取り込み一覧の前回の行を渡さないときは、行の状態を見ず、取り込み一覧は直さない"; withStatus = $false; expected = @("営業\b.xlsx", "営業\c.xlsx", "営業\d.xlsx") }
+    It "取り込みを終えたのに書き出す前に止まった仕事のうち、本文が置き場の TSV に無いものを取り込み直しにする（<name>）" -TestCases @(
+        @{ name = "行が「済」のものだけ。書き出して「出」を足す前に、取り込み一覧に未取り込み・エラー空で残す"; withStatus = $true; expected = @("営業\b.xlsx", "営業\e.xlsx") }
+        @{ name = "取り込み一覧の前回の行を渡さないときは、行の状態を見ず、取り込み一覧は直さない"; withStatus = $false; expected = @("営業\b.xlsx", "営業\c.xlsx", "営業\d.xlsx", "営業\e.xlsx") }
     ) {
         param ($name, $withStatus, $expected)
-        # a は置き場に TSV がある（今の取り込み。書き出しの中で TSV を消しても取り込み直さない）。b・c は TSV が無い（本文をメモリで持っていて消えた）。
-        # c は失敗の行。d は取り込み一覧に行が無い（取り込み中に止まった）。e は TSV が無いが本文インデックスにある（まとめの途中で止まった）
+        # a は置き場に TSV がある（書き出しの中で TSV を消しても取り込み直さない）。b・c は TSV が無い（本文をメモリで持っていて消えた）。
+        # c は失敗の行。d は取り込み一覧に行が無い（取り込み中に止まった）。e は TSV が無く、本文インデックスには更新する前の古い本文がある（［更新］で変わり、新しい本文が消えた）
         $rc = newRecoverEnv @("始`t営業\a.xlsx`t1", "始`t営業\b.xlsx`t1", "始`t営業\c.xlsx`t1", "始`t営業\d.xlsx`t1", "始`t営業\e.xlsx`t1")
         $workspace = $rc.Workspace
         writeContentIndexFile "$($workspace.IndexDir)\営業\content_index.xlsx.001.tsv" (convertToContentIndexText @(@{ Name = "e.xlsx"; Places = @(@{ Place = "S"; Text = "e`n" }) }))
@@ -2582,11 +2584,13 @@ Describe "取り込みのジャーナルの復旧と書き出し（flushPendingP
             # 取り込み一覧に残したので、印は空。書き出しの前に保存してある
             $rc.Pending.Requeued.Count | Should -Be 0
             $script:stateAtPublish | Should -Be ${stateNew}
-            $saved.Rows["営業\b.xlsx"].状態 | Should -Be ${stateNew}
-            $saved.Rows["営業\b.xlsx"].エラー | Should -Be ""
+            foreach ($rel in $expected) {
+                $saved.Rows[$rel].状態 | Should -Be ${stateNew} -Because $rel
+                $saved.Rows[$rel].エラー | Should -Be "" -Because $rel
+            }
             $saved.Rows["営業\c.xlsx"].状態 | Should -Be ${stateFailed}
             $saved.Rows["営業\c.xlsx"].エラー | Should -Be "読めない"
-            foreach ($rel in @("営業\a.xlsx", "営業\e.xlsx")) { $saved.Rows[$rel].状態 | Should -Be ${stateDone} -Because $rel }
+            $saved.Rows["営業\a.xlsx"].状態 | Should -Be ${stateDone}
         } else {
             @($rc.Pending.Requeued | Sort-Object) | Should -Be $expected
             $saved.Rows["営業\b.xlsx"].状態 | Should -Be ${stateDone}

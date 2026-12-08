@@ -182,6 +182,10 @@ function collectIngestBook {
     foreach ($entry in $script:ingestTsvSink.GetEnumerator()) {
         $places.Add(@{ Place = (convertIndexFileNameToPlace ([System.IO.Path]::GetFileNameWithoutExtension($entry.Key))); Text = [string]$entry.Value; File = [string]$entry.Key })
     }
+    if ($places.Count -eq 0 -and [int]$result.TsvCount -gt 0) {
+        # 抽出は場所を書いたと返したのに、1 つも集まっていない（書き先が作業フォルダと見なされなかった）。空の本文で「済」にしない
+        throw "取り込んだ本文を集められませんでした（作業フォルダ: ${tmpDir}）。"
+    }
     assertContentIndexBookTextsFit $name $places
     $result.Book = @{ Name = $name; Places = $places.ToArray() }
     $watch.Stop()
@@ -197,8 +201,7 @@ function invokeIngestTask {
         $channel = $null   # 受け渡しの口。Stop が立っていれば、取り込まずに Stopped を返す
     )
 
-    # Reroute: Office を使わずに読めなかった（中身が旧形式・パスワード付き）。司令が Word・PowerPoint の持ち主に回し直す
-    # Postponed: 利用者のPowerPointが起動していて使えなかった。司令が「未取り込み」のまま次回に回す
+    # Reroute: Office を使わずに読めなかった（中身が旧形式・パスワード付き）。司令が Word・PowerPoint の持ち主に回し直す。Postponed: 利用者のPowerPointが起動していて使えなかった。司令が「未取り込み」のまま次回に回す
     # Stopped: 中止を求められて取り込まなかった・取り込みを打ち切った。失敗にせず、司令が「未取り込み」のまま次回に回す（インデックスは変えない）
     $result = @{ RelPath = $task.RelPath; Ok = $false; Reroute = $false; Postponed = $false; Stopped = $false; TsvCount = 0; Message = ""; TimedOut = $false; ExtractVersion = ""; Log = ""; Timing = $null; Book = $null }
     if ($task.ContainsKey("Office")) {
@@ -293,7 +296,8 @@ function invokeIngestTask {
         if (!$script:officeUnavailable -and $appName -and !(testWorkerAbandoned)) {
             try { [void](handOverForeignApp $appName) } catch {}
         }
-        $result.TimedOut = [bool]$script:officeWatchdog.State.TimedOut; $script:ingestTsvSink = $null
+        $result.TimedOut = [bool]$script:officeWatchdog.State.TimedOut
+        $script:ingestTsvSink = $null
         $script:indexerLog = $previousLog
         $result.Log = $log.ToString()
     }
@@ -520,6 +524,21 @@ function flushPendingPublish {
     }
 }
 
+function addIngestedBook {
+    # 取り込めた元のファイル（result）のフォルダを書き出し待ちにし、本文（result.Book）があればメモリで持つ（持つ量が上限を超えたら、いちばん多いフォルダを置き場の TSV に書き出す）
+    param (
+        $pending,
+        [hashtable]$result
+    )
+
+    if ($null -eq $result.Book) {
+        $pending.Add($result.RelPath, $false)
+        return
+    }
+    $pending.AddBook($result.RelPath, $result.Book)
+    limitPendingMemory $pending
+}
+
 # 司令がメモリで持つ本文の上限（UTF-16 のバイト数）。超えたら、いちばん多く持っているフォルダの本文を置き場の TSV に書き出す（limitPendingMemory）
 $script:pendingMemoryMaxBytes = 128MB
 
@@ -534,7 +553,7 @@ function limitPendingMemory {
     while ($pending.MemoryBytes -gt $maxBytes) {
         $folder = $pending.GetLargestMemoryFolder()
         if (!$folder) { break }
-        $pending.AddRequeued((spillMemoryBooks ($pending.TakeMemory([string[]]@($folder))) @()))
+        $pending.AddSpillFailed((spillMemoryBooks ($pending.TakeMemory([string[]]@($folder))) @()))
     }
 }
 
@@ -542,7 +561,7 @@ function spillMemoryBooks {
     # メモリで持っていた本文（memory。フォルダ → 本文 @{ Name; Places（@{ Place; Text; File }） } の配列）のうち、keep に無いフォルダの分を、
     # 今の形で置き場の元のファイルごとのフォルダ（TSV）に書き出し、memory から外す（2 回呼んでも 2 回は書かない）。
     # 書くのは、出力用のフォルダの下の spill に TSV を書いてから、取り込みと同じ入れ替え（publishTsv）で置き場に入れる。
-    # 書けなかった元のファイルはログに出して続け、そのインデックスからの相対パスを返す（呼ぶ側が取り込み直しにする。pending.AddRequeued）
+    # 書けなかった元のファイルはログに出して続け、そのインデックスからの相対パスを返す（呼ぶ側が取り込み直しにし、そのフォルダに「出」を足さない。pending.AddSpillFailed）
     param (
         $memory,
         [string[]]$keep
@@ -590,42 +609,56 @@ function publishFlushable {
     if ($flush.Count -eq 0) {
         return
     }
-    $publishedRels = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     # 取り込みのワーカーがメモリで渡した本文も、まとめに渡す。書き出せなかったフォルダの本文は、置き場の TSV に書き出す（次の回にまとめ直す今の決まりのまま）
     $memory = $pending.TakeMemory([string[]]@($flush.Keys))
+    # 「出」は、フォルダを書き終えた直後に足す（publishIndexFolders の onPublished。書き終えてから「出」までに止まって、まとめ済みの元のファイルを
+    # 次の回に取り込み直しにしないため）。呼び出しの中の名前（$pending など）と重ならない名前で渡す
+    $publishWritten = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $publishJournal = $journal
+    $publishPending = $pending
+    $onPublished = { param ($folder) addPublishedRecord $publishJournal $publishPending $publishWritten $folder }
     try {
         # 外す予定の記録を先に残す（書き出しが落ちる・強制終了しても、次の回に外し直せるように）
         savePendingRemovals $pending
-        $published = publishIndexFolders $flush $workspace.IndexDir $memory
-        $pending.AddRequeued((spillMemoryBooks $memory ([string[]]@($published.Published))))
+        $published = publishIndexFolders $flush $workspace.IndexDir $memory $onPublished
+        foreach ($folder in @($published.Published | Where-Object { $_ })) { addPublishedRecord $journal $pending $publishWritten ([string]$folder) }
+        $pending.AddSpillFailed((spillMemoryBooks $memory ([string[]]@($publishWritten))))
         $pending.AddRequeued([string[]]@($published.Requeued))
         # 書き終えたフォルダの分だけ記録から外す（飛ばしたフォルダの分は残る）
         $pending.MarkPublished([string[]]@($published.Published), $flush)
         savePendingRemovals $pending
-        foreach ($folder in @($published.Published | Where-Object { $_ })) {
-            [void]$publishedRels.Add((getIndexFolderRel ([string]$folder)))
-        }
     } catch {
         writeIndexerLog "    インデックスをまとめられませんでした（次のインデックス作成でまとめ直します）: $($_.Exception.Message)" "Yellow"
-        $pending.AddRequeued((spillMemoryBooks $memory @()))
-        foreach ($folder in $flush.Keys) {
-            $rel = getIndexFolderRel $folder
-            if ($rel -ne "" -and $null -ne $Failed) {
-                $Failed.Add($rel)
-            }
-        }
+        # 書き終えたフォルダ（「出」を足したもの）の本文は書き出さない
+        $pending.AddSpillFailed((spillMemoryBooks $memory ([string[]]@($publishWritten))))
+    }
+    if ($null -eq $Failed) {
         return
     }
     foreach ($folder in $flush.Keys) {
         $rel = getIndexFolderRel $folder
-        if ($rel -eq "") {
-            continue
-        }
-        if ($publishedRels.Contains($rel)) {
-            $journal.AddRecord((convertToIngestJournalLine "出" @($rel)))
-        } elseif ($null -ne $Failed) {
+        if ($rel -ne "" -and !$publishWritten.Contains($folder)) {
             $Failed.Add($rel)
         }
+    }
+}
+
+function addPublishedRecord {
+    # 本文インデックスに書き終えたフォルダ（folder）を written に入れ、ジャーナルに「出」を足す（1 回だけ）。インデックスの置き場そのもの（相対パスが空）と、
+    # この回にメモリの本文を置き場に書き出せなかった元のファイルのあるフォルダ（pending.SpillFailed）には足さない（次の始めに、その元のファイルを取り込み直しにするため）
+    param (
+        $journal,
+        $pending,
+        $written,
+        [string]$folder
+    )
+
+    if (!$written.Add($folder)) {
+        return
+    }
+    $rel = getIndexFolderRel $folder
+    if ($rel -ne "" -and !$pending.SpillFailed.Contains($folder)) {
+        $journal.AddRecord((convertToIngestJournalLine "出" @($rel)))
     }
 }
 
@@ -700,10 +733,10 @@ function recoverIngestJournal {
 
 function requeueUnmergedIngested {
     # 前の回に取り込みを始め、そのフォルダを本文インデックスに書き出していない元のファイル（relPaths。getIngestJournalUnmerged）のうち、
-    # 取り込みを終えた（取り込み一覧の行が「済」）のに、本文が置き場の TSV（元のファイルごとのフォルダ）にも、そのフォルダの本文インデックスにも無いものを、
-    # 取り込み直しにする（pending.Requeued に足す。取り込み一覧は applyStartupRequeued が直す）。本文をメモリで持っていて消えたもの。
-    # 取り込み一覧は「済」のままなので、そのままだと検索に出ない。まとめの途中で止まり、TSV を消した後に「出」が無いだけのものは、本文インデックスにあるので外す。
-    # status（取り込み一覧の前回の行）を渡さないときは、行の状態を見ない
+    # 取り込みを終えた（取り込み一覧の行が「済」）のに、本文が置き場の TSV（元のファイルごとのフォルダ）に無いものを、
+    # 取り込み直しにする（pending.Requeued に足す。取り込み一覧は applyStartupRequeued が直す）。本文をメモリで持っていて、本文インデックスに入る前に消えたもの。
+    # 本文インデックスに同じ名前があっても、更新する前の古い本文のことがあるので取り込み直す（「出」はフォルダを書き終えた直後に足すので、
+    # まとめ終えたフォルダの元のファイルはここに来ない）。status（取り込み一覧の前回の行）を渡さないときは、行の状態を見ない
     param (
         $pending,
         [string[]]$relPaths,
@@ -714,31 +747,10 @@ function requeueUnmergedIngested {
         if ($null -ne $status -and (!$status.Rows.ContainsKey($rel) -or [string]$status.Rows[$rel].状態 -ne ${stateDone})) {
             continue
         }
-        if (![System.IO.Directory]::Exists((toLongPath (getBookDir $rel))) -and !(testContentIndexHasBook $rel)) {
+        if (![System.IO.Directory]::Exists((toLongPath (getBookDir $rel)))) {
             $pending.AddRequeued([string[]]@($rel))
         }
     }
-}
-
-function testContentIndexHasBook {
-    # 元のファイル（インデックスからの相対パス rel）が、そのフォルダ・その拡張子の本文インデックスのファイル（分けた塊を含む）に入っているか。
-    # 名前だけを流れで読む（readContentIndexBookNamesStreaming）。読めないファイルは入っていないものとする（取り込み直しの側に倒す）
-    param (
-        [string]$rel
-    )
-
-    $folder = toLongPath ([System.IO.Path]::GetDirectoryName((getBookDir $rel)))
-    $name = [System.IO.Path]::GetFileName($rel)
-    if (![System.IO.Directory]::Exists($folder)) {
-        return $false
-    }
-    $pattern = "${contentIndexFileNamePrefix}.$(getContentIndexExtension $rel).*.tsv"
-    foreach ($file in [System.IO.Directory]::GetFiles($folder, $pattern)) {
-        foreach ($bookName in @(readContentIndexBookNamesStreaming $file)) {
-            if ([string]::Equals([string]$bookName, $name, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
-        }
-    }
-    return $false
 }
 
 function selectFinishStatusRows {
@@ -977,7 +989,7 @@ function completeIngestJob {
             }
         }
         if ($result.Ok) {
-            if ($null -ne $result.Book) { $pending.AddBook($result.RelPath, $result.Book); limitPendingMemory $pending } else { $pending.Add($result.RelPath, $false) }
+            addIngestedBook $pending $result
             writeIndexerLog "    TSV $($result.TsvCount) 件を作成しました。"
             $row.状態 = ${stateDone}
             $row.TSV数 = [string]$result.TsvCount
@@ -1510,10 +1522,10 @@ function invokeIndexerBody {
         $script:officeRecordDir = $null
         $script:officeOwnDir = $null
         $script:onOfficeHandOver = $null
-        removeTmpDir
-        # 取り込んだ TSV は、中止したときも残さず本文インデックスのファイルに入れる（残すとインデックスの容量が倍になる）
+        # 取り込んだ本文は、中止したときも残さず本文インデックスのファイルに入れる。作業フォルダ・出力用のフォルダは、まとめ（spill を使う）の後で消す
         reportIngestProgress $run -Finish -Status "インデックスをまとめています…"
         flushPendingPublish $pending $journal -All
+        removeTmpDir
         reportIngestProgress $run -Finish -Status "更新の記録を書き直しています…"
         # 取り込みの直前に無くなっていたファイルの行は除く（次回の検索でも見つからず、インデックスも削除済み）。
         # 書き直し終えたら「終」を足す（書き直しの途中で止まっても、印があるので、次の始めは取り込み中だった仕事を全部やり直す側に倒れる）

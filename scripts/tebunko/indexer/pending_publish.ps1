@@ -19,8 +19,12 @@ class PendingPublish {
     # MemoryBytes は持っている本文の大きさの合計（文字数 × 2。UTF-16 のバイト数）
     hidden [System.Collections.Generic.Dictionary[string,object]]$Memory
     [long]$MemoryBytes = 0
+    # メモリの本文を置き場に書き出せなかった元のファイルのあるフォルダ（フルパス）。この回は、本文インデックスに書き出せても「出」を足さない
+    # （強制終了しても、次のインデックス作成の始めに、その元のファイルを取り込み直しにするため）
+    [System.Collections.Generic.HashSet[string]]$SpillFailed
 
     PendingPublish() {
+        $this.SpillFailed = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
         $this.Memory = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
         $this.Requeued = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
         $this.Unpublished = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -123,6 +127,14 @@ class PendingPublish {
         $bytes = 0L
         foreach ($place in @($book.Places)) { $bytes += ([string]$place.Text).Length * 2L }
         return $bytes
+    }
+
+    [void] AddSpillFailed([string[]]$relPaths) {
+        # メモリの本文を置き場に書き出せなかった元のファイル（インデックスからの相対パス）を取り込み直しにし、そのフォルダには「出」を足さない印を付ける
+        $this.AddRequeued($relPaths)
+        foreach ($relPath in $relPaths) {
+            if ($relPath) { [void]$this.SpillFailed.Add([System.IO.Path]::GetDirectoryName((getBookDir $relPath))) }
+        }
     }
 
     [void] AddRequeued([string[]]$relPaths) {

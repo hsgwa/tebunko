@@ -46,7 +46,7 @@ sequenceDiagram
     end
     S->>WB: Close(SaveChanges=False)
     loop 保存した各シート
-        S->>T: formatTsv(UsedRange の行・列) → #lt;場所#gt;.tsv の本文をメモリに集める（writeIngestTsv。内容が空なら集めない）
+        S->>T: formatTsvFile(UsedRange の行・列) → #lt;場所#gt;.tsv の本文をメモリに集める（writeExcelSheetTsv・writeIngestTsv。内容が空なら集めない）
     end
     S->>T: 図形・コメント・ヘッダー・フッター → #lt;シート名#gt;[shape].tsv・#lt;シート名#gt;[comment].tsv・#lt;シート名#gt;[header_footer].tsv の本文をメモリに集める
     S->>I: 集めた本文を司令にメモリで渡す（collectIngestBook）<br>本文インデックスへは、フォルダの取り込みが終わってから入れる（publishIndexFolders）
