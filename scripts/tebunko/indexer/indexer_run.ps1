@@ -567,15 +567,21 @@ function recoverIngestJournal {
     # 中止を求められていれば、書き出しは飛ばして次回に回す（段の途中では止めない）。
     # 戻り値: @{ Resume = やり直す仕事（@{ RelPath; Count } の List）; Unpublished = まだ書き出していないフォルダ（インデックスからの相対）。
     # 次の回のジャーナルに「未」で持ち越す }
+    # 前の回に取り込みを終えたのに、書き出す前に止まって本文が置き場に無い元のファイルは、取り込み直しにする（requeueUnmergedIngested。status は取り込み一覧の前回の行）
     param (
         $ledger,
         $journal,
         $pending,
         $channel,
-        $reporter
+        $reporter,
+        $status = $null
     )
 
     $recovery = convertFromIngestJournal ($journal.ReadPrevious()) ($ledger.ReadRelPaths()) ${indexFormatVersion}
+    # 置き場を見るので、残りのフォルダを書き出して TSV を消す前に決める。書き出して「出」を足す前に取り込み一覧に残す
+    # （残す前に止まると、次の回は出の付いたフォルダの仕事を選ばず、「済」のまま本文が無くなる）
+    requeueUnmergedIngested $pending (getIngestJournalUnmerged $recovery) $status
+    if ($null -ne $status) { applyStartupRequeued $ledger $pending $status }
     $resume = New-Object System.Collections.Generic.List[hashtable]
     $resumeNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($item in @($recovery.Resume)) {
@@ -622,6 +628,49 @@ function recoverIngestJournal {
     }
     flushLeftovers $pending $journal $reporter $leftover -Stop:([bool]$channel.Stop) -Failed $unpublished
     return @{ Resume = $resume; Unpublished = $unpublished.ToArray() }
+}
+
+function requeueUnmergedIngested {
+    # 前の回に取り込みを始め、そのフォルダを本文インデックスに書き出していない元のファイル（relPaths。getIngestJournalUnmerged）のうち、
+    # 取り込みを終えた（取り込み一覧の行が「済」）のに、本文が置き場の TSV（元のファイルごとのフォルダ）にも、そのフォルダの本文インデックスにも無いものを、
+    # 取り込み直しにする（pending.Requeued に足す。取り込み一覧は applyStartupRequeued が直す）。本文をメモリで持っていて消えたもの。
+    # 取り込み一覧は「済」のままなので、そのままだと検索に出ない。まとめの途中で止まり、TSV を消した後に「出」が無いだけのものは、本文インデックスにあるので外す。
+    # status（取り込み一覧の前回の行）を渡さないときは、行の状態を見ない
+    param (
+        $pending,
+        [string[]]$relPaths,
+        $status = $null
+    )
+
+    foreach ($rel in @($relPaths | Where-Object { $_ })) {
+        if ($null -ne $status -and (!$status.Rows.ContainsKey($rel) -or [string]$status.Rows[$rel].状態 -ne ${stateDone})) {
+            continue
+        }
+        if (![System.IO.Directory]::Exists((toLongPath (getBookDir $rel))) -and !(testContentIndexHasBook $rel)) {
+            $pending.AddRequeued([string[]]@($rel))
+        }
+    }
+}
+
+function testContentIndexHasBook {
+    # 元のファイル（インデックスからの相対パス rel）が、そのフォルダ・その拡張子の本文インデックスのファイル（分けた塊を含む）に入っているか。
+    # 名前だけを流れで読む（readContentIndexBookNamesStreaming）。読めないファイルは入っていないものとする（取り込み直しの側に倒す）
+    param (
+        [string]$rel
+    )
+
+    $folder = toLongPath ([System.IO.Path]::GetDirectoryName((getBookDir $rel)))
+    $name = [System.IO.Path]::GetFileName($rel)
+    if (![System.IO.Directory]::Exists($folder)) {
+        return $false
+    }
+    $pattern = "${contentIndexFileNamePrefix}.$(getContentIndexExtension $rel).*.tsv"
+    foreach ($file in [System.IO.Directory]::GetFiles($folder, $pattern)) {
+        foreach ($bookName in @(readContentIndexBookNamesStreaming $file)) {
+            if ([string]::Equals([string]$bookName, $name, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+        }
+    }
+    return $false
 }
 
 function selectFinishStatusRows {
@@ -1076,7 +1125,7 @@ function invokeIndexerBody {
     # 前回のジャーナルから、前回止まった跡（始めて終わらなかった仕事・書き出していないフォルダ）を読み、書き出していないフォルダと
     # 外し終えていない削除を先に書き出す（中止を求められていれば、TSV を探す段と書き出しは飛ばして次回に回す。段の途中では止めない）
     $journal = [IngestJournal]::new($workspace.JournalFile)
-    $recovered = recoverIngestJournal $ledger $journal $pending $channel $reporter
+    $recovered = recoverIngestJournal $ledger $journal $pending $channel $reporter $status
     $resume = $recovered.Resume
     applyStartupRequeued $ledger $pending $status
 
