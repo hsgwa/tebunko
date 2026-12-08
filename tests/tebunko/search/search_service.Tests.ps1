@@ -222,15 +222,22 @@ Describe "invokeSearchRequest（ファイル名も検索する）" -Tag Io {
         }
     }
 
-    It "済のファイルの名前のヒットを、本文のヒットより前に入れる" {
+    It "済と失敗のファイルの名前のヒットを、本文のヒットより前に入れる（既定はファイルの名前だけを照合する）" {
         $request = invokeNameRequest "単価" 0
         $hits = takeHits $request
-        @($hits | ForEach-Object { "$($_.Book)|$($_.LineNumber)" }) | Should -Be @("単価メモ.txt|0", "単価表.xlsx|0", "単価表.xlsx|1", "見積.docx|1")
-        $hits[0].Line | Should -Be "sub\単価メモ.txt"
+        @($hits | ForEach-Object { "$($_.Book)|$($_.LineNumber)" }) | Should -Be @("単価メモ.txt|0", "単価の失敗.xlsx|0", "単価表.xlsx|0", "単価表.xlsx|1", "見積.docx|1")
+        $hits[0].Line | Should -Be "単価メモ.txt"
         $hits[0].Location | Should -Be ""
-        $request.HitTotal | Should -Be 4
-        $request.FileNames.Count | Should -Be 3
+        $hits[0].IngestFailed | Should -Be $false
+        $hits[1].IngestFailed | Should -Be $true
+        $request.HitTotal | Should -Be 5
+        $request.FileNames.Count | Should -Be 4
         $request.FileNamesStamp | Should -Not -BeNullOrEmpty
+    }
+
+    It "フォルダ名も含むなら、該当行はインデックス名の下からの相対パス" {
+        $request = invokeNameRequest "sub" 0 @{ IncludeFileNames = $true; IncludeFolderNames = $true }
+        @((takeHits $request) | ForEach-Object { "$($_.Line)|$($_.FolderMatch)" }) | Should -Be @("sub\見積.docx|True", "sub\単価メモ.txt|True")
     }
 
     It "オフなら名前を照合しない" {
@@ -244,12 +251,12 @@ Describe "invokeSearchRequest（ファイル名も検索する）" -Tag Io {
         $request = invokeNameRequest "単価" 1
         @((takeHits $request) | ForEach-Object { $_.Book }) | Should -Be @("単価メモ.txt")
         $request.Truncated | Should -Be $true
-        $request.HitTotal | Should -Be 4
+        $request.HitTotal | Should -Be 5
     }
 
     It "検索対象のフォルダの外の名前は照合しない" {
         $request = invokeNameRequest "単価" 0 @{ IncludeFileNames = $true } @(@{ Root = $script:nameOwn.IndexDir; RelPath = "営業"; Recurse = $false })
-        @((takeHits $request) | ForEach-Object { "$($_.Book)|$($_.LineNumber)" }) | Should -Be @("単価表.xlsx|0", "単価表.xlsx|1")
+        @((takeHits $request) | ForEach-Object { "$($_.Book)|$($_.LineNumber)" }) | Should -Be @("単価の失敗.xlsx|0", "単価表.xlsx|0", "単価表.xlsx|1")
     }
 
     It "ファイル名の照合の途中で中止されたら、ヒットを列に入れず、本文を照合しない" {
