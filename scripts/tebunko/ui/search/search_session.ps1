@@ -119,6 +119,20 @@ function clearSearchView {
     updateSearchButton
 }
 
+function addFileNameRun {
+    # ファイル名検索のヒット item（matchFileNames）の、どこに一致したか・取り込みに失敗したファイルかを、まとまり run と見出し group に渡して数える（pumpSearch）
+    param (
+        $group,
+        $run,
+        $item
+    )
+
+    $run.FolderMatch = [bool]$item.FolderMatch
+    $run.IngestError = [string]$item.IngestError
+    if ($item.IngestFailed) { $group.IngestFailed = $true }
+    $script:fileNameHitCount++
+}
+
 function pumpSearch {
     # 検索スレッドの結果を表に移し、進み具合を表示する
     $s = $script:search
@@ -176,8 +190,8 @@ function pumpSearch {
         }
         $last = $tail
         $lastGroup = $group
-        $group.HitCount += $rowCount
-        if ($group.AddLocation($item.Location)) {
+        $group.HitCount += $rowCount   # 見出しの場所の要約には、ファイル名のヒット（場所が無い）を数えない
+        if ($single -and (testFileNameHit ([string]$item.Location) ([int]$item.LineNumber))) { addFileNameRun $group $tail $item } elseif ($group.AddLocation($item.Location)) {
             addFileGroupLocation $group $item.Book $item.Location
         }
         [void]$script:dirtyGroups.Add($group)
@@ -273,7 +287,7 @@ function finishSearch {
         $ui.NoHitText.Text = getNoHitText
         $ui.NoHitText.Visibility = "Visible"
     } else {
-        $ui.SummaryText.Text = getSearchFinishSummaryText $count $files.Count $seconds ([bool]$shared.Truncated) ([int]$shared.HitTotal)
+        $ui.SummaryText.Text = getSearchFinishSummaryText $count $files.Count $seconds ([bool]$shared.Truncated) ([int]$shared.HitTotal) $script:fileNameHitCount
     }
 
     $status = getSearchFinishStatusText $s.Word $count (describeSearchOption $s.Option) ([bool]$shared.Truncated) ([int]$shared.HitTotal) ([bool]$shared.CountTimeout) ([bool]$shared.Cancelled)

@@ -118,7 +118,7 @@
         <TextBox x:Name="FilterBox" FontSize="11" Height="26" />
         <TextBlock x:Name="FilterPlaceholder" Style="{StaticResource Placeholder}" FontSize="11" Text="ファイル名で絞り込む" />
       </Grid>
-      <TextBlock DockPanel.Dock="Right" Text="ファイル名で絞り込み" Style="{StaticResource Meta}" VerticalAlignment="Center" Margin="0,0,10,0" />
+      <TextBlock DockPanel.Dock="Right" Text="結果を絞り込み" Style="{StaticResource Meta}" VerticalAlignment="Center" Margin="0,0,10,0" />
       <ProgressBar x:Name="SearchProgress" DockPanel.Dock="Right" Width="60" Margin="0,0,12,0" Maximum="1" Visibility="Collapsed" VerticalAlignment="Center" />
       <!-- 検索結果の件数は、この画面の主役 -->
       <TextBlock x:Name="SummaryText" DockPanel.Dock="Left" Style="{StaticResource Meta.Strong}"
@@ -167,6 +167,11 @@
                           HorizontalAlignment="Left">
                     <TextBlock Text="{Binding RelDirDisplay}" Style="{StaticResource Micro}" TextTrimming="CharacterEllipsis" />
                   </Border>
+                  <!-- 取り込みに失敗したファイル（ファイル名検索のヒットで分かる）。白地に赤の文字（淡い赤の地では文字の色の差が 4.5:1 に届かない） -->
+                  <Border x:Name="FailedChip" DockPanel.Dock="Left" Background="{StaticResource Bg.Surface}" BorderBrush="{StaticResource Danger.Line}" BorderThickness="1"
+                          CornerRadius="4" Padding="6,0" Margin="8,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left" Visibility="Collapsed">
+                    <TextBlock Text="取り込み失敗" Style="{StaticResource Micro}" Foreground="{StaticResource Danger.Text}" />
+                  </Border>
                 </DockPanel>
               </Grid>
             </Border>
@@ -186,6 +191,9 @@
               <!-- フォルダの印は、閉じた見出しにも出す。ルート直下のファイル（RelDir が空）には出さない -->
               <DataTrigger Binding="{Binding RelDir}" Value="">
                 <Setter TargetName="RelDirChip" Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IngestFailed}" Value="True">
+                <Setter TargetName="FailedChip" Property="Visibility" Value="Visible" />
               </DataTrigger>
               <DataTrigger Binding="{Binding AppKind}" Value="Excel">
                 <Setter TargetName="KindIcon" Property="Data" Value="{StaticResource Icon.FileSpreadsheet}" />
@@ -243,6 +251,10 @@
               <DataTrigger Binding="{Binding IsFileHeader}" Value="False">
                 <Setter Property="AutomationProperties.Name" Value="{Binding PlaceDisplay}" />
               </DataTrigger>
+              <!-- 「取り込み失敗」の札は読み上げられないので、行の状態として伝える -->
+              <DataTrigger Binding="{Binding IngestFailed}" Value="True">
+                <Setter Property="AutomationProperties.ItemStatus" Value="取り込み失敗" />
+              </DataTrigger>
               <DataTrigger Binding="{Binding IsMoreRow}" Value="True">
                 <Setter Property="Template" Value="{StaticResource MoreRow}" />
                 <Setter Property="AutomationProperties.Name" Value="{Binding Text}" />
@@ -260,7 +272,7 @@
               </Style>
             </DataGridTextColumn.ElementStyle>
           </DataGridTextColumn>
-          <DataGridTextColumn Header="種別" Binding="{Binding Kind}" Width="48" ElementStyle="{StaticResource Cell.Meta}" />
+          <DataGridTextColumn Header="種別" Binding="{Binding Kind}" Width="80" ElementStyle="{StaticResource Cell.Meta}" />
           <DataGridTemplateColumn Header="該当行" Width="*" SortMemberPath="Line">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>

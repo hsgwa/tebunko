@@ -1070,6 +1070,45 @@ function readContentIndexLinesAcrossParts {
 }
 
 
+function findContentIndexBookHead {
+    # 元のファイル book の最初の場所（その場所の 1 行目がある所）を、本文インデックスのファイルから探す（ファイル名検索の行のプレビュー）。
+    # 探すのは root\relDir の、book の拡張子の本文インデックスのファイルだけ（番号の順）。cache（検索のキャッシュ）に内容があれば、ファイルを読み直さない。
+    # 見つかれば @{ Path（本文インデックスのファイル）; Location（場所の名前） }、無ければ $null（本文インデックスに入っていない＝検索できる文字が無い）。
+    # 読めないときは例外のまま投げる
+    param (
+        [string]$root,
+        [string]$relDir,
+        [string]$book,
+        $cache = $null
+    )
+
+    $dir = if ($relDir) { Join-Path $root.TrimEnd("\") $relDir } else { $root.TrimEnd("\") }
+    $longDir = toLongPath $dir
+    $extension = getContentIndexExtension $book
+    if (!$extension -or ![System.IO.Directory]::Exists($longDir)) { return $null }
+    $files = New-Object System.Collections.Generic.List[hashtable]
+    foreach ($file in [System.IO.Directory]::GetFiles($longDir, ${contentIndexFilePattern})) {
+        $name = readContentIndexFileName ([System.IO.Path]::GetFileName($file))
+        if ($null -ne $name -and [string]::Equals($name.Extension, $extension, [System.StringComparison]::Ordinal)) { $files.Add(@{ Path = $file; Part = $name.Part }) }
+    }
+    foreach ($file in @($files | Sort-Object { $_.Part })) {
+        $places = $null
+        $entry = $null
+        if ($null -ne $cache -and $cache.Texts.TryGetValue($file.Path, [ref]$entry) -and $entry.Count -ge 4) {
+            $info = [System.IO.FileInfo]::new($file.Path)
+            if ($entry[0] -eq $info.LastWriteTimeUtc.Ticks -and $entry[1] -eq $info.Length) { $places = getCachedContentIndexPlaces $entry }
+        }
+        if ($null -eq $places) { $places = readContentIndexPlaces (readContentIndexText $file.Path) }
+        foreach ($place in $places) {
+            if ((testSameName $place.Book $book) -and $place.FirstLine -eq 1) {
+                return @{ Path = (fromLongPath $file.Path); Location = $place.Location }
+            }
+        }
+    }
+    return $null
+}
+
+
 function readContentIndexBookNamesStreaming {
     # 本文インデックスのファイル（UTF-16LE）に入っている元のファイルの相対パス（「ファイル名=」の行の値）を、先頭から順に配列で返す。
     # 大きすぎて丸ごとは読み込めないファイルのために、文字単位で区切り読みし、メモリには 1 行ぶんの上限（maxLineChars）までしか持たない。
