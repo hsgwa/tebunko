@@ -4976,7 +4976,7 @@
 <li>アプリケーション制御や EDR から見ると「powershell.exe が署名の無い DLL を読み込む」形になる。</li>
 </ul>
 <h3 id="ビルドと版の印">ビルドと版の印<a class="headerlink" href="#ビルドと版の印" title="Permanent link">&para;</a></h3>
-<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（6）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>MatchRange.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>。Excel は種類 <code>xlsx</code> で <code>XlsxObjects.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。まだ呼ばない。下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。まだ呼ばない。下の <a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">.xlsx のブックの読み手</a>）。</p>
+<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（7）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>MatchRange.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>。Excel は種類 <code>xlsx</code> で <code>XlsxObjects.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。まだ呼ばない。下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。まだ呼ばない。下の <a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">.xlsx のブックの読み手</a>）。</p>
 <p><strong>決定:</strong> ソースは配布物に入れ、導入のときに <code>build.ps1</code> でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
 <p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
 <p><strong>具体的な形:</strong></p>
@@ -5098,7 +5098,7 @@
 <li>未確認: FQDN の UNC（Internet のゾーンの見込み）・本物の別の PC の共有・WDAC で強制された制限言語モード。</li>
 </ul>
 <h3 id="本文の組み立てt2">本文の組み立て（T2）<a class="headerlink" href="#本文の組み立てt2" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> インデックス作成の司令が、置き場のフォルダ 1 つを本文インデックスにまとめるとき（<code>convertFolderToContentIndex</code>。<a href="../../index-data/publish/#本文インデックスへの書き出しpublishindexfolders">入れ替えと書き出し</a>）、DLL があれば中身の組み立てを C# の部品（<code>scripts/native/ContentIndexBuilder.cs</code>）で行う。読むのは置き場の TSV と前の本文インデックスのファイルだけで、C# はファイルを書かない・消さない。書く・消す（一時ファイルからの置き換え・元のファイルが無くなったファイルの削除・TSV のフォルダの削除・リンクの確かめ）は、DLL の有無にかかわらず PowerShell（<code>saveBuiltContentIndex</code>）が行う。</p>
+<p><strong>決定:</strong> インデックス作成の司令が、置き場のフォルダ 1 つを本文インデックスにまとめるとき（<code>convertFolderToContentIndex</code>。<a href="../../index-data/publish/#本文インデックスへの書き出しpublishindexfolders">入れ替えと書き出し</a>）、DLL があれば中身の組み立てを C# の部品（<code>scripts/native/ContentIndexBuilder.cs</code>）で行う。読むのは置き場の TSV・頼みでメモリで渡された本文・前の本文インデックスのファイルだけで、C# はファイルを書かない・消さない。書く・消す（一時ファイルからの置き換え・元のファイルが無くなったファイルの削除・TSV のフォルダの削除・リンクの確かめ）は、DLL の有無にかかわらず PowerShell（<code>saveBuiltContentIndex</code>）が行う。</p>
 <p><strong>意図:</strong> まとめは司令の 1 本の線に乗る（<a href="../../indexing/parallel/#インデックスを一から作る目標から出る2-つの線">取り込みの並列化 の「これからの形」</a>）。PowerShell では、場所 1 つごとの関数の呼び出し（メタ情報の行・名前の符号化）と並べ替えが重い。</p>
 <p><strong>具体的な形:</strong></p>
 <table>
@@ -5115,7 +5115,7 @@
 </tr>
 <tr>
 <td>頼み・答え</td>
-<td><code>ContentIndexRequest</code>（フォルダ・前の本文インデックスのフォルダ・外す元のファイル名・大きさの上限・形式の定数）→ <code>ContentIndexResult</code>（ファイルごとの名前・消すか・書き直すか・中身、TSV のフォルダ、元のファイルの数、TSV の数）</td>
+<td><code>ContentIndexRequest</code>（フォルダ・前の本文インデックスのフォルダ・外す元のファイル名・大きさの上限・形式の定数・メモリで渡す本文（元のファイル名の並びと、場所ごとの元のファイルの番号・場所・TSV のファイルの中身の並び。<a href="../../index-data/publish/#本文インデックスへの書き出しpublishindexfolders">入れ替えと書き出し</a> の「メモリで渡す本文」））→ <code>ContentIndexResult</code>（ファイルごとの名前・消すか・書き直すか・中身、TSV のフォルダ、元のファイルの数、TSV の数）</td>
 </tr>
 <tr>
 <td>形式の定数</td>
@@ -5127,7 +5127,7 @@
 </tr>
 <tr>
 <td>C# が組み立てないとき</td>
-<td>新しく入れる元のファイルが 1 つで検索の上限を超える・TSV の合計が上限の半分を超える（塊に分けるかもしれない・入れずに取り込み直しにする）・前の本文インデックスのファイルが検索の上限を超える・版が違う・形が崩れている・同じ番号のファイルが 2 つある・場所の番号が整数にできない・ファイルの番号が整数の上限に届いている・並べ替えの鍵が序数の比べでも同じになる（並べ方の安定さで順が決まる）・C# が例外を出した。どれも PowerShell の道でやり直す（例外の文言・取り込み直し・外した上限超えのファイルは、PowerShell の道が作る）</td>
+<td>新しく入れる元のファイルが 1 つで検索の上限を超える・TSV の合計が上限の半分を超える（塊に分けるかもしれない・入れずに取り込み直しにする）・前の本文インデックスのファイルが検索の上限を超える・版が違う・形が崩れている・同じ番号のファイルが 2 つある・場所の番号が整数にできない・ファイルの番号が整数の上限に届いている・並べ替えの鍵が序数の比べでも同じになる（並べ方の安定さで順が決まる）・メモリで渡す本文の頼みの形が崩れている（並びの長さが違う・元のファイルの番号が範囲の外・名前が空）か同じ名前が 2 つある（PowerShell の道も例外にする）・C# が例外を出した。どれも PowerShell の道でやり直す（例外の文言・取り込み直し・外した上限超えのファイルは、PowerShell の道が作る）</td>
 </tr>
 <tr>
 <td>並べ方</td>
@@ -5135,7 +5135,7 @@
 </tr>
 <tr>
 <td>同じ結果の確かめ</td>
-<td><code>tests/tebunko/index/content_index_native.Tests.ps1</code>（DLL のある run だけ）。同じ置き場を 2 つ写して両方の道でまとめ、本文インデックスと TSV のフォルダをバイト単位で、戻り値を項目ごとに比べる（文字列は序数で比べる）。種類ごと・場所の名前ごとの表（全角と半角・かなだけが違う名前、無視される文字で終わる中身を含む）、前の本文インデックスとまぜる・外す・版 3 の入れ替え、組み立てないときの表（版の違い・上限超え・番号の桁あふれ・同じ番号が 2 つ・形の崩れ・番号の上限・序数でも同じになる並べ替えの鍵（同じ元のファイルに、同じ場所に戻る TSV が 2 つ）・読めない TSV）、名前がハイフン・ソフトハイフン・全角半角・かな・アクセント・ß と ss・NFD と NFC だけ違う 2 つの元のファイル（作りたてと、前のファイルへの入れ替え・足す）、地域の設定（en-US・tr-TR・de-DE・sv-SE）、足す・入れ替える・外すを乱数で 8 回続ける表（種 3 つ）。PR の CI は「DLL あり」の 2 回目で、この表とまとめのテスト（<code>content_index_store.Tests.ps1</code>）を流す。呼び出しの CI（毎日・リリース）は、既定のテスト全部が「DLL あり」で C# の道を通る</td>
+<td><code>tests/tebunko/index/content_index_native.Tests.ps1</code>（DLL のある run だけ）。同じ置き場を 2 つ写して両方の道でまとめ、本文インデックスと TSV のフォルダをバイト単位で、戻り値を項目ごとに比べる（文字列は序数で比べる）。種類ごと・場所の名前ごとの表（全角と半角・かなだけが違う名前、無視される文字で終わる中身を含む）、前の本文インデックスとまぜる・外す・版 3 の入れ替え、組み立てないときの表（版の違い・上限超え・番号の桁あふれ・同じ番号が 2 つ・形の崩れ・番号の上限・序数でも同じになる並べ替えの鍵（同じ元のファイルに、同じ場所に戻る TSV が 2 つ）・読めない TSV）、名前がハイフン・ソフトハイフン・全角半角・かな・アクセント・ß と ss・NFD と NFC だけ違う 2 つの元のファイル（作りたてと、前のファイルへの入れ替え・足す）、地域の設定（en-US・tr-TR・de-DE・sv-SE）、足す・入れ替える・外すを乱数で 8 回続ける表（種 3 つ）、メモリで渡す本文（置き場の TSV を読んでメモリにし、C# と PowerShell の道が同じで、置き場の TSV のときとも同じか。作りたて・前の本文インデックスとまぜる・名前がハイフンだけ違う・上限に近くて組み立てない・同じ名前の前の回の残りのフォルダと場所の無い本文・同じ名前を 2 つ渡すと両方の道で同じ例外・頼みの形が崩れていると組み立てない）。PR の CI は「DLL あり」の 2 回目で、この表とまとめのテスト（<code>content_index_store.Tests.ps1</code>）を流す。呼び出しの CI（毎日・リリース）は、既定のテスト全部が「DLL あり」で C# の道を通る</td>
 </tr>
 </tbody>
 </table>
@@ -5242,7 +5242,7 @@
 <li>中止: C# は、ファイルの途中では件数の合図の止める印（<code>Gate[0]</code>）だけを見る。見る所は PowerShell の道と同じで、ヒット（数えるだけの間は数えた 1 件）が合図を見る間隔（<code>checkEvery</code>）に達するごとと、数えるだけの 1 行ずつの照合（<code>filter</code>・<code>scan</code>）の 1,024 行ごと。数えるだけの <code>lines</code> の照合でファイルの残りをまとめて数える所（<code>countContentIndexLineHits</code>）は、途中で見ない。PowerShell の道はこれらの所で要求の <code>Stop</code> も見るが、C# の道は要求の <code>Stop</code> をファイル 1 件ごとにだけ見る（ファイルを読む前。PowerShell の道と同じ所）。合図は上限のある検索にだけあるので、上限の無い検索（全件の出力の照合し直しなど）は、C# の道ではファイル 1 つの照合の途中で止まらない（ファイル 1 つは C# なら数十ミリ秒）。</li>
 <li>読んだ内容の使い回し: C# の道は、キャッシュに中身と、C# が読んだ場所の一覧（<code>ContentPlace[]</code>。<code>readContentIndexPlaces</code> の要素と同じ項目の名前）を入れる（入れる前に、一致しなくても場所の一覧を読んで形を確かめる。崩れたファイルは今と同じく飛ばし、キャッシュに入れない）。PowerShell の道と前後の行の読み（<code>readContentIndexLines</code>）は、同じ項目の名前で読んで使い回す。場所の一覧が無いもの（キャッシュにあって一致しなかったもの）は、使うときに読んで入れる（<code>getCachedContentIndexPlaces</code>）。</li>
 <li>候補の行だけを途中から読む: gram 索引を行まで引けたファイル（照合するファイルの要素の <code>Range</code>。<a href="#索引の問い合わせt4">索引の問い合わせ（T4）</a>）は、PowerShell がファイルを読まずに <code>matchNativeContentIndexRange</code> で頼みに道しるべ（<code>Range</code>）・読むファイル（<code>Path</code>）・索引に載っていた更新日時と大きさ（<code>Ticks</code>・<code>Size</code>）を入れて <code>Matcher.Run</code> を呼ぶ（本文 <code>Text</code> は渡さない）。C# は読むだけでファイルを開き、候補の行の手前の点へ Seek して候補の行だけを照合する（<code>scripts/native/MatchRange.cs</code>）。途中から読めないとき（読む間に置き換わった・BOM が UTF-16LE でない・1 行目が読める版の行でない・点が行の頭を指さない）は、読んだ分を捨てて <code>RangeFailed</code> を返し、PowerShell が今の道（全体を読んで照合）でやり直す。途中から読んだ中身はキャッシュに入れない。全体がキャッシュにあるファイル・大きすぎるファイルは、途中から読まずに今の道で照合する。細部は <a href="../../search/speed/#候補の行だけを読むdll-があるとき">検索を速くする仕組み の「候補の行だけを読む」</a>。</li>
-<li>口の版（<code>NativeInfo.Contract</code>・<code>$script:nativeContract</code>）は 6（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 <code>XmlMaxDepth</code> を足したときに 3、gram 索引を数える頼み <code>GramScanRequest</code> に場所を始めるキー <code>PlaceKeys</code> と記録の表の点の間隔 <code>Interval</code> を足したとき（無いと例外にする）に 4、照合の頼み <code>MatchRequest</code> に候補の行だけを読む道しるべ <code>Range</code>（と <code>Path</code>・<code>Ticks</code>・<code>Size</code>。<code>Range</code> があるときは本文 <code>Text</code> が無くてよい）を、索引の問い合わせの頼みと答えに記録の表と場所の表を足したときに 5、Word・PowerPoint の読み手の頼みに種類 <code>xlsx</code> とシートの流れ読みの上限 <code>SheetStreamMaxBytes</code>（<code>xlsx</code> のときは 1 以上でないと例外にする）を足したときに 6。土台の空の形は 1）。</li>
+<li>口の版（<code>NativeInfo.Contract</code>・<code>$script:nativeContract</code>）は 7（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 <code>XmlMaxDepth</code> を足したときに 3、gram 索引を数える頼み <code>GramScanRequest</code> に場所を始めるキー <code>PlaceKeys</code> と記録の表の点の間隔 <code>Interval</code> を足したとき（無いと例外にする）に 4、照合の頼み <code>MatchRequest</code> に候補の行だけを読む道しるべ <code>Range</code>（と <code>Path</code>・<code>Ticks</code>・<code>Size</code>。<code>Range</code> があるときは本文 <code>Text</code> が無くてよい）を、索引の問い合わせの頼みと答えに記録の表と場所の表を足したときに 5、Word・PowerPoint の読み手の頼みに種類 <code>xlsx</code> とシートの流れ読みの上限 <code>SheetStreamMaxBytes</code>（<code>xlsx</code> のときは 1 以上でないと例外にする）を足したときに 6、本文の組み立ての頼み <code>ContentIndexRequest</code> にメモリで渡す本文（<code>MemoryBookNames</code> など。前の DLL は読まずに置き場の TSV だけでまとめてしまう）を足したときに 7。土台の空の形は 1）。</li>
 <li>C# の部品の誤り（形の崩れ <code>InvalidDataException</code> のほかの例外）は、ファイルを飛ばして隠さず、検索の失敗にする（<code>matchNativeContentIndexFile</code> が例外に印を付け、<code>searchContentIndexFiles</code> の catch が投げ直す）。形の崩れ・読めない・大きすぎるファイルは、PowerShell の道と同じく飛ばして <code>Skipped</code> に入れる。</li>
 </ul>
 <p><strong>ヒットの型:</strong> C# の道のヒットは <code>Tebunko.Native.Hit</code>（<code>Root</code>・<code>RelPath</code>・<code>RelDir</code>・<code>FileName</code>・<code>Book</code>・<code>Location</code>・<code>LineNumber</code>・<code>Line</code>）。PowerShell の道は今の <code>pscustomobject</code> のまま。</p>
