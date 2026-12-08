@@ -300,6 +300,7 @@ function newBookSampleEstimate {
         PeakWorkingSetMB = $(if ($null -ne $run.PeakWorkingSetMB) { [double]$run.PeakWorkingSetMB } else { $null })
         Population = $population
         Native = $run.Native; NativeReads = $run.NativeReads
+        Threads = $(if ($null -ne $run.PSObject.Properties["Threads"] -and $null -ne $run.Threads) { [int]$run.Threads } else { $null })
         EstimateHours = $perFile.WallMs * $population / 1000 / 3600
     }
 }
@@ -390,8 +391,107 @@ function formatBookEstimateMarkdown {
     if ($withNative.Count -gt 0) {
         [void]$sb.AppendLine()
         foreach ($e in $withNative) {
-            [void]$sb.AppendLine([string]::Format($inv, "- {0:N0} 冊: {1}", $e.Books, (formatNativeReads $e.Native $e.NativeReads)))
+            $threads = if ($null -ne $e.Threads) { "（読み取りのスレッド $($e.Threads)）" } else { "" }
+            [void]$sb.AppendLine([string]::Format($inv, "- {0:N0} 冊{1}: {2}", $e.Books, $threads, (formatNativeReads $e.Native $e.NativeReads)))
         }
+    }
+    return $sb.ToString()
+}
+
+function getMsStats {
+    # ms の値の並びの統計（件数・中央値・平均・95 パーセンタイル・最大・合計）。値が無ければ $null
+    param (
+        [double[]]$values
+    )
+
+    if ($null -eq $values -or $values.Count -eq 0) { return $null }
+    $sorted = [double[]]($values | Sort-Object)
+    $n = $sorted.Count
+    $mid = [int][Math]::Floor($n / 2)
+    $sum = 0.0
+    foreach ($v in $sorted) { $sum += $v }
+    return [ordered]@{
+        Count = $n
+        Median = $(if ($n % 2) { $sorted[$mid] } else { ($sorted[$mid - 1] + $sorted[$mid]) / 2 })
+        Mean = $sum / $n
+        P95 = $sorted[[int][Math]::Ceiling(0.95 * $n) - 1]
+        Max = $sorted[-1]
+        Sum = $sum
+    }
+}
+
+function getXlsxBookReadSummary {
+    # .xlsx の C# の読み手で 1 冊ずつ読んだ結果（tools\perf\measure_xlsx_books.ps1 の 1 冊ごとの行）を、標本 1 つの値にまとめる。
+    #   rows: @{ XlsxMs; Done; Reason; NeedsObjectReader; ObjectMs; DocxMs; Cells } の並び。ObjectMs は図形などの読み手で読んだ冊だけ、
+    #         DocxMs は同じ中身の .docx を読んだ冊だけ値が入る（ほかは $null）
+    # 返すもの: 冊数・C# で読めた冊数・Excel に回す冊数と割合・理由の種類（C# の理由の ":" より前）ごとの冊数・図形などの読み手が要る冊数と割合・
+    #   ms の統計（.xlsx の C# の読み・図形などの読み・同じ中身の .docx の C# の読み）・1 冊あたりの合計（.xlsx の読み + 図形などの読み）・
+    #   .docx も読んだ冊での .xlsx ÷ .docx の時間の比
+    param (
+        [object[]]$rows
+    )
+
+    $rows = @($rows)
+    if ($rows.Count -eq 0) { throw "読んだブックがありません。" }
+    $reasons = New-Object 'System.Collections.Generic.SortedDictionary[string,int]' ([System.StringComparer]::Ordinal)
+    $done = 0; $objectBooks = 0; $cells = [long]0
+    $xlsxSum = 0.0; $pairXlsx = 0.0; $pairDocx = 0.0
+    $objectMs = New-Object System.Collections.Generic.List[double]
+    $docxMs = New-Object System.Collections.Generic.List[double]
+    foreach ($r in $rows) {
+        $xlsxSum += [double]$r.XlsxMs
+        if ($null -ne $r.ObjectMs) { $objectMs.Add([double]$r.ObjectMs) }
+        if ($null -ne $r.DocxMs) { $docxMs.Add([double]$r.DocxMs); $pairXlsx += [double]$r.XlsxMs; $pairDocx += [double]$r.DocxMs }
+        if (-not $r.Done) {
+            $kind = ([string]$r.Reason -split ":")[0].Trim()
+            if ($kind -eq "") { $kind = "（理由なし）" }
+            if ($reasons.ContainsKey($kind)) { $reasons[$kind]++ } else { $reasons[$kind] = 1 }
+            continue
+        }
+        $done++
+        $cells += [long]$r.Cells
+        if ($r.NeedsObjectReader) { $objectBooks++ }
+    }
+    $books = $rows.Count
+    $objectStats = getMsStats $objectMs.ToArray()
+    $objectSum = if ($null -ne $objectStats) { $objectStats.Sum } else { 0.0 }
+    return [ordered]@{
+        Books = $books; Done = $done; Rerouted = $books - $done; RerouteRate = ($books - $done) / $books
+        Reasons = $reasons
+        ObjectReaderBooks = $objectBooks; ObjectReaderRate = $objectBooks / $books
+        Cells = $cells
+        XlsxMs = getMsStats ([double[]]@($rows | ForEach-Object { [double]$_.XlsxMs }))
+        ObjectMs = $objectStats
+        DocxMs = getMsStats $docxMs.ToArray()
+        PerBookMs = ($xlsxSum + $objectSum) / $books
+        XlsxToDocx = $(if ($pairDocx -gt 0) { $pairXlsx / $pairDocx } else { $null })
+    }
+}
+
+function formatXlsxBookReadMarkdown {
+    # 標本ごとの .xlsx の C# の読み手のまとめ（getXlsxBookReadSummary）を、Summary の節（Markdown）にする。
+    # population: 1 冊あたりの合計を伸ばす先の冊数（1 本のスレッドで読む時間。取り込みの全体の時間ではない）
+    param (
+        [object[]]$summaries,
+        [int]$population = 54000
+    )
+
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $fmt = { param($v, $f) if ($null -eq $v) { "—" } else { [string]::Format($inv, $f, [double]$v) } }
+    $stat = { param($s, $name) if ($null -eq $s) { "—" } else { & $fmt $s[$name] "{0:N2}" } }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.AppendLine("## .xlsx の C# の読み手（本物のブックの標本）")
+    [void]$sb.AppendLine()
+    [void]$sb.AppendLine([string]::Format($inv, "標本の .xlsx を、C# の部品のブックの読み手で 1 冊ずつ、1 本のスレッドで読んだ時間（読み手の時間だけ。コピー・置き場への移し・まとめは入らない。測る前に 1 冊読んで温めた）。Excel に回すブックは、C# の読み手が読めないと返したもの。図形などの読み手が要るブックは、取り込みと同じ図形・コメント・ヘッダー／フッターの読み手でも読み、その時間を 1 冊あたりの合計に足した。同じ中身の .docx を C# の部品で読んだ時間と比べ、.docx の取り込みの計測を .xlsx に置き換える見積もりに使う。最後の列は 1 冊あたりの合計 × {0:N0} 冊（1 本のスレッド）。", $population))
+    [void]$sb.AppendLine()
+    [void]$sb.AppendLine("| 冊数 | C# で読めた | Excel に回す | 回す理由 | 図形などの読み手が要る | .xlsx の読み 中央値（ms） | 平均（ms） | 95%（ms） | 最大（ms） | 図形などの読み 平均（ms） | 1 冊あたりの合計（ms） | 同じ中身の .docx の読み 平均（ms） | .xlsx ÷ .docx | 1 本で読む時間 |")
+    [void]$sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    foreach ($s in $summaries) {
+        $reasonText = if ($s.Reasons.Count -gt 0) { (@($s.Reasons.Keys | ForEach-Object { "$_ $($s.Reasons[$_])" })) -join "・" } else { "—" }
+        [void]$sb.AppendLine([string]::Format($inv, "| {0:N0} | {1:N0} | {2:N0}（{3:P1}） | {4} | {5:N0}（{6:P1}） | {7} | {8} | {9} | {10} | {11} | {12:N2} | {13} | {14} | {15:N2} 時間 |",
+            $s.Books, $s.Done, $s.Rerouted, $s.RerouteRate, $reasonText, $s.ObjectReaderBooks, $s.ObjectReaderRate,
+            (& $stat $s.XlsxMs "Median"), (& $stat $s.XlsxMs "Mean"), (& $stat $s.XlsxMs "P95"), (& $stat $s.XlsxMs "Max"),
+            (& $stat $s.ObjectMs "Mean"), $s.PerBookMs, (& $stat $s.DocxMs "Mean"), (& $fmt $s.XlsxToDocx "{0:N2}"), ($s.PerBookMs * $population / 1000 / 3600)))
     }
     return $sb.ToString()
 }
