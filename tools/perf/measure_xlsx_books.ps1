@@ -1,0 +1,80 @@
+﻿# 本物のブックの標本（tools\perf\new_book_sample.ps1 で作った <標本>\xlsx・<標本>\docx）の .xlsx を、C# の部品のブックの読み手（readNativeXlsx）で
+# 1 冊ずつ読み、1 冊あたりの時間・Excel に回すブックの割合（理由ごと）・図形などの読み手が要るブックの割合を測る（perf.yml の入力 xlsx_books）。
+# 図形などの読み手が要るブックは、取り込みと同じ読み手（readWorkbookObjectUnits。無い版は readXlsxObjectUnits）でも読み、その時間を足す。
+# 同じ中身の .docx（<標本>\docx の同じ相対パス）があれば、C# の部品の文書の読み手（readNativeOfficeUnits）でも読み、.xlsx と .docx の時間の比を出す
+# （.docx の取り込みの計測を .xlsx に置き換える見積もりに使う）。
+# 読むのは 1 本のスレッドで、読み手の時間だけ（コピー・置き場への移し・まとめは入らない）。測る前に 1 冊を読んで温める（測った値には入れない）。
+#
+#   .\tools\perf\measure_xlsx_books.ps1 -Tool <測る tebunko> -Samples <標本のフォルダ>,... -Out <結果のフォルダ>
+#   -Samples … 標本のフォルダ（中に xlsx\ と、あれば docx\）。, で区切った 1 つの文字列でも渡せる（powershell.exe -File から呼ぶため）
+#
+# C# の部品が使えない（DLL が無い・読み込めない）ときは止める。ファイルは読むだけで、標本には書かない。
+# 書くもの: <Out>\xlsx_books.md（Summary の節）・<Out>\xlsx_books.json（標本ごとのまとめ。ブックの名前・中身は書かない）
+param (
+    [Parameter(Mandatory = $true)][string]$Tool,
+    [Parameter(Mandatory = $true)][string[]]$Samples,
+    [Parameter(Mandatory = $true)][string]$Out,
+    [int]$Population = 54000
+)
+
+$ErrorActionPreference = "Stop"
+. ([WildcardPattern]::Escape("$PSScriptRoot\perf_common.ps1".Replace('`', '``')))
+. ([WildcardPattern]::Escape("$PSScriptRoot\ingest_common.ps1".Replace('`', '``')))
+# 読み手は、インデックス作成の読み込み口（indexer\indexer_lib.ps1。lib.ps1 も読み込む）が読み込む
+$Tool = (Resolve-Path -LiteralPath $Tool).ProviderPath.TrimEnd("\")
+$indexerLib = Join-Path (Split-Path -Parent (resolveTebunkoLib $Tool)) "indexer\indexer_lib.ps1"
+if (!(Test-Path -LiteralPath $indexerLib)) { throw "測る tebunko に indexer\indexer_lib.ps1 がありません。" }
+. ([WildcardPattern]::Escape($indexerLib.Replace('`', '``')))
+assertTebunkoFunctions @("getNativeCore", "getNativeCoreStatus", "readNativeXlsx", "readNativeOfficeUnits")
+$objectReader = resolveTebunkoFunction @("readWorkbookObjectUnits", "readXlsxObjectUnits")
+$core = getNativeCore
+if ($null -eq $core) { throw "C# の部品が使えません（$((getNativeCoreStatus).Reason)）。perf.yml の入力 native を 1 にして流してください。" }
+
+function measureXlsxBook {
+    # 1 冊を読み、getXlsxBookReadSummary の 1 行を返す。docx: 同じ中身の .docx のパス（無ければ空）
+    param ([string]$xlsx, [string]$docx)
+
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $read = readNativeXlsx $core $xlsx $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth
+    $xlsxMs = $watch.Elapsed.TotalMilliseconds
+    $objectMs = $null
+    if ($read.Done -and $read.NeedsObjectReader) {
+        $failures = New-Object System.Collections.Generic.List[string]
+        $sizeFailures = New-Object System.Collections.Generic.List[object]
+        $watch.Restart()
+        [void](& $objectReader $xlsx $failures $sizeFailures)
+        $objectMs = $watch.Elapsed.TotalMilliseconds
+    }
+    $docxMs = $null
+    if ($docx -ne "" -and [System.IO.File]::Exists($docx)) {
+        $watch.Restart()
+        [void](readNativeOfficeUnits $core $docx "docx" $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth)
+        $docxMs = $watch.Elapsed.TotalMilliseconds
+    }
+    return @{ XlsxMs = $xlsxMs; Done = [bool]$read.Done; Reason = [string]$read.Reason; NeedsObjectReader = [bool]$read.NeedsObjectReader
+        ObjectMs = $objectMs; DocxMs = $docxMs; Cells = [long]$read.Cells }
+}
+
+$sampleDirs = @($Samples | ForEach-Object { $_.Split(",") } | Where-Object { $_.Trim() -ne "" } | ForEach-Object { (Resolve-Path -LiteralPath $_.Trim()).ProviderPath.TrimEnd("\") })
+$summaries = New-Object System.Collections.Generic.List[object]
+foreach ($dir in $sampleDirs) {
+    $xlsxDir = Join-Path $dir "xlsx"
+    $docxDir = Join-Path $dir "docx"
+    if (![System.IO.Directory]::Exists($xlsxDir)) { throw "標本に xlsx のフォルダがありません: $dir" }
+    $books = [string[]]@([System.IO.Directory]::GetFiles($xlsxDir, "*.xlsx", "AllDirectories") | Sort-Object)
+    if ($books.Count -eq 0) { throw "標本に .xlsx がありません: $dir" }
+    $docxFor = { param($path) [System.IO.Path]::ChangeExtension((Join-Path $docxDir $path.Substring($xlsxDir.Length + 1)), ".docx") }
+    # 温める（DLL・読み手の初めての呼び出しの分を測った値に入れない）
+    [void](measureXlsxBook $books[0] (& $docxFor $books[0]))
+    $rows = New-Object System.Collections.Generic.List[object]
+    foreach ($book in $books) { $rows.Add((measureXlsxBook $book (& $docxFor $book))) }
+    $summary = getXlsxBookReadSummary $rows.ToArray()
+    Write-Information -InformationAction Continue ("  {0:N0} 冊: C# で読めた {1:N0}・Excel に回す {2:N0}・図形などの読み手 {3:N0}・1 冊あたり {4:N2} ms" -f $summary.Books, $summary.Done, $summary.Rerouted, $summary.ObjectReaderBooks, $summary.PerBookMs)
+    $summaries.Add($summary)
+}
+
+[void][System.IO.Directory]::CreateDirectory($Out)
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText((Join-Path $Out "xlsx_books.md"), (formatXlsxBookReadMarkdown $summaries.ToArray() $Population), $utf8)
+$json = [ordered]@{ Population = $Population; ObjectReader = $objectReader; Native = [string](getNativeCoreStatus).Reason; Samples = $summaries.ToArray() }
+[System.IO.File]::WriteAllText((Join-Path $Out "xlsx_books.json"), ($json | ConvertTo-Json -Depth 5), $utf8)
