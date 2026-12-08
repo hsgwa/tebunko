@@ -3,6 +3,34 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\load.ps1"
 }
 
+Describe "readIngestedRelPaths" -Tag Io {
+    It "状態が「済」と「失敗」の行を返し、「失敗」の行は「エラー」の列を理由に持つ" {
+        $path = Join-Path $TestDrive "status_names.tsv"
+        writeStatusFile @([pscustomobject]@{ Path = "C:\data"; Name = "data" }) @(
+            (newStatusRow "data\済.xlsx" -state ${stateDone})
+            (newStatusRow "data\失敗.xlsx" -state ${stateFailed} -errorMessage "読み取りパスワードが設定されているため開けません")
+            (newStatusRow "data\新規.xlsx" -state ${stateNew})
+        ) $path
+        $script:searchFileNameCache = @{ Path = ""; Stamp = ""; RelPaths = $null; Errors = $null }
+
+        $ingested = readIngestedRelPaths $path
+
+        # 取り込み一覧の行の順のまま（並べるのは selectFileNameTargets）
+        @($ingested.RelPaths) | Should -Be @("data\済.xlsx", "data\失敗.xlsx")
+        $ingested.Errors.Count | Should -Be 1
+        $ingested.Errors["DATA\失敗.xlsx"] | Should -Be "読み取りパスワードが設定されているため開けません"
+        $ingested.Stamp | Should -Not -Be ""
+        # 取り込み一覧が変わらなければ使い回す（理由も同じ）
+        (readIngestedRelPaths $path).Errors["data\失敗.xlsx"] | Should -Be "読み取りパスワードが設定されているため開けません"
+    }
+
+    It "取り込み一覧が無ければ空" {
+        $ingested = readIngestedRelPaths (Join-Path $TestDrive "none.tsv")
+        $ingested.RelPaths.Count | Should -Be 0
+        $ingested.Errors.Count | Should -Be 0
+    }
+}
+
 Describe "toResultLine" -Tag Io {
     It "ブック名・場所・種別・行番号・該当行をタブ区切りにする（場所・種別は画面と同じ表示）" {
         toResultLine "book.xlsx" "Sheet1" 12 "時刻`t12:34:56" | Should -Be "book.xlsx`t[シート]Sheet1`tセル`t12`t時刻`t12:34:56"
@@ -21,6 +49,52 @@ Describe "toResultLine" -Tag Io {
         toResultLine "doc.docx" "ページ001" 1 "`"引用`"と言った" | Should -Be "doc.docx`t1 ページ（目安）`t本文`t1`t`"`"`"引用`"`"と言った`""
         toResultLine "doc.docx" "ページ001" 2 "彼は`"引用`"と言った" | Should -Be "doc.docx`t1 ページ（目安）`t本文`t2`t彼は`"引用`"と言った"
         toResultLine "doc.docx" "ページ001" 3 "表`t`"見出し`"`tx" | Should -Be "doc.docx`t1 ページ（目安）`t本文`t3`t表`t`"`"`"見出し`"`"`"`tx"
+    }
+}
+
+Describe "ファイル名検索のヒットの行（場所と行番号は空・種別は「ファイル名」）" -Tag Unit {
+    It "toResultLine（コピー・<Book>）" -ForEach @(
+        @{ Book = "見積一覧.xlsx" }
+        @{ Book = "A社.docx" }
+        @{ Book = "メモ.txt" }
+    ) {
+        toResultLine $Book "" 0 "2024\見積\$Book" | Should -Be "${Book}`t`tファイル名`t`t2024\見積\$Book"
+    }
+
+    It "toResultCells（<Format>・<Book>）" -ForEach @(
+        foreach ($format in "xlsx", "csv", "tsv") { foreach ($book in "見積一覧.xlsx", "A社.docx", "メモ.txt", "p.pdf") { @{ Format = $format; Book = $book } } }
+    ) {
+        $cells = toResultCells "営業\2024" $Book "" 0 "2024\$Book" $Format
+        ($cells -join "|") | Should -Be "営業\2024\$Book||ファイル名||2024\$Book"
+    }
+
+    It "toResultCsvLine は toCsvLine (toResultCells ...) と同じ（<Book>・<Delimiter> 区切り）" -ForEach @(
+        foreach ($book in "見積一覧.xlsx", "A,社.docx") { foreach ($d in @(",", "`t")) { @{ Book = $book; Delimiter = $d } } }
+    ) {
+        $format = $(if ($Delimiter -eq ",") { "csv" } else { "tsv" })
+        $count = -1
+        $actual = toResultCsvLine "営業" $Book "" 0 "2024\$Book" $Delimiter ([ref]$count)
+        $actual | Should -BeExactly (toCsvLine (toResultCells "営業" $Book "" 0 "2024\$Book" $format) $Delimiter)
+        $count | Should -Be 1
+    }
+
+    It "同じファイルの本文のヒット（場所が空でも行番号が 1 以上）とは、場所の表記の入れ物を分ける" {
+        $book = "分け$([guid]::NewGuid().ToString('N')).xlsx"
+        $name = toResultCells "d" $book "" 0 "x" "csv"
+        $content = toResultCells "d" $book "" 3 "x" "csv"
+        $nameAgain = toResultCsvLine "d" $book "" 0 "x" "," ([ref]$null)
+        $name[2] | Should -Be "ファイル名"
+        $content[2] | Should -Be "セル"
+        $content[3] | Should -Be "3"
+        $nameAgain | Should -Be "d\$book,,ファイル名,,x"
+    }
+
+    It "testFileNameHit: 場所が空で行番号が 0 のときだけ真（<Location>・<LineNumber>）" -ForEach @(
+        @{ Location = ""; LineNumber = 0; Expected = $true }
+        @{ Location = ""; LineNumber = 1; Expected = $false }
+        @{ Location = "本文"; LineNumber = 0; Expected = $false }
+    ) {
+        testFileNameHit $Location $LineNumber | Should -Be $Expected
     }
 }
 

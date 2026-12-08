@@ -1,4 +1,4 @@
-﻿<!-- 検索バー（検索ワード・検索ボタン・種類のチップ・ファイル内の対象・検索条件）と、エラーの吹き出し。search.xaml の SearchBarHost に入れる（gui_main.ps1）。
+﻿<!-- 検索バー（検索ワード・検索ボタン・種類のチップ・検索の対象・検索条件）と、エラーの吹き出し。search.xaml の SearchBarHost に入れる（gui_main.ps1）。
      白い面にそのまま置き、下に 1px の線を引く（枠のあるカードにしない）。
      検索のエラーは吹き出しで重ねて出し、検索バーの高さは変えない（高さ 0 の Canvas の BalloonLayer に置く。位置は ui/search/search_bar.ps1 の placeSearchBalloon）。
      SearchKindBalloon は、種類を 1 つも選ばずに［検索］を押したときだけ、種類のチップの下に出す。
@@ -72,7 +72,7 @@
           </Setter.Value>
         </Setter>
       </Style>
-      <!-- ［ファイル内の対象 ▼］。幅 176 で固定し（「・2 件変更」が付いても変わらない）、文字は左・▼ は右端。白地に灰色の線。触れたとき・既定から変えているとき（Tag = changed）は線を青にする -->
+      <!-- ［検索の対象 ▼］。幅 176 で固定し（「・2 件変更」が付いても変わらない）、文字は左・▼ は右端。白地に灰色の線。触れたとき・既定から変えているとき（Tag = changed）は線を青にする -->
       <Style x:Key="ScopeButton" TargetType="Button">
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FontSize" Value="11" />
@@ -120,9 +120,9 @@
       </Grid>
     </DockPanel>
 
-    <!-- 種類のチップ・ファイル内の対象・検索条件。1 本の折り返す並び（項目の間 8・折り返した行の間 8）。
+    <!-- 種類のチップ・検索の対象・検索条件。1 本の折り返す並び（項目の間 8・折り返した行の間 8）。
          入りきらないときは後ろの項目（検索条件から）が次の行の左端へ落ちる。
-         ConditionsSpacer は［ファイル内の対象］と検索条件の間の「伸びる空き」で、広い幅では右の組（検索条件）を右端に寄せる。
+         ConditionsSpacer は［検索の対象］と検索条件の間の「伸びる空き」で、広い幅では右の組（検索条件）を右端に寄せる。
          幅は ui/search/search_bar.ps1 の updateConditionFlow が、折り返しの判断（search_bar_view.ps1 の getConditionFlow）で決める。
          各項目は右と下に間 8 を持ち、並びの右・下の余白を -8 にして間を外へはみ出させる -->
     <WrapPanel x:Name="ConditionsPanel" Orientation="Horizontal" Margin="0,8,-8,-8">
@@ -132,11 +132,11 @@
       <ToggleButton x:Name="KindChipPowerPoint" Style="{StaticResource KindChip}" Tag="powerpoint" Content="PowerPoint" VerticalAlignment="Center" />
       <ToggleButton x:Name="KindChipText" Style="{StaticResource KindChip}" Tag="text" Content="テキスト" VerticalAlignment="Center" />
       <ToggleButton x:Name="KindChipPdf" Style="{StaticResource KindChip}" Tag="pdf" Content="PDF" VerticalAlignment="Center" />
-      <Button x:Name="ScopeButton" Style="{StaticResource ScopeButton}" Content="ファイル内の対象" Margin="0,0,8,8" VerticalAlignment="Center"
-              ToolTip="ファイルの中で検索する範囲を選びます" AutomationProperties.Name="ファイル内の対象">
+      <Button x:Name="ScopeButton" Style="{StaticResource ScopeButton}" Content="検索の対象" Margin="0,0,8,8" VerticalAlignment="Center"
+              ToolTip="ファイルの中で検索する範囲と、ファイル名も検索するかを選びます" AutomationProperties.Name="検索の対象">
         <Button.ContextMenu>
           <ContextMenu>
-            <MenuItem Header="共通" IsEnabled="False" FontSize="11" />
+            <MenuItem Header="ファイルの中" IsEnabled="False" FontSize="11" />
             <MenuItem StaysOpenOnClick="True">
               <MenuItem.Header>
                 <CheckBox Content="本文　（常に対象）" IsChecked="True" IsEnabled="False" Focusable="False" />
@@ -152,6 +152,27 @@
               <MenuItem.Header>
                 <CheckBox x:Name="CommentCheck" Content="コメント"
                           ToolTip="オンにすると、Excel・Word・PowerPoint のコメント（返信を含む）も検索します（種別が「コメント」の結果）" />
+              </MenuItem.Header>
+            </MenuItem>
+            <Separator />
+            <MenuItem Header="ファイル" IsEnabled="False" FontSize="11" />
+            <MenuItem StaysOpenOnClick="True">
+              <MenuItem.Header>
+                <CheckBox x:Name="FileNameCheck" Content="ファイル名"
+                          ToolTip="オンにすると、ファイルの名前も検索します（種別が「ファイル名」の結果。取り込みに失敗したファイルも含みます）" />
+              </MenuItem.Header>
+            </MenuItem>
+            <!-- ファイル名の照合の範囲。［ファイル名］がオフのときは押せない（search_bar.ps1 の updateScopeButton） -->
+            <MenuItem StaysOpenOnClick="True">
+              <MenuItem.Header>
+                <RadioButton x:Name="FileNameOnlyRadio" GroupName="FileNameScope" Content="名前だけ　（既定）" Margin="20,0,0,0"
+                             ToolTip="ファイルの名前だけを照合します（例: 見積書.xlsx）" />
+              </MenuItem.Header>
+            </MenuItem>
+            <MenuItem StaysOpenOnClick="True">
+              <MenuItem.Header>
+                <RadioButton x:Name="FolderNameRadio" GroupName="FileNameScope" Content="フォルダ名も含む" Margin="20,0,0,0"
+                             ToolTip="インデックス名の下からのフォルダ名も照合します（例: 2024\見積\単価表.xlsx）。結果の「場所」の列で、どちらに一致したかが分かります" />
               </MenuItem.Header>
             </MenuItem>
           </ContextMenu>

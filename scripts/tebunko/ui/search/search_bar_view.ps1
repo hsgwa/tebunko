@@ -1,4 +1,4 @@
-﻿# 検索バー（検索ワード・種類のチップ・ファイル内の対象・検索ボタン）の判断（判断層）。
+﻿# 検索バー（検索ワード・種類のチップ・検索の対象・検索ボタン）の判断（判断層）。
 # 画面に触らないため、そのままテストできる（tests\tebunko\ui\search\search_bar_view.Tests.ps1）。
 
 function describeSearchOption {
@@ -21,6 +21,10 @@ function describeSearchOption {
     }
     if ($option.ContainsKey("IncludeComments") -and -not $option.IncludeComments) {
         $items += "コメントを除く"
+    }
+    # ファイル名は既定で検索しない。フォルダ名も照合するときは、そのことも書く
+    if ($option.IncludeFileNames) {
+        $items += $(if ($option.IncludeFolderNames) { "ファイル名（フォルダ名を含む）も検索" } else { "ファイル名も検索" })
     }
     return ($items -join "・")
 }
@@ -186,18 +190,20 @@ function getOldIndexNoticeText {
 }
 
 function getScopeButtonText {
-    # ［ファイル内の対象］ボタンの文言（Text）と、既定から変えているか（Changed）。
-    # 既定（図形・コメントも検索）から外したものがあれば「・2 件変更」を付ける
+    # ［検索の対象］ボタンの文言（Text）と、既定から変えているか（Changed）。
+    # 既定（図形・コメントも検索・ファイル名は検索しない）から変えたものがあれば「・2 件変更」を付ける
     param (
         [bool]$includeShapes,
-        [bool]$includeComments
+        [bool]$includeComments,
+        [bool]$includeFileNames = $false
     )
 
     $changed = @($includeShapes, $includeComments | Where-Object { !$_ }).Count
+    if ($includeFileNames) { $changed++ }
     if ($changed -eq 0) {
-        return @{ Text = "ファイル内の対象"; Changed = $false }
+        return @{ Text = "検索の対象"; Changed = $false }
     }
-    return @{ Text = "ファイル内の対象・$changed 件変更"; Changed = $true }
+    return @{ Text = "検索の対象・$changed 件変更"; Changed = $true }
 }
 
 function getWordNotice {
@@ -246,7 +252,7 @@ function getBalloonLeft {
 }
 
 function getConditionFlow {
-    # 検索条件の行（種類・チップ・ファイル内の対象・検索条件）の折り返しを決める。
+    # 検索条件の行（種類・チップ・検索の対象・検索条件）の折り返しを決める。
     # 項目は左から順に並べ、入りきらなくなったら次の行の左端へ落ちる（後ろの項目から落ちる）。
     # 「伸びる空き」は spacerIndex 番の項目の前に置き、その行の余りを全部取る（右の組を右端に寄せる）。
     # widths は各項目の幅（右の間を含む。出していない項目は 0）。available は並べられる幅（右の間を含む）。

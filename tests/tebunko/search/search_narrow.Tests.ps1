@@ -228,6 +228,16 @@ Describe "前の結果の使い回しの部品" -Tag Unit {
             $selected[0].LineNumber | Should -Be 2
         }
 
+        It "selectNarrowHits: ファイル名のヒットは、フォルダ名だけに一致したかを新しい語で決め直した写しにする" {
+            $hit = [pscustomobject]@{ Root = "C:\idx"; RelPath = ""; RelDir = "x\見積"; FileName = "見積表.xlsx"; Book = "見積表.xlsx"; Location = ""; LineNumber = 0
+                Line = "見積\見積表.xlsx"; FolderMatch = $false; IngestFailed = $false; IngestError = "" }
+            $record = newSearchRecord $script:req @("C:\idx") $script:files @($hit)
+            $selected = selectNarrowHits $record "見積\見" $false
+            $selected.Count | Should -Be 1
+            $selected[0].FolderMatch | Should -Be $true
+            $hit.FolderMatch | Should -Be $false
+        }
+
         It "selectNarrowHits: 一致する行だけ選ぶ" {
             $record = newSearchRecord $script:req @("C:\idx") $script:files $script:hits
             $selected = selectNarrowHits $record "見積書" $false
@@ -241,6 +251,20 @@ Describe "前の結果の使い回しの部品" -Tag Unit {
             $next = newSearchRequest "見積書" $true @("C:\idx") 100
             invokeNarrowSearch $next @{ Record = $record } | Should -Be $false
             $next.NarrowReason | Should -Be "IndexChanged"
+        }
+
+        It "invokeNarrowSearch: ファイル名も検索したとき、取り込み一覧が変わっていれば false を返し、IndexChanged にする（<name>）" -TestCases @(
+            @{ name = "変わった"; recorded = "1|1"; expected = $false }
+            @{ name = "同じ"; recorded = "2|2"; expected = $true }
+        ) {
+            $script:req.IncludeFileNames = $true
+            $script:req.FileNamesStamp = $recorded
+            $record = newSearchRecord $script:req @("C:\idx") $script:files $script:hits
+            Mock getContentIndexFiles { return @{ Folders = @(); ContentIndexFiles = $script:files } }
+            Mock getFileNameStamp { return "2|2" }
+            $next = newSearchRequest "見積書" $true @("C:\idx") 100 @{ IncludeFileNames = $true }
+            invokeNarrowSearch $next @{ Record = $record } | Should -Be $expected
+            $next.NarrowReason | Should -Be $(if ($expected) { "Narrow" } else { "IndexChanged" })
         }
     }
 }

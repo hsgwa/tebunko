@@ -69,6 +69,17 @@ Describe "上限を超えた分の数え上げ" -Tag Io {
         $result.HitTotal | Should -Be 2
     }
 
+    It "先に照合したファイル名のヒット（headCount <Head>・上限 <Limit>）は、表の分を上限から引き、総数に足す" -ForEach @(
+        foreach ($head in 0, 2, 5, 7) { foreach ($limit in 3, 5) { foreach ($workers in 1, 3) { @{ Head = $head; Limit = $limit; Workers = $workers } } } }
+    ) {
+        $expected = toRows (searchContentIndex "多い" $contentIndexFiles $true 0 -workerCount $Workers -taskBytes 1).Hits
+        $result = searchContentIndex "多い" $contentIndexFiles $true $Limit -workerCount $Workers -taskBytes 1 -checkEvery 1 -headCount $Head
+        $room = [Math]::Max(0, $Limit - $Head)
+        ((toRows $result.Hits) -join "`n") | Should -Be (@($expected | Select-Object -First $room) -join "`n")
+        $result.HitTotal | Should -Be ($expected.Count + $Head)
+        $result.Truncated | Should -Be ($expected.Count + $Head -gt $Limit)
+    }
+
     It "上限 0 は、HitTotal は件数と同じ" {
         $result = searchContentIndex "多い" $contentIndexFiles $true 0 -workerCount 1
         $result.Truncated | Should -BeFalse
