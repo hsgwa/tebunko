@@ -24,6 +24,6 @@ function extractTextFile {
         return 0
     }
     $path = Join-Path $outDir (toIndexFileName "本文")
-    [System.IO.File]::WriteAllLines((toLongPath $path), $lines, ${utf8Bom})
+    writeIngestTsv $path (([string]::Join("`r`n", [string[]]@($lines))) + "`r`n")
     return 1
 }

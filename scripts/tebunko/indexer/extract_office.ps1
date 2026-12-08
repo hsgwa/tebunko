@@ -107,10 +107,59 @@ function writeUnits {
         }
 
         $path = Join-Path $outDir (toIndexFileName $unitName)
-        [System.IO.File]::WriteAllLines((toLongPath $path), $lines, ${utf8Bom})
+        writeIngestTsv $path (([string]::Join("`r`n", $lines.ToArray())) + "`r`n")
         $count++
     }
     return $count
+}
+
+function writeIngestTsv {
+    # 取り込みで作る場所 1 つの TSV（中身 text。改行は CRLF・最後の行も CRLF で終わる）を、BOM 付きの UTF-8 で path に書く。
+    # 取り込みのワーカーが本文をメモリで集めている間（$script:ingestTsvSink。invokeIngestTask）は、作業フォルダ（${tmpDir}）の直下の TSV を書かずに、
+    # ファイル名 → 中身（ファイルを ReadAllText で読んだときと同じ文字列。BOM を除く）として集める（司令にメモリで渡す。docs/design/index-data/publish.md）。
+    # 同じ名前は後から書いたもので上書きする（ファイルに書いたときと同じ）
+    param (
+        [string]$path,
+        [string]$text
+    )
+
+    $sink = $script:ingestTsvSink
+    if ($null -ne $sink -and (testIngestTmpDir ([System.IO.Path]::GetDirectoryName($path)))) {
+        $sink[[System.IO.Path]::GetFileName($path)] = $text
+        return
+    }
+    [System.IO.File]::WriteAllText((toLongPath $path), $text, ${utf8Bom})
+}
+
+function testIngestTmpDir {
+    # フォルダ dir が作業フォルダ（${tmpDir}）か。どちらも完全なパスにそろえてから比べる（\\?\ の有無・. や .. ・区切りの違いで外さないため）
+    param (
+        [string]$dir
+    )
+
+    if (!${tmpDir} -or !$dir) {
+        return $false
+    }
+    $full = { param ($path) [System.IO.Path]::GetFullPath((fromLongPath $path)).TrimEnd("\") }
+    return (testSameName (& $full $dir) (& $full ${tmpDir}))
+}
+
+function writeExcelSheetTsv {
+    # Excel が保存したシートの TSV（UTF-16。inputPath）を整え（formatTsvFile。prettyTsv と同じ）、取り込みの TSV（outputPath）として書く（writeIngestTsv）。
+    # 中身が空なら書かずに $false を返す
+    param (
+        [string]$inputPath,
+        [string]$outputPath,
+        [int]$firstRow,
+        [int]$firstColumn
+    )
+
+    $content = formatTsvFile $inputPath $firstRow $firstColumn
+    if ($content -eq "") {
+        return $false
+    }
+    writeIngestTsv $outputPath "${content}`r`n"
+    return $true
 }
 
 function copyDataRangeToTempSheet {
@@ -335,7 +384,7 @@ function extractWorkbook {
         if (!(testOfficeOutput (readFileHead $sheet[0]) "UnicodeText")) {
             throw ${officeOutputEncryptedMessage}
         }
-        if (prettyTsv $sheet[0] $sheet[1] $sheet[2] $sheet[3]) {
+        if (writeExcelSheetTsv $sheet[0] $sheet[1] $sheet[2] $sheet[3]) {
             $count++
         }
         Remove-Item -LiteralPath $sheet[0] -Force
