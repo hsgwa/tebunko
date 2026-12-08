@@ -428,6 +428,7 @@ jobs:
           NATIVE: ${{ inputs.native }}
           THREADS: ${{ inputs.threads }}
           XLSX_BOOKS: ${{ inputs.xlsx_books }}
+          DEFENDER: ${{ inputs.defender }}
         run: |
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
@@ -451,7 +452,7 @@ jobs:
             Copy-Item -LiteralPath (Join-Path $sample "sample.json") -Destination (Join-Path $work "result\$name-sample.json")
             if ($format -eq "docx") { $runs.Add((Join-Path $sample "sample.json") + "=" + (Join-Path $work "books\work-$name\raw\ingest-1.json")) }
           }
-          & .\tool\tools\perf\book_estimate.ps1 -Runs $runs.ToArray() -Out (Join-Path $work "result")
+          & .\tool\tools\perf\book_estimate.ps1 -Runs $runs.ToArray() -Out (Join-Path $work "result") -Defender $env:DEFENDER
           # the C# xlsx reader on the same folders as the .docx samples (one thread, reader only), in its own process
           if ($env:XLSX_BOOKS -eq "1") {
             $samples = @($env:BOOKS.Split(",") | ForEach-Object { Join-Path $work "books\sample-$_" }) -join ","
