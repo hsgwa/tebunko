@@ -237,7 +237,12 @@ Describe "invokeSearchRequest（ファイル名も検索する）" -Tag Io {
 
     It "フォルダ名も含むなら、該当行はインデックス名の下からの相対パス" {
         $request = invokeNameRequest "sub" 0 @{ IncludeFileNames = $true; IncludeFolderNames = $true }
-        @((takeHits $request) | ForEach-Object { "$($_.Line)|$($_.FolderMatch)" }) | Should -Be @("sub\見積.docx|True", "sub\単価メモ.txt|True")
+        # 名前の並びはカルチャで変わる（selectFileNameTargets は CurrentCulture で並べる）ので、序数で並べ直して比べる
+        $lines = [string[]]@((takeHits $request) | ForEach-Object { "$($_.Line)|$($_.FolderMatch)" })
+        [System.Array]::Sort($lines, [System.StringComparer]::Ordinal)
+        $expected = [string[]]@("sub\見積.docx|True", "sub\単価メモ.txt|True")
+        [System.Array]::Sort($expected, [System.StringComparer]::Ordinal)
+        $lines | Should -Be $expected
     }
 
     It "オフなら名前を照合しない" {
