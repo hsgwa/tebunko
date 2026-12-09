@@ -46,7 +46,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 
 ### ビルドと版の印
 
-中身は、口の版を返す `NativeInfo.Contract`（7）、照合 `Matcher.Run`（`Matcher.cs`・`MatchRange.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 `OfficeReader.Read`（`OfficeReader.cs`。Excel は種類 `xlsx` で `XlsxObjects.cs`）、検索結果の出力 `ExportWriter`（`ExportWriter.cs`。[出力（T6）](#出力t6)）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）、.xlsx のセルの書式の再現 `XlsxFormatter.Format`（`XlsxFormat.cs`。まだ呼ばない。下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)）、.xlsx のブックの読み手 `XlsxReader.Read`（`XlsxReader.cs`。まだ呼ばない。下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)）。
+中身は、口の版を返す `NativeInfo.Contract`（9）、照合 `Matcher.Run`（`Matcher.cs`・`MatchRange.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 `OfficeReader.Read`（`OfficeReader.cs`。Excel は種類 `xlsx` で `XlsxObjects.cs`）、検索結果の出力 `ExportWriter`（`ExportWriter.cs`。[出力（T6）](#出力t6)）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）、.xlsx のセルの書式の再現 `XlsxFormatter.Format`（`XlsxFormat.cs`。まだ呼ばない。下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部まだ呼ばない)）、.xlsx のブックの読み手 `XlsxReader.Read`（`XlsxReader.cs`。まだ呼ばない。下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)）。
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
@@ -202,7 +202,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 - 中止: C# は、ファイルの途中では件数の合図の止める印（`Gate[0]`）だけを見る。見る所は PowerShell の道と同じで、ヒット（数えるだけの間は数えた 1 件）が合図を見る間隔（`checkEvery`）に達するごとと、数えるだけの 1 行ずつの照合（`filter`・`scan`）の 1,024 行ごと。数えるだけの `lines` の照合でファイルの残りをまとめて数える所（`countContentIndexLineHits`）は、途中で見ない。PowerShell の道はこれらの所で要求の `Stop` も見るが、C# の道は要求の `Stop` をファイル 1 件ごとにだけ見る（ファイルを読む前。PowerShell の道と同じ所）。合図は上限のある検索にだけあるので、上限の無い検索（全件の出力の照合し直しなど）は、C# の道ではファイル 1 つの照合の途中で止まらない（ファイル 1 つは C# なら数十ミリ秒）。
 - 読んだ内容の使い回し: C# の道は、キャッシュに中身と、C# が読んだ場所の一覧（`ContentPlace[]`。`readContentIndexPlaces` の要素と同じ項目の名前）を入れる（入れる前に、一致しなくても場所の一覧を読んで形を確かめる。崩れたファイルは今と同じく飛ばし、キャッシュに入れない）。PowerShell の道と前後の行の読み（`readContentIndexLines`）は、同じ項目の名前で読んで使い回す。場所の一覧が無いもの（キャッシュにあって一致しなかったもの）は、使うときに読んで入れる（`getCachedContentIndexPlaces`）。
 - 候補の行だけを途中から読む: gram 索引を行まで引けたファイル（照合するファイルの要素の `Range`。[索引の問い合わせ（T4）](#索引の問い合わせt4)）は、PowerShell がファイルを読まずに `matchNativeContentIndexRange` で頼みに道しるべ（`Range`）・読むファイル（`Path`）・索引に載っていた更新日時と大きさ（`Ticks`・`Size`）を入れて `Matcher.Run` を呼ぶ（本文 `Text` は渡さない）。C# は読むだけでファイルを開き、候補の行の手前の点へ Seek して候補の行だけを照合する（`scripts/native/MatchRange.cs`）。途中から読めないとき（読む間に置き換わった・BOM が UTF-16LE でない・1 行目が読める版の行でない・点が行の頭を指さない）は、読んだ分を捨てて `RangeFailed` を返し、PowerShell が今の道（全体を読んで照合）でやり直す。途中から読んだ中身はキャッシュに入れない。全体がキャッシュにあるファイル・大きすぎるファイルは、途中から読まずに今の道で照合する。細部は [検索を速くする仕組み の「候補の行だけを読む」](../search/speed.md#候補の行だけを読むdll-があるとき)。
-- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 8（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 `XmlMaxDepth` を足したときに 3、gram 索引を数える頼み `GramScanRequest` に場所を始めるキー `PlaceKeys` と記録の表の点の間隔 `Interval` を足したとき（無いと例外にする）に 4、照合の頼み `MatchRequest` に候補の行だけを読む道しるべ `Range`（と `Path`・`Ticks`・`Size`。`Range` があるときは本文 `Text` が無くてよい）を、索引の問い合わせの頼みと答えに記録の表と場所の表を足したときに 5、Word・PowerPoint の読み手の頼みに種類 `xlsx` とシートの流れ読みの上限 `SheetStreamMaxBytes`（`xlsx` のときは 1 以上でないと例外にする）を足したときに 6、本文の組み立ての頼み `ContentIndexRequest` にメモリで渡す本文（`MemoryBookNames` など。前の DLL は読まずに置き場の TSV だけでまとめてしまう）を足したときに 7、検索結果の出力の頼み `ExportWriteRequest` にファイル名検索のヒットの種別 `FileNameKind` を足したときに 8。土台の空の形は 1）。
+- 口の版（`NativeInfo.Contract`・`$script:nativeContract`）は 9（照合の口の項目を決めたときに 2、Word・PowerPoint の読み手の頼みに XML の入れ子の上限 `XmlMaxDepth` を足したときに 3、gram 索引を数える頼み `GramScanRequest` に場所を始めるキー `PlaceKeys` と記録の表の点の間隔 `Interval` を足したとき（無いと例外にする）に 4、照合の頼み `MatchRequest` に候補の行だけを読む道しるべ `Range`（と `Path`・`Ticks`・`Size`。`Range` があるときは本文 `Text` が無くてよい）を、索引の問い合わせの頼みと答えに記録の表と場所の表を足したときに 5、Word・PowerPoint の読み手の頼みに種類 `xlsx` とシートの流れ読みの上限 `SheetStreamMaxBytes`（`xlsx` のときは 1 以上でないと例外にする）を足したときに 6、本文の組み立ての頼み `ContentIndexRequest` にメモリで渡す本文（`MemoryBookNames` など。前の DLL は読まずに置き場の TSV だけでまとめてしまう）を足したときに 7、検索結果の出力の頼み `ExportWriteRequest` にファイル名検索のヒットの種別 `FileNameKind` を足したときに 8、.xlsx の書式の再現とブックの読み手の頼みに画面の表示の字の型 `Display`（と地域の設定の名前 `CultureName`）を足したときに 9。土台の空の形は 1）。
 - C# の部品の誤り（形の崩れ `InvalidDataException` のほかの例外）は、ファイルを飛ばして隠さず、検索の失敗にする（`matchNativeContentIndexFile` が例外に印を付け、`searchContentIndexFiles` の catch が投げ直す）。形の崩れ・読めない・大きすぎるファイルは、PowerShell の道と同じく飛ばして `Skipped` に入れる。
 
 **ヒットの型:** C# の道のヒットは `Tebunko.Native.Hit`（`Root`・`RelPath`・`RelDir`・`FileName`・`Book`・`Location`・`LineNumber`・`Line`）。PowerShell の道は今の `pscustomobject` のまま。
@@ -297,7 +297,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 
 ### .xlsx の書式の再現（T1 抽出の一部。まだ呼ばない）
 
-**決定:** .xlsx のセルの生の値と書式から、今の取り込みと同じ字を作る計算を、C# の部品（`scripts/native/XlsxFormat.cs` の `XlsxFormatter.Format`）に置く。今の取り込みは Excel のテキスト保存（`SaveAs` の `xlUnicodeText`。`Local` の指定なし）で、英語（米国）の規則の字になる（組み込みの 14 番は `m/d/yyyy`、5〜8 番は `$#,##0_);($#,##0)` など。[Excel の「これからの形」](../indexing/excel.md#字の食い違い)）。作るのはこの字の型だけで、「画面の表示」の字の型はまだ持たない。部品だけを入れ、製品からはまだ呼ばない（ブックの読み手と、取り込みにつなぐのは後の変更）。
+**決定:** .xlsx のセルの生の値と書式から、今の取り込みと同じ字を作る計算を、C# の部品（`scripts/native/XlsxFormat.cs` の `XlsxFormatter.Format`）に置く。今の取り込みは Excel のテキスト保存（`SaveAs` の `xlUnicodeText`。`Local` の指定なし）で、英語（米国）の規則の字になる（組み込みの 14 番は `m/d/yyyy`、5〜8 番は `$#,##0_);($#,##0)` など。[Excel の「これからの形」](../indexing/excel.md#字の食い違い)）。頼みの `Display` を真にすると、「画面の表示」の字の型（日本語の Excel のテキスト保存に `Local:=True` を付けた字。組み込みの 14 番は `yyyy/m/d`、5〜8 番は `"¥"#,##0;"¥"\-#,##0` など）で作る。部品だけを入れ、製品からはまだ呼ばない（取り込みにつなぐのと、画面の表示の字の型に切り替えるのは後の変更）。
 
 **意図:** .xlsx を Excel なしで読むための土台。書式の規則はいちばん細かく、Excel の答えと突き合わせる表が大きいので、ブックの読み手（ZIP・シート・テキスト保存の囲みの規則）と分けて入れ、表のテストで先に固める。
 
@@ -305,19 +305,19 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 
 | 項目 | 中身 |
 |---|---|
-| 頼み・答え | `XlsxFormatRequest`（口の版・1904 年起点か・システムの長い日付と時刻の形・セルごとの生の値・文字のセルか・`numFmtId`・`formatCode`）→ `XlsxFormatResult`（セルごとの字と、読めない理由）。セルは並びでまとめて渡す（1 セルごとに呼ばない） |
+| 頼み・答え | `XlsxFormatRequest`（口の版・1904 年起点か・システムの長い日付と時刻の形・セルごとの生の値・文字のセルか・`numFmtId`・`formatCode`・画面の表示の字の型か `Display`）→ `XlsxFormatResult`（セルごとの字と、読めない理由）。セルは並びでまとめて渡す（1 セルごとに呼ばない） |
 | 規則の正本 | C# だけ（[形式と定数の正本](#形式と定数の正本) の例外）。DLL が無いときの代わりは Excel（COM）。規則は Excel の答えから決めた（ほかの道具のコードは写していない） |
-| 字の規則 | 組み込みの書式の英語の定義・日本語の組み込みの書式コードと同じユーザー定義の書式は組み込みとして扱う・`"¥"` だけ `$` にする・有効数字 15 桁の丸め・標準（General）の 11 文字の規則・分数（連分数の近似）・条件付きの書式（`[<0]` など）・日付と時刻（1900 年 2 月 29 日・1904 年起点・和暦・曜日・月名・午前午後・経過時間）・漢数字（`[DBNum1]`〜`[DBNum3]`）・文字の書式（4 つ目の区切り） |
+| 字の規則 | 組み込みの書式の英語の定義・日本語の組み込みの書式コードと同じユーザー定義の書式は組み込みとして扱う・組み込みの番号（164 未満）に `formatCode` も書いてあれば、書いてある方を使う（Excel と同じ。試験ブック `builtin_override`）・`[$-411]` の区切りの月名と曜日は日本語の名前（`mmm` は `1`、`mmmm` は `1月`、`ddd` は `水`、`dddd` は `水曜日`。試験ブック `locale_names`）・`"¥"` だけ `$` にする・有効数字 15 桁の丸め・標準（General）の 11 文字の規則・分数（連分数の近似）・条件付きの書式（`[<0]` など）・日付と時刻（1900 年 2 月 29 日・1904 年起点・和暦・曜日・月名・午前午後・経過時間）・漢数字（`[DBNum1]`〜`[DBNum3]`）・文字の書式（4 つ目の区切り）。画面の表示の字の型では、組み込みの書式を日本語の定義（`DisplayBuiltinCode`）で読み、日本語の組み込みの書式と同じユーザー定義の書式は書いてあるまま読み、`"¥"` も `¥` のまま出す。ほかの規則は同じ |
 | 読めないもの | 確かめていない部品（知らない `[]` の部品・表に無い組み込みの番号・`[DBNum1]`・`[DBNum2]` の日付・分子の大きい仮分数・1E+28 を超える値の分数・日付の書式の `[$-xxx]` の言語が日本語（411）・英語（米国）（409）・指定なし以外・頼みにシステムの長い日付と時刻の形が無いなど）に当たったセルは、字を作らずに読めないにする（ほかのセルは続けて読む）。読めない理由（`Reasons`）は 2 種類: 確かめていない部品は `unsupported-format: <部品の名前>`（例 `unsupported-format: locale:407`）、計算の中の例外（数でない値など）は `<例外の型名>: <文言>`（例 `FormatException: …`）。どちらでも、呼ぶ側はそのブックを Excel に回す |
 | 地域の設定 | OS の地域の設定は読まない。現在のカルチャにも依らない（大文字と小文字を区別しない比べは `CultureInvariant`）。システムの長い日付（`[$-F800]`）と時刻（`[$-F400]`）は、Excel の書式コードの形で頼みに入れて渡す（ブックの読み手は、PC の地域の設定の .NET の形を受け取り、C# が Excel の書式コードに直してから使う。下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない)） |
 | 状態 | 解析した書式コードは、呼び出しごとに作る覚えにだけ持つ（静的な変数に書かない） |
-| 口の版 | 公開の口を足しただけで、前の口は変えていないので、`NativeInfo.Contract`・`$script:nativeContract` は上げない（版の印で古い DLL とは組み合わさらない） |
-| 同じ結果の確かめ | `tests/tebunko/core/native_xlsx_format.Tests.ps1`（DLL のある run だけ）。試験ブックの ZIP（`tests/testdata/xlsx_answers/books/` の `matrix_number`・`matrix_number_1904`・`matrix_text`・`precision`）からセルの生の値と書式を読み、Excel の答え（`save/`）の同じ位置の字と比べる。書式の総当たり（組み込み 55・ユーザー定義 147）× 数値 24（1900 年起点と 1904 年起点）・文字 5、丸めの境目 375 値 × 書式 9 で、字の不一致は 0。読めないを返してよいのは、テストの表に挙げた範囲の外の書式と値だけで、その数も表で決める（読む範囲が黙って広がらない）。地域の設定（en-US・tr-TR・de-DE）を変えても同じ字。PR の CI は「DLL あり」の 2 回目で、この表を流す |
+| 口の版 | 公開の口を足したときは上げなかった（版の印で古い DLL とは組み合わさらない）。頼みに `Display` を足したときに 9 に上げた（前の DLL は `Display` を見ずに今の字で作ってしまう） |
+| 同じ結果の確かめ | `tests/tebunko/core/native_xlsx_format.Tests.ps1`（DLL のある run だけ）。試験ブックの ZIP（`tests/testdata/xlsx_answers/books/` の `matrix_number`・`matrix_number_1904`・`matrix_text`・`precision`）からセルの生の値と書式を読み、Excel の答え（今の字の型は `save/`、画面の表示の字の型は `local/`）の同じ位置の字と比べる。書式の総当たり（組み込み 55・ユーザー定義 147）× 数値 24（1900 年起点と 1904 年起点）・文字 5、丸めの境目 375 値 × 書式 9 で、字の不一致は 0。読めないを返してよいのは、テストの表に挙げた範囲の外の書式と値だけで、その数も表で決める（読む範囲が黙って広がらない）。地域の設定（en-US・tr-TR・de-DE）を変えても同じ字。PR の CI は「DLL あり」の 2 回目で、この表を流す |
 
 **課題:**
 
 - 試験ブックに無い書式は確かめていない。現場のブックでの突き合わせ（影の運転）で見つけ、試験ブックと答えを足してから範囲を広げる（[Excel の「これからの形」](../indexing/excel.md#字の食い違い)）。
-- 答えは日本語の Excel 16 の結果で、`"¥"` が `$` になるのは日本語の Excel だけの見込み（ほかの言語の Excel の答えは無い）。
+- 答えは日本語の Excel 16 の結果で、`"¥"` が `$` になるのは日本語の Excel だけの見込み（ほかの言語の Excel の答えは無い）。画面の表示の字の型は日本語の規則だけを持つので、ブックの読み手は地域の設定が日本語でない PC では読まずに Excel に回す（下の `locale: <名前>`）。
 
 ### .xlsx のブックの読み手（T1 抽出の一部。まだ呼ばない）
 
@@ -329,15 +329,15 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 
 | 項目 | 中身 |
 |---|---|
-| 頼み・答え | `XlsxReadRequest`（口の版・読むファイル・部品と合計の大きさの上限・XML の入れ子の上限・システムの長い日付と時刻の形）→ `XlsxReadResult`（読んだか・理由・中身のあるシートの名前と TSV の中身・図形などの読み手が要るか・字にしたセルの数・揮発性の関数のセルの数・Excel 以外の道具が作ったブックか・表示形式を変える条件付き書式があるか）。ファイルは書かない（TSV を書くのは PowerShell） |
+| 頼み・答え | `XlsxReadRequest`（口の版・読むファイル・部品と合計の大きさの上限・XML の入れ子の上限・システムの長い日付と時刻の形・画面の表示の字の型か `Display`・PC の地域の設定の名前 `CultureName`）→ `XlsxReadResult`（読んだか・理由・中身のあるシートの名前と TSV の中身・図形などの読み手が要るか・字にしたセルの数・揮発性の関数のセルの数・Excel 以外の道具が作ったブックか・表示形式を変える条件付き書式があるか）。ファイルは書かない（TSV を書くのは PowerShell） |
 | テキスト保存の規則 | 表示しているワークシートだけを出す（非表示のシート・グラフシートは出さない）。非表示の行と列・フィルタで隠れた行・結合で隠れたセルの値も出す。ゼロを表示しないシートの 0 は空。`,`・`"`・タブ・改行を含むセルは `"` で囲む。セル内の改行は U+2028。行末の空のセルと末尾の空行は落とす。`_xHHHH_` は文字に戻す。`xml:space="preserve"` の無い `<t>` は前後の空白を落とす。ふりがなは出さない |
-| Excel に回す理由（`Reason`） | `not-zip`（ZIP として開けない）・`strict`（Strict OOXML）・`malformed: <部品>`（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が `cellXfs` の外など）・`size: part`・`size: total`・`xml depth`（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・`sheet-type: <種類>`（ワークシートでもグラフシートでもない表示中のシート）・`show-formulas`（数式を表示するシート）・`no-cached-value`（数式の結果が保存されていないセル）・`rich-value`（値のメタデータのあるセル。データ型・セル内の画像）・`date-cell`（日付の型のセル）・`cell-type: <型>`（知らない型のセル）・`unsupported-format: <部品>`（書式の再現が確かめていない部品）・`<例外の型名>: <文言>`（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない） |
+| Excel に回す理由（`Reason`） | `not-zip`（ZIP として開けない）・`strict`（Strict OOXML）・`malformed: <部品>`（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が `cellXfs` の外など）・`size: part`・`size: total`・`xml depth`（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・`sheet-type: <種類>`（ワークシートでもグラフシートでもない表示中のシート）・`show-formulas`（数式を表示するシート）・`no-cached-value`（数式の結果が保存されていないセル）・`rich-value`（値のメタデータのあるセル。データ型・セル内の画像）・`date-cell`（日付の型のセル）・`cell-type: <型>`（知らない型のセル）・`unsupported-format: <部品>`（書式の再現が確かめていない部品）・`locale: <名前>`（画面の表示の字の型で、PC の地域の設定が日本語 `ja-JP` でない。Excel の `Local:=True` は地域の設定に従うので、Excel に回して 2 つの道の字をそろえる。`readNativeXlsx` は今のカルチャの名前を渡す。比べは名前が `ja-JP` と同じか（大文字と小文字は区別しない）だけで、中立の `ja` や、並べ替えの違う名前（`ja-JP_` で始まるもの）も Excel に回す。製品は `-cultureName` と `-dateFormat`（システムの長い日付と時刻の形）を同じカルチャから作る（どちらも既定の今のカルチャのまま渡す）・`<例外の型名>: <文言>`（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない） |
 | 保存された値で読むもの | 揮発性の関数（`RAND`・`NOW`・`TODAY`・`OFFSET`・`INDIRECT` など）のセルと、Excel 以外の道具が作ったブック（`docProps/app.xml` の作ったアプリが Excel でない・`calcPr` が無い・`calcId` が無いか Excel 16 より古い・`fullCalcOnLoad`。Excel は開くと全部の数式を計算し直す）は、決まりどおり保存された値で読み、数と印だけを返す（今の字と違いうる例外。影の運転と性能の計測で別に数える）。この印のあるブックも `Done` が真で返るので、呼ぶ側（取り込みにつなぐ所）は `Done` だけで決めず、必ず印（`VolatileCells`・`ForeignCalc`）を見て扱いを決める。表示形式を変える条件付き書式（`dxf` の `numFmt`）はテキスト保存に効かないので読み、印だけを返す |
 | システムの長い日付・時刻 | `[$-F800]`・`[$-F400]` の字は PC の地域の設定で変わる。PowerShell（`readNativeXlsx`）は今のカルチャの `LongDatePattern`・`LongTimePattern`（.NET の形）をそのまま頼みに入れ、C# が Excel の書式コードに直す（`XlsxNumberFormat.SystemCode`）。直すのは、年（`yy`・`yyyy`）・月（`M`・`MM`）・日（`d`・`dd`）・24 時間の時（`H`・`HH`）・分（`m`・`mm`）・秒（`s`・`ss`）と、`'…'`・`"…"`・`\` で書いた文字・英字でない記号だけ。曜日・月名・午前午後・12 時間の時・年号などがあれば直さず、その書式のセルのあるブックは Excel に回す（`unsupported-format: system:F800` など）。Excel の `m` は前後の部品で月か分かが決まるので、直した形を同じ決め方で読み、元の形と違えば回す。C# は OS の地域の設定を読まない |
 | 図形などの読み手が要るか | 表示しているシートに図形・コメント・スレッドのコメントのリレーションシップ、ヘッダー/フッターの文字があるか、表示しているグラフシートがあれば真（取り込みにつなぐときは、真のときだけ図形などの読み手 `readWorkbookObjectUnits` を呼ぶ。上の [Excel の図形・コメント・ヘッダー/フッターの読み手](#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部)） |
 | 上限 | Word・PowerPoint の読み手と同じ（部品 100 MB・合計 300 MB・入れ子 256 段を頼みで受け取る。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める。DTD を禁じ、外の資源を読まない。シートと共有文字列は `XmlReader` で流して読む） |
-| 口の版 | 公開の口を足しただけで、前の口は変えていないので、`NativeInfo.Contract`・`$script:nativeContract` は上げない |
-| 確かめ | `tests/tebunko/core/native_xlsx.Tests.ps1`（DLL のある run だけ。PR の CI は「DLL あり」の 2 回目）。試験ブック（`tests/testdata/xlsx_answers/books/`）は、読んだシートが Excel の答え（`save/`）と 1 文字も違わないか、決めた理由で回る（書式の総当たりと丸めの境目のブックは、範囲の外の書式をわざと含むので回る。そのセルを外した写しでも読み、残りの全部のセルが答えと同じ）。Excel 以外の道具を模したブック（`calc_*`）は保存された値で読み、印が付く。回す理由ごとの試験ブック（`tests/testdata/xlsx_answers/reroute/`）は、決めた理由が返る。ほかに、ZIP でないもの・上限・偽りの大きさ・入れ子の深さ・システムの長い日付と時刻の形・同時に複数のスレッドから読んでも同じ結果。`Office` タグでは、`tests/testdata/office/Excel` のブックを今の製品の経路（Excel）と比べる（Excel の入った機械で流す） |
+| 口の版 | 公開の口を足したときは上げなかった。頼みに `Display`・`CultureName` を足したときに 9 に上げた（上の書式の再現と同じ） |
+| 確かめ | `tests/tebunko/core/native_xlsx.Tests.ps1`（DLL のある run だけ。PR の CI は「DLL あり」の 2 回目）。試験ブック（`tests/testdata/xlsx_answers/books/`）は、読んだシートが Excel の答え（今の字の型は `save/`、画面の表示の字の型は `local/`）と 1 文字も違わないか、決めた理由で回る（書式の総当たりと丸めの境目のブックは、範囲の外の書式をわざと含むので回る。そのセルを外した写しでも読み、残りの全部のセルが答えと同じ）。Excel 以外の道具を模したブック（`calc_*`）は保存された値で読み、印が付く。回す理由ごとの試験ブック（`tests/testdata/xlsx_answers/reroute/`）は、決めた理由が返る。ほかに、ZIP でないもの・上限・偽りの大きさ・入れ子の深さ・システムの長い日付と時刻の形・画面の表示の字の型で地域の設定が日本語でないときに回ること・同時に複数のスレッドから読んでも同じ結果。`Office` タグでは、`tests/testdata/office/Excel` のブックを今の製品の経路（Excel）と比べる（Excel の入った機械で流す） |
 
 **課題:**
 

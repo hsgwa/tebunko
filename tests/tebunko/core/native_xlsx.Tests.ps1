@@ -1,6 +1,6 @@
 ﻿# C# の部品の .xlsx のブックの読み手（scripts\native\XlsxReader.cs）が、試験ブックを今の取り込みの字（Excel のテキスト保存 → formatTsv）と
 # 同じ字で読むか、Excel に回すと判定する（字の不一致 0）ことを、試験ブックと Excel の答え（tests\testdata\xlsx_answers）で確かめる。
-#   books\   … 答えのある試験ブック。読んだシートが save\ と 1 文字も違わないか、決めた理由で回る。
+#   books\   … 答えのある試験ブック。読んだシートが save\ と 1 文字も違わないか、決めた理由で回る。画面の表示の字の型（-display）では local\ と比べる。
 #              書式の総当たりと丸めの境目のブックは、範囲の外の書式（Excel に回す）をわざと含むので、そのセルを外した写しでも読み、残りが答えと同じことも確かめる
 #   reroute\ … Excel に回す理由ごとの試験ブック。決めた理由で回る（表のテスト）
 # 置き場（scripts\native）に DLL を置いた run（CI の「DLL あり」・手元でビルドしたとき）だけ流れる。
@@ -10,6 +10,8 @@ BeforeDiscovery {
     $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\..\scripts\native\tebunko.core.dll")
     $answersDir = Join-Path $PSScriptRoot "..\..\testdata\xlsx_answers"
     $bookCases = @(Get-ChildItem -LiteralPath "$answersDir\books" -Filter *.xlsx | Sort-Object Name | ForEach-Object { @{ book = $_.BaseName } })
+    # 字の型（save = 今の字の型で読んで save\ と比べる。local = 画面の表示の字の型で読んで local\ と比べる）と試験ブックの組
+    $kindCases = @(foreach ($kind in @("save", "local")) { foreach ($case in $bookCases) { @{ book = $case.book; kind = $kind } } })
     # Excel に回す理由ごとの試験ブックと、返す理由（* はその後に例外の文言が続く）
     $rerouteCases = @(
         @{ book = "no_cached_value"; reason = "no-cached-value" }
@@ -56,14 +58,15 @@ BeforeAll {
         return (getNativeCore)
     }
 
-    function script:readBook([string]$path, $dateFormat = $script:answerDateFormat, [long]$partMax = $script:zipPartMaxBytes, [long]$totalMax = $script:zipTotalMaxBytes) {
-        return readNativeXlsx (getNativeCore) $path $partMax $totalMax $script:xmlMaxDepth $dateFormat
+    # $kind は字の型（save = 今の字の型。local = 画面の表示の字の型。地域の設定は答えを作った PC と同じ ja-JP として渡す）
+    function script:readBook([string]$path, $dateFormat = $script:answerDateFormat, [long]$partMax = $script:zipPartMaxBytes, [long]$totalMax = $script:zipTotalMaxBytes, [string]$kind = "save") {
+        return readNativeXlsx (getNativeCore) $path $partMax $totalMax $script:xmlMaxDepth $dateFormat -display:($kind -eq "local") -cultureName "ja-JP"
     }
 
-    # 答え（save\<ブック>\<シート名>.tsv）の中身を、シート名 → 中身（末尾の CRLF を除く）で返す
-    function script:readAnswers([string]$book) {
+    # 答え（<字の型>\<ブック>\<シート名>.tsv。save\ か local\）の中身を、シート名 → 中身（末尾の CRLF を除く）で返す
+    function script:readAnswers([string]$book, [string]$kind = "save") {
         $answers = @{}
-        foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $answersDir "save\$book") -Filter *.tsv)) {
+        foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $answersDir "$kind\$book") -Filter *.tsv)) {
             $answers[$file.BaseName] = ([System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)) -replace "`r`n$", ""
         }
         return $answers
@@ -181,9 +184,9 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         (getNativeCore).XlsxReader | Should -Not -BeNullOrEmpty
     }
 
-    It "試験ブック <book>: 答えと同じ字で読むか、決めた理由で Excel に回す" -TestCases $bookCases {
-        param ($book)
-        $result = readBook (Join-Path $answersDir "books\$book.xlsx")
+    It "試験ブック <book>（<kind>）: 答えと同じ字で読むか、決めた理由で Excel に回す" -TestCases $kindCases {
+        param ($book, $kind)
+        $result = readBook (Join-Path $answersDir "books\$book.xlsx") -kind $kind
         if ($bookReasons.ContainsKey($book)) {
             $result.Done | Should -BeFalse
             $result.Reason | Should -Be $bookReasons[$book]
@@ -198,24 +201,24 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
             $result.Sheets[0].Text | Should -BeExactly "2`t5`t違う文字"
             return
         }
-        (@(compareWithAnswers $result (readAnswers $book)) -join "`n") | Should -Be ""
+        (@(compareWithAnswers $result (readAnswers $book $kind)) -join "`n") | Should -Be ""
         $result.NeedsObjectReader | Should -Be ($book -eq "objects")
         $result.ConditionalNumberFormat | Should -Be ($book -eq "cond_format")
         $result.Cells | Should -BeGreaterThan 0
     }
 
-    It "試験ブック <book>: 範囲の外と決めたセルを外した写しは、全部のセルが答えと同じ字" -TestCases @(
-        @{ book = "matrix_number" }
-        @{ book = "matrix_number_1904" }
-        @{ book = "precision" }
+    It "試験ブック <book>（<kind>）: 範囲の外と決めたセルを外した写しは、全部のセルが答えと同じ字" -TestCases @(
+        foreach ($kind in @("save", "local")) {
+            foreach ($book in @("matrix_number", "matrix_number_1904", "precision")) { @{ book = $book; kind = $kind } }
+        }
     ) {
-        param ($book)
+        param ($book, $kind)
         $copy = newInRangeCopy $book
         $copy.Removed.Count | Should -BeGreaterThan 0
-        $result = readBook $copy.Path
+        $result = readBook $copy.Path -kind $kind
         $result.Reason | Should -Be ""
         $result.Sheets.Count | Should -Be 1
-        $answers = readAnswers $book
+        $answers = readAnswers $book $kind
         $name = $result.Sheets[0].Name
         $answers.ContainsKey($name) | Should -BeTrue
         # 外したセルは答えの側も空にして比べる（このブックの答えには、囲みの中のタブが無い）
@@ -228,6 +231,23 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
             $expected[$row - 1] = ($cells -join "`t").TrimEnd("`t")
         }
         getFirstDifference ($expected -join "`r`n") $result.Sheets[0].Text | Should -Be ""
+    }
+
+    It "画面の表示の字の型は、地域の設定が <culture> なら読まずに「locale: <culture>」を返す（今の字の型は読む）" -TestCases @(
+        @{ culture = "en-US" }
+        @{ culture = "zh-CN" }
+        @{ culture = "ja" }
+        @{ culture = "ja-JP_radstr" }
+        @{ culture = "" }
+    ) {
+        param ($culture)
+        $path = Join-Path $answersDir "books\matrix_text.xlsx"
+        $result = readNativeXlsx (getNativeCore) $path $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth $script:answerDateFormat -display -cultureName $culture
+        $result.Done | Should -BeFalse
+        $result.Reason | Should -Be "locale: $culture"
+        $result.Sheets.Count | Should -Be 0
+        $saved = readNativeXlsx (getNativeCore) $path $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth $script:answerDateFormat -cultureName $culture
+        $saved.Done | Should -BeTrue
     }
 
     It "Excel に回す理由の試験ブック <book>: 読まずに「<reason>」を返す" -TestCases $rerouteCases {
