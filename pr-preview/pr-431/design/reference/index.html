@@ -4439,7 +4439,7 @@
 </tr>
 <tr>
 <td><code>tebunko/indexer/extract_office.ps1</code></td>
-<td><code>ingestFile</code> / <code>ingestWorkbook</code> / <code>readWorkbookWithNative</code> / <code>getXlsxNativeReadLimits</code> / <code>extractWorkbook</code> / <code>readWorkbookObjects</code> / <code>extractDocument</code> / <code>writeUnits</code> / <code>readDocumentUnits</code> / <code>readWorkbookObjectUnits</code> / <code>setIngestOfficeMode</code></td>
+<td><code>ingestFile</code> / <code>ingestWorkbook</code> / <code>readWorkbookWithNative</code> / <code>getXlsxNativeReadLimits</code> / <code>extractWorkbook</code> / <code>readWorkbookObjects</code> / <code>extractDocument</code> / <code>writeUnits</code> / <code>writeIngestTsv</code> / <code>testIngestTmpDir</code> / <code>writeExcelSheetTsv</code> / <code>readDocumentUnits</code> / <code>readWorkbookObjectUnits</code> / <code>setIngestOfficeMode</code></td>
 <td><a href="../indexing/excel/">Excel</a>、<a href="../indexing/office-apps/#wordpowerpoint-の抽出処理extractdocument">Word・PowerPoint の共通処理と Office アプリの管理</a></td>
 </tr>
 <tr>
@@ -4499,7 +4499,7 @@
 </tr>
 <tr>
 <td><code>tebunko/indexer/indexer_run.ps1</code></td>
-<td><code>invokeIndexer</code> / <code>invokeIndexerBody</code> / <code>getIngestWorkerCount</code> / <code>runIngestWorker</code> / <code>invokeIngestTask</code> / <code>completeIngestJob</code> / <code>applyRemovedPaths</code>（確認で［更新を開始］のあと、無くなったファイルのインデックスを消す） / <code>recordIngestedSettings</code>（取り込み終えた回のあと、使った subfolders を設定の ingestedSubfolders に書く） / <code>recordIngestedTextExtensions</code>（同じく、拡張子ごとの件数の控えと、使った取り込まない拡張子を書く） / <code>flushPendingPublish</code> / <code>publishFlushable</code> / <code>addStageTiming</code> / <code>addIngestResultTiming</code> / <code>addPostponedTiming</code> / <code>addReceivedTiming</code> / <code>postponeAbandonedEntries</code> / <code>postponeUndispatched</code> / <code>dropVanishedFile</code> / <code>invokeTimedIngest</code> / <code>publishTsvTimed</code> / <code>writeStageTimingLog</code></td>
+<td><code>invokeIndexer</code> / <code>invokeIndexerBody</code> / <code>getIngestWorkerCount</code> / <code>runIngestWorker</code> / <code>invokeIngestTask</code> / <code>completeIngestJob</code> / <code>applyRemovedPaths</code>（確認で［更新を開始］のあと、無くなったファイルのインデックスを消す） / <code>recordIngestedSettings</code>（取り込み終えた回のあと、使った subfolders を設定の ingestedSubfolders に書く） / <code>recordIngestedTextExtensions</code>（同じく、拡張子ごとの件数の控えと、使った取り込まない拡張子を書く） / <code>flushPendingPublish</code> / <code>publishFlushable</code> / <code>addStageTiming</code> / <code>addIngestResultTiming</code> / <code>addPostponedTiming</code> / <code>addReceivedTiming</code> / <code>postponeAbandonedEntries</code> / <code>postponeUndispatched</code> / <code>dropVanishedFile</code> / <code>invokeTimedIngest</code> / <code>collectIngestBook</code> / <code>addIngestedBook</code> / <code>limitPendingMemory</code> / <code>spillMemoryBooks</code> / <code>addPublishedRecord</code> / <code>writeStageTimingLog</code></td>
 <td><a href="../indexing/flow/">インデックス作成のメインフロー</a>、<a href="../indexing/parallel/">取り込みの並列化</a></td>
 </tr>
 <tr>
