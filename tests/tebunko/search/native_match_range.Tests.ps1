@@ -391,7 +391,7 @@ Describe "照合が候補の行だけを本文の途中から読む" -Tag Io -Sk
         [void](assertSameAsFull @{ word = "見積 末尾"; contentIndexFiles = $files.ContentIndexFiles; simpleMatch = $true; workerCount = 1 } "前の名前の表")
     }
 
-    It "ファイルから読む窓（64 KB）より大きい文書でも、窓の中・窓の外・窓の境目をまたぐ候補の行で、全部を照合した結果と同じ（「<word>」）" -ForEach @(
+    It "ファイルから 1 回に読む上限（64 KB）より大きい文書でも、窓の中・窓の外・窓の境目をまたぐ候補の行で、全部を照合した結果と同じ（「<word>」）" -ForEach @(
         @{ word = "見積" }, @{ word = "目印" }, @{ word = "長い見積" }, @{ word = "無い語" }
     ) {
         # 行の長さを変えて窓の境目が行の色々な所に来るようにする。隣り合う行・同じ点の範囲の行・遠く離れた行・窓より長い行（頭と終わりに語）に当たりを置く。

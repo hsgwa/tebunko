@@ -177,23 +177,27 @@ namespace Tebunko.Native
 
     // 本文インデックスのファイル（UTF-16LE）を、文字の位置へ飛びながら LF で分けた行で読む
     //
-    // ファイルからは WindowBytes ずつまとめて読み、読んだ窓（window）を持っておく。飛ぶ先が窓の中なら、ファイルを読み直さずに窓から渡す
-    // （点は 64 行ごとなので、近い候補の行は同じ窓に入ることが多い）。窓の外へ飛ぶときだけ、その位置から次の窓を読む。
-    // 冷えたファイルは 1 回の読みごとにディスクを待つので、1 回に読む量を大きくして待つ回数を減らす。
-    // 窓を 64 KB にするのは: ディスクを待つ時間は 8 KB でも 64 KB でもほぼ同じ・Windows のキャッシュの先読みの単位と同じ・
-    // 大きいオブジェクトのヒープ（85,000 バイト以上）に入らない（ファイルごとに作る入れ物が GC の重い回収を起こさない）。
-    // 暖まったファイルで小さい範囲を読むときに読み過ぎる量は、1 回の飛び先につき 64 KB の写しまで（文字に戻すのは ByteChunk ずつで、今までと同じ量）。
+    // ファイルから読んだ所（窓 window）を持っておき、飛ぶ先が窓の中なら、ファイルを読み直さずに窓から渡す
+    // （点は 64 行ごとなので、近い候補の行は同じ窓に入ることが多い）。窓の外へ飛ぶときだけ、次の窓を読む。
+    // 窓の大きさは読み方に合わせて変える（冷えたファイルは 1 回の読みごとにディスクを待ち、読む量にも比例して待つ）:
+    //   ・離れた所へ飛んだときは WindowMin（今までの 1 回の読みと同じ 8 KB）だけ読む。候補の行が散らばるファイルで、要らない所まで読まない
+    //   ・窓の終わりから続けて読む（飛ぶ先が窓の終わりから WindowMin 以内も、間を含めて続けて読む）ときは、前の窓の倍を読む（WindowMax まで）。
+    //     候補の行が詰まっている所・長い行は、ディスクを待つ回数を 8 KB ずつのときより減らす
+    // WindowMax を 64 KB にするのは、ファイルごとに作る入れ物が大きいオブジェクトのヒープ（85,000 バイト以上）に入らない（GC の重い回収を起こさない）ため。
     internal sealed class RangeLineReader
     {
         // 1 回に文字に戻すバイトの数（候補の行の手前の点から読み進める量に合わせて小さめにする）
         const int ByteChunk = 8192;
-        // 1 回にファイルから読むバイトの数（窓の大きさ）
-        const int WindowBytes = 65536;
+        // 1 回にファイルから読むバイトの数の下限（離れた所へ飛んだとき）と上限（続けて読むとき）
+        const int WindowMin = 8192;
+        const int WindowMax = 65536;
 
         readonly Stream stream;
-        readonly byte[] window = new byte[WindowBytes];
+        readonly byte[] window = new byte[WindowMax];
         long windowStart;
         int windowLength;
+        // 今の窓を読んだときに頼んだ大きさ（続けて読むときは、この倍を頼む）
+        int windowSize;
         // 次に渡すバイトの位置と、ファイルの今の位置（同じなら Seek しない）
         long position;
         long streamPosition;
@@ -349,7 +353,7 @@ namespace Tebunko.Native
             return true;
         }
 
-        // position から最大 count バイトを窓から渡す（窓の終わりで短くなる）。窓の外なら、その位置から窓を読み直す。ファイルの終わりなら 0
+        // position から最大 count バイトを窓から渡す（窓の終わりで短くなる）。窓の外なら、次の窓を読む。ファイルの終わりなら 0
         int ReadBytes(byte[] buffer, int offset, int count)
         {
             if (position < windowStart || position >= windowStart + windowLength)
@@ -366,18 +370,27 @@ namespace Tebunko.Native
             return n;
         }
 
-        // start から窓を読む。読めるバイトが無ければ false
+        // start を含む窓を読む。start が今の窓の終わりから WindowMin 以内なら、窓の終わりから倍の大きさで続けて読み、
+        // 離れていれば start から WindowMin だけ読む。start が読めない（ファイルの終わりより後ろ）なら false
         bool LoadWindow(long start)
         {
-            if (start != streamPosition)
+            long windowEnd = windowStart + windowLength;
+            long from = start;
+            int size = WindowMin;
+            if (windowLength > 0 && start >= windowEnd && start - windowEnd <= WindowMin)
             {
-                stream.Seek(start, SeekOrigin.Begin);
-                streamPosition = start;
+                from = windowEnd;
+                size = Math.Min(windowSize * 2, WindowMax);
+            }
+            if (from != streamPosition)
+            {
+                stream.Seek(from, SeekOrigin.Begin);
+                streamPosition = from;
             }
             int got = 0;
-            while (got < WindowBytes)
+            while (got < size)
             {
-                int read = stream.Read(window, got, WindowBytes - got);
+                int read = stream.Read(window, got, size - got);
                 if (read <= 0)
                 {
                     break;
@@ -385,9 +398,10 @@ namespace Tebunko.Native
                 got += read;
             }
             streamPosition += got;
-            windowStart = start;
+            windowStart = from;
             windowLength = got;
-            return got > 0;
+            windowSize = size;
+            return start < from + got;
         }
     }
 }
