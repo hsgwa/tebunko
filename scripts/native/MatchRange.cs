@@ -61,7 +61,8 @@ namespace Tebunko.Native
         bool MatchRange(RecordRange range, ref bool timedOut)
         {
             // 更新日時と大きさは読んだ後に確かめる（読む前に置き換わったものも、読む間に置き換わったものも、ここで分かる）
-            using (FileStream stream = new FileStream(request.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.RandomAccess))
+            // 読む入れ物は RangeLineReader が持つ（FileStream の入れ物は使わない）。RandomAccess を付けないので、続けて読むときは OS の先読みが効く
+            using (FileStream stream = new FileStream(request.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None))
             {
                 if (stream.Length != request.Size)
                 {
@@ -175,12 +176,27 @@ namespace Tebunko.Native
     }
 
     // 本文インデックスのファイル（UTF-16LE）を、文字の位置へ飛びながら LF で分けた行で読む
+    //
+    // ファイルからは WindowBytes ずつまとめて読み、読んだ窓（window）を持っておく。飛ぶ先が窓の中なら、ファイルを読み直さずに窓から渡す
+    // （点は 64 行ごとなので、近い候補の行は同じ窓に入ることが多い）。窓の外へ飛ぶときだけ、その位置から次の窓を読む。
+    // 冷えたファイルは 1 回の読みごとにディスクを待つので、1 回に読む量を大きくして待つ回数を減らす。
+    // 窓を 64 KB にするのは: ディスクを待つ時間は 8 KB でも 64 KB でもほぼ同じ・Windows のキャッシュの先読みの単位と同じ・
+    // 大きいオブジェクトのヒープ（85,000 バイト以上）に入らない（ファイルごとに作る入れ物が GC の重い回収を起こさない）。
+    // 暖まったファイルで小さい範囲を読むときに読み過ぎる量は、1 回の飛び先につき 64 KB の写しまで（文字に戻すのは ByteChunk ずつで、今までと同じ量）。
     internal sealed class RangeLineReader
     {
-        // 1 回に読むバイトの数（候補の行の手前の点から読み進める量に合わせて小さめにする）
+        // 1 回に文字に戻すバイトの数（候補の行の手前の点から読み進める量に合わせて小さめにする）
         const int ByteChunk = 8192;
+        // 1 回にファイルから読むバイトの数（窓の大きさ）
+        const int WindowBytes = 65536;
 
         readonly Stream stream;
+        readonly byte[] window = new byte[WindowBytes];
+        long windowStart;
+        int windowLength;
+        // 次に渡すバイトの位置と、ファイルの今の位置（同じなら Seek しない）
+        long position;
+        long streamPosition;
         // 全体を読むとき（StreamReader に Encoding.Unicode）と同じ戻し方。最後まで流し出さない（StreamReader も流し出さない）
         readonly Decoder decoder = Encoding.Unicode.GetDecoder();
         readonly byte[] bytes = new byte[ByteChunk];
@@ -198,11 +214,11 @@ namespace Tebunko.Native
         public bool StartsWithUnicodeBom()
         {
             byte[] head = new byte[4];
-            stream.Seek(0, SeekOrigin.Begin);
+            position = 0;
             int got = 0;
             while (got < head.Length)
             {
-                int read = stream.Read(head, got, head.Length - got);
+                int read = ReadBytes(head, got, head.Length - got);
                 if (read <= 0)
                 {
                     break;
@@ -236,7 +252,7 @@ namespace Tebunko.Native
 
         void SeekChar(long position)
         {
-            stream.Seek(2 + 2 * position, SeekOrigin.Begin);
+            this.position = 2 + 2 * position;
             decoder.Reset();
             length = 0;
             at = 0;
@@ -323,7 +339,7 @@ namespace Tebunko.Native
             {
                 Array.Resize(ref chars, Math.Max(chars.Length * 2, length + ByteChunk / 2 + 2));
             }
-            int got = stream.Read(bytes, 0, ByteChunk);
+            int got = ReadBytes(bytes, 0, ByteChunk);
             if (got <= 0)
             {
                 end = true;
@@ -331,6 +347,47 @@ namespace Tebunko.Native
             }
             length += decoder.GetChars(bytes, 0, got, chars, length);
             return true;
+        }
+
+        // position から最大 count バイトを窓から渡す（窓の終わりで短くなる）。窓の外なら、その位置から窓を読み直す。ファイルの終わりなら 0
+        int ReadBytes(byte[] buffer, int offset, int count)
+        {
+            if (position < windowStart || position >= windowStart + windowLength)
+            {
+                if (!LoadWindow(position))
+                {
+                    return 0;
+                }
+            }
+            int from = (int)(position - windowStart);
+            int n = Math.Min(count, windowLength - from);
+            Buffer.BlockCopy(window, from, buffer, offset, n);
+            position += n;
+            return n;
+        }
+
+        // start から窓を読む。読めるバイトが無ければ false
+        bool LoadWindow(long start)
+        {
+            if (start != streamPosition)
+            {
+                stream.Seek(start, SeekOrigin.Begin);
+                streamPosition = start;
+            }
+            int got = 0;
+            while (got < WindowBytes)
+            {
+                int read = stream.Read(window, got, WindowBytes - got);
+                if (read <= 0)
+                {
+                    break;
+                }
+                got += read;
+            }
+            streamPosition += got;
+            windowStart = start;
+            windowLength = got;
+            return got > 0;
         }
     }
 }

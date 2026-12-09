@@ -391,6 +391,50 @@ Describe "照合が候補の行だけを本文の途中から読む" -Tag Io -Sk
         [void](assertSameAsFull @{ word = "見積 末尾"; contentIndexFiles = $files.ContentIndexFiles; simpleMatch = $true; workerCount = 1 } "前の名前の表")
     }
 
+    It "ファイルから読む窓（64 KB）より大きい文書でも、窓の中・窓の外・窓の境目をまたぐ候補の行で、全部を照合した結果と同じ（「<word>」）" -ForEach @(
+        @{ word = "見積" }, @{ word = "目印" }, @{ word = "長い見積" }, @{ word = "無い語" }
+    ) {
+        # 行の長さを変えて窓の境目が行の色々な所に来るようにする。隣り合う行・同じ点の範囲の行・遠く離れた行・窓より長い行（頭と終わりに語）に当たりを置く。
+        # 「目印」は 13 行ごと（窓の中で続けて読む・窓をまたいで読み進める）
+        $hitLines = @(2, 3, 4, 300, 310, 2000, 2001, 4500, 6999)
+        $lines = @(1..7000 | ForEach-Object {
+                $text = "行$_ " + ("か" * (($_ * 37) % 180))
+                if ($hitLines -contains $_) { $text += " 見積$_" }
+                if ($_ % 13 -eq 0) { $text += " 目印$_" }
+                $text
+            })
+        $lines[999] = "長い見積 頭 " + ("き" * 40000)
+        $lines[3999] = ("く" * 40000) + " 長い見積 終わり"
+        $base = "$TestDrive\window"
+        if (-not (Test-Path -LiteralPath "$base\gram")) {
+            writeRawIndexFile "$base\index\営業\w\content_index.txt.001.tsv" (toText (
+                    "{RS} 版=2{LF}{RS} ファイル名=大きい.txt{LF}{RS} 種類=テキスト{LF}{RS} 部分=本文{LF}{RS} 対象=本文{LF}" + ($lines -join "{LF}") + "{LF}"))
+            # 語を含まない小さい文書（文書が 1 つだけだと、語の 2-gram がどれもよく出る 2-gram になり、行まで引けない）
+            for ($i = 1; $i -le 30; $i++) {
+                putIndexText "$base\index\営業\f$i\content_index.txt.001.tsv" (toText "{RS} 版=2{LF}{RS} ファイル名=埋め$i.txt{LF}{RS} 種類=テキスト{LF}{RS} 部分=本文{LF}{RS} 対象=本文{LF}その他 $i 雑記{LF}")
+            }
+            [void](updateGramIndexOf "$base\index" "$base\gram" "営業")
+        }
+        (Get-Item -LiteralPath "$base\index\営業\w\content_index.txt.001.tsv").Length | Should -BeGreaterThan (4 * 65536)
+        $saved = $script:tree
+        $script:tree = @{ Index = "$base\index"; Gram = "$base\gram" }
+        try {
+            $files = getRangedFiles $word $true
+            if ($word -eq "無い語") {
+                @($files.ContentIndexFiles).Count | Should -Be 0
+                return
+            }
+            @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range }).Count | Should -Be 1
+            foreach ($limit in 3, 0) {
+                $result = assertSameAsFull @{ word = $word; contentIndexFiles = $files.ContentIndexFiles; simpleMatch = $true; limit = $limit; workerCount = 1 } "上限 $limit"
+            }
+            if ($word -eq "見積") { $result | Should -Match "見積6999" }
+            if ($word -eq "長い見積") { $result | Should -Match "長い見積 終わり" }
+        } finally {
+            $script:tree = $saved
+        }
+    }
+
     It "道しるべは、開いた区画の入れ物に次の検索まで残さない" {
         $cache = newGramSegmentCache
         $files = getGramContentIndexFiles "見積" $true @($script:tree.Index) $script:tree.Index $script:tree.Gram -segmentCache $cache
