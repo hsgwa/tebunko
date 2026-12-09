@@ -990,6 +990,86 @@ Describe "invokeSearchMatchPrewarm（照合の用意）" -Tag Io {
         invokeSearchMatchPrewarm $null @{ Stop = $false } | Should -Be $true
     }
 
+    It "メモリの中の区画を、C# の部品が行まで引き、記録の一覧を戻した積と道しるべを返す（DLL がある run だけ）" {
+        $native = getNativeCore
+        if ($null -eq $native) { Set-ItResult -Skipped -Because "C# の部品が無い"; return }
+        $gram = newSearchPrewarmGramInput
+        try { $answer = queryNativeGramSegment $native $gram.Stream $gram.Layout $gram.Clauses $true } finally { $gram.Stream.Dispose() }
+        $answer.Done | Should -BeTrue
+        $answer.TablesUnreadable | Should -BeFalse
+        @($answer.Documents) | Should -Be @(0)
+        @($answer.Records[0]) | Should -Be @(2)
+        $range = $answer.Ranges[0]
+        $range.Interval | Should -Be ${gramRecordPointInterval}
+        @($range.Points) | Should -Be @(0)
+        @($range.Records) | Should -Be @(2)
+        @($range.PlaceStarts) | Should -Be @(1)
+        @($range.PlaceEnds) | Should -Be @(3)
+        $range.PlaceTexts[0] | Should -Be "ファイル名=prewarm.xlsx`nシート=S"
+    }
+
+    It "記録の一覧の塊は Deflate で、戻すと中身になる" {
+        $block = newSearchPrewarmRecordBlock ([byte[]]@(2, 1, 0))
+        $block.GetType() | Should -Be ([byte[]])
+        $block[0] | Should -Be 1
+        $block[1] | Should -Be 3
+        $source = [System.IO.MemoryStream]::new($block, 2, $block.Length - 2)
+        $deflate = [System.IO.Compression.DeflateStream]::new($source, [System.IO.Compression.CompressionMode]::Decompress)
+        $content = New-Object byte[] 8
+        try { $read = $deflate.Read($content, 0, $content.Length) } finally { $deflate.Dispose() }
+        $read | Should -Be 3
+        @($content[0..2]) | Should -Be @(2, 1, 0)
+    }
+
+    It "C# の部品の用意は、行まで引いた道しるべを無いパスに付けて照合し、読めなかった道で返して `$true（DLL がある run だけ）" {
+        $native = getNativeCore
+        if ($null -eq $native) { Set-ItResult -Skipped -Because "C# の部品が無い"; return }
+        $script:rangeCalls = New-Object System.Collections.Generic.List[object]
+        Mock matchNativeContentIndexRange { $script:rangeCalls.Add($contentIndexFile); $null }
+        invokeSearchNativePrewarm $native (newSearchPrewarmMatchInput).Search | Should -Be $true
+        $script:rangeCalls.Count | Should -Be 1
+        $script:rangeCalls[0].Range | Should -Not -BeNullOrEmpty
+        [System.IO.File]::Exists($script:rangeCalls[0].Path) | Should -BeFalse
+        [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($script:rangeCalls[0].Path)) | Should -BeFalse
+    }
+
+    It "C# の部品の用意の照合は、無いパスを開けずに読めなかった道（RangeFailed）を通り、例外にしない（DLL がある run だけ）" {
+        $native = getNativeCore
+        if ($null -eq $native) { Set-ItResult -Skipped -Because "C# の部品が無い"; return }
+        $script:rangeResults = New-Object System.Collections.Generic.List[object]
+        Mock matchNativeContentIndexRange {
+            $request.Range = $contentIndexFile.Range; $request.Path = $contentIndexFile.Path; $request.Size = 0L
+            $script:rangeResults.Add($native.Matcher::Run($request)); $null
+        }
+        invokeSearchNativePrewarm $native (newSearchPrewarmMatchInput).Search | Should -Be $true
+        $script:rangeResults.Count | Should -Be 1
+        $script:rangeResults[0].RangeFailed | Should -BeTrue
+        @($script:rangeResults[0].Hits).Count | Should -Be 0
+    }
+
+    It "C# の部品が無ければ、C# の部品の用意は何もせず `$true（DLL なしの動きは変えない）" {
+        Mock queryNativeGramSegment { throw "呼ばない" }
+        Mock matchNativeContentIndexRange { throw "呼ばない" }
+        invokeSearchNativePrewarm $null (newSearchPrewarmMatchInput).Search | Should -Be $true
+        Should -Invoke -CommandName queryNativeGramSegment -Times 0 -Exactly -Scope It
+        Should -Invoke -CommandName matchNativeContentIndexRange -Times 0 -Exactly -Scope It
+    }
+
+    It "C# の部品の用意で行まで引けない・例外になるときは `$false で返し、照合の用意はプールの仕事を続けて `$false" -TestCases @(
+        @{ Case = "行まで引けない"; Answer = { [pscustomobject]@{ Done = $false; Reason = "x"; Documents = @(); Ranges = $null } } }
+        @{ Case = "例外"; Answer = { throw "失敗" } }
+    ) {
+        $fake = [pscustomobject]@{ Contract = 0 }
+        Mock queryNativeGramSegment $Answer
+        invokeSearchNativePrewarm $fake (newSearchPrewarmMatchInput).Search | Should -Be $false
+        Mock getNativeCore { $null }
+        Mock invokeSearchNativePrewarm { $false }
+        $pool = newFakePool 2
+        invokeSearchMatchPrewarm $pool @{ Stop = $false } | Should -Be $false
+        $pool.Received | Should -Be 2
+        invokeSearchMatchPrewarm $null @{ Stop = $false } | Should -Be $false
+    }
+
     It "止める合図が立っていれば、プールに仕事を渡さずに `$false" {
         $pool = newFakePool 3
         invokeSearchMatchPrewarm $pool @{ Stop = $true } | Should -Be $false
