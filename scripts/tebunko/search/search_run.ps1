@@ -399,12 +399,14 @@ function invokeSearchPrewarm {
         }
         [void](searchContentIndex ${searchPrewarmWord} ([hashtable[]]@()) $true 1 -pool $pool -stopSignal $stopSignal)
         if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
-        if (!(invokeSearchMatchPrewarm $pool $stopSignal)) { return $false }
+        # 照合の用意が $false でも、止められたのでなければ（C# の部品の用意だけを通せなかった）、下の片付けは行う
+        $matched = invokeSearchMatchPrewarm $pool $stopSignal
+        if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
         # 用意で作った一時のもの（関数を初めて動かしたときのもの・照合の用意の中身）を、利用者が語を打つ前に片付ける
         # （残すと、1 回目と 2 回目以降の検索の途中でガベージコレクションが起き、その分だけ遅くなる）。
         # 全部のスレッドを止める回収にしない（blocking を $false にし、できれば裏で回収する）。語を打ち始めた後に用意が終わっても、画面を止めないため
         [System.GC]::Collect(2, [System.GCCollectionMode]::Forced, $false)
-        return $true
+        return [bool]$matched
     } catch {
         return $false
     }
@@ -466,17 +468,24 @@ function newSearchPrewarmRecordBlock {
     )
 
     $compressed = New-Object System.IO.MemoryStream
-    $deflate = New-Object System.IO.Compression.DeflateStream($compressed, [System.IO.Compression.CompressionMode]::Compress, $true)
-    $deflate.Write($content, 0, $content.Length)
-    $deflate.Dispose()
-    return , [byte[]](@([byte]1, [byte]$content.Length) + $compressed.ToArray())
+    try {
+        $deflate = New-Object System.IO.Compression.DeflateStream($compressed, [System.IO.Compression.CompressionMode]::Compress, $true)
+        try { $deflate.Write($content, 0, $content.Length) } finally { $deflate.Dispose() }
+        return , [byte[]](@([byte]1, [byte]$content.Length) + $compressed.ToArray())
+    } finally {
+        $compressed.Dispose()
+    }
 }
+
+# C# の部品の用意で、候補の行だけを読む照合に渡すパス。searchPrewarmMatchPath と同じ \\?\ の仮のパスで、ありえない場所なので開けない
+# （照合は開けずに読めなかった道で返る。ファイルは読まない）
+${searchPrewarmRangePath} = "\\?\tebunko-search-prewarm-range\content_index.xlsx.001.tsv"
 
 function invokeSearchNativePrewarm {
     # 照合の用意（invokeSearchMatchPrewarm）の続き。C# の部品（native。getNativeCore の結果）で、gram 索引を行まで引く道（記録の一覧を Deflate から戻す・
     # 記録の表と場所の表を読む）と、候補の行だけを途中から読む照合の道（MatchRequest.Range）を 1 回ずつ通し、関数を初めて動かす分と Deflate を初めて使う分を
     # 利用者が語を打つ間に済ませる（空の検索の語はどの区画にも無く、照合のファイルにも道しるべが無いので、この 2 つの道は通らない）。
-    # 引くのはメモリの中の小さな区画（newSearchPrewarmGramInput）。照合には、引いた道しるべを無いパス（DLL の置き場の下）に付けて渡し、
+    # 引くのはメモリの中の小さな区画（newSearchPrewarmGramInput）。照合には、引いた道しるべを、ありえないパス（searchPrewarmRangePath）に付けて渡し、
     # 開けずに読めなかった道（RangeFailed）で返す。ファイルは読まない・書かない。結果は捨てる。
     # 最後まで通したら $true。行まで引けなかった・例外は $false（用意の続きはそのまま行う）。native が $null（DLL なし）なら何もせず $true
     param (
@@ -490,7 +499,7 @@ function invokeSearchNativePrewarm {
         try { $answer = queryNativeGramSegment $native $gram.Stream $gram.Layout $gram.Clauses $true } finally { $gram.Stream.Dispose() }
         $range = $null
         if (!$answer.Done -or !(getGramRecordRanges $answer).TryGetValue(0, [ref]$range)) { return $false }
-        $item = @{ Path = (Join-Path (getNativeDir) "prewarm-none\content_index.xlsx.001.tsv"); Root = (getNativeDir); RelPath = "prewarm-none\content_index.xlsx.001.tsv"; RelDir = "prewarm-none"; Ticks = 0L; Size = 0L; Range = $range }
+        $item = @{ Path = ${searchPrewarmRangePath}; Root = "\\?\tebunko-search-prewarm-range"; RelPath = "content_index.xlsx.001.tsv"; RelDir = ""; Ticks = 0L; Size = 0L; Range = $range }
         $request = newNativeMatchRequest $native $search.Regex $search.TextRegex $search.ScanMode $null $null $null -1 $null 0 64
         [void](matchNativeContentIndexRange $native $request $item $null 0 $false 0 0)
         return $true

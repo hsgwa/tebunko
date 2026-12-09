@@ -1029,8 +1029,39 @@ Describe "invokeSearchMatchPrewarm（照合の用意）" -Tag Io {
         invokeSearchNativePrewarm $native (newSearchPrewarmMatchInput).Search | Should -Be $true
         $script:rangeCalls.Count | Should -Be 1
         $script:rangeCalls[0].Range | Should -Not -BeNullOrEmpty
+        $script:rangeCalls[0].Path | Should -Be ${searchPrewarmRangePath}
+        $script:rangeCalls[0].Path | Should -BeLike "\\?\tebunko-search-prewarm-range\*"
         [System.IO.File]::Exists($script:rangeCalls[0].Path) | Should -BeFalse
-        [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($script:rangeCalls[0].Path)) | Should -BeFalse
+    }
+
+    It "DLL があるとき、照合の用意は C# の部品の用意を、C# の部品を渡して 1 回だけ呼ぶ（DLL がある run だけ）" {
+        if ($null -eq (getNativeCore)) { Set-ItResult -Skipped -Because "C# の部品が無い"; return }
+        Mock invokeSearchNativePrewarm { $true }
+        invokeSearchMatchPrewarm $null @{ Stop = $false } | Should -Be $true
+        Should -Invoke -CommandName invokeSearchNativePrewarm -Times 1 -Exactly -Scope It -ParameterFilter { $null -ne $native }
+    }
+
+    It "DLL を使わないとき（setNativeCoreEnabled `$false）、照合の用意は区画を引かずに `$true" {
+        Mock queryNativeGramSegment { throw "呼ばない" }
+        setNativeCoreEnabled $false
+        try {
+            invokeSearchMatchPrewarm $null @{ Stop = $false } | Should -Be $true
+        } finally {
+            setNativeCoreEnabled $true
+        }
+        Should -Invoke -CommandName queryNativeGramSegment -Times 0 -Exactly -Scope It
+    }
+
+    It "照合の用意が止められずに `$false（C# の部品の用意だけを通せなかった）なら、invokeSearchPrewarm は最後まで進んで `$false。止められたら `$false" -TestCases @(
+        @{ Case = "C# の部品の用意だけ失敗"; Stop = $false }
+        @{ Case = "止められた"; Stop = $true }
+    ) {
+        $ws = [Workspace]::new((Join-Path $TestDrive "match_prewarm_native_$Stop"))
+        $script:matchSignal = @{ Stop = $false }
+        $script:matchStop = $Stop
+        Mock invokeSearchMatchPrewarm { if ($script:matchStop) { $script:matchSignal.Stop = $true }; $false }
+        invokeSearchPrewarm $ws $null (newGramSegmentCache) $script:matchSignal | Should -Be $false
+        Should -Invoke -CommandName invokeSearchMatchPrewarm -Times 1 -Exactly -Scope It
     }
 
     It "C# の部品の用意の照合は、無いパスを開けずに読めなかった道（RangeFailed）を通り、例外にしない（DLL がある run だけ）" {
