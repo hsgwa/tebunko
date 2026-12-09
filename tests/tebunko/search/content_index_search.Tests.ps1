@@ -928,6 +928,47 @@ Describe "searchContentIndex（並列検索・読んだ内容の使い回し）"
     }
 }
 
+Describe "searchContentIndexFiles（読んだ内容の使い回しの判定。readContentIndexSearchText と同じ）" -Tag Io {
+    BeforeAll {
+        newTsv "$TestDrive\reuse_tsv\sub\book.xlsx\S.tsv" @("見積 本物", "x")
+        $script:reuseFiles = newContentIndexFiles "$TestDrive\reuse_tsv" "$TestDrive\reuse_content_index"
+        $script:reuseFile = $script:reuseFiles[0]
+        $script:reuseSearch = { param ($word, $cache) $s = newSearchRegex $word $true $false; searchContentIndexFiles $script:reuseFiles 0 1 $s.Regex -1 $s.TextRegex $s.ScanMode $cache }
+    }
+
+    It "使い回しの中身の <name> がファイルと違えば、ファイルを読み直して入れ替える" -TestCases @(
+        @{ Name = "更新日時"; TicksDelta = 1L; SizeDelta = 0L }
+        @{ Name = "大きさ"; TicksDelta = 0L; SizeDelta = 2L }
+    ) {
+        param ($TicksDelta, $SizeDelta)
+        $cache = newTsvTextCache
+        $stale = "book.xlsx`tS`n見積 古い`n"
+        addContentIndexCacheEntry $cache @{ Path = $script:reuseFile.Path; Ticks = $script:reuseFile.Ticks + $TicksDelta; Size = $script:reuseFile.Size + $SizeDelta } $stale $null
+        $found = & $script:reuseSearch "見積" $cache
+        @($found.Hits | ForEach-Object { $_.Line }) | Should -Be @("見積 本物")
+        $entry = $cache.Texts[$script:reuseFile.Path]
+        $entry[0] | Should -Be $script:reuseFile.Ticks
+        $entry[1] | Should -Be $script:reuseFile.Size
+        $entry[2] | Should -Not -Be $stale
+    }
+
+    It "更新日時と大きさが同じなら、照合の中で取った中身・場所の一覧・世代が readContentIndexSearchText と同じ" {
+        $cache = newTsvTextCache
+        $first = & $script:reuseSearch "見積" $cache
+        $cache.Generation[0] = 5
+        $read = readContentIndexSearchText $script:reuseFile $cache
+        $read.Cached | Should -Be $true
+        $read.Entry[4] | Should -Be 5
+        $cache.Generation[0] = 6
+        $again = & $script:reuseSearch "見積" $cache
+        $entry = $cache.Texts[$script:reuseFile.Path]
+        [object]::ReferenceEquals($entry[2], $read.Text) | Should -Be $true
+        [object]::ReferenceEquals($entry[3], $read.Places) | Should -Be $true
+        $entry[4] | Should -Be 6
+        @($again.Hits | ForEach-Object { "$($_.Book):$($_.LineNumber):$($_.Line)" }) | Should -Be @($first.Hits | ForEach-Object { "$($_.Book):$($_.LineNumber):$($_.Line)" })
+    }
+}
+
 Describe "sortContentIndexEntries（列挙の並べ替え）" -Tag Unit {
     It "Sort-Object にスクリプトブロックを渡した並び（今のカルチャ・大文字と小文字を区別しない）と同じに並べる（byRoot <byRoot>・順位の桁 <rankLimit>。桁を超えたら Sort-Object に落とす）" -TestCases @(
         @{ byRoot = $true; rankLimit = 1048576 }
