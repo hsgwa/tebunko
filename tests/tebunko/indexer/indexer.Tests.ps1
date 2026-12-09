@@ -1906,8 +1906,7 @@ Describe "invokeIngestTask（Office が要る）" -Tag Io {
         ${tmpDir} = Join-Path $TestDrive "reroute_log_tmp"
         [System.IO.Directory]::CreateDirectory(${tmpDir}) | Out-Null
         Mock ingestFile { writeIndexerLog "    Excel で読んだ"; 1 }
-        Mock publishTsv { }
-        Mock getBookDir { "x" }
+        Mock collectIngestBook { }
         Mock getExtractVersion { "1" }
         Mock handOverForeignApp { $false }
         $result = invokeIngestTask @{ RelPath = "資料\a.xlsx"; SourcePath = "C:\data\a.xlsx"; Office = $true; RerouteLog = "    回した理由`r`n" } 10
