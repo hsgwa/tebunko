@@ -167,9 +167,9 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
     }
 
     It "試験ブック全部で、字の不一致が 0（Excel 以外の道具が作ったブックの数式は例外に数える）" {
-        $full["全体:ブック"].ブック | Should -Be 25
-        $full["全体:C# で読んだブック"].ブック | Should -Be 9
-        $full["全体:比べたブック"].ブック | Should -Be 9
+        $full["全体:ブック"].ブック | Should -Be 27
+        $full["全体:C# で読んだブック"].ブック | Should -Be 11
+        $full["全体:比べたブック"].ブック | Should -Be 11
         $full.ContainsKey("全体:不一致のセル") | Should -BeFalse
         $full.ContainsKey("不一致:シートの有無") | Should -BeFalse
         @($full.Keys | Where-Object { $_ -like "今の道:*" -or $_ -like "C# の道:*" -or $_ -like "比べられない:*" }) | Should -Be @()
@@ -198,7 +198,7 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
         try {
             { invokeShadowRun @($books) $out $false 0 } | Should -Throw "*対象のブックの数が前の記録と違います*"
             [void](invokeWithAnswerCulture { invokeShadowRun @($books) $out $true 1 })
-            (readShadowRecord $out).Target | Should -Be 26
+            (readShadowRecord $out).Target | Should -Be 28
         } finally {
             Remove-Item -LiteralPath (Join-Path $books "system_date.xlsx")
         }

@@ -43,7 +43,8 @@ function writeBook {
     # $sheets: @{ Name; Xml（worksheet の中身）; Hidden; Type（リレーションシップの種類。無ければワークシート） }。$customFormats は 164 番から順に numFmt にする。
     # $xfNumFmtIds は cellXfs の 1 番目からの numFmtId（0 番目は標準）。$namespace はブックとシートの名前空間（Strict OOXML の試験ブックだけ変える）。
     # ZIP の時刻は固定し、同じ引数なら同じバイト列にする
-    param ([string]$path, $sheets, [string[]]$customFormats, [int[]]$xfNumFmtIds, [bool]$date1904 = $false, [string]$dxfXml = "", [string]$calcPr = "", [string]$namespace = $mainNamespace)
+    # $firstFormatId は $customFormats の最初の numFmtId（既定は 164。組み込みの番号に formatCode を書いたブックを作るときだけ変える）
+    param ([string]$path, $sheets, [string[]]$customFormats, [int[]]$xfNumFmtIds, [bool]$date1904 = $false, [string]$dxfXml = "", [string]$calcPr = "", [string]$namespace = $mainNamespace, [int]$firstFormatId = 164)
 
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     $stream = [System.IO.File]::Open($path, "CreateNew")
@@ -82,7 +83,7 @@ function writeBook {
         if ($customFormats.Count -gt 0) {
             $styles += "<numFmts count=""$($customFormats.Count)"">"
             for ($i = 0; $i -lt $customFormats.Count; $i++) {
-                $styles += "<numFmt numFmtId=""$(164 + $i)"" formatCode=""$(escapeXml $customFormats[$i])""/>"
+                $styles += "<numFmt numFmtId=""$($firstFormatId + $i)"" formatCode=""$(escapeXml $customFormats[$i])""/>"
             }
             $styles += '</numFmts>'
         }
@@ -229,6 +230,16 @@ function newZipBooks {
     [void]$precision.Append('</sheetData>')
     $precisionIds = @(0) + @(1..($precisionFormats.Count - 1) | ForEach-Object { 163 + $_ })
     writeBook (Join-Path $booksDir "precision.xlsx") @(@{ Name = "丸め"; Xml = $precision.ToString() }) @($precisionFormats | Select-Object -Skip 1) $precisionIds
+
+    # 言語を指定した月名・曜日（[$-411]・[$-409] と mmm・mmmm・mmmmm・ddd・dddd の組み合わせ）
+    $nameFormats = @(foreach ($lang in @('[$-411]', '[$-409]')) { foreach ($part in @('mmm', 'mmmm', 'mmmmm', 'ddd', 'dddd', 'yyyy/m/d(ddd)')) { "$lang$part" } })
+    $nameIds = @(for ($i = 0; $i -lt $nameFormats.Count; $i++) { 164 + $i })
+    $nameValues = @("45658.75", "45700", "45800", "45901", "1")
+    writeBook (Join-Path $booksDir "locale_names.xlsx") @(@{ Name = "言語つきの名前"; Xml = (newMatrixSheetXml $nameValues $nameFormats $false) }) $nameFormats $nameIds
+
+    # 組み込みの番号（164 未満）に formatCode も書いてあるブック（14 番に mm-dd-yy・3 番に 0.000）。Excel がどちらで出すかを答えで確かめる
+    $overrideFormats = @('mm-dd-yy', '0.000')
+    writeBook (Join-Path $booksDir "builtin_override.xlsx") @(@{ Name = "組み込みの上書き"; Xml = (newMatrixSheetXml @("45658.75", "1234.5") @("builtin:14", "builtin:15") $false) }) $overrideFormats @(14, 15) $false "" "" $mainNamespace 14
 }
 
 function newRerouteBooks {

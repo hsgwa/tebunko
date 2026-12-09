@@ -376,12 +376,24 @@ function getNativeReadPairs {
     return , $pairs
 }
 
+function formatBookEstimateCondition {
+    # 見積もりを測った条件（Defender の有無と、ファイルキャッシュを空にしていないこと）の断り書き。
+    # 取り込みの計測は OS のファイルキャッシュを空にしないので、どちらでも「冷えていない」と書く
+    param ([bool]$defender)
+
+    if ($defender) {
+        return "Defender あり（入力 defender = 1。利用者の PC の既定に近づけた）・冷えていない（取り込みの前に OS のファイルキャッシュを空にしていない）。目標の判定は、実行機の CPU が AMD EPYC 7763 の run の値で行う。"
+    }
+    return "Defender なし（入力 defender = 0）・冷えていない（取り込みの前に OS のファイルキャッシュを空にしていない）ので、インデックスを一から作る時間の目標の判定の数字ではない。"
+}
+
 function formatBookEstimateMarkdown {
     # 標本ごとの 1 件あたりの値・中身の 1 MB あたりの値・全体に伸ばした時間と、標本の件数による揺れを、Summary の節（Markdown）にする。
-    # 1 件あたり 10 ms 未満の値は小数 2 桁で出す
+    # 1 件あたり 10 ms 未満の値は小数 2 桁で出す。defender は perf.yml の入力 defender が 1 だったか（測った条件の断り書きを変える）
     param (
         [object[]]$estimates,
-        $spread
+        $spread,
+        [bool]$defender = $false
     )
 
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
@@ -391,7 +403,7 @@ function formatBookEstimateMarkdown {
     $sb = New-Object System.Text.StringBuilder
     [void]$sb.AppendLine("## 取り込みの標本から全体への見積もり")
     [void]$sb.AppendLine()
-    [void]$sb.AppendLine([string]::Format($inv, "標本（フォルダをまるごと取った .docx）の 1 件あたりの値を、{0:N0} 件に伸ばした。1 件あたりの値は取り込んだファイルの数で割った値（ms）、1 MB あたりの値は標本の TSV の大きさ（MB）で割った値（秒）。1 回ずつ測った値で、同じ run の中の標本どうしで比べる。標本ごとに 1 冊あたりの中身の量が違うので、1 件あたりの値の揺れの一部は中身の違い（1 MB あたりの値と見比べる）。クロール・仕上げのまとめ・gram 索引の 1 件あたりの値とワーキングセットのピークは、直線に伸ばしてよいか（件数とともに増えないか）を見るためのもの。クロール・仕上げのまとめ・gram 索引は件数によらない固定の分が乗る（標本が小さいほど 1 件あたりが大きい）ので、揺れは出さない。Defender なし・冷えていないので、G3 の判定の数字ではない。", $population))
+    [void]$sb.AppendLine([string]::Format($inv, "標本（フォルダをまるごと取った .docx）の 1 件あたりの値を、{0:N0} 件に伸ばした。1 件あたりの値は取り込んだファイルの数で割った値（ms）、1 MB あたりの値は標本の TSV の大きさ（MB）で割った値（秒）。1 回ずつ測った値で、同じ run の中の標本どうしで比べる。標本ごとに 1 冊あたりの中身の量が違うので、1 件あたりの値の揺れの一部は中身の違い（1 MB あたりの値と見比べる）。クロール・仕上げのまとめ・gram 索引の 1 件あたりの値とワーキングセットのピークは、直線に伸ばしてよいか（件数とともに増えないか）を見るためのもの。クロール・仕上げのまとめ・gram 索引は件数によらない固定の分が乗る（標本が小さいほど 1 件あたりが大きい）ので、揺れは出さない。", $population) + (formatBookEstimateCondition $defender))
     [void]$sb.AppendLine()
     $header = "| 標本の冊数 | フォルダ | 成功 | 失敗 | 全体（秒） | TSV（MB） | " + (($bookEstimateMetrics.Values | ForEach-Object { "$_（ms／件）" }) -join " | ") + " | " + (($bookEstimatePerMB.Values | ForEach-Object { "$_（秒／MB）" }) -join " | ") + " | ワーキングセットのピーク（MB） | $([string]::Format($inv, '{0:N0}', $population)) 件に伸ばした時間 |"
     [void]$sb.AppendLine($header)

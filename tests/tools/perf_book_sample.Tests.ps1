@@ -325,6 +325,17 @@ Describe "newBookSampleEstimate・getBookSampleSpread・formatBookEstimateMarkdo
         $counts = @($rows | ForEach-Object { ($_.ToCharArray() | Where-Object { $_ -eq "|" }).Count } | Select-Object -Unique)
         $counts.Count | Should -Be 1
     }
+
+    It "測った条件の断り書きを、入力 defender に合わせる（<name>）" -TestCases @(
+        @{ name = "既定は Defender なし"; extra = @(); expected = "Defender なし（入力 defender = 0）・冷えていない"; notExpected = "Defender あり" }
+        @{ name = "Defender あり"; extra = @($true); expected = "Defender あり（入力 defender = 1。"; notExpected = "Defender なし" }
+    ) {
+        param ($extra, $expected, $notExpected)
+        $a = newBookSampleEstimate (newSample 100) (newRun 100 100 80) 54000
+        $md = formatBookEstimateMarkdown @($a) (getBookSampleSpread @($a)) @extra
+        $md.Contains($expected) | Should -BeTrue
+        $md.Contains($notExpected) | Should -BeFalse
+    }
 }
 
 Describe "book_estimate.ps1" -Tag Io {
@@ -351,6 +362,15 @@ Describe "book_estimate.ps1" -Tag Io {
         @($json.Samples).Count | Should -Be 2
         @($json.Samples)[1].PerFileMs.WallMs | Should -Be 650
         [Math]::Round($json.Spread.WallMs, 4) | Should -Be ([Math]::Round(50 / 625, 4))
+        $md.Contains("Defender なし（入力 defender = 0）") | Should -BeTrue
+    }
+
+    It "-Defender 1 なら、books.md の断り書きを Defender ありにする" {
+        $out = Join-Path $TestDrive "out-defender"
+        & $script:estimate -Runs @((newPair (Join-Path $TestDrive "d100") 100 60)) -Out $out -Defender 1
+        $md = [System.IO.File]::ReadAllText((Join-Path $out "books.md"), [System.Text.Encoding]::UTF8)
+        $md.Contains("Defender あり（入力 defender = 1。") | Should -BeTrue
+        $md.Contains("Defender なし") | Should -BeFalse
     }
 
     It "= の無い -Runs は止める" {

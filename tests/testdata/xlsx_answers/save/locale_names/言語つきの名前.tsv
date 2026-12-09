@@ -1,0 +1,13 @@
+﻿format	45658.75	45700	45800	45901	1
+[$-411]mmm	1	2	5	9	1
+[$-411]mmmm	1月	2月	5月	9月	1月
+[$-411]mmmmm	1	2	5	9	1
+[$-411]ddd	水	水	金	月	日
+[$-411]dddd	水曜日	水曜日	金曜日	月曜日	日曜日
+[$-411]yyyy/m/d(ddd)	2025/1/1(水)	2025/2/12(水)	2025/5/23(金)	2025/9/1(月)	1900/1/1(日)
+[$-409]mmm	Jan	Feb	May	Sep	Jan
+[$-409]mmmm	January	February	May	September	January
+[$-409]mmmmm	J	F	M	S	J
+[$-409]ddd	Wed	Wed	Fri	Mon	Sun
+[$-409]dddd	Wednesday	Wednesday	Friday	Monday	Sunday
+[$-409]yyyy/m/d(ddd)	2025/1/1(Wed)	2025/2/12(Wed)	2025/5/23(Fri)	2025/9/1(Mon)	1900/1/1(Sun)
