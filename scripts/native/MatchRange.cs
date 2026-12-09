@@ -180,7 +180,10 @@ namespace Tebunko.Native
     // ファイルから読んだ所（窓 window）を持っておき、飛ぶ先が窓の中なら、ファイルを読み直さずに窓から渡す
     // （点は 64 行ごとなので、近い候補の行は同じ窓に入ることが多い）。窓の外へ飛ぶときだけ、次の窓を読む。
     // 窓の大きさは読み方に合わせて変える（冷えたファイルは 1 回の読みごとにディスクを待ち、読む量にも比例して待つ）:
-    //   ・離れた所へ飛んだときは WindowMin（今までの 1 回の読みと同じ 8 KB）だけ読む。候補の行が散らばるファイルで、要らない所まで読まない
+    //   ・窓の終わりから WindowMax 以上離れた所へ飛んだとき（と最初）は WindowMin（今までの 1 回の読みと同じ 8 KB）だけ読む。
+    //     候補の行が散らばるファイルで、要らない所まで読まない
+    //   ・窓の終わりから WindowMin より先・WindowMax より手前へ飛んだときは、その間の長さ ＋ WindowMin を覆う 2 の累乗を読む（WindowMax まで）。
+    //     次の候補も同じくらい先にあれば、読み直さずに窓から渡せる
     //   ・窓の終わりから続けて読む（飛ぶ先が窓の終わりから WindowMin 以内も、間を含めて続けて読む）ときは、前の窓の倍を読む（WindowMax まで）。
     //     候補の行が詰まっている所・長い行は、ディスクを待つ回数を 8 KB ずつのときより減らす
     // WindowMax を 64 KB にするのは、ファイルごとに作る入れ物が大きいオブジェクトのヒープ（85,000 バイト以上）に入らない（GC の重い回収を起こさない）ため。
@@ -193,7 +196,8 @@ namespace Tebunko.Native
         const int WindowMax = 65536;
 
         readonly Stream stream;
-        readonly byte[] window = new byte[WindowMax];
+        // 窓の入れ物は、要る大きさになったときに広げる（候補の行が散らばるファイルで 64 KB を作らない）
+        byte[] window = new byte[WindowMin];
         long windowStart;
         int windowLength;
         // 今の窓を読んだときに頼んだ大きさ（続けて読むときは、この倍を頼む）
@@ -377,10 +381,26 @@ namespace Tebunko.Native
             long windowEnd = windowStart + windowLength;
             long from = start;
             int size = WindowMin;
-            if (windowLength > 0 && start >= windowEnd && start - windowEnd <= WindowMin)
+            if (windowLength > 0 && start >= windowEnd)
             {
-                from = windowEnd;
-                size = Math.Min(windowSize * 2, WindowMax);
+                long gap = start - windowEnd;
+                if (gap <= WindowMin)
+                {
+                    from = windowEnd;
+                    size = Math.Min(windowSize * 2, WindowMax);
+                }
+                else if (gap < WindowMax)
+                {
+                    // 前の窓から少し離れた所へ飛んだ（次の候補も同じくらい先にありそう）なら、その間の長さを覆う大きさを読む
+                    while (size < gap + WindowMin && size < WindowMax)
+                    {
+                        size *= 2;
+                    }
+                }
+            }
+            if (size > window.Length)
+            {
+                window = new byte[size];
             }
             if (from != streamPosition)
             {
