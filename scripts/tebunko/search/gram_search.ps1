@@ -128,10 +128,14 @@ function dropGramIndexFiles {
         }
         $selected = selectGramFiles $items.ToArray() $segments.ToArray()
         $keptPaths = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+        # 道しるべを持つ区画が無ければ（C# の部品が無い・行まで引けなかった）、ファイルごとに道しるべを探さない（ファイルの数だけ関数を呼ぶ手間を省く）
+        $ranged = $false
+        if ($null -ne $ranges) { foreach ($segment in $segments) { if ($null -ne $segment.Ranges) { $ranged = $true } } }
         for ($i = 0; $i -lt $selected.Files.Count; $i++) {
             [void]$keptPaths.Add([string]$selected.Files[$i].Path)
+            if (!$ranged) { continue }
             $range = getSelectedGramRange $segments $selected $i
-            if ($null -ne $ranges -and $null -ne $range) { $ranges[[string]$selected.Files[$i].Path] = $range }
+            if ($null -ne $range) { $ranges[[string]$selected.Files[$i].Path] = $range }
         }
         foreach ($item in $items) {
             if (!$keptPaths.Contains([string]$item.Path)) {

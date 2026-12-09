@@ -426,10 +426,11 @@ function searchContentIndexFiles {
         try {
             # 候補の行が分かっているファイルは、C# の部品で候補の行だけを途中から読む（読めなければ $null で、全体を読んで照合する）
             $found = if ($null -ne $nativeRequest) { matchNativeContentIndexRange $native $nativeRequest $contentIndexFile $cache $hits.Count $counting $total $lineTick }
-            $read = if ($null -eq $found) { readContentIndexSearchText $contentIndexFile $cache } else { @{} }
-            $text = $read.Text
-            $places = $read.Places
-            $cached = $read.Cached
+            # 読んだ内容の使い回しにあれば、ここで取る（2 回目からの検索はほぼ全部がこの道。ファイルごとに関数を呼んで入れ物を作る手間を省く。readContentIndexSearchText と同じ判定）
+            $entry = $null
+            $cached = $null -eq $found -and $null -ne $cache -and $cache.Texts.TryGetValue($contentIndexFile.Path, [ref]$entry) -and $entry[0] -eq $contentIndexFile.Ticks -and $entry[1] -eq $contentIndexFile.Size
+            if ($cached) { $entry[4] = $cache.Generation[0]; $text = $entry[2]; $places = $entry[3] }
+            else { $read = if ($null -eq $found) { readContentIndexSearchText $contentIndexFile $cache } else { @{} }; $text = $read.Text; $places = $read.Places; $cached = [bool]$read.Cached; $entry = $read.Entry }
             if ($null -ne $nativeRequest) {
                 $found = if ($null -ne $found) { $found } else { matchNativeContentIndexFile $native $nativeRequest $contentIndexFile $text $hits.Count $counting $total $lineTick $cache $cached }
                 if (!$found.Matched) { continue }
@@ -456,7 +457,7 @@ function searchContentIndexFiles {
             if ($null -eq $places -and ($matched -or ($null -ne $cache -and !$cached))) {
                 $places = readContentIndexPlaces $text
                 # キャッシュの中身に場所の一覧が無ければ（C# の部品の道が入れたもの）、作った一覧を入れて次から使い回す
-                if ($cached) { $read.Entry[3] = $places }
+                if ($cached) { $entry[3] = $places }
             }
             if ($null -ne $cache -and !$cached) {
                 addContentIndexCacheEntry $cache $contentIndexFile $text $places
