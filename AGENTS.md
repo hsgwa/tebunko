@@ -103,6 +103,7 @@ git config user.email <ID>+<アカウント名>@users.noreply.github.com
 - `shared/` はツールを知らない。ツール同士も互いを読み込まない。
 - 判断層（`*_view.ps1`・`index_name.ps1`・`source_name.ps1`・`content_index_format.ps1`・`search_query.ps1`・`search_gram.ps1`・`gram_index.ps1`・`indexer_decide.ps1`・`text.ps1`）は `$ui` / `$window` / WPF の型に触らない。判断層のファイルは、判断層でない状態層（ファイル・COM を読み書きする層）にも依存しない（今ある依存は `tests/meta/layers.Tests.ps1` の例外の一覧に理由つきで載せ、増やさない）。画面に出す文言や可否の判定はここに置き、テストを書く。
 - 状態層（`tebunko/` の `core/`・`index/`・`indexer/`・`search/`、`shared/` の `core/`・`office/`）は画面に触らない（`$ui` / `$window` / `System.Windows` を書かない）。画面以外の読み込み口（`shared/shared.ps1`・`tebunko/lib.ps1`・`indexer.ps1`・`tebunko/indexer/indexer_lib.ps1`）から `ui/` のファイルを読み込まない。
+- 画面層（`tebunko/ui/`・`shared/ui/` の、判断層・型でないファイル）は、[画面層の決まり](docs/design/gui/implementation.md#画面層の決まり)の形で書く。ファイルのいちばん外側は関数の定義だけにする（初期化・イベントの登録・スレッドとタイマーの開始は `init<名前>State`・`register<名前>Events`・`start<名前>Services` に分け、読み込む側が呼ぶ）。`$script:` の状態は、作ったファイルの関数を通して読み書きする。画面どうし（検索・インデックス管理・設定）は直接呼び合わない。`$ui.<名前>` は、`$ui` に入れた名前だけを使う。今ある分は `tests/meta/gui_structure.Tests.ps1` の基準の数で持ち、増やさない（減らしたら、同じ PR で基準の数を下げる）。
 - 関数・メソッドは 80 行・入れ子 4 段以内にする。超えているものは `tests/meta/function_size.Tests.ps1` の許可の一覧に理由つきで載せ、増やさず、長くしない。
 - 利用者に出すエラー・警告の文言（`throw`・`writeIndexerLog` の Yellow・Red など）を足したら、同じ PR で設計書の一覧（`docs/design/indexing/errors*.md`・`log-warnings*.md`・`docs/design/gui/messages*.md`）に全文を載せる。利用者に届かない文言は `tests/meta/error_messages.Tests.ps1` の除外の一覧に理由つきで足す。
 - 足したファイルは、必ず読み込み口（`shared/shared.ps1`・`tebunko/lib.ps1`・`gui.ps1`・`indexer.ps1`・`tebunko/indexer/indexer_lib.ps1`）から読み込む。

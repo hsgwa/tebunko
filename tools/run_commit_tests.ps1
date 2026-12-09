@@ -9,6 +9,8 @@
 #     scripts/tebunko/indexer.ps1 は tests/tebunko/indexer/indexer.Tests.ps1
 #   - scripts/ の .ps1 は、設計の決まりの検査（tests/meta/error_messages・function_size）も
 #   - docs/design/indexing/errors*.md・log-warnings*.md と docs/design/gui/messages*.md は、links のほか error_messages
+#   - 画面層（scripts/tebunko/ui/・scripts/shared/ui/ の .ps1 と scripts/tebunko/gui.ps1）と scripts/ の .xaml、数える道具（tools/gui_structure.ps1）は、
+#     画面層の作りの決まりの検査（tests/meta/gui_structure）も
 #   - scripts/ の .xaml は structure（XML として読めるか・画面の部品の名前）と table_border（表に外枠を付けない）
 #   - scripts/native/ の .cs（C# の部品）と build.ps1 は、ビルド・版の印・読み込みのテスト（tests/tebunko/core/native）と safety
 #     （C# のソースの禁止の語・コンパイラを呼ぶ所）。build.ps1 は、scripts/ の .ps1 と同じ構成と設計の決まりの検査も
@@ -75,6 +77,7 @@ function selectCommitTests([string[]]$files, [string]$root) {
             & $add "tests/meta/structure.Tests.ps1"
             & $add "tests/meta/table_border.Tests.ps1"
             & $add "tests/meta/settings_file_text.Tests.ps1"
+            & $add "tests/meta/gui_structure.Tests.ps1"
             continue
         }
         # 本文の組み立ては C# と PowerShell の 2 つ。どちらを変えても、同じ本文インデックスを作ることの表（content_index_native）を流す
@@ -120,6 +123,8 @@ function selectCommitTests([string[]]$files, [string]$root) {
             & $add "tests/meta/layers.Tests.ps1"
             & $add "tests/meta/error_messages.Tests.ps1"
             & $add "tests/meta/function_size.Tests.ps1"
+            # 画面層のファイルは、作りの決まり（外側の文・状態の持ち主・画面どうしの呼び出し・$ui の名前）の検査も
+            if ($file -match '(?i)^scripts/(tebunko/ui/|shared/ui/|tebunko/gui\.ps1$)') { & $add "tests/meta/gui_structure.Tests.ps1" }
             continue
         }
         if ($file -match '(?i)^tests/gui/') {
@@ -144,6 +149,7 @@ function selectCommitTests([string[]]$files, [string]$root) {
             $test = "tests/tools/$($Matches[1]).Tests.ps1"
             if (Test-Path -LiteralPath (Join-Path $root $test)) { & $add $test }
             if ($Matches[1] -ieq "check_markdown_links") { & $add "tests/meta/links.Tests.ps1" }
+            if ($Matches[1] -ieq "gui_structure") { & $add "tests/meta/gui_structure.Tests.ps1" }
             if ($Matches[1] -ieq "cp932") {
                 & $add "tests/tools/check_commit.Tests.ps1"
                 & $add "tests/meta/encoding.Tests.ps1"

@@ -32,9 +32,10 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | 変更したファイル | 流すテスト |
 |---|---|
 | `scripts/<パス>.ps1` | `tests/<パス>.Tests.ps1` と `meta/structure`・`meta/layers`・`meta/error_messages`・`meta/function_size`（`scripts/tebunko/indexer.ps1` は `tests/tebunko/indexer/indexer.Tests.ps1`） |
-| `scripts/` の `.xaml` | `meta/structure`・`meta/table_border`（表に外枠を付けない）・`meta/settings_file_text`（設定ファイルの場所の欄の見た目） |
+| `scripts/` の `.xaml` | `meta/structure`・`meta/table_border`（表に外枠を付けない）・`meta/settings_file_text`（設定ファイルの場所の欄の見た目）・`meta/gui_structure`（`$ui` の名前が XAML にあるか） |
+| 画面層の `.ps1`（`scripts/tebunko/ui/`・`scripts/shared/ui/`・`scripts/tebunko/gui.ps1`） | 上の `scripts/<パス>.ps1` のテストに加えて、`meta/gui_structure`（[画面層の決まり](../gui/implementation.md#画面層の決まり)） |
 | `tests/` の `*.Tests.ps1` | そのテスト |
-| `tools/<名前>.ps1` | `tests/tools/<名前>.Tests.ps1`（無ければ流さない）。`check_markdown_links.ps1` は `meta/links` も。`cp932.ps1`（CP932 で表せるかの判定）は、それを使う `tools/check_commit`・`meta/encoding`・`tools/new_single_script`。`single_script_guard.ps1`・`single_script_license.ps1` は `tools/new_single_script` も |
+| `tools/<名前>.ps1` | `tests/tools/<名前>.Tests.ps1`（無ければ流さない）。`check_markdown_links.ps1` は `meta/links` も。`gui_structure.ps1`（画面層の作りを数える部品）は `meta/gui_structure` も。`cp932.ps1`（CP932 で表せるかの判定）は、それを使う `tools/check_commit`・`meta/encoding`・`tools/new_single_script`。`single_script_guard.ps1`・`single_script_license.ps1` は `tools/new_single_script` も |
 | `tests/testdata/scrub_personal.ps1` | `tests/testdata/scrub_personal.Tests.ps1` |
 | `docs/design/indexing/` の `errors*.md`・`log-warnings*.md`、`docs/design/gui/` の `messages*.md` | `meta/error_messages`（利用者に出す文言が一覧にあるか）と `meta/links` |
 | `.md`・`docs/` の中 | `meta/links` |
