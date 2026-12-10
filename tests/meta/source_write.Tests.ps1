@@ -236,6 +236,7 @@ BeforeAll {
     # 書く API を使ってよい関数。足すときは Reason に、書き先が取り込み対象でなく、ワークスペースの置き場か利用者が選んだ出力先であることを書く。
     # File = scripts からの相対パス、Owner = 関数（クラスのメソッドを含む）の名前、Calls = その関数が使う呼び出し（関数ごとに 1 行）
     ${writeAllowed} = @(
+        @{ File = "tebunko\search\search_run.ps1"; Owner = "newSearchPrewarmGramInput"; Calls = @("New-Object BinaryWriter"); Reason = "検索の用意で、メモリの中だけの 2-gram 索引の区画を MemoryStream に書く（ファイルには書かない）" }
         @{ File = "tebunko\core\text_ext_counts.ps1"; Owner = "writeTextExtCountsTable"; Calls = @("Delete", "Move", "WriteAllText"); Reason = "拡張子ごとの件数の控え（ワークスペースの store\text_ext_counts.json）を、一時ファイルを経由して置き換える" }
         @{ File = "native\build.ps1"; Owner = "assertNativeDllUnlocked"; Calls = @("FileAccess.ReadWrite", "Open"); Reason = "管理者のビルドの前に、置き場の DLL を tebunko が使っていないか（排他で開けるか）を確かめるだけ。中身は書かない" }
         @{ File = "native\build.ps1"; Owner = "invokeNativeBuild"; Calls = @("Remove-Item", "WriteAllText"); Reason = "管理者のビルドで、版の印を書く一時のソースを置き場の obj\ に書き、終わったら消す（取り込み対象には触らない）" }
