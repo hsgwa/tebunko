@@ -5,7 +5,7 @@
 // 頼みの Display を真にすると、画面の表示の字の型（テキスト保存に Local:=True を付けた字）で返す。シートの出し方の規則は同じ。
 // テキスト保存の規則（試験ブックと Excel の答え tests\testdata\xlsx_answers で確かめたもの）:
 //   表示しているワークシートだけを出す（非表示・完全に非表示のシートと、グラフシートは出さない）。非表示の行と列・フィルタで隠れた行・
-//   結合で隠れたセルの値も出す。ゼロを表示しないシートの 0 は空。,・"・タブ・改行を含むセルは " で囲み、中の " は "" にする。
+//   結合で隠れたセルの値も出す。ゼロを表示しないシートの 0 は空（3 つ目の区切りのある書式は、その区切りで出す）。,・"・タブ・改行を含むセルは " で囲み、中の " は "" にする。
 //   セル内の改行は U+2028（formatTsv の replaceCellNewLine）。行末の空のセルと末尾の空行は落とす（途中の空行は行番号を保つため残す）。
 //   共有文字列・文字のセル・シート名の _xHHHH_ は文字に戻す。xml:space="preserve" の無い <t> は前後の空白を落とす。ふりがな（rPh）は出さない。
 //
@@ -16,8 +16,9 @@
 //   size: part・size: total     部品 1 つか合計の大きさの上限を超えた（OfficeReader と同じ数え方）
 //   xml depth                   XML の入れ子の上限を超えた
 //   sheet-type: <種類>          表示しているシートが、ワークシートでもグラフシートでもない（マクロのシートなど）
+//   hidden-active-sheet         作業中のシート（bookViews の activeTab。無ければ 1 枚目）が非表示（ほかの道具が作ったブック）
 //   show-formulas               数式を表示するシート
-//   no-cached-value             数式の結果が保存されていないセル
+//   no-cached-value             数式の結果が保存されていないセル（保存値が空の <v/> も。文字の数式の空は読む）
 //   rich-value                  値のメタデータのあるセル（vm。データ型・セル内の画像）
 //   date-cell                   日付の型のセル（t="d"）
 //   cell-type: <型>             知らない型のセル
@@ -192,6 +193,8 @@ namespace Tebunko.Native
         const string NsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         const string NsStrict = "http://purl.oclc.org/ooxml/spreadsheetml/main";
         const string NsExtended = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
+        // numFmt の formatCode16 の名前空間（x16r2）
+        const string NsFormatCode16 = "http://schemas.microsoft.com/office/spreadsheetml/2015/02/main";
         // Excel 16 の calcId。これより前の版が保存したブックを開くと、Excel は全部の数式を計算し直す（tools\count_xlsx_formats.ps1 と同じ値）
         const long CurrentCalcId = 191029;
         const string VolatilePattern = @"\b(RAND|RANDBETWEEN|RANDARRAY|NOW|TODAY|CELL|INFO|INDIRECT|OFFSET)\s*\(";
@@ -206,6 +209,8 @@ namespace Tebunko.Native
         readonly Regex volatileRegex = new Regex(VolatilePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
         readonly Regex escapeRegex = new Regex(EscapePattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
         readonly Dictionary<int, string> numFmts = new Dictionary<int, string>();
+        // formatCode16 に元年（x-gannen）のある書式の番号
+        readonly HashSet<int> gannenFmts = new HashSet<int>();
         readonly List<int> xfNumFmts = new List<int>();
         readonly Dictionary<int, string> codeByStyle = new Dictionary<int, string>();
         XlsxNumberFormat format;
@@ -248,11 +253,17 @@ namespace Tebunko.Native
             List<string> names = new List<string>();
             List<string> texts = new List<string>();
             XmlElement sheets = Child(workbook, "sheets");
+            int activeTab = ActiveTab(workbook);
+            int index = -1;
             foreach (XmlElement sheet in Children(sheets, "sheet"))
             {
+                index++;
                 string state = sheet.GetAttribute("state");
                 if (state == "hidden" || state == "veryHidden")
                 {
+                    // 作業中のシート（bookViews の activeTab。無ければ 1 枚目）が非表示のブックは、Excel のテキスト保存が非表示のシートも出す
+                    // （ほかの道具が作ったブック）。確かめていないので読まない
+                    if (index == activeTab) throw new OfficeFallbackException("hidden-active-sheet");
                     continue;
                 }
                 OfficeRelation rel;
@@ -284,6 +295,18 @@ namespace Tebunko.Native
         }
 
         // ---------------------------------------------------------------- ブックの部品
+
+        // 作業中のシートの添字（bookViews の最初の workbookView の activeTab。無ければ 0 = 1 枚目。非表示のシートも数える）
+        int ActiveTab(XmlElement workbook)
+        {
+            XmlElement view = Child(Child(workbook, "bookViews"), "workbookView");
+            int tab;
+            if (view == null || !int.TryParse(view.GetAttribute("activeTab"), NumberStyles.None, inv, out tab))
+            {
+                return 0;
+            }
+            return tab;
+        }
 
         // _rels/.rels のリレーションシップ（外へのリンクは除く）
         List<OfficeRelation> ReadRootRelations()
@@ -362,7 +385,13 @@ namespace Tebunko.Native
             XmlElement styles = OfficeXml.Load(xml, package.MaxDepth).DocumentElement;
             foreach (XmlElement fmt in Children(Child(styles, "numFmts"), "numFmt"))
             {
-                numFmts[int.Parse(fmt.GetAttribute("numFmtId"), NumberStyles.Integer, inv)] = fmt.GetAttribute("formatCode");
+                int id = int.Parse(fmt.GetAttribute("numFmtId"), NumberStyles.Integer, inv);
+                numFmts[id] = fmt.GetAttribute("formatCode");
+                // Excel 2016 以降の書式コード（formatCode16）に元年（x-gannen）があれば、Excel は「元年」と出す（formatCode には書かれない）
+                if (fmt.GetAttribute("formatCode16", NsFormatCode16).IndexOf("x-gannen", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    gannenFmts.Add(id);
+                }
             }
             foreach (XmlElement xf in Children(Child(styles, "cellXfs"), "xf"))
             {
@@ -411,7 +440,8 @@ namespace Tebunko.Native
         string CellText(XlsxCell cell, XlsxSheet sheet)
         {
             if (cell.Vm != null) throw new OfficeFallbackException("rich-value");
-            if (cell.HasFormula && !cell.HasValue) throw new OfficeFallbackException("no-cached-value");
+            // 数式の保存値が無いか空（<v/>。ほかの道具が書く）。文字の数式（t="str"）の空は、空の文字の結果なので読む
+            if (cell.HasFormula && (!cell.HasValue || (cell.Value.Length == 0 && cell.Type != "str"))) throw new OfficeFallbackException("no-cached-value");
             switch (cell.Type)
             {
                 case "s":
@@ -421,8 +451,9 @@ namespace Tebunko.Native
                 case "str":
                     return format.FormatText(Decode(cell.Value), CodeOf(cell.Style));
                 case "b":
-                    // 真偽は文字と同じく文字の区切りの書式で出る（"["@"]" で [TRUE]、;;; で空、会計の書式で前後に空白）
-                    return format.FormatText(cell.Value == "1" ? "TRUE" : "FALSE", CodeOf(cell.Style));
+                    // 真偽は文字と同じく文字の区切りの書式で出る（"["@"]" で [TRUE]、;;; で空、会計の書式で前後に空白）。
+                    // 値は 1・0 のほか、XML の真偽の書き方 true・false も受け取る（ほかの道具が書く）
+                    return format.FormatText(BoolText(cell.Value), CodeOf(cell.Style));
                 case "e":
                     return cell.Value;
                 case "d":
@@ -437,12 +468,28 @@ namespace Tebunko.Native
             {
                 return null;
             }
-            double value;
-            if (!sheet.ShowZeros && double.TryParse(cell.Value, NumberStyles.Float, inv, out value) && value == 0)
+            string code = CodeOf(cell.Style);
+            // formatCode16 に元年（x-gannen）のある書式で、和暦の年が 1 になる値は、Excel が「元年」と出す（令和元年5月1日）。確かめていないので読まない。
+            // ほかの値は formatCode と同じ字（令和7年1月1日）なので読む
+            if (gannenFmts.Contains(cell.Style < xfNumFmts.Count ? xfNumFmts[cell.Style] : 0) && format.RendersEraYearOne(cell.Value, code))
             {
-                return "";
+                throw new XlsxFormatUnsupportedException("gannen", "formatCode16 の元年（x-gannen）で和暦の年が 1");
             }
-            return format.FormatNumberCell(cell.Value, CodeOf(cell.Style));
+            double value;
+            if (!sheet.ShowZeros && double.TryParse(cell.Value, NumberStyles.Float, inv, out value) && XlsxNumberFormat.IsZero(value))
+            {
+                // ゼロを表示しないシートでも、3 つ目の区切り（0 の区切り）のある書式は、その区切りで出す（0.00;-0.00;"ゼロ" で ゼロ）
+                return format.HasZeroSection(code) ? format.FormatNumberCell(cell.Value, code) : "";
+            }
+            return format.FormatNumberCell(cell.Value, code);
+        }
+
+        // 真偽のセルの値の字（1・true は TRUE、0・false は FALSE）。ほかの値は確かめていないので読まない
+        static string BoolText(string value)
+        {
+            if (value == "1" || value == "true") return "TRUE";
+            if (value == "0" || value == "false") return "FALSE";
+            throw new OfficeFallbackException("malformed: bool");
         }
 
         // スタイルの番号の書式コード（組み込みの書式は英語の定義。XlsxNumberFormat.ResolveCode）

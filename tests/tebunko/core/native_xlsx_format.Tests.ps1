@@ -248,7 +248,18 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         @{ label = "条件と @ のある区切りが混ざる書式の数"; id = 164; code = '[<0]0;@'; value = "-5"; isText = $false; longDate = "x"; reason = "unsupported-format: condat" }
         @{ label = "[DBNum3] の日本語の月名"; id = 164; code = '[DBNum3][$-411]mmm d ddd'; value = "45000.75"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumdate" }
         @{ label = "分母を決めた仮分数の分子が 2 万を超える"; id = 164; code = '?/2'; value = "10000.5"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionlarge" }
-        @{ label = "分母を決めた分数で分子が半分の近く";id = 164; code = '# ??/100'; value = "2.675"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionhalf" }
+        @{ label = "分母を決めた分数で分子が半分の近く"; id = 164; code = '# ??/100'; value = "2.675"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionhalf" }
+        @{ label = "条件の無い区切りが 2 つある条件付きの書式"; id = 164; code = '[=-1]"マイナス一";0;0'; value = "-0.5"; isText = $false; longDate = "x"; reason = "unsupported-format: condrest" }
+        @{ label = "条件の無い区切りが条件の区切りより前にある条件付きの書式"; id = 164; code = '0;[<0]"負"0'; value = "-5"; isText = $false; longDate = "x"; reason = "unsupported-format: condrest" }
+        @{ label = "漢数字の標準で桁を並べると 255 文字を超える値"; id = 164; code = '[DBNum1]General'; value = "1E-254"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumexp" }
+        @{ label = "数の区切りの数字の形の指定"; id = 164; code = '[$-2000000]0'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:2000000" }
+        @{ label = "数の区切りの数字の形の指定（タイの数字）"; id = 164; code = '[$-D07041E]#,##0'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:D07041E" }
+        @{ label = "数の区切りのシステムの日付の指定"; id = 164; code = '[$-x-sysdate]0'; value = "45658"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:X-SYSDATE" }
+        @{ label = "[DBNum3] と 409 の日付"; id = 164; code = '[DBNum3][$-409]mmm d ddd'; value = "45000.75"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumdate" }
+        @{ label = "漢数字と英語の言語の指定（算用数字のまま）"; id = 164; code = '[DBNum1][$-409]0'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumlocale" }
+        @{ label = "漢数字と中国語の言語の指定"; id = 164; code = '[DBNum2][$-804]General'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumlocale" }
+        @{ label = "漢数字と暦つきの日本語の言語の指定"; id = 164; code = '[DBNum1][$-1010411]0'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumlocale" }
+        @{ label = "絶対値で選び直して合う区切りが無い"; id = 164; code = '[<=0]0'; value = "-0.4"; isText = $false; longDate = "x"; reason = "unsupported-format: condnone" }
     ) {
         param ($id, $code, $value, $isText, $longDate, $reason)
         $core = $script:core
@@ -267,6 +278,36 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         # ほかのセルは続けて読む
         $result.Texts[1] | Should -Be "1"
         $result.Reasons[1] | Should -BeNullOrEmpty
+    }
+
+    # 上の回す形のすぐ隣で、字が Excel と同じになる形（試験ブック format_cases の答えで確かめた字）。読む範囲が黙って狭まらない
+    It "回す形の隣の形は読む（<label>）" -TestCases @(
+        @{ label = "数字の形を変えない言語の指定（上の 1 バイトが 1）"; code = '[$-1010409]0'; value = "12345"; text = "12345" }
+        @{ label = "数字の形を変えない言語の指定（暦だけ）"; code = '[$-1000000]0.00'; value = "12345"; text = "12345.00" }
+        @{ label = "数の区切りの言語の名前（ja-JP）"; code = '[$-ja-JP]0'; value = "12345"; text = "12345" }
+        @{ label = "数の区切りの言語の名前（en-US）"; code = '[$-en-US]#,##0.00'; value = "12345"; text = "12,345.00" }
+        @{ label = "漢数字の標準のふつうの値"; code = '[DBNum1]General'; value = "12345"; text = "一万二千三百四十五" }
+        @{ label = "漢数字の標準の小さい値（桁を並べて 255 文字まで）"; code = '[DBNum1]General'; value = "1E-10"; text = "〇.〇〇〇〇〇〇〇〇〇一" }
+        @{ label = "[DBNum3] と 411 の日付"; code = '[DBNum3][$-411]yyyy/m/d'; value = "45000.75"; text = "２０２３/３/１５" }
+        @{ label = "漢数字と 411 の言語の指定"; code = '[DBNum1][$-411]0'; value = "12345"; text = "一二三四五" }
+        @{ label = "漢数字と ja-JP の言語の指定"; code = '[DBNum1][$-ja-JP]0'; value = "12345"; text = "一二三四五" }
+        @{ label = "漢数字と通貨の記号だけの指定"; code = '[DBNum1][$¥]0'; value = "100"; text = "¥一〇〇" }
+        @{ label = "条件の無い区切りが 1 つで最後にある条件付きの書式"; code = '[>-1]0.0;[Red]-0'; value = "-1"; text = "-1" }
+    ) {
+        param ($code, $value, $text)
+        $core = $script:core
+        $request = New-Object ($core.XlsxFormatter.Assembly.GetType("Tebunko.Native.XlsxFormatRequest"))
+        $request.Contract = $core.Contract
+        $request.LongDateCode = 'yyyy"年"m"月"d"日"'
+        $request.LongTimeCode = 'h:mm:ss'
+        $request.Values = [string[]]@($value)
+        $request.IsText = [bool[]]@($false)
+        $request.FormatIds = [int[]]@(164)
+        $request.FormatCodes = [string[]]@($code)
+        $formatter = $core.XlsxFormatter
+        $result = $formatter::Format($request)
+        $result.Reasons[0] | Should -BeNullOrEmpty
+        $result.Texts[0] | Should -BeExactly $text
     }
 
     It "頼みの口の版が違う・並びの数がそろっていないときは例外にする" {
