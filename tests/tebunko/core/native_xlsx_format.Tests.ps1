@@ -235,7 +235,12 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         @{ label = "知らない [] の部品"; id = 164; code = '[foo]0'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: bracket" }
         @{ label = "システムの長い日付の形を受け取っていない"; id = 164; code = '[$-F800]dddd'; value = "1"; isText = $false; longDate = ""; reason = "unsupported-format: system:F800" }
         @{ label = "[DBNum4]"; id = 164; code = '[DBNum4]0'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnum" }
-        @{ label = "@ が 4 つ目以外の区切りにある文字"; id = 164; code = '0;@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
+        @{ label = "@ が最後でない区切りにある書式の文字"; id = 164; code = '"x"@;0'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
+        @{ label = "@ が最後でない区切りにもある書式の文字"; id = 164; code = '0;"a"@;"b"@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
+        @{ label = "条件付きの書式の @ の区切りの文字"; id = 164; code = '[<0]0;@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: condat" }
+        @{ label = "文字の区切りに数の桁の部品（0）"; id = 164; code = '0;0@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: textpart" }
+        @{ label = "文字の区切りに小数点と数の桁の部品"; id = 164; code = '0;0.0"x"@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: textpart" }
+        @{ label = "4 つ目の文字の区切りに百分率"; id = 164; code = '0;-0;0;@%'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: textpart" }
         @{ label = "日付の書式の確かめていない言語"; id = 164; code = '[$-407]dddd'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:407" }
         @{ label = "数でない値"; id = 0; code = $null; value = "abc"; isText = $false; longDate = "x"; reason = "FormatException:*" }
         @{ label = "暦の指定"; id = 164; code = 'B2yyyy/mm/dd'; value = "45000"; isText = $false; longDate = "x"; reason = "unsupported-format: calendar" }
@@ -302,6 +307,38 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         $request.LongTimeCode = 'h:mm:ss'
         $request.Values = [string[]]@($value)
         $request.IsText = [bool[]]@($false)
+        $request.FormatIds = [int[]]@(164)
+        $request.FormatCodes = [string[]]@($code)
+        $formatter = $core.XlsxFormatter
+        $result = $formatter::Format($request)
+        $result.Reasons[0] | Should -BeNullOrEmpty
+        $result.Texts[0] | Should -BeExactly $text
+    }
+
+    # 区切りが 3 つまでで @ が最後の区切りにある書式（日本語の日付と時刻の既定の書式 yyyy/m/d;@ など）の文字は、その区切りで出す
+    # （Excel の答えで確かめた字。255 文字の数え方は UTF-16 の数）
+    It "文字のセルを最後の @ の区切りで出す（<label>）" -TestCases @(
+        @{ label = "日付の書式の文字"; code = 'yyyy/m/d;@'; value = "未定"; text = "未定" }
+        @{ label = "文字を囲む 2 つ目の区切り"; code = '0;"<"@">"'; value = "abc"; text = "<abc>" }
+        @{ label = "3 つ目の区切りの空の文字"; code = '0;-0;"<"@">"'; value = ""; text = "<>" }
+        @{ label = "@ が 2 つの区切り"; code = '0;@@'; value = "abc"; text = "abcabc" }
+        @{ label = "右から左の文字"; code = '0;"<"@">"'; value = "مرحبا"; text = "<مرحبا>" }
+        @{ label = "文字の区切りの ,（文字のまま）"; code = '0;@,'; value = "abc"; text = "abc," }
+        @{ label = "文字の区切りの引用符で囲んだ 0"; code = '0;@"0"'; value = "abc"; text = "abc0" }
+        @{ label = "文字の区切りの円記号を付けた 0"; code = '0;@\0'; value = "abc"; text = "abc0" }
+        @{ label = "@ だけの区切りの 256 文字"; code = '0;@'; value = ("a" * 256); text = ("a" * 256) }
+        @{ label = "囲んで 256 文字"; code = '0;"<"@">"'; value = ("a" * 254); text = ("#" * 255) }
+        @{ label = "絵文字 127 個（UTF-16 で 254）と文字で 255"; code = '0;"x"@'; value = ([char]::ConvertFromUtf32(0x1F600) * 127); text = ("x" + [char]::ConvertFromUtf32(0x1F600) * 127) }
+        @{ label = "絵文字 128 個（UTF-16 で 256）と文字で 257"; code = '0;"x"@'; value = ([char]::ConvertFromUtf32(0x1F600) * 128); text = ("#" * 255) }
+    ) {
+        param ($code, $value, $text)
+        $core = $script:core
+        $request = New-Object ($core.XlsxFormatter.Assembly.GetType("Tebunko.Native.XlsxFormatRequest"))
+        $request.Contract = $core.Contract
+        $request.LongDateCode = 'yyyy"年"m"月"d"日"'
+        $request.LongTimeCode = 'h:mm:ss'
+        $request.Values = [string[]]@($value)
+        $request.IsText = [bool[]]@($true)
         $request.FormatIds = [int[]]@(164)
         $request.FormatCodes = [string[]]@($code)
         $formatter = $core.XlsxFormatter
