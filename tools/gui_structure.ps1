@@ -15,9 +15,19 @@
 # - findGuiCrossAreaCalls         領域をまたぐ関数の呼び出し
 # - findGuiUnknownUiNames         $ui.<名前> のうち、$ui に入れる所が無い名前
 # - findGuiUiNamesNotInXaml       FindName で $ui に入れる名前のうち、XAML に x:Name が無いもの
+# 失敗の扱いの決まり（画面層と組み立てのファイルを数える）:
+# - findGuiClosureFunctionCalls       閉じ込め（GetNewClosure）のブロックの中で、scripts の関数を名前で呼ぶ所
+# - findGuiUnguardedTimers            守りなしのタイマー
+# - findGuiUnguardedClosureHandlers   守りなしの、閉じ込めのハンドラ
+# - findGuiUnguardedPlainHandlers     守りなしの、閉じ込めでないハンドラ
+# - findGuiPartlyGuardedHandlers      守り（safe・try）の外にも文があるハンドラ
+# - findGuiSilentCatches              何も残さない catch
+# - findGuiSilencedErrorActions       -ErrorAction SilentlyContinue・Ignore を付けた命令
+# - findGuiDirectErrorDialogs         reportUnexpectedError の外で showErrorDialog を呼ぶ所
 #
 # 見つからないもの（限界）: Set-Variable・[ref]・-OutVariable で作る変数、名前を文字列で組み立てる呼び出し、
 # 変数の鍵で $ui に入れる名前（foreach の名前の並びと領域の表の Names だけを読む）、クラスのメソッドの呼び出し。
+# ハンドラの守り方は、登録にスクリプトブロックをそのまま書いた形だけを読む（変数や関数の実体を渡す登録は数えない）。
 #
 # 使い方:
 #   $structure = newGuiStructure $scriptsDir          # 全ファイルの解析（1 回だけ作って使い回す）
@@ -588,4 +598,244 @@ function findGuiUiNamesNotInXaml {
     }
     $registered = getGuiRegisteredUiNames $structure
     return @($registered.Lookup | Where-Object { -not $xamlNames.Contains($_.XamlName) } | ForEach-Object { $_.Name } | Sort-Object -Unique)
+}
+
+# ---- 失敗の扱いの決まり（docs/design/gui/implementation.md「失敗の扱い」）を数える部品 ----
+
+# 失敗の扱いを数えるファイル（画面層と、組み立てのファイル）
+function getGuiFailureFiles {
+    param ($structure)
+
+    return @($structure.Files | Where-Object { $_.InScreenLayer -or $_.IsAssembly })
+}
+
+# 式から、ハンドラのスクリプトブロックを取り出す。Block（ScriptBlockAst）・Closure（GetNewClosure で閉じ込めているか）。
+# { }・[型]{ }・({ })・{ }.GetNewClosure() の形を読む。変数や関数の実体を渡す形は $null
+function getGuiHandlerBlock {
+    param ($expression)
+
+    $closure = $false
+    while ($null -ne $expression) {
+        $type = $expression.GetType().Name
+        if ($type -eq "ScriptBlockExpressionAst") { return @{ Block = $expression.ScriptBlock; Closure = $closure } }
+        if ($type -in @("ConvertExpressionAst", "AttributedExpressionAst")) { $expression = $expression.Child; continue }
+        if ($type -eq "ParenExpressionAst") { $expression = $expression.Pipeline.GetPureExpression(); continue }
+        if ($type -eq "InvokeMemberExpressionAst" -and "$($expression.Member.Extent.Text)" -eq "GetNewClosure") {
+            $closure = $true
+            $expression = $expression.Expression
+            continue
+        }
+        return $null
+    }
+    return $null
+}
+
+# 命令が、守り（safe・safeQuiet を名前で呼ぶか、実体を取った変数を & $safe… { } で呼ぶ）か
+function testGuiGuardCommand {
+    param ($command)
+
+    if ($command.GetType().Name -ne "CommandAst") { return $false }
+    if ("$($command.GetCommandName())" -in @("safe", "safeQuiet")) { return $true }
+    $first = $command.CommandElements[0]
+    return ("$($command.InvocationOperator)" -eq "Ampersand" -and $first.GetType().Name -eq "VariableExpressionAst" -and
+        $first.VariablePath.UserPath -like "*safe*")
+}
+
+# 文の守り方。"safe"（文の全体が守りの呼び出し）・"try"（文の全体が try）・"中"（文の中に守りか try がある）・""（守りなし）
+function getGuiStatementGuard {
+    param ($statement)
+
+    $type = $statement.GetType().Name
+    if ($type -eq "TryStatementAst") { return "try" }
+    if ($type -eq "PipelineAst" -and $statement.PipelineElements.Count -eq 1 -and (testGuiGuardCommand $statement.PipelineElements[0])) { return "safe" }
+    if (@(findGuiNodes $statement @("TryStatementAst")).Count -gt 0) { return "中" }
+    if (@(findGuiNodes $statement @("CommandAst") | Where-Object { testGuiGuardCommand $_ }).Count -gt 0) { return "中" }
+    return ""
+}
+
+# ハンドラの本体の守り方。"safe"（全部の文が守りの呼び出し）・"try"（全部の文が try か守り）・"守りなし"・
+# "一部"（守りの外にも文がある）・"空"（文が無い）
+function getGuiBlockGuard {
+    param ($block)
+
+    $statements = @()
+    if ($null -ne $block.EndBlock) { $statements = @($block.EndBlock.Statements) }
+    if ($statements.Count -eq 0) { return "空" }
+    $guards = @($statements | ForEach-Object { getGuiStatementGuard $_ })
+    if (@($guards | Where-Object { $_ -ne "safe" }).Count -eq 0) { return "safe" }
+    if (@($guards | Where-Object { $_ -notin @("safe", "try") }).Count -eq 0) { return "try" }
+    if (@($guards | Where-Object { $_ -ne "" }).Count -eq 0) { return "守りなし" }
+    return "一部"
+}
+
+# 登録の 1 件の事実を作る。handler は、ハンドラを渡している式
+function newGuiRegistration {
+    param (
+        $file,
+        $node,
+        [string]$kind,
+        $handler
+    )
+
+    $found = getGuiHandlerBlock $handler
+    $guard = "式"
+    $closure = $false
+    if ($null -ne $found) {
+        $guard = getGuiBlockGuard $found.Block
+        $closure = $found.Closure
+    }
+    return @{ Path = $file.Path; Line = $node.Extent.StartLineNumber; Kind = $kind; Guard = $guard; Closure = $closure }
+}
+
+# イベントの登録（.Add_名前( ・.AddHandler( ）とタイマー（newTimer）の事実。Path・Line・Kind（"イベント"・"タイマー"）・
+# Guard（getGuiBlockGuard の答え。変数や関数の実体を渡す形は "式"）・Closure の並び。1 回数えたら $structure に覚える
+function getGuiRegistrations {
+    param ($structure)
+
+    if ($structure.ContainsKey("Registrations")) { return $structure.Registrations }
+    $found = New-Object System.Collections.Generic.List[object]
+    foreach ($file in @(getGuiFailureFiles $structure)) {
+        foreach ($node in @(findGuiNodes $file.Ast @("InvokeMemberExpressionAst") | Where-Object { testGuiEventRegistration $_ })) {
+            $arguments = @($node.Arguments)
+            if ($arguments.Count -eq 0) { continue }
+            $found.Add((newGuiRegistration $file $node "イベント" $arguments[$arguments.Count - 1]))
+        }
+        foreach ($command in @(findGuiNodes $file.Ast @("CommandAst") | Where-Object { "$($_.GetCommandName())" -eq "newTimer" })) {
+            $handler = @($command.CommandElements | Select-Object -Skip 1 | Where-Object { $null -ne (getGuiHandlerBlock $_) } | Select-Object -First 1)
+            $found.Add((newGuiRegistration $file $command "タイマー" $(if ($handler.Count -gt 0) { $handler[0] } else { $null })))
+        }
+    }
+    $structure.Registrations = $found.ToArray()
+    return $structure.Registrations
+}
+
+# 登録のうち、種類と守り方が合うもの。"<パス>:<行>" の並び。closure を渡すと、閉じ込めかどうかでも絞る
+function findGuiRegistrationsByGuard {
+    param (
+        $structure,
+        [string[]]$kinds,
+        [string]$guard,
+        $closure = $null
+    )
+
+    return @(getGuiRegistrations $structure |
+            Where-Object { $_.Kind -in $kinds -and $_.Guard -eq $guard -and ($null -eq $closure -or $_.Closure -eq $closure) } |
+            ForEach-Object { "$($_.Path):$($_.Line)" })
+}
+
+# 守りなしのタイマー（Tick が例外を投げると、そのタイマーは二度と来なくなる）
+function findGuiUnguardedTimers {
+    param ($structure)
+
+    return @(findGuiRegistrationsByGuard $structure @("タイマー") "守りなし")
+}
+
+# 守りなしの、閉じ込め（GetNewClosure）のハンドラ（失敗しても、何も知らせずに次の文へ進む）
+function findGuiUnguardedClosureHandlers {
+    param ($structure)
+
+    return @(findGuiRegistrationsByGuard $structure @("イベント") "守りなし" $true)
+}
+
+# 守りなしの、閉じ込めでないハンドラ
+function findGuiUnguardedPlainHandlers {
+    param ($structure)
+
+    return @(findGuiRegistrationsByGuard $structure @("イベント") "守りなし" $false)
+}
+
+# 守りの外にも文があるハンドラ（イベントとタイマー）
+function findGuiPartlyGuardedHandlers {
+    param ($structure)
+
+    return @(findGuiRegistrationsByGuard $structure @("イベント", "タイマー") "一部")
+}
+
+# 閉じ込め（{ }.GetNewClosure()）のブロックの中で、scripts の関数を名前で呼ぶ所。"<パス>:<行> <関数>" の並び。
+# 閉じ込めの中からは関数が見えず、止めない誤りになって、黙って何もしない。ブロックの中で定義した関数は数えない
+function findGuiClosureFunctionCalls {
+    param ($structure)
+
+    $defined = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($file in $structure.Files) {
+        foreach ($function in @(findGuiNodes $file.Ast @("FunctionDefinitionAst"))) {
+            if ($function.Parent.GetType().Name -ne "FunctionMemberAst") { [void]$defined.Add($function.Name.ToLowerInvariant()) }
+        }
+    }
+    $found = New-Object System.Collections.Generic.List[string]
+    foreach ($file in @(getGuiFailureFiles $structure)) {
+        foreach ($node in @(findGuiNodes $file.Ast @("InvokeMemberExpressionAst"))) {
+            if ("$($node.Member.Extent.Text)" -ne "GetNewClosure" -or $node.Expression.GetType().Name -ne "ScriptBlockExpressionAst") { continue }
+            $own = @(findGuiNodes $node.Expression @("FunctionDefinitionAst") | ForEach-Object { $_.Name.ToLowerInvariant() })
+            foreach ($command in @(findGuiNodes $node.Expression @("CommandAst"))) {
+                $name = "$($command.GetCommandName())".ToLowerInvariant()
+                if ($name -and $defined.Contains($name) -and $own -notcontains $name) {
+                    $found.Add("$($file.Path):$($command.Extent.StartLineNumber) $($command.GetCommandName())")
+                }
+            }
+        }
+    }
+    return $found.ToArray()
+}
+
+# 何も残さない catch（本体が空か、Write-Verbose・Write-Debug だけ。この 2 つはどこにも出ない）。"<パス>:<行>" の並び
+function findGuiSilentCatches {
+    param ($structure)
+
+    $found = New-Object System.Collections.Generic.List[string]
+    foreach ($file in @(getGuiFailureFiles $structure)) {
+        foreach ($catch in @(findGuiNodes $file.Ast @("CatchClauseAst"))) {
+            $loud = @($catch.Body.Statements | Where-Object {
+                    $_.GetType().Name -ne "PipelineAst" -or $_.PipelineElements.Count -ne 1 -or $_.PipelineElements[0].GetType().Name -ne "CommandAst" -or
+                    "$($_.PipelineElements[0].GetCommandName())" -notin @("Write-Verbose", "Write-Debug")
+                })
+            if ($loud.Count -eq 0) { $found.Add("$($file.Path):$($catch.Extent.StartLineNumber)") }
+        }
+    }
+    return $found.ToArray()
+}
+
+# -ErrorAction SilentlyContinue・Ignore を付けた命令。"<パス>:<行>" の並び
+function findGuiSilencedErrorActions {
+    param ($structure)
+
+    $found = New-Object System.Collections.Generic.List[string]
+    foreach ($file in @(getGuiFailureFiles $structure)) {
+        foreach ($command in @(findGuiNodes $file.Ast @("CommandAst"))) {
+            $elements = @($command.CommandElements)
+            for ($i = 0; $i -lt $elements.Count; $i++) {
+                if ($elements[$i].GetType().Name -ne "CommandParameterAst" -or $elements[$i].ParameterName -notin @("ErrorAction", "EA")) { continue }
+                $value = if ($null -ne $elements[$i].Argument) { $elements[$i].Argument } elseif ($i + 1 -lt $elements.Count) { $elements[$i + 1] } else { $null }
+                if ($null -ne $value -and "$($value.Extent.Text)".Trim("'`"") -in @("SilentlyContinue", "Ignore", "0")) {
+                    $found.Add("$($file.Path):$($command.Extent.StartLineNumber)")
+                }
+            }
+        }
+    }
+    return $found.ToArray()
+}
+
+# 節を包む、いちばん近い関数の名前（無ければ空）
+function getGuiOwnerFunctionName {
+    param ($node)
+
+    $parent = $node.Parent
+    while ($null -ne $parent) {
+        if ($parent.GetType().Name -eq "FunctionDefinitionAst") { return $parent.Name }
+        $parent = $parent.Parent
+    }
+    return ""
+}
+
+# reportUnexpectedError の外で showErrorDialog を呼ぶ所。"<パス>:<行>" の並び
+function findGuiDirectErrorDialogs {
+    param ($structure)
+
+    $found = New-Object System.Collections.Generic.List[string]
+    foreach ($file in @(getGuiFailureFiles $structure)) {
+        foreach ($command in @(findGuiNodes $file.Ast @("CommandAst") | Where-Object { "$($_.GetCommandName())" -eq "showErrorDialog" })) {
+            if ((getGuiOwnerFunctionName $command) -ne "reportUnexpectedError") { $found.Add("$($file.Path):$($command.Extent.StartLineNumber)") }
+        }
+    }
+    return $found.ToArray()
 }
