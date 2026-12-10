@@ -23,6 +23,12 @@ Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 . "$repo\scripts\shared\core\text.ps1"
 . "$repo\tests\helpers\process.ps1"
+# Excel で作る間だけ Office のユーザー名を test にする（office_user.ps1）。Application.UserName に代入するとレジストリに残り、
+# この PC の Office のユーザー名が test のままになるため。元の値は控えのファイルに書き、Excel を閉じたら戻す。
+# 強制終了して戻らなかったときは、次の実行の始めに控えから戻す
+. "$PSScriptRoot\office_user.ps1"
+$officeUserKey = "HKCU:\Software\Microsoft\Office\Common\UserInfo"
+$officeUserBackup = Join-Path ([System.IO.Path]::GetTempPath()) "tebunko_xlsx_answers_office_user.json"
 if (-not ("TebunkoXlsxAnswersNative" -as [type])) {
     Add-Type -Namespace "" -Name TebunkoXlsxAnswersNative -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr hWnd, out uint pid);'
 }
@@ -636,7 +642,6 @@ function newObjectBook {
     param ($app, [string]$path)
 
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
-    $app.UserName = "test"
     $wb = $app.Workbooks.Add()
     try {
         $ws = $wb.Worksheets.Item(1)
@@ -815,8 +820,11 @@ if ($ZipBooksOnly) {
 }
 $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("tebunko_xlsx_answers_" + [guid]::NewGuid().ToString("N"))
 [System.IO.Directory]::CreateDirectory($tmpDir) | Out-Null
-$excel = startExcel
+$excel = $null
 try {
+    # ユーザー名は Excel が起動するときに読むので、起動の前に変える
+    setTestOfficeUser $officeUserKey $officeUserBackup
+    $excel = startExcel
     if (-not $AnswersOnly) {
         newZipBooks
         newRerouteBooks
@@ -840,6 +848,10 @@ try {
         Remove-Item -LiteralPath $copy -Force
     }
 } finally {
-    stopExcel $excel
-    Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+    try {
+        if ($null -ne $excel) { stopExcel $excel }
+    } finally {
+        [void](restoreOfficeUser $officeUserKey $officeUserBackup)
+        Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
