@@ -468,14 +468,20 @@ namespace Tebunko.Native
             {
                 return null;
             }
+            string code = CodeOf(cell.Style);
+            // formatCode16 に元年（x-gannen）のある書式で、和暦の年が 1 になる値は、Excel が「元年」と出す（令和元年5月1日）。確かめていないので読まない。
+            // ほかの値は formatCode と同じ字（令和7年1月1日）なので読む
+            if (gannenFmts.Contains(cell.Style < xfNumFmts.Count ? xfNumFmts[cell.Style] : 0) && format.RendersEraYearOne(cell.Value, code))
+            {
+                throw new XlsxFormatUnsupportedException("gannen", "formatCode16 の元年（x-gannen）で和暦の年が 1");
+            }
             double value;
             if (!sheet.ShowZeros && double.TryParse(cell.Value, NumberStyles.Float, inv, out value) && XlsxNumberFormat.IsZero(value))
             {
                 // ゼロを表示しないシートでも、3 つ目の区切り（0 の区切り）のある書式は、その区切りで出す（0.00;-0.00;"ゼロ" で ゼロ）
-                string code = CodeOf(cell.Style);
                 return format.HasZeroSection(code) ? format.FormatNumberCell(cell.Value, code) : "";
             }
-            return format.FormatNumberCell(cell.Value, CodeOf(cell.Style));
+            return format.FormatNumberCell(cell.Value, code);
         }
 
         // 真偽のセルの値の字（1・true は TRUE、0・false は FALSE）。ほかの値は確かめていないので読まない
@@ -501,10 +507,6 @@ namespace Tebunko.Native
                 throw new OfficeFallbackException("malformed: styles");
             }
             int id = style < xfNumFmts.Count ? xfNumFmts[style] : 0;
-            if (gannenFmts.Contains(id))
-            {
-                throw new XlsxFormatUnsupportedException("gannen", "formatCode16 の元年（x-gannen）");
-            }
             string custom;
             numFmts.TryGetValue(id, out custom);
             code = format.ResolveCode(id, custom);

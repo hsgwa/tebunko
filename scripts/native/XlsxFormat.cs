@@ -329,6 +329,10 @@ namespace Tebunko.Native
             table.Add("\"¥\"#,##0;[Red]\"¥\"-#,##0", 6);
             table.Add("\"¥\"#,##0.00;\"¥\"-#,##0.00", 7);
             table.Add("\"¥\"#,##0.00;[Red]\"¥\"-#,##0.00", 8);
+            table.Add("_ * #,##0_ ;_ * -#,##0_ ;_ * \"-\"_ ;_ @_ ", 41);
+            table.Add("_ \"¥\"* #,##0_ ;_ \"¥\"* -#,##0_ ;_ \"¥\"* \"-\"_ ;_ @_ ", 42);
+            table.Add("_ * #,##0.00_ ;_ * -#,##0.00_ ;_ * \"-\"??_ ;_ @_ ", 43);
+            table.Add("_ \"¥\"* #,##0.00_ ;_ \"¥\"* -#,##0.00_ ;_ \"¥\"* \"-\"??_ ;_ @_ ", 44);
             table.Add("#,##0;\\-#,##0", 37);
             table.Add("#,##0;[Red]\\-#,##0", 38);
             table.Add("#,##0.00;\\-#,##0.00", 39);
@@ -493,7 +497,7 @@ namespace Tebunko.Native
             {
                 FormatToken cond = new FormatToken(FormatTokenKind.Condition, null);
                 cond.Op = m.Groups[1].Value;
-                cond.Bound = double.Parse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+                cond.Bound = ParseBound(m.Groups[2].Value);
                 tokens.Add(cond);
                 return j + 1;
             }
@@ -519,6 +523,30 @@ namespace Tebunko.Native
                 return j + 1;
             }
             throw new XlsxFormatUnsupportedException("bracket", "未知の [] 部品: [" + inner + "]");
+        }
+
+        // 条件の境目。Excel は有効数字 16 桁目から後ろを切り捨てる（[>123456789012345678] は 123456789012345000、
+        // [>0.1234567890123459] は 0.123456789012345）。書式コードの字のまま切り捨ててから数にする（0.3 を 0.29999… にしない）
+        static double ParseBound(string text)
+        {
+            int ePos = text.IndexOfAny(new char[] { 'e', 'E' });
+            string mantissa = ePos >= 0 ? text.Substring(0, ePos) : text;
+            StringBuilder sb = new StringBuilder();
+            int significant = 0;
+            foreach (char ch in mantissa)
+            {
+                if (ch >= '0' && ch <= '9')
+                {
+                    if (significant > 0 || ch != '0') significant++;
+                    sb.Append(significant > 15 ? '0' : ch);
+                }
+                else
+                {
+                    sb.Append(ch);
+                }
+            }
+            if (ePos >= 0) sb.Append(text, ePos, text.Length - ePos);
+            return double.Parse(sb.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture);
         }
 
         // General・AM/PM・A/P と、日付の部品の連なり（y m d h s g e a r）。当たらなければ -1
@@ -647,19 +675,31 @@ namespace Tebunko.Native
                         section.IsDate = true;
                     }
                 }
-                if (section.IsDate)
-                {
-                    CheckDateLocale(tokens);
-                }
-                else
-                {
-                    CheckNumberLocale(tokens);
-                }
                 list.Add(section);
+            }
+            InheritFirstLocale(list);
+            foreach (FormatSection section in list)
+            {
+                if (section.IsDate) CheckDateLocale(section.Tokens);
+                else CheckNumberLocale(section.Tokens);
             }
             FormatSection[] sections = list.ToArray();
             parsed[code] = sections;
             return sections;
+        }
+
+        // 日付の区切りの言語は、1 つ目の区切りの言語の指定（[$-409] など）で決まる。2 つ目より後ろの日付の区切りは、自分の指定を捨てて
+        // 1 つ目の指定を使う（1904 年起点の [$-409]aaa;aaa の負の値は Fri、aaa;[$-409]aaa と [$-411]aaa;[$-409]aaa は 土）
+        static void InheritFirstLocale(List<FormatSection> list)
+        {
+            FormatToken first = list[0].Tokens.Find(t => t.Kind == FormatTokenKind.Locale && t.Text != "");
+            for (int i = 1; i < list.Count; i++)
+            {
+                if (!list[i].IsDate) continue;
+                List<FormatToken> tokens = list[i].Tokens.FindAll(t => t.Kind != FormatTokenKind.Locale || t.Text == "");
+                if (first != null) tokens.Insert(0, new FormatToken(FormatTokenKind.Locale, first.Text));
+                list[i].Tokens = tokens;
+            }
         }
 
         // 日付の部品がある区切りの [$-xxx] の言語は、日本語（411）・英語（米国）（409）・指定なしだけを読む。暦の指定（B1・B2）と仏暦の年（b）があれば読まない。
@@ -687,12 +727,19 @@ namespace Tebunko.Native
 
         // 数の区切りの [$-xxx] は、言語を見ない（[$-1010409]0・[$-ja-JP]0・[$-en-US]#,##0.00 はそのまま数）。読まないのは、
         // 数字の形を変える指定（LCID の上の 1 バイトが 2 以上。[$-2000000]0 はアラビア・インドの数字）と、
-        // システムの日付・時刻の指定（[$-x-sysdate]0 は数を長い日付で出す）だけ
+        // システムの日付・時刻の指定（[$-x-sysdate]0 は数を長い日付で出す）と、漢数字と日本語でない言語の指定（dbnumlocale）だけ
         static void CheckNumberLocale(List<FormatToken> tokens)
         {
+            bool dbnum = tokens.Exists(t => t.Kind == FormatTokenKind.DbNum);
             foreach (FormatToken t in tokens)
             {
                 if (t.Kind != FormatTokenKind.Locale) continue;
+                // 漢数字（[DBNum1]〜[DBNum3]）は言語で字が変わる（[$-804] は中国語の漢数字、[$-409]・[$-1010411] は算用数字のまま）。
+                // 日本語（411・ja-JP）と指定なしだけを読む
+                if (dbnum && t.Text != "" && t.Text != "411" && t.Text != "JA-JP")
+                {
+                    throw new XlsxFormatUnsupportedException("dbnumlocale", "漢数字と日本語でない言語の指定 " + t.Text);
+                }
                 int lcid;
                 bool shape = int.TryParse(t.Text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out lcid) && ((uint)lcid >> 24) >= 2;
                 if (shape || t.Text == "X-SYSDATE" || t.Text == "X-SYSTIME")
@@ -1203,12 +1250,20 @@ namespace Tebunko.Native
                     AppendEraYear(sb, x.Length, p, era, englishNames);
                     break;
                 case 'g':
+                    // [$-409] の区切りでは元号を出さない（[$-409]ggge は 2019）
+                    if (englishNames) break;
                     if (era < 0) throw new XlsxFormatUnsupportedException("era", "明治より前の和暦");
                     if (x.Length == 1) sb.Append(EraLetters[era]);
                     else if (x.Length == 2) sb.Append(EraShort[era]);
                     else sb.Append(EraLong, era * 2, 2);
                     break;
                 case 'e':
+                    // [$-409] の区切りでは西暦の 4 桁（e・ee のどちらも）
+                    if (englishNames)
+                    {
+                        sb.Append(Pad(p.Year, 4));
+                        break;
+                    }
                     if (era < 0) throw new XlsxFormatUnsupportedException("era", "明治より前の和暦");
                     sb.Append(Pad(p.Year - EraStartYear(era) + 1, Math.Min(x.Length, 2)));
                     break;
@@ -1309,6 +1364,8 @@ namespace Tebunko.Native
                 bool afterDigit = j >= 0 && (tokens[j].Kind == FormatTokenKind.Digit || tokens[j].Kind == FormatTokenKind.Point);
                 if (afterDigit && (k + 1 >= l.MantEnd || tokens[k + 1].Kind != FormatTokenKind.Digit)) l.ScaleCommas++;
             }
+            // 指数の形では , で千で割らない（0,E+0・0.,E+0 の 1234567 は 1E+6・1.E+6）
+            if (l.ExpAt >= 0) l.ScaleCommas = 0;
             if (l.PointAt >= 0)
             {
                 for (int k = l.PointAt + 1; k < l.MantEnd; k++)
@@ -1374,9 +1431,11 @@ namespace Tebunko.Native
                 {
                     e = (int)Math.Floor(Math.Log10(v));
                     if (l.IntPlaces > 1) e = (int)(Math.Floor((double)e / l.IntPlaces) * l.IntPlaces);
+                    // 整数の桁が無い形（.00E+00）は、仮数を 1 未満にする（1234.567 は .12E+04）
+                    if (l.IntPlaces == 0) e++;
                     double m = v / Math.Pow(10, e);
                     double rounded = m < 7.9e27 ? (double)Math.Round((decimal)m, Math.Min(l.FracPlaces.Count, 28), MidpointRounding.AwayFromZero) : m;
-                    if (rounded < Math.Pow(10, Math.Max(l.IntPlaces, 1))) break;
+                    if (rounded < (l.IntPlaces == 0 ? 1 : Math.Pow(10, Math.Max(l.IntPlaces, 1)))) break;
                     v = rounded * Math.Pow(10, e);
                 }
             }
@@ -1448,6 +1507,8 @@ namespace Tebunko.Native
                 }
                 k = l.LastIntDigit;
             }
+            // 整数の桁の無い形（.00・.0,）でも、整数の部分は出す（1234.567 を .00 で 1234.57。0.5 は .50）
+            if (l.FirstIntDigit < 0) sb.Append(intDigits);
         }
 
         static void AppendFractionPart(StringBuilder sb, List<FormatToken> tokens, NumberLayout l, string fracDigits)
@@ -1731,7 +1792,8 @@ namespace Tebunko.Native
                 return RenderDbNum(section, a, dbnum);
             }
             bool isGeneral = tokens.Exists(t => t.Kind == FormatTokenKind.General);
-            bool hasDigit = tokens.Exists(t => t.Kind == FormatTokenKind.Digit);
+            // 小数点だけの区切り（. ・.,）も数の区切り
+            bool hasDigit = tokens.Exists(t => t.Kind == FormatTokenKind.Digit || t.Kind == FormatTokenKind.Point);
             if (isGeneral || (!section.IsDate && !hasDigit))
             {
                 StringBuilder sb = new StringBuilder();
@@ -1870,7 +1932,7 @@ namespace Tebunko.Native
             {
                 return text;
             }
-            if (!s.IsDate && !s.Tokens.Exists(t => t.Kind == FormatTokenKind.Digit || t.Kind == FormatTokenKind.General))
+            if (!s.IsDate && !s.Tokens.Exists(t => t.Kind == FormatTokenKind.Digit || t.Kind == FormatTokenKind.Point || t.Kind == FormatTokenKind.General))
             {
                 return "-" + text;
             }
@@ -1943,20 +2005,33 @@ namespace Tebunko.Native
                 if (rest >= 0 || q != limit - 1) throw new XlsxFormatUnsupportedException("condrest", "条件の無い区切りが 2 つ以上か、条件の区切りより前にある");
                 rest = q;
             }
-            FormatSection chosen = null;
-            for (int q = 0; q < limit && chosen == null; q++)
+            FormatSection chosen = SelectByCondition(sections, limit, rest, raw);
+            bool signed = v < 0 && ShowsMinus(sections, chosen, limit);
+            // 負号を付ける区切りで、絶対値が丸めて 0 と同じ字になるときは、Excel は絶対値で区切りを選び直し、負号を付けない
+            // （[<=0]"▲"0;0 の -0.4 は 0、[>=0]"a"0;[<-10]"b"0;"c"0 の -0.4 は a0。合う区切りが無ければ回す）
+            if (signed && !chosen.IsDate && chosen.Tokens.Exists(t => t.Kind == FormatTokenKind.Digit) &&
+                RenderSectionNumber(chosen, -v) == RenderSectionNumber(chosen, 0))
             {
-                if (sections[q].Cond != null && TestCond(sections[q].Cond, raw)) chosen = sections[q];
+                return WithSign(SelectByCondition(sections, limit, rest, -raw), -v, false);
             }
-            if (chosen == null && rest < 0) throw new XlsxFormatUnsupportedException("condnone", "どの条件にも合わない");
-            if (chosen == null) chosen = sections[rest];
-            return WithSign(chosen, v, v < 0 && ShowsMinus(sections, chosen, limit));
+            return WithSign(chosen, v, signed);
+        }
+
+        // 条件の合う最初の区切り（3 つ目まで）。無ければほかの値の区切り。それも無ければ読まない
+        static FormatSection SelectByCondition(FormatSection[] sections, int limit, int rest, double raw)
+        {
+            for (int q = 0; q < limit; q++)
+            {
+                if (sections[q].Cond != null && TestCond(sections[q].Cond, raw)) return sections[q];
+            }
+            if (rest < 0) throw new XlsxFormatUnsupportedException("condnone", "どの条件にも合わない");
+            return sections[rest];
         }
 
         // 条件付きの書式で、負の値に負号を付けるか。負の値だけに合う区切りでは付けない（[<0]"負" で 負、[<=-1]0 で 1）。
         // 0 以上の値にも合う区切り（[<=0]・[<1]・[>-1]）では付ける（[<=0]"以下" で -以下、[>-1]0.0 で -0.5）。
-        // ほかの値の区切りは、2 つ目なら 1 つ目の条件の外が負の値だけのとき（[>-1]0.0;0 の -1 は 1、[=1]"一";0 の -1 は -1）、
-        // 3 つ目なら必ず付ける（[>=0]"a"0;[<-10]"b"0;"c"0 の -5 は -c5）
+        // ほかの値の区切りは、2 つ目なら、1 つ目の条件が = でなく境目が 0 以下のときは付けず（[>0]0;-0 の -1 は -1、[<-5]0;0 の -1 は 1、
+        // [>-1]0.0;0 の -1 は 1）、そのほか（[>5]・[=1]・[=-1]）は付ける。3 つ目なら必ず付ける（[>=0]"a"0;[<-10]"b"0;"c"0 の -5 は -c5）
         static bool ShowsMinus(FormatSection[] sections, FormatSection chosen, int limit)
         {
             if (chosen.Cond != null)
@@ -1968,8 +2043,7 @@ namespace Tebunko.Native
                 return true;
             }
             FormatToken first = sections[0].Cond;
-            bool coversNonNegative = (first.Op == ">" && first.Bound < 0) || (first.Op == ">=" && first.Bound <= 0) || (first.Op == "<>" && first.Bound < 0);
-            return !coversNonNegative;
+            return !(first.Op != "=" && first.Bound <= 0);
         }
 
         // 条件が負の値だけに合うか（[<0]・[<=-1]・[=-1]）
@@ -2001,16 +2075,39 @@ namespace Tebunko.Native
             return Math.Abs(v) < 2.2250738585072014E-308;
         }
 
-        // ゼロを表示しないシートでも 0 を出す書式か。条件の無い書式で、3 つ目の区切り（0 の区切り）があり、そこに @ が無いもの
-        // （0.00;-0.00;"ゼロ" は ゼロ、0;-0;0 は 0。0;-0・0;-0;@・[=0]"零";0・標準は空）
+        // 値が、和暦の年（e・r）のある日付の区切りで、和暦の年 1 になるか（元年の書式で Excel が 元年 と出しうる値。ge.m.d の R1 も含めて広めに見る）
+        public bool RendersEraYearOne(string raw, string code)
+        {
+            double v = Math.Abs(double.Parse(raw, NumberStyles.Float, inv));
+            if (IsZero(v) || v >= (date1904 ? 2957004 : 2958466))
+            {
+                return false;
+            }
+            foreach (FormatSection s in ParseFormat(code))
+            {
+                if (!s.IsDate || !s.Tokens.Exists(t => t.Kind == FormatTokenKind.Date && (t.Text[0] == 'e' || t.Text[0] == 'r'))) continue;
+                DateParts p = SerialToParts(v, date1904, 0);
+                int era = EraOf(p.Date);
+                if (era >= 0 && p.Year == EraStartYear(era)) return true;
+            }
+            return false;
+        }
+
+        // ゼロを表示しないシートでも 0 を出す書式か。区切りが 3 つ以上あるもの（0.00;-0.00;"ゼロ" は ゼロ、0;-0;0 は 0、
+        // 条件付きの [>0]0;[<0]-0;"z" と [=0]"z";[>0]0;-0 は z）。条件の無い書式の 3 つ目に @ があれば空（0;-0;@）。
+        // 区切りが 2 つまで（0;-0・[=0]"零";0）と標準は空。条件付きの書式の 3 つ目の @（Excel は #）は、書式の再現が回す（condat）
         public bool HasZeroSection(string code)
         {
             FormatSection[] sections = ParseFormat(code);
+            if (sections.Length < 3)
+            {
+                return false;
+            }
             foreach (FormatSection s in sections)
             {
-                if (s.Cond != null) return false;
+                if (s.Cond != null) return true;
             }
-            return sections.Length >= 3 && !sections[2].HasAt;
+            return !sections[2].HasAt;
         }
 
         // 文字のセル。4 つ目の区切り（区切りが 1 つで @ があるならそれ）の書式で出す。無ければそのまま
