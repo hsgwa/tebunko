@@ -251,6 +251,8 @@ Describe "答え（local）の字で Excel の検索（Range.Find）をすると
             "cond_format/条件付き!B1" = "表示形式を変える条件付き書式（テキスト保存は効かせない）"
             "probe_layout/規則!A9" = "セルの中の CR（本文では改行と同じ文字にそろえる）"
             "probe_layout/規則!G19" = "結合で隠れたセルの値（テキスト保存は書き、Range.Find は当たらない）"
+            "format_cases/書式の境目!C112" = "列の幅に収まらない数の字（漢数字の標準で桁を並べた 255 文字。Range.Text は # で、Range.Find は当たらない）"
+            "format_cases/書式の境目!D112" = "列の幅に収まらない数の字（漢数字の標準で桁を並べた負号つきの 256 文字。Range.Text は # で、Range.Find は当たらない）"
         }
 
         function getFindMissReason {

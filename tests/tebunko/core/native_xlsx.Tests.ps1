@@ -28,6 +28,7 @@ BeforeDiscovery {
         @{ book = "elapsed_large"; reason = "unsupported-format: elapsedlarge" }
         @{ book = "fraction_half"; reason = "unsupported-format: fractionhalf" }
         @{ book = "cond_at"; reason = "unsupported-format: condat" }
+        @{ book = "at_not_last"; reason = "unsupported-format: atsection" }
         @{ book = "hidden_active_sheet"; reason = "hidden-active-sheet" }
         @{ book = "gannen_format16"; reason = "unsupported-format: gannen" }
         @{ book = "empty_cached_value"; reason = "no-cached-value" }

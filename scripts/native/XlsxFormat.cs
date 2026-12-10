@@ -2057,6 +2057,31 @@ namespace Tebunko.Native
             }
         }
 
+        // 文字のセルに使う区切り（無ければ null）。区切りが 3 つまでの書式で、@ が最後の区切りだけにあればそれを使う。
+        // @ が最後でない区切りにある形（"x"@;0・0;"<"@">";0。Excel はこの形の書式のブックを開かない）と、条件付きの書式の @（[<0]0;@）は、
+        // 確かめていないので読まない
+        static FormatSection TextSection(FormatSection[] sections)
+        {
+            if (sections.Length >= 4)
+            {
+                return sections[3];
+            }
+            FormatSection last = sections[sections.Length - 1];
+            for (int q = 0; q < sections.Length - 1; q++)
+            {
+                if (sections[q].HasAt) throw new XlsxFormatUnsupportedException("atsection", "@ が最後でない区切りにある");
+            }
+            if (!last.HasAt)
+            {
+                return null;
+            }
+            if (sections.Length > 1 && Array.Exists(sections, s => s.Cond != null))
+            {
+                throw new XlsxFormatUnsupportedException("condat", "条件付きの書式の @ の区切り");
+            }
+            return last;
+        }
+
         // 数値のセル。標準の書式で生の文字がそのまま字になるときは、書式を通さない
         public string FormatNumberCell(string raw, string code)
         {
@@ -2110,25 +2135,15 @@ namespace Tebunko.Native
             return !sections[2].HasAt;
         }
 
-        // 文字のセル。4 つ目の区切り（区切りが 1 つで @ があるならそれ）の書式で出す。無ければそのまま
+        // 文字のセル（真偽のセルも TRUE・FALSE の文字として）。文字の区切りの書式で出す。文字の区切りは、区切りが 4 つ以上なら 4 つ目、
+        // 3 つまでなら @ のある最後の区切り（yyyy/m/d;@・0;"<"@">"・0;-0;@ の 2 つ目・3 つ目。日本語の日付と時刻の既定の書式はこの形）。
+        // 文字の区切りが無ければそのまま
         public string FormatText(string text, string code)
         {
             FormatSection[] sections = ParseFormat(code);
-            FormatSection ts;
-            if (sections.Length >= 4)
+            FormatSection ts = TextSection(sections);
+            if (ts == null)
             {
-                ts = sections[3];
-            }
-            else if (sections.Length == 1 && sections[0].HasAt)
-            {
-                ts = sections[0];
-            }
-            else
-            {
-                foreach (FormatSection s in sections)
-                {
-                    if (s.HasAt) throw new XlsxFormatUnsupportedException("atsection", "@ が 4 つ目以外の区切りにある");
-                }
                 return text;
             }
             // 文字の区切りが @ だけなら、長さによらずそのまま（0;-0;;@ も）
