@@ -4763,6 +4763,7 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 <li>書式の再現（今の索引の字の型）は、C# の部品として入った。まだどこからも呼ばない（<a href="../../structure/native/#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">C# の部品（DLL）の「.xlsx の書式の再現」</a>）。CI（Office なし・DLL あり）で、試験ブックのセルを答え（<code>save/</code>）と毎回比べている（下の「テストの形」のうち、書式の分）。</li>
 <li>ブックの読み手（テキスト保存の規則でシートの TSV の中身を作り、範囲の外のブックを見分けて「Excel に回す」と理由を返す）も、C# の部品として入った。まだどこからも呼ばない（<a href="../../structure/native/#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">C# の部品（DLL）の「.xlsx のブックの読み手」</a>）。CI で、試験ブックが答えと同じか、決めた理由で回ること（回す理由ごとの試験ブック <code>tests/testdata/xlsx_answers/reroute/</code>）を毎回確かめている。</li>
 <li>呼ぶ場所は <code>extractWorkbook</code> の手前。出力は今と同じ形の TSV か、「Excel に回す」。</li>
+<li>日本語の Excel の日付と時刻の既定の書式（<code>yyyy/m/d;@</code>・<code>[$-409]h:mm AM/PM;@</code>・<code>[$-411]ggge"年"m"月"d"日";@</code> など）は、最後の区切りが文字の区切り（<code>@</code>）。この書式の列にある見出しや「未定」などの文字・真偽のセルも、C# が最後の <code>@</code> の区切りで読む（ブックごと Excel に回さない）。</li>
 <li>C# で読めずに Excel に回るブックは、1 件 1.66 秒かかる。回る割合が数 % を超えると、インデックス作成の目標（<a href="../parallel/#これからの形検討中">取り込みの並列化 の「これからの形」</a>）に、それだけで届かない。</li>
 </ul>
 <h3 id="字の食い違い">字の食い違い<a class="headerlink" href="#字の食い違い" title="Permanent link">&para;</a></h3>
