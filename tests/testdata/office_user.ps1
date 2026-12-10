@@ -1,4 +1,4 @@
-﻿# make_testdata.ps1 が使う、Office のユーザー名を test にする・元に戻す関数。
+﻿# make_testdata.ps1・make_xlsx_answers.ps1 が使う、Office のユーザー名を test にする・元に戻す関数。
 #
 # Office の作成者名・最終更新者は、Office に Microsoft アカウントでサインインしているとその表示名になり、
 # Application.UserName を変えても効かない。そこで作る間だけ、レジストリの UserInfo のキーに
