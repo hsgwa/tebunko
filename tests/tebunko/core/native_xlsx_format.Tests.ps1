@@ -238,6 +238,13 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         @{ label = "@ が 4 つ目以外の区切りにある文字"; id = 164; code = '0;@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
         @{ label = "日付の書式の確かめていない言語"; id = 164; code = '[$-407]dddd'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:407" }
         @{ label = "数でない値"; id = 0; code = $null; value = "abc"; isText = $false; longDate = "x"; reason = "FormatException:*" }
+        @{ label = "暦の指定"; id = 164; code = 'B2yyyy/mm/dd'; value = "45000"; isText = $false; longDate = "x"; reason = "unsupported-format: calendar" }
+        @{ label = "分母の桁に 0 のある分数"; id = 164; code = '# 0/00'; value = "1000.25"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionzero" }
+        @{ label = "分子の桁に 0 のある分数"; id = 164; code = '# 0/4'; value = "1.25"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionzero" }
+        @{ label = "分母を決めた仮分数の大きい分子"; id = 164; code = '?/2'; value = "45000"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionlarge" }
+        @{ label = "1 京以上の漢数字の標準"; id = 164; code = '[DBNum1]General'; value = "1E+16"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumlarge" }
+        @{ label = "大きすぎる経過時間"; id = 164; code = '[s]'; value = "1E+100"; isText = $false; longDate = "x"; reason = "unsupported-format: elapsedlarge" }
+        @{ label = "分母を決めた分数で分子が半分の近く"; id = 164; code = '# ??/100'; value = "2.675"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionhalf" }
     ) {
         param ($id, $code, $value, $isText, $longDate, $reason)
         $core = $script:core

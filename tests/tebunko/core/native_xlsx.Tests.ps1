@@ -22,6 +22,11 @@ BeforeDiscovery {
         @{ book = "bad_number"; reason = "FormatException: *" }
         @{ book = "dbnum_date"; reason = "unsupported-format: dbnumdate" }
         @{ book = "fraction_large"; reason = "unsupported-format: fractionlarge" }
+        @{ book = "fraction_zero"; reason = "unsupported-format: fractionzero" }
+        @{ book = "hijri_calendar"; reason = "unsupported-format: calendar" }
+        @{ book = "dbnum_large"; reason = "unsupported-format: dbnumlarge" }
+        @{ book = "elapsed_large"; reason = "unsupported-format: elapsedlarge" }
+        @{ book = "fraction_half"; reason = "unsupported-format: fractionhalf" }
         @{ book = "macro_sheet"; reason = "sheet-type: xlMacrosheet" }
         @{ book = "strict"; reason = "strict" }
         @{ book = "broken_xml"; reason = "XmlException: *" }
