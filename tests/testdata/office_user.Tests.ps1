@@ -1,4 +1,4 @@
-﻿# make_testdata.ps1 が使う、Office のユーザー名を test にする・元に戻す関数（office_user.ps1）のテスト。
+﻿# make_testdata.ps1・make_xlsx_answers.ps1 が使う、Office のユーザー名を test にする・元に戻す関数（office_user.ps1）のテスト。
 # Office は起動しない。本物の Office のキーには触れず、テスト用のキー（HKCU の下の一時のキー）で確かめる。
 BeforeAll {
     . "$PSScriptRoot\office_user.ps1"
@@ -219,5 +219,18 @@ Describe "office_user.ps1" -Tag Io {
         (readValues $key).UserName | Should -Be "test"
         restoreOfficeUser $key $backup | Should -BeTrue
         (readValues $key).UserName | Should -Be "山田 太郎"
+    }
+}
+
+Describe "Office のユーザー名を変えるのは office_user.ps1 だけ" -Tag Unit {
+    It "試験データを作るスクリプトが Application.UserName に直に代入しない（代入するとレジストリに残り、作った人の PC の Office のユーザー名が戻らない）" {
+        $scripts = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter *.ps1 | Where-Object { $_.Name -notlike "*.Tests.ps1" -and $_.Name -ne "office_user.ps1" })
+        $scripts.Count | Should -BeGreaterThan 0
+        $found = @(foreach ($script in $scripts) {
+                foreach ($match in @(Select-String -LiteralPath $script.FullName -Pattern '\.UserName\s*=' -Encoding UTF8)) {
+                    "$($script.Name):$($match.LineNumber)"
+                }
+            })
+        $found | Should -Be @()
     }
 }
