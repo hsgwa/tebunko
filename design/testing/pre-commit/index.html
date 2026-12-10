@@ -4509,7 +4509,11 @@
 </tr>
 <tr>
 <td><code>scripts/</code> の <code>.xaml</code></td>
-<td><code>meta/structure</code>・<code>meta/table_border</code>（表に外枠を付けない）・<code>meta/settings_file_text</code>（設定ファイルの場所の欄の見た目）</td>
+<td><code>meta/structure</code>・<code>meta/table_border</code>（表に外枠を付けない）・<code>meta/settings_file_text</code>（設定ファイルの場所の欄の見た目）・<code>meta/gui_structure</code>（<code>$ui</code> の名前が XAML にあるか）</td>
+</tr>
+<tr>
+<td>画面層の <code>.ps1</code>（<code>scripts/tebunko/ui/</code>・<code>scripts/shared/ui/</code>・<code>scripts/tebunko/gui.ps1</code>）</td>
+<td>上の <code>scripts/&lt;パス&gt;.ps1</code> のテストに加えて、<code>meta/gui_structure</code>（<a href="../../gui/implementation/#画面層の決まり">画面層の決まり</a>）</td>
 </tr>
 <tr>
 <td><code>tests/</code> の <code>*.Tests.ps1</code></td>
@@ -4517,7 +4521,7 @@
 </tr>
 <tr>
 <td><code>tools/&lt;名前&gt;.ps1</code></td>
-<td><code>tests/tools/&lt;名前&gt;.Tests.ps1</code>（無ければ流さない）。<code>check_markdown_links.ps1</code> は <code>meta/links</code> も。<code>cp932.ps1</code>（CP932 で表せるかの判定）は、それを使う <code>tools/check_commit</code>・<code>meta/encoding</code>・<code>tools/new_single_script</code>。<code>single_script_guard.ps1</code>・<code>single_script_license.ps1</code> は <code>tools/new_single_script</code> も</td>
+<td><code>tests/tools/&lt;名前&gt;.Tests.ps1</code>（無ければ流さない）。<code>check_markdown_links.ps1</code> は <code>meta/links</code> も。<code>gui_structure.ps1</code>（画面層の作りを数える部品）は <code>meta/gui_structure</code> も。<code>cp932.ps1</code>（CP932 で表せるかの判定）は、それを使う <code>tools/check_commit</code>・<code>meta/encoding</code>・<code>tools/new_single_script</code>。<code>single_script_guard.ps1</code>・<code>single_script_license.ps1</code> は <code>tools/new_single_script</code> も</td>
 </tr>
 <tr>
 <td><code>tests/testdata/scrub_personal.ps1</code></td>

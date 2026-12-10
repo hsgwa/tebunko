@@ -4044,6 +4044,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#テストの段" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        テストの段
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#画面の単体テスト" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4370,6 +4381,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#テストの段" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        テストの段
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#画面の単体テスト" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4412,7 +4434,7 @@
 
 
 <h1 id="画面のテストと確認">画面のテストと確認<a class="headerlink" href="#画面のテストと確認" title="Permanent link">&para;</a></h1>
-<p>扱うこと: 画面が使う関数・画面の型と判断層・画面の部品の単体テストが何を確かめるか、画面の確認（自動化できた範囲・手動で確かめる範囲）。扱わないこと: 画面以外の単体テスト（<a href="../unit-index/">単体テスト（インデックスと検索）</a> など）、本物の画面を UI オートメーションで操作するスモークテストの仕組み・場面（<a href="../gui-smoke/">画面のスモークテスト</a>）。先に読むページ: <a href="../">テスト</a>。</p>
+<p>扱うこと: 画面のテストの段、画面が使う関数・画面の型と判断層・画面の部品の単体テストが何を確かめるか、画面の確認（自動化できた範囲・手動で確かめる範囲）。扱わないこと: 画面以外の単体テスト（<a href="../unit-index/">単体テスト（インデックスと検索）</a> など）、本物の画面を UI オートメーションで操作するスモークテストの仕組み・場面（<a href="../gui-smoke/">画面のスモークテスト</a>）。先に読むページ: <a href="../">テスト</a>。</p>
 <p>判断層（<code>*_view.ps1</code>）はそのままテストする。<code>result_list.ps1</code>・<code>open_source.ps1</code>・<code>preview.ps1</code>・<code>index_tree.ps1</code> は <code>$ui</code>・<code>$window</code> を偽物にし、Excel・エクスプローラーの起動は <code>Mock</code> して実際には開かない。クリップボードは利用者の PC のものを書き換えるため、「コピーしない場合」（<code>preview.ps1</code> の <code>copyPreviewSelection</code>）だけを確かめる。型（<code>shared/ui/types.ps1</code>・<code>tebunko/ui/</code> の <code>*_types.ps1</code>）はプロパティの変更通知と各メソッドを確かめる。</p>
 <pre class="mermaid"><code>flowchart TD
     subgraph judge["判断層（$ui に触らない）"]
@@ -4424,6 +4446,55 @@
     subgraph manual["手で確かめる（対象外）"]
         M["gui.ps1・*_tab.ps1・shell.ps1・app_host.ps1・*_dialog.ps1"] --&gt; TM["画面の確認（このページの下半分）&lt;br&gt;画面のスモークテストが自動で確かめる範囲を含む"]
     end</code></pre>
+<h2 id="テストの段">テストの段<a class="headerlink" href="#テストの段" title="Permanent link">&para;</a></h2>
+<p>画面は、4 つの段で確かめる。下の段ほど速く、PR ごとに流す。上の段でしか見つからない誤りを減らすように、確かめたいことは、確かめられるいちばん下の段に置く。</p>
+<table>
+<thead>
+<tr>
+<th>段</th>
+<th>確かめること</th>
+<th>画面</th>
+<th>流す時機</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>判断層・型</td>
+<td>画面に出す文言・可否の判定・型のメソッド</td>
+<td>開かない</td>
+<td>PR ごと</td>
+</tr>
+<tr>
+<td>画面の部品</td>
+<td>1 つの関数が、偽の <code>$ui</code> に当てる値</td>
+<td>開かない（<code>$ui</code>・<code>$window</code> は偽物）</td>
+<td>PR ごと</td>
+</tr>
+<tr>
+<td>画面の組み立て</td>
+<td>1 つの領域の配線（どの部品のどのイベントが、どの関数を呼び、部品がどう変わるか）</td>
+<td>窓は出さない（領域の本物の XAML を同じプロセスで読み、本物の登録の関数を呼ぶ。裏方は偽物）</td>
+<td>PR ごと</td>
+</tr>
+<tr>
+<td>スモークテスト</td>
+<td>本物の窓を UI オートメーションで操作した、通しの流れ（<a href="../gui-smoke/">画面のスモークテスト</a>）</td>
+<td>開く</td>
+<td>毎日と手動</td>
+</tr>
+</tbody>
+</table>
+<p>あわせて、画面層の作りの決まり（<a href="../../gui/implementation/#画面層の決まり">画面層の決まり</a>）は、構文木で確かめる（<code>tests/meta/gui_structure.Tests.ps1</code>）。</p>
+<p><strong>画面の組み立てテストの作り</strong></p>
+<p>画面の組み立てテストは、その領域の画面層のファイルが関数の定義だけになっていること（<a href="../../gui/implementation/#ファイルは関数の定義だけにする">ファイルは関数の定義だけにする</a>）が前提になる。ファイルを読み込んでも何も起きないので、テストが要る分だけ init・register を呼べる。</p>
+<ul>
+<li><strong>操作の仕方は 3 つ。</strong> クリックの類は <code>RaiseEvent</code>、行が画面に出たときの処理（<code>LoadingRow</code>）はレイアウト（<code>Measure</code>・<code>Arrange</code>）、キー入力は見えない <code>HwndSource</code> を渡して起こす。この 3 つで届かないイベント（表の並べ替え・右クリックのメニュー・大きさの変化・ドラッグ）は、名前のあるハンドラの関数を直接呼ぶ。</li>
+<li><strong>偽物は <code>tests/helpers/</code> の 1 か所にまとめる。</strong></li>
+<li>段取り（<code>newTimer</code>・<code>startJob</code>・<code>Dispatcher.BeginInvoke</code>）の既定は、記録するだけで動かさない偽物にする（init・register がタイマーを作るので、呼ばれたら落とす形にはできない）。</li>
+<li>外へ出る口（ダイアログ・メッセージ・プロセスの起動・クリップボード）の既定は、呼ばれたら <code>throw</code> にする（テストが止まらずに落ちる）。そのため、製品のコードは、外へ出る口を .NET で直接呼ばず、関数を通す。</li>
+<li><code>safe</code> は素通しにする（元の例外で落とす。素通しにしないと、予期しないエラーのダイアログを出そうとする）。</li>
+<li><strong>ダイアログは、この段の対象の外。</strong> 足す・触るダイアログは、部品の組み立てと <code>ShowDialog</code> を別の関数に分け、組み立ての関数だけを確かめられる形にする。</li>
+</ul>
 <h2 id="画面の単体テスト">画面の単体テスト<a class="headerlink" href="#画面の単体テスト" title="Permanent link">&para;</a></h2>
 <p>画面が使う関数と画面の部品を Pester 5.9.0 で確かめる（実行方法・タグ・カバレッジは <a href="../run/">テストの実行と CI</a>）。画面の部品（<code>ui/*.ps1</code>）のテストは、WPF のコントロール（<code>$ui.ResultGrid</code> など）を偽のオブジェクトに差し替え、読み込み時に登録されたイベントの処理を直接呼んで確かめる。画面を開かないため、CI でも動く。</p>
 <p><strong>画面が使う <code>tebunko/lib.ps1</code> の関数</strong>（<a href="../../gui/implementation/#実装構成">画面の実装構成</a>）</p>
