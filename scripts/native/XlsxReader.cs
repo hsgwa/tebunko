@@ -421,7 +421,8 @@ namespace Tebunko.Native
                 case "str":
                     return format.FormatText(Decode(cell.Value), CodeOf(cell.Style));
                 case "b":
-                    return cell.Value == "1" ? "TRUE" : "FALSE";
+                    // 真偽は文字と同じく文字の区切りの書式で出る（"["@"]" で [TRUE]、;;; で空、会計の書式で前後に空白）
+                    return format.FormatText(cell.Value == "1" ? "TRUE" : "FALSE", CodeOf(cell.Style));
                 case "e":
                     return cell.Value;
                 case "d":
