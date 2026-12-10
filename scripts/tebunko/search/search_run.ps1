@@ -372,7 +372,8 @@ function invokeSearchPrewarm {
     # 検索の司令のスレッドを始めたときに 1 回だけ、本文を読まない空の検索を通しておく（画面を開いてから利用者が語を打つ間に済ませる）。
     # 1 回目の検索の時間の多くは、関数を初めて動かす分と、ディレクトリと gram 索引の区画を初めて開く分のため、それを先に済ませる:
     # 本文インデックスのファイルの列挙・gram 索引の目録と区画を開く（segmentCache に読んだ中身を残す）・照合の用意（正規表現と絞り込みの条件を作る）・
-    # 照合の関数を司令のスレッドと照合のプールの全部のスレッドで 1 回ずつ動かす（invokeSearchMatchPrewarm。メモリの中の小さな本文だけを照合する）。
+    # 照合の関数を司令のスレッドと照合のプールの全部のスレッドで 1 回ずつ動かす（invokeSearchMatchPrewarm。メモリの中の小さな本文だけを照合する。
+    # C# の部品があれば、メモリの中の小さな区画で、行まで引く道と候補の行だけを読む照合の道も通す。invokeSearchNativePrewarm）。
     # 何も書かない（溢れの置き場も消さない・処理の記録も書かない・設定も読み書きしない）。本文インデックスのファイルは読まない（照合には空の一覧を渡す）。
     #   own         : 探すワークスペース（Workspace）。検索対象は、インデックスの置き場の直下のインデックス名ごと（画面の本物の検索と同じ形・同じ切れ目）
     #   pool        : 照合のプール（$null 可）
@@ -398,12 +399,14 @@ function invokeSearchPrewarm {
         }
         [void](searchContentIndex ${searchPrewarmWord} ([hashtable[]]@()) $true 1 -pool $pool -stopSignal $stopSignal)
         if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
-        if (!(invokeSearchMatchPrewarm $pool $stopSignal)) { return $false }
+        # 照合の用意が $false でも、止められたのでなければ（C# の部品の用意だけを通せなかった）、下の片付けは行う
+        $matched = invokeSearchMatchPrewarm $pool $stopSignal
+        if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
         # 用意で作った一時のもの（関数を初めて動かしたときのもの・照合の用意の中身）を、利用者が語を打つ前に片付ける
         # （残すと、1 回目と 2 回目以降の検索の途中でガベージコレクションが起き、その分だけ遅くなる）。
         # 全部のスレッドを止める回収にしない（blocking を $false にし、できれば裏で回収する）。語を打ち始めた後に用意が終わっても、画面を止めないため
         [System.GC]::Collect(2, [System.GCCollectionMode]::Forced, $false)
-        return $true
+        return [bool]$matched
     } catch {
         return $false
     }
@@ -423,6 +426,88 @@ function newSearchPrewarmMatchInput {
     return @{ Files = [hashtable[]]@($item); Cache = $cache; Search = (newSearchRegex ${searchPrewarmWord} $true $false) }
 }
 
+function newSearchPrewarmGramInput {
+    # C# の部品の用意（invokeSearchNativePrewarm）で行まで引く、メモリの中だけの 記録まで の区画を作る:
+    # @{ Stream（MemoryStream）; Layout（queryNativeGramSegment に渡す部分の場所）; Clauses（節ごとの 2-gram） }。
+    # 文書 1 つ（記録 3 つ。記録 1・2 が場所 1 つの中身）・2-gram 2 つ（2-gram 1 は記録 1・2、2-gram 2 は記録 2 に出る。記録の一覧の塊は Deflate）・
+    # 記録の表・場所の表を持つ。C# は記録の一覧を戻して積（記録 2）を取り、記録の表と場所の表から道しるべ（RecordRange）を作る道まで通る。
+    # 形は docs/design/index-data/gram-index.md の「記録の一覧（RECL）」「記録の表（REC2）」「場所の表（PLA2）」。C# が読む部分だけを並べる（見出しは無い）
+    $stream = New-Object System.IO.MemoryStream
+    $writer = New-Object System.IO.BinaryWriter($stream)
+    $layout = @{ FileCount = 1; GramCount = 2 }
+    # 文書の記録の数・辞書（2-gram の値の昇順）・文書の一覧の始まり・文書の一覧
+    $layout.RecordsPos = $stream.Position; $writer.Write([int]3)
+    $layout.GramsPos = $stream.Position; $writer.Write([uint32]1); $writer.Write([uint32]2)
+    $layout.OffsetsPos = $stream.Position; foreach ($start in @(0, 1, 2)) { $writer.Write([int]$start) }
+    $layout.PostingsPos = $stream.Position; $writer.Write([int]0); $writer.Write([int]0)
+    # 記録の一覧: 千分率・よく出る 2-gram の数・塊の始まり・塊（項目 = バイトの数・前との差から 1 を引いた値の並び）
+    $blocks = @((newSearchPrewarmRecordBlock ([byte[]]@(2, 1, 0))), (newSearchPrewarmRecordBlock ([byte[]]@(1, 2))))
+    $layout.RecordListPos = $stream.Position
+    $writer.Write([int]${gramFrequentPermille}); $writer.Write([int]0)
+    $writer.Write([long]0); $writer.Write([long]$blocks[0].Length); $writer.Write([long]($blocks[0].Length + $blocks[1].Length))
+    foreach ($block in $blocks) { $writer.Write($block) }
+    $layout.RecordListLength = $stream.Position - $layout.RecordListPos
+    # 記録の表: 点の間隔・文書ごとの点の始まり・点の文字の位置
+    $layout.RecordTablePos = $stream.Position
+    foreach ($value in @(${gramRecordPointInterval}, 0, 1, 0)) { $writer.Write([int]$value) }
+    $layout.RecordTableLength = $stream.Position - $layout.RecordTablePos
+    # 場所の表: 文書ごとの場所の始まり・場所（始まりの記録・終わりの記録・文字の始まり・文字の長さ）・文字の並び
+    $text = [System.Text.Encoding]::UTF8.GetBytes("ファイル名=prewarm.xlsx`nシート=S")
+    $layout.PlaceTablePos = $stream.Position
+    foreach ($value in @(0, 1, 1, 3, 0, $text.Length)) { $writer.Write([int]$value) }
+    $writer.Write($text)
+    $layout.PlaceTableLength = $stream.Position - $layout.PlaceTablePos
+    $writer.Flush()
+    return @{ Stream = $stream; Layout = $layout; Clauses = [object[]]@(, [uint32[]]@(1, 2)) }
+}
+
+function newSearchPrewarmRecordBlock {
+    # 記録の一覧の Deflate の塊（頭の 01・可変長の符号で中身の長さ・生の Deflate）を作る。中身は 128 バイト未満（長さの符号が 1 バイト）
+    param (
+        [byte[]]$content
+    )
+
+    $compressed = New-Object System.IO.MemoryStream
+    try {
+        $deflate = New-Object System.IO.Compression.DeflateStream($compressed, [System.IO.Compression.CompressionMode]::Compress, $true)
+        try { $deflate.Write($content, 0, $content.Length) } finally { $deflate.Dispose() }
+        return , [byte[]](@([byte]1, [byte]$content.Length) + $compressed.ToArray())
+    } finally {
+        $compressed.Dispose()
+    }
+}
+
+# C# の部品の用意で、候補の行だけを読む照合に渡すパス。searchPrewarmMatchPath と同じ \\?\ の仮のパスで、ありえない場所なので開けない
+# （照合は開けずに読めなかった道で返る。ファイルは読まない）
+${searchPrewarmRangePath} = "\\?\tebunko-search-prewarm-range\content_index.xlsx.001.tsv"
+
+function invokeSearchNativePrewarm {
+    # 照合の用意（invokeSearchMatchPrewarm）の続き。C# の部品（native。getNativeCore の結果）で、gram 索引を行まで引く道（記録の一覧を Deflate から戻す・
+    # 記録の表と場所の表を読む）と、候補の行だけを途中から読む照合の道（MatchRequest.Range）を 1 回ずつ通し、関数を初めて動かす分と Deflate を初めて使う分を
+    # 利用者が語を打つ間に済ませる（空の検索の語はどの区画にも無く、照合のファイルにも道しるべが無いので、この 2 つの道は通らない）。
+    # 引くのはメモリの中の小さな区画（newSearchPrewarmGramInput）。照合には、引いた道しるべを、ありえないパス（searchPrewarmRangePath）に付けて渡し、
+    # 開けずに読めなかった道（RangeFailed）で返す。ファイルは読まない・書かない。結果は捨てる。
+    # 最後まで通したら $true。行まで引けなかった・例外は $false（用意の続きはそのまま行う）。native が $null（DLL なし）なら何もせず $true
+    param (
+        $native,
+        $search
+    )
+
+    if ($null -eq $native) { return $true }
+    try {
+        $gram = newSearchPrewarmGramInput
+        try { $answer = queryNativeGramSegment $native $gram.Stream $gram.Layout $gram.Clauses $true } finally { $gram.Stream.Dispose() }
+        $range = $null
+        if (!$answer.Done -or !(getGramRecordRanges $answer).TryGetValue(0, [ref]$range)) { return $false }
+        $item = @{ Path = ${searchPrewarmRangePath}; Root = "\\?\tebunko-search-prewarm-range"; RelPath = "content_index.xlsx.001.tsv"; RelDir = ""; Ticks = 0L; Size = 0L; Range = $range }
+        $request = newNativeMatchRequest $native $search.Regex $search.TextRegex $search.ScanMode $null $null $null -1 $null 0 64
+        [void](matchNativeContentIndexRange $native $request $item $null 0 $false 0 0)
+        return $true
+    } catch {
+        return $false
+    }
+}
+
 # 照合の用意で、照合のプールの各スレッドが動かすスクリプト。全部の仕事が始まるまで待ってから照合する
 # （1 つのスレッドが続けて 2 つの仕事を受けず、プールの全部のスレッドが作られて照合の関数を動かすように。待つのは止める合図が立つか 2 秒まで。
 # 2 秒で全部がそろわなければ、そろわないまま照合する。全部のスレッドが作られるのは最善努力で、保証しない）
@@ -440,6 +525,7 @@ function invokeSearchMatchPrewarm {
     # 用意の空の検索（invokeSearchPrewarm）の続き。照合の関数（PowerShell の道と C# の部品）を、司令のスレッドと照合のプール（pool。$null 可）の
     # 全部のスレッドで 1 回ずつ動かす。1 回目の検索で、プールのスレッドを作る・関数を初めて動かす・C# の部品を初めて呼ぶ分を、利用者が語を打つ間に済ませる。
     # 照合するのはメモリの中の小さな本文インデックス（newSearchPrewarmMatchInput）だけで、ファイルは開かない・読まない・書かない。結果は捨てる。
+    # 司令のスレッドでは、続けて C# の部品の用意（invokeSearchNativePrewarm）も通す（通せなくてもプールの用意は行い、最後に $false を返す）。
     # stopSignal（Stop を持つもの。$null 可）が立ったら、切れ目で止めて $false。最後まで通したら $true。プールの仕事が失敗したら例外（呼ぶ側が $false にする）
     param (
         $pool = $null,
@@ -451,7 +537,10 @@ function invokeSearchMatchPrewarm {
     $native = getNativeCore
     [void](searchContentIndexFiles $prewarmInput.Files 0 $prewarmInput.Files.Count $search.Regex -1 $search.TextRegex $search.ScanMode $prewarmInput.Cache $null $null $null $stopSignal $null 0 64 $native)
     if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
-    if ($null -eq $pool) { return $true }
+    # 行まで引く道と候補の行だけを読む照合の道（C# の部品があるときだけ）。通せなくても、プールの用意は続ける
+    $nativeDone = invokeSearchNativePrewarm $native $search
+    if ($null -ne $stopSignal -and $stopSignal.Stop) { return $false }
+    if ($null -eq $pool) { return $nativeDone }
     $arrived = [System.Threading.CountdownEvent]::new($pool.Size)
     $jobs = New-Object System.Collections.Generic.Queue[hashtable]
     try {
@@ -472,7 +561,7 @@ function invokeSearchMatchPrewarm {
         foreach ($job in $jobs) { $pool.Cancel($job) }
         $arrived.Dispose()
     }
-    return !($null -ne $stopSignal -and $stopSignal.Stop)
+    return $nativeDone -and !($null -ne $stopSignal -and $stopSignal.Stop)
 }
 
 function getSearchPrewarmTargets {
