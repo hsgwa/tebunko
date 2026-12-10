@@ -238,6 +238,9 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         @{ label = "@ が最後でない区切りにある書式の文字"; id = 164; code = '"x"@;0'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
         @{ label = "@ が最後でない区切りにもある書式の文字"; id = 164; code = '0;"a"@;"b"@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
         @{ label = "条件付きの書式の @ の区切りの文字"; id = 164; code = '[<0]0;@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: condat" }
+        @{ label = "文字の区切りに数の桁の部品（0）"; id = 164; code = '0;0@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: textpart" }
+        @{ label = "文字の区切りに小数点と数の桁の部品"; id = 164; code = '0;0.0"x"@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: textpart" }
+        @{ label = "4 つ目の文字の区切りに百分率"; id = 164; code = '0;-0;0;@%'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: textpart" }
         @{ label = "日付の書式の確かめていない言語"; id = 164; code = '[$-407]dddd'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:407" }
         @{ label = "数でない値"; id = 0; code = $null; value = "abc"; isText = $false; longDate = "x"; reason = "FormatException:*" }
         @{ label = "暦の指定"; id = 164; code = 'B2yyyy/mm/dd'; value = "45000"; isText = $false; longDate = "x"; reason = "unsupported-format: calendar" }
@@ -320,6 +323,9 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         @{ label = "3 つ目の区切りの空の文字"; code = '0;-0;"<"@">"'; value = ""; text = "<>" }
         @{ label = "@ が 2 つの区切り"; code = '0;@@'; value = "abc"; text = "abcabc" }
         @{ label = "右から左の文字"; code = '0;"<"@">"'; value = "مرحبا"; text = "<مرحبا>" }
+        @{ label = "文字の区切りの ,（文字のまま）"; code = '0;@,'; value = "abc"; text = "abc," }
+        @{ label = "文字の区切りの引用符で囲んだ 0"; code = '0;@"0"'; value = "abc"; text = "abc0" }
+        @{ label = "文字の区切りの円記号を付けた 0"; code = '0;@\0'; value = "abc"; text = "abc0" }
         @{ label = "@ だけの区切りの 256 文字"; code = '0;@'; value = ("a" * 256); text = ("a" * 256) }
         @{ label = "囲んで 256 文字"; code = '0;"<"@">"'; value = ("a" * 254); text = ("#" * 255) }
         @{ label = "絵文字 127 個（UTF-16 で 254）と文字で 255"; code = '0;"x"@'; value = ([char]::ConvertFromUtf32(0x1F600) * 127); text = ("x" + [char]::ConvertFromUtf32(0x1F600) * 127) }

@@ -2157,13 +2157,12 @@ namespace Tebunko.Native
                 switch (t.Kind)
                 {
                     case FormatTokenKind.At: case FormatTokenKind.General: sb.Append(text); break;
-                    case FormatTokenKind.Literal: case FormatTokenKind.Digit: sb.Append(t.Text); break;
+                    case FormatTokenKind.Literal: sb.Append(t.Text); break;
                     case FormatTokenKind.Skip: sb.Append(' '); break;
                     case FormatTokenKind.Fill: case FormatTokenKind.Locale: case FormatTokenKind.Condition: case FormatTokenKind.DbNum: break;
-                    case FormatTokenKind.Point: sb.Append('.'); break;
                     case FormatTokenKind.Comma: sb.Append(','); break;
-                    case FormatTokenKind.Percent: sb.Append('%'); break;
-                    case FormatTokenKind.Slash: sb.Append('/'); break;
+                    // 数の部品（0 # ? . % /）のある文字の区切り（0;0@・0;@%・0;-0;0;0@）は、Excel がその書式のブックを開かないので、
+                    // 確かめようがない。読まない（" で囲むか \ を付けた 0 や / は文字なので読む: 0;@"0" は abc0）
                     default: throw new XlsxFormatUnsupportedException("textpart", "文字の区切りに未対応の部品: " + t.Kind);
                 }
             }
