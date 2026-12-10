@@ -27,6 +27,7 @@ BeforeDiscovery {
         @{ book = "dbnum_large"; reason = "unsupported-format: dbnumlarge" }
         @{ book = "elapsed_large"; reason = "unsupported-format: elapsedlarge" }
         @{ book = "fraction_half"; reason = "unsupported-format: fractionhalf" }
+        @{ book = "cond_at"; reason = "unsupported-format: condat" }
         @{ book = "macro_sheet"; reason = "sheet-type: xlMacrosheet" }
         @{ book = "strict"; reason = "strict" }
         @{ book = "broken_xml"; reason = "XmlException: *" }

@@ -125,6 +125,8 @@ namespace Tebunko.Native
         // 条件（[<0] など）の比べ方と境目
         public string Op;
         public double Bound;
+        // " で囲まず \ も付けずに書いた 1 文字の Literal か（日付の区切りの b・B は暦の指定）
+        public bool Bare;
 
         public FormatToken(FormatTokenKind kind, string text)
         {
@@ -136,6 +138,8 @@ namespace Tebunko.Native
     // 書式コードの区切り（; で分けた 1 つ）
     internal sealed class FormatSection
     {
+        // 区切りの書式コードの文字（; で分けたまま）
+        public string Code;
         public List<FormatToken> Tokens;
         public bool IsDate;
         public FormatToken Cond;
@@ -412,7 +416,9 @@ namespace Tebunko.Native
                 }
                 if (next < 0)
                 {
-                    tokens.Add(new FormatToken(FormatTokenKind.Literal, c.ToString()));
+                    FormatToken literal = new FormatToken(FormatTokenKind.Literal, c.ToString());
+                    literal.Bare = true;
+                    tokens.Add(literal);
                     next = i + 1;
                 }
                 i = next;
@@ -617,6 +623,7 @@ namespace Tebunko.Native
             {
                 List<FormatToken> tokens = ReplaceSystemFormat(Tokenize(part));
                 FormatSection section = new FormatSection();
+                section.Code = part;
                 section.Tokens = tokens;
                 foreach (FormatToken t in tokens)
                 {
@@ -644,7 +651,7 @@ namespace Tebunko.Native
             return sections;
         }
 
-        // 日付の部品がある区切りの [$-xxx] の言語は、日本語（411）・英語（米国）（409）・指定なしだけを読む。暦の指定（B1・B2）があれば読まない。
+        // 日付の部品がある区切りの [$-xxx] の言語は、日本語（411）・英語（米国）（409）・指定なしだけを読む。暦の指定（B1・B2）と仏暦の年（b）があれば読まない。
         // 日本語の区切りの曜日・月の名前は日本語で出す（FormatDate。試験ブック locale_names で確かめた）。
         // ほかの言語（例 [$-407] のドイツ語）は曜日・月の名前がその言語で出るので、英語の名前を返さずに読めないにする
         static void CheckDateLocale(List<FormatToken> tokens)
@@ -656,13 +663,13 @@ namespace Tebunko.Native
                     throw new XlsxFormatUnsupportedException("locale:" + t.Text, "日付の書式の言語 " + t.Text + " は確かめていない");
                 }
             }
-            // 暦の指定（B1・B2。B2 はヒジュラ暦）は、テキスト保存では西暦、画面の表示ではその暦になる
-            for (int k = 0; k + 1 < tokens.Count; k++)
+            // 暦の指定（B1・B2。B2 はヒジュラ暦）と仏暦の年（b・bb・bbbb）は、テキスト保存では西暦、画面の表示ではその暦になる。
+            // " で囲まず \ も付けない b・B が日付の区切りにあれば読まない
+            foreach (FormatToken t in tokens)
             {
-                if (tokens[k].Kind == FormatTokenKind.Literal && (tokens[k].Text == "B" || tokens[k].Text == "b") &&
-                    tokens[k + 1].Kind == FormatTokenKind.Literal && (tokens[k + 1].Text == "1" || tokens[k + 1].Text == "2"))
+                if (t.Kind == FormatTokenKind.Literal && t.Bare && (t.Text == "B" || t.Text == "b"))
                 {
-                    throw new XlsxFormatUnsupportedException("calendar", "暦の指定 B" + tokens[k + 1].Text);
+                    throw new XlsxFormatUnsupportedException("calendar", "暦の指定（B1・B2）か仏暦の年（b）");
                 }
             }
         }
@@ -1442,18 +1449,9 @@ namespace Tebunko.Native
             }
             // 仮分数の分子が大きいと Excel は # で埋める。分母を決めた分数は 2 万まで、決めない分数は 10 万未満までを確かめた
             if (!hasInt && bestN >= (fixedDen > 0 ? 20001 : 100000)) throw new XlsxFormatUnsupportedException("fractionlarge", "分子の大きい仮分数");
-            // 整数の部分の桁区切り（#,##0 ?/?）
-            bool grouping = hasInt && tokens.FindIndex(firstInt, numStart - firstInt, t => t.Kind == FormatTokenKind.Comma) >= 0;
-            // 整数の部分が 0 のときは、整数の桁に 0 があれば 0（#,##0 ?/? で 0 1/4）、無ければ最初の桁の埋め
-            bool zeroPlace = hasInt && tokens.FindIndex(firstInt, numStart - firstInt, t => t.Kind == FormatTokenKind.Digit && t.Text == "0") >= 0;
             StringBuilder sb = new StringBuilder();
             bool showFraction = bestN != 0 || !hasInt;
-            for (int k = 0; k < numStart; k++)
-            {
-                FormatToken t = tokens[k];
-                if (t.Kind != FormatTokenKind.Digit) sb.Append(RenderLiteral(t));
-                else if (k == firstInt) sb.Append(whole != 0 ? ((decimal)whole).ToString(grouping ? "#,##0" : "0", inv) : !showFraction || zeroPlace ? "0" : PlaceFill(t.Text));
-            }
+            AppendFractionInteger(sb, tokens.GetRange(0, numStart), hasInt, whole, showFraction);
             if (!showFraction)
             {
                 sb.Append(' ', numPlaces.Count + 1 + denPlaces.Count);
@@ -1466,6 +1464,25 @@ namespace Tebunko.Native
             }
             for (int k = denEnd; k < tokens.Count; k++) sb.Append(RenderLiteral(tokens[k]));
             return sb.ToString();
+        }
+
+        // 分数の整数の部分（分子より前の部品）。整数の桁は数の書式の整数の部分と同じに埋め、桁区切りも付ける
+        // （00 ?/? で 05 1/2、0,000 ?/? で 0,005 1/2、?? ?/? で  5 1/2）。整数が 0 なら、分数を出すときは桁の埋めだけ（# ?/? で  1/2、
+        // 0 ?/? で 0 1/2）、分数を出さないとき（値が 0）は 0 を 1 桁出す（# ?/? で 0）
+        void AppendFractionInteger(StringBuilder sb, List<FormatToken> intTokens, bool hasInt, double whole, bool showFraction)
+        {
+            if (!hasInt)
+            {
+                foreach (FormatToken t in intTokens) sb.Append(RenderLiteral(t));
+                return;
+            }
+            if (intTokens.Exists(t => t.Kind == FormatTokenKind.Point || t.Kind == FormatTokenKind.Exponent))
+            {
+                throw new XlsxFormatUnsupportedException("fraction", "分数の整数の部分に小数点か指数");
+            }
+            NumberLayout l = LayoutNumber(intTokens);
+            string intDigits = whole != 0 ? ((decimal)whole).ToString(inv) : showFraction ? "" : "0";
+            AppendIntegerPart(sb, intTokens, l, intDigits, false);
         }
 
         static void NearestFraction(double frac, long fixedDen, int denDigits, out double bestN, out double bestD)
@@ -1636,7 +1653,18 @@ namespace Tebunko.Native
             {
                 // [DBNum1]・[DBNum2] の日付は、部品ごとに位取りと 1 文字ずつが混ざる（規則を詰めていない）
                 if (dbnum != 3) throw new XlsxFormatUnsupportedException("dbnumdate", "[DBNum" + dbnum + "] の日付");
-                return MapDigits(RenderSectionNumber(plain, a), 3);
+                // 日付は言語（[$-411]）を残す（午前・午後・曜日が日本語の名前になる。[DBNum3][$-411]h:mm AM/PM で ６:００ 午後）。
+                // 日本語の月名（mmm の 3・mmmm の 3月）は全角の数字にならない（部品ごとに分ける規則を詰めていない）
+                List<FormatToken> dateTokens = section.Tokens.FindAll(t => t.Kind != FormatTokenKind.DbNum);
+                bool japanese = dateTokens.Exists(t => t.Kind == FormatTokenKind.Locale && t.Text == "411");
+                if (japanese && dateTokens.Exists(t => t.Kind == FormatTokenKind.Date && t.Text[0] == 'm' && t.Text.Length >= 3))
+                {
+                    throw new XlsxFormatUnsupportedException("dbnumdate", "[DBNum3] の日本語の月名");
+                }
+                FormatSection dated = new FormatSection();
+                dated.Tokens = dateTokens;
+                dated.IsDate = true;
+                return MapDigits(RenderSectionNumber(dated, a), 3);
             }
             foreach (FormatToken t in rest)
             {
@@ -1674,18 +1702,28 @@ namespace Tebunko.Native
             return date == 0 && elapsed == 1;
         }
 
+        // 秒（秒の小数があればその桁）に丸めた日が、9999 年 12 月 31 日（1900 年起点は 2958465 日、1904 年起点は 2957003 日）を超えるか
+        // （yyyy/m/d h:mm の 2958465.999995 は丸めると次の日なので #）。丸め方は SerialToParts と同じ
+        bool BeyondLastDay(FormatSection s, double a)
+        {
+            double scale = Math.Pow(10, CountFractionDigits(s.Tokens));
+            double ticks = Math.Round(a * 86400 * scale, MidpointRounding.AwayFromZero);
+            return Math.Floor(ticks / (86400 * scale)) > (date1904 ? 2957003 : 2958465);
+        }
+
         // 区切り 1 つで字にする。signed なら負号を付ける（丸めて 0 と同じ字になったら付けない）
         string WithSign(FormatSection s, double v, bool signed)
         {
             double a = Math.Abs(v);
             bool elapsedOnly = s.IsDate && IsElapsedOnly(s);
-            bool tooLate = a >= (date1904 ? 2957004 : 2958466);
-            // 秒の小数のある経過時間（[ss].00）は、日付と同じく 9999 年 12 月 31 日を超える値を # にする
-            if (elapsedOnly && tooLate && s.Tokens.Exists(t => t.Kind == FormatTokenKind.Point)) return new string('#', HashFill);
+            bool hasPoint = s.Tokens.Exists(t => t.Kind == FormatTokenKind.Point);
+            // 日付・時刻と、秒の小数のある経過時間（[ss].00）は、丸めた日が 9999 年 12 月 31 日を超えたら # を 255 個
+            // （経過時間だけで秒の小数の無い区切り（[s]）は、日付を使わないので超えても字にする）
+            if (s.IsDate && (!elapsedOnly || hasPoint) && BeyondLastDay(s, a)) return new string('#', HashFill);
             if (s.IsDate && !elapsedOnly)
             {
-                // 日付にできない値（1900 年起点で負・9999 年 12 月 31 日を超える）は # を 255 個。1904 年起点の負の値は、負号と絶対値の日付
-                if (tooLate || (v < 0 && !date1904)) return new string('#', HashFill);
+                // 1900 年起点の負の値は # を 255 個。1904 年起点の負の値は、負号と絶対値の日付
+                if (v < 0 && !date1904) return new string('#', HashFill);
                 string dt = RenderSectionNumber(s, a);
                 return v < 0 ? "-" + dt : dt;
             }
@@ -1693,7 +1731,7 @@ namespace Tebunko.Native
             {
                 // 経過時間だけの区切り（[h]・[ss] など）の負の値は、丸めて 0 でも負号を付ける（[h] で -0）。
                 // 秒の小数がある区切り（[ss].00）は、1900 年起点なら # を 255 個（1904 年起点は負号を付ける）
-                if (!date1904 && s.Tokens.Exists(t => t.Kind == FormatTokenKind.Point)) return new string('#', HashFill);
+                if (!date1904 && hasPoint) return new string('#', HashFill);
                 return "-" + RenderSectionNumber(s, a);
             }
             string text = RenderSectionNumber(s, a);
@@ -1761,6 +1799,11 @@ namespace Tebunko.Native
         {
             FormatSection chosen = null;
             int limit = Math.Min(sections.Length, 3);
+            // 条件と @ のある区切りが混ざると、区切りの選び方が変わる（[<0]0;@ の -5 は -5、5 は #。規則を詰めていない）
+            for (int q = 0; q < limit; q++)
+            {
+                if (sections[q].HasAt) throw new XlsxFormatUnsupportedException("condat", "条件付きの書式の 3 つ目までの区切りに @ がある");
+            }
             for (int q = 0; q < limit && chosen == null; q++)
             {
                 if (sections[q].Cond != null && TestCond(sections[q].Cond, v)) chosen = sections[q];
@@ -1806,6 +1849,11 @@ namespace Tebunko.Native
                 }
                 return text;
             }
+            // 文字の区切りが @ だけなら、長さによらずそのまま（0;-0;;@ も）
+            if (ts.Code == "@")
+            {
+                return text;
+            }
             StringBuilder sb = new StringBuilder();
             foreach (FormatToken t in ts.Tokens)
             {
@@ -1822,7 +1870,8 @@ namespace Tebunko.Native
                     default: throw new XlsxFormatUnsupportedException("textpart", "文字の区切りに未対応の部品: " + t.Kind);
                 }
             }
-            return sb.ToString();
+            // ほかの文字の区切り（色の付いた [Red]@ も）は、255 文字を超えたら # を 255 個（数と同じ。埋めの * は数えない）
+            return sb.Length > 255 ? new string('#', HashFill) : sb.ToString();
         }
     }
 }
