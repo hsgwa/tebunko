@@ -76,48 +76,8 @@ BeforeAll {
         return $answers
     }
 
-    # 同じにできないと決めたセル（manifest の except。<シート>!<セル>）を、答えと C# の両方で同じ印に置き換える。
-    # @{ Answers（置き換えた答え）; Texts（シート名 → 置き換えた C# の字）; Same（答えと C# が同じだった except のセル。表が古くならないように数える） }
-    function script:hideExceptCells($result, [hashtable]$answers, [string[]]$except) {
-        $texts = @{}
-        foreach ($sheet in $result.Sheets) { $texts[$sheet.Name] = $sheet.Text }
-        $same = New-Object System.Collections.Generic.List[string]
-        foreach ($cell in $except) {
-            $at = $cell.LastIndexOf("!")
-            $sheetName = $cell.Substring(0, $at)
-            if ($cell.Substring($at + 1) -notmatch '^([A-Z]+)(\d+)$') { throw "except のセルの位置が読めない: $cell" }
-            $col = 0
-            foreach ($ch in $Matches[1].ToCharArray()) { $col = $col * 26 + ([int]$ch - 64) }
-            $row = [int]$Matches[2]
-            $pair = @(foreach ($text in @($answers[$sheetName], $texts[$sheetName])) {
-                    $lines = @(([string]$text) -split "`r`n")
-                    while ($lines.Count -lt $row) { $lines += "" }
-                    # splitTsvCells は配列を 1 つの値で返すので、@() で包まずに受け取る
-                    $cells = New-Object System.Collections.Generic.List[string] (, [string[]](splitTsvCells $lines[$row - 1]))
-                    while ($cells.Count -lt $col) { $cells.Add("") }
-                    , @($lines, $cells)
-                })
-            if ($pair[0][1][$col - 1] -ceq $pair[1][1][$col - 1]) { $same.Add($cell) }
-            foreach ($side in $pair) {
-                $side[1][$col - 1] = "（例外）"
-                $side[0][$row - 1] = $side[1] -join "`t"
-            }
-            $answers[$sheetName] = $pair[0][0] -join "`r`n"
-            $texts[$sheetName] = $pair[1][0] -join "`r`n"
-        }
-        return @{ Answers = $answers; Texts = $texts; Same = $same.ToArray() }
-    }
-
-    # 2 つの中身を行で比べ、最初に違う行を返す。同じなら空文字
-    function script:getFirstDifference([string]$expected, [string]$actual) {
-        if ($expected -ceq $actual) { return "" }
-        $e = $expected -split "`r`n"
-        $a = $actual -split "`r`n"
-        for ($i = 0; $i -lt [math]::Max($e.Count, $a.Count); $i++) {
-            if ($e[$i] -cne $a[$i]) { return "$($i + 1) 行目: 答え「$($e[$i])」／C#「$($a[$i])」" }
-        }
-        return "行の区切りが違う"
-    }
+    # 同じにできないと決めたセル（manifest の except）の置き換え（hideXlsxExceptCells）と、行で比べる getXlsxFirstDifference は
+    # tests\helpers\xlsx_manifest.ps1（取り込みのテスト extract_office.Tests.ps1 と共通）
 
     # C# が読んだシートと答えを比べ、違いを「シート: …」の並びで返す
     function script:compareWithAnswers($result, [hashtable]$answers) {
@@ -128,7 +88,7 @@ BeforeAll {
         }
         foreach ($sheet in $result.Sheets) {
             if (!$answers.ContainsKey($sheet.Name)) { continue }
-            $difference = getFirstDifference $answers[$sheet.Name] $sheet.Text
+            $difference = getXlsxFirstDifference $answers[$sheet.Name] $sheet.Text
             if ($difference) { $differences.Add("$($sheet.Name): $difference") }
         }
         return $differences.ToArray()
@@ -229,7 +189,9 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         ($actualFlags -join ",") | Should -Be ((@("foreign", "volatile", "cf-numfmt", "objects") | Where-Object { $flags -contains $_ }) -join ",")
         $answers = readAnswers $book $kind
         # 同じにできないと決めたセル（Excel 以外の道具のブックの、わざと違う保存値など）は除いて比べ、違うままであることも確かめる
-        $hidden = hideExceptCells $result $answers $except
+        $texts = @{}
+        foreach ($sheet in $result.Sheets) { $texts[$sheet.Name] = $sheet.Text }
+        $hidden = hideXlsxExceptCells $texts $answers $except
         (@($hidden.Same) -join ", ") | Should -Be "" -Because "except のセルが答えと同じになった（manifest の表を直す）"
         foreach ($sheet in $result.Sheets) { $sheet.Text = $hidden.Texts[$sheet.Name] }
         (@(compareWithAnswers $result $hidden.Answers) -join "`n") | Should -Be ""
@@ -269,7 +231,7 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
             }
             $expected[$row - 1] = ($cells -join "`t").TrimEnd("`t")
         }
-        getFirstDifference ($expected -join "`r`n") $result.Sheets[0].Text | Should -Be ""
+        getXlsxFirstDifference ($expected -join "`r`n") $result.Sheets[0].Text | Should -Be ""
     }
 
     It "画面の表示の字の型は、地域の設定が <culture> なら読まずに「locale: <culture>」を返す（今の字の型は読む）" -TestCases @(
@@ -676,7 +638,7 @@ Describe "C# のブックの読み手と今の製品の経路（Excel）が、te
         foreach ($sheet in $result.Sheets) { $actual[(toIndexFileName $sheet.Name)] = $sheet.Text }
         (@($actual.Keys | Sort-Object) -join "|") | Should -Be (@($answers.Keys | Sort-Object) -join "|")
         $differences = foreach ($name in $answers.Keys) {
-            $difference = getFirstDifference $answers[$name] $actual[$name]
+            $difference = getXlsxFirstDifference $answers[$name] $actual[$name]
             if ($difference) { "${name}: $difference" }
         }
         if ($result.ForeignCalc -or $result.VolatileCells -gt 0) {

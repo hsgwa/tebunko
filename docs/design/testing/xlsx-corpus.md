@@ -111,7 +111,9 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 
 使うテスト:
 
-- `tests/tebunko/core/native_xlsx.Tests.ps1` … 答えのあるブックを今の字の型と画面の表示の字の型で読み、`save/`・`local/` と比べる。期待・理由・印を確かめる。ファイルと表の行が 1 対 1 であることも確かめる。- `tests/tebunko/indexer/xlsx_answers.Tests.ps1` … 答えがそろっていること・個人の情報が残っていないこと（`Io`）。今の製品の経路で読んで `save/` と同じ字・`local/` の字で `Range.Find` が当たること（`Office`）。`Range.Find` はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（`dims` の先頭の語）ごとに `manifest.tsv` の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 `TEBUNKO_XLSX_FIND_ALL=1` を付けて流す。
+- `tests/tebunko/core/native_xlsx.Tests.ps1` … 答えのあるブックを今の字の型と画面の表示の字の型で読み、`save/`・`local/` と比べる。期待・理由・印を確かめる。ファイルと表の行が 1 対 1 であることも確かめる。
+- `tests/tebunko/indexer/extract_office.Tests.ps1` … 取り込みの道（`ingestWorkbook`。Office を持たないワーカー）で、`read` で `save` の答えのあるブックを全部取り込み、書いたシートの TSV が `save/` とバイト単位で同じ（`except` のセルは除く）。`reroute` のブックは何も書かずに Excel の持ち主に回り、ログの理由が `expect` と同じ（DLL のある run だけ）。
+- `tests/tebunko/indexer/xlsx_answers.Tests.ps1` … 答えがそろっていること・個人の情報が残っていないこと（`Io`）。今の製品の経路で読んで `save/` と同じ字・`local/` の字で `Range.Find` が当たること（`Office`）。`Range.Find` はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（`dims` の先頭の語）ごとに `manifest.tsv` の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 `TEBUNKO_XLSX_FIND_ALL=1` を付けて流す。
 - `tests/tools/compare_xlsx_paths.Tests.ps1` … 影の運転の道具の冊数・Excel に回す理由の数を、表から数えたものと比べる。
 
 ## 軸と値の一覧
