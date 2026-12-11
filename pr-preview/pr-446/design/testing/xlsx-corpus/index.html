@@ -4875,7 +4875,7 @@
 <li><code>tests/tools/compare_xlsx_paths.Tests.ps1</code> … 影の運転の道具の冊数・Excel に回す理由の数を、表から数えたものと比べる。</li>
 </ul>
 <h2 id="軸と値の一覧">軸と値の一覧<a class="headerlink" href="#軸と値の一覧" title="Permanent link">&para;</a></h2>
-<p><code>dims</code> の ID ごとに、その値を持つブック。<code>books/</code>・<code>reroute/</code> は前からある試験ブック、ほかは <code>corpus/</code>。</p>
+<p><code>dims</code> の ID ごとに、その値を持つブック。<code>books/</code>・<code>reroute/</code> は前からある試験ブック、ほかは <code>corpus/</code>。<code>manifest.tsv</code> の <code>dims</code> の ID は、全部この一覧に載せる（<code>tests/meta/xlsx_corpus_dims.Tests.ps1</code> が確かめる）。</p>
 <h3 id="書式">書式<a class="headerlink" href="#書式" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -4889,7 +4889,7 @@
 <tr>
 <td>組み込みの番号</td>
 <td>0〜22・27〜58（C# の表にあるもの。東アジアの 27〜36・50〜58 を含む）× 数値と日付、1904 年起点</td>
-<td><code>nf_builtin</code>・<code>nf_builtin_1904</code>・<code>matrix_number</code>（<code>nf.builtin</code>）</td>
+<td><code>nf_builtin</code>・<code>nf_builtin_1904</code>（<code>nf.builtin</code>）</td>
 </tr>
 <tr>
 <td></td>
@@ -4907,9 +4907,19 @@
 <td><code>nf_builtin_4144_ja</code>・<code>nf_builtin_4144_us</code>（<code>nf.builtin.override.acct</code>）</td>
 </tr>
 <tr>
+<td>書式の総当たり</td>
+<td>組み込みとユーザー定義の書式 × 数値（範囲の外の書式もわざと含むので回る）</td>
+<td><code>matrix_number</code>・<code>matrix_number_1904</code>（<code>nf.builtin</code>・<code>nf.custom</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>影の運転で食い違った書式と値</td>
+<td><code>format_cases</code>・<code>format_cases_1904</code>（<code>nf.cases</code>）</td>
+</tr>
+<tr>
 <td>ユーザー定義の文法</td>
 <td>1〜4 区切り・色・接頭と接尾の文字・整数と小数の桁（<code>0</code> <code>#</code> <code>?</code>）・千単位の <code>,</code> と割る <code>,</code>・<code>%</code>・<code>_x</code>・<code>*x</code>（種を決めて 400 個）</td>
-<td><code>nf_num_0</code>〜<code>nf_num_3</code>（<code>nf.num.grammar</code> ほか）</td>
+<td><code>nf_num_0</code>〜<code>nf_num_3</code>（<code>nf.num.grammar</code>・<code>nf.sections</code>・<code>nf.color</code>・<code>nf.literal</code>・<code>nf.scale</code>・<code>nf.percent</code>・<code>nf.fill</code>・<code>nf.pad</code>）</td>
 </tr>
 <tr>
 <td></td>
@@ -4937,6 +4947,11 @@
 <td><code>nf_fraction_intdigits</code>（<code>nf.fraction.intdigits</code>）</td>
 </tr>
 <tr>
+<td></td>
+<td>分子か分母の桁に <code>0</code> のある分数（<code># 0/00</code>）・分子の大きい仮分数・分母を決めた分数で分子が半分の近く（回す）</td>
+<td><code>fraction_zero</code>（<code>nf.fraction.zero</code>）・<code>rr_fraction_zero_num</code>（<code>nf.reroute.fractionzero</code>）・<code>fraction_large</code>（<code>nf.fraction.large</code>）・<code>rr_fraction_large_int</code>（<code>nf.reroute.fractionlarge</code>）・<code>fraction_half</code>（<code>nf.fraction.half</code>）</td>
+</tr>
+<tr>
 <td><code>%</code>・<code>‰</code>・割る <code>,</code></td>
 <td><code>0%</code>・<code>0‰</code>（文字）・<code>#,##0,,</code></td>
 <td><code>nf_percent_scale</code>・<code>nf_percent_large</code>（<code>nf.percent</code>・<code>nf.permille</code>・<code>nf.scale</code>・<code>nf.percent.large</code>）</td>
@@ -4945,6 +4960,11 @@
 <td>条件</td>
 <td><code>[&gt;=100]</code>・<code>[&lt;0]</code>・<code>[=1]</code>・<code>[&lt;&gt;0]</code>・色と条件の順</td>
 <td><code>nf_condition</code>（<code>nf.condition</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>どの条件にも合わない値（回す）</td>
+<td><code>rr_condnone</code>（<code>nf.reroute.condnone</code>）</td>
 </tr>
 <tr>
 <td></td>
@@ -5034,7 +5054,12 @@
 <tr>
 <td>漢数字</td>
 <td><code>[DBNum1]</code>〜<code>[DBNum3]</code> の数値・<code>[$-411]</code> との順</td>
-<td><code>nf_dbnum</code>（<code>nf.dbnum</code>）・<code>nf_dbnum_large</code>（<code>nf.dbnum.large</code>）</td>
+<td><code>nf_dbnum</code>（<code>nf.dbnum</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>1 京以上の値（標準は回す）</td>
+<td><code>nf_dbnum_large</code>・<code>dbnum_large</code>（<code>nf.dbnum.large</code>）</td>
 </tr>
 <tr>
 <td></td>
@@ -5048,18 +5073,33 @@
 </tr>
 <tr>
 <td></td>
-<td><code>[DBNum3]</code> の日付・時刻、<code>[DBNum3]</code> と <code>[$-411]</code> の名前・日本語の月名、<code>[DBNum3]</code> と <code>[$-409]</code> の日付、<code>[DBNum1]</code>・<code>[DBNum2]</code> と <code>[$-411]</code> の日付</td>
-<td><code>nf_dbnum_date</code>（<code>nf.dbnum.date3</code>）・<code>nf_dbnum3_locale_date</code>・<code>rr_dbnum3_monthname</code>・<code>rr_dbnum3_409_date</code>・<code>rr_dbnum12_locale_date</code>（<code>nf.dbnum.locale.date</code>）</td>
+<td><code>[DBNum3]</code> の日付・時刻</td>
+<td><code>nf_dbnum_date</code>（<code>nf.dbnum.date3</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td><code>[DBNum1]</code>・<code>[DBNum2]</code> の日付（回す）</td>
+<td><code>dbnum_date</code>（<code>nf.dbnum.date</code>）・<code>rr_dbnum2_date</code>（<code>nf.reroute.dbnumdate</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td><code>[DBNum3]</code> と <code>[$-411]</code> の名前・日本語の月名、<code>[DBNum3]</code> と <code>[$-409]</code> の日付、<code>[DBNum1]</code>・<code>[DBNum2]</code> と <code>[$-411]</code> の日付</td>
+<td><code>nf_dbnum3_locale_date</code>・<code>rr_dbnum3_monthname</code>・<code>rr_dbnum3_409_date</code>・<code>rr_dbnum12_locale_date</code>（<code>nf.dbnum.locale.date</code>）</td>
 </tr>
 <tr>
 <td>日付</td>
 <td><code>y</code>・<code>yy</code>・<code>yyyy</code>・<code>m</code>〜<code>mmmmm</code>・<code>d</code>〜<code>dddd</code>・<code>aaa</code>・<code>aaaa</code> × 言語なし・<code>[$-411]</code>・<code>[$-409]</code> × 1900 年起点と 1904 年起点</td>
-<td><code>nf_date_none</code>・<code>nf_date_411</code>・<code>nf_date_409</code>（と <code>1904</code>。<code>nf.date</code>）</td>
+<td><code>nf_date_none</code>・<code>nf_date_411</code>・<code>nf_date_409</code>（と <code>1904</code>。<code>nf.date</code>・<code>nf.locale.none</code>・<code>nf.locale.411</code>・<code>nf.locale.409</code>）</td>
 </tr>
 <tr>
 <td></td>
 <td>仏暦の年 <code>b</code>・<code>bb</code>・<code>bbbb</code></td>
 <td><code>nf_buddhist</code>（<code>nf.buddhist</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>暦の指定 <code>B1</code>・<code>B2</code>（回す）</td>
+<td><code>rr_calendar_b1</code>（<code>nf.reroute.calendar</code>）・<code>hijri_calendar</code>（<code>nf.calendar</code>）</td>
 </tr>
 <tr>
 <td></td>
@@ -5073,8 +5113,13 @@
 </tr>
 <tr>
 <td>経過時間</td>
-<td><code>[h]</code>・<code>[m]</code>・<code>[s]</code>・秒の小数・負の値・大きい値</td>
-<td><code>nf_elapsed</code>・<code>nf_elapsed1904</code>・<code>nf_elapsed_large</code>（<code>nf.elapsed</code>）</td>
+<td><code>[h]</code>・<code>[m]</code>・<code>[s]</code>・秒の小数・負の値</td>
+<td><code>nf_elapsed</code>・<code>nf_elapsed1904</code>（<code>nf.elapsed</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>大きい値（1E+28 秒以上は回す）</td>
+<td><code>nf_elapsed_large</code>・<code>elapsed_large</code>（<code>nf.elapsed.large</code>）</td>
 </tr>
 <tr>
 <td>和暦</td>
@@ -5094,17 +5139,17 @@
 <tr>
 <td>言語の指定（日付の区切り）</td>
 <td><code>[$-411]</code>・<code>[$-409]</code>（読む）</td>
-<td><code>locale_names</code>・<code>nf_date_411</code>・<code>nf_date_409</code></td>
+<td><code>locale_names</code>・<code>nf_date_411</code>・<code>nf_date_409</code>（<code>nf.locale.411</code>・<code>nf.locale.409</code>）</td>
 </tr>
 <tr>
 <td></td>
-<td>1 つ目の区切りだけに <code>[$-409]</code>（<code>[$-409]aaa;aaa</code>・<code>[$-409]h:mm A/P;h:mm A/P</code>）× 1900 年起点と 1904 年起点</td>
+<td>1 つ目の区切りだけに <code>[$-409]</code>（<code>[$-409]aaa;aaa</code>・<code>[$-409]h:mm A/P;h:mm A/P</code>）× 1900 年起点と 1904 年起点（読む）</td>
 <td><code>nf_locale_first_section</code>・<code>nf_locale_first_section1904</code>（<code>nf.locale.firstsection</code>）</td>
 </tr>
 <tr>
 <td></td>
-<td><code>804</code>・<code>404</code>・<code>412</code>・<code>407</code>・<code>40C</code>・<code>809</code>・<code>41E</code>・<code>ja-JP</code>・<code>en-US</code>・<code>ja-JP-x-gannen</code>・<code>1010409</code>・<code>2000000</code>・<code>1000000</code>・<code>1060401</code>・<code>D07041E</code>・<code>x-sysdate</code>（言語ごとに 1 冊。Excel に回す）</td>
-<td><code>nf_locale_*</code>（<code>nf.locale.*</code>）</td>
+<td>読まない言語（言語ごとに 1 冊。Excel に回す）: <code>804</code>・<code>404</code>・<code>412</code>・<code>407</code>・<code>40C</code>・<code>809</code>・<code>41E</code>・<code>ja-JP</code>・<code>en-US</code>・<code>ja-JP-x-gannen</code>・<code>1010409</code>・<code>2000000</code>・<code>1000000</code>・<code>1060401</code>・<code>D07041E</code>・<code>x-sysdate</code></td>
+<td><code>nf_locale_&lt;言語&gt;</code>（<code>nf_locale_804</code> など 16 冊。<code>nf.locale.804</code>・<code>nf.locale.404</code>・<code>nf.locale.412</code>・<code>nf.locale.407</code>・<code>nf.locale.40c</code>・<code>nf.locale.809</code>・<code>nf.locale.41e</code>・<code>nf.locale.ja-jp</code>・<code>nf.locale.en-us</code>・<code>nf.locale.ja-jp-x-gannen</code>・<code>nf.locale.1010409</code>・<code>nf.locale.2000000</code>・<code>nf.locale.1000000</code>・<code>nf.locale.1060401</code>・<code>nf.locale.d07041e</code>・<code>nf.locale.x-sysdate</code>）</td>
 </tr>
 <tr>
 <td>システムの日付・時刻</td>
@@ -5114,7 +5159,7 @@
 <tr>
 <td>Excel が書く形</td>
 <td>地域の設定の書式コード（<code>G/標準</code>・<code>[赤]</code>）と、ZIP を直に書いた書式を Excel が保存し直した形</td>
-<td><code>book_xl_local_formats</code>・<code>rt_*</code>（<code>nf.excel.normalized</code>・<code>form.excel.resave</code>）</td>
+<td><code>book_xl_local_formats</code>（<code>nf.local.excel</code>・<code>nf.excel.normalized</code>）・<code>rt_*</code>（<code>form.excel.resave</code>）</td>
 </tr>
 </tbody>
 </table>
@@ -5125,6 +5170,7 @@
 <th>軸</th>
 <th>値</th>
 <th>ブック</th>
+<th><code>dims</code></th>
 </tr>
 </thead>
 <tbody>
@@ -5132,56 +5178,73 @@
 <td>0 と -0</td>
 <td><code>0</code>・<code>-0</code>（<code>&lt;v&gt;-0&lt;/v&gt;</code>）</td>
 <td>数値の表のブック全部・<code>val_lexical</code></td>
+<td><code>val.zero</code></td>
 </tr>
 <tr>
 <td>とても小さい値・大きい値</td>
 <td><code>1E-300</code>・<code>2.2250738585072014E-308</code>・非正規化数・<code>1E+300</code>・<code>9.99999999999999E+307</code>・double の最大</td>
 <td>数値の表のブック・<code>nf_value_edges</code>・<code>val_double_max</code>・<code>val_lexical</code></td>
+<td><code>val.tiny</code>・<code>val.huge</code></td>
 </tr>
 <tr>
 <td>15〜17 桁</td>
-<td><code>123456789012345</code>〜<code>12345678901234567</code>・<code>0.30000000000000004</code></td>
-<td>数値の表のブック・<code>precision</code></td>
+<td><code>123456789012345</code>〜<code>12345678901234567</code>・<code>0.30000000000000004</code>・30 桁の数</td>
+<td>数値の表のブック・<code>val_lexical</code></td>
+<td><code>val.digits</code></td>
 </tr>
 <tr>
 <td>丸めの境目</td>
 <td><code>.5</code>・<code>.005</code>・<code>2.675</code>・<code>1.005</code>・<code>99.995</code></td>
 <td>数値の表のブック・<code>precision</code></td>
+<td><code>val.round</code></td>
 </tr>
 <tr>
 <td>日付</td>
 <td>0・1・59・60・61（1900 年のうるう年の誤り）・2958465 と超える値・負の値・和暦の境目</td>
 <td>日付の表のブック</td>
+<td><code>val.date.1900</code></td>
 </tr>
 <tr>
 <td>1904 年起点</td>
 <td>日付・時刻・経過時間・組み込み</td>
 <td><code>*1904</code>・<code>book_xl_rtl_1904</code></td>
+<td><code>val.date.1904</code></td>
 </tr>
 <tr>
 <td>1 に近い時刻</td>
 <td><code>0.999988425925926</code>・<code>0.99999999</code>・秒の半分</td>
 <td><code>nf_time</code></td>
+<td><code>nf.time</code></td>
 </tr>
 <tr>
 <td><code>&lt;v&gt;</code> の書き方</td>
 <td><code>1.0</code>・<code>1e2</code>・<code>.5</code>・<code>5.</code>・<code>0001</code>・<code>1e-400</code>（<code>+1</code> は Excel が開かないので入れない）</td>
-<td><code>val_lexical</code>（<code>val.lexical</code>）</td>
+<td><code>val_lexical</code></td>
+<td><code>val.lexical</code></td>
 </tr>
 <tr>
 <td>真偽</td>
 <td><code>1</code>・<code>0</code>・<code>true</code>・<code>false</code> × 書式</td>
 <td><code>val_bool</code>・<code>nf_text</code></td>
+<td><code>val.bool</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>1</code>・<code>0</code>・<code>true</code>・<code>false</code> のどれでもない（回す）</td>
+<td><code>bool_value</code></td>
+<td><code>val.bool.malformed</code></td>
 </tr>
 <tr>
 <td>エラー</td>
 <td><code>#NULL!</code>〜<code>#N/A</code>・<code>#GETTING_DATA</code>・<code>#BUSY!</code></td>
 <td><code>val_errors</code>・<code>nf_text</code></td>
+<td><code>val.error</code></td>
 </tr>
 <tr>
 <td></td>
 <td><code>#SPILL!</code>・<code>#CALC!</code>（保存値は <code>#VALUE!</code> で、本当のエラーは値のメタデータ）</td>
 <td><code>book_xl_spill_errors</code></td>
+<td><code>val.error.spill</code>・<code>val.error.calc</code></td>
 </tr>
 </tbody>
 </table>
@@ -5192,6 +5255,7 @@
 <th>軸</th>
 <th>値</th>
 <th>ブック</th>
+<th><code>dims</code></th>
 </tr>
 </thead>
 <tbody>
@@ -5199,56 +5263,67 @@
 <td>共有文字列と inlineStr</td>
 <td>同じ文字を両方で</td>
 <td><code>cell_strings</code></td>
+<td><code>cell.sst</code>・<code>cell.inline</code></td>
 </tr>
 <tr>
 <td>リッチテキスト・ふりがな</td>
-<td><code>&lt;r&gt;</code>・<code>&lt;rPh&gt;</code>・<code>xml:space</code> の有無</td>
+<td><code>&lt;r&gt;</code>・<code>&lt;rPh&gt;</code>・共有文字列の <code>xml:space</code> の有無</td>
 <td><code>cell_rich_phonetic</code></td>
+<td><code>cell.rich</code>・<code>cell.phonetic</code>・<code>cell.sst.space</code></td>
 </tr>
 <tr>
 <td>先頭の <code>'</code></td>
 <td><code>quotePrefix</code></td>
 <td><code>cell_quoteprefix</code></td>
+<td><code>cell.quoteprefix</code></td>
 </tr>
 <tr>
 <td>特殊な文字</td>
-<td>制御文字（<code>_x0001_</code>）・<code>_x005F_</code>・サロゲートペア・絵文字・結合文字・右から左・ゼロ幅・CR・LF・タブ・NBSP</td>
+<td>制御文字（<code>_x0001_</code>）・<code>_x005F_</code>・サロゲートペア・絵文字・結合文字・右から左・ゼロ幅・CR・LF・タブ・NBSP・前後の空白</td>
 <td><code>cell_strings</code>・<code>probe_layout</code></td>
+<td><code>cell.text.escape</code>・<code>cell.text.surrogate</code>・<code>cell.text.combining</code>・<code>cell.text.rtl</code>・<code>cell.text.zerowidth</code>・<code>cell.text.crlf</code>・<code>cell.text.special</code></td>
 </tr>
 <tr>
 <td>長い文字</td>
 <td>32,767 文字（上限ちょうど・サロゲートで終わる・共有文字列）</td>
 <td><code>cell_long</code></td>
+<td><code>cell.text.32767</code></td>
 </tr>
 <tr>
 <td>数式</td>
 <td>保存値（数値・文字・真偽・エラー・空の文字）・共有・配列・動的配列・データテーブル・構造化参照</td>
 <td><code>cell_formulas</code>・<code>book_xl_formulas</code>・<code>book_xl_table</code></td>
+<td><code>cell.formula</code>・<code>cell.formula.types</code>・<code>cell.formula.shared</code>・<code>cell.formula.array</code>・<code>cell.formula.dynamic</code>・<code>cell.formula.datatable</code>・<code>cell.formula.structured</code></td>
 </tr>
 <tr>
 <td></td>
 <td>保存値の無い式・空の保存値（<code>&lt;v/&gt;</code>。openpyxl など）</td>
 <td><code>no_cached_value</code>・<code>empty_cached_value</code>・<code>tool_openpyxl_formula</code></td>
+<td><code>cell.formula.nocache</code>・<code>cell.formula.emptycache</code></td>
 </tr>
 <tr>
 <td></td>
 <td>揮発性の関数（答えは作らない）</td>
 <td><code>book_xl_volatile</code></td>
+<td><code>cell.formula.volatile</code></td>
 </tr>
 <tr>
 <td>日付の型</td>
 <td><code>t="d"</code></td>
 <td><code>date_cell</code>・<code>rr_date_cell_iso</code>・<code>tool_openpyxl_isodate</code></td>
+<td><code>cell.datecell</code></td>
 </tr>
 <tr>
 <td>値の無いセル</td>
 <td>スタイルだけのセル・空の <code>&lt;v&gt;</code></td>
 <td><code>cell_empty_styled</code></td>
+<td><code>cell.empty.styled</code></td>
 </tr>
 <tr>
 <td>値のメタデータ・知らない型</td>
 <td><code>vm</code>・<code>t="x"</code></td>
 <td><code>rich_value</code>・<code>unknown_cell_type</code></td>
+<td><code>cell.richvalue</code>・<code>cell.unknowntype</code></td>
 </tr>
 </tbody>
 </table>
@@ -5258,48 +5333,64 @@
 <tr>
 <th>軸</th>
 <th>ブック</th>
+<th><code>dims</code></th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>多いシート（120 枚）・変わったシート名（記号・空白・ファイル名に使えない字・<code>_x0041_</code>・31 文字）</td>
 <td><code>book_many_sheets</code>・<code>book_sheet_names</code></td>
+<td><code>struct.sheets.many</code>・<code>struct.sheetnames</code></td>
 </tr>
 <tr>
 <td>非表示・完全に非表示のシート・空のシート・作業中のシートが非表示（<code>bookViews</code> の無いブックの先頭のシート）か見える（非表示の 1 枚目と作業中の 2 枚目）</td>
 <td><code>book_hidden_sheets</code>・<code>book_xl_hidden_sheets</code>・<code>book_empty</code>・<code>book_views</code>・<code>hidden_active_sheet</code>・<code>rr_hidden_active_sheet</code></td>
+<td><code>struct.hidden.sheet</code>・<code>struct.veryhidden</code>・<code>struct.sheets.empty</code>・<code>struct.hidden.active</code></td>
 </tr>
 <tr>
-<td>グラフシート・ダイアログのシート・マクロのシート</td>
-<td><code>book_xl_chartsheet</code>・<code>rr_dialog_sheet</code>・<code>form_xlsm_dialogsheet</code>・<code>macro_sheet</code>・<code>rr_intl_macro_sheet</code>・<code>form_xlsm_macrosheet</code></td>
+<td>グラフシートと埋め込みのグラフ・ダイアログのシート・マクロのシート</td>
+<td><code>book_xl_chartsheet</code>・<code>objects</code>・<code>rr_dialog_sheet</code>・<code>form_xlsm_dialogsheet</code>・<code>macro_sheet</code>・<code>rr_intl_macro_sheet</code>・<code>form_xlsm_macrosheet</code></td>
+<td><code>struct.chartsheet</code>・<code>struct.chart</code>・<code>struct.dialogsheet</code>・<code>struct.macrosheet</code></td>
 </tr>
 <tr>
 <td>離れたセル（<code>XFD1</code>・<code>C20000</code>）</td>
 <td><code>book_sparse</code></td>
+<td><code>struct.sparse</code></td>
 </tr>
 <tr>
 <td>結合・非表示の行と列・アウトライン・フィルタ・名前</td>
 <td><code>book_hidden_rowcol</code>・<code>book_xl_layout</code>・<code>book_defined_names</code>・<code>probe_layout</code></td>
+<td><code>struct.merged</code>・<code>struct.hidden.rowcol</code>・<code>struct.hidden</code>・<code>struct.outline</code>・<code>struct.autofilter</code>・<code>struct.names</code></td>
 </tr>
 <tr>
 <td>テーブル（集計行）・外部リンク・ピボット</td>
 <td><code>book_xl_table</code>・<code>book_external_link</code>・<code>book_xl_pivot</code></td>
+<td><code>struct.table</code>・<code>struct.table.totals</code>・<code>struct.externallink</code>・<code>struct.pivot</code></td>
 </tr>
 <tr>
 <td>コメント・スレッドのコメント・入力規則・ハイパーリンク・画像と図形・ヘッダー/フッター</td>
 <td><code>book_xl_comments</code>・<code>book_xl_validation_links</code>・<code>book_xl_images_shapes</code>・<code>book_xl_headerfooter</code>・<code>objects</code></td>
+<td><code>struct.comments</code>・<code>struct.threaded</code>・<code>struct.validation</code>・<code>struct.hyperlink</code>・<code>struct.images</code>・<code>struct.shapes</code>・<code>struct.headerfooter</code></td>
 </tr>
 <tr>
 <td>保護・条件付き書式（表示形式を変えるもの・アイコンだけ）・スパークライン・ユーザー設定の XML</td>
-<td><code>book_xl_protection</code>・<code>book_xl_condfmt</code>・<code>cond_format</code>・<code>book_xl_sparklines</code>・<code>book_xl_customxml</code></td>
+<td><code>book_xl_protection</code>・<code>book_xl_condfmt</code>・<code>cond_format</code>・<code>book_xl_sparklines</code>・<code>book_xl_customxml</code>・<code>zip_unknown_parts</code></td>
+<td><code>struct.protection</code>・<code>struct.condfmt</code>・<code>struct.condfmt.numfmt</code>・<code>struct.condfmt.icononly</code>・<code>struct.sparklines</code>・<code>struct.customxml</code></td>
 </tr>
 <tr>
-<td>手動計算・数式を表示するシート・右から左・ゼロを表示しない（3 つ以上の区切りのある条件つきの書式を含む）</td>
-<td><code>book_xl_manualcalc</code>・<code>calc_*</code>・<code>form_showformulas</code>・<code>show_formulas</code>・<code>book_rtl</code>・<code>book_xl_rtl_1904</code>・<code>book_zero_hidden</code>・<code>book_zero_hidden_cond</code></td>
+<td>計算（わざと違う保存値・手動計算で古いままの保存値）</td>
+<td><code>calc_*</code>・<code>book_xl_manualcalc</code></td>
+<td><code>book.calc</code>・<code>book.calc.manual</code></td>
+</tr>
+<tr>
+<td>数式を表示するシート・右から左・ゼロを表示しない（3 つ以上の区切りのある条件つきの書式を含む）</td>
+<td><code>form_showformulas</code>・<code>show_formulas</code>・<code>book_rtl</code>・<code>book_xl_rtl_1904</code>・<code>book_zero_hidden</code>・<code>book_zero_hidden_cond</code>・<code>probe_layout</code></td>
+<td><code>struct.showformulas</code>・<code>struct.rtl</code>・<code>struct.zeros</code>・<code>struct.zeros.cond</code></td>
 </tr>
 <tr>
 <td>パスワードで暗号化したブック（ZIP ではないので <code>not-zip</code> で回す）</td>
 <td><code>tests/testdata/office/Excel/異常系/読み取りパスワード付き.xlsx</code>（読み手のテストが確かめる）</td>
+<td>（無い）</td>
 </tr>
 </tbody>
 </table>
@@ -5309,28 +5400,34 @@
 <tr>
 <th>軸</th>
 <th>ブック</th>
+<th><code>dims</code></th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>.xlsx</code>・<code>.xlsm</code>・Strict Open XML・<code>.xls</code>（互換モード）から保存し直したもの</td>
-<td>ほとんど全部・<code>form_xlsm*</code>・<code>form_strict</code>・<code>strict</code>・<code>form_from_xls</code></td>
+<td><code>.xlsx</code>・<code>.xlsm</code>・Strict Open XML・<code>.xls</code>（互換モード）から保存し直したもの・ZIP を直に書いたブックを Excel が保存し直したもの</td>
+<td>ほとんど全部・<code>form_xlsm*</code>・<code>form_strict</code>・<code>strict</code>・<code>form_from_xls</code>・<code>rt_*</code></td>
+<td><code>form.xlsm</code>・<code>form.strict</code>・<code>form.compat</code>・<code>form.excel.resave</code></td>
 </tr>
 <tr>
 <td>無圧縮・データ記述子（印の有無）・ZIP64・UTF-8 の印と追加の欄とコメント・部品の順とディレクトリの項目</td>
 <td><code>zip_stored</code>・<code>zip_descriptor</code>・<code>zip_descriptor_nosig</code>・<code>zip_zip64</code>・<code>zip_utf8_extra</code>・<code>zip_order</code></td>
+<td><code>zip.stored</code>・<code>zip.descriptor</code>・<code>zip.zip64</code>・<code>zip.extra</code>・<code>zip.order</code></td>
 </tr>
 <tr>
 <td>部品の名前と場所・<code>/</code> で始まる Target・styles.xml の無いもの・共有文字列と docProps の無いもの・知らない部品</td>
 <td><code>zip_part_names</code>・<code>zip_absolute_target</code>・<code>zip_no_styles</code>・<code>zip_no_sst_docprops</code>・<code>zip_unknown_parts</code></td>
+<td><code>zip.partnames</code>・<code>zip.nostyles</code>・<code>zip.nosst</code>・<code>zip.nodocprops</code>・<code>zip.unknownparts</code></td>
 </tr>
 <tr>
 <td>XML の書き方（CDATA・文字参照・コメント・BOM・<code>mc:Ignorable</code>・接頭辞・UTF-16・位置の無いセル）・壊れた XML</td>
 <td><code>xml_variants</code>・<code>xml_prefixed</code>・<code>xml_utf16</code>・<code>zip_no_refs</code>・<code>broken_xml</code></td>
+<td><code>xml.cdata</code>・<code>xml.charref</code>・<code>xml.comment</code>・<code>xml.bom</code>・<code>xml.ignorable</code>・<code>xml.prefix</code>・<code>xml.utf16</code>・<code>xml.norefs</code>・<code>zip.broken</code></td>
 </tr>
 <tr>
 <td>ほかの道具（openpyxl・xlsxwriter・LibreOffice・Google スプレッドシートの形）</td>
 <td><code>tool_*</code></td>
+<td><code>tool.openpyxl</code>・<code>tool.xlsxwriter</code>・<code>tool.libreoffice</code>・<code>tool.gsheets</code></td>
 </tr>
 </tbody>
 </table>
@@ -5389,7 +5486,7 @@
 </tr>
 <tr>
 <td><code>unsupported-format: locale:&lt;言語&gt;</code></td>
-<td><code>nf_locale_*</code>・<code>rr_numeral_shape</code>・<code>rr_sysdate_number</code></td>
+<td><code>nf_locale_&lt;言語&gt;</code>（<code>nf_locale_804</code> など 16 冊。<code>nf_locale_first_section</code>・<code>nf_locale_first_section1904</code> は読む）・<code>rr_numeral_shape</code>・<code>rr_sysdate_number</code></td>
 </tr>
 <tr>
 <td><code>unsupported-format: atsection</code>・<code>textpart</code>（答えは無い）</td>
@@ -5413,7 +5510,7 @@
 </tr>
 <tr>
 <td><code>unsupported-format: fractionzero</code>・<code>fractionlarge</code>・<code>fractionhalf</code>・<code>dbnumlarge</code>・<code>dbnumexp</code>・<code>elapsedlarge</code></td>
-<td><code>rr_fraction_zero_num</code>・<code>fraction_zero</code>・<code>rr_fraction_large_int</code>・<code>fraction_large</code>・<code>fraction_half</code>・<code>dbnum_large</code>・<code>rr_dbnum_general_tiny</code>・<code>elapsed_large</code></td>
+<td><code>rr_fraction_zero_num</code>・<code>fraction_zero</code>・<code>rr_fraction_large_int</code>・<code>fraction_large</code>・<code>matrix_number</code>・<code>matrix_number_1904</code>・<code>precision</code>・<code>fraction_half</code>・<code>dbnum_large</code>・<code>rr_dbnum_general_tiny</code>・<code>elapsed_large</code></td>
 </tr>
 <tr>
 <td><code>hidden-active-sheet</code></td>
@@ -5447,7 +5544,7 @@
 </table>
 <h2 id="足し方">足し方<a class="headerlink" href="#足し方" title="Permanent link">&para;</a></h2>
 <ol>
-<li>軸の値を足すときは、仕様の表（<code>xlsx_corpus_spec.ps1</code>）の値の並び・書式の並びに足すか、族ごとの小さいブックを足す。Excel で作る形は <code>xlsx_corpus_excel_spec.ps1</code> に手順を足す。<code>dims</code> に軸の値の ID を書き、この表にも足す。</li>
+<li>軸の値を足すときは、仕様の表（<code>xlsx_corpus_spec.ps1</code>）の値の並び・書式の並びに足すか、族ごとの小さいブックを足す。Excel で作る形は <code>xlsx_corpus_excel_spec.ps1</code> に手順を足す。<code>dims</code> に軸の値の ID を書き、この一覧にも足す（載っていない ID は <code>tests/meta/xlsx_corpus_dims.Tests.ps1</code> が見つける）。</li>
 <li><code>make_xlsx_corpus.ps1</code> を流す（印の変わったブックだけが作り直される）。Excel が開かないブックは警告が出るので、書式や値を直す。</li>
 <li>読み手のテスト（<code>.\tests\run.ps1 -Tag Io -Path tests\tebunko\core\native_xlsx.Tests.ps1</code>。DLL を作ってから）で食い違いを見る。直すなら読み手を直し、Excel に回すなら <code>expect</code> を <code>reroute: &lt;理由&gt;</code> にし、同じにできないと決めたセルは <code>except</code> に書く。</li>
 <li>足した答えの差分は PR に載せ、変わった字が意図どおりかを確かめる。</li>
