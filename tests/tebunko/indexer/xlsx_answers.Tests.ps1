@@ -5,6 +5,7 @@
 #     答え（save\）と同じ字になること。答え（local\）の字で Excel の検索（Range.Find）をすると、同じセルに当たること
 #     （当たらないセルは、理由の分かるものだけ）。Excel の入った機械で
 #     `.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\xlsx_answers.Tests.ps1`。
+#     Range.Find は既定で一部のブックだけ（下の localCases）。全部は環境変数 TEBUNKO_XLSX_FIND_ALL=1 を付けて流す（約 2 時間）。
 # 答えの作り直しは tests\testdata\README.md の「Excel の答え」。
 BeforeDiscovery {
     $answersDir = "$PSScriptRoot\..\..\testdata\xlsx_answers"
@@ -13,8 +14,25 @@ BeforeDiscovery {
     # 答えのある試験ブック（kinds は、ある答えの種類）
     $bookCases = @($manifest | Where-Object { $_.Answers.Count -gt 0 } | ForEach-Object { @{ book = $_.Name; path = $_.Book; kinds = $_.Answers; findMiss = $_.FindMiss } })
     $saveCases = @($bookCases | Where-Object { $_.kinds -contains "save" })
-    # findmiss が * のブック（Local:=True のテキスト保存と画面の表示が、暦・言語の名前でわざと違うもの）は、Range.Find で確かめない
-    $localCases = @($bookCases | Where-Object { $_.kinds -contains "local" -and $_.findMiss -notcontains "*" })
+    # findmiss が * のブック（Local:=True のテキスト保存と画面の表示が、暦・言語の名前でわざと違うもの）は、Range.Find で確かめない。
+    # Range.Find はブックごとに Excel を起こし直すので、全部で約 2 時間かかる。既定では、前からある試験ブック（maker が legacy）と、
+    # 当たらないセル（findmiss）を持つブックと、合成のブックの軸の群の代表だけを確かめる。全部を確かめるときは、
+    # 環境変数 TEBUNKO_XLSX_FIND_ALL を 1 にして流す
+    $findAll = $env:TEBUNKO_XLSX_FIND_ALL -eq "1"
+    $findable = @($manifest | Where-Object { $_.Answers -contains "local" -and $_.FindMiss -notcontains "*" })
+    # 群の代表: dims の 1 つ目の ID の群（先頭の語）ごとに、名前がその群の語で始まるブック（val の群なら val_*）の manifest の順で最初の 1 冊。
+    # 無ければ、その群の最初の 1 冊
+    $representatives = @{}
+    foreach ($row in @($findable | Where-Object { $_.Maker -ne "legacy" -and @($_.Dims).Count -gt 0 })) {
+        $group = ($row.Dims[0] -split "\.")[0]
+        $prefixed = $row.Name.StartsWith("${group}_")
+        if (-not $representatives.ContainsKey($group) -or ($prefixed -and -not $representatives[$group].Prefixed)) {
+            $representatives[$group] = @{ Name = $row.Name; Prefixed = $prefixed }
+        }
+    }
+    $chosen = @($representatives.Values | ForEach-Object { $_.Name })
+    $localCases = @($findable | Where-Object { $findAll -or $_.Maker -eq "legacy" -or @($_.FindMiss).Count -gt 0 -or $chosen -contains $_.Name } |
+            ForEach-Object { @{ book = $_.Name; path = $_.Book; kinds = $_.Answers; findMiss = $_.FindMiss } })
     # 個人の情報の確かめは、答えの無いブックも含めて全部
     $allCases = @($manifest | ForEach-Object { @{ book = $_.Name; path = $_.Book } })
 }
