@@ -1,0 +1,5563 @@
+
+<!doctype html>
+<html lang="ja" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Office ファイルとテキストファイルを中身の文字で一括検索する Windows 用ツール tebunko の使い方・安全性・設計">
+      
+      
+      
+        <link rel="canonical" href="https://hsgwa.github.io/tebunko/design/testing/xlsx-corpus/">
+      
+      
+        <link rel="prev" href="../unit-office/">
+      
+      
+        <link rel="next" href="../unit-checks/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../images/logo.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>.xlsx の試験ブックの山 - tebunko</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#xlsx-の試験ブックの山" class="md-skip">
+          コンテンツにスキップ
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="ヘッダー">
+    <a href="../../.." title="tebunko" class="md-header__button md-logo" aria-label="tebunko" data-md-component="logo">
+      
+  <img src="../../../images/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            tebunko
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              .xlsx の試験ブックの山
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="ダークモードにする"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="ダークモードにする" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="ライトモードにする"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="ライトモードにする" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="検索" placeholder="検索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="検索">
+        
+        <button type="reset" class="md-search__icon md-icon" title="クリア" aria-label="クリア" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            検索を初期化
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/hsgwa/tebunko" title="リポジトリへ" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    hsgwa/tebunko
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="タブ" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  ホーム
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../../guide/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  使い方
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  開発者向け
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="ナビゲーション" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="tebunko" class="md-nav__button md-logo" aria-label="tebunko" data-md-component="logo">
+      
+  <img src="../../../images/logo.svg" alt="logo">
+
+    </a>
+    tebunko
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/hsgwa/tebunko" title="リポジトリへ" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    hsgwa/tebunko
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ホーム
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../guide/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使い方
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    使い方
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    導入
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    導入
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/about-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスの仕組み
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    クイックスタート
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    操作ガイド
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    操作ガイド
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/indexing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスの作成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/open-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元のファイルを開く
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    残った Office の終了
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    運用管理
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    運用管理
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../../safety/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安全性
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_4_1" id="__nav_2_4_1_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_2_4_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    安全性
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    危険とされる処理の検査結果
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/file-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ファイルの読み書きの範囲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/disclosure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開示事項
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/scans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第三者のツールによる検査結果
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../safety/supply-chain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    供給網とライセンス
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/update-uninstall/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    高速化モジュールの導入
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_5" id="__nav_2_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    サポート・リファレンス
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    サポート・リファレンス
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    トラブルシューティング
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    よくある質問
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    制限事項
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guide/keyboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    キーボード操作
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    エラーメッセージ一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/errors-ingest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    エラーメッセージ一覧（ファイルごとの失敗）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発者向け
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    開発者向け
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    はじめに
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../start/onboarding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    読む順番と 1 周の流れ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../start/review-map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    変更の種類から見る設計書を引く
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    全体の構成
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    全体の構成
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/source/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ソースの分け方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/folders/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    配布物と開発用のフォルダ構成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    データの置き場所とパスの決め方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/io-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    どの処理がどのファイルを読み書きするか
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/settings-file/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    設定ファイル
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/threads/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    プロセスとスレッド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/closing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    閉じるときの順番と GC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/classes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    クラスと関数の使い分け
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/single-script/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../structure/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    性能の目標
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../indexing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_4" id="__nav_3_4_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    インデックス作成
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成のメインフロー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/crawl/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    クロール対象フォルダと取り込み対象
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/target-decision/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取り込み対象の決定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/ingest-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取り込み一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/parallel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取り込みの並列化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/excel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Excel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/word/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Word
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/powerpoint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PowerPoint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/office-apps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Word・PowerPoint の共通処理と Office アプリの管理
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    テキストファイルの読み取り
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/pdf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PDF ファイルの読み取り
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    エラーメッセージ一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/log-warnings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成ログの警告・お知らせ一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/log-warnings-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    警告・お知らせ一覧（まとめ・置き場・後片付け）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/errors-store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    置き場の安全確認のエラー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../indexing/known-issues/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    既知の問題
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_5" id="__nav_3_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスのデータ
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    インデックスのデータ
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index-data/format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスのファイルの形
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index-data/publish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入れ替えと書き出し
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../index-data/gram-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    gram 索引
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../search/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_6" id="__nav_3_6_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    検索
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../search/speed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索を速くする仕組み
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../search/output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索結果ファイル
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../gui/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_7" id="__nav_3_7_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    画面
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/state-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    状態と操作の流れ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/common/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面の共通の決まり
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージの一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージ（インデックス管理）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージ（検索と検索結果）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages-indexing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージ（インデックス作成の実行）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/messages-index-ops/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスの書き出し・読み込み・ワークスペースのエラー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/index-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス一覧の管理
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/indexing-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成の実行
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/search-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/open-file/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元のファイルを開く
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元のフォルダ・元のファイル・ワークスペースがネットワークにあるとき
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/preview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    選択行のプレビュー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/search-tree/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索対象のツリー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/settings-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［設定］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/leftover-office/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    前回残った Office の確認
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面の実装構成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/responsiveness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面を固まらせない待たせ方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_7_20" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../gui/screens/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面設計（現行）
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_7_20" id="__nav_3_7_20_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_7_20_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_7_20">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    画面設計（現行）
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/screens/window/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    本体・共通の状態
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/screens/index-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［インデックス管理］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/screens/search-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［検索］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../gui/screens/settings-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［設定］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発の進め方
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_8" id="__nav_3_8_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    開発の進め方
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    テストの実行
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../perf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    性能とリソースの計測のしかた
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../perf-check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速さの回帰テストと上限の決め方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pre-commit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    コミット前に動く検査
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unit-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（インデックスと検索）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unit-indexer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（インデックス作成）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unit-office/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（Office）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    .xlsx の試験ブックの山
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    .xlsx の試験ブックの山
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#ねらい" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ねらい
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#置き場と作り方" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        置き場と作り方
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="置き場と作り方">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ほかの道具で作ったブック" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ほかの道具で作ったブック
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#期待の表manifesttsv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        期待の表（manifest.tsv）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#軸と値の一覧" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        軸と値の一覧
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="軸と値の一覧">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#書式" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        書式
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#値" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        値
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#セルの持ち方" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        セルの持ち方
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ブックとシートの作り" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ブックとシートの作り
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#保存の形と-zip-の書き方" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        保存の形と ZIP の書き方
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#範囲の外" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        範囲の外
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#excel-に回す理由ごとのブック" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Excel に回す理由ごとのブック
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#足し方" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        足し方
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../unit-checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（検査と道具）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gui-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面のテストと確認
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../gui-smoke/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面のスモークテスト
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/hsgwa/tebunko/blob/main/.github/CONTRIBUTING.ja.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    貢献のしかた
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    関数一覧
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    関数一覧
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（設定・ファイル）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/indexer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（インデックス作成）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/tsv/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（TSV と本文インデックス）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../reference/search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（検索・スレッド・元のファイル・画面）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#ねらい" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ねらい
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#置き場と作り方" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        置き場と作り方
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="置き場と作り方">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ほかの道具で作ったブック" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ほかの道具で作ったブック
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#期待の表manifesttsv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        期待の表（manifest.tsv）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#軸と値の一覧" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        軸と値の一覧
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="軸と値の一覧">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#書式" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        書式
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#値" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        値
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#セルの持ち方" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        セルの持ち方
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ブックとシートの作り" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ブックとシートの作り
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#保存の形と-zip-の書き方" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        保存の形と ZIP の書き方
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#範囲の外" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        範囲の外
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#excel-に回す理由ごとのブック" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Excel に回す理由ごとのブック
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#足し方" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        足し方
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="xlsx-の試験ブックの山">.xlsx の試験ブックの山<a class="headerlink" href="#xlsx-の試験ブックの山" title="Permanent link">&para;</a></h1>
+<p>扱うこと: C# の部品の .xlsx の読み手（<code>scripts/native/XlsxReader.cs</code>・<code>XlsxFormat.cs</code>）が Excel と同じ字を作るかを確かめる、合成の試験ブックの山（<code>tests/testdata/xlsx_answers/</code>）の仕様。変える軸と値の一覧、どのブックがどの値を持つか、期待の表（<code>manifest.tsv</code>）、作り直し方。扱わないこと: 読み手そのものの規則（<a href="../../structure/native/">C# の部品（DLL）</a>）、影の運転の道具の使い方（<a href="../unit-office/">単体テスト（Office）</a>）。先に読むページ: <a href="../unit-office/">単体テスト（Office）</a>。</p>
+<h2 id="ねらい">ねらい<a class="headerlink" href="#ねらい" title="Permanent link">&para;</a></h2>
+<p>読み手は Excel のテキスト保存の字（今の字の型。答えは <code>save/</code>）と、<code>Local:=True</code> を付けた字（画面の表示の字の型。答えは <code>local/</code>）をまねる。どちらも Excel（日本語の Excel 16）が出した字を正とし、読み手が同じ字を作れないブックは、理由を付けて Excel に回す。試験ブックの山は、この 2 つのことを Excel の答えで確かめるための入力で、読み手の品質の保証になる。</p>
+<ul>
+<li>書式 × 値の組は、読み手が読む見込みのものを表のブック（<code>nf_*</code>）にまとめる。1 つでも読めない組があるとブック全部が Excel に回るので、回す見込みの組は理由ごとの小さいブック（<code>rr_*</code>・<code>nf_locale_*</code>）に分ける。</li>
+<li>食い違いが見つかった書式の族は、族ごとに 1 冊にする。読み手を直すか Excel に回すかが族ごとに決まり、ほかのブックの期待が動かない。</li>
+<li>ブックの作り・セルの持ち方・保存の形・ZIP の書き方・ほかの道具の形は、1 つの軸に 1 冊の小さいブックにする。</li>
+</ul>
+<h2 id="置き場と作り方">置き場と作り方<a class="headerlink" href="#置き場と作り方" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart LR
+    spec["xlsx_corpus_spec.ps1&lt;br&gt;xlsx_corpus_excel_spec.ps1&lt;br&gt;（仕様の表）"] --&gt; gen["make_xlsx_corpus.ps1"]
+    gen --&gt; corpus["corpus/&lt;br&gt;（合成のブック）"]
+    gen --&gt; manifest["manifest.tsv&lt;br&gt;（全部のブックの期待）"]
+    corpus --&gt; excel["Excel（COM）"]
+    excel --&gt; answers["save/・local/&lt;br&gt;（Excel の答え）"]
+    manifest --&gt; tests["読み手のテスト・答えのテスト・影の運転の道具のテスト"]
+    answers --&gt; tests</code></pre>
+<table>
+<thead>
+<tr>
+<th>場所（<code>tests/testdata/</code>）</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>xlsx_answers/books/</code>・<code>reroute/</code></td>
+<td>前からある試験ブック（<code>make_xlsx_answers.ps1</code> が作る。期待の表の行は手で書く）</td>
+</tr>
+<tr>
+<td><code>xlsx_answers/corpus/</code></td>
+<td>合成の試験ブック（<code>make_xlsx_corpus.ps1</code> が作る。ZIP を直に書くもの・Excel で作るもの・ほかの道具で作ったもの）</td>
+</tr>
+<tr>
+<td><code>xlsx_answers/save/&lt;ブック&gt;/</code>・<code>local/&lt;ブック&gt;/</code></td>
+<td>Excel の答え（シートごとの TSV。ファイル名はシート名を製品のインデックスのファイル名と同じ決まりで符号化したもの。中身のあるシートが無いブックはフォルダも無い）</td>
+</tr>
+<tr>
+<td><code>xlsx_answers/manifest.tsv</code></td>
+<td>全部の試験ブックの期待の表（下の「期待の表」）</td>
+</tr>
+<tr>
+<td><code>make_xlsx_corpus.ps1</code></td>
+<td>合成の試験ブックと、その答え・期待の表の行を作る</td>
+</tr>
+<tr>
+<td><code>xlsx_corpus_spec.ps1</code>・<code>xlsx_corpus_excel_spec.ps1</code></td>
+<td>仕様の表（値の並び・書式の文法・ブックの定義。Excel で作るブックの手順）</td>
+</tr>
+<tr>
+<td><code>xlsx_answers_lib.ps1</code></td>
+<td>答えを作る道具（<code>make_xlsx_answers.ps1</code> と共通）</td>
+</tr>
+</tbody>
+</table>
+<p>作り直しは、Excel の入った PC で次を流す。</p>
+<div class="highlight"><pre><span></span><code><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">tests</span><span class="p">\</span><span class="n">testdata</span><span class="p">\</span><span class="n">make_xlsx_corpus</span><span class="p">.</span><span class="n">ps1</span>
+</code></pre></div>
+<ul>
+<li>ブックごとに「仕様の印」（ZIP を直に書くブックは書くバイト列、Excel で作るブックは作る手順の文、ほかの道具のブックはファイル）の SHA-256 を <code>manifest.tsv</code> に書く。前と印が同じブックは作り直さない（バイナリの差分を出さない）。印が変わったブックだけ、答えも作り直す。</li>
+<li><code>-Only &lt;名前&gt;</code>（ワイルドカード・<code>,</code> で複数）は名前に合うブックだけ、<code>-Force</code> は印が同じでも作り直す、<code>-NoExcel</code> は ZIP を直に書くブックと期待の表だけ、<code>-ManifestOnly</code> は期待の表だけを書き直す。作り終えていないブック（Excel を使わなかったなど）は、期待の表の印を前のまま（無ければ <code>pending</code>）にし、次に作り直す。</li>
+<li>ZIP を直に書くブックは、時刻を固定し、乱数は種を決めたもの（同じ仕様なら同じバイト列）。<code>docProps\core.xml</code> を書かないので、作成者名は入らない。</li>
+<li>Excel で作るブックは一時フォルダで作り、<code>scrub_personal.ps1</code> で作成者名・保存先のパス・プリンターの設定・コメントの作成者の表示名を取り除いてから置く（<a href="https://github.com/hsgwa/tebunko/blob/main/tests/testdata/README.md">tests/testdata/README.md</a> の「生成」）。</li>
+<li>Excel を起こす間だけ Office のユーザー名を <code>test</code> にし、Excel を止めた後に元に戻す（<code>office_user.ps1</code>。<code>make_testdata.ps1</code> と同じやり方。控えは <code>make_xlsx_answers.ps1</code> と同じ <code>%TEMP%\tebunko_xlsx_answers_office_user.json</code>）。<code>Application.UserName</code> には書かない（書くとレジストリに残り、使う人の Office のユーザー名が変わったままになる）。</li>
+<li>Excel は自分で起こした 1 本だけを使い、終わりにその Process だけを止める（名前では止めない）。空きメモリが 1 GB を切ったら止まる。</li>
+<li>Excel が開けないブック（仕様の誤り）は、答えを作らずに警告を出して続ける。書式コードは Excel が受け付けるものだけにする（受け付けない書式が 1 つでもあると、Excel はブックを開かない）。</li>
+<li>この PC の Excel（日本語）は、COM の <code>Range.NumberFormat</code> も地域の設定の書き方（<code>G/標準</code>・<code>[赤]</code>）で受け渡しする。Excel で作るブックで書式を付けるときは <code>NumberFormatLocal</code> を使う。<code>Value2</code> は、前に渡した値の型に引きずられて落ちることがあるので、1 つの値は IDispatch で直に置く（<code>setCorpusValue</code>）。</li>
+</ul>
+<h3 id="ほかの道具で作ったブック">ほかの道具で作ったブック<a class="headerlink" href="#ほかの道具で作ったブック" title="Permanent link">&para;</a></h3>
+<p><code>corpus/tool_openpyxl*.xlsx</code> は openpyxl 3.1.5（Python 3.15）で作った固定の入力で、生成器は作らずに印だけを数える。作り直すときは次のスクリプトを流し、できたファイルを <code>corpus/</code> に置いて <code>make_xlsx_corpus.ps1</code> を流す（作成者は <code>test</code>）。xlsxwriter・LibreOffice・Google スプレッドシートの形は、<code>docProps/app.xml</code>・<code>calcPr</code>・式の保存値などの特徴を ZIP を直に書いてまねる（<code>tool_*_like</code>）。</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># python make_openpyxl.py &lt;出力フォルダ&gt;</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span><span class="o">,</span><span class="w"> </span><span class="nn">openpyxl</span>
+<span class="n">FIXED</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">new_book</span><span class="p">():</span>
+    <span class="n">wb</span> <span class="o">=</span> <span class="n">openpyxl</span><span class="o">.</span><span class="n">Workbook</span><span class="p">()</span>
+    <span class="n">wb</span><span class="o">.</span><span class="n">properties</span><span class="o">.</span><span class="n">creator</span> <span class="o">=</span> <span class="n">wb</span><span class="o">.</span><span class="n">properties</span><span class="o">.</span><span class="n">lastModifiedBy</span> <span class="o">=</span> <span class="s2">"test"</span>
+    <span class="n">wb</span><span class="o">.</span><span class="n">properties</span><span class="o">.</span><span class="n">created</span> <span class="o">=</span> <span class="n">wb</span><span class="o">.</span><span class="n">properties</span><span class="o">.</span><span class="n">modified</span> <span class="o">=</span> <span class="n">FIXED</span>
+    <span class="k">return</span> <span class="n">wb</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">values_book</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>          <span class="c1"># 値と書式（文字・整数・小数・真偽・0.00・#,##0・0%・"約"0・0.00E+00・日付・時刻・和暦・@・# ?/?）</span>
+    <span class="n">wb</span> <span class="o">=</span> <span class="n">new_book</span><span class="p">();</span> <span class="n">ws</span> <span class="o">=</span> <span class="n">wb</span><span class="o">.</span><span class="n">active</span><span class="p">;</span> <span class="n">ws</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"openpyxl"</span>
+    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="p">[(</span><span class="s2">"文字"</span><span class="p">,</span> <span class="s2">"abc"</span><span class="p">,</span> <span class="s2">"全角ＡＢＣ"</span><span class="p">,</span> <span class="s2">" 前後 "</span><span class="p">,</span> <span class="s2">"改行</span><span class="se">\n</span><span class="s2">あり"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"整数"</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1234567890123</span><span class="p">),</span>
+                <span class="p">(</span><span class="s2">"小数"</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">,</span> <span class="mf">1234.5678</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.0004</span><span class="p">,</span> <span class="mf">1e-10</span><span class="p">),</span> <span class="p">(</span><span class="s2">"真偽"</span><span class="p">,</span> <span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">)]:</span>
+        <span class="n">ws</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+    <span class="n">formats</span> <span class="o">=</span> <span class="p">[(</span><span class="s2">"0.00"</span><span class="p">,</span> <span class="mf">1234.5678</span><span class="p">),</span> <span class="p">(</span><span class="s2">"#,##0"</span><span class="p">,</span> <span class="o">-</span><span class="mf">1234.5678</span><span class="p">),</span> <span class="p">(</span><span class="s2">"0%"</span><span class="p">,</span> <span class="mf">0.125</span><span class="p">),</span> <span class="p">(</span><span class="s1">'"約"0'</span><span class="p">,</span> <span class="mf">99.5</span><span class="p">),</span> <span class="p">(</span><span class="s2">"0.00E+00"</span><span class="p">,</span> <span class="mf">12345.678</span><span class="p">),</span>
+               <span class="p">(</span><span class="s2">"yyyy/mm/dd"</span><span class="p">,</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2025</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span> <span class="p">(</span><span class="s2">"h:mm:ss"</span><span class="p">,</span> <span class="n">datetime</span><span class="o">.</span><span class="n">time</span><span class="p">(</span><span class="mi">18</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">15</span><span class="p">)),</span>
+               <span class="p">(</span><span class="s2">"yyyy/m/d h:mm"</span><span class="p">,</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2025</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">18</span><span class="p">,</span> <span class="mi">0</span><span class="p">)),</span> <span class="p">(</span><span class="s1">'[$-411]ggge"年"m"月"d"日"'</span><span class="p">,</span> <span class="n">datetime</span><span class="o">.</span><span class="n">date</span><span class="p">(</span><span class="mi">2019</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">1</span><span class="p">)),</span>
+               <span class="p">(</span><span class="s2">"@"</span><span class="p">,</span> <span class="mi">123</span><span class="p">),</span> <span class="p">(</span><span class="s2">"# ?/?"</span><span class="p">,</span> <span class="mf">1.25</span><span class="p">)]</span>
+    <span class="n">r</span> <span class="o">=</span> <span class="n">ws</span><span class="o">.</span><span class="n">max_row</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">fmt</span><span class="p">,</span> <span class="n">value</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">formats</span><span class="p">):</span>
+        <span class="n">ws</span><span class="o">.</span><span class="n">cell</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="n">r</span> <span class="o">+</span> <span class="n">i</span><span class="p">,</span> <span class="n">column</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="n">fmt</span><span class="p">)</span>
+        <span class="n">ws</span><span class="o">.</span><span class="n">cell</span><span class="p">(</span><span class="n">row</span><span class="o">=</span><span class="n">r</span> <span class="o">+</span> <span class="n">i</span><span class="p">,</span> <span class="n">column</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">value</span><span class="o">=</span><span class="n">value</span><span class="p">)</span><span class="o">.</span><span class="n">number_format</span> <span class="o">=</span> <span class="n">fmt</span>
+    <span class="n">wb</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">formula_book</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>         <span class="c1"># 式（openpyxl は保存値を書かない: &lt;f&gt;A1*2&lt;/f&gt;&lt;v/&gt;）</span>
+    <span class="n">wb</span> <span class="o">=</span> <span class="n">new_book</span><span class="p">();</span> <span class="n">ws</span> <span class="o">=</span> <span class="n">wb</span><span class="o">.</span><span class="n">active</span><span class="p">;</span> <span class="n">ws</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"式"</span>
+    <span class="n">ws</span><span class="p">[</span><span class="s2">"A1"</span><span class="p">],</span> <span class="n">ws</span><span class="p">[</span><span class="s2">"A2"</span><span class="p">],</span> <span class="n">ws</span><span class="p">[</span><span class="s2">"B1"</span><span class="p">],</span> <span class="n">ws</span><span class="p">[</span><span class="s2">"B2"</span><span class="p">],</span> <span class="n">ws</span><span class="p">[</span><span class="s2">"C1"</span><span class="p">]</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"=A1*2"</span><span class="p">,</span> <span class="s2">"=SUM(A1:A2)"</span><span class="p">,</span> <span class="s1">'="x"&amp;A1'</span>
+    <span class="n">wb</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+
+<span class="k">def</span><span class="w"> </span><span class="nf">isodate_book</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>         <span class="c1"># iso_dates（t="d" のセル）</span>
+    <span class="n">wb</span> <span class="o">=</span> <span class="n">new_book</span><span class="p">();</span> <span class="n">wb</span><span class="o">.</span><span class="n">iso_dates</span> <span class="o">=</span> <span class="kc">True</span><span class="p">;</span> <span class="n">ws</span> <span class="o">=</span> <span class="n">wb</span><span class="o">.</span><span class="n">active</span><span class="p">;</span> <span class="n">ws</span><span class="o">.</span><span class="n">title</span> <span class="o">=</span> <span class="s2">"日付"</span>
+    <span class="n">ws</span><span class="p">[</span><span class="s2">"A1"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"日付"</span><span class="p">;</span> <span class="n">ws</span><span class="p">[</span><span class="s2">"B1"</span><span class="p">]</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2025</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">30</span><span class="p">);</span> <span class="n">ws</span><span class="p">[</span><span class="s2">"B1"</span><span class="p">]</span><span class="o">.</span><span class="n">number_format</span> <span class="o">=</span> <span class="s2">"yyyy/m/d h:mm"</span>
+    <span class="n">wb</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+
+<span class="n">out</span> <span class="o">=</span> <span class="n">sys</span><span class="o">.</span><span class="n">argv</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+<span class="n">values_book</span><span class="p">(</span><span class="n">out</span> <span class="o">+</span> <span class="s2">"/tool_openpyxl.xlsx"</span><span class="p">);</span> <span class="n">formula_book</span><span class="p">(</span><span class="n">out</span> <span class="o">+</span> <span class="s2">"/tool_openpyxl_formula.xlsx"</span><span class="p">);</span> <span class="n">isodate_book</span><span class="p">(</span><span class="n">out</span> <span class="o">+</span> <span class="s2">"/tool_openpyxl_isodate.xlsx"</span><span class="p">)</span>
+</code></pre></div>
+<h2 id="期待の表manifesttsv">期待の表（<code>manifest.tsv</code>）<a class="headerlink" href="#期待の表manifesttsv" title="Permanent link">&para;</a></h2>
+<p>BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブックも含む）。テストは冊数・理由・印をここから取り、テストに書き写さない。前からある試験ブック（<code>books/</code>・<code>reroute/</code>）の行は手で書き（ブックを足したら行も足す）、<code>make_xlsx_corpus.ps1</code> はそのまま写す。合成の山（<code>corpus/</code>）の行は <code>make_xlsx_corpus.ps1</code> が仕様の表から書く。中身のあるシートが無いブック（Excel が答えを書かない）と、Excel が開かない書式のブックは、<code>answers</code> を <code>-</code> にする。</p>
+<table>
+<thead>
+<tr>
+<th>列</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>book</code></td>
+<td><code>xlsx_answers/</code> からの相対パス</td>
+</tr>
+<tr>
+<td><code>expect</code></td>
+<td><code>read</code>（C# の読み手が読み、答えと同じ字）か <code>reroute: &lt;理由&gt;</code>（読まずに Excel に回す。末尾の <code>*</code> は前方一致）</td>
+</tr>
+<tr>
+<td><code>flags</code></td>
+<td>読み手の印（<code>foreign</code> = Excel 以外の道具のブック・<code>volatile</code> = 揮発性の関数・<code>cf-numfmt</code> = 表示形式を変える条件付き書式・<code>objects</code> = 図形などの読み手が要る）。<code>pclocale</code> は PC の地域の設定で結果が変わるブック（テストの冊数に入れない）</td>
+</tr>
+<tr>
+<td><code>answers</code></td>
+<td>ある答え（<code>save</code>・<code>local</code>・<code>display</code>）</td>
+</tr>
+<tr>
+<td><code>except</code></td>
+<td>同じにできないと決めたセル（<code>&lt;シート&gt;!&lt;セル&gt;</code>）。テストは除いて比べ、違うままであることも確かめる</td>
+</tr>
+<tr>
+<td><code>findmiss</code></td>
+<td><code>local</code> の字で Excel の検索（<code>Range.Find</code>）をしても当たらないと分かっているセル。<code>*</code> はブック全部を確かめない（<code>Local:=True</code> のテキスト保存と画面の表示が、暦（ヒジュラ暦・仏暦）やタイ語の名前でわざと違うブック）</td>
+</tr>
+<tr>
+<td><code>maker</code></td>
+<td>作り方（<code>legacy</code>・<code>zip</code>・<code>excel</code>・<code>roundtrip</code>・<code>fixed</code>）</td>
+</tr>
+<tr>
+<td><code>spec</code></td>
+<td>仕様の印</td>
+</tr>
+<tr>
+<td><code>dims</code></td>
+<td>持っている軸の値の ID（下の表）</td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td>説明</td>
+</tr>
+</tbody>
+</table>
+<p>使うテスト:</p>
+<ul>
+<li><code>tests/tebunko/core/native_xlsx.Tests.ps1</code> … 答えのあるブックを今の字の型と画面の表示の字の型で読み、<code>save/</code>・<code>local/</code> と比べる。期待・理由・印を確かめる。ファイルと表の行が 1 対 1 であることも確かめる。</li>
+<li><code>tests/tebunko/indexer/xlsx_answers.Tests.ps1</code> … 答えがそろっていること・個人の情報が残っていないこと（<code>Io</code>）。今の製品の経路で読んで <code>save/</code> と同じ字・<code>local/</code> の字で <code>Range.Find</code> が当たること（<code>Office</code>）。<code>Range.Find</code> はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（<code>dims</code> の先頭の語）ごとに <code>manifest.tsv</code> の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 <code>TEBUNKO_XLSX_FIND_ALL=1</code> を付けて流す。</li>
+<li><code>tests/tools/compare_xlsx_paths.Tests.ps1</code> … 影の運転の道具の冊数・Excel に回す理由の数を、表から数えたものと比べる。</li>
+</ul>
+<h2 id="軸と値の一覧">軸と値の一覧<a class="headerlink" href="#軸と値の一覧" title="Permanent link">&para;</a></h2>
+<p><code>dims</code> の ID ごとに、その値を持つブック。<code>books/</code>・<code>reroute/</code> は前からある試験ブック、ほかは <code>corpus/</code>。</p>
+<h3 id="書式">書式<a class="headerlink" href="#書式" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>軸</th>
+<th>値</th>
+<th>ブック（<code>dims</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>組み込みの番号</td>
+<td>0〜22・27〜58（C# の表にあるもの。東アジアの 27〜36・50〜58 を含む）× 数値と日付、1904 年起点</td>
+<td><code>nf_builtin</code>・<code>nf_builtin_1904</code>・<code>matrix_number</code>（<code>nf.builtin</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>書式コードの無い 23〜26・59〜163（東アジアの 59〜81 を含む）</td>
+<td><code>nf_builtin_unknown</code>（<code>nf.builtin.unknown</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>組み込みの番号に書式コードも書いたもの</td>
+<td><code>builtin_override</code>・<code>nf_builtin_override</code>（<code>nf.builtin.override</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>組み込みの 41〜44 番（会計）に <code>\</code> の無い書式コードを書いたもの（日本語の形・英語の形）</td>
+<td><code>nf_builtin_4144_ja</code>・<code>nf_builtin_4144_us</code>（<code>nf.builtin.override.acct</code>）</td>
+</tr>
+<tr>
+<td>ユーザー定義の文法</td>
+<td>1〜4 区切り・色・接頭と接尾の文字・整数と小数の桁（<code>0</code> <code>#</code> <code>?</code>）・千単位の <code>,</code> と割る <code>,</code>・<code>%</code>・<code>_x</code>・<code>*x</code>（種を決めて 400 個）</td>
+<td><code>nf_num_0</code>〜<code>nf_num_3</code>（<code>nf.num.grammar</code> ほか）</td>
+</tr>
+<tr>
+<td></td>
+<td>整数の桁の無い書式（<code>.00</code>・<code>.0,</code>・<code>.##</code>・<code>.0%</code>）</td>
+<td><code>nf_no_int_digits</code>（<code>nf.noint</code>）</td>
+</tr>
+<tr>
+<td>指数</td>
+<td><code>E+</code> <code>E-</code> <code>e+</code> <code>e-</code>・仮数と指数の桁</td>
+<td><code>nf_exponent</code>（<code>nf.exponent</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>指数の区切りの千単位で割る <code>,</code>（<code>0.,E+0</code>・<code>0,E+0</code>）</td>
+<td><code>nf_exponent_scale</code>（<code>nf.exponent.scale</code>）</td>
+</tr>
+<tr>
+<td>分数</td>
+<td><code>?/?</code>・<code>??/??</code>・<code>#/8</code>・<code>/100</code>・整数の部分の有無</td>
+<td><code>nf_fraction</code>（<code>nf.fraction</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>整数の部分に 2 桁以上の <code>0</code>・<code>?</code>（<code>00 ?/?</code>・<code>0,000 ?/?</code>）</td>
+<td><code>nf_fraction_intdigits</code>（<code>nf.fraction.intdigits</code>）</td>
+</tr>
+<tr>
+<td><code>%</code>・<code>‰</code>・割る <code>,</code></td>
+<td><code>0%</code>・<code>0‰</code>（文字）・<code>#,##0,,</code></td>
+<td><code>nf_percent_scale</code>・<code>nf_percent_large</code>（<code>nf.percent</code>・<code>nf.permille</code>・<code>nf.scale</code>・<code>nf.percent.large</code>）</td>
+</tr>
+<tr>
+<td>条件</td>
+<td><code>[&gt;=100]</code>・<code>[&lt;0]</code>・<code>[=1]</code>・<code>[&lt;&gt;0]</code>・色と条件の順</td>
+<td><code>nf_condition</code>（<code>nf.condition</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>条件と <code>@</code> の区切り（<code>[&lt;0]0;@</code>・<code>[=0]"zero";@</code>）</td>
+<td><code>nf_condition_at</code>・<code>cond_at</code>（<code>nf.condition.at</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>条件の無い区切りが 2 つ以上（<code>[=-1]"マイナス一";0;0</code>）</td>
+<td><code>rr_condrest</code>（<code>nf.condition.rest</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>2 区切りで、境目が 0 以下の条件と負号（<code>[&gt;0]0;-0</code>・<code>[&gt;0]0;"▲"0</code>・<code>[&lt;-5]0;0</code>・<code>[&lt;=-1]"a";"b"</code>・1904 年起点の <code>[&gt;0]h:mm;-h:mm</code>）</td>
+<td><code>nf_cond2_sign</code>・<code>nf_cond2_sign1904</code>（<code>nf.condition.sign</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>負の区切りで 0 に丸まる負の値（<code>[&lt;=0]"▲"0;0</code>・<code>[&gt;=0]"a"0;[&lt;-10]"b"0;"c"0</code>。条件の区切り 1 つだけの <code>[&lt;=0]0</code> は、絶対値で選び直すとどの条件にも合わないので回す）</td>
+<td><code>nf_cond_round_zero</code>・<code>rr_cond_round_zero_single</code>（<code>nf.condition.roundzero</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>境目の値が 15 桁を超える（<code>[&gt;1.0000000000000002]</code>・<code>[&lt;12345678901234567]</code>）</td>
+<td><code>nf_condition_digits</code>（<code>nf.condition.digits</code>）</td>
+</tr>
+<tr>
+<td>色</td>
+<td><code>[Red]</code>・<code>[Color10]</code>・大文字と小文字</td>
+<td><code>nf_color</code>（<code>nf.color</code>）</td>
+</tr>
+<tr>
+<td>通貨と言語（数値の区切り）</td>
+<td><code>[$¥-411]</code>・<code>[$€-407]</code>・<code>[$₩-412]</code>・会計</td>
+<td><code>nf_currency</code>（<code>nf.currency</code>・<code>nf.locale.num</code>）</td>
+</tr>
+<tr>
+<td>言語の指定（数値の区切り）</td>
+<td>字に効かないもの（<code>[$-1000000]</code>・<code>[$-1010409]</code>・<code>[$-ja-JP]</code>・<code>[$-en-US]</code>）</td>
+<td><code>nf_numeral</code>（<code>nf.locale.numeral</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>数字の形を変えるもの（<code>[$-2000000]</code>・<code>[$-2010000]</code>・<code>[$-3000000]</code>・<code>[$-D07041E]</code>）・システムの日付と時刻（<code>[$-x-sysdate]0</code>・<code>[$-x-systime]0</code>）</td>
+<td><code>rr_numeral_shape</code>・<code>rr_sysdate_number</code>（<code>nf.locale.numeral.shape</code>・<code>nf.locale.numeral.system</code>）</td>
+</tr>
+<tr>
+<td>文字の部品</td>
+<td><code>\</code> の文字・<code>"…"</code>・<code>_x</code>・<code>*x</code>・<code>!</code></td>
+<td><code>nf_literal</code>（<code>nf.literal</code>・<code>nf.escape</code>・<code>nf.pad</code>・<code>nf.fill</code>）</td>
+</tr>
+<tr>
+<td>標準</td>
+<td><code>General</code> の大文字と小文字・文字を付けたもの</td>
+<td><code>nf_general</code>（<code>nf.general</code>）</td>
+</tr>
+<tr>
+<td>区切り</td>
+<td>空の区切り・<code>;;;</code>・文字の区切り</td>
+<td><code>nf_sections</code>（<code>nf.sections</code>）</td>
+</tr>
+<tr>
+<td>文字（<code>@</code>）</td>
+<td><code>@</code> と文字・数値・真偽・エラー</td>
+<td><code>nf_text</code>・<code>matrix_text</code>（<code>nf.text</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>結果が 255 文字を超える</td>
+<td><code>nf_text_long</code>（<code>nf.text.long</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>日本語の既定の書式で <code>;@</code> で終わるもの × 文字と真偽（最後の <code>@</code> の区切りで読む）</td>
+<td><code>nf_at_default</code>（<code>nf.at.default</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>2・3 つの区切りの最後に <code>@</code>（<code>0;@</code>・<code>0;-0;@</code>・<code>0;@,</code>・<code>0;@"0"</code>）× 文字・真偽・数</td>
+<td><code>nf_at_last</code>（<code>nf.at.last</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td><code>@</code> が最後でない区切りにある書式・文字の区切りに数の部品（<code>0</code>・<code>#</code>・<code>?</code>・<code>.</code>・<code>%</code>・<code>/</code>）がある書式の文字（<code>0;0@</code>・<code>0;@%</code>。Excel はこの書式のブックを開かないので答えは無い）</td>
+<td><code>at_not_last</code>・<code>rr_textpart</code>（<code>nf.at.notlast</code>・<code>nf.at.textpart</code>）</td>
+</tr>
+<tr>
+<td>漢数字</td>
+<td><code>[DBNum1]</code>〜<code>[DBNum3]</code> の数値・<code>[$-411]</code> との順</td>
+<td><code>nf_dbnum</code>（<code>nf.dbnum</code>）・<code>nf_dbnum_large</code>（<code>nf.dbnum.large</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>標準の小さい値（桁を並べた字が 255 文字まで・超えるもの）</td>
+<td><code>nf_dbnum_general_small</code>・<code>rr_dbnum_general_tiny</code>（<code>nf.dbnum.small</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>411 でない言語の指定（<code>804</code>・<code>409</code>・<code>412</code>・<code>1010411</code>）の数値の区切り（中国語の漢数字・算用数字のままなどになるので回す）</td>
+<td><code>rr_dbnum_locale_num</code>（<code>nf.dbnum.locale.num</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td><code>[DBNum3]</code> の日付・時刻、<code>[DBNum3]</code> と <code>[$-411]</code> の名前・日本語の月名、<code>[DBNum3]</code> と <code>[$-409]</code> の日付、<code>[DBNum1]</code>・<code>[DBNum2]</code> と <code>[$-411]</code> の日付</td>
+<td><code>nf_dbnum_date</code>（<code>nf.dbnum.date3</code>）・<code>nf_dbnum3_locale_date</code>・<code>rr_dbnum3_monthname</code>・<code>rr_dbnum3_409_date</code>・<code>rr_dbnum12_locale_date</code>（<code>nf.dbnum.locale.date</code>）</td>
+</tr>
+<tr>
+<td>日付</td>
+<td><code>y</code>・<code>yy</code>・<code>yyyy</code>・<code>m</code>〜<code>mmmmm</code>・<code>d</code>〜<code>dddd</code>・<code>aaa</code>・<code>aaaa</code> × 言語なし・<code>[$-411]</code>・<code>[$-409]</code> × 1900 年起点と 1904 年起点</td>
+<td><code>nf_date_none</code>・<code>nf_date_411</code>・<code>nf_date_409</code>（と <code>1904</code>。<code>nf.date</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>仏暦の年 <code>b</code>・<code>bb</code>・<code>bbbb</code></td>
+<td><code>nf_buddhist</code>（<code>nf.buddhist</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>9999 年 12 月 31 日を超えて丸め上がる値</td>
+<td><code>nf_date_roundup</code>・<code>nf_date_roundup1904</code>（<code>nf.date.roundup</code>）</td>
+</tr>
+<tr>
+<td>時刻</td>
+<td><code>h</code>・<code>hh</code>・<code>m</code>・<code>mm</code>・<code>s</code>・<code>ss</code>・<code>AM/PM</code>・<code>A/P</code>・<code>[$-411]</code> の午前/午後・秒の小数</td>
+<td><code>nf_time</code>・<code>nf_time1904</code>（<code>nf.time</code>・<code>nf.ampm</code>・<code>nf.subsecond</code>）</td>
+</tr>
+<tr>
+<td>経過時間</td>
+<td><code>[h]</code>・<code>[m]</code>・<code>[s]</code>・秒の小数・負の値・大きい値</td>
+<td><code>nf_elapsed</code>・<code>nf_elapsed1904</code>・<code>nf_elapsed_large</code>（<code>nf.elapsed</code>）</td>
+</tr>
+<tr>
+<td>和暦</td>
+<td><code>g</code>・<code>gg</code>・<code>ggg</code>・<code>e</code>・<code>ee</code>・<code>r</code>・<code>rr</code></td>
+<td><code>nf_era</code>・<code>nf_era1904</code>（<code>nf.era</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td><code>[$-409]</code> の区切りの <code>g</code>・<code>e</code>・<code>r</code> × 元号の境目</td>
+<td><code>nf_era_409</code>（<code>nf.era.409</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td>元年（Excel の既定の和暦の書式。<code>formatCode</code> は <code>[$]…</code>、<code>x16r2:formatCode16</code> に <code>[$-ja-JP-x-gannen]…</code>）× 元年の日付とほかの年の日付（和暦の年が 1 の値があると回す。元年でない <code>formatCode16</code> は読む）</td>
+<td><code>rr_xl_gannen</code>・<code>gannen_format16</code>・<code>gannen_years</code>・<code>book_views</code>（<code>nf.gannen</code>・<code>nf.formatcode16</code>）</td>
+</tr>
+<tr>
+<td>言語の指定（日付の区切り）</td>
+<td><code>[$-411]</code>・<code>[$-409]</code>（読む）</td>
+<td><code>locale_names</code>・<code>nf_date_411</code>・<code>nf_date_409</code></td>
+</tr>
+<tr>
+<td></td>
+<td>1 つ目の区切りだけに <code>[$-409]</code>（<code>[$-409]aaa;aaa</code>・<code>[$-409]h:mm A/P;h:mm A/P</code>）× 1900 年起点と 1904 年起点</td>
+<td><code>nf_locale_first_section</code>・<code>nf_locale_first_section1904</code>（<code>nf.locale.firstsection</code>）</td>
+</tr>
+<tr>
+<td></td>
+<td><code>804</code>・<code>404</code>・<code>412</code>・<code>407</code>・<code>40C</code>・<code>809</code>・<code>41E</code>・<code>ja-JP</code>・<code>en-US</code>・<code>ja-JP-x-gannen</code>・<code>1010409</code>・<code>2000000</code>・<code>1000000</code>・<code>1060401</code>・<code>D07041E</code>・<code>x-sysdate</code>（言語ごとに 1 冊。Excel に回す）</td>
+<td><code>nf_locale_*</code>（<code>nf.locale.*</code>）</td>
+</tr>
+<tr>
+<td>システムの日付・時刻</td>
+<td><code>[$-F800]</code>・<code>[$-F400]</code></td>
+<td><code>system_date</code>（<code>nf.system</code>）</td>
+</tr>
+<tr>
+<td>Excel が書く形</td>
+<td>地域の設定の書式コード（<code>G/標準</code>・<code>[赤]</code>）と、ZIP を直に書いた書式を Excel が保存し直した形</td>
+<td><code>book_xl_local_formats</code>・<code>rt_*</code>（<code>nf.excel.normalized</code>・<code>form.excel.resave</code>）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="値">値<a class="headerlink" href="#値" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>軸</th>
+<th>値</th>
+<th>ブック</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 と -0</td>
+<td><code>0</code>・<code>-0</code>（<code>&lt;v&gt;-0&lt;/v&gt;</code>）</td>
+<td>数値の表のブック全部・<code>val_lexical</code></td>
+</tr>
+<tr>
+<td>とても小さい値・大きい値</td>
+<td><code>1E-300</code>・<code>2.2250738585072014E-308</code>・非正規化数・<code>1E+300</code>・<code>9.99999999999999E+307</code>・double の最大</td>
+<td>数値の表のブック・<code>nf_value_edges</code>・<code>val_double_max</code>・<code>val_lexical</code></td>
+</tr>
+<tr>
+<td>15〜17 桁</td>
+<td><code>123456789012345</code>〜<code>12345678901234567</code>・<code>0.30000000000000004</code></td>
+<td>数値の表のブック・<code>precision</code></td>
+</tr>
+<tr>
+<td>丸めの境目</td>
+<td><code>.5</code>・<code>.005</code>・<code>2.675</code>・<code>1.005</code>・<code>99.995</code></td>
+<td>数値の表のブック・<code>precision</code></td>
+</tr>
+<tr>
+<td>日付</td>
+<td>0・1・59・60・61（1900 年のうるう年の誤り）・2958465 と超える値・負の値・和暦の境目</td>
+<td>日付の表のブック</td>
+</tr>
+<tr>
+<td>1904 年起点</td>
+<td>日付・時刻・経過時間・組み込み</td>
+<td><code>*1904</code>・<code>book_xl_rtl_1904</code></td>
+</tr>
+<tr>
+<td>1 に近い時刻</td>
+<td><code>0.999988425925926</code>・<code>0.99999999</code>・秒の半分</td>
+<td><code>nf_time</code></td>
+</tr>
+<tr>
+<td><code>&lt;v&gt;</code> の書き方</td>
+<td><code>1.0</code>・<code>1e2</code>・<code>.5</code>・<code>5.</code>・<code>0001</code>・<code>1e-400</code>（<code>+1</code> は Excel が開かないので入れない）</td>
+<td><code>val_lexical</code>（<code>val.lexical</code>）</td>
+</tr>
+<tr>
+<td>真偽</td>
+<td><code>1</code>・<code>0</code>・<code>true</code>・<code>false</code> × 書式</td>
+<td><code>val_bool</code>・<code>nf_text</code></td>
+</tr>
+<tr>
+<td>エラー</td>
+<td><code>#NULL!</code>〜<code>#N/A</code>・<code>#GETTING_DATA</code>・<code>#BUSY!</code></td>
+<td><code>val_errors</code>・<code>nf_text</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>#SPILL!</code>・<code>#CALC!</code>（保存値は <code>#VALUE!</code> で、本当のエラーは値のメタデータ）</td>
+<td><code>book_xl_spill_errors</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="セルの持ち方">セルの持ち方<a class="headerlink" href="#セルの持ち方" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>軸</th>
+<th>値</th>
+<th>ブック</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>共有文字列と inlineStr</td>
+<td>同じ文字を両方で</td>
+<td><code>cell_strings</code></td>
+</tr>
+<tr>
+<td>リッチテキスト・ふりがな</td>
+<td><code>&lt;r&gt;</code>・<code>&lt;rPh&gt;</code>・<code>xml:space</code> の有無</td>
+<td><code>cell_rich_phonetic</code></td>
+</tr>
+<tr>
+<td>先頭の <code>'</code></td>
+<td><code>quotePrefix</code></td>
+<td><code>cell_quoteprefix</code></td>
+</tr>
+<tr>
+<td>特殊な文字</td>
+<td>制御文字（<code>_x0001_</code>）・<code>_x005F_</code>・サロゲートペア・絵文字・結合文字・右から左・ゼロ幅・CR・LF・タブ・NBSP</td>
+<td><code>cell_strings</code>・<code>probe_layout</code></td>
+</tr>
+<tr>
+<td>長い文字</td>
+<td>32,767 文字（上限ちょうど・サロゲートで終わる・共有文字列）</td>
+<td><code>cell_long</code></td>
+</tr>
+<tr>
+<td>数式</td>
+<td>保存値（数値・文字・真偽・エラー・空の文字）・共有・配列・動的配列・データテーブル・構造化参照</td>
+<td><code>cell_formulas</code>・<code>book_xl_formulas</code>・<code>book_xl_table</code></td>
+</tr>
+<tr>
+<td></td>
+<td>保存値の無い式・空の保存値（<code>&lt;v/&gt;</code>。openpyxl など）</td>
+<td><code>no_cached_value</code>・<code>empty_cached_value</code>・<code>tool_openpyxl_formula</code></td>
+</tr>
+<tr>
+<td></td>
+<td>揮発性の関数（答えは作らない）</td>
+<td><code>book_xl_volatile</code></td>
+</tr>
+<tr>
+<td>日付の型</td>
+<td><code>t="d"</code></td>
+<td><code>date_cell</code>・<code>rr_date_cell_iso</code>・<code>tool_openpyxl_isodate</code></td>
+</tr>
+<tr>
+<td>値の無いセル</td>
+<td>スタイルだけのセル・空の <code>&lt;v&gt;</code></td>
+<td><code>cell_empty_styled</code></td>
+</tr>
+<tr>
+<td>値のメタデータ・知らない型</td>
+<td><code>vm</code>・<code>t="x"</code></td>
+<td><code>rich_value</code>・<code>unknown_cell_type</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="ブックとシートの作り">ブックとシートの作り<a class="headerlink" href="#ブックとシートの作り" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>軸</th>
+<th>ブック</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>多いシート（120 枚）・変わったシート名（記号・空白・ファイル名に使えない字・<code>_x0041_</code>・31 文字）</td>
+<td><code>book_many_sheets</code>・<code>book_sheet_names</code></td>
+</tr>
+<tr>
+<td>非表示・完全に非表示のシート・空のシート・作業中のシートが非表示（<code>bookViews</code> の無いブックの先頭のシート）か見える（非表示の 1 枚目と作業中の 2 枚目）</td>
+<td><code>book_hidden_sheets</code>・<code>book_xl_hidden_sheets</code>・<code>book_empty</code>・<code>book_views</code>・<code>hidden_active_sheet</code>・<code>rr_hidden_active_sheet</code></td>
+</tr>
+<tr>
+<td>グラフシート・ダイアログのシート・マクロのシート</td>
+<td><code>book_xl_chartsheet</code>・<code>rr_dialog_sheet</code>・<code>form_xlsm_dialogsheet</code>・<code>macro_sheet</code>・<code>rr_intl_macro_sheet</code>・<code>form_xlsm_macrosheet</code></td>
+</tr>
+<tr>
+<td>離れたセル（<code>XFD1</code>・<code>C20000</code>）</td>
+<td><code>book_sparse</code></td>
+</tr>
+<tr>
+<td>結合・非表示の行と列・アウトライン・フィルタ・名前</td>
+<td><code>book_hidden_rowcol</code>・<code>book_xl_layout</code>・<code>book_defined_names</code>・<code>probe_layout</code></td>
+</tr>
+<tr>
+<td>テーブル（集計行）・外部リンク・ピボット</td>
+<td><code>book_xl_table</code>・<code>book_external_link</code>・<code>book_xl_pivot</code></td>
+</tr>
+<tr>
+<td>コメント・スレッドのコメント・入力規則・ハイパーリンク・画像と図形・ヘッダー/フッター</td>
+<td><code>book_xl_comments</code>・<code>book_xl_validation_links</code>・<code>book_xl_images_shapes</code>・<code>book_xl_headerfooter</code>・<code>objects</code></td>
+</tr>
+<tr>
+<td>保護・条件付き書式（表示形式を変えるもの・アイコンだけ）・スパークライン・ユーザー設定の XML</td>
+<td><code>book_xl_protection</code>・<code>book_xl_condfmt</code>・<code>cond_format</code>・<code>book_xl_sparklines</code>・<code>book_xl_customxml</code></td>
+</tr>
+<tr>
+<td>手動計算・数式を表示するシート・右から左・ゼロを表示しない（3 つ以上の区切りのある条件つきの書式を含む）</td>
+<td><code>book_xl_manualcalc</code>・<code>calc_*</code>・<code>form_showformulas</code>・<code>show_formulas</code>・<code>book_rtl</code>・<code>book_xl_rtl_1904</code>・<code>book_zero_hidden</code>・<code>book_zero_hidden_cond</code></td>
+</tr>
+<tr>
+<td>パスワードで暗号化したブック（ZIP ではないので <code>not-zip</code> で回す）</td>
+<td><code>tests/testdata/office/Excel/異常系/読み取りパスワード付き.xlsx</code>（読み手のテストが確かめる）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="保存の形と-zip-の書き方">保存の形と ZIP の書き方<a class="headerlink" href="#保存の形と-zip-の書き方" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>軸</th>
+<th>ブック</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.xlsx</code>・<code>.xlsm</code>・Strict Open XML・<code>.xls</code>（互換モード）から保存し直したもの</td>
+<td>ほとんど全部・<code>form_xlsm*</code>・<code>form_strict</code>・<code>strict</code>・<code>form_from_xls</code></td>
+</tr>
+<tr>
+<td>無圧縮・データ記述子（印の有無）・ZIP64・UTF-8 の印と追加の欄とコメント・部品の順とディレクトリの項目</td>
+<td><code>zip_stored</code>・<code>zip_descriptor</code>・<code>zip_descriptor_nosig</code>・<code>zip_zip64</code>・<code>zip_utf8_extra</code>・<code>zip_order</code></td>
+</tr>
+<tr>
+<td>部品の名前と場所・<code>/</code> で始まる Target・styles.xml の無いもの・共有文字列と docProps の無いもの・知らない部品</td>
+<td><code>zip_part_names</code>・<code>zip_absolute_target</code>・<code>zip_no_styles</code>・<code>zip_no_sst_docprops</code>・<code>zip_unknown_parts</code></td>
+</tr>
+<tr>
+<td>XML の書き方（CDATA・文字参照・コメント・BOM・<code>mc:Ignorable</code>・接頭辞・UTF-16・位置の無いセル）・壊れた XML</td>
+<td><code>xml_variants</code>・<code>xml_prefixed</code>・<code>xml_utf16</code>・<code>zip_no_refs</code>・<code>broken_xml</code></td>
+</tr>
+<tr>
+<td>ほかの道具（openpyxl・xlsxwriter・LibreOffice・Google スプレッドシートの形）</td>
+<td><code>tool_*</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="範囲の外">範囲の外<a class="headerlink" href="#範囲の外" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>もの</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>日本語（ja-JP）以外の地域の設定・Excel の表示の言語</td>
+<td>答えはメンテナの PC（日本語の Excel 16）で作る。地域の設定を変えられないので、ほかの設定の字は確かめられない（読み手は画面の表示の字の型で、ja-JP でなければ Excel に回す）</td>
+</tr>
+<tr>
+<td><code>.xlsb</code>・<code>.xls</code>・<code>.ods</code>・テンプレート（<code>.xltx</code>）</td>
+<td>読み手の範囲の外（影の運転の道具も <code>.xlsx</code>・<code>.xlsm</code> だけを数える）</td>
+</tr>
+<tr>
+<td><code>XFD1048576</code> までのセルの答え</td>
+<td>答えが 100 万行になり大きすぎる。上限ちょうどの位置は読み手のテストが ZIP を作って確かめる</td>
+</tr>
+<tr>
+<td>Windows の予約名（<code>CON</code> など）のシート名</td>
+<td>答えのファイルを置けない</td>
+</tr>
+<tr>
+<td>マクロ（VBA）の部品の中身</td>
+<td>Excel の設定（VBA のプロジェクトへのアクセス）を変えないと作れない。<code>.xlsm</code> の形だけを持つ</td>
+</tr>
+<tr>
+<td>データの型・<code>IMAGE</code> 関数・外部のデータの接続</td>
+<td>ネットワークが要り、開くたびに値が変わりうる</td>
+</tr>
+<tr>
+<td>ユーザー設定のプロパティ（<code>docProps/custom.xml</code>）</td>
+<td>公開してはいけない内容の検査（<code>tools/check_commit.ps1</code>）が、試験ブックに置くのを止める</td>
+</tr>
+</tbody>
+</table>
+<h2 id="excel-に回す理由ごとのブック">Excel に回す理由ごとのブック<a class="headerlink" href="#excel-に回す理由ごとのブック" title="Permanent link">&para;</a></h2>
+<p><code>expect</code> が <code>reroute: &lt;理由&gt;</code> のブック。答えも作れるものは作り、読み手が読めるようになったら <code>read</code> に変えて比べる。</p>
+<table>
+<thead>
+<tr>
+<th>理由</th>
+<th>ブック</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>unsupported-format: builtin:&lt;番号&gt;</code></td>
+<td><code>nf_builtin_unknown</code></td>
+</tr>
+<tr>
+<td><code>unsupported-format: locale:&lt;言語&gt;</code></td>
+<td><code>nf_locale_*</code>・<code>rr_numeral_shape</code>・<code>rr_sysdate_number</code></td>
+</tr>
+<tr>
+<td><code>unsupported-format: atsection</code>・<code>textpart</code>（答えは無い）</td>
+<td><code>at_not_last</code>・<code>rr_textpart</code></td>
+</tr>
+<tr>
+<td><code>unsupported-format: dbnumlocale</code></td>
+<td><code>rr_dbnum_locale_num</code></td>
+</tr>
+<tr>
+<td><code>unsupported-format: dbnumdate</code></td>
+<td><code>dbnum_date</code>・<code>rr_dbnum2_date</code>・<code>rr_dbnum12_locale_date</code>・<code>rr_dbnum3_monthname</code>・<code>rr_dbnum3_409_date</code></td>
+</tr>
+<tr>
+<td><code>unsupported-format: condat</code>・<code>condrest</code>・<code>condnone</code></td>
+<td><code>cond_at</code>・<code>nf_condition_at</code>・<code>rr_condrest</code>・<code>rr_condnone</code>・<code>rr_cond_round_zero_single</code></td>
+</tr>
+<tr>
+<td><code>unsupported-format: calendar</code>・<code>gannen</code></td>
+<td><code>rr_calendar_b1</code>・<code>hijri_calendar</code>・<code>nf_buddhist</code>・<code>gannen_format16</code>・<code>rr_xl_gannen</code></td>
+</tr>
+<tr>
+<td><code>unsupported-format: fractionzero</code>・<code>fractionlarge</code>・<code>fractionhalf</code>・<code>dbnumlarge</code>・<code>dbnumexp</code>・<code>elapsedlarge</code></td>
+<td><code>rr_fraction_zero_num</code>・<code>fraction_zero</code>・<code>rr_fraction_large_int</code>・<code>fraction_large</code>・<code>fraction_half</code>・<code>dbnum_large</code>・<code>rr_dbnum_general_tiny</code>・<code>elapsed_large</code></td>
+</tr>
+<tr>
+<td><code>hidden-active-sheet</code></td>
+<td><code>hidden_active_sheet</code>・<code>rr_hidden_active_sheet</code></td>
+</tr>
+<tr>
+<td><code>malformed: bool</code></td>
+<td><code>bool_value</code></td>
+</tr>
+<tr>
+<td><code>rich-value</code></td>
+<td><code>rich_value</code>・<code>book_xl_spill_errors</code></td>
+</tr>
+<tr>
+<td><code>no-cached-value</code></td>
+<td><code>no_cached_value</code>・<code>empty_cached_value</code>・<code>tool_openpyxl_formula</code></td>
+</tr>
+<tr>
+<td><code>date-cell</code></td>
+<td><code>date_cell</code>・<code>rr_date_cell_iso</code>・<code>tool_openpyxl_isodate</code></td>
+</tr>
+<tr>
+<td><code>sheet-type: &lt;種類&gt;</code></td>
+<td><code>macro_sheet</code>・<code>rr_intl_macro_sheet</code>・<code>rr_dialog_sheet</code>・<code>form_xlsm_macrosheet</code>・<code>form_xlsm_dialogsheet</code></td>
+</tr>
+<tr>
+<td><code>strict</code>・<code>show-formulas</code>・<code>cell-type: x</code>・<code>FormatException</code>・<code>XmlException</code></td>
+<td><code>strict</code>・<code>form_strict</code>・<code>show_formulas</code>・<code>form_showformulas</code>・<code>unknown_cell_type</code>・<code>bad_number</code>・<code>broken_xml</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="足し方">足し方<a class="headerlink" href="#足し方" title="Permanent link">&para;</a></h2>
+<ol>
+<li>軸の値を足すときは、仕様の表（<code>xlsx_corpus_spec.ps1</code>）の値の並び・書式の並びに足すか、族ごとの小さいブックを足す。Excel で作る形は <code>xlsx_corpus_excel_spec.ps1</code> に手順を足す。<code>dims</code> に軸の値の ID を書き、この表にも足す。</li>
+<li><code>make_xlsx_corpus.ps1</code> を流す（印の変わったブックだけが作り直される）。Excel が開かないブックは警告が出るので、書式や値を直す。</li>
+<li>読み手のテスト（<code>.\tests\run.ps1 -Tag Io -Path tests\tebunko\core\native_xlsx.Tests.ps1</code>。DLL を作ってから）で食い違いを見る。直すなら読み手を直し、Excel に回すなら <code>expect</code> を <code>reroute: &lt;理由&gt;</code> にし、同じにできないと決めたセルは <code>except</code> に書く。</li>
+<li>足した答えの差分は PR に載せ、変わった字が意図どおりかを確かめる。</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  ページトップへ戻る
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="フッター" >
+        
+          
+          <a href="../unit-office/" class="md-footer__link md-footer__link--prev" aria-label="前: 単体テスト（Office）">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                前
+              </span>
+              <div class="md-ellipsis">
+                単体テスト（Office）
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../unit-checks/" class="md-footer__link md-footer__link--next" aria-label="次: 単体テスト（検査と道具）">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                次
+              </span>
+              <div class="md-ellipsis">
+                単体テスト（検査と道具）
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright (c) 2026 hsgwa / MIT License
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
+      
+    
+  </body>
+</html>

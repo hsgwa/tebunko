@@ -1,0 +1,5140 @@
+
+<!doctype html>
+<html lang="ja" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Office ファイルとテキストファイルを中身の文字で一括検索する Windows 用ツール tebunko の使い方・安全性・設計">
+      
+      
+      
+        <link rel="canonical" href="https://hsgwa.github.io/tebunko/guide/native/">
+      
+      
+        <link rel="prev" href="../update-uninstall/">
+      
+      
+        <link rel="next" href="../troubleshooting/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../images/logo.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>高速化モジュールの導入 - tebunko</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#高速化モジュールの導入" class="md-skip">
+          コンテンツにスキップ
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="ヘッダー">
+    <a href="../.." title="tebunko" class="md-header__button md-logo" aria-label="tebunko" data-md-component="logo">
+      
+  <img src="../../images/logo.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            tebunko
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              高速化モジュールの導入
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="ダークモードにする"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="ダークモードにする" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m17.75 4.09-2.53 1.94.91 3.06-2.63-1.81-2.63 1.81.91-3.06-2.53-1.94L12.44 4l1.06-3 1.06 3zm3.5 6.91-1.64 1.25.59 1.98-1.7-1.17-1.7 1.17.59-1.98L15.75 11l2.06-.05L18.5 9l.69 1.95zm-2.28 4.95c.83-.08 1.72 1.1 1.19 1.85-.32.45-.66.87-1.08 1.27C15.17 23 8.84 23 4.94 19.07c-3.91-3.9-3.91-10.24 0-14.14.4-.4.82-.76 1.27-1.08.75-.53 1.93.36 1.85 1.19-.27 2.86.69 5.83 2.89 8.02a9.96 9.96 0 0 0 8.02 2.89m-1.64 2.02a12.08 12.08 0 0 1-7.8-3.47c-2.17-2.19-3.33-5-3.49-7.82-2.81 3.14-2.7 7.96.31 10.98 3.02 3.01 7.84 3.12 10.98.31"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="ライトモードにする"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="ライトモードにする" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0-7 2.39 3.42C13.65 5.15 12.84 5 12 5s-1.65.15-2.39.42zM3.34 7l4.16-.35A7.2 7.2 0 0 0 5.94 8.5c-.44.74-.69 1.5-.83 2.29zm.02 10 1.76-3.77a7.131 7.131 0 0 0 2.38 4.14zM20.65 7l-1.77 3.79a7.02 7.02 0 0 0-2.38-4.15zm-.01 10-4.14.36c.59-.51 1.12-1.14 1.54-1.86.42-.73.69-1.5.83-2.29zM12 22l-2.41-3.44c.74.27 1.55.44 2.41.44.82 0 1.63-.17 2.37-.44z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="検索" placeholder="検索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="検索">
+        
+        <button type="reset" class="md-search__icon md-icon" title="クリア" aria-label="クリア" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            検索を初期化
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/hsgwa/tebunko" title="リポジトリへ" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    hsgwa/tebunko
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="タブ" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  ホーム
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../" class="md-tabs__link">
+          
+  
+  
+    
+  
+  使い方
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../design/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  開発者向け
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="ナビゲーション" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="tebunko" class="md-nav__button md-logo" aria-label="tebunko" data-md-component="logo">
+      
+  <img src="../../images/logo.svg" alt="logo">
+
+    </a>
+    tebunko
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/hsgwa/tebunko" title="リポジトリへ" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    hsgwa/tebunko
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ホーム
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    使い方
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2" id="__nav_2_label" tabindex="">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    使い方
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    導入
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    導入
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../about-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスの仕組み
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    クイックスタート
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    操作ガイド
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    操作ガイド
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../indexing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスの作成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../open-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元のファイルを開く
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    設定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../process/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    残った Office の終了
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    運用管理
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    運用管理
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4_1" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../safety/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安全性
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_2_4_1" id="__nav_2_4_1_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_2_4_1_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    安全性
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../safety/checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    危険とされる処理の検査結果
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../safety/file-access/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ファイルの読み書きの範囲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../safety/disclosure/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開示事項
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../safety/scans/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第三者のツールによる検査結果
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../safety/supply-chain/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    供給網とライセンス
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../update-uninstall/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    更新とアンインストール
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    高速化モジュールの導入
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    高速化モジュールの導入
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#用意するもの" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用意するもの
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-公式の-zip-を確かめて展開する" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 公式の zip を確かめて展開する
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-dll-をビルドする" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. DLL をビルドする
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-zip-版として配る" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. zip 版として配る
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-インストーラー版を作る" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. インストーラー版を作る
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#版を上げるとき" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        版を上げるとき
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#配った-dll-を確かめる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        配った DLL を確かめる
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ステータスバーの知らせ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ステータスバーの知らせ
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ステータスバーの知らせ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#バージョン情報で確かめる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バージョン情報で確かめる
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ビルドに失敗したとき" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ビルドに失敗したとき
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#共有フォルダに置くとき" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        共有フォルダに置くとき
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#注意" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        注意
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#制限のある環境applockerwdac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        制限のある環境（AppLocker・WDAC）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#カタログとハッシュの一覧の扱い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        カタログとハッシュの一覧の扱い
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_5" id="__nav_2_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    サポート・リファレンス
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    サポート・リファレンス
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    トラブルシューティング
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    よくある質問
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    制限事項
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../keyboard/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    キーボード操作
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    エラーメッセージ一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/errors-ingest/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    エラーメッセージ一覧（ファイルごとの失敗）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../design/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発者向け
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3" id="__nav_3_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    開発者向け
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    はじめに
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    はじめに
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/start/onboarding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    読む順番と 1 周の流れ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/start/review-map/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    変更の種類から見る設計書を引く
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    全体の構成
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    全体の構成
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/source/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ソースの分け方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/folders/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    配布物と開発用のフォルダ構成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    データの置き場所とパスの決め方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/io-files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    どの処理がどのファイルを読み書きするか
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/settings-file/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    設定ファイル
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/threads/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    プロセスとスレッド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/closing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    閉じるときの順番と GC
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/classes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    クラスと関数の使い分け
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/single-script/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単一 PowerShell のビルド
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/native/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    C# の部品（DLL）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/structure/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    性能の目標
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_4" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../design/indexing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_4" id="__nav_3_4_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    インデックス作成
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成のメインフロー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/crawl/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    クロール対象フォルダと取り込み対象
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/target-decision/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取り込み対象の決定
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/ingest-list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取り込み一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/parallel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    取り込みの並列化
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/excel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Excel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/word/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Word
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/powerpoint/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PowerPoint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/office-apps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Word・PowerPoint の共通処理と Office アプリの管理
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    テキストファイルの読み取り
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/pdf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PDF ファイルの読み取り
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    エラーメッセージ一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/log-warnings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成ログの警告・お知らせ一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/log-warnings-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    警告・お知らせ一覧（まとめ・置き場・後片付け）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/errors-store/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    置き場の安全確認のエラー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/indexing/known-issues/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    既知の問題
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_5" id="__nav_3_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスのデータ
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    インデックスのデータ
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/index-data/format/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスのファイルの形
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/index-data/publish/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    入れ替えと書き出し
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/index-data/gram-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    gram 索引
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_6" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../design/search/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_6" id="__nav_3_6_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    検索
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/search/speed/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索を速くする仕組み
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/search/output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索結果ファイル
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../design/gui/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_7" id="__nav_3_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    画面
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/state-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    状態と操作の流れ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/common/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面の共通の決まり
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/messages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージの一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/messages-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージ（インデックス管理）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/messages-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージ（検索と検索結果）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/messages-indexing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面に出すメッセージ（インデックス作成の実行）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/messages-index-ops/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックスの書き出し・読み込み・ワークスペースのエラー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/index-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス一覧の管理
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/indexing-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    インデックス作成の実行
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/search-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/open-file/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元のファイルを開く
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元のフォルダ・元のファイル・ワークスペースがネットワークにあるとき
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/preview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    選択行のプレビュー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/search-tree/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    検索対象のツリー
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/settings-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［設定］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/leftover-office/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    前回残った Office の確認
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面の実装構成
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/responsiveness/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面を固まらせない待たせ方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_7_20" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../design/gui/screens/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面設計（現行）
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_7_20" id="__nav_3_7_20_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="3" aria-labelledby="__nav_3_7_20_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_7_20">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    画面設計（現行）
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/screens/window/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    本体・共通の状態
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/screens/index-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［インデックス管理］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/screens/search-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［検索］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/gui/screens/settings-tab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ［設定］タブ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_8" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../design/testing/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    開発の進め方
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_8" id="__nav_3_8_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    開発の進め方
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    テストの実行
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/ci/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/perf/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    性能とリソースの計測のしかた
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/perf-check/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    速さの回帰テストと上限の決め方
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/pre-commit/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    コミット前に動く検査
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/unit-index/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（インデックスと検索）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/unit-indexer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（インデックス作成）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/unit-office/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（Office）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/xlsx-corpus/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    .xlsx の試験ブックの山
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/unit-checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    単体テスト（検査と道具）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/gui-tests/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面のテストと確認
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/testing/gui-smoke/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    画面のスモークテスト
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/hsgwa/tebunko/blob/main/.github/CONTRIBUTING.ja.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    貢献のしかた
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_9" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../../design/reference/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    関数一覧
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_3_9" id="__nav_3_9_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_9_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3_9">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    関数一覧
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/reference/settings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（設定・ファイル）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/reference/indexer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（インデックス作成）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/reference/tsv/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（TSV と本文インデックス）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../design/reference/search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部品ごとの関数（検索・スレッド・元のファイル・画面）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目次">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目次
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#用意するもの" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用意するもの
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1-公式の-zip-を確かめて展開する" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 公式の zip を確かめて展開する
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-dll-をビルドする" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. DLL をビルドする
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-zip-版として配る" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. zip 版として配る
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-インストーラー版を作る" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. インストーラー版を作る
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#版を上げるとき" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        版を上げるとき
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#配った-dll-を確かめる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        配った DLL を確かめる
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ステータスバーの知らせ" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ステータスバーの知らせ
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="ステータスバーの知らせ">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#バージョン情報で確かめる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        バージョン情報で確かめる
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ビルドに失敗したとき" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ビルドに失敗したとき
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#共有フォルダに置くとき" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        共有フォルダに置くとき
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#注意" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        注意
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#制限のある環境applockerwdac" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        制限のある環境（AppLocker・WDAC）
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#カタログとハッシュの一覧の扱い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        カタログとハッシュの一覧の扱い
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="高速化モジュールの導入">高速化モジュールの導入<a class="headerlink" href="#高速化モジュールの導入" title="Permanent link">&para;</a></h1>
+<p>社内で tebunko を配る管理者向けの手順です。利用者は何もする必要がありません。</p>
+<p>tebunko は、件数ぶん回る計算を C# の部品（<code>tebunko.core.dll</code>。以下 DLL）で速くできます。DLL は公式の配布物に入っていません。配布物に入っている C# のソースを、管理者が Windows に入っている <code>csc.exe</code> で 1 回ビルドし、DLL を入れた形で社内に配ります（<a href="../../safety/">安全性の要約</a>・<a href="../../safety/disclosure/#c-の部品dll">開示事項</a>）。</p>
+<div class="admonition note">
+<p class="admonition-title">今の版で速くなるもの</p>
+<p>今の版で DLL に切り替えているのは、検索の照合（本文インデックスの中の、当たる行を探して結果の行を作る所）と、インデックスの作成での Word・PowerPoint の文書（.docx・.pptx など）の読み取りと、全件の出力（検索結果のファイルの書き込み）です。当たりの多い語・索引で絞れない語の検索と、Word・PowerPoint の文書の取り込みと、検索結果の全件の出力が速くなります。Excel のブックの取り込みは、まだ速くなりません。切り替えを足した版を出したときは、リリースノートで知らせます。</p>
+</div>
+<p>DLL が無い・使えないときは、PowerShell だけで動きます。検索の結果は同じで、遅くなるだけです。</p>
+<h2 id="用意するもの">用意するもの<a class="headerlink" href="#用意するもの" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>もの</th>
+<th>要るとき</th>
+<th>入手先</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Windows 10 / 11 の PC（Windows PowerShell 5.1・.NET Framework 4）</td>
+<td>いつも</td>
+<td>Windows に入っています。DLL のビルドには <code>csc.exe</code>（.NET Framework 4 の <code>Framework64\v4.0.30319\</code> など）を使います</td>
+</tr>
+<tr>
+<td>公式の zip（<code>tebunko-&lt;バージョン&gt;.zip</code>）と、改ざんの確認用の <code>tebunko.cat</code>・<code>SHA256SUMS.txt</code></td>
+<td>いつも</td>
+<td><a href="https://github.com/hsgwa/tebunko/releases/latest">Releases</a></td>
+</tr>
+<tr>
+<td>同じバージョンの「Source code (zip)」</td>
+<td>インストーラー版を作るとき</td>
+<td>同じリリースのページの下（GitHub が自動で付けるソースの zip）</td>
+</tr>
+<tr>
+<td>Inno Setup 7</td>
+<td>インストーラー版を作るとき</td>
+<td><a href="https://jrsoftware.org/isinfo.php">Inno Setup</a></td>
+</tr>
+</tbody>
+</table>
+<p>Visual Studio・.NET SDK・git・管理者権限は要りません。</p>
+<h2 id="1-公式の-zip-を確かめて展開する">1. 公式の zip を確かめて展開する<a class="headerlink" href="#1-公式の-zip-を確かめて展開する" title="Permanent link">&para;</a></h2>
+<p>確かめ方の詳しい説明は <a href="../../safety/scans/#配布物の完全性カタログハッシュ一覧来歴の署名">配布物の完全性</a> にあります。</p>
+<ol>
+<li><strong>zip そのものを確かめます。</strong> zip の SHA256（<code>Get-FileHash .\tebunko-&lt;バージョン&gt;.zip -Algorithm SHA256</code>）が、リリースの説明に書いた値と同じかを見ます。GitHub CLI（<code>gh</code>）が使えるなら、来歴の署名も確かめます。</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="n">gh</span> <span class="n">attestation</span> <span class="n">verify</span> <span class="p">.\</span><span class="n">tebunko</span><span class="p">-&lt;</span><span class="n">バージョン</span><span class="p">&gt;.</span><span class="n">zip</span> <span class="n">-R</span> <span class="n">hsgwa</span><span class="p">/</span><span class="n">tebunko</span> <span class="p">-</span><span class="n">-signer-workflow</span> <span class="n">hsgwa</span><span class="p">/</span><span class="n">tebunko</span><span class="p">/.</span><span class="n">github</span><span class="p">/</span><span class="n">workflows</span><span class="p">/</span><span class="n">release</span><span class="p">.</span><span class="n">yml</span> <span class="p">-</span><span class="n">-source-ref</span> <span class="n">refs</span><span class="p">/</span><span class="n">tags</span><span class="p">/&lt;</span><span class="n">バージョン</span><span class="p">&gt;</span>
+</code></pre></div>
+<ol>
+<li><strong>ブロックを解除して展開します。</strong> zip のプロパティで［ブロックの解除］（Windows 11 では［許可する］）にチェックを入れてから、書き込めるフォルダに展開します（例 <code>C:\tebunko-build\tebunko</code>）。解除せずに展開すると、中のファイルすべてにダウンロードしたことを示す印（Mark-of-the-Web）が付き、<code>build.ps1</code> を <code>RemoteSigned</code> で動かせません。</li>
+<li><strong>展開したフォルダをカタログで確かめます。</strong> 展開したフォルダで次を実行し、<code>Status</code> が <code>Valid</code> になることを確かめます。</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="nb">Test-FileCatalog</span> <span class="n">-Path</span> <span class="p">.\</span><span class="n">scripts</span><span class="p">,</span> <span class="p">.\</span><span class="n">tebunko</span><span class="p">.</span><span class="n">bat</span> <span class="n">-CatalogFilePath</span> <span class="p">&lt;</span><span class="n">ダウンロードした</span> <span class="n">tebunko</span><span class="p">.</span><span class="n">cat</span><span class="p">&gt;</span> <span class="n">-Detailed</span>
+</code></pre></div>
+<p><strong>DLL をビルドした後は、この確かめが通らなくなります</strong>（カタログに無い DLL が加わるため）。必ずビルドの前に行ってください。</p>
+<h2 id="2-dll-をビルドする">2. DLL をビルドする<a class="headerlink" href="#2-dll-をビルドする" title="Permanent link">&para;</a></h2>
+<p>tebunko をすべて閉じてから、展開したフォルダで次を実行します。</p>
+<div class="highlight"><pre><span></span><code><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">RemoteSigned</span> <span class="o">-File</span> <span class="p">.\</span><span class="n">scripts</span><span class="p">\</span><span class="n">native</span><span class="p">\</span><span class="n">build</span><span class="p">.</span><span class="n">ps1</span>
+</code></pre></div>
+<p><code>scripts\native\tebunko.core.dll</code> ができ、次を出して終わります。<code>DLL の SHA-256</code> は、社内に配った DLL がこのとき作ったものと同じかを後で確かめるのに使えるので、控えておきます（下の「配った DLL を確かめる」）。</p>
+<div class="highlight"><pre><span></span><code>作りました: C:\tebunko-build\tebunko\scripts\native\tebunko.core.dll
+版の印（ソースの SHA-256）: &lt;64 文字&gt;
+DLL の SHA-256: &lt;64 文字&gt;
+</code></pre></div>
+<p>同じソースからビルドしても、DLL のバイト列は毎回少し違います（この <code>csc.exe</code> には、同じバイト列を作る指定が無いため）。DLL には、ソースのハッシュを版の印として書き込みます。tebunko は読み込む前にこの印を読み、今のソースと同じときだけ使います。印は「古い DLL と組み合わさらない」ための印で、改ざんの確かめではありません。</p>
+<p>ビルドしたら、起動して確かめます。起動すると、そのフォルダに設定ファイル（<code>setting.config</code>）などが作られるので、確かめはフォルダの写しで行います（写しを別のフォルダに作り、その <code>tebunko.bat</code> で起動する）。ステータスバーの右に知らせが出なければ、DLL を読み込めています（制限言語モードの PC では、DLL を使わず、知らせも出ません）。はっきり確かめるには、画面左下の［バージョン情報］を開きます。「高速化モジュール：」の行に <code>有効（版 &lt;12 文字&gt;）</code> と出れば使えています。版の 12 文字は、<code>build.ps1</code> が出す版の印（ソースの SHA-256）の先頭と同じです。</p>
+<h2 id="3-zip-版として配る">3. zip 版として配る<a class="headerlink" href="#3-zip-版として配る" title="Permanent link">&para;</a></h2>
+<p>DLL を置いたフォルダ（<code>tebunko.bat</code>・<code>scripts\</code>・<code>README.md</code>・<code>LICENSE</code>・<code>VERSION.txt</code>）を、そのまま社内に配ります。zip にまとめて配るか、共有フォルダに置きます。</p>
+<p>配る前に、フォルダに <code>setting.config</code>・<code>startup_error.txt</code>・<code>startup_error_previous.txt</code>・<code>startup_error_moving.txt</code> が無いことを確かめます。このフォルダで tebunko を起動するとできるファイルで、管理者の設定や記録が利用者に渡ってしまいます。</p>
+<ul>
+<li><strong>zip にまとめて配るとき</strong>: 受け取った利用者が展開する前に［ブロックの解除］をするよう、公式の zip と同じ案内をしてください（<a href="../#zip-による配置">zip による配置</a>）。社内のファイルサーバーから写した zip にも、印が付くことがあります。</li>
+<li><strong>共有フォルダに置くとき</strong>: 下の「共有フォルダに置くとき」を確かめてください。</li>
+</ul>
+<h2 id="4-インストーラー版を作る">4. インストーラー版を作る<a class="headerlink" href="#4-インストーラー版を作る" title="Permanent link">&para;</a></h2>
+<p>DLL を入れたインストーラーは、DLL をビルドしたフォルダから作ります。公式のインストーラーには DLL が入っていません。</p>
+<ol>
+<li>Inno Setup 7 を入れます。</li>
+<li>同じバージョンの「Source code (zip)」を、［ブロックの解除］をしてから、上のフォルダとは別のフォルダに展開します（例 <code>C:\tebunko-build\src</code>）。展開すると、中に <code>tebunko-&lt;バージョン&gt;</code> のようなフォルダが 1 段できます。そのフォルダ（<code>tools\</code>・<code>installer\</code>・<code>scripts\</code> があるフォルダ）が、ソースのフォルダです。</li>
+<li>ソースの zip には、カタログも来歴の署名もありません（確かめの対象の外です）。<code>new_installer.ps1</code> は、ソースの <code>scripts\</code> が、確かめた配布物の <code>scripts\</code> と同じ中身か（CRLF と LF の違いは見ない）を比べ、違えば止まります。</li>
+<li>ソースのフォルダで、次を実行します。<code>-PackageDir</code> には、手順 2 で DLL をビルドしたフォルダを指定します。</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">RemoteSigned</span> <span class="o">-File</span> <span class="p">.\</span><span class="n">tools</span><span class="p">\</span><span class="n">new_installer</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-PackageDir</span> <span class="n">C</span><span class="p">:\</span><span class="n">tebunko-build</span><span class="p">\</span><span class="n">tebunko</span>
+</code></pre></div>
+<p>Inno Setup を既定の場所（<code>Program Files (x86)</code>・<code>Program Files</code>・<code>%LOCALAPPDATA%\Programs</code> の <code>Inno Setup 7</code>）以外に入れたときは、<code>-Iscc &lt;ISCC.exe のパス&gt;</code> を足します。</p>
+<ol>
+<li>ソースのフォルダの <code>work\release\tebunko-setup-&lt;バージョン&gt;.exe</code> ができます。これを社内に配ります。</li>
+<li><strong>名前は公式のインストーラーと同じです。</strong> 終わりに出る <code>SHA256:</code> の値を控えておき、管理者が作ったものかはその値で見分けます（<code>Get-FileHash .\tebunko-setup-&lt;バージョン&gt;.exe -Algorithm SHA256</code>）。</li>
+</ol>
+<p><code>new_installer.ps1</code> は、<code>-PackageDir</code> のフォルダの <code>scripts\</code>（DLL を含む）・<code>LICENSE</code>・<code>VERSION.txt</code> をそのまま入れます。版は <code>VERSION.txt</code> から取るので、git は要りません。次のときは、作らずに止まります。</p>
+<ul>
+<li>DLL が無い・ソースと版の印が合わない（ビルドした後にソースが変わった）</li>
+<li><code>LICENSE</code>・<code>VERSION.txt</code> が無い、<code>VERSION.txt</code> の形が違う</li>
+<li>配布物の <code>scripts\</code> が、ソースの <code>scripts\</code> と中身が違う・ファイルが足りない・DLL のほかに余分なファイルがある（別の版の組み合わせ・書き換え・置き忘れ）</li>
+<li><code>-OutDir</code> に、ソースのフォルダそのものを指定した</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">公式のインストーラーで上書きすると DLL が消えます</p>
+<p>インストーラーは、更新のときに前の版の <code>scripts\</code> を消してから入れます。DLL 入りのインストーラーで入れた PC に、公式のインストーラー（DLL なし）を実行すると、DLL が消えて PowerShell だけで動きます。DLL が無い形なので、ステータスバーにも知らせは出ません。社内では、管理者が作ったインストーラーだけを配ってください。</p>
+</div>
+<h2 id="版を上げるとき">版を上げるとき<a class="headerlink" href="#版を上げるとき" title="Permanent link">&para;</a></h2>
+<p>DLL は、その版のソースからビルドしたものしか使いません。新しい版を配るときは、手順 1 から作り直します。</p>
+<ul>
+<li><strong>zip 版</strong>: 新しい zip を別のフォルダに展開し、ビルドし直して配ります（<a href="../update-uninstall/#zip-版">更新とアンインストール</a>）。前の版の DLL を新しいフォルダに写しても、版の印が合わないので使われません。</li>
+<li><strong>インストーラー版</strong>: 新しい版で DLL 入りのインストーラーを作り直して配ります。</li>
+<li>ビルドし直す前に新しい版を配ると、DLL が置いてあるのに古いので、ステータスバーに「高速化モジュール: 無効（再ビルドが必要）」と出ます（PowerShell だけで動きます）。</li>
+</ul>
+<h2 id="配った-dll-を確かめる">配った DLL を確かめる<a class="headerlink" href="#配った-dll-を確かめる" title="Permanent link">&para;</a></h2>
+<p>社内に配った DLL が、管理者がビルドしたものと同じかは、ビルドのときに控えた <code>DLL の SHA-256</code> と比べて確かめます。たとえば、インストーラー版で入れた PC（既定のインストール先）では次のようにします。</p>
+<div class="highlight"><pre><span></span><code><span class="p">(</span><span class="nb">Get-FileHash</span> <span class="s2">"$env:LOCALAPPDATA\Programs\tebunko\scripts\native\tebunko.core.dll"</span> <span class="n">-Algorithm</span> <span class="n">SHA256</span><span class="p">).</span><span class="n">Hash</span>
+</code></pre></div>
+<p>出た値が、控えた値と同じなら同じ DLL です。zip 版・共有フォルダでは、そのフォルダの <code>scripts\native\tebunko.core.dll</code> で同じように比べます。</p>
+<h2 id="ステータスバーの知らせ">ステータスバーの知らせ<a class="headerlink" href="#ステータスバーの知らせ" title="Permanent link">&para;</a></h2>
+<p>DLL が置いてあるのに使えないときだけ、ステータスバーの右に <code>高速化モジュール: 無効（&lt;理由&gt;）</code> と出ます。マウスを当てると、原因と直し方が出ます。同じ理由を、ワークスペースの <code>gui_error_log.txt</code> に「高速化モジュールが無効です（起動時）」の見出しで書きます。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出しません。</p>
+<table>
+<thead>
+<tr>
+<th>理由（<code>無効（…）</code> の中）</th>
+<th>原因（記録の「理由」）</th>
+<th>直し方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>再ビルドが必要</code></td>
+<td>版を上げた後に、DLL をビルドし直していない（<code>stale</code>）。DLL の口の版がツールと合わない（<code>contract</code>）</td>
+<td>tebunko をすべて閉じて、<code>build.ps1</code> でビルドし直します</td>
+</tr>
+<tr>
+<td><code>Windows がブロック</code></td>
+<td>Windows が読み込みを断った。理由は 2 つあります。(1) <code>blocked</code>（0x80131515）: DLL にダウンロードしたことを示す印が付いている、または IP アドレスで指した共有フォルダ（<code>\\192.0.2.1\共有</code> など）に置いている。(2) <code>policy-blocked</code>（0x800711C7）: WDAC（App Control for Business）の方針が DLL を止めた（イベントログの CodeIntegrity に 3077・3033 が残る）</td>
+<td>(1) は下の「共有フォルダに置くとき」と「注意」を見てください。(2) は情報システム部門に、方針で <code>scripts\native</code> のフォルダか DLL を許可するよう相談してください（許可しなくても PowerShell だけで動きます）</td>
+</tr>
+<tr>
+<td><code>読み込みエラー</code></td>
+<td>そのほかの理由で読み込めない（<code>load-failed</code>）。DLL が壊れている、<code>\\localhost\共有</code> に置いている、など</td>
+<td>ビルドし直します。直らなければ、記録の「詳細」を添えて報告してください</td>
+</tr>
+<tr>
+<td><code>ソースファイルなし</code></td>
+<td>版を確かめる C# のソース（<code>scripts\native\*.cs</code>）が無い（<code>no-source</code>）</td>
+<td>配布物を展開し直してからビルドします</td>
+</tr>
+<tr>
+<td><code>ソースファイル読み取り不可</code></td>
+<td>ソースを読めない（<code>source-unreadable</code>。権限・ロック）</td>
+<td>フォルダの読み取りの権限を確かめます</td>
+</tr>
+</tbody>
+</table>
+<p>制限言語モード（AppLocker・WDAC が強制する場合）では、DLL を使わずに PowerShell だけで動きます。このときは知らせを出しません（AppLocker で確かめた。下の「制限のある環境」）。DLL を使えるかを決める処理そのものが失敗したときも知らせは出さず、<code>gui_error_log.txt</code> に「高速化モジュールの状態を確認できませんでした（起動時）」の見出しで書きます。</p>
+<h3 id="バージョン情報で確かめる">バージョン情報で確かめる<a class="headerlink" href="#バージョン情報で確かめる" title="Permanent link">&para;</a></h3>
+<p>画面左下の［バージョン情報］の「高速化モジュール：」の行には、知らせを出さない場合も含めて、いつも今の状態が出ます。</p>
+<table>
+<thead>
+<tr>
+<th>出る文</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>有効（版 &lt;12 文字&gt;）</code></td>
+<td>DLL を使っています。版は、ビルドしたソースの SHA-256 の先頭 12 文字です</td>
+</tr>
+<tr>
+<td><code>未導入</code></td>
+<td>DLL を置いていません（公式の zip 版・インストーラー版のままなら、これが普通です）</td>
+</tr>
+<tr>
+<td><code>無効（&lt;理由&gt;）</code></td>
+<td>DLL が置いてあるのに使えません。理由は上の表と同じです</td>
+</tr>
+<tr>
+<td><code>無効（単一 .ps1 版では使用不可）</code>・<code>無効（制限言語モード）</code></td>
+<td>単一 .ps1 版と制限言語モードの PC では、DLL の有無にかかわらず DLL を使いません（PowerShell だけで動きます）。異常ではありません</td>
+</tr>
+<tr>
+<td><code>確認中…</code></td>
+<td>起動の直後で、まだ決まっていません。決まると、開いたままの画面で書き換わります</td>
+</tr>
+<tr>
+<td><code>不明（確認に失敗）</code></td>
+<td>確認の処理そのものが失敗しました。<code>gui_error_log.txt</code> を見てください</td>
+</tr>
+</tbody>
+</table>
+<h2 id="ビルドに失敗したとき">ビルドに失敗したとき<a class="headerlink" href="#ビルドに失敗したとき" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th><code>build.ps1</code> が出す文</th>
+<th>原因</th>
+<th>直し方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>… はデジタル署名されていません</code> <code>このシステムではスクリプトの実行が無効になっている</code> などの PowerShell のエラー（<code>build.ps1</code> が始まらない）</td>
+<td>ファイルにダウンロードしたことを示す印が付いていて、<code>RemoteSigned</code> で止められた。実行ポリシーが <code>AllSigned</code>・<code>Restricted</code> に固定されている</td>
+<td>zip の［ブロックの解除］をしてから展開し直します。ポリシーが固定されているときは、情報システム部門に相談してください</td>
+</tr>
+<tr>
+<td><code>tebunko.core.dll を使っている tebunko があります</code></td>
+<td>tebunko（読み込みを断られた DLL も含む）が DLL を使っている</td>
+<td>共有に置いたものなら、使っている全員の tebunko を閉じてから、もう一度実行します</td>
+</tr>
+<tr>
+<td><code>tebunko.core.dll に書き込めません</code>・<code>&lt;フォルダ&gt; に書き込めません</code></td>
+<td>読み取り専用の置き場・書く権限が無い</td>
+<td>書き込めるフォルダに展開してビルドし、できたフォルダを置き場へ写します</td>
+</tr>
+<tr>
+<td><code>csc.exe が見つかりません</code></td>
+<td>この PC の .NET Framework 4 に <code>csc.exe</code> が無い</td>
+<td>別の Windows の PC でビルドします</td>
+</tr>
+<tr>
+<td><code>C# のソース（*.cs）がありません</code></td>
+<td><code>scripts\native\</code> のソースが欠けている</td>
+<td>公式の zip を展開し直します</td>
+</tr>
+<tr>
+<td><code>ビルドに失敗しました（csc.exe の終了コード …）</code> と、<code>csc.exe</code> の出力</td>
+<td>ソースの書き換え・欠け・別の版のファイルの混ざり</td>
+<td>公式の zip を新しいフォルダに展開し直してから実行します。それでも失敗するときは、出力を添えて <a href="https://github.com/hsgwa/tebunko/issues">報告</a> してください</td>
+</tr>
+<tr>
+<td><code>作った DLL の版の印が、ソースのハッシュと一致しません</code></td>
+<td>ビルドの途中でソースが変わった</td>
+<td>もう一度実行します</td>
+</tr>
+</tbody>
+</table>
+<h2 id="共有フォルダに置くとき">共有フォルダに置くとき<a class="headerlink" href="#共有フォルダに置くとき" title="Permanent link">&para;</a></h2>
+<p>ツールを共有フォルダに置いて、複数の人が同じフォルダから起動する形でも、DLL は使えます。ただし置き場によって読み込めないことがあります（試作で確かめた結果。<a href="../../design/structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）。</p>
+<table>
+<thead>
+<tr>
+<th>置き場</th>
+<th>DLL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ホスト名で指した共有（<code>\\&lt;ホスト名&gt;\共有</code>）</td>
+<td>使える</td>
+</tr>
+<tr>
+<td>IP アドレスで指した共有（<code>\\192.0.2.1\共有</code>）</td>
+<td>使えない（Windows がインターネットの場所として扱い、読み込みを断る）</td>
+</tr>
+<tr>
+<td><code>\\localhost\共有</code></td>
+<td>使えない（ステータスバーに「高速化モジュール: 無効（読み込みエラー）」と出る）</td>
+</tr>
+<tr>
+<td>FQDN で指した共有（<code>\\&lt;ホスト名&gt;.example.com\共有</code>）</td>
+<td>確かめていない（インターネットの場所として扱われる見込み）</td>
+</tr>
+</tbody>
+</table>
+<p>この表は、1 台の PC の中の共有で確かめた結果です。別の PC の共有と、共有をドライブ文字に割り当てた形（<code>Z:\</code> など）は、まだ確かめていません。</p>
+<ul>
+<li>利用者には、ホスト名で指したパスから起動するよう案内してください。</li>
+<li>使っている全員の tebunko が DLL をロックするので、だれかが使っている間はビルドし直せません。版を上げるときは、新しい版を別のフォルダに置いて切り替えるのが確実です。</li>
+<li>tebunko は、共有に置いた DLL を手元に写さずに、共有から直接読みます。読めない置き場では PowerShell だけで動き、ステータスバーに知らせが出ます。別の PC の共有や制限のある環境で確かめた結果によっては、この扱いを見直します。</li>
+</ul>
+<h2 id="注意">注意<a class="headerlink" href="#注意" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>ダウンロードしたことを示す印（Mark-of-the-Web）が付いた DLL は、読み込めません。</strong> 印が付いたまま置くと、ステータスバーに「高速化モジュール: 無効（Windows がブロック）」と出ます。DLL はその PC でビルドするので、ふつうは印が付きませんが、ビルドした DLL をメールやブラウザで受け渡すと付きます。フォルダごと zip にまとめて、受け取った側が［ブロックの解除］をしてから展開してください。</li>
+<li><strong>書き込めない置き場では、印の解除が黙って失敗します。</strong> tebunko は起動のたびに <code>scripts\</code> の印を外しますが（<code>Unblock-File</code>）、読み取り専用の共有などでは、エラーを出さずに印が残り、DLL を読み込めません。印は、書き込める場所で外してから置いてください。</li>
+<li><strong>読み込みを断られた DLL も、tebunko を閉じるまでロックされます。</strong> 消す・置き換えるときは、その DLL を読もうとした tebunko をすべて閉じてください。</li>
+<li>アプリケーション制御（AppLocker・WDAC）や EDR からは、「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見えます。DLL には署名がありません（<a href="../../safety/disclosure/#c-の部品dll">開示事項</a>）。AppLocker・WDAC での動きは、下の「制限のある環境」にあります。EDR での動きは確かめていません。</li>
+</ul>
+<h2 id="制限のある環境applockerwdac">制限のある環境（AppLocker・WDAC）<a class="headerlink" href="#制限のある環境applockerwdac" title="Permanent link">&para;</a></h2>
+<p>GitHub Actions の実行機に方針を入れ、方針を入れた後にログオンした利用者で確かめた結果です（2026-12-05・run 47385632909。<code>.github/workflows/restricted.yml</code>。ワークフローの説明は <a href="../../design/testing/ci/">CI</a>）。確かめた範囲は、Windows Server 2022・2025（WDAC は 2025 だけ）・.NET Framework 4.8・Windows PowerShell 5.1 です。「起動します」は、<code>tebunko.bat</code> で起動して、起動の失敗の記録が無く、60 秒後に画面の PowerShell が動いていることを確かめたものです。</p>
+<table>
+<thead>
+<tr>
+<th>方針</th>
+<th>tebunko の起動</th>
+<th>DLL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AppLocker のスクリプトの規則で、tebunko のフォルダを許可していない</td>
+<td><strong>起動しません。</strong> スクリプトの規則は <code>.bat</code> も対象なので、<code>tebunko.bat</code> そのものが止められます（コマンド プロンプトからは <code>This program is blocked by group policy.</code>）。tebunko からの知らせ（メモ帳）も、起動の失敗の記録（<code>startup_error.txt</code>）も出ません。イベントログ（AppLocker）にだけ残ります。エクスプローラーから開いたときに Windows が出す表示は確かめていません</td>
+<td>–</td>
+</tr>
+<tr>
+<td>上と同じで、<code>tebunko.bat</code> だけを許可している（<code>.ps1</code> は許可していない）</td>
+<td>制限言語モードで起動に失敗し、起動の失敗の記録に理由（制限言語モード）が書かれます（記録の中身までを確かめた。メモ帳が開くことは確かめていない）</td>
+<td>使わない（知らせも出さない）</td>
+</tr>
+<tr>
+<td>AppLocker のスクリプトの規則で、tebunko のフォルダを許可した（DLL の規則は、許可・ハッシュでの許可・不許可のどれでも）</td>
+<td>起動します（<code>tebunko.bat</code> の PowerShell は制限言語モードのままでも、許可した <code>gui.ps1</code> は FullLanguage で動く）</td>
+<td>使う</td>
+</tr>
+<tr>
+<td>WDAC（App Control for Business）の、すべてを許す方針に DLL のフォルダを拒むパスの規則を 1 つ足した形</td>
+<td>起動します</td>
+<td>使わない（PowerShell だけで動く）。ステータスバーに <code>高速化モジュール: 無効（Windows がブロック）</code> と出ます（記録の「理由」は <code>policy-blocked</code>、「詳細」に <code>0x800711C7</code>）</td>
+</tr>
+<tr>
+<td>WDAC の、すべてを許す方針に別の置き場を拒む規則を足した形（tebunko は拒まない）</td>
+<td>起動します</td>
+<td>使う</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>AppLocker では、DLL の許可の規則は要りません（評価されません）。</strong> AppLocker の DLL の規則は、.NET のアセンブリの読み込み（PowerShell の <code>LoadFrom</code>）を見ません。許可の規則（パス・ハッシュ）を入れても、入れずに不許可にしても、DLL のイベントは 1 件も残らず、DLL は読まれます（同じ置き場に置いた Windows の DLL は止まる）。tebunko が回避しているのではなく、AppLocker の DLL の規則の範囲の外です。FullLanguage で許可したスクリプトは任意の .NET のコードを読み込めるので、DLL を使うかどうかは、スクリプトの許可の規則（tebunko のフォルダが FullLanguage で動くか）で決まります。</li>
+<li><strong>DLL を止めたいときは、WDAC を使うか、DLL を置かずに配ります。</strong> AppLocker の DLL の規則では止まりません。</li>
+<li>WDAC で許可の方針（許可した物だけを通す方針）を使うときは、DLL をパスかハッシュの規則で許可します（DLL には署名が無いので、発行元の規則は使えません。ハッシュの規則は、ビルドし直すたびに作り直しが要ります。同じソースからでも DLL のバイト列は毎回違うため）。この形は確かめていません。そのような方針では、許可していないスクリプトを PowerShell が制限言語モードで動かすので、tebunko のスクリプトも許可が要ります。</li>
+<li>確かめていないもの: WDAC の許可した物だけを通す方針（実行機そのものを止めるため入れられない）と、WDAC で強制した制限言語モード（すべてを許す方針に足したパスの拒否の規則は、スクリプトには効かなかった）、Windows 10・11 の PC、ドメインのグループポリシーで配った方針、EDR。</li>
+</ul>
+<h2 id="カタログとハッシュの一覧の扱い">カタログとハッシュの一覧の扱い<a class="headerlink" href="#カタログとハッシュの一覧の扱い" title="Permanent link">&para;</a></h2>
+<p>DLL は、カタログ（<code>tebunko.cat</code>）とハッシュの一覧（<code>SHA256SUMS.txt</code>）の確かめの対象の外です。カタログとハッシュの一覧は公式の配布物の中身から作るので、DLL を置いた後は <code>Test-FileCatalog</code> が通りません。作り直しはしません。</p>
+<ul>
+<li>公式の zip は、ビルドの前に、展開したフォルダをカタログで確かめます（手順 1）。</li>
+<li>DLL は、<code>build.ps1</code> が出す <code>DLL の SHA-256</code> で確かめます（「配った DLL を確かめる」）。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  ページトップへ戻る
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="フッター" >
+        
+          
+          <a href="../update-uninstall/" class="md-footer__link md-footer__link--prev" aria-label="前: 更新とアンインストール">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                前
+              </span>
+              <div class="md-ellipsis">
+                更新とアンインストール
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../troubleshooting/" class="md-footer__link md-footer__link--next" aria-label="次: トラブルシューティング">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                次
+              </span>
+              <div class="md-ellipsis">
+                トラブルシューティング
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright (c) 2026 hsgwa / MIT License
+    </div>
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "navigation.footer", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f", "clipboard.copy": "\u30af\u30ea\u30c3\u30d7\u30dc\u30fc\u30c9\u3078\u30b3\u30d4\u30fc", "search.result.more.one": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3082\u30461\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.more.other": "\u3053\u306e\u30da\u30fc\u30b8\u5185\u306b\u3042\u3068#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.none": "\u4f55\u3082\u898b\u3064\u304b\u308a\u307e\u305b\u3093\u3067\u3057\u305f", "search.result.one": "1\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.other": "#\u4ef6\u898b\u3064\u304b\u308a\u307e\u3057\u305f", "search.result.placeholder": "\u691c\u7d22\u30ad\u30fc\u30ef\u30fc\u30c9\u3092\u5165\u529b\u3057\u3066\u304f\u3060\u3055\u3044", "search.result.term.missing": "\u691c\u7d22\u306b\u542b\u307e\u308c\u306a\u3044", "select.version": "\u30d0\u30fc\u30b8\u30e7\u30f3\u5207\u308a\u66ff\u3048"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+        <script src="../../assets/external/unpkg.com/mermaid@11.17.2/dist/mermaid.min.js"></script>
+      
+    
+  </body>
+</html>
