@@ -1,4 +1,4 @@
-﻿// .xlsx のセルの書式の再現（抽出の部品。まだどこからも呼ばない）。
+﻿// .xlsx のセルの書式の再現（抽出の部品。ブックの読み手 XlsxReader.cs が使う）。
 //
 // セルの生の値（シートの <v> の文字・文字のセルの中身）と書式（styles.xml の numFmtId と formatCode）と 1904 年起点かから、
 // 今の取り込みと同じ字を作る。今の取り込みは Excel のテキスト保存（SaveAs の xlUnicodeText。Local の指定なし）で、

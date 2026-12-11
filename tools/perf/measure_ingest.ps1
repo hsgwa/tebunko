@@ -98,6 +98,8 @@ $result = [ordered]@{
     Kinds = $(if ($null -ne $stageTimings) { $stageTimings.Kinds } else { $null })
     # Word・PowerPoint の文書を C# の部品で読んだ件数（"C#"）と、読み直しの理由の種類ごとの件数（無い版・C# の部品を使わない回は $null か空）
     NativeReads = $(if ($null -ne $stageTimings) { $stageTimings.Native } else { $null })
+    # Excel のブックを C# の部品で読んだ件数（"C#"）と、Excel に回した理由の名前ごとの件数（同じく）
+    NativeXlsxReads = $(if ($null -ne $stageTimings) { $stageTimings.NativeXlsx } else { $null })
     Resources = (getPhaseResources $samples)
     PeakWorkingSetMB = [Math]::Round([System.Diagnostics.Process]::GetCurrentProcess().PeakWorkingSet64 / 1MB, 1)
     Samples = $samples

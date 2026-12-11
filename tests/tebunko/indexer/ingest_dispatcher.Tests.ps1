@@ -458,18 +458,28 @@ Describe "IngestDispatcher（諦めたワーカー）" -Tag Io {
         }
     }
 
-    It "回し直し先（Word）に持ち主がいなければ、空いているワーカーを持ち主にして列に渡し直して取り込み中のまま、諦めたあとはそのワーカーで後回しにされる" {
-        $dispatcher = newTestDispatcher @("a.docx")
+    It "回し直し先（<app>）に持ち主がいなければ、空いているワーカーを持ち主にして列に渡し直して取り込み中のまま、諦めたあとはそのワーカーで後回しにされる（<file>）" -TestCases @(
+        @{ file = "a.docx"; app = "Word" }
+        # C# の部品で読めなかった .xlsx（Office を持たないワーカーに渡したもの）は、Excel の持ち主に回し直す。Excel は起動しない
+        @{ file = "a.xlsx"; app = "Excel" }
+    ) {
+        param ($file, $app)
+        $dispatcher = newTestDispatcher @($file)
         $dispatcher.Start(2, @{})
         try {
-            [void](takeAllSteps $dispatcher)
+            $steps = @(takeAllSteps $dispatcher)
+            $steps[0].Task.Office | Should -Be $false
             # スレッドは始めない（始めたことにして、列に渡すだけにする）
             startFakeWorker $dispatcher 0
             startFakeWorker $dispatcher 1
-            $dispatcher.Pool.Results.Add(@{ RelPath = "資料\a.docx"; Reroute = $true })
+            $dispatcher.Pool.Results.Add(@{ RelPath = "資料\$file"; Reroute = $true; Log = "    回した理由`r`n" })
             $dispatcher.Receive() | Should -BeNullOrEmpty
             $dispatcher.InflightCount() | Should -Be 1
-            $owners = @(0, 1 | Where-Object { $dispatcher.Pool.Slots[$_].Owns -contains "Word" })
+            $owners = @(0, 1 | Where-Object { $dispatcher.Pool.Slots[$_].Owns -contains $app })
+            # 回し直したファイルは、Office を使う仕事として渡す（Excel の持ち主は C# で読み直さない）。回す前のログも渡す
+            $queued = $dispatcher.Pool.Slots[$owners[0]].Queue.ToArray()[0]
+            $queued.Office | Should -Be $true
+            $queued.RerouteLog | Should -Be "    回した理由`r`n"
             $owners.Count | Should -Be 1
             $owner = $owners[0]
             $dispatcher.Pool.Slots[$owner].Queue.Count | Should -Be 1

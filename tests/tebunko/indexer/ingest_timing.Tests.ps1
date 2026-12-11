@@ -175,6 +175,28 @@ Describe "IngestTiming（C# の部品で読んだ件数と読み直しの理由�
         $t = [IngestTiming]::new()
         $t.Finish(1000)
         $t.ToHashtable().Native.Count | Should -Be 0
-        @($t.FormatLogLines()) | Where-Object { $_ -like "Word・PowerPoint の文書*" } | Should -BeNullOrEmpty
+        $t.ToHashtable().NativeXlsx.Count | Should -Be 0
+        @($t.FormatLogLines()) | Where-Object { $_ -like "Word・PowerPoint の文書*" -or $_ -like "Excel のブック*" } | Should -BeNullOrEmpty
+    }
+
+    It "Excel のブックは、C# で読んだ件数と Excel に回した理由の名前ごとの件数を、Word・PowerPoint と分けて数え、ログに 1 行書く" {
+        $t = [IngestTiming]::new()
+        foreach ($reason in @("C#", "show-formulas", "C#", "not-zip", "C#", "not-zip")) { $t.AddNativeXlsx($reason) }
+        $t.AddNative("C#")
+        $t.Finish(1000)
+        $table = $t.ToHashtable()
+        @($table.NativeXlsx.Keys) -join "|" | Should -Be "C#|not-zip|show-formulas"
+        $table.NativeXlsx["C#"] | Should -Be 3
+        $table.Native["C#"] | Should -Be 1
+        $lines = @($t.FormatLogLines())
+        $lines[-2] | Should -Be "Word・PowerPoint の文書: C# の部品で読んだ 1 件 / PowerShell の読み手で読み直した 0 件"
+        $lines[-1] | Should -Be "Excel のブック: C# の部品で読んだ 3 件 / Excel に回した 3 件（not-zip 2・show-formulas 1）"
+    }
+
+    It "Excel のブックを全部 Excel に回した回も、C# で読んだ 0 件と書く" {
+        $t = [IngestTiming]::new()
+        $t.AddNativeXlsx("strict")
+        $t.Finish(1000)
+        @($t.FormatLogLines())[-1] | Should -Be "Excel のブック: C# の部品で読んだ 0 件 / Excel に回した 1 件（strict 1）"
     }
 }

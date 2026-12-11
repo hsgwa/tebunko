@@ -1,4 +1,4 @@
-﻿// .xlsx のブックの読み手（抽出の部品。まだどこからも呼ばない）。
+﻿// .xlsx のブックの読み手（抽出の部品。取り込みは native.ps1 の readNativeXlsx を通して呼ぶ）。
 //
 // 作業フォルダにコピーしたブック（ZIP）の workbook.xml・styles.xml・共有文字列・シートを読み、今の取り込みと同じ字
 // （Excel のテキスト保存（SaveAs の xlUnicodeText）を formatTsv で整えたもの）で、シートごとの TSV の中身を返す。セルの書式の再現は XlsxFormat.cs。
@@ -18,7 +18,7 @@
 //   sheet-type: <種類>          表示しているシートが、ワークシートでもグラフシートでもない（マクロのシートなど）
 //   hidden-active-sheet         作業中のシート（bookViews の activeTab。無ければ 1 枚目）が非表示（ほかの道具が作ったブック）
 //   show-formulas               数式を表示するシート
-//   no-cached-value             数式の結果が保存されていないセル（保存値が空の <v/> も。文字の数式の空は読む）
+//   no-cached-value             数式の結果が保存されていないセル（保存値が空の <v/>・<v></v> も。文字の数式の空は、Excel 以外の道具が作ったブックだけ）
 //   rich-value                  値のメタデータのあるセル（vm。データ型・セル内の画像）
 //   date-cell                   日付の型のセル（t="d"）
 //   cell-type: <型>             知らない型のセル
@@ -440,8 +440,9 @@ namespace Tebunko.Native
         string CellText(XlsxCell cell, XlsxSheet sheet)
         {
             if (cell.Vm != null) throw new OfficeFallbackException("rich-value");
-            // 数式の保存値が無いか空（<v/>。ほかの道具が書く）。文字の数式（t="str"）の空は、空の文字の結果なので読む
-            if (cell.HasFormula && (!cell.HasValue || (cell.Value.Length == 0 && cell.Type != "str"))) throw new OfficeFallbackException("no-cached-value");
+            // 数式の保存値が無いか空（<v/>・<v></v>。ほかの道具が書く）。文字の数式（t="str"）の空は、Excel が空の文字の結果をこの形で書くので読む。
+            // ただし Excel 以外の道具が作ったブック（ForeignCalc）の文字の数式の空は、結果を保存しなかったものと見分けられないので回す
+            if (cell.HasFormula && (!cell.HasValue || (cell.Value.Length == 0 && (cell.Type != "str" || result.ForeignCalc)))) throw new OfficeFallbackException("no-cached-value");
             switch (cell.Type)
             {
                 case "s":

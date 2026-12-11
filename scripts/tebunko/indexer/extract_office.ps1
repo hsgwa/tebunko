@@ -1,4 +1,4 @@
-﻿# 1ファイルから文字を抽出して TSV に書き出す（Excel のセルは COM、Excel の図形・コメントと Word・PowerPoint はファイルを直接読む）。
+﻿# 1ファイルから文字を抽出して TSV に書き出す（Excel のセルは C# の部品か COM、Excel の図形・コメントと Word・PowerPoint はファイルを直接読む）。
 # $excelMaxPath（Excelで開けるパスの長さの目安）は paths.ps1 で定義する（selectTmpDir でも使うため）
 
 $excelExtraCells = 1000000  # 使用範囲がデータの範囲よりこのセル数以上広いシートは、データの範囲だけを一時シートにコピーしてから書き出す
@@ -264,24 +264,7 @@ function extractWorkbook {
         $objectUnits = $null
         $protection = $null
         if (isZipFile $copyPath) {
-            $chartFailures = New-Object System.Collections.Generic.List[string]
-            $chartSizeFailures = New-Object System.Collections.Generic.List[object]
-            try {
-                $objectUnits = readWorkbookObjectUnits $copyPath $chartFailures $chartSizeFailures
-            } catch {
-                # サイズの上限を超えたとき（ZipSizeLimitException）は、原因を調べられるよう部品名・大きさ・
-                # 部品ごとか合計かをインデックス作成のログに書く。画面には出さない（悪用のヒントになるため）
-                writeZipSizeLimitLog $_.Exception
-                writeIndexerLog "    図形・コメントを読み取れませんでした: $($_.Exception.Message)" "Yellow"
-            }
-            # 1つのグラフ・SmartArt・シートのヘッダー/フッターが読めなくても、そこだけを空にしてほかは読む（readWorkbookObjectUnits）。
-            # shared/ はツールを知らないため、読めなかった部品の名前・サイズの上限の詳細をここでログに書く
-            foreach ($sizeFailure in $chartSizeFailures) {
-                writeZipSizeLimitLog $sizeFailure
-            }
-            foreach ($failure in $chartFailures) {
-                writeIndexerLog "    一部を読み取れませんでした: $failure" "Yellow"
-            }
+            $objectUnits = readWorkbookObjects $copyPath
         } else {
             # IRM・秘密度ラベルの暗号化は、Excelを起動せずに失敗にする（サインイン画面を防ぐ）。
             # パスワード付き（既定のパスワードで暗号化されたブックを含む）は、今までどおりExcelに任せる。
@@ -395,6 +378,120 @@ function extractWorkbook {
     return $count
 }
 
+function readWorkbookObjects {
+    # 新形式（ZIP）のブック（作業フォルダのコピー）の図形・コメント・ヘッダー/フッターを読み（readWorkbookObjectUnits）、ユニットを返す。
+    # 読めなくてもセルの値は取り込めるため、インデックス作成ログに記録して $null を返す（例外にしない）
+    param (
+        [string]$copyPath
+    )
+
+    $objectUnits = $null
+    $chartFailures = New-Object System.Collections.Generic.List[string]
+    $chartSizeFailures = New-Object System.Collections.Generic.List[object]
+    try {
+        $objectUnits = readWorkbookObjectUnits $copyPath $chartFailures $chartSizeFailures
+    } catch {
+        # サイズの上限を超えたとき（ZipSizeLimitException）は、原因を調べられるよう部品名・大きさ・
+        # 部品ごとか合計かをインデックス作成のログに書く。画面には出さない（悪用のヒントになるため）
+        writeZipSizeLimitLog $_.Exception
+        writeIndexerLog "    図形・コメントを読み取れませんでした: $($_.Exception.Message)" "Yellow"
+    }
+    # 1つのグラフ・SmartArt・シートのヘッダー/フッターが読めなくても、そこだけを空にしてほかは読む（readWorkbookObjectUnits）。
+    # shared/ はツールを知らないため、読めなかった部品の名前・サイズの上限の詳細をここでログに書く
+    foreach ($sizeFailure in $chartSizeFailures) {
+        writeZipSizeLimitLog $sizeFailure
+    }
+    foreach ($failure in $chartFailures) {
+        writeIndexerLog "    一部を読み取れませんでした: $failure" "Yellow"
+    }
+    return $objectUnits
+}
+
+function ingestWorkbook {
+    # Excel のブックを取り込み、作業フォルダに出力した TSV の数を返す。timing はコピーの時間を足す入れ物（invokeWithSourceCopy）。
+    # 新形式のブック（.xlsx・.xlsm）は、C# の部品（getNativeCore）があれば、先に C# の読み手で読む（readWorkbookWithNative）。
+    # C# が読まなかったブック（今の字と同じになると確かめていない作り。getXlsxNativeRoute）・C# の部品が無いときは、
+    # Office を持たないワーカーなら「Office が要る」の例外にして Excel の持ち主に回し、Excel を使えるなら今までどおり Excel で読む（extractWorkbook）。
+    # Excel の持ち主に回されたブック・Office が要ると決めて渡されたブック（$script:officeAssigned）は、C# で読み直さずに Excel で読む
+    param (
+        [string]$sourcePath, [hashtable]$timing = $null
+    )
+
+    $core = $null
+    if (!$script:officeAssigned -and (testNativeXlsxExtension $sourcePath)) {
+        $core = getNativeCore
+    }
+    if ($null -ne $core) {
+        $count = readWorkbookWithNative $core $sourcePath $timing
+        if ($count -ge 0) {
+            return $count
+        }
+    }
+    if ($script:officeUnavailable) {
+        throw (New-Object System.OperationCanceledException ${officeRequiredMessage})
+    }
+    return (extractWorkbook $sourcePath -timing $timing)
+}
+
+# C# の部品のブックの読み手（readNativeXlsx）に渡す、部品 1 つと 1 冊の合計の展開後の大きさの上限（バイト）。
+# 読み手はシートの部品を丸ごと文字列にしてから読むので、取り込みのワーカーが並んでもメモリが膨らみすぎないよう、
+# 図形などの読み手の上限（office_reader.ps1 の zipPartMaxBytes・zipTotalMaxBytes）より小さくする。超えたブックは理由 size で Excel に回す
+$script:xlsxNativePartMaxBytes = 32MB
+$script:xlsxNativeTotalMaxBytes = 96MB
+
+function getXlsxNativeReadLimits {
+    # C# の部品のブックの読み手に渡す上限 @{ PartMaxBytes; TotalMaxBytes }（上の値と、図形などの読み手の上限の小さい方）
+    return @{
+        PartMaxBytes = [Math]::Min([long]$script:xlsxNativePartMaxBytes, [long]$script:zipPartMaxBytes)
+        TotalMaxBytes = [Math]::Min([long]$script:xlsxNativeTotalMaxBytes, [long]$script:zipTotalMaxBytes)
+    }
+}
+
+function readWorkbookWithNative {
+    # 新形式のブックを C# の部品のブックの読み手（readNativeXlsx）で読み、シートの TSV（今の取り込みの Excel のテキスト保存 → formatTsv と同じ字）と、
+    # 図形・コメント・ヘッダー/フッターの TSV（要るときだけ readWorkbookObjects）を作業フォルダに出力して、出力した数を返す。
+    # Excel に回すと決めたブック（getXlsxNativeRoute）は何も出力せずに -1 を返す。
+    # timing を渡すと、C# で読んだか（"C#"）・Excel に回した理由の名前を timing['NativeXlsx'] に入れる（司令が IngestTiming で数え、取り込みの終わりのログに書く）
+    param (
+        $core,
+        [string]$sourcePath,
+        [hashtable]$timing = $null
+    )
+
+    # 元のファイルに影響を出さないよう、作業フォルダにコピーしてからコピーを読む（Word・PowerPoint と同じ。名前は字に効かないので決まった名前にする）
+    $copyPath = Join-Path $tmpDir ("source" + [System.IO.Path]::GetExtension($sourcePath))
+    $read = invokeWithSourceCopy $sourcePath $copyPath {
+        $limits = getXlsxNativeReadLimits
+        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth
+        $route = getXlsxNativeRoute $native
+        $objectUnits = $null
+        if (!$route -and $native.NeedsObjectReader) {
+            $objectUnits = readWorkbookObjects $copyPath
+        }
+        @{ Route = $route; Detail = [string]$native.Reason; Sheets = $native.Sheets; ObjectUnits = $objectUnits }
+    } $null $timing
+    if ($null -ne $timing) {
+        $timing['NativeXlsx'] = $(if ($read.Route) { $read.Route } else { "C#" })
+    }
+    if ($read.Route) {
+        # どの作り・書式で回したかを、ファイルごとに 1 行残す（影の運転の結果で Excel に回す条件を直すときの手がかり）
+        writeIndexerLog "    Excel で読みます（高速化モジュールで読めない作り: $(if ($read.Detail) { $read.Detail } else { $read.Route })）"
+        return -1
+    }
+
+    $count = 0
+    foreach ($sheet in $read.Sheets) {
+        # C# の中身は formatTsv の後と同じ字（末尾の改行なし。空のシートは入らない）。Excel の道（writeExcelSheetTsv）と同じく、CRLF を足して
+        # 取り込みの TSV として書く（取り込みのワーカーではメモリに集めて司令に渡す。writeIngestTsv）
+        writeIngestTsv (Join-Path $tmpDir (toIndexFileName $sheet.Name)) "$($sheet.Text)`r`n"
+        $count++
+    }
+    if ($null -ne $read.ObjectUnits) {
+        $count += writeUnits $read.ObjectUnits $tmpDir
+    }
+    return $count
+}
+
 function extractWithWord {
     # Wordで開き、.docx 形式で保存する（旧形式 .doc 等を読めるようにするため）。
     # $format を渡すと、自動判定に任せずその形式で開く（「形式の分からないバイナリ」を開くときだけ使う。
@@ -451,8 +548,24 @@ function extractWithPowerPoint {
 
 # 読み取りのスレッド（Office を持たない）なら $true。Office が要るファイルは「Office が要る」の例外にする
 $script:officeUnavailable = $false
+# 取り込みのワーカーが、Office を使うと決めて渡されたファイル（司令の getIngestApp・回し直し）を取り込んでいる間は $true。
+# Excel のブックを C# の部品で読み直さずに Excel で読む（ingestWorkbook）。司令のスレッドで取り込むとき（ワーカーの数が 0）は $false のまま
+$script:officeAssigned = $false
 # Office が要るときの例外の文言（invokeIngestTask が見分けて、司令に回し直しを頼む）
-${officeRequiredMessage} = "このファイルの更新には Word・PowerPoint が要ります。"
+${officeRequiredMessage} = "このファイルの更新には Excel・Word・PowerPoint が要ります。"
+
+function setIngestOfficeMode {
+    # 取り込みのワーカーに渡されたファイル 1 つ（task）が Office を使うか（task.Office）で、Office を持たない読み方にするかを決める（invokeIngestTask）。
+    # Office を使わないファイルは Office を使わずに読み、読めなければ Office が要ると返す（Reroute）。task.Office が無い（司令のスレッドで取り込む）ときは変えない
+    param (
+        [hashtable]$task
+    )
+
+    if ($task.ContainsKey("Office")) {
+        $script:officeUnavailable = !$task.Office
+        $script:officeAssigned = [bool]$task.Office
+    }
+}
 
 function extractWithOffice {
     # Word・PowerPointどちらかで新形式に変換する（呼び分けをまとめる）。
@@ -654,7 +767,7 @@ function ingestFile {
         return (extractPdfFile $sourcePath $tmpDir -timing $timing)
     }
     if ((getAppName $sourcePath) -eq "Excel") {
-        return (extractWorkbook $sourcePath -timing $timing)
+        return (ingestWorkbook $sourcePath -timing $timing)
     }
     return (extractDocument $sourcePath -timing $timing)
 }

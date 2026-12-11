@@ -1,6 +1,21 @@
 ﻿# 1 ファイルの抽出（tebunko\indexer\extract_office.ps1）のテスト。
 # Excel・Word・PowerPoint は使わない。COM の入口の getApp を Mock して、同じ呼び方ができる偽のオブジェクトを返す。
 # 偽のオブジェクトは、呼ばれたメソッドと引数を $log に記録し、保存（SaveAs）では本物と同じ形式のファイルを書く。
+# C# の部品の .xlsx の読み手で取り込むテストは、置き場（scripts\native）に DLL を置いた run（CI の「DLL あり」・手元でビルドしたとき）だけ流れる。
+BeforeDiscovery {
+    $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\..\scripts\native\tebunko.core.dll")
+    # 取り込みの道で確かめる試験ブック。期待の表（tests\testdata\xlsx_answers\manifest.tsv）から取る（冊数・理由をここに書き写さない）。
+    # C# が読むブックのうち今の字の型の答え（save\）のある全部と、Excel に回す全部
+    . (Join-Path $PSScriptRoot "..\..\helpers\xlsx_manifest.ps1")
+    $manifest = readXlsxManifest (Join-Path $PSScriptRoot "..\..\testdata\xlsx_answers")
+    $ingestReadCases = @(foreach ($row in @($manifest | Where-Object { $_.Expect -eq "read" -and $_.Answers -contains "save" -and $_.Flags -notcontains "pclocale" })) {
+            @{ book = $row.Name; path = $row.Book; except = $row.Except }
+        })
+    $ingestRerouteCases = @(foreach ($row in @($manifest | Where-Object { $_.Expect -eq "reroute" })) {
+            @{ book = $row.Name; path = $row.Book; reason = $row.Reason }
+        })
+}
+
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\load.ps1"
     . "${scriptsDir}\shared\office\office_reader.ps1"
@@ -681,7 +696,7 @@ Describe "extractDocument（偽の Word・PowerPoint）" -Tag Io {
 
 Describe "ingestFile" -Tag Io {
     BeforeAll {
-        Mock extractWorkbook { "Excel" }
+        Mock ingestWorkbook { "Excel" }
         Mock extractDocument { "Word・PowerPoint" }
     }
 
@@ -695,7 +710,7 @@ Describe "ingestFile" -Tag Io {
     It "<path> は、timing を <entry> の入口へそのまま渡す（コピーの時間を種類ごとに数えるため）" -TestCases @(
         @{ path = "a.txt"; entry = "extractTextFile" }
         @{ path = "a.pdf"; entry = "extractPdfFile" }
-        @{ path = "a.xlsx"; entry = "extractWorkbook" }
+        @{ path = "a.xlsx"; entry = "ingestWorkbook" }
         @{ path = "a.docx"; entry = "extractDocument" }
     ) {
         param($path, $entry)
@@ -706,6 +721,225 @@ Describe "ingestFile" -Tag Io {
         Mock extractPdfFile { 1 }
         [void](ingestFile $path $timing)
         Should -Invoke $entry -Times 1 -Exactly -Scope It -ParameterFilter { $null -ne $timing -and $timing.ContainsKey("CopyMs") }
+    }
+}
+
+Describe "ingestWorkbook（C# の部品で読むか、Excel で読むか、Excel の持ち主に回すか）" -Tag Io {
+    # C# の部品・C# の読み手・Excel の道は Mock にして、道の選び方だけを確かめる（DLL の有無によらず流れる）
+    BeforeAll {
+        Mock extractWorkbook { 7 }
+    }
+    AfterEach {
+        $script:officeUnavailable = $false
+        $script:officeAssigned = $false
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "C# の部品が読めば、その数を返し Excel は使わない"; path = "a.xlsx"; core = $true; native = 3; unavailable = $true; assigned = $false; expected = 3; excel = 0; nativeCalls = 1 }
+        @{ name = "C# の部品が読めば、Excel を使えるときも Excel は使わない"; path = "a.XLSM"; core = $true; native = 0; unavailable = $false; assigned = $false; expected = 0; excel = 0; nativeCalls = 1 }
+        @{ name = "C# が回すと決めたブックは、Excel を使えるならその場で Excel で読む（ワーカーの数が 0）"; path = "a.xlsx"; core = $true; native = -1; unavailable = $false; assigned = $false; expected = 7; excel = 1; nativeCalls = 1 }
+        @{ name = "C# の部品が無ければ、Excel を使えるなら Excel で読む"; path = "a.xlsx"; core = $false; native = 3; unavailable = $false; assigned = $false; expected = 7; excel = 1; nativeCalls = 0 }
+        @{ name = "旧形式・バイナリ形式（.xls）は、C# の部品があっても Excel"; path = "a.xls"; core = $true; native = 3; unavailable = $false; assigned = $false; expected = 7; excel = 1; nativeCalls = 0 }
+        @{ name = "Excel の持ち主に回されたブックは、C# で読み直さずに Excel で読む"; path = "a.xlsx"; core = $true; native = 3; unavailable = $false; assigned = $true; expected = 7; excel = 1; nativeCalls = 0 }
+    ) {
+        param ($name, $path, $core, $native, $unavailable, $assigned, $expected, $excel, $nativeCalls)
+        $global:testNativeCore = $(if ($core) { @{ Contract = 0 } } else { $null })
+        $global:testNativeCount = $native
+        Mock getNativeCore { $global:testNativeCore }
+        Mock readWorkbookWithNative { $global:testNativeCount }
+        $script:officeUnavailable = $unavailable
+        $script:officeAssigned = $assigned
+        try {
+            ingestWorkbook $path | Should -Be $expected
+        } finally {
+            Remove-Variable -Name testNativeCore, testNativeCount -Scope Global
+        }
+        Should -Invoke extractWorkbook -Times $excel -Exactly -Scope It
+        Should -Invoke readWorkbookWithNative -Times $nativeCalls -Exactly -Scope It
+    }
+
+    It "Office を持たないワーカーでは、<name>「Office が要る」の例外にして Excel の持ち主に回す" -TestCases @(
+        @{ name = "C# が回すと決めたブックは"; core = $true; path = "a.xlsx" }
+        @{ name = "C# の部品が無ければ"; core = $false; path = "a.xlsx" }
+        @{ name = "C# で読まない拡張子は"; core = $true; path = "a.xlsb" }
+    ) {
+        param ($name, $core, $path)
+        $global:testNativeCore = $(if ($core) { @{ Contract = 0 } } else { $null })
+        Mock getNativeCore { $global:testNativeCore }
+        Mock readWorkbookWithNative { -1 }
+        $script:officeUnavailable = $true
+        $caught = $null
+        try {
+            try { [void](ingestWorkbook $path) } catch { $caught = $_.Exception.GetBaseException() }
+        } finally {
+            Remove-Variable -Name testNativeCore -Scope Global
+        }
+        $caught -is [System.OperationCanceledException] | Should -Be $true
+        $caught.Message | Should -Be ${officeRequiredMessage}
+        Should -Invoke extractWorkbook -Times 0 -Exactly -Scope It
+    }
+
+    It "取り込みのワーカーに渡された Office の要否（task.Office）で、Office を持たない読み方か・Excel の持ち主に渡されたかを決める（司令のスレッドでは変えない）" {
+        setIngestOfficeMode @{ RelPath = "a.xlsx"; Office = $false }
+        $script:officeUnavailable | Should -Be $true
+        $script:officeAssigned | Should -Be $false
+        setIngestOfficeMode @{ RelPath = "a.xlsx"; Office = $true }
+        $script:officeUnavailable | Should -Be $false
+        $script:officeAssigned | Should -Be $true
+        setIngestOfficeMode @{ RelPath = "a.xlsx" }
+        $script:officeUnavailable | Should -Be $false
+        $script:officeAssigned | Should -Be $true
+    }
+}
+
+Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
+    # 試験ブック（tests\testdata\xlsx_answers）を Office を持たないワーカーとして取り込み、作業フォルダに書いた TSV が今の取り込みの字
+    # （Excel の答え save\。prettyTsv が書くのと同じく、末尾に CRLF・BOM 付きの UTF-8）とバイト単位で同じか、期待の表（manifest.tsv）の
+    # 理由で Excel の持ち主に回すことを確かめる。どのブックを確かめるかは manifest から取る（BeforeDiscovery）
+    BeforeAll {
+        . "$PSScriptRoot\..\..\helpers\xlsx_manifest.ps1"
+
+        # 書いたシートの TSV（作業フォルダ）を答え（シート名 → 末尾の CRLF を除いた中身）と比べ、違いを「<シート>: …」の並びで返す。
+        # 書いた TSV は、答えに末尾の CRLF を足して BOM 付きの UTF-8 にしたものとバイト単位で同じ。同じにできないと決めたセル（manifest の except）の
+        # あるブックは、書いた TSV がその形（BOM 付きの UTF-8・末尾の CRLF）であることを確かめてから、両方のそのセルを同じ印に置き換えて比べる
+        function script:compareIngestSheets([hashtable]$answers, [string[]]$except) {
+            $differences = New-Object System.Collections.Generic.List[string]
+            $texts = @{}
+            foreach ($name in @($answers.Keys)) {
+                [byte[]]$bytes = [System.IO.File]::ReadAllBytes((Join-Path $tmpDir (toIndexFileName $name)))
+                $texts[$name] = [System.Text.Encoding]::UTF8.GetString($bytes, 3, [Math]::Max(0, $bytes.Length - 3)) -replace "`r`n$", ""
+                $source = $(if (@($except).Count -gt 0) { $texts[$name] } else { $answers[$name] })
+                [byte[]]$expected = ${utf8Bom}.GetPreamble() + ${utf8Bom}.GetBytes("$source`r`n")
+                if ([Convert]::ToBase64String($bytes) -cne [Convert]::ToBase64String($expected)) {
+                    $differences.Add("${name}: $(if (@($except).Count -gt 0) { 'BOM 付きの UTF-8・末尾の CRLF の形でない' } else { getXlsxFirstDifference $answers[$name] $texts[$name] })")
+                }
+            }
+            if (@($except).Count -eq 0) { return $differences.ToArray() }
+            $hidden = hideXlsxExceptCells $texts $answers $except
+            foreach ($cell in $hidden.Same) { $differences.Add("${cell}: except のセルが答えと同じ（manifest の表を直す）") }
+            foreach ($name in @($answers.Keys)) {
+                $difference = getXlsxFirstDifference $hidden.Answers[$name] $hidden.Texts[$name]
+                if ($difference) { $differences.Add("${name}: $difference") }
+            }
+            return $differences.ToArray()
+        }
+
+        $script:savedState = $script:nativeCoreState
+        $script:savedDisabled = $script:nativeCoreDisabled
+        $script:nativeCoreState = resolveNativeCore -dllPath (Join-Path "${scriptsDir}\native" "tebunko.core.dll") -disabled $false
+        $script:nativeCoreDisabled = $false
+        # 答えを作った PC の地域の設定（システムの長い日付・時刻の形。製品は今のカルチャの形を C# に渡す）
+        $script:savedCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP")
+        $script:answersDir = "${testDataDir}\xlsx_answers"
+        ${tmpDir} = Join-Path $TestDrive "native_tmp"
+        Mock getApp { throw "Excel は使わない" }
+    }
+    AfterAll {
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = $script:savedCulture
+        $script:nativeCoreState = $script:savedState
+        $script:nativeCoreDisabled = $script:savedDisabled
+    }
+    BeforeEach {
+        if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force }
+        [System.IO.Directory]::CreateDirectory($tmpDir) | Out-Null
+        $script:officeUnavailable = $true
+        $script:officeAssigned = $false
+    }
+    AfterEach { $script:officeUnavailable = $false }
+
+    It "置き場の DLL を使う" {
+        (getNativeCoreStatus).Reason | Should -Be "loaded"
+    }
+
+    It "試験ブック <path>: シートの TSV が Excel の答え（save\）と同じバイト列で、図形などは図形などの読み手と同じ" -TestCases $ingestReadCases {
+        param ($book, $path, $except)
+        $source = Join-Path $TestDrive ([System.IO.Path]::GetFileName($path))
+        Copy-Item -LiteralPath (Join-Path $answersDir $path) -Destination $source -Force
+        $timing = @{ CopyMs = 0.0 }
+
+        $count = ingestWorkbook $source $timing
+        $timing.NativeXlsx | Should -Be "C#"
+        $written = @(Get-ChildItem -LiteralPath $tmpDir -File)
+        $count | Should -Be $written.Count
+        # 答えのファイルの名前はシート名を符号化したもの（decodeIndexPlace で戻す）。取り込みはシート名を toIndexFileName の名前で書く
+        $answers = @{}
+        foreach ($answer in @(Get-ChildItem -LiteralPath (Join-Path $answersDir "save\$book") -Filter *.tsv)) {
+            $answers[(decodeIndexPlace $answer.BaseName)] = [System.IO.File]::ReadAllText($answer.FullName, [System.Text.Encoding]::UTF8) -replace "`r`n$", ""
+        }
+        $sheetFiles = @($answers.Keys | ForEach-Object { toIndexFileName $_ })
+        (@($sheetFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $tmpDir $_)) }) -join "|") | Should -Be "" -Because "答えのあるシートは全部書く"
+        (@(compareIngestSheets $answers $except) -join "`n") | Should -Be ""
+        # 答えのシートのほかに書いたファイルは、図形・コメントなどの場所（セルの外なので答えの外）だけ。
+        # 今の取り込み（extractWorkbook）と同じ読み手（readWorkbookObjects）の結果をそのまま書く
+        $objectsDir = Join-Path $TestDrive "objects_$book"
+        [System.IO.Directory]::CreateDirectory($objectsDir) | Out-Null
+        $objectUnits = readXlsxObjectUnits $source
+        $objectCount = $(if ($null -ne $objectUnits) { writeUnits $objectUnits $objectsDir } else { 0 })
+        (@($written | Where-Object { $sheetFiles -notcontains $_.Name } | ForEach-Object { $_.Name } | Sort-Object) -join "|") | Should -Be (@(Get-ChildItem -LiteralPath $objectsDir -File | ForEach-Object { $_.Name } | Sort-Object) -join "|")
+        if ($book -eq "objects") { $objectCount | Should -BeGreaterThan 0 }
+        foreach ($file in @(Get-ChildItem -LiteralPath $objectsDir -File)) {
+            [System.IO.File]::ReadAllText((Join-Path $tmpDir $file.Name)) | Should -BeExactly ([System.IO.File]::ReadAllText($file.FullName))
+        }
+        # 作業フォルダのコピーは残さない。元のファイルには触らない
+        Test-Path -LiteralPath (Join-Path $tmpDir "source$([System.IO.Path]::GetExtension($path))") | Should -Be $false
+        Should -Invoke getApp -Times 0 -Exactly -Scope It
+    }
+
+    It "Excel 以外の道具が作ったブック（<book>）は、決まりどおり保存された値で読む" -TestCases @(
+        @{ book = "calc_none" }
+        @{ book = "calc_fullload" }
+    ) {
+        param ($book)
+        $source = Join-Path $TestDrive "$book.xlsx"
+        Copy-Item -LiteralPath (Join-Path $answersDir "books\$book.xlsx") -Destination $source -Force
+        ingestWorkbook $source | Should -Be 1
+        [System.IO.File]::ReadAllText((Join-Path $tmpDir (toIndexFileName "計算"))) | Should -BeExactly "2`t5`t違う文字`r`n"
+    }
+
+    It "Excel に回すブック <path> は、何も書かずに「Office が要る」の例外にし、manifest の理由（<reason>）をログに書いて、理由の名前を数える" -TestCases $ingestRerouteCases {
+        param ($book, $path, $reason)
+        $script:rerouteLogs = New-Object System.Collections.Generic.List[string]
+        Mock writeIndexerLog { $script:rerouteLogs.Add($text) }
+        $source = Join-Path $TestDrive ([System.IO.Path]::GetFileName($path))
+        Copy-Item -LiteralPath (Join-Path $answersDir $path) -Destination $source -Force
+        $timing = @{ CopyMs = 0.0 }
+        $caught = $null
+        try { [void](ingestWorkbook $source $timing) } catch { $caught = $_.Exception.GetBaseException() }
+        $caught -is [System.OperationCanceledException] | Should -Be $true
+        $caught.Message | Should -Be ${officeRequiredMessage}
+        # 理由の名前（":" より前）を数え、理由の全文をファイルごとに 1 行書く
+        $timing.NativeXlsx | Should -Be (($reason -split ":")[0].Trim())
+        $rerouteLogs.Count | Should -Be 1
+        $logged = $(if ($rerouteLogs[0] -match '(?s)^    Excel で読みます（高速化モジュールで読めない作り: (.*)）$') { $Matches[1] } else { "" })
+        testXlsxReason $logged $reason | Should -BeTrue -Because "ログ「$($rerouteLogs[0])」の理由が manifest の「$reason」に合う"
+        @(Get-ChildItem -LiteralPath $tmpDir -Force).Count | Should -Be 0
+        Should -Invoke getApp -Times 0 -Exactly -Scope It
+    }
+
+    It "ZIP でないブック（中身が旧形式・パスワード付き）も、C# は読まずに Excel の持ち主に回す" {
+        $source = Join-Path $TestDrive "中身が旧形式.xlsx"
+        [System.IO.File]::WriteAllBytes($source, [byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1) + [byte[]]::new(504))
+        $timing = @{ CopyMs = 0.0 }
+        $caught = $null
+        try { [void](ingestWorkbook $source $timing) } catch { $caught = $_.Exception.GetBaseException() }
+        $caught.Message | Should -Be ${officeRequiredMessage}
+        $timing.NativeXlsx | Should -Be "not-zip"
+    }
+
+    It "C# の部品を使わない切り替えの間は、Office を持たないワーカーでは Excel の持ち主に回す" {
+        $source = Join-Path $TestDrive "cond_format.xlsx"
+        Copy-Item -LiteralPath (Join-Path $answersDir "books\cond_format.xlsx") -Destination $source -Force
+        setNativeCoreEnabled $false
+        try {
+            $timing = @{ CopyMs = 0.0 }
+            $caught = $null
+            try { [void](ingestWorkbook $source $timing) } catch { $caught = $_.Exception.GetBaseException() }
+            $caught.Message | Should -Be ${officeRequiredMessage}
+            $timing.ContainsKey("NativeXlsx") | Should -Be $false
+        } finally {
+            setNativeCoreEnabled $true
+        }
     }
 }
 

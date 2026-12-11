@@ -119,14 +119,76 @@ Describe "getIngestApp・getRerouteApp" -Tag Unit {
         }
     }
 
-    It "Office を使わずに読めなかったファイルの回し直し先は、PowerPoint のファイルは PowerPoint、それ以外は Word" {
+    It "C# の部品でブックを読めるときは、新形式の .xlsx・.xlsm だけ Office が要らない（<relPath> → '<expected>'）" -TestCases @(
+        @{ relPath = "営業\a.xlsx"; expected = "" }
+        @{ relPath = "A.XLSX"; expected = "" }
+        @{ relPath = "a.xlsm"; expected = "" }
+        @{ relPath = "a.Xlsm"; expected = "" }
+        # 旧形式・バイナリ形式は C# の読み手の外なので、今までどおり Excel
+        @{ relPath = "a.xls"; expected = "Excel" }
+        @{ relPath = "a.xlsb"; expected = "Excel" }
+        # Excel でない種類は変わらない
+        @{ relPath = "a.doc"; expected = "Word" }
+        @{ relPath = "a.docx"; expected = "" }
+        @{ relPath = "a.xlsx.bak"; expected = "" }
+    ) {
+        param ($relPath, $expected)
+        getIngestApp $relPath $true | Should -Be $expected
+    }
+
+    It "Office を使わずに読めなかったファイルの回し直し先は、PowerPoint のファイルは PowerPoint、Excel のブックは Excel、それ以外は Word" {
         getRerouteApp "a.pptx" | Should -Be "PowerPoint"
         getRerouteApp "A.PPTM" | Should -Be "PowerPoint"
         getRerouteApp "a.ppt" | Should -Be "PowerPoint"
-        # 表に無い拡張子は PowerPoint ではないため、Word
+        getRerouteApp "営業\a.xlsx" | Should -Be "Excel"
+        getRerouteApp "A.XLSM" | Should -Be "Excel"
+        # 表に無い拡張子は PowerPoint でも Excel でもないため、Word
         getRerouteApp "a.pptz" | Should -Be "Word"
+        getRerouteApp "a.xlsxyz" | Should -Be "Word"
         getRerouteApp "a.docx" | Should -Be "Word"
         getRerouteApp "a.docm" | Should -Be "Word"
+    }
+}
+
+Describe "testNativeXlsxExtension" -Tag Unit {
+    It "<relPath> → <expected>" -TestCases @(
+        @{ relPath = "a.xlsx"; expected = $true }
+        @{ relPath = "営業\B.XLSM"; expected = $true }
+        @{ relPath = "a.xls"; expected = $false }
+        @{ relPath = "a.xlsb"; expected = $false }
+        @{ relPath = "a.xlsx.bak"; expected = $false }
+        @{ relPath = "a<b|.xlsx"; expected = $true }
+        @{ relPath = ""; expected = $false }
+    ) {
+        param ($relPath, $expected)
+        testNativeXlsxExtension $relPath | Should -Be $expected
+    }
+}
+
+Describe "getXlsxNativeRoute" -Tag Unit {
+    It "<name>" -TestCases @(
+        @{ name = "読んだブックで印が無ければ C#（空）"; read = @{ Done = $true; Reason = ""; VolatileCells = 0; ForeignCalc = $false; ConditionalNumberFormat = $false }; marks = @(); expected = "" }
+        @{ name = "読まなかったブックは理由の種類（: より前）"; read = @{ Done = $false; Reason = "unsupported-format: [DBNum1]" }; marks = @(); expected = "unsupported-format" }
+        @{ name = "大きさの上限は size"; read = @{ Done = $false; Reason = "size: part" }; marks = @(); expected = "size" }
+        @{ name = "例外の文言は型の名前だけ"; read = @{ Done = $false; Reason = "XmlException: 予期しない <シート名> の文字" }; marks = @(); expected = "XmlException" }
+        @{ name = ": の無い理由はそのまま"; read = @{ Done = $false; Reason = "not-zip" }; marks = @(); expected = "not-zip" }
+        @{ name = "理由が空でも Excel に回す"; read = @{ Done = $false; Reason = "" }; marks = @(); expected = "unknown" }
+        # 印は、今の範囲（xlsxExcelMarks が空）では C# の字で取り込む（揮発性の関数・Excel 以外の道具は保存された値で読む決まり）
+        @{ name = "印があっても、回す印に無ければ C#"; read = @{ Done = $true; VolatileCells = 3; ForeignCalc = $true; ConditionalNumberFormat = $true }; marks = @(); expected = "" }
+        # 回す範囲を広げたとき（xlsxExcelMarks に足したとき）
+        @{ name = "揮発性の関数を回す"; read = @{ Done = $true; VolatileCells = 1; ForeignCalc = $false; ConditionalNumberFormat = $false }; marks = @("volatile"); expected = "volatile" }
+        @{ name = "揮発性の関数を回すが、セルが無ければ C#"; read = @{ Done = $true; VolatileCells = 0; ForeignCalc = $true; ConditionalNumberFormat = $false }; marks = @("volatile"); expected = "" }
+        @{ name = "Excel 以外の道具を回す"; read = @{ Done = $true; VolatileCells = 0; ForeignCalc = $true; ConditionalNumberFormat = $false }; marks = @("foreign-calc"); expected = "foreign-calc" }
+        @{ name = "条件付き書式の表示形式を回す"; read = @{ Done = $true; VolatileCells = 0; ForeignCalc = $false; ConditionalNumberFormat = $true }; marks = @("foreign-calc", "conditional-number-format"); expected = "conditional-number-format" }
+        @{ name = "印が 2 つ当たれば、決まった順の先（揮発性の関数）"; read = @{ Done = $true; VolatileCells = 2; ForeignCalc = $true; ConditionalNumberFormat = $false }; marks = @("foreign-calc", "volatile"); expected = "volatile" }
+    ) {
+        param ($name, $read, $marks, $expected)
+        getXlsxNativeRoute $read $marks | Should -Be $expected
+    }
+
+    It "既定の回す印（xlsxExcelMarks）は空（今の C# の読み手の範囲をそのまま使う）" {
+        @(${xlsxExcelMarks}).Count | Should -Be 0
+        getXlsxNativeRoute @{ Done = $true; VolatileCells = 5; ForeignCalc = $true; ConditionalNumberFormat = $true } | Should -Be ""
     }
 }
 

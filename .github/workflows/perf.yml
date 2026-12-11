@@ -52,7 +52,8 @@
 #   gh workflow run perf.yml -f ref=<ref> -f base_ref=main -f scale=1 -f count=3 -f rounds=4 -f defender=1 -f native=1
 # 取り込み（入力 ingest・books）の読み取りのスレッドの数は入力 threads（既定 2。製品の既定は「コア数 - 1」で、実行機の 4 コアなら 3）。
 # .xlsx の C# の読み手（入力 xlsx_books が 1 のとき。native が 1 か both）は、books の標本ごとに同じフォルダの .xlsx も作り、
-# tools/perf/measure_xlsx_books.ps1 で 1 冊ずつ読んで、1 冊あたりの時間・Excel に回す割合・図形などの読み手が要る割合・同じ中身の .docx との比を出す（結果は xlsx_books.md）:
+# tools/perf/measure_xlsx_books.ps1 で 1 冊ずつ読んで、1 冊あたりの時間・Excel に回す割合・図形などの読み手が要る割合・同じ中身の .docx との比を出す（結果は xlsx_books.md）。
+# あわせて、その .xlsx を標本ごとに 1 回取り込んで測る（指標の名前は books_<冊数>_xlsx_ingest_。取り込みが .xlsx を C# の部品で読む版では、C# で読んだ件数・Excel に回した理由ごとの件数が出る）:
 #   gh workflow run perf.yml -f ref=<ref> -f scale=0.04 -f count=1 -f books=500,1000,2000 -f defender=1 -f native=1 -f threads=3 -f xlsx_books=1
 # ランナーは手元の PC と条件が違う（コア数、Defender の設定）。比べるときは、このワークフローで測った数字どうしで比べる。
 # run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため。日本語は計測スクリプトの側で出力する）。
@@ -438,13 +439,17 @@ jobs:
           $runs = New-Object System.Collections.Generic.List[string]
           $measured = New-Object System.Collections.Generic.List[object]
           foreach ($n in $env:BOOKS.Split(",")) { $measured.Add(@("docx", "books\sample-$n", "books-$n-docx")) }
+          # with xlsx_books=1 the same folders are also ingested as .xlsx (read by the C# xlsx reader when the ref has it and the DLL is placed)
+          if ($env:XLSX_BOOKS -eq "1") {
+            foreach ($n in $env:BOOKS.Split(",")) { $measured.Add(@("xlsx", "books\sample-$n", "books-$n-xlsx")) }
+          }
           # .docx (read without Office) first, then .xlsx once (Excel is not installed on the runner, so every book is expected to fail)
           $measured.Add(@("xlsx", "books\sample-xlsx", "books-xlsx"))
           foreach ($m in $measured) {
             $format = $m[0]; $sample = Join-Path $work $m[1]; $name = $m[2]
             $out = Join-Path $work "result\$name"
             & .\tool\tools\measure_perf.ps1 -Office (Join-Path $sample $format) -Repeat 1 -Threads ([int]$env:THREADS) -Work (Join-Path $work "books\work-$name") -Tool target -Label "$env:REF ($short) $name native=$env:NATIVE threads=$env:THREADS"-RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale "1" -PerfdataSha $perfdataSha -Out $out
-            # keep these metrics apart from the replicated-file ingest (input ingest) and from each other: ingest_* -> books_<n>_docx_ingest_* / books_xlsx_ingest_*
+            # keep these metrics apart from the replicated-file ingest (input ingest) and from each other: ingest_* -> books_<n>_docx_ingest_* / books_<n>_xlsx_ingest_* / books_xlsx_ingest_*
             $csv = Join-Path $out "metrics.csv"
             $prefix = $name.Replace("-", "_") + "_ingest_"
             $text = [System.IO.File]::ReadAllText($csv, [System.Text.Encoding]::UTF8).Replace(',"ingest_', ",`"$prefix")
