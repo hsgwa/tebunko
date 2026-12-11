@@ -126,6 +126,42 @@ BeforeAll {
         $actual | Should -Be $expected -Because $because
         return $expected
     }
+
+    function script:writeWindowIndex {
+        # テキストの文書 1 つ（本文 text。頭に 5 行のメタ情報の行を付ける）と、語を含まない小さい文書 30 個のインデックスを作り、gram 索引を作る。
+        # @{ Index; Gram; Path } を返す（文書が 1 つだけだと、語の 2-gram がどれもよく出る 2-gram になり、行まで引けない）
+        param ([string]$base, [string]$text)
+        $path = "$base\index\営業\w\content_index.txt.001.tsv"
+        writeRawIndexFile $path ((toText "{RS} 版=2{LF}{RS} ファイル名=大きい.txt{LF}{RS} 種類=テキスト{LF}{RS} 部分=本文{LF}{RS} 対象=本文{LF}") + $text)
+        for ($i = 1; $i -le 30; $i++) {
+            putIndexText "$base\index\営業\f$i\content_index.txt.001.tsv" (toText "{RS} 版=2{LF}{RS} ファイル名=埋め$i.txt{LF}{RS} 種類=テキスト{LF}{RS} 部分=本文{LF}{RS} 対象=本文{LF}その他 $i 雑記{LF}")
+        }
+        [void](updateGramIndexOf "$base\index" "$base\gram" "営業")
+        return @{ Index = "$base\index"; Gram = "$base\gram"; Path = $path }
+    }
+
+    function script:assertWindowCase {
+        # tree の大きい文書が、語で行まで引けて候補の行だけを途中から読めること（全体を読む道に戻っていないこと）と、
+        # 結果が全部を照合したものと同じことを確かめ、上限なしの結果を返す
+        param ([hashtable]$tree, [string]$word)
+        $saved = $script:tree
+        $script:tree = $tree
+        try {
+            $files = getRangedFiles $word $true
+            $ranged = @($files.ContentIndexFiles | Where-Object { $null -ne $_.Range })
+            $ranged.Count | Should -Be 1
+            $core = getNativeCore
+            $pattern = [regex]::Escape($word)
+            $request = newNativeMatchRequest $core ([regex]$pattern) ([regex]"(?m)$pattern") "lines" $null $null $null -1 $null 0 64
+            matchNativeContentIndexRange $core $request $ranged[0] $null 0 $false 0 0 | Should -Not -BeNullOrEmpty -Because "途中から読めた（RangeFailed でない）"
+            foreach ($limit in 3, 0) {
+                $result = assertSameAsFull @{ word = $word; contentIndexFiles = $files.ContentIndexFiles; simpleMatch = $true; limit = $limit; workerCount = 1 } "上限 $limit"
+            }
+            return $result
+        } finally {
+            $script:tree = $saved
+        }
+    }
 }
 
 Describe "照合が候補の行だけを本文の途中から読む" -Tag Io -Skip:(!$dllPlaced) {
@@ -389,6 +425,98 @@ Describe "照合が候補の行だけを本文の途中から読む" -Tag Io -Sk
         $files.Gram.Records | Should -Not -BeNullOrEmpty
         $files.Gram.Ranged | Should -Be 0
         [void](assertSameAsFull @{ word = "見積 末尾"; contentIndexFiles = $files.ContentIndexFiles; simpleMatch = $true; workerCount = 1 } "前の名前の表")
+    }
+
+    It "ファイルから 1 回に読む上限（64 KB）より大きい文書でも、窓の中・窓の外・窓の境目をまたぐ候補の行で、全部を照合した結果と同じ（「<word>」）" -ForEach @(
+        @{ word = "見積" }, @{ word = "目印" }, @{ word = "長い見積" }, @{ word = "無い語" }
+    ) {
+        # 行の長さを変えて窓の境目が行の色々な所に来るようにする。隣り合う行・同じ点の範囲の行・遠く離れた行・窓より長い行（頭と終わりに語）に当たりを置く。
+        # 「目印」は 13 行ごと（窓の中で続けて読む・窓をまたいで読み進める）
+        $hitLines = @(2, 3, 4, 300, 310, 2000, 2001, 4500, 6999)
+        $lines = @(1..7000 | ForEach-Object {
+                $text = "行$_ " + ("か" * (($_ * 37) % 180))
+                if ($hitLines -contains $_) { $text += " 見積$_" }
+                if ($_ % 13 -eq 0) { $text += " 目印$_" }
+                $text
+            })
+        $lines[999] = "長い見積 頭 " + ("き" * 40000)
+        $lines[3999] = ("く" * 40000) + " 長い見積 終わり"
+        if ($null -eq $script:windowTree) {
+            $script:windowTree = writeWindowIndex "$TestDrive\window" ((toText ($lines -join "{LF}")) + "`n")
+        }
+        (Get-Item -LiteralPath $script:windowTree.Path).Length | Should -BeGreaterThan (4 * 65536)
+        if ($word -eq "無い語") {
+            $saved = $script:tree
+            $script:tree = $script:windowTree
+            try { @((getRangedFiles $word $true).ContentIndexFiles).Count | Should -Be 0 } finally { $script:tree = $saved }
+            return
+        }
+        $result = assertWindowCase $script:windowTree $word
+        if ($word -eq "見積") { $result | Should -Match "見積6999" }
+        if ($word -eq "長い見積") { $result | Should -Match "長い見積 終わり" }
+    }
+
+    It "窓の境目（<name>）でも、候補の行だけを途中から読み、全部を照合した結果と同じ" -ForEach @(
+        @{ name = "サロゲートペアが境目をまたぐ"; kind = "pair" }
+        @{ name = "CRLF の CR と LF が境目をまたぐ"; kind = "crlf" }
+        @{ name = "LF が境目の直前で、次の行が境目から始まる"; kind = "lf" }
+        @{ name = "8〜64 KB 離れた候補と、点をいくつも飛ばす候補"; kind = "gap" }
+        @{ name = "最後の窓がファイルの終わりで短い（最後の行に改行が無い）"; kind = "eof" }
+    ) {
+        # 候補の行（「目印」を含む行）を、記録の番号が 64 の倍数 − 1 の行にも置くと、点へ Seek せずに頭から続けて読む（ReadRecord は次の候補が
+        # 先の点の範囲にあるときだけ Seek する）。そのとき窓は 0・8 KB・24 KB・56 KB・120 KB・184 KB のバイトの位置で切れる
+        # （最初は 8 KB、続けて読むたびに倍で 64 KB まで）。文字の位置 c はバイトの位置 2 ＋ 2c なので、境目は文字の位置 (バイト − 2) ÷ 2
+        $emoji = [char]::ConvertFromUtf32(0x1F600)
+        $boundaries = @(8192, 24576, 57344, 122880, 188416, 253952) | ForEach-Object { ($_ - 2) / 2 }
+        $header = (toText "{RS} 版=2{LF}{RS} ファイル名=大きい.txt{LF}{RS} 種類=テキスト{LF}{RS} 部分=本文{LF}{RS} 対象=本文{LF}").Length
+        $sb = New-Object System.Text.StringBuilder
+        $record = 5
+        $expected = 0
+        $b = 0
+        $count = if ($kind -eq "gap") { 2400 } else { 3000 }
+        # gap: 1 行 200 バイト（LF を含めて 100 文字）で、候補の記録の間を 8〜64 KB（40〜320 行）と 64 KB より遠く（点をいくつも飛ばす）にする
+        $gapRecords = @(10, 50, 51, 120, 260, 420, 600, 1500, 1563, 1564, 2399)
+        while ($record -lt $count + 5) {
+            $pos = $header + $sb.Length
+            $prefix = "目印$record "
+            if ($kind -eq "gap") {
+                $line = "行$record " + ("さ" * (99 - "行$record ".Length))
+                if ($gapRecords -contains ($record - 5)) { $line = $prefix + ("さ" * (99 - $prefix.Length)); $expected++ }
+            } elseif ($b -lt $boundaries.Count -and $kind -ne "eof" -and ($boundaries[$b] - 1 - $pos - $prefix.Length) -le 100) {
+                # 境目の手前の文字（文字の位置 = 境目 − 1）に、ペアの上位・CR・LF が来る行
+                $n = $boundaries[$b] - 1 - $pos - $prefix.Length
+                $n | Should -BeGreaterOrEqual 0
+                switch ($kind) {
+                    "pair" { $line = $prefix + ("け" * $n) + $emoji + " 後" }
+                    "crlf" { $line = $prefix + ("け" * $n) + "`r" }
+                    "lf" { $line = $prefix + ("け" * ($n - 1)) + "x" }
+                }
+                $b++
+                $expected++
+            } else {
+                $line = "行$record " + ("か" * (20 + ($record * 7) % 60))
+                if ($kind -eq "crlf") { $line += "`r" }
+                if ($record % 64 -eq 63) { $line = $prefix + $line; $expected++ }
+            }
+            [void]$sb.Append($line)
+            $record++
+            if ($kind -eq "eof" -and $record -eq $count + 5) {
+                [void]$sb.Append("`n目印 最後")
+                $expected++
+            } else {
+                [void]$sb.Append("`n")
+            }
+        }
+        if ($kind -in "pair", "crlf", "lf") {
+            $b | Should -Be $boundaries.Count -Because "どの境目にも行を置いた"
+            if ($kind -eq "lf") { $sb.ToString()[$boundaries[0] - 1 - $header] | Should -Be "`n" }
+            if ($kind -eq "pair") { [char]::IsHighSurrogate($sb.ToString()[$boundaries[0] - 1 - $header]) | Should -Be $true }
+        }
+        $tree = writeWindowIndex "$TestDrive\edge-$kind" $sb.ToString()
+        $result = assertWindowCase $tree "目印"
+        $result | Should -Match "HitTotal=$expected "
+        if ($kind -eq "pair") { $result | Should -Match ([regex]::Escape("$emoji 後")) }
+        if ($kind -eq "eof") { $result | Should -Match "(?m)\|目印 最後$" }
     }
 
     It "道しるべは、開いた区画の入れ物に次の検索まで残さない" {

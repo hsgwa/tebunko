@@ -16,7 +16,7 @@
 #   PR: 1 回目は変更に対応するテスト。2 回目（DLL あり）は、DLL の読み込みのテストと safety と、C# に切り替えた道具のテスト
 #   （Word・PowerPoint の読み手: 2 つの読み手の表 native_office と、1 ファイルの抽出 extract_office。Excel の図形・コメント・ヘッダー/フッターの読み手: 2 つの読み手の表 native_xlsx_objects。
 #   本文の組み立て: 2 つの道の表 content_index_native と、まとめの content_index_store。gram 索引の作成: 2 つの道の表 gram_native と、作る時機の gram_index_store・gram_build。照合・全件の出力: tests\tebunko\search。2 つの道を比べる native_match・native_export を含む。
-#   .xlsx の書式の再現とブックの読み手（まだ呼ばない C# だけの部品）: 試験ブックと Excel の答えの表 native_xlsx_format・native_xlsx）。
+#   .xlsx の書式の再現とブックの読み手（C# だけの部品）: 試験ブックと Excel の答えの表 native_xlsx_format・native_xlsx。取り込みの道は extract_office）。
 #   ほかのテストは DLL の有無で通る道が変わらないため（道具を C# に切り替えたら、その道具のテストを 2 回目に足す）。
 name: test
 

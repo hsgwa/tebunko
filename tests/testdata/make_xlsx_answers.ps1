@@ -10,7 +10,9 @@
 #   local\   … 画面の表示に切り替えた後の字（索引の正）。テキスト保存に Local:=True を付けたもの（地域の設定の規則で書かれる）を formatTsv で整えたもの
 #   display\ … 画面の表示の字（local\ と差が出たときに理由を確かめる資料）。Range.Text（列は表示してから自動調整）を、テキスト保存と同じ囲みの規則で TSV にし、formatTsv で整えたもの
 # 答えのファイルは、製品が書く TSV と同じ形（BOM 付き UTF-8、行末 CRLF）。空のシート・表示していないシートは書かない。
-# Excel はこのスクリプトが起動したものだけを使い、終わりにその Process を止める（名前では止めない）。
+# Excel はこのスクリプトが起動したものだけを使い、終わりにその Process を止める（名前では止めない）。Excel を起こす間だけ Office のユーザー名を
+# test にし、止めた後に元に戻す（office_user.ps1。控えは %TEMP%\tebunko_xlsx_answers_office_user.json）。Excel を起こす・止める道具と答えを作る道具は xlsx_answers_lib.ps1。
+# 試験ブックの期待（C# の読み手が読むか・どの理由で Excel に回すか）は xlsx_answers\manifest.tsv に手で書く（ブックを足したら行も足す）。
 param (
     [string]$OutDir = "$PSScriptRoot\xlsx_answers",
     [switch]$AnswersOnly,
@@ -20,19 +22,13 @@ param (
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version 2
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-$repo = (Resolve-Path "$PSScriptRoot\..\..").Path
-. "$repo\scripts\shared\core\text.ps1"
-. "$repo\tests\helpers\process.ps1"
-if (-not ("TebunkoXlsxAnswersNative" -as [type])) {
-    Add-Type -Namespace "" -Name TebunkoXlsxAnswersNative -MemberDefinition '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr hWnd, out uint pid);'
-}
+. "$PSScriptRoot\xlsx_answers_lib.ps1"
 
 $booksDir = Join-Path $OutDir "books"
 $rerouteDir = Join-Path $OutDir "reroute"
 $mainNamespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 $worksheetType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-$utf8Bom = New-Object System.Text.UTF8Encoding($true)
 $fixedTime = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
 
 # ---------------------------------------------------------------- 試験ブック（ZIP を直に書く）
@@ -44,7 +40,10 @@ function writeBook {
     # $xfNumFmtIds は cellXfs の 1 番目からの numFmtId（0 番目は標準）。$namespace はブックとシートの名前空間（Strict OOXML の試験ブックだけ変える）。
     # ZIP の時刻は固定し、同じ引数なら同じバイト列にする
     # $firstFormatId は $customFormats の最初の numFmtId（既定は 164。組み込みの番号に formatCode を書いたブックを作るときだけ変える）
-    param ([string]$path, $sheets, [string[]]$customFormats, [int[]]$xfNumFmtIds, [bool]$date1904 = $false, [string]$dxfXml = "", [string]$calcPr = "", [string]$namespace = $mainNamespace, [int]$firstFormatId = 164)
+    # $bookViews は workbook.xml の bookViews（作業中のシート activeTab を決めるときだけ書く）。$formatCode16 は $customFormats の添字 → Excel 2016 以降の
+    # 書式コード（numFmt の x16r2:formatCode16）
+    param ([string]$path, $sheets, [string[]]$customFormats, [int[]]$xfNumFmtIds, [bool]$date1904 = $false, [string]$dxfXml = "", [string]$calcPr = "", [string]$namespace = $mainNamespace, [int]$firstFormatId = 164,
+        [string]$bookViews = "", [hashtable]$formatCode16 = @{})
 
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     $stream = [System.IO.File]::Open($path, "CreateNew")
@@ -67,7 +66,7 @@ function writeBook {
         & $add "_rels/.rels" ($head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
         $book = $head + "<workbook $main>"
         if ($date1904) { $book += '<workbookPr date1904="1"/>' }
-        $book += '<sheets>'
+        $book += $bookViews + '<sheets>'
         $rels = $head + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         for ($i = 1; $i -le $sheets.Count; $i++) {
             $sheet = $sheets[$i - 1]
@@ -80,10 +79,14 @@ function writeBook {
         & $add "xl/workbook.xml" ($book + '</sheets>' + $calcPr + '</workbook>')
         & $add "xl/_rels/workbook.xml.rels" ($rels + '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
         $styles = $head + "<styleSheet xmlns=""$namespace"">"
+        if ($formatCode16.Count -gt 0) {
+            $styles = $head + "<styleSheet xmlns=""$namespace"" xmlns:mc=""http://schemas.openxmlformats.org/markup-compatibility/2006"" mc:Ignorable=""x16r2"" xmlns:x16r2=""http://schemas.microsoft.com/office/spreadsheetml/2015/02/main"">"
+        }
         if ($customFormats.Count -gt 0) {
             $styles += "<numFmts count=""$($customFormats.Count)"">"
             for ($i = 0; $i -lt $customFormats.Count; $i++) {
-                $styles += "<numFmt numFmtId=""$($firstFormatId + $i)"" formatCode=""$(escapeXml $customFormats[$i])""/>"
+                $code16 = if ($formatCode16.ContainsKey($i)) { " x16r2:formatCode16=""$(escapeXml $formatCode16[$i])""" } else { "" }
+                $styles += "<numFmt numFmtId=""$($firstFormatId + $i)"" formatCode=""$(escapeXml $customFormats[$i])""$code16/>"
             }
             $styles += '</numFmts>'
         }
@@ -240,6 +243,315 @@ function newZipBooks {
     # 組み込みの番号（164 未満）に formatCode も書いてあるブック（14 番に mm-dd-yy・3 番に 0.000）。Excel がどちらで出すかを答えで確かめる
     $overrideFormats = @('mm-dd-yy', '0.000')
     writeBook (Join-Path $booksDir "builtin_override.xlsx") @(@{ Name = "組み込みの上書き"; Xml = (newMatrixSheetXml @("45658.75", "1234.5") @("builtin:14", "builtin:15") $false) }) $overrideFormats @(14, 15) $false "" "" $mainNamespace 14
+
+    newFormatCaseBooks
+}
+
+function newRowsSheetXml {
+    # 行ごとに書式 1 つ（A 列に書式の名前、B 列から値）。$rows は @(書式, 値…) の並びで、行 i のセルは i 番目の書式（スタイル i + 1）。
+    # 値の b:1・b:0 は真偽のセル、t:<文字> は文字のセル
+    param ($rows)
+
+    $xml = New-Object System.Text.StringBuilder
+    [void]$xml.Append('<cols><col min="1" max="1" width="40" customWidth="1"/><col min="2" max="10" width="60" customWidth="1"/></cols><sheetData>')
+    for ($i = 0; $i -lt $rows.Count; $i++) {
+        $row = $i + 1
+        [void]$xml.Append("<row r=""$row"">" + (textCell "A$row" $rows[$i][0]))
+        for ($j = 1; $j -lt $rows[$i].Count; $j++) {
+            $ref = "$(toColumnName ($j + 1))$row"
+            $value = $rows[$i][$j]
+            if ($value -like "b:*") { [void]$xml.Append("<c r=""$ref"" s=""$($i + 1)"" t=""b""><v>$($value.Substring(2))</v></c>") }
+            elseif ($value -like "t:*") { [void]$xml.Append("<c r=""$ref"" s=""$($i + 1)"" t=""inlineStr""><is><t xml:space=""preserve"">$(escapeXml $value.Substring(2))</t></is></c>") }
+            else { [void]$xml.Append("<c r=""$ref"" s=""$($i + 1)""><v>$value</v></c>") }
+        }
+        [void]$xml.Append('</row>')
+    }
+    return $xml.Append('</sheetData>').ToString()
+}
+
+function newFormatCaseBooks {
+    # 書式の総当たりの外で、Excel なしの読み手の字が Excel と違った書式と値（日本語の午前・午後、文字の区切りのある日付の負の値、指数の丸めの繰り上がり、
+    # 文字の書式の負の数、真偽の文字の区切り、経過時間の負の値、分数の桁区切りと整数の部分の埋め、255 文字を超える字（数と文字の区切り）、
+    # 丸めると 9999 年を超える日時、[DBNum3] の日本語の午前・午後と曜日など）。
+    # 行を足すときは後ろに足す（2 枚目のシートが 7 番目の書式のスタイルを使う）
+    $text = { param ([int]$length) "t:" + ("a" * $length) }
+    # 絵文字（UTF-16 で 2 つ）
+    $emoji = [char]::ConvertFromUtf32(0x1F600)
+    $rows = @(
+        @('[$-411]h:mm AM/PM', '0.1', '0.75', '0', '0.5'),
+        @('[$-411]h:mm:ss AM/PM', '0.1', '0.75'),
+        @('[$-411]h:mm A/P', '0.1', '0.75'),
+        @('[$-411]AM/PM h:mm', '0.1', '0.75'),
+        @('[$-411]yyyy/m/d h:mm am/pm', '45000.1', '45000.75'),
+        @('[$-409]h:mm AM/PM', '0.1', '0.75'),
+        @('yyyy/m/d;@', '-0.5', '-1', '45000', '3000000'),
+        @('h:mm;@', '-0.5', '0.25'),
+        @('[$-409]h:mm AM/PM;@', '-0.5', '0.75'),
+        @('[$-411]ggge"年"m"月"d"日";@', '-0.5', '45000'),
+        @('0.00;@', '-1.5', '2'),
+        @('0;@', '-1'),
+        @('0.00E+00', '999.5', '9.995', '99950', '0.0009995', '9.9949', '-999.5'),
+        @('#.##E+00', '999.5', '9.995'),
+        @('##0.0E+0', '999.95', '99995', '0.99995'),
+        @('0.0E+0', '9.96', '99.96'),
+        @('00.00E+000', '3.14159', '36526', '0.05', '9.9999', '999.99', '0', '0.5'),
+        @('000E+0', '12345', '9.9999'),
+        @('0.00e+00', '3.14159', '0.0123'),
+        @('0.0e-0', '3.14159', '0.0123'),
+        @('@', '-84322.367810794312', '-8.469031412372847E-5', '-0.5', '-123456789012', '-1234567.891', '84322.367810794312'),
+        @('"["@"]"', '-9.87654321E-7', '-1234.56789012', 'b:1', 'b:0'),
+        @('@@', '-84322.367810794312', 'b:0', 'b:1'),
+        @(';;;', 'b:1', 'b:0', '1'),
+        @('_ * #,##0_ ;_ * \-#,##0_ ;_ * "-"_ ;_ @_ ', 'b:1', 'b:0'),
+        @('0.00;\-0.00;0.00;"文字:"@', 'b:1'),
+        @('0.00', 'b:1'),
+        @('@"様"', 'b:0'),
+        @('General', 'b:1', 'b:0'),
+        @('[h]', '-0.0086', '-1.5', '-0.5'),
+        @('[m]', '-0.000001', '-1'),
+        @('[s]', '-0.000001', '-1'),
+        @('[ss].00', '-1', '-0.5', '0.5', '2958465.5', '2958466', '5815552.5'),
+        @('[s]', '2958466', '5815552.5'),
+        @('[s].0', '-0.5'),
+        @('#,##0 ?/?', '29124.09', '1000.25', '0.25', '1234567.5'),
+        @('#,### ?/?', '1000.25'),
+        @('?/2', '2.5', '10000'),
+        @('?/4', '1000', '5000'),
+        @('?/?', '9999.5', '20000.5'),
+        @('0.000', '1E+250', '1E+251'),
+        @('0', '1E+254', '1E+255'),
+        @('#,##0', '1E+191', '1E+192'),
+        @('# ??/100', '2.25', '40.31', '1.001'),
+        @('?/100', '0.29', '2.6'),
+        # 文字の区切りの字が 255 文字を超えると #（@ だけの区切りは超えてもそのまま）
+        @('_ * #,##0_ ;_ * \-#,##0_ ;_ * "-"_ ;_ @_ ', (& $text 253), (& $text 254)),
+        @('@', (& $text 256)),
+        @('0;-0;;@', (& $text 256)),
+        @('[Red]@', (& $text 255), (& $text 256)),
+        @('"x"@', (& $text 254), (& $text 255)),
+        @('@*-', (& $text 255), (& $text 256)),
+        @('@@', (& $text 127), (& $text 128)),
+        # 負号を含めて 256 文字の数
+        @('0', '-1E+253', '-1E+254'),
+        # 分数の整数の部分の埋め
+        @('00 ?/?', '5.5', '0.5', '0', '5', '-5.5'),
+        @('0,000 ?/?', '5.5', '12345.5'),
+        @('000 ??/??', '12.5'),
+        @('?? ?/?', '5.5', '0.5', '0', '12.5', '123.5'),
+        @('#,#00 ?/?', '5.5', '12345.5'),
+        @('?0 ?/?', '0.5', '5.5'),
+        @('# ?/?', '0', '0.5'),
+        # [DBNum3] の日本語の午前・午後と曜日
+        @('[DBNum3][$-411]h:mm AM/PM', '0.75', '0.1'),
+        @('[DBNum3][$-411]ddd dddd aaa', '45000.75'),
+        # 丸めると 9999 年 12 月 31 日を超える日時
+        @('yyyy/m/d h:mm', '2958465.999995', '2958465.999994'),
+        @('[h]:mm', '2958465.9999999', '2958465.99999'),
+        @('[ss].00', '2958465.99999995', '2958465.9999999'),
+        @('d', '2958465.9999999'),
+        @('[s]', '2958465.9999999', '2958466.5'),
+        # [$-409] の午前・午後と曜日、和暦の年 r、[$-411] の月名の 1 文字
+        @('[$-409]h:mm A/P', '0.25', '0.75'),
+        @('[$-409]h:mm am/pm', '0.25', '0.75'),
+        @('[$-409]AM/PM h:mm', '0.25', '0.75'),
+        @('[$-409]A/P', '0.25', '0.75'),
+        @('h:mm a/p', '0.25', '0.75'),
+        @('[$-409]aaa', '45658', '45659'),
+        @('[$-409]yyyy/m/d(aaaa)', '45658'),
+        @('r', '45658.75', '1462', '32516', '0', '43585'),
+        @('rr"年"m"月"d"日"', '45658.75', '32516', '43586'),
+        @('[$-409]rr', '45658.75'),
+        @('[$-411]mmmmm', '366', '45689'),
+        @('[$-411]mmmmmm', '366'),
+        # 小数点の後ろの , （千で割る）
+        @('0.,', '1234567', '999', '0.5'),
+        @('#,###.,', '1234.5678', '0.5', '1234567'),
+        @('0.,,', '1234567890'),
+        @('0.,%', '1234567'),
+        # " で囲んだ \ 1 文字（¥ と同じ。組み込みの 5〜8 番と同じ字の書式も）
+        @('"\"0', '1', '-1'),
+        @('0"\"', '1'),
+        @('"\\"0', '1'),
+        @('"\"#,##0;"\"-#,##0', '1234', '-1234'),
+        @('"¥"#,##0.00;[Red]"¥"-#,##0.00', '1234.5', '-1234.5'),
+        # 数字の部品の無い区切りの負号と、条件付きの書式の負号
+        @('"文字"', '-1', '0', '1'),
+        @('"文字";"負"', '-1'),
+        @('[<=0]"以下";"超"', '-1', '0', '1'),
+        @('[<0]"負";"正"', '-1'),
+        @('[<=0]0', '-5'),
+        @('[<-1]0', '-5'),
+        @('[>100]"大";[>10]"中";"小"', '-1', '5', '50', '500'),
+        @('[>-1]0.0;[Red]-0', '-1', '-0.5', '0.5'),
+        @('[>-10]0;0', '-5', '-20'),
+        @('[<5]"小"0;"大"0', '-5', '7'),
+        @('[>=0]"a"0;[<-10]"b"0;"c"0', '-5', '-15', '5'),
+        @('[=1]"one";"rest"0', '-5', '5'),
+        # 条件は丸める前の値で比べる
+        @('[=1]"一";0', '1.0000000000000002', '1'),
+        @('[>=1]"大";"小"', '0.99999999999999989'),
+        @('[=0.3]"x";0.0', '0.30000000000000004', '0.3'),
+        # 分数の # の桁（埋めない・区切りを出さない）
+        @('# #/#', '0', '0.5', '1.5', '-0.5'),
+        @('# #/?', '0.5', '0'),
+        @('# ?/#', '0.5', '0'),
+        @('? #/#', '0.5', '0'),
+        @('#-#/#', '0.5', '1.5'),
+        @('# #/4', '0.5', '0'),
+        @('# #/# "円"', '0.5', '0'),
+        @('#/#', '0.5', '0'),
+        # [DBNum] の標準のとても小さい値（桁を並べる。255 文字まで。負号は数えない）と、ふつうの値
+        @('[DBNum1]General', '1E-100', '1E-253', '-1E-253', '1.23456789012345E-20', '12345'),
+        @('[DBNum3]General', '1E-100', '0.5'),
+        # 非正規化数（0）、百分率のあふれ、double の最大
+        @('General', '4.9406564584124654E-324', '-4.9406564584124654E-324', '1.7976931348623157E+308', '-1.7976931348623157E+308'),
+        @('0.00E+00', '4.9406564584124654E-324', '1.7976931348623157E+308'),
+        @('0%', '9.99999999999999E+307', '-9.99999999999999E+307'),
+        @('0.00%', '1E+308'),
+        @('##0.0E+0', '1.7976931348623157E+308'),
+        # 数の区切りの言語の指定のうち、数字の形を変えないもの（読む）と、[DBNum3] の 411 の日付（読む）
+        @('[$-1010409]0', '12345'),
+        @('[$-1000000]0.00', '12345'),
+        @('[$-ja-JP]0', '12345'),
+        @('[$-en-US]#,##0.00', '12345'),
+        @('[DBNum3][$-411]yyyy/m/d', '45000.75'),
+        # ゼロを表示しないシート（3 枚目）で使う書式
+        @('0.00;-0.00;"ゼロ"', '0', '1'),
+        @('0;-0;0', '0'),
+        @('0;-0;@', '0'),
+        @('[<0]"負";"零"', '0'),
+        # 2 つの区切りの条件付きの書式の、2 つ目（条件なし）の負号（1 つ目が = でなく境目が 0 以下なら付けない）
+        @('[>0]0;-0', '-1'),
+        @('[>0]#,##0;[Red]-#,##0', '-1'),
+        @('[>0]0;"▲"0', '-1'),
+        @('[<-5]0;0', '-1', '-7'),
+        @('[<=-1]"a";"b"', '-0.99999999999999989', '-1'),
+        @('[>5]0;0', '-1'),
+        @('[=-1]0;0', '-1', '-0.99999999999999989'),
+        @('[>=-1]0;0', '-1', '-7'),
+        @('[<>0]0;0', '-1'),
+        # 会計の 41〜44 番と同じ字で、- を \ なしで書いた書式（今の字は組み込み）
+        @('_ * #,##0_ ;_ * -#,##0_ ;_ * "-"_ ;_ @_ ', '-1234.5', '1234.5', '0'),
+        @('_ "¥"* #,##0_ ;_ "¥"* -#,##0_ ;_ "¥"* "-"_ ;_ @_ ', '-1234.5', '1234.5', '0'),
+        @('_ * #,##0.00_ ;_ * -#,##0.00_ ;_ * "-"??_ ;_ @_ ', '-1234.5', '0'),
+        @('_ "¥"* #,##0.00_ ;_ "¥"* -#,##0.00_ ;_ "¥"* "-"??_ ;_ @_ ', '-1234.5', '0'),
+        @('_ "\"* #,##0_ ;_ "\"* -#,##0_ ;_ "\"* "-"_ ;_ @_ ', '-1234.5'),
+        # ゼロを表示しないシートで、3 つ以上の区切りの条件付きの書式（3 枚目で使う）
+        @('[>0]0;[<0]-0;"z"', '1', '-1'),
+        @('[=0]"z";[>0]0;-0', '1', '-1'),
+        @('[>0]0;[<0]-0;0', '1', '-1'),
+        @('[=0]"z";0', '1'),
+        # 負号を付ける区切りで絶対値が丸めて 0 になる負の値は、絶対値で区切りを選び直す
+        @('[<=0]"▲"0;0', '-0.4', '-0.6'),
+        @('[>=0]"a"0;[<-10]"b"0;"c"0', '-0.4', '-0.6'),
+        @('[<=0]-0;0', '-0.4', '-0.6'),
+        @('[<0.3]"x"0;"y"0', '-0.4', '-0.04'),
+        @('[<=0]"n"0.0;"p"0.0', '-0.04', '-0.4'),
+        @('[<=0]"a"0;[>=0]"b"0;"c"0', '-0.4', '-0.6'),
+        @('[<1]0.00;0', '-0.0004', '-0.4'),
+        # [$-409] の元号（出さない）と和暦の年（西暦の 4 桁）
+        @('[$-409]ggge', '43586', '0'),
+        @('[$-409]g ee', '43586'),
+        @('[$-409]ge.m.d', '32516'),
+        # 指数の形の , （千で割らない）
+        @('0.,E+0', '1234567'),
+        @('0,E+0', '1234567'),
+        @('0.0,E+0', '1234567', '0.5'),
+        @('#,##0.0E+0', '1234567', '0.5'),
+        @('00,E+0', '0.5'),
+        # 条件の境目は有効数字 15 桁に切り捨てる
+        @('[>123456789012345678]"a";"b"', '123456789012345000', '123456789012345500'),
+        @('[>0.1234567890123459]"a";"b"', '0.123456789012345', '0.1234567890123455'),
+        # 整数の桁の無い書式も整数の部分を出す
+        @('.00', '1234.567', '0.5', '0', '-1234.567'),
+        @('.0,', '1234567'),
+        @('.', '1234.567', '0.5'),
+        @('.##', '1234.567'),
+        @('.,', '1234567'),
+        @('"x".00', '1234.567'),
+        @('.00E+00', '1234.567', '0.5'),
+        @('.0%', '1234.567'),
+        # 漢数字と日本語の言語の指定（読む）
+        @('[DBNum1][$-411]0', '12345'),
+        @('[DBNum1][$-ja-JP]0', '12345'),
+        @('[DBNum1][$¥-411]0', '12345'),
+        @('[DBNum1][$¥]0', '100'),
+        # 文字のセルと真偽のセルは、最後の @ の区切りで出す（日本語の日付と時刻の既定の書式 yyyy/m/d;@ など。右から左の文字・絵文字も）
+        @('yyyy/m/d;@', 't:abc', 't:', 't:未定', 'b:1', 'b:0', 't:مرحبا بالعالم', 't:שלום עולם', ('t:' + $emoji + '絵文字👍')),
+        @('[$-409]h:mm AM/PM;@', 't:abc', 'b:1'),
+        @('[$-411]ggge"年"m"月"d"日";@', 't:未定', 'b:0'),
+        @('0;"<"@">"', 't:abc', 't:', 'b:1', 't:مرحبا بالعالم', ('t:' + $emoji + '絵文字👍')),
+        @('#,##0;"("@")"', 't:abc'),
+        @('0;@_)', 't:abc'),
+        @('0.00;"文字:"@*-', 't:abc'),
+        @('0;-0;@', 't:abc', 'b:1'),
+        @('0;-0;"<"@">"', 't:abc', 't:'),
+        @('0;-0;@@', 't:abc', 'b:0'),
+        @('yyyy/m/d;yyyy/m/d;@', 't:abc'),
+        # 文字の区切りの 255 文字の境目（@ だけの区切りは超えてもそのまま。数え方は UTF-16 の数）
+        @('yyyy/m/d;@', (& $text 256)),
+        @('0;"<"@">"', (& $text 253), (& $text 254)),
+        @('0;"x"@', (& $text 254), (& $text 255)),
+        @('0;@*-', (& $text 255), (& $text 256)),
+        @('0;"x"@', ('t:' + ($emoji * 127)), ('t:' + ($emoji * 128))),
+        # 文字の区切りの , と、" で囲むか \ を付けた数字・/（文字のまま。数の部品 0 . % / のある文字の区切りは、Excel がブックを開かない）
+        @('0;@,', 't:abc', 't:', 'b:1'),
+        @('0;@"0"', 't:abc'),
+        @('0;@\0', 't:abc'),
+        @('0;@"/"', 't:abc', 'b:1')
+    )
+    $formats = [string[]]@($rows | ForEach-Object { $_[0] })
+    $ids = [int[]]@(for ($i = 0; $i -lt $formats.Count; $i++) { 164 + $i })
+    # 2 枚目は、# になるセル（yyyy/m/d;@ の負の値）だけのシート（シートが消えない）
+    $hashOnly = '<sheetData><row r="1"><c r="A1" s="7"><v>-0.5</v></c></row></sheetData>'
+    # 3 枚目は、ゼロを表示しないシート（3 つ目の区切りのある書式だけ、その区切りで出す。非正規化数も 0）
+    $zeroCells = New-Object System.Text.StringBuilder
+    $column = 1
+    foreach ($code in @('0.00;-0.00;"ゼロ"', '0;-0;0', '0;-0;@', '[<0]"負";"零"', 'General', '[>0]0;[<0]-0;"z"', '[=0]"z";[>0]0;-0', '[>0]0;[<0]-0;0', '[=0]"z";0')) {
+        $style = [array]::IndexOf($formats, $code) + 1
+        foreach ($value in @('0', '1E-320')) {
+            [void]$zeroCells.Append("<c r=""$(toColumnName $column)1"" s=""$style""><v>$value</v></c>")
+            $column++
+        }
+    }
+    $zeroXml = '<sheetViews><sheetView showZeros="0" workbookViewId="0"/></sheetViews><sheetData><row r="1">' + $zeroCells.ToString() + '<c r="' + (toColumnName $column) + '1"><v>1</v></c></row></sheetData>'
+    # 4 枚目は、真偽の値を XML の書き方（true・false）で書いたセル
+    $boolXml = '<sheetData><row r="1"><c r="A1" t="b"><v>true</v></c><c r="B1" t="b"><v>false</v></c><c r="C1" t="b"><v>1</v></c></row></sheetData>'
+    writeBook (Join-Path $booksDir "format_cases.xlsx") @(
+        @{ Name = "書式の境目"; Xml = (newRowsSheetXml $rows) }, @{ Name = "#だけ"; Xml = $hashOnly }, @{ Name = "ゼロ非表示"; Xml = $zeroXml }, @{ Name = "真偽の書き方"; Xml = $boolXml }
+    ) $formats $ids
+
+    # 非表示の 1 枚目と作業中の 2 枚目（bookViews の activeTab）、formatCode16 のある書式（元年でないもの）は読む
+    $viewXml = '<sheetData><row r="1">' + (textCell "A1" "見える") + '<c r="B1" s="1"><v>1234.5</v></c></row></sheetData>'
+    writeBook (Join-Path $booksDir "book_views.xlsx") @(@{ Name = "隠し"; Xml = '<sheetData><row r="1">' + (textCell "A1" "隠し") + '</row></sheetData>'; Hidden = $true }, @{ Name = "見える"; Xml = $viewXml }) @('#,##0.00') @(164) $false "" "" $mainNamespace 164 '<bookViews><workbookView activeTab="1"/></bookViews>' @{ 0 = '[$-en-US]#,##0.00' }
+
+    # formatCode16 に元年（x-gannen）のある書式でも、和暦の年が 1 でない値は formatCode と同じ字（読む。年が 1 の値は reroute\gannen_format16）
+    $gannenXml = '<sheetData><row r="1"><c r="A1" s="1"><v>45658</v></c><c r="B1" s="1"><v>43585</v></c><c r="C1" s="1"><v>1</v></c><c r="D1" s="2"><v>45658</v></c></row></sheetData>'
+    writeBook (Join-Path $booksDir "gannen_years.xlsx") @(@{ Name = "和暦"; Xml = $gannenXml }) @('[$]ggge"年"m"月"d"日";@', '[$]ge.m.d') @(164, 165) $false "" "" $mainNamespace 164 "" @{ 0 = '[$-ja-JP-x-gannen]ggge"年"m"月"d"日";@'; 1 = '[$-ja-JP-x-gannen]ge.m.d' }
+
+    # 1904 年起点の日付の上限（9999 年 12 月 31 日 = 2957003）と負の値
+    $rows1904 = @(
+        @('yyyy/m/d', '3000000', '2957003', '2957004', '-0.5'),
+        @('yyyy/m/d;@', '-0.5'),
+        @('[ss].00', '-0.5', '2958465'),
+        @('[h]', '-0.0086', '2958465.99999'),
+        @('mm:ss', '2958465'),
+        @('yyyy/m/d h:mm', '2957003.999995', '2957003.999994'),
+        # 負の区切り（2 つ目）の時刻は、区切りに書いた - だけを出す
+        @('[h]:mm;[Red]-[h]:mm', '-0.5', '-1', '-0.0086', '0.5'),
+        @('[h]:mm;[h]:mm', '-0.5'),
+        @('[>0]h:mm;-h:mm', '-0.5'),
+        @('[<-5]h:mm;-h:mm', '-0.5'),
+        # 1 つ目の区切りの言語の指定は、後ろの日付の区切りにも効く（後ろの区切りの指定は使わない）
+        @('[$-409]aaa;aaa', '-0.5'),
+        @('[$-409]A/P;A/P;A/P', '-0.5', '0', '0.5'),
+        @('[$-411]mmm;mmm', '-1'),
+        @('[$-409]mmm;[$-411]mmm', '-1'),
+        @('aaa;[$-409]aaa', '-1')
+    )
+    $formats1904 = [string[]]@($rows1904 | ForEach-Object { $_[0] })
+    $ids1904 = [int[]]@(for ($i = 0; $i -lt $formats1904.Count; $i++) { 164 + $i })
+    writeBook (Join-Path $booksDir "format_cases_1904.xlsx") @(@{ Name = "1904年起点"; Xml = (newRowsSheetXml $rows1904) }) $formats1904 $ids1904 $true
 }
 
 function newRerouteBooks {
@@ -251,10 +563,6 @@ function newRerouteBooks {
     $books = [ordered]@{
         # 数式の結果が保存されていないセル（数値の数式と、文字の数式）
         "no_cached_value" = @{ Sheets = @(@{ Name = "結果なし"; Xml = (& $sheet '<c r="C1"><f>3*3</f></c><c r="D1" t="str"><f>"x"&amp;"y"</f></c>') }) }
-        # 数値の数式の保存値が空（<v></v>・<v/>。Excel 以外の道具が書くことがある）
-        "empty_cached_value" = @{ Sheets = @(@{ Name = "空の結果"; Xml = (& $sheet '<c r="C1"><f>3*3</f><v></v></c><c r="D1"><f>1+1</f><v/></c>') }) }
-        # 文字の数式の保存値が空で、Excel 以外の道具が作ったブック（calcPr が無い。Excel が保存したブックの空の文字の結果は読む）
-        "empty_cached_text" = @{ Sheets = @(@{ Name = "空の文字"; Xml = (& $sheet '<c r="C1" t="str"><f>"x"&amp;"y"</f><v></v></c>') }) }
         # 数式を表示するシート
         "show_formulas" = @{ Sheets = @(@{ Name = "数式表示"; Xml = (& $sheet '<c r="C1"><f>1+1</f><v>2</v></c>' '<sheetViews><sheetView showFormulas="1" workbookViewId="0"/></sheetViews>') }) }
         # 値のメタデータのあるセル（データ型・セル内の画像。キャッシュ値は #VALUE!）
@@ -269,6 +577,30 @@ function newRerouteBooks {
         "dbnum_date" = @{ Sheets = @(@{ Name = "漢数字の日付"; Xml = (& $sheet '<c r="C1" s="1"><v>45658</v></c>') }); Formats = @('[DBNum1]ggge"年"m"月"d"日"') }
         # 分子の大きい仮分数（書式の再現が確かめていない部品）
         "fraction_large" = @{ Sheets = @(@{ Name = "大きい仮分数"; Xml = (& $sheet '<c r="C1" s="1"><v>45658.75</v></c>') }); Formats = @('?/4') }
+        # 分子・分母の桁に 0 のある分数（書式の再現が確かめていない部品。Excel は分母を前に 0 で埋める）
+        "fraction_zero" = @{ Sheets = @(@{ Name = "分数の0"; Xml = (& $sheet '<c r="C1" s="1"><v>1000.25</v></c>') }); Formats = @('# 0/00') }
+        # 暦の指定（B2 はヒジュラ暦。テキスト保存と画面の表示で暦が違う）
+        "hijri_calendar" = @{ Sheets = @(@{ Name = "暦"; Xml = (& $sheet '<c r="C1" s="1"><v>45000</v></c>') }); Formats = @('B2yyyy/mm/dd') }
+        # 1 京以上の漢数字の標準（位取りでなく桁を並べる）
+        "dbnum_large" = @{ Sheets = @(@{ Name = "大きい漢数字"; Xml = (& $sheet '<c r="C1" s="1"><v>1E+20</v></c>') }); Formats = @('[DBNum1]General') }
+        # 大きすぎる経過時間
+        "elapsed_large" = @{ Sheets = @(@{ Name = "大きい経過時間"; Xml = (& $sheet '<c r="C1" s="1"><v>1E+100</v></c>') }); Formats = @('[s]') }
+        # @ が最後でない区切りにある書式の文字（Excel はこの形の書式のブックを開かない）
+        "at_not_last" = @{ Sheets = @(@{ Name = "途中の文字の区切り"; Xml = (& $sheet ((textCell "C1" "abc") -replace '<c r="C1"', '<c r="C1" s="1"')) }); Formats = @('"x"@;0') }
+        # 条件と @ のある区切りが混ざる書式の数（区切りの選び方を詰めていない）
+        "cond_at" = @{ Sheets = @(@{ Name = "条件と文字"; Xml = (& $sheet '<c r="C1" s="1"><v>-5</v></c>') }); Formats = @('[<0]0;@') }
+        # 作業中のシート（bookViews が無いので 1 枚目）が非表示（ほかの道具が作ったブック。Excel のテキスト保存は非表示のシートも出す）
+        "hidden_active_sheet" = @{ Sheets = @(@{ Name = "隠し"; Xml = (& $sheet ""); Hidden = $true }, @{ Name = "見える"; Xml = (& $sheet "") }) }
+        # formatCode16 に元年（x-gannen）のある書式（Excel は 平成元年 と出す。formatCode には書かれない）
+        "gannen_format16" = @{ Sheets = @(@{ Name = "元年"; Xml = (& $sheet '<c r="C1" s="1"><v>32516</v></c>') }); Formats = @('[$]ggge"年"m"月"d"日";@'); Format16 = @{ 0 = '[$-ja-JP-x-gannen]ggge"年"m"月"d"日";@' } }
+        # 数式の保存値が空（<v/>。ほかの道具が書く）
+        "empty_cached_value" = @{ Sheets = @(@{ Name = "空の保存値"; Xml = (& $sheet '<c r="C1"><f>B1*2</f><v/></c>') }) }
+        # 文字の数式の保存値が空で、Excel 以外の道具が作ったブック（calcPr が無い。Excel が保存したブックの空の文字の結果は読む）
+        "empty_cached_text" = @{ Sheets = @(@{ Name = "空の文字"; Xml = (& $sheet '<c r="C1" t="str"><f>"x"&amp;"y"</f><v></v></c>') }) }
+        # 真偽のセルの値が 1・0・true・false のどれでもない
+        "bool_value" = @{ Sheets = @(@{ Name = "真偽の値"; Xml = (& $sheet '<c r="C1" t="b"><v>yes</v></c>') }) }
+        # 分母を決めた分数で、分子が半分の近く（Excel の丸めの向きが値によって違う）
+        "fraction_half" = @{ Sheets = @(@{ Name = "半分の分数"; Xml = (& $sheet '<c r="C1" s="1"><v>2.675</v></c>') }); Formats = @('# ??/100') }
         # システムの長い日付（地域の設定の形を直せないときだけ回る。読み手のテストが、直せない形を頼みで渡す）
         "system_date" = @{ Sheets = @(@{ Name = "長い日付"; Xml = (& $sheet '<c r="C1" s="1"><v>45658.75</v></c><c r="D1" s="2"><v>45658.75</v></c>') }); Formats = @('[$-F800]dddd, mmmm dd, yyyy', '[$-F400]h:mm:ss AM/PM') }
         # ワークシートでもグラフシートでもないシート（Excel 4.0 のマクロのシート）
@@ -284,43 +616,12 @@ function newRerouteBooks {
         if ($book.ContainsKey("Formats")) { $formats = $book.Formats }
         $ids = [int[]]@(for ($i = 0; $i -lt $formats.Count; $i++) { 164 + $i })
         $namespace = if ($book.ContainsKey("Namespace")) { $book.Namespace } else { $mainNamespace }
-        writeBook (Join-Path $rerouteDir "$name.xlsx") $book.Sheets $formats $ids $false "" "" $namespace
+        $format16 = if ($book.ContainsKey("Format16")) { $book.Format16 } else { @{} }
+        writeBook (Join-Path $rerouteDir "$name.xlsx") $book.Sheets $formats $ids $false "" "" $namespace 164 "" $format16
     }
 }
 
 # ---------------------------------------------------------------- Excel
-
-function startExcel {
-    # 自分で Excel を起こし、COM と Process を返す（Process は起こした直後に PID から取り、ハンドルを持っておく）
-    $app = New-Object -ComObject Excel.Application
-    $processId = [uint32]0
-    [void][TebunkoXlsxAnswersNative]::GetWindowThreadProcessId([IntPtr]$app.Hwnd, [ref]$processId)
-    $process = [System.Diagnostics.Process]::GetProcessById([int]$processId)
-    $app.Visible = $false
-    $app.DisplayAlerts = $false
-    $app.ScreenUpdating = $false
-    $app.EnableEvents = $false
-    $app.AutomationSecurity = 3   # msoAutomationSecurityForceDisable（マクロを動かさない）
-    return @{ App = $app; Process = $process }
-}
-
-function stopExcel {
-    param ($excel)
-    try {
-        $excel.App.Quit()
-    } finally {
-        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($excel.App)
-        [GC]::Collect()
-        [GC]::WaitForPendingFinalizers()
-        if (-not $excel.Process.WaitForExit(15000)) {
-            stopStartedProcess $excel.Process
-        }
-    }
-}
-
-function releaseCom($object) {
-    if ($null -ne $object) { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($object) }
-}
 
 function newObjectBook {
     # 図形・コメント・ヘッダー/フッターのあるブックを Excel で作る（Excel が保存した本物の XML にするため）。
@@ -328,7 +629,6 @@ function newObjectBook {
     param ($app, [string]$path)
 
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
-    $app.UserName = "test"
     $wb = $app.Workbooks.Add()
     try {
         $ws = $wb.Worksheets.Item(1)
@@ -389,114 +689,6 @@ function newObjectBook {
     }
 }
 
-# ---------------------------------------------------------------- 答え
-
-function quoteTsvCell {
-    # テキスト保存と同じ囲みの規則: , " タブ 改行 を含むセルだけ " で囲み、中の " は "" にする
-    param ([string]$text)
-    if ($text -match '[,"\t\r\n]') { return '"' + $text.Replace('"', '""') + '"' }
-    return $text
-}
-
-function writeAnswer {
-    # 製品の prettyTsv と同じ形（BOM 付き UTF-8・末尾に CRLF）で書く。空なら書かない
-    param ([string]$dir, [string]$sheetName, [string]$content)
-    if ($content -eq "") { return }
-    [System.IO.Directory]::CreateDirectory($dir) | Out-Null
-    [System.IO.File]::WriteAllText((Join-Path $dir "$sheetName.tsv"), "${content}`r`n", $utf8Bom)
-}
-
-function openBook {
-    param ($app, [string]$path)
-    # 読み取り専用・リンク更新なし（製品の extractWorkbook と同じ開き方）
-    return $app.Workbooks.Open($path, 0, $true, [Type]::Missing, "dummy", "dummy", $true)
-}
-
-function writeSaveAnswers {
-    # 今の製品の経路: 表示しているシートごとに SaveAs(42) し、使用範囲の左上を formatTsv に渡して A1 からの位置に戻す。
-    # $local を付けると SaveAs の Local（10 番目の引数）を True にする（local\ の答え。日付・通貨などが地域の設定の規則で書かれる）
-    param ($app, [string]$bookPath, [string]$outDir, [string]$tmpDir, [bool]$local = $false)
-
-    $sheets = New-Object System.Collections.Generic.List[object]
-    $wb = openBook $app $bookPath
-    try {
-        $worksheets = $wb.Worksheets
-        foreach ($ws in @($worksheets)) {
-            try {
-                if ($ws.Visible -ne -1) { continue }
-                $used = $ws.UsedRange
-                $first = @($used.Row, $used.Column)
-                releaseCom $used
-                # SaveAs はシートの名前を保存先のファイル名に変えるため、名前は先に控える
-                $sheetName = $ws.Name
-                $tmpPath = Join-Path $tmpDir ("sheet{0}.tmp" -f $ws.Index)
-                [void]$ws.Activate()
-                if ($local) {
-                    $missing = [Type]::Missing
-                    [void]$ws.SaveAs($tmpPath, 42, $missing, $missing, $missing, $missing, $missing, $missing, $missing, $true)
-                } else {
-                    [void]$ws.SaveAs($tmpPath, 42)
-                }
-                $sheets.Add(@($sheetName, $tmpPath, $first[0], $first[1]))
-            } finally {
-                releaseCom $ws
-            }
-        }
-        releaseCom $worksheets
-    } finally {
-        $wb.Close($false)
-        releaseCom $wb
-    }
-    foreach ($sheet in $sheets) {
-        $content = formatTsv ([System.IO.File]::ReadAllText($sheet[1])) $sheet[2] $sheet[3]
-        writeAnswer $outDir $sheet[0] $content
-        Remove-Item -LiteralPath $sheet[1] -Force
-    }
-}
-
-function writeDisplayAnswers {
-    # 画面の表示: 使用範囲の行・列を表示し、列を自動調整してから（列幅で字が変わらないように）、セルごとに Range.Text を読む。ブックは保存しない
-    param ($app, [string]$bookPath, [string]$outDir)
-
-    $wb = openBook $app $bookPath
-    try {
-        $worksheets = $wb.Worksheets
-        foreach ($ws in @($worksheets)) {
-            try {
-                if ($ws.Visible -ne -1) { continue }
-                $used = $ws.UsedRange
-                try {
-                    $columns = $used.EntireColumn
-                    $columns.Hidden = $false
-                    [void]$columns.AutoFit()
-                    releaseCom $columns
-                    $rowCount = $used.Rows.Count
-                    $columnCount = $used.Columns.Count
-                    $lines = New-Object System.Collections.Generic.List[string]
-                    for ($r = 1; $r -le $rowCount; $r++) {
-                        $cells = New-Object System.Collections.Generic.List[string]
-                        for ($c = 1; $c -le $columnCount; $c++) {
-                            $cell = $used.Cells.Item($r, $c)
-                            $cells.Add((quoteTsvCell ([string]$cell.Text)))
-                            releaseCom $cell
-                        }
-                        $lines.Add(($cells -join "`t"))
-                    }
-                    writeAnswer $outDir $ws.Name (formatTsv ($lines -join "`r`n") $used.Row $used.Column)
-                } finally {
-                    releaseCom $used
-                }
-            } finally {
-                releaseCom $ws
-            }
-        }
-        releaseCom $worksheets
-    } finally {
-        $wb.Close($false)
-        releaseCom $wb
-    }
-}
-
 # ---------------------------------------------------------------- 本体
 
 [System.IO.Directory]::CreateDirectory($booksDir) | Out-Null
@@ -507,8 +699,11 @@ if ($ZipBooksOnly) {
 }
 $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ("tebunko_xlsx_answers_" + [guid]::NewGuid().ToString("N"))
 [System.IO.Directory]::CreateDirectory($tmpDir) | Out-Null
-$excel = startExcel
+$excel = $null
 try {
+    # ユーザー名は Excel が起動するときに読むので、起動の前に変える
+    setTestOfficeUser $officeUserKey $officeUserBackup
+    $excel = startExcel
     if (-not $AnswersOnly) {
         newZipBooks
         newRerouteBooks
@@ -517,11 +712,14 @@ try {
         # Excel が保存したブックには、作成者名・コメントの作成者の表示名・保存先のパス・プリンターの設定が入る。取り除いてから答えを作る
         & "$PSScriptRoot\scrub_personal.ps1" -Path $booksDir
     }
-    foreach ($kind in @("save", "local", "display")) {
-        $dir = Join-Path $OutDir $kind
-        if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
-    }
     foreach ($book in @(Get-ChildItem -LiteralPath $booksDir -Filter *.xlsx | Sort-Object Name)) {
+        # 答えはブックごとに消して作り直す（save\・local\ にはほかのスクリプトが作るブックの答えも並ぶので、フォルダごとは消さない）
+        # 名前が空だと $OutDir\<種類>\ そのもの（ほかのブックの答えも全部）を消してしまうので止める
+        if ([string]::IsNullOrEmpty($book.BaseName)) { throw "名前の無いブックの答えのフォルダは消せません: $($book.FullName)" }
+        foreach ($kind in @("save", "local", "display")) {
+            $dir = Join-Path $OutDir "$kind\$($book.BaseName)"
+            if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+        }
         Write-Output "答え: $($book.Name)"
         # 元のブックを Excel に開かせたまま保存し直さないよう、写しを開く（SaveAs でブックの名前が変わるため）
         $copy = Join-Path $tmpDir $book.Name
@@ -532,6 +730,10 @@ try {
         Remove-Item -LiteralPath $copy -Force
     }
 } finally {
-    stopExcel $excel
-    Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+    try {
+        if ($null -ne $excel) { stopExcel $excel }
+    } finally {
+        [void](restoreOfficeUser $officeUserKey $officeUserBackup)
+        Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }

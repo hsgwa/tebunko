@@ -235,9 +235,36 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         @{ label = "知らない [] の部品"; id = 164; code = '[foo]0'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: bracket" }
         @{ label = "システムの長い日付の形を受け取っていない"; id = 164; code = '[$-F800]dddd'; value = "1"; isText = $false; longDate = ""; reason = "unsupported-format: system:F800" }
         @{ label = "[DBNum4]"; id = 164; code = '[DBNum4]0'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnum" }
-        @{ label = "@ が 4 つ目以外の区切りにある文字"; id = 164; code = '0;@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
+        @{ label = "@ が最後でない区切りにある書式の文字"; id = 164; code = '"x"@;0'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
+        @{ label = "@ が最後でない区切りにもある書式の文字"; id = 164; code = '0;"a"@;"b"@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: atsection" }
+        @{ label = "条件付きの書式の @ の区切りの文字"; id = 164; code = '[<0]0;@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: condat" }
+        @{ label = "文字の区切りに数の桁の部品（0）"; id = 164; code = '0;0@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: textpart" }
+        @{ label = "文字の区切りに小数点と数の桁の部品"; id = 164; code = '0;0.0"x"@'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: textpart" }
+        @{ label = "4 つ目の文字の区切りに百分率"; id = 164; code = '0;-0;0;@%'; value = "abc"; isText = $true; longDate = "x"; reason = "unsupported-format: textpart" }
         @{ label = "日付の書式の確かめていない言語"; id = 164; code = '[$-407]dddd'; value = "1"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:407" }
         @{ label = "数でない値"; id = 0; code = $null; value = "abc"; isText = $false; longDate = "x"; reason = "FormatException:*" }
+        @{ label = "暦の指定"; id = 164; code = 'B2yyyy/mm/dd'; value = "45000"; isText = $false; longDate = "x"; reason = "unsupported-format: calendar" }
+        @{ label = "分母の桁に 0 のある分数"; id = 164; code = '# 0/00'; value = "1000.25"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionzero" }
+        @{ label = "分子の桁に 0 のある分数"; id = 164; code = '# 0/4'; value = "1.25"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionzero" }
+        @{ label = "分母を決めた仮分数の大きい分子"; id = 164; code = '?/2'; value = "45000"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionlarge" }
+        @{ label = "1 京以上の漢数字の標準"; id = 164; code = '[DBNum1]General'; value = "1E+16"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumlarge" }
+        @{ label = "大きすぎる経過時間"; id = 164; code = '[s]'; value = "1E+100"; isText = $false; longDate = "x"; reason = "unsupported-format: elapsedlarge" }
+        @{ label = "仏暦の年"; id = 164; code = 'bbbb/m/d'; value = "45000"; isText = $false; longDate = "x"; reason = "unsupported-format: calendar" }
+        @{ label = "条件と @ のある区切りが混ざる書式の数"; id = 164; code = '[<0]0;@'; value = "-5"; isText = $false; longDate = "x"; reason = "unsupported-format: condat" }
+        @{ label = "[DBNum3] の日本語の月名"; id = 164; code = '[DBNum3][$-411]mmm d ddd'; value = "45000.75"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumdate" }
+        @{ label = "分母を決めた仮分数の分子が 2 万を超える"; id = 164; code = '?/2'; value = "10000.5"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionlarge" }
+        @{ label = "分母を決めた分数で分子が半分の近く"; id = 164; code = '# ??/100'; value = "2.675"; isText = $false; longDate = "x"; reason = "unsupported-format: fractionhalf" }
+        @{ label = "条件の無い区切りが 2 つある条件付きの書式"; id = 164; code = '[=-1]"マイナス一";0;0'; value = "-0.5"; isText = $false; longDate = "x"; reason = "unsupported-format: condrest" }
+        @{ label = "条件の無い区切りが条件の区切りより前にある条件付きの書式"; id = 164; code = '0;[<0]"負"0'; value = "-5"; isText = $false; longDate = "x"; reason = "unsupported-format: condrest" }
+        @{ label = "漢数字の標準で桁を並べると 255 文字を超える値"; id = 164; code = '[DBNum1]General'; value = "1E-254"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumexp" }
+        @{ label = "数の区切りの数字の形の指定"; id = 164; code = '[$-2000000]0'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:2000000" }
+        @{ label = "数の区切りの数字の形の指定（タイの数字）"; id = 164; code = '[$-D07041E]#,##0'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:D07041E" }
+        @{ label = "数の区切りのシステムの日付の指定"; id = 164; code = '[$-x-sysdate]0'; value = "45658"; isText = $false; longDate = "x"; reason = "unsupported-format: locale:X-SYSDATE" }
+        @{ label = "[DBNum3] と 409 の日付"; id = 164; code = '[DBNum3][$-409]mmm d ddd'; value = "45000.75"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumdate" }
+        @{ label = "漢数字と英語の言語の指定（算用数字のまま）"; id = 164; code = '[DBNum1][$-409]0'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumlocale" }
+        @{ label = "漢数字と中国語の言語の指定"; id = 164; code = '[DBNum2][$-804]General'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumlocale" }
+        @{ label = "漢数字と暦つきの日本語の言語の指定"; id = 164; code = '[DBNum1][$-1010411]0'; value = "12345"; isText = $false; longDate = "x"; reason = "unsupported-format: dbnumlocale" }
+        @{ label = "絶対値で選び直して合う区切りが無い"; id = 164; code = '[<=0]0'; value = "-0.4"; isText = $false; longDate = "x"; reason = "unsupported-format: condnone" }
     ) {
         param ($id, $code, $value, $isText, $longDate, $reason)
         $core = $script:core
@@ -256,6 +283,68 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         # ほかのセルは続けて読む
         $result.Texts[1] | Should -Be "1"
         $result.Reasons[1] | Should -BeNullOrEmpty
+    }
+
+    # 上の回す形のすぐ隣で、字が Excel と同じになる形（試験ブック format_cases の答えで確かめた字）。読む範囲が黙って狭まらない
+    It "回す形の隣の形は読む（<label>）" -TestCases @(
+        @{ label = "数字の形を変えない言語の指定（上の 1 バイトが 1）"; code = '[$-1010409]0'; value = "12345"; text = "12345" }
+        @{ label = "数字の形を変えない言語の指定（暦だけ）"; code = '[$-1000000]0.00'; value = "12345"; text = "12345.00" }
+        @{ label = "数の区切りの言語の名前（ja-JP）"; code = '[$-ja-JP]0'; value = "12345"; text = "12345" }
+        @{ label = "数の区切りの言語の名前（en-US）"; code = '[$-en-US]#,##0.00'; value = "12345"; text = "12,345.00" }
+        @{ label = "漢数字の標準のふつうの値"; code = '[DBNum1]General'; value = "12345"; text = "一万二千三百四十五" }
+        @{ label = "漢数字の標準の小さい値（桁を並べて 255 文字まで）"; code = '[DBNum1]General'; value = "1E-10"; text = "〇.〇〇〇〇〇〇〇〇〇一" }
+        @{ label = "[DBNum3] と 411 の日付"; code = '[DBNum3][$-411]yyyy/m/d'; value = "45000.75"; text = "２０２３/３/１５" }
+        @{ label = "漢数字と 411 の言語の指定"; code = '[DBNum1][$-411]0'; value = "12345"; text = "一二三四五" }
+        @{ label = "漢数字と ja-JP の言語の指定"; code = '[DBNum1][$-ja-JP]0'; value = "12345"; text = "一二三四五" }
+        @{ label = "漢数字と通貨の記号だけの指定"; code = '[DBNum1][$¥]0'; value = "100"; text = "¥一〇〇" }
+        @{ label = "条件の無い区切りが 1 つで最後にある条件付きの書式"; code = '[>-1]0.0;[Red]-0'; value = "-1"; text = "-1" }
+    ) {
+        param ($code, $value, $text)
+        $core = $script:core
+        $request = New-Object ($core.XlsxFormatter.Assembly.GetType("Tebunko.Native.XlsxFormatRequest"))
+        $request.Contract = $core.Contract
+        $request.LongDateCode = 'yyyy"年"m"月"d"日"'
+        $request.LongTimeCode = 'h:mm:ss'
+        $request.Values = [string[]]@($value)
+        $request.IsText = [bool[]]@($false)
+        $request.FormatIds = [int[]]@(164)
+        $request.FormatCodes = [string[]]@($code)
+        $formatter = $core.XlsxFormatter
+        $result = $formatter::Format($request)
+        $result.Reasons[0] | Should -BeNullOrEmpty
+        $result.Texts[0] | Should -BeExactly $text
+    }
+
+    # 区切りが 3 つまでで @ が最後の区切りにある書式（日本語の日付と時刻の既定の書式 yyyy/m/d;@ など）の文字は、その区切りで出す
+    # （Excel の答えで確かめた字。255 文字の数え方は UTF-16 の数）
+    It "文字のセルを最後の @ の区切りで出す（<label>）" -TestCases @(
+        @{ label = "日付の書式の文字"; code = 'yyyy/m/d;@'; value = "未定"; text = "未定" }
+        @{ label = "文字を囲む 2 つ目の区切り"; code = '0;"<"@">"'; value = "abc"; text = "<abc>" }
+        @{ label = "3 つ目の区切りの空の文字"; code = '0;-0;"<"@">"'; value = ""; text = "<>" }
+        @{ label = "@ が 2 つの区切り"; code = '0;@@'; value = "abc"; text = "abcabc" }
+        @{ label = "右から左の文字"; code = '0;"<"@">"'; value = "مرحبا"; text = "<مرحبا>" }
+        @{ label = "文字の区切りの ,（文字のまま）"; code = '0;@,'; value = "abc"; text = "abc," }
+        @{ label = "文字の区切りの引用符で囲んだ 0"; code = '0;@"0"'; value = "abc"; text = "abc0" }
+        @{ label = "文字の区切りの円記号を付けた 0"; code = '0;@\0'; value = "abc"; text = "abc0" }
+        @{ label = "@ だけの区切りの 256 文字"; code = '0;@'; value = ("a" * 256); text = ("a" * 256) }
+        @{ label = "囲んで 256 文字"; code = '0;"<"@">"'; value = ("a" * 254); text = ("#" * 255) }
+        @{ label = "絵文字 127 個（UTF-16 で 254）と文字で 255"; code = '0;"x"@'; value = ([char]::ConvertFromUtf32(0x1F600) * 127); text = ("x" + [char]::ConvertFromUtf32(0x1F600) * 127) }
+        @{ label = "絵文字 128 個（UTF-16 で 256）と文字で 257"; code = '0;"x"@'; value = ([char]::ConvertFromUtf32(0x1F600) * 128); text = ("#" * 255) }
+    ) {
+        param ($code, $value, $text)
+        $core = $script:core
+        $request = New-Object ($core.XlsxFormatter.Assembly.GetType("Tebunko.Native.XlsxFormatRequest"))
+        $request.Contract = $core.Contract
+        $request.LongDateCode = 'yyyy"年"m"月"d"日"'
+        $request.LongTimeCode = 'h:mm:ss'
+        $request.Values = [string[]]@($value)
+        $request.IsText = [bool[]]@($true)
+        $request.FormatIds = [int[]]@(164)
+        $request.FormatCodes = [string[]]@($code)
+        $formatter = $core.XlsxFormatter
+        $result = $formatter::Format($request)
+        $result.Reasons[0] | Should -BeNullOrEmpty
+        $result.Texts[0] | Should -BeExactly $text
     }
 
     It "頼みの口の版が違う・並びの数がそろっていないときは例外にする" {

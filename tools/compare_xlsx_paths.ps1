@@ -43,7 +43,7 @@ Add-Type -AssemblyName System.IO.Compression
 # 1 冊の時間の分布の区切り（ミリ秒。これ以下の最初の区切りに数える）
 $script:shadowTimeLimits = @(50, 100, 200, 500, 1000, 2000, 5000, 10000, 30000)
 # C# が Excel に回す理由のうち、そのまま記録に書くもの（XlsxReader.cs の Reason の一覧）
-$script:shadowFixedReasons = @("not-zip", "strict", "size: part", "size: total", "xml depth", "show-formulas", "no-cached-value", "rich-value", "date-cell")
+$script:shadowFixedReasons = @("not-zip", "strict", "size: part", "size: total", "xml depth", "show-formulas", "no-cached-value", "rich-value", "date-cell", "hidden-active-sheet")
 # 「<種類>: <部品>」の形の理由。部品はブックの作りから決まる英数字の短い語だけを書く（そうでなければ「(その他)」）
 $script:shadowTokenReasons = @("malformed", "sheet-type", "cell-type", "unsupported-format")
 

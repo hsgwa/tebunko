@@ -1,0 +1,212 @@
+﻿book	expect	flags	answers	except	findmiss	maker	spec	dims	note
+books/book_views.xlsx	read	foreign	save,local,display	-	-	legacy	-	struct.hidden.active,nf.formatcode16	非表示の 1 枚目と作業中の 2 枚目のあるブック・元年でない formatCode16 の書式（読む）
+books/builtin_override.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.builtin.override	組み込みの番号に書式コードも書いたブック
+books/calc_excel.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	-	legacy	-	book.calc	わざと違う保存値（Excel 以外の道具のブックとして保存値で読む）
+books/calc_fullload.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	-	legacy	-	book.calc	fullCalcOnLoad
+books/calc_manual.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	計算!B1,計算!C1	legacy	-	book.calc.manual	手動計算の calcPr（Excel 以外の道具のブックなので Excel は開くと計算し直す。Range.Find は保存値で探すので 計算!B1・C1 に当たらない）
+books/calc_none.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	-	legacy	-	book.calc	calcPr なし
+books/calc_old.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	-	legacy	-	book.calc	古い calcId
+books/cond_format.xlsx	read	foreign,cf-numfmt	save,local,display	-	条件付き!B1	legacy	-	struct.condfmt.numfmt	表示形式を変える条件付き書式（テキスト保存は効かせないので、Range.Find は 条件付き!B1 に当たらない）
+books/format_cases.xlsx	read	foreign	save,local,display	-	書式の境目!C112,書式の境目!D112	legacy	-	nf.cases	影の運転で食い違った書式と値（Range.Find は 書式の境目!C112・D112 に当たらない: 漢数字の標準で桁を並べた全角の 255・256 文字は列の幅の上限を超え、Range.Text が # になる）
+books/format_cases_1904.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.cases,val.date.1904	1904 年起点の日付の上限
+books/gannen_years.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.gannen	元年の書式（formatCode16 の x-gannen）で和暦の年が 1 でない値（読む）
+books/locale_names.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.locale.411,nf.locale.409	言語を指定した月名・曜日
+books/matrix_number.xlsx	reroute: unsupported-format: fractionlarge	foreign	save,local,display	-	-	legacy	-	nf.builtin,nf.custom	書式の総当たり（範囲の外の書式を含む）
+books/matrix_number_1904.xlsx	reroute: unsupported-format: fractionlarge	foreign	save,local,display	-	-	legacy	-	nf.builtin,nf.custom,val.date.1904	書式の総当たり（1904 年起点）
+books/matrix_text.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.text	書式の総当たり × 文字
+books/objects.xlsx	read	objects	save,local,display	-	-	legacy	-	struct.shapes,struct.comments,struct.headerfooter,struct.chartsheet	図形・コメント・ヘッダー/フッター（Excel で作る）
+books/precision.xlsx	reroute: unsupported-format: fractionlarge	foreign	save,local,display	-	-	legacy	-	val.round	丸めの境目
+books/probe_layout.xlsx	read	foreign	save,local,display	-	規則!A9,規則!G19	legacy	-	cell.text.special,struct.hidden,struct.merged,struct.autofilter,struct.outline,struct.zeros	テキスト保存の規則（Range.Find は 規則!A9 のセルの中の CR と、規則!G19 の結合で隠れたセルの値に当たらない）
+reroute/at_not_last.xlsx	reroute: unsupported-format: atsection	-	-	-	-	legacy	-	nf.at.notlast	@ が最後でない区切りにある書式の文字
+reroute/bad_number.xlsx	reroute: FormatException: *	-	-	-	-	legacy	-	val.lexical	数でない数値
+reroute/bool_value.xlsx	reroute: malformed: bool	-	-	-	-	legacy	-	val.bool.malformed	真偽の値が 1・0・true・false のどれでもない
+reroute/broken_xml.xlsx	reroute: XmlException: *	-	-	-	-	legacy	-	zip.broken	壊れた XML
+reroute/cond_at.xlsx	reroute: unsupported-format: condat	-	-	-	-	legacy	-	nf.condition.at	条件と @ のある区切りが混ざる書式の数
+reroute/date_cell.xlsx	reroute: date-cell	-	-	-	-	legacy	-	cell.datecell	日付の型のセル
+reroute/dbnum_date.xlsx	reroute: unsupported-format: dbnumdate	-	-	-	-	legacy	-	nf.dbnum.date	[DBNum1] の日付
+reroute/dbnum_large.xlsx	reroute: unsupported-format: dbnumlarge	-	-	-	-	legacy	-	nf.dbnum.large	1 京以上の漢数字の標準
+reroute/elapsed_large.xlsx	reroute: unsupported-format: elapsedlarge	-	-	-	-	legacy	-	nf.elapsed.large	大きすぎる経過時間
+reroute/empty_cached_text.xlsx	reroute: no-cached-value	-	-	-	-	legacy	-	cell.formula.emptycache.text	Excel 以外の道具が作ったブックの、文字の数式の保存値が空（<v></v>。Excel が保存したブックの空の文字の結果は読む）
+reroute/empty_cached_value.xlsx	reroute: no-cached-value	-	-	-	-	legacy	-	cell.formula.emptycache	数式の保存値が空（<v/>）
+reroute/fraction_half.xlsx	reroute: unsupported-format: fractionhalf	-	-	-	-	legacy	-	nf.fraction.half	分母を決めた分数で分子が半分の近く
+reroute/fraction_large.xlsx	reroute: unsupported-format: fractionlarge	-	-	-	-	legacy	-	nf.fraction.large	分子の大きい仮分数
+reroute/fraction_zero.xlsx	reroute: unsupported-format: fractionzero	-	-	-	-	legacy	-	nf.fraction.zero	分子か分母の桁に 0 のある分数
+reroute/gannen_format16.xlsx	reroute: unsupported-format: gannen	-	-	-	-	legacy	-	nf.gannen	formatCode16 の元年の書式で和暦の年が 1
+reroute/hidden_active_sheet.xlsx	reroute: hidden-active-sheet	-	-	-	-	legacy	-	struct.hidden.active	作業中のシートが非表示
+reroute/hijri_calendar.xlsx	reroute: unsupported-format: calendar	-	-	-	-	legacy	-	nf.calendar	暦の指定 B2
+reroute/macro_sheet.xlsx	reroute: sheet-type: xlMacrosheet	-	-	-	-	legacy	-	struct.macrosheet	Excel 4.0 のマクロのシート
+reroute/no_cached_value.xlsx	reroute: no-cached-value	-	-	-	-	legacy	-	cell.formula.nocache	数式の結果が無い
+reroute/rich_value.xlsx	reroute: rich-value	-	-	-	-	legacy	-	cell.richvalue	値のメタデータのあるセル
+reroute/show_formulas.xlsx	reroute: show-formulas	-	-	-	-	legacy	-	struct.showformulas	数式を表示するシート
+reroute/strict.xlsx	reroute: strict	-	-	-	-	legacy	-	form.strict	Strict OOXML
+reroute/system_date.xlsx	read	pclocale,foreign	-	-	-	legacy	-	nf.system	システムの長い日付（PC の地域の設定で結果が変わる）
+reroute/unknown_cell_type.xlsx	reroute: cell-type: x	-	-	-	-	legacy	-	cell.unknowntype	知らない型のセル
+corpus/nf_builtin.xlsx	read	-	save,local	-	-	zip	253aa16e443960e9	nf.builtin	C# の表にある組み込みの番号（0〜22・27〜58）× 数値と日付
+corpus/nf_builtin_1904.xlsx	read	-	save,local	-	-	zip	ee160c66511b0db2	nf.builtin,val.date.1904	組み込みの番号（1904 年起点）
+corpus/nf_value_edges.xlsx	read	-	save,local	-	-	zip	611ada848367c64a	val.huge,val.tiny	Excel が持てる上限に近い値と、正規化数の下限（百分率・指数・分数で値があふれる）
+corpus/nf_builtin_unknown.xlsx	reroute: unsupported-format: builtin:23	-	save,local	-	-	zip	5d32281f884f322e	nf.builtin.unknown	書式コードの無い 23〜26・59〜163 番（東アジアの 59〜81 番を含む）
+corpus/nf_builtin_override.xlsx	read	-	save,local	-	-	zip	4dc1fa2e8b5fe4b4	nf.builtin.override	組み込みの番号（0・3・9・14・20・23・27・49・100）に書式コードも書いたブック
+corpus/nf_num_0.xlsx	read	-	save,local	-	-	zip	429dd611b4c18aba	nf.num.grammar,nf.sections,nf.color,nf.literal,nf.scale,nf.percent,nf.fill,nf.pad	数値の書式の文法から作った書式（種 20261210 の 0〜99 番目）× 数値
+corpus/nf_num_1.xlsx	read	-	save,local	-	-	zip	318ab5f6d7066fbf	nf.num.grammar,nf.sections,nf.color,nf.literal,nf.scale,nf.percent,nf.fill,nf.pad	数値の書式の文法から作った書式（種 20261210 の 100〜199 番目）× 数値
+corpus/nf_num_2.xlsx	read	-	save,local	-	-	zip	f2ad63b4b665cfc5	nf.num.grammar,nf.sections,nf.color,nf.literal,nf.scale,nf.percent,nf.fill,nf.pad	数値の書式の文法から作った書式（種 20261210 の 200〜299 番目）× 数値
+corpus/nf_num_3.xlsx	read	-	save,local	-	-	zip	9b74f646c49c3f53	nf.num.grammar,nf.sections,nf.color,nf.literal,nf.scale,nf.percent,nf.fill,nf.pad	数値の書式の文法から作った書式（種 20261210 の 300〜399 番目）× 数値
+corpus/nf_exponent.xlsx	read	-	save,local	-	-	zip	d7d5f075a480670d	nf.exponent	指数（E+・E-・e+・e-、仮数と指数の桁）
+corpus/nf_fraction.xlsx	read	-	save,local	-	-	zip	065856f4afe656b5	nf.fraction	分数（?/?・??/??・#/8・/100 など。整数の部分の無い書式に大きい値は流さない）
+corpus/nf_percent_scale.xlsx	read	-	save,local	-	-	zip	700b5a590a8f0ffc	nf.percent,nf.scale,nf.permille	%・‰・千単位で割る ,
+corpus/nf_condition.xlsx	read	-	save,local	-	-	zip	ede5fa32a56bd6f6	nf.condition	条件つきの区切り（[>=100] など。どの条件にも合わない値は rr_condnone）
+corpus/nf_color.xlsx	read	-	save,local	-	-	zip	7d23f5f46f559e4b	nf.color	色（[Red]・[Color10]・大文字と小文字）
+corpus/nf_currency.xlsx	read	-	save,local	-	-	zip	40320d46e85a1f28	nf.currency,nf.locale.num	通貨の記号と言語の指定（数値の区切りの [$-xxx] は字に効かない）・会計
+corpus/nf_literal.xlsx	read	-	save,local	-	-	zip	69d507b610701287	nf.literal,nf.escape,nf.pad,nf.fill	\ の文字・引用符の文字・_x の空白・*x の埋め
+corpus/nf_general.xlsx	read	-	save,local	-	-	zip	7b956ebb72624be2	nf.general	General（大文字と小文字・文字を付けたもの・区切り）
+corpus/nf_sections.xlsx	read	-	save,local	-	-	zip	f1984e478bad19ca	nf.sections	1〜4 区切り（空の区切り・文字の区切り。C# が回す見込みの書式の文字と真偽は外す）
+corpus/nf_text.xlsx	read	-	save,local	-	-	zip	cb0eb46fbffe977c	nf.text,val.bool,val.error	文字の区切り（@）× 文字・数値・真偽・エラー（3 つまでの区切りの最後の @ も文字の区切り。C# が回す見込みの書式の文字と真偽は外し、rr_textpart と reroute\at_not_last で確かめる）
+corpus/nf_dbnum.xlsx	read	-	save,local	-	-	zip	b66fe5ce7b1ded6e	nf.dbnum	[DBNum1]〜[DBNum3] の数値（1 京以上は nf_dbnum_large、標準のとても小さい値は rr_dbnum_general_tiny）
+corpus/nf_dbnum_general_small.xlsx	read	-	save,local	-	-	zip	cfbe0fea9f56485a	nf.dbnum.small	[DBNum1]〜[DBNum3] の標準の小さい値（桁を並べた字が 255 文字まで。1E-253 は 255 文字ちょうど）
+corpus/rr_dbnum_general_tiny.xlsx	reroute: unsupported-format: dbnumexp	-	save,local	-	-	zip	25472fb185a7f064	nf.dbnum.small	[DBNum1]〜[DBNum3] の標準のとても小さい値（桁を並べると 255 文字を超え、Excel は指数の形にする）
+corpus/nf_date_none.xlsx	read	-	save,local	-	-	zip	2a300f3ce1312659	nf.date,nf.locale.none,val.date.1900	日付の部品（y・m・d・aaa・ddd の並び）× 日付の値（言語 none）
+corpus/nf_date_411.xlsx	read	-	save,local	-	-	zip	bf34da2ec278c743	nf.date,nf.locale.411,val.date.1900	日付の部品（y・m・d・aaa・ddd の並び）× 日付の値（言語 411）
+corpus/nf_date_409.xlsx	read	-	save,local	-	-	zip	6c17a6740439c24b	nf.date,nf.locale.409,val.date.1900	日付の部品（y・m・d・aaa・ddd の並び）× 日付の値（言語 409）
+corpus/nf_time.xlsx	read	-	save,local	-	-	zip	39d5a732be7dbaea	nf.time,nf.ampm,nf.subsecond,val.date.1900	時刻（h・m・s・AM/PM・A/P・午前/午後・秒の小数）
+corpus/nf_elapsed.xlsx	read	-	save,local	-	-	zip	e9f27884b6926c88	nf.elapsed,val.date.1900	経過時間（[h]・[m]・[s]・秒の小数・負の値）
+corpus/nf_era.xlsx	read	-	save,local	-	-	zip	5e1647f9aa420e5e	nf.era,val.date.1900	和暦（g・gg・ggg・e・ee・r・rr）
+corpus/nf_date_none1904.xlsx	read	-	save,local	-	-	zip	e9937e1f30c51b22	nf.date,nf.locale.none,val.date.1904	日付の部品（y・m・d・aaa・ddd の並び）× 日付の値（言語 none）
+corpus/nf_date_4111904.xlsx	read	-	save,local	-	-	zip	07505ed9c97cb381	nf.date,nf.locale.411,val.date.1904	日付の部品（y・m・d・aaa・ddd の並び）× 日付の値（言語 411）
+corpus/nf_date_4091904.xlsx	read	-	save,local	-	-	zip	e6ac3d93187dd761	nf.date,nf.locale.409,val.date.1904	日付の部品（y・m・d・aaa・ddd の並び）× 日付の値（言語 409）
+corpus/nf_time1904.xlsx	read	-	save,local	-	-	zip	f554f82ae4f02d26	nf.time,nf.ampm,nf.subsecond,val.date.1904	時刻（h・m・s・AM/PM・A/P・午前/午後・秒の小数）
+corpus/nf_elapsed1904.xlsx	read	-	save,local	-	-	zip	4df29dae3b10c9f6	nf.elapsed,val.date.1904	経過時間（[h]・[m]・[s]・秒の小数・負の値）
+corpus/nf_era1904.xlsx	read	-	save,local	-	-	zip	614fa736ac203727	nf.era,val.date.1904	和暦（g・gg・ggg・e・ee・r・rr）
+corpus/nf_dbnum_date.xlsx	read	-	save,local	-	-	zip	890939fc5f1cf395	nf.dbnum.date3	[DBNum3] の日付・時刻
+corpus/nf_locale_804.xlsx	reroute: unsupported-format: locale:804	-	save,local	-	-	zip	90f316da1eb4a78b	nf.locale.804	日付の区切りの言語の指定 [$-804]
+corpus/nf_locale_404.xlsx	reroute: unsupported-format: locale:404	-	save,local	-	-	zip	30de1e2f369d7855	nf.locale.404	日付の区切りの言語の指定 [$-404]
+corpus/nf_locale_412.xlsx	reroute: unsupported-format: locale:412	-	save,local	-	-	zip	7490943a9ff05db5	nf.locale.412	日付の区切りの言語の指定 [$-412]
+corpus/nf_locale_407.xlsx	reroute: unsupported-format: locale:407	-	save,local	-	-	zip	d9c91ecfd669bc16	nf.locale.407	日付の区切りの言語の指定 [$-407]
+corpus/nf_locale_40c.xlsx	reroute: unsupported-format: locale:40C	-	save,local	-	-	zip	7d46beda22de9204	nf.locale.40c	日付の区切りの言語の指定 [$-40C]
+corpus/nf_locale_809.xlsx	reroute: unsupported-format: locale:809	-	save,local	-	-	zip	8e5973ad0707de31	nf.locale.809	日付の区切りの言語の指定 [$-809]
+corpus/nf_locale_ja_jp.xlsx	reroute: unsupported-format: locale:JA-JP	-	save,local	-	-	zip	9987a6979337ccb6	nf.locale.ja-jp	日付の区切りの言語の指定 [$-ja-JP]
+corpus/nf_locale_en_us.xlsx	reroute: unsupported-format: locale:EN-US	-	save,local	-	-	zip	750f53c8b50f5596	nf.locale.en-us	日付の区切りの言語の指定 [$-en-US]
+corpus/nf_locale_ja_jp_x_gannen.xlsx	reroute: unsupported-format: locale:JA-JP-X-GANNEN	-	save,local	-	-	zip	60cc5f3465e738a6	nf.locale.ja-jp-x-gannen	日付の区切りの言語の指定 [$-ja-JP-x-gannen]
+corpus/nf_locale_1010409.xlsx	reroute: unsupported-format: locale:1010409	-	save,local	-	-	zip	750047edd688311b	nf.locale.1010409	日付の区切りの言語の指定 [$-1010409]
+corpus/nf_locale_2000000.xlsx	reroute: unsupported-format: locale:2000000	-	save,local	-	-	zip	83064b9dfbae0fce	nf.locale.2000000	日付の区切りの言語の指定 [$-2000000]
+corpus/nf_locale_1000000.xlsx	reroute: unsupported-format: locale:1000000	-	save,local	-	-	zip	820d61de89ac9454	nf.locale.1000000	日付の区切りの言語の指定 [$-1000000]
+corpus/nf_locale_1060401.xlsx	reroute: unsupported-format: locale:1060401	-	save,local	-	*	zip	24b073eba7a9d472	nf.locale.1060401	日付の区切りの言語の指定 [$-1060401]
+corpus/nf_locale_d07041e.xlsx	reroute: unsupported-format: locale:D07041E	-	save,local	-	*	zip	26163dec7eee47b2	nf.locale.d07041e	日付の区切りの言語の指定 [$-D07041E]
+corpus/nf_locale_x_sysdate.xlsx	reroute: unsupported-format: locale:X-SYSDATE	-	save,local	-	-	zip	ca67348d466f56b6	nf.locale.x-sysdate	日付の区切りの言語の指定 [$-x-sysdate]
+corpus/nf_locale_41e.xlsx	reroute: unsupported-format: locale:41E	-	save,local	-	*	zip	43c4468b8da7df4b	nf.locale.41e	日付の区切りの言語の指定 [$-41E]
+corpus/nf_numeral.xlsx	read	-	save,local	-	-	zip	673ccbc30e37edae	nf.locale.numeral	数値の区切りの言語の指定で、字に効かないもの（[$-1000000]・[$-1010409]・[$-ja-JP]・[$-en-US]）
+corpus/rr_numeral_shape.xlsx	reroute: unsupported-format: locale:2000000	-	save,local	-	-	zip	1d871a2b27e039ed	nf.locale.numeral.shape	数字の形を変える言語の指定（[$-2000000] はアラビア・インドの数字）
+corpus/rr_sysdate_number.xlsx	reroute: unsupported-format: locale:X-SYSDATE	-	save,local	-	-	zip	ac9688555b9e259f	nf.locale.numeral.system	数値の区切りのシステムの日付・時刻の指定（数を長い日付・時刻で出す）
+corpus/nf_dbnum_large.xlsx	read	-	save,local	-	-	zip	e9f872cbee1ec580	nf.dbnum.large	1 京以上の漢数字（0・#,##0 の書式は位取りでなく桁を並べる。標準は rr）
+corpus/nf_elapsed_large.xlsx	read	-	save,local	-	-	zip	a47c687d317ae6a1	nf.elapsed.large	大きい経過時間（1E+28 秒より小さいもの）
+corpus/rr_condnone.xlsx	reroute: unsupported-format: condnone	-	save,local	-	-	zip	0970dd25202860a1	nf.reroute.condnone	条件つきの 2 区切りで、どちらの条件にも合わない値
+corpus/rr_fraction_zero_num.xlsx	reroute: unsupported-format: fractionzero	-	save,local	-	-	zip	a3587307525d12af	nf.reroute.fractionzero	分子の桁に 0 のある分数
+corpus/rr_calendar_b1.xlsx	reroute: unsupported-format: calendar	-	save,local	-	-	zip	8000ea9c80ea9106	nf.reroute.calendar	暦の指定 B1
+corpus/rr_dbnum2_date.xlsx	reroute: unsupported-format: dbnumdate	-	save,local	-	-	zip	a168899b9ecd755e	nf.reroute.dbnumdate	[DBNum2] の日付
+corpus/rr_fraction_large_int.xlsx	reroute: unsupported-format: fractionlarge	-	save,local	-	-	zip	60c130dedbc828ee	nf.reroute.fractionlarge	整数の部分が大きい分数
+corpus/nf_percent_large.xlsx	read	-	save,local	-	大きい百分率!M2,大きい百分率!P2,大きい百分率!M7,大きい百分率!P7	zip	dc1094356b01b9f2	nf.percent.large	百分率で桁があふれる大きい値（負号を含めて 255 文字の字は、テキスト保存は書くが画面は # なので Range.Find は当たらない）
+corpus/nf_text_long.xlsx	read	-	save,local	-	-	zip	936a2d56f644fe6e	nf.text.long	文字の区切りの結果が 255 文字を超える（@ だけの書式は超えても出す）
+corpus/nf_condition_at.xlsx	reroute: unsupported-format: condat	-	save,local	-	-	zip	496c5147f9eeb6d6	nf.condition.at	条件つきの区切りと @ の区切り（[<0]0;@ など）× 数値。区切りの選び方を詰めていないので回す
+corpus/nf_fraction_intdigits.xlsx	read	-	save,local	-	-	zip	43d3e44eed027682	nf.fraction.intdigits	分数の整数の部分に 0・? の桁が 2 つ以上（00 ?/?・0,000 ?/?・?? ?/?）
+corpus/nf_dbnum3_locale_date.xlsx	read	-	save,local	-	-	zip	2f09be00330b52b2	nf.dbnum.locale.date	[DBNum3] と [$-411] の日付・時刻（AM/PM・曜日。日本語の月名は rr_dbnum3_monthname、411 でない言語は rr_dbnum3_409_date）
+corpus/rr_dbnum3_409_date.xlsx	reroute: unsupported-format: dbnumdate	-	save,local	-	-	zip	fd5587efc95ade0e	nf.dbnum.locale.date	[DBNum3] と 411 でない言語の日付（Excel は全角の数字にしない）
+corpus/rr_dbnum3_monthname.xlsx	reroute: unsupported-format: dbnumdate	-	save,local	-	-	zip	d83296a58b690399	nf.dbnum.locale.date	[DBNum3] と [$-411] の日本語の月名
+corpus/rr_dbnum12_locale_date.xlsx	reroute: unsupported-format: dbnumdate	-	save,local	-	-	zip	46bf338e4c6de716	nf.dbnum.locale.date	[DBNum1]・[DBNum2] と [$-411] の日付・時刻
+corpus/nf_buddhist.xlsx	reroute: unsupported-format: calendar	-	save,local	-	-	zip	afbf242c84cc3072	nf.buddhist	仏暦の年の部品 b・bb・bbbb（言語の指定なし・411・409。テキスト保存は西暦、画面は仏暦なので回す）
+corpus/nf_date_roundup.xlsx	read	-	save,local	-	-	zip	f69529ba0c5b8878	nf.date.roundup,val.date.1900	9999 年 12 月 31 日を超えて丸め上がる値（1900 年起点）
+corpus/nf_date_roundup1904.xlsx	read	-	save,local	-	-	zip	6e1011a35684bb14	nf.date.roundup,val.date.1904	9999 年 12 月 31 日を超えて丸め上がる値（1904 年起点）
+corpus/nf_at_default.xlsx	read	-	save,local	-	-	zip	1a284f0e57990bd5	nf.at.default	日本語の既定の書式（yyyy/m/d;@ など）× 文字と真偽（最後の @ の区切りで読む）
+corpus/nf_at_last.xlsx	read	-	save,local	-	-	zip	31da7f147aa0c34c	nf.at.last	2・3 つの区切りの最後に @ がある書式（0;@・0;-0;@・0;@, など）× 文字・真偽・数
+corpus/rr_textpart.xlsx	reroute: unsupported-format: textpart	-	-	-	-	zip	d24f927d18b363c5	nf.at.textpart	文字の区切りに数の部品（0・#・?・.・%・/）がある書式の文字（答えは作れない）
+corpus/rr_condrest.xlsx	reroute: unsupported-format: condrest	-	save,local	-	-	zip	f79cb274276e3e4f	nf.condition.rest	条件の無い区切りが 2 つ以上ある条件つきの書式
+corpus/nf_cond2_sign.xlsx	read	-	save,local	-	-	zip	7573478c208b7861	nf.condition.sign	条件つきの 2 区切りで、境目が 0 以下の条件と負号（[>0]0;-0・[<-5]0;0・[<=-1]"a";"b"）
+corpus/nf_cond2_sign1904.xlsx	read	-	save,local	-	-	zip	7eeaf59ccd282330	nf.condition.sign,val.date.1904	条件つきの 2 区切りの時刻（1904 年起点は負の時刻を書ける）
+corpus/nf_cond_round_zero.xlsx	read	-	save,local	-	-	zip	cadd0216d357c31f	nf.condition.roundzero	条件つきの書式の負の区切りで、0 に丸まる負の値（[<=0]"▲"0;0 の -0.4 など）
+corpus/rr_cond_round_zero_single.xlsx	reroute: unsupported-format: condnone	-	save,local	-	-	zip	35b3572f64ad1104	nf.condition.roundzero	条件の区切り 1 つだけの書式（[<=0]0）で、0 に丸まる負の値
+corpus/rr_dbnum_locale_num.xlsx	reroute: unsupported-format: dbnumlocale	-	save,local	-	-	zip	193cf2f83a871e55	nf.dbnum.locale.num	[DBNum1]〜[DBNum3] と 411 でない言語の指定（804・409・412・1010411）の数値の区切り（中国語の漢数字・算用数字のままなどになるので回す）
+corpus/nf_builtin_4144_ja.xlsx	read	-	save,local	-	-	zip	c3557507d0f69ee6	nf.builtin.override.acct	組み込みの 41〜44 番に \ の無い書式コードを書いたブック: 日本語の形（\- を - に）
+corpus/nf_builtin_4144_us.xlsx	read	-	save,local	-	-	zip	4d0e057ea67f8e48	nf.builtin.override.acct	組み込みの 41〜44 番に \ の無い書式コードを書いたブック: 英語の形（\( \) を ( ) に）
+corpus/book_zero_hidden_cond.xlsx	read	-	save,local	-	-	zip	56b7d5964d98fda8	struct.zeros.cond	ゼロを表示しないシートで、3 つ以上の区切りのある条件つきの書式（0・-0・0 に丸まる値）
+corpus/nf_era_409.xlsx	read	-	save,local	-	-	zip	790838ce5ecdc165	nf.era.409	[$-409] の区切りの和暦の部品（g・gg・ggg・e・ee・r・rr）× 元号の境目
+corpus/nf_exponent_scale.xlsx	read	-	save,local	-	-	zip	7e71ffddcbf0e2c8	nf.exponent.scale	指数の区切りの千単位で割る ,（0.,E+0・0,E+0）
+corpus/nf_condition_digits.xlsx	read	-	save,local	-	-	zip	40d8331970ab92d4	nf.condition.digits	条件の境目の値が 15 桁を超える（Excel は境目を 15 桁に丸めて比べるか）
+corpus/nf_locale_first_section.xlsx	read	-	save,local	-	-	zip	f21ea9460fa8601a	nf.locale.firstsection,val.date.1900	1 つ目の区切りだけに [$-409] があり、後ろの区切りに言語の指定が無い（aaa;aaa・A/P;A/P）
+corpus/nf_locale_first_section1904.xlsx	read	-	save,local	-	-	zip	dc3543b96d138ee7	nf.locale.firstsection,val.date.1904	1 つ目の区切りだけに [$-409] がある（1904 年起点。負の値の区切りも日付・時刻で書ける）
+corpus/nf_no_int_digits.xlsx	read	-	save,local	-	-	zip	fbbd508b6e87836f	nf.noint	整数の桁の無い書式（.00・.0, など）
+corpus/val_double_max.xlsx	read	-	save,local	-	-	zip	e868ea25c4b10427	val.huge	double の最大（Excel では持てない値。ほかの道具が書く）
+corpus/val_lexical.xlsx	read	-	save,local	-	値の字!C10	zip	a205b0e1c8ccc1e4	val.lexical,val.zero,val.tiny,val.huge,val.digits	<v> の字の書き方（-0・1e2・.5・5.・0001・非正規化数・1e-400・30 桁。+1 は Excel が開かないので入れない）
+corpus/val_errors.xlsx	read	-	save,local	-	-	zip	8a55f5d09499401c	val.error	エラーの値（#GETTING_DATA・#BUSY! を含む。#SPILL!・#CALC! などは数式の結果にしか置けないので book_xl_formulas）× 書式
+corpus/val_bool.xlsx	read	-	save,local	-	真偽!B3,真偽!B4	zip	20cf15e8f051e629	val.bool	真偽（1・0・true・false）× 書式
+corpus/cell_strings.xlsx	read	-	save,local	-	文字!A2,文字!B2,文字!A3,文字!B3	zip	ce3731e830486220	cell.sst,cell.inline,cell.text.special,cell.text.surrogate,cell.text.combining,cell.text.rtl,cell.text.zerowidth,cell.text.crlf,cell.text.escape	特殊な文字（改行・サロゲート・絵文字・結合文字・右から左・ゼロ幅・_xHHHH_）を共有文字列と inlineStr で
+corpus/cell_rich_phonetic.xlsx	read	-	save,local	-	-	zip	07df8af981202f89	cell.rich,cell.phonetic,cell.sst.space	リッチテキストの共有文字列・ふりがな（rPh）・前後の空白
+corpus/cell_long.xlsx	read	-	save,local	-	-	zip	b27d41208d30b031	cell.text.32767	32,767 文字の文字（上限ちょうど・サロゲートで終わる・共有文字列）
+corpus/cell_quoteprefix.xlsx	read	-	save,local	-	-	zip	6ad32aca6dd6b8e0	cell.quoteprefix	quotePrefix（先頭の ' で入れた文字）
+corpus/cell_formulas.xlsx	read	-	save,local	-	-	zip	de98ba9bcec06730	cell.formula,cell.formula.shared,cell.formula.array,cell.formula.types	数式の保存値（数値・文字・真偽・エラー・空の文字・共有の数式・配列数式）
+corpus/cell_empty_styled.xlsx	read	-	save,local	-	-	zip	99a18593d9f67ef9	cell.empty.styled	値の無いスタイルだけのセル・空の <v>
+corpus/rr_date_cell_iso.xlsx	reroute: date-cell	-	save,local	-	-	zip	9053b9839e10e2e3	cell.datecell	日付の型のセル（ISO 8601。ほかの道具が書く）
+corpus/book_many_sheets.xlsx	read	-	save,local	-	-	zip	0b3e2faa8d999ee0	struct.sheets.many	120 枚のシート
+corpus/book_sheet_names.xlsx	read	-	save,local	-	-	zip	ffe16ca5f3200a2e	struct.sheetnames	変わったシート名（記号・空白・ファイル名に使えない字・_x0041_・31 文字）
+corpus/book_hidden_sheets.xlsx	read	-	save,local	-	-	zip	c31fbec5153b263a	struct.hidden.sheet,struct.veryhidden,struct.sheets.empty	非表示・完全に非表示のシート（先頭が非表示。作業中は 2 枚目の見えるシート）と空のシート
+corpus/rr_hidden_active_sheet.xlsx	reroute: hidden-active-sheet	-	save,local	-	-	zip	bd3c7be23bc7bd56	struct.hidden.active	作業中のシートが非表示（bookViews が無いので先頭の非表示のシートが作業中。Excel のテキスト保存はそのシートも書く）
+corpus/book_empty.xlsx	read	-	-	-	-	zip	79d65d240bd0aece	struct.sheets.empty	空のシートだけのブック（Excel は答えのシートを書かないので、答えは無い）
+corpus/book_sparse.xlsx	read	-	save,local	-	-	zip	983029fffdad9f28	struct.sparse	離れたセル（XFD1・ZZ5・C20000。XFD1048576 は答えが大きいので読み手のテストで作る）
+corpus/book_hidden_rowcol.xlsx	read	-	save,local	-	隠れ!B4	zip	750c7d8585cf3cd9	struct.hidden.rowcol,struct.outline,struct.merged	非表示の行と列・アウトライン・結合で隠れたセル
+corpus/book_rtl.xlsx	read	-	save,local	-	-	zip	03b2c54e180b8944	struct.rtl	右から左のシート
+corpus/book_zero_hidden.xlsx	read	-	save,local	-	-	zip	5039997baa0538de	struct.zeros	ゼロを表示しないシート（書式の 3 つ目の区切り・-0・数式の 0・0 に丸まる値）
+corpus/book_defined_names.xlsx	read	-	save,local	-	-	zip	601acaae8d03ac5c	struct.names	定義された名前（印刷範囲・非表示の名前・定数・範囲）
+corpus/book_external_link.xlsx	read	-	save,local	-	-	zip	c1a0100c8f9b75df	struct.externallink	外部のブックへのリンク（相対パス other.xlsx。保存値で読む）
+corpus/rr_dialog_sheet.xlsx	reroute: sheet-type: dialogsheet	-	-	-	-	zip	0d6af87af5c25d86	struct.dialogsheet	Excel 5.0 のダイアログのシート
+corpus/rr_intl_macro_sheet.xlsx	reroute: sheet-type: xlIntlMacrosheet	-	-	-	-	zip	ac54f7986929e742	struct.macrosheet	Excel 4.0 の国際マクロのシート
+corpus/zip_stored.xlsx	read	-	save,local	-	-	zip	13715fb681abb82c	zip.stored	全部を無圧縮（方式 0）
+corpus/zip_descriptor.xlsx	read	-	save,local	-	-	zip	639f3c737babcbf0	zip.descriptor	データ記述子（ローカルヘッダーの大きさが 0）
+corpus/zip_descriptor_nosig.xlsx	read	-	save,local	-	-	zip	fed9e652b1cb3fda	zip.descriptor	印の無いデータ記述子
+corpus/zip_zip64.xlsx	read	-	save,local	-	-	zip	38666bc8261e5975	zip.zip64	小さいのに ZIP64 の欄と終わりの記録（流しながら書く道具の形）
+corpus/zip_utf8_extra.xlsx	read	-	save,local	-	-	zip	8122f5abce5a32a1	zip.extra	UTF-8 の印・拡張の時刻の欄・ZIP のコメント
+corpus/zip_order.xlsx	read	-	save,local	-	-	zip	917229a264920a3e	zip.order	部品の順（[Content_Types].xml が最後・逆順）とディレクトリの項目
+corpus/zip_part_names.xlsx	read	-	save,local	-	-	zip	ad31b6bc4a771e54	zip.partnames	部品の名前と場所（xl/main.xml・xl/sheets/sheet1.xml）
+corpus/zip_absolute_target.xlsx	read	-	save,local	-	-	zip	dd5d55ed85369e9b	zip.partnames	リレーションシップの Target が / で始まる
+corpus/zip_no_styles.xlsx	read	-	save,local	-	-	zip	f29eae51b8d9016c	zip.nostyles	styles.xml の無いブック
+corpus/zip_no_sst_docprops.xlsx	read	foreign	save,local	-	-	zip	94b2124e51449e5c	zip.nosst,zip.nodocprops	共有文字列と docProps の無いブック
+corpus/zip_no_refs.xlsx	read	-	save,local	-	-	zip	e3b6004c94a8e958	xml.norefs	セルと行の位置（r）の無いシート
+corpus/xml_variants.xlsx	read	-	save,local	-	-	zip	01ddef2c6a61f996	xml.cdata,xml.charref,xml.comment,xml.bom,xml.ignorable	XML の書き方（CDATA・文字参照・コメント・処理命令・BOM・mc:Ignorable）
+corpus/xml_prefixed.xlsx	read	-	save,local	-	-	zip	ebca8f523827a972	xml.prefix	名前空間に接頭辞を付けたシート（x:worksheet）
+corpus/xml_utf16.xlsx	read	-	save,local	-	-	zip	7e19b8f0c7e8c132	xml.utf16	UTF-16 のシートの部品
+corpus/zip_unknown_parts.xlsx	read	-	save,local	-	-	zip	077493b4073a4227	zip.unknownparts,struct.customxml	知らない部品・customXml
+corpus/tool_xlsxwriter_like.xlsx	reroute: no-cached-value	-	save,local	-	-	zip	46a9c0c829b7de99	tool.xlsxwriter,cell.formula.emptycache.text	xlsxwriter の形（式の保存値が 0・fullCalcOnLoad。Excel は開くと計算し直す。文字の式の保存値が空なので Excel に回す）
+corpus/tool_libreoffice_like.xlsx	read	foreign	save,local	-	-	zip	aff6139757f0e9cc	tool.libreoffice	LibreOffice の形（numFmtId 164 が General・大文字の YYYY・calcId なし）
+corpus/tool_gsheets_like.xlsx	read	foreign,objects	save,local	-	-	zip	dafc61b8dfa0b775	tool.gsheets	Google スプレッドシートの形（app.xml・calcPr なし・空の描画）
+corpus/tool_openpyxl.xlsx	read	foreign	save,local	-	-	fixed	4f66da599001a470	tool.openpyxl	openpyxl 3.1.5 で作ったブック（値と書式。式は無い）
+corpus/tool_openpyxl_formula.xlsx	reroute: no-cached-value	-	save,local	-	-	fixed	7ba5329c43887204	tool.openpyxl,cell.formula.nocache	openpyxl 3.1.5 の式（保存値を書かない）
+corpus/tool_openpyxl_isodate.xlsx	reroute: date-cell	-	save,local	-	-	fixed	16de5df2e27b50fb	tool.openpyxl,cell.datecell	openpyxl 3.1.5 の iso_dates（t="d" のセル）
+corpus/book_xl_layout.xlsx	read	-	save,local	-	-	excel	62e6389df99625b2	struct.merged,struct.hidden.rowcol,struct.outline,struct.autofilter,struct.names	Excel で作る: 結合・非表示の行と列・アウトライン（畳む）・フィルタで隠れた行・名前
+corpus/book_xl_table.xlsx	read	cf-numfmt	save,local	-	-	excel	f357f75d53c8159d	struct.table,struct.table.totals,cell.formula.structured	Excel で作る: テーブル（集計行・計算列・構造化参照）
+corpus/book_xl_pivot.xlsx	read	-	save,local	-	-	excel	2714c9416f8a6690	struct.pivot	Excel で作る: ピボットテーブル
+corpus/book_xl_comments.xlsx	read	objects	save,local	-	-	excel	7d0902f87705506b	struct.comments,struct.threaded	Excel で作る: メモとスレッドのコメント（作成者は取り除く）
+corpus/book_xl_validation_links.xlsx	read	-	save,local	-	-	excel	1c36ceea4c49a313	struct.validation,struct.hyperlink	Excel で作る: 入力規則（リスト・メッセージ）とハイパーリンク（URL・メール・シートの中・HYPERLINK 関数）
+corpus/book_xl_images_shapes.xlsx	read	objects	save,local	-	-	excel	7c690f167b9b0680	struct.images,struct.shapes,struct.chart	Excel で作る: 画像・図形・テキストボックス・グラフ
+corpus/book_xl_headerfooter.xlsx	read	objects	save,local	-	-	excel	c8c102a3a7e60fd2	struct.headerfooter	Excel で作る: ヘッダー/フッター
+corpus/book_xl_protection.xlsx	read	-	save,local	-	-	excel	2898bf7252058398	struct.protection	Excel で作る: シートとブックの保護（数式を表示しない・ロック）
+corpus/book_xl_condfmt.xlsx	read	cf-numfmt	save,local	-	条件!C1,条件!C2,条件!C3,条件!D2,条件!D3	excel	1192aac892d270b1	struct.condfmt,struct.condfmt.numfmt,struct.condfmt.icononly	Excel で作る: 条件付き書式（カラースケール・データバー・アイコンだけ・表示形式を変える）
+corpus/book_xl_sparklines.xlsx	read	-	save,local	-	-	excel	ba57b6973252f3af	struct.sparklines	Excel で作る: スパークライン
+corpus/book_xl_customxml.xlsx	read	-	save,local	-	-	excel	23417e56f37d9f30	struct.customxml	Excel で作る: ユーザー設定の XML の部品
+corpus/book_xl_manualcalc.xlsx	read	-	save,local	-	-	excel	80e5aeba7f18fbf0	book.calc.manual	Excel で作る: 手動計算で、保存値が古いまま（Excel も計算し直さない）
+corpus/book_xl_rtl_1904.xlsx	read	-	save,local	-	-	excel	3838fb482f104eda	struct.rtl,val.date.1904	Excel で作る: 右から左のシートと 1904 年起点の日付
+corpus/book_xl_formulas.xlsx	read	-	save,local	-	-	excel	28d500ce80670ab9	cell.formula,cell.formula.shared,cell.formula.array,cell.formula.dynamic,cell.formula.datatable	Excel で作る: 数式（共有・配列・動的配列のこぼれ・データテーブル・空の文字・エラー）
+corpus/book_xl_spill_errors.xlsx	reroute: rich-value	-	save,local	-	こぼれ!C1,こぼれ!D1	excel	a592f5587605598b	val.error.spill,val.error.calc	Excel で作る: #SPILL!・#CALC!（保存値は #VALUE! で、本当のエラーは値のメタデータ（vm）にあるので回す）
+corpus/book_xl_local_formats.xlsx	read	-	save,local	-	-	excel	d0c0500ceac1ea6d	nf.local.excel,nf.excel.normalized	Excel で作る: 地域の設定の書式コード（NumberFormatLocal の G/標準・[赤]・ggge）を Excel が書く形
+corpus/rr_xl_gannen.xlsx	reroute: unsupported-format: gannen	-	save,local	-	-	excel	cdaaa08f957d2930	nf.gannen	Excel で作る: 元年の書式（Excel の既定の和暦の書式は formatCode16 に [$-ja-JP-x-gannen] を書く）× 元年の日付とほかの年の日付
+corpus/book_xl_chartsheet.xlsx	read	objects	save,local	-	-	excel	28816adf0cbfe7de	struct.chartsheet,struct.chart	Excel で作る: グラフシート（出さない）と埋め込みのグラフ
+corpus/book_xl_hidden_sheets.xlsx	read	-	save,local	-	-	excel	3693c3c7752e9594	struct.hidden.sheet,struct.veryhidden	Excel で作る: 非表示・完全に非表示のシート
+corpus/book_xl_volatile.xlsx	read	volatile	-	-	-	excel	0ca58f4d7b8d2969	cell.formula.volatile	Excel で作る: 揮発性の関数（開くたびに値が変わるので答えは作らない。保存値で読み、数える）
+corpus/form_xlsm.xlsm	read	-	save,local	-	-	excel	d1fd1098193b0e92	form.xlsm	Excel で作る: マクロ有効ブック（.xlsm。マクロの部品は無い）
+corpus/form_xlsm_macrosheet.xlsm	reroute: sheet-type: xlMacrosheet	-	-	-	-	excel	ae77d27ac4ce63f8	form.xlsm,struct.macrosheet	Excel で作る: Excel 4.0 のマクロのシート（.xlsm）
+corpus/form_xlsm_dialogsheet.xlsm	reroute: sheet-type: dialogsheet	-	-	-	-	excel	f2bc4f555fd701fa	form.xlsm,struct.dialogsheet	Excel で作る: Excel 5.0 のダイアログのシート（.xlsm）
+corpus/form_strict.xlsx	reroute: strict	-	save,local	-	-	excel	4d9b3bdcb287634f	form.strict	Excel で作る: Strict Open XML で保存
+corpus/form_from_xls.xlsx	read	-	save,local	-	-	excel	7a207e36cefd02d3	form.compat	Excel で作る: .xls（互換モード）で保存したブックを開いて .xlsx に保存し直す
+corpus/form_showformulas.xlsx	reroute: show-formulas	-	save,local	-	数式表示!B1	excel	09d1c1a9b0a1d778	struct.showformulas	Excel で作る: 数式を表示するシート
+corpus/rt_nf_num_0.xlsx	read	foreign	save,local	-	-	roundtrip	92a0ccee54e66e99	form.excel.resave	Excel で作る: nf_num_0 を Excel で開いて保存し直した形（Excel が書く書式コード・スタイル・共有文字列。計算していないので calcId は 0 で、読み手は foreign の印を付ける）
+corpus/rt_nf_date_none.xlsx	read	foreign	save,local	-	-	roundtrip	14bb255f8342c56d	form.excel.resave	Excel で作る: nf_date_none を Excel で開いて保存し直した形（Excel が書く書式コード・スタイル・共有文字列。計算していないので calcId は 0 で、読み手は foreign の印を付ける）
+corpus/rt_nf_time.xlsx	read	foreign	save,local	-	-	roundtrip	72e9473b4aa341c7	form.excel.resave	Excel で作る: nf_time を Excel で開いて保存し直した形（Excel が書く書式コード・スタイル・共有文字列。計算していないので calcId は 0 で、読み手は foreign の印を付ける）
+corpus/rt_nf_builtin.xlsx	read	foreign	save,local	-	-	roundtrip	41976f4ec01df028	form.excel.resave	Excel で作る: nf_builtin を Excel で開いて保存し直した形（Excel が書く書式コード・スタイル・共有文字列。計算していないので calcId は 0 で、読み手は foreign の印を付ける）
+corpus/rt_nf_literal.xlsx	read	foreign	save,local	-	-	roundtrip	4f22cf1cd4b6ed18	form.excel.resave	Excel で作る: nf_literal を Excel で開いて保存し直した形（Excel が書く書式コード・スタイル・共有文字列。計算していないので calcId は 0 で、読み手は foreign の印を付ける）
+corpus/rt_nf_text.xlsx	read	foreign	save,local	-	-	roundtrip	f6412fdd06e58808	form.excel.resave	Excel で作る: nf_text を Excel で開いて保存し直した形（Excel が書く書式コード・スタイル・共有文字列。計算していないので calcId は 0 で、読み手は foreign の印を付ける）
+corpus/rt_cell_strings.xlsx	read	foreign	save,local	-	-	roundtrip	4b06211000a2d968	form.excel.resave	Excel で作る: cell_strings を Excel で開いて保存し直した形（Excel が書く書式コード・スタイル・共有文字列。計算していないので calcId は 0 で、読み手は foreign の印を付ける）
+corpus/rt_nf_era.xlsx	read	foreign	save,local	-	-	roundtrip	9938eb82c50344a0	form.excel.resave	Excel で作る: nf_era を Excel で開いて保存し直した形（Excel が書く書式コード・スタイル・共有文字列。計算していないので calcId は 0 で、読み手は foreign の印を付ける）
