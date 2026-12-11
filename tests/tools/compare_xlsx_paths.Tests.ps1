@@ -1,8 +1,8 @@
 ﻿# 影の運転の道具（tools\compare_xlsx_paths.ps1）のテスト。
 #   Unit   … 理由・時間の項目の作り方、セルごとの比べ方、記録の書き読み
 #   Io     … 今の道（Excel）を試験ブックの答え（tests\testdata\xlsx_answers\save）に差し替えて回す。C# の部品（DLL）のある run だけ。
-#            数が C# のブックの読み手のテスト（tests\tebunko\core\native_xlsx.Tests.ps1）と同じこと・字の違いの数え方・続きから回せること・
-#            記録にセルの値・シート名・ファイル名・書式コードの中身・パスが入らないこと
+#            冊数と Excel に回す理由が、試験ブックの期待の表（manifest.tsv。C# のブックの読み手のテスト native_xlsx.Tests.ps1 と同じ表）から
+#            数えたものと同じこと・字の違いの数え方・続きから回せること・記録にセルの値・シート名・ファイル名・書式コードの中身・パスが入らないこと
 #   Office … 今の道を本物の Excel で回し、試験ブックで字の不一致が 0（Excel と DLL のある機械で
 #            `.\tests\run.ps1 -Tag Office -Path tests\tools\compare_xlsx_paths.Tests.ps1`）
 BeforeDiscovery {
@@ -12,25 +12,27 @@ BeforeDiscovery {
 BeforeAll {
     . "$PSScriptRoot\..\helpers\load.ps1"
     . "$PSScriptRoot\..\..\tools\compare_xlsx_paths.ps1"
+    . "$PSScriptRoot\..\helpers\xlsx_manifest.ps1"
     $script:answersDir = "${testDataDir}\xlsx_answers"
+    # 回す試験ブック（manifest の行）。システムの長い日付のブック（pclocale）は、読めるかが PC の地域の設定で変わるので外す。
+    # 今の道を答えに差し替えるので、C# が読むブックは save\ の答えのあるものだけ（揮発性の関数のブックは答えが無い）
+    $script:shadowRows = @((readXlsxManifest $answersDir) | Where-Object { $_.Flags -notcontains "pclocale" -and ($_.Expect -eq "reroute" -or $_.Answers -contains "save") })
 
-    # 試験ブック（books\ と reroute\）を 1 つのフォルダに写す。システムの長い日付のブック（system_date）は、読めるかが PC の地域の設定で
-    # 変わり、答えも無いので外す
+    # 回す試験ブックを 1 つのフォルダに写す
     function script:newTestBooks {
         $dir = Join-Path $TestDrive ("books_" + [guid]::NewGuid().ToString("N").Substring(0, 6))
         [void][System.IO.Directory]::CreateDirectory($dir)
-        foreach ($file in @(Get-ChildItem -LiteralPath "$answersDir\books", "$answersDir\reroute" -Filter *.xlsx | Where-Object { $_.BaseName -ne "system_date" })) {
-            Copy-Item -LiteralPath $file.FullName -Destination $dir
-        }
+        foreach ($row in $shadowRows) { Copy-Item -LiteralPath (Join-Path $answersDir $row.Book) -Destination $dir }
         return $dir
     }
 
-    # 今の道の代わりに、答え（save\<ブック>\<シート名>.tsv）をインデックスのファイル名 → 中身で返す
+    # 今の道の代わりに、答え（save\<ブック>\<インデックスのファイル名>）をインデックスのファイル名 → 中身で返す。中身のあるシートが無いブックは空
     function script:readAnswerTexts([string]$bookPath) {
         $texts = @{}
         $dir = Join-Path $answersDir ("save\" + [System.IO.Path]::GetFileNameWithoutExtension($bookPath))
+        if (!(Test-Path -LiteralPath $dir)) { return $texts }
         foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter *.tsv)) {
-            $texts[(toIndexFileName $file.BaseName)] = ([System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)) -replace "`r`n$", ""
+            $texts[$file.Name] = ([System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)) -replace "`r`n$", ""
         }
         return $texts
     }
@@ -58,30 +60,13 @@ BeforeAll {
         return $counts
     }
 
-    # C# の部品の .xlsx の読み手のテストで、試験ブックが Excel に回る理由（system_date を除く）
-    $script:expectedReroutes = [ordered]@{
-        "Excel に回す:unsupported-format: fractionlarge" = 4
-        "Excel に回す:no-cached-value" = 2
-        "Excel に回す:hidden-active-sheet" = 1
-        "Excel に回す:unsupported-format: gannen" = 1
-        "Excel に回す:malformed: bool" = 1
-        "Excel に回す:show-formulas" = 1
-        "Excel に回す:rich-value" = 1
-        "Excel に回す:date-cell" = 1
-        "Excel に回す:cell-type: x" = 1
-        "Excel に回す:FormatException" = 1
-        "Excel に回す:unsupported-format: dbnumdate" = 1
-        "Excel に回す:unsupported-format: fractionzero" = 1
-        "Excel に回す:unsupported-format: calendar" = 1
-        "Excel に回す:unsupported-format: dbnumlarge" = 1
-        "Excel に回す:unsupported-format: elapsedlarge" = 1
-        "Excel に回す:unsupported-format: fractionhalf" = 1
-        "Excel に回す:unsupported-format: condat" = 1
-        "Excel に回す:unsupported-format: atsection" = 1
-        "Excel に回す:sheet-type: xlMacrosheet" = 1
-        "Excel に回す:strict" = 1
-        "Excel に回す:XmlException" = 1
+    # manifest から数えた、試験ブックが Excel に回る理由の項目と冊数（理由の末尾の * は例外の文言なので、型の名前だけの項目になる）
+    $script:expectedReroutes = @{}
+    foreach ($row in @($shadowRows | Where-Object { $_.Expect -eq "reroute" })) {
+        $item = getShadowRerouteItem ($row.Reason.TrimEnd("*") + $(if ($row.Reason.EndsWith("*")) { "x" } else { "" }))
+        $expectedReroutes[$item] = 1 + $(if ($expectedReroutes.ContainsKey($item)) { $expectedReroutes[$item] } else { 0 })
     }
+    $script:expectedRead = @($shadowRows | Where-Object { $_.Expect -eq "read" }).Count
 
     function script:newZip([string]$path, $entries) {
         $stream = [System.IO.File]::Create($path)
@@ -177,9 +162,9 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
     }
 
     It "試験ブック全部で、字の不一致が 0（Excel 以外の道具が作ったブックの数式は例外に数える）" {
-        $full["全体:ブック"].ブック | Should -Be 40
-        $full["全体:C# で読んだブック"].ブック | Should -Be 15
-        $full["全体:比べたブック"].ブック | Should -Be 15
+        $full["全体:ブック"].ブック | Should -Be $shadowRows.Count
+        $full["全体:C# で読んだブック"].ブック | Should -Be $expectedRead
+        $full["全体:比べたブック"].ブック | Should -Be $expectedRead
         $full.ContainsKey("全体:不一致のセル") | Should -BeFalse
         $full.ContainsKey("不一致:シートの有無") | Should -BeFalse
         @($full.Keys | Where-Object { $_ -like "今の道:*" -or $_ -like "C# の道:*" -or $_ -like "比べられない:*" }) | Should -Be @()
@@ -188,7 +173,7 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
     }
 
     It "Excel に回すブックの数と理由が、C# の読み手のテストと同じ" {
-        $full["全体:Excel に回すブック"].ブック | Should -Be 25
+        $full["全体:Excel に回すブック"].ブック | Should -Be ($shadowRows.Count - $expectedRead)
         $actual = @($full.Keys | Where-Object { $_ -like "Excel に回す:*" } | Sort-Object | ForEach-Object { "$_=$($full[$_].ブック)" })
         $actual | Should -Be @($expectedReroutes.Keys | Sort-Object | ForEach-Object { "$_=$($expectedReroutes[$_])" })
     }
@@ -208,7 +193,7 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
         try {
             { invokeShadowRun @($books) $out $false 0 } | Should -Throw "*対象のブックの数が前の記録と違います*"
             [void](invokeWithAnswerCulture { invokeShadowRun @($books) $out $true 1 })
-            (readShadowRecord $out).Target | Should -Be 41
+            (readShadowRecord $out).Target | Should -Be ($shadowRows.Count + 1)
         } finally {
             Remove-Item -LiteralPath (Join-Path $books "system_date.xlsx")
         }
@@ -338,7 +323,7 @@ Describe "compare_xlsx_paths.ps1 を本物の Excel で回す（Excel と DLL �
     }
 
     It "試験ブック全部で、字の不一致が 0、今の道で読めないブックが 0" {
-        $counts["全体:比べたブック"].ブック | Should -Be 9
+        $counts["全体:比べたブック"].ブック | Should -Be $expectedRead
         $counts.ContainsKey("全体:不一致のセル") | Should -BeFalse
         $counts.ContainsKey("不一致:シートの有無") | Should -BeFalse
         @($counts.Keys | Where-Object { $_ -like "今の道:*" -or $_ -like "C# の道:*" -or $_ -like "比べられない:*" }) | Should -Be @()
