@@ -16,7 +16,7 @@
         <link rel="prev" href="../unit-indexer/">
       
       
-        <link rel="next" href="../unit-checks/">
+        <link rel="next" href="../xlsx-corpus/">
       
       
         
@@ -3668,6 +3668,8 @@
       
         
       
+        
+      
     
     
     
@@ -4002,6 +4004,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../xlsx-corpus/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    .xlsx の試験ブックの山
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -4503,7 +4533,7 @@
 <tbody>
 <tr>
 <td><code>tests/tebunko/indexer/extract_office.Tests.ps1</code></td>
-<td>表示しているシートだけを書き出す、作業フォルダのコピーを読み取り専用・ダミーのパスワードで開いて保存せずに閉じる、使用範囲の左上を A1 からの位置に戻す、使用範囲が膨らんだシートは一時シートにコピーして書き出して消す（構成が保護されていれば元のシートのまま）、新形式のブックの図形・コメントを別の場所の TSV にする（読めなくてもセルの値は取り込む）、グラフ・SmartArt の部品が壊れていてもそのグラフだけを空にしてインデックス作成ログに記録し、ほかの図形・セルの値は取り込む、新形式の Word は Word を使わずに読む、旧形式の Word・PowerPoint を新形式に保存してから読む、壊れた <code>.pptx</code> を PowerPoint に渡さない、読み取りのスレッドでは中身が旧形式の <code>.docx</code> を Office を使わずに「Office が要る」の例外にし（<code>getApp</code> を呼ばない）、壊れた <code>.pptx</code> は回し直さずに失敗にする、失敗しても文書を閉じて作業ファイルを消す。<strong>暗号化されたファイル</strong>: パスワード付き（新形式）・IRMはWord・PowerPointを起動せずに失敗にする（Excelのパスワード付きは今までどおり<code>Open</code>を呼ぶ）、読み取りのスレッドではパスワード付き・IRMは回さずその場で失敗にし「形式の分からないバイナリ」だけ回し直す、「形式の分からないバイナリ」は拡張子を変えず（Wordは<code>Format</code>も固定して）予備で開く・予備が無効なアプリは開かずに失敗にする・予備が失敗したら元の例外をログに書いて言い換える、変換結果・Excelのテキスト保存の出力がZIP/UnicodeTextでなければ「一時ファイルを暗号化した」に失敗にする、ExcelのFileFormatの確かめは「形式の分からないバイナリ」のときだけで<code>Text</code>の種類（HTMLの<code>.xls</code>等）には当てない、Excel の取り込みの入口（<code>ingestWorkbook</code>）が C# の部品で読む・Excel で読む・Excel の持ち主に回すを選ぶ（Mock。DLL の有無によらない）、DLL のある run では試験ブック（<code>tests\testdata\xlsx_answers</code>）を取り込んで、書いたシートの TSV が Excel の答え（<code>save\</code>）とバイト単位で同じか、決めた理由で Excel の持ち主に回る</td>
+<td>表示しているシートだけを書き出す、作業フォルダのコピーを読み取り専用・ダミーのパスワードで開いて保存せずに閉じる、使用範囲の左上を A1 からの位置に戻す、使用範囲が膨らんだシートは一時シートにコピーして書き出して消す（構成が保護されていれば元のシートのまま）、新形式のブックの図形・コメントを別の場所の TSV にする（読めなくてもセルの値は取り込む）、グラフ・SmartArt の部品が壊れていてもそのグラフだけを空にしてインデックス作成ログに記録し、ほかの図形・セルの値は取り込む、新形式の Word は Word を使わずに読む、旧形式の Word・PowerPoint を新形式に保存してから読む、壊れた <code>.pptx</code> を PowerPoint に渡さない、読み取りのスレッドでは中身が旧形式の <code>.docx</code> を Office を使わずに「Office が要る」の例外にし（<code>getApp</code> を呼ばない）、壊れた <code>.pptx</code> は回し直さずに失敗にする、失敗しても文書を閉じて作業ファイルを消す。<strong>暗号化されたファイル</strong>: パスワード付き（新形式）・IRMはWord・PowerPointを起動せずに失敗にする（Excelのパスワード付きは今までどおり<code>Open</code>を呼ぶ）、読み取りのスレッドではパスワード付き・IRMは回さずその場で失敗にし「形式の分からないバイナリ」だけ回し直す、「形式の分からないバイナリ」は拡張子を変えず（Wordは<code>Format</code>も固定して）予備で開く・予備が無効なアプリは開かずに失敗にする・予備が失敗したら元の例外をログに書いて言い換える、変換結果・Excelのテキスト保存の出力がZIP/UnicodeTextでなければ「一時ファイルを暗号化した」に失敗にする、ExcelのFileFormatの確かめは「形式の分からないバイナリ」のときだけで<code>Text</code>の種類（HTMLの<code>.xls</code>等）には当てない、Excel の取り込みの入口（<code>ingestWorkbook</code>）が C# の部品で読む・Excel で読む・Excel の持ち主に回すを選ぶ（Mock。DLL の有無によらない）、DLL のある run では、試験ブックの期待の表（<code>tests\testdata\xlsx_answers\manifest.tsv</code>。<a href="../xlsx-corpus/">.xlsx の試験ブックの山</a>）の <code>read</code> で <code>save</code> の答えのある全部のブックを取り込んで、書いたシートの TSV が Excel の答え（<code>save\</code>）とバイト単位で同じ（<code>except</code> のセルは除く）、<code>reroute</code> の全部のブックは何も書かずに表の理由で Excel の持ち主に回る</td>
 </tr>
 <tr>
 <td><code>tests/shared/office/office_app.Tests.ps1</code></td>
@@ -4522,7 +4552,7 @@
 <li>ブックは <code>%TEMP%</code> の下の作業フォルダにコピーしてから読み、元のファイルには触らない。</li>
 <li>Excel は道具が自分で 1 本だけ起動し、終わりにそれだけを止める（<code>office_app.ps1</code> の <code>getApp</code>・<code>stopAllApps</code>。利用者が開いている Excel は止めない）。1 冊の制限時間は取り込みと同じで、過ぎたら自分の Excel を止めて次のブックに進む。</li>
 <li>C# が Excel に回すと決めたブックは、今の道では読まずに理由だけを数える。両方で読めたブックは、シートごと・セルごとに字を比べる。</li>
-<li>速さの目安: 試験ブック 23 冊で約 8 秒。Excel で読むブックは 1 冊 1〜2 秒ほど。大きいフォルダは数時間かかる。</li>
+<li>速さの目安: 試験ブック全部（合成の山を含む）で約 1 分。Excel で読むブックは 1 冊 1〜2 秒ほど。大きいフォルダは数時間かかる。</li>
 </ul>
 <p><strong>止めて続ける</strong></p>
 <ul>
@@ -4610,7 +4640,7 @@
 </tr>
 <tr>
 <td><code>Io</code>（C# の部品のある run）</td>
-<td>今の道を答え（<code>save\</code>）に差し替えて試験ブックで回し、字の不一致が 0・Excel に回す数と理由が C# の読み手のテストと同じ。字が違うセルを型と書式の種類で数え、例外を別に数える。途中で止めて続けても同じ数になる。字を全部違えても、記録に試験ブックのファイル名・シート名・セルの字・書式コード・パスが入らず、項目は決まった形だけ</td>
+<td>今の道を答え（<code>save\</code>）に差し替えて試験ブックで回し、字の不一致が 0・Excel に回す数と理由が、試験ブックの期待の表（<code>manifest.tsv</code>。<a href="../xlsx-corpus/">.xlsx の試験ブックの山</a>）から数えたものと同じ（冊数をテストに書き写さない）。字が違うセルを型と書式の種類で数え、例外を別に数える。途中で止めて続けても同じ数になる。字を全部違えても、記録に試験ブックのファイル名・シート名・セルの字・書式コード・パスが入らず、項目は決まった形だけ</td>
 </tr>
 <tr>
 <td><code>Office</code>（Excel と C# の部品のある機械）</td>
@@ -4670,13 +4700,13 @@
         
         
           
-          <a href="../unit-checks/" class="md-footer__link md-footer__link--next" aria-label="次: 単体テスト（検査と道具）">
+          <a href="../xlsx-corpus/" class="md-footer__link md-footer__link--next" aria-label="次: .xlsx の試験ブックの山">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 次
               </span>
               <div class="md-ellipsis">
-                単体テスト（検査と道具）
+                .xlsx の試験ブックの山
               </div>
             </div>
             <div class="md-footer__button md-icon">
