@@ -217,6 +217,7 @@ nav:
           - 単体テスト（インデックスと検索）: design/testing/unit-index.md
           - 単体テスト（インデックス作成）: design/testing/unit-indexer.md
           - 単体テスト（Office）: design/testing/unit-office.md
+          - .xlsx の試験ブックの山: design/testing/xlsx-corpus.md
           - 単体テスト（検査と道具）: design/testing/unit-checks.md
           - 画面のテストと確認: design/testing/gui-tests.md
           - 画面のスモークテスト: design/testing/gui-smoke.md
