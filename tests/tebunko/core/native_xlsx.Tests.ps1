@@ -1,42 +1,30 @@
 ﻿# C# の部品の .xlsx のブックの読み手（scripts\native\XlsxReader.cs）が、試験ブックを今の取り込みの字（Excel のテキスト保存 → formatTsv）と
 # 同じ字で読むか、Excel に回すと判定する（字の不一致 0）ことを、試験ブックと Excel の答え（tests\testdata\xlsx_answers）で確かめる。
-#   books\   … 答えのある試験ブック。読んだシートが save\ と 1 文字も違わないか、決めた理由で回る。画面の表示の字の型（-display）では local\ と比べる。
-#              書式の総当たりと丸めの境目のブックは、範囲の外の書式（Excel に回す）をわざと含むので、そのセルを外した写しでも読み、残りが答えと同じことも確かめる
-#   reroute\ … Excel に回す理由ごとの試験ブック。決めた理由で回る（表のテスト）
+# どの試験ブックをどう確かめるかは、期待の表 tests\testdata\xlsx_answers\manifest.tsv から取る（冊数・理由をここに書き写さない）。
+#   答えのあるブック … 期待が read なら、読んだシートが save\（今の字の型）・local\（画面の表示の字の型。-display）と 1 文字も違わない
+#                      （manifest の except のセルだけは違ってよく、違うままであることも確かめる）。読み手の印（flags）も manifest と同じ。
+#                      期待が reroute: <理由> なら、決めた理由で回る。
+#                      書式の総当たりと丸めの境目のブック（books\ の matrix_number など）は、範囲の外の書式（Excel に回す）をわざと含むので、
+#                      そのセルを外した写しでも読み、残りが答えと同じことも確かめる
+#   答えの無いブック … 決めた理由で回る（reroute\ のブックなど）か、読んで印を付ける（揮発性の関数）
 # 置き場（scripts\native）に DLL を置いた run（CI の「DLL あり」・手元でビルドしたとき）だけ流れる。
 # Office タグは、tests\testdata\office\Excel のブックを今の製品の経路（extractWorkbook）と C# の読み手の両方で読んで比べる（Excel の入った機械で
 # `.\tests\run.ps1 -Tag Office -Path tests\tebunko\core\native_xlsx.Tests.ps1`）。
 BeforeDiscovery {
     $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\..\scripts\native\tebunko.core.dll")
     $answersDir = Join-Path $PSScriptRoot "..\..\testdata\xlsx_answers"
-    $bookCases = @(Get-ChildItem -LiteralPath "$answersDir\books" -Filter *.xlsx | Sort-Object Name | ForEach-Object { @{ book = $_.BaseName } })
-    # 字の型（save = 今の字の型で読んで save\ と比べる。local = 画面の表示の字の型で読んで local\ と比べる）と試験ブックの組
-    $kindCases = @(foreach ($kind in @("save", "local")) { foreach ($case in $bookCases) { @{ book = $case.book; kind = $kind } } })
-    # Excel に回す理由ごとの試験ブックと、返す理由（* はその後に例外の文言が続く）
-    $rerouteCases = @(
-        @{ book = "no_cached_value"; reason = "no-cached-value" }
-        @{ book = "show_formulas"; reason = "show-formulas" }
-        @{ book = "rich_value"; reason = "rich-value" }
-        @{ book = "date_cell"; reason = "date-cell" }
-        @{ book = "unknown_cell_type"; reason = "cell-type: x" }
-        @{ book = "bad_number"; reason = "FormatException: *" }
-        @{ book = "dbnum_date"; reason = "unsupported-format: dbnumdate" }
-        @{ book = "fraction_large"; reason = "unsupported-format: fractionlarge" }
-        @{ book = "fraction_zero"; reason = "unsupported-format: fractionzero" }
-        @{ book = "hijri_calendar"; reason = "unsupported-format: calendar" }
-        @{ book = "dbnum_large"; reason = "unsupported-format: dbnumlarge" }
-        @{ book = "elapsed_large"; reason = "unsupported-format: elapsedlarge" }
-        @{ book = "fraction_half"; reason = "unsupported-format: fractionhalf" }
-        @{ book = "cond_at"; reason = "unsupported-format: condat" }
-        @{ book = "at_not_last"; reason = "unsupported-format: atsection" }
-        @{ book = "hidden_active_sheet"; reason = "hidden-active-sheet" }
-        @{ book = "gannen_format16"; reason = "unsupported-format: gannen" }
-        @{ book = "empty_cached_value"; reason = "no-cached-value" }
-        @{ book = "bool_value"; reason = "malformed: bool" }
-        @{ book = "macro_sheet"; reason = "sheet-type: xlMacrosheet" }
-        @{ book = "strict"; reason = "strict" }
-        @{ book = "broken_xml"; reason = "XmlException: *" }
-    )
+    . (Join-Path $PSScriptRoot "..\..\helpers\xlsx_manifest.ps1")
+    $manifest = readXlsxManifest $answersDir
+    # 字の型（save = 今の字の型で読んで save\ と比べる。local = 画面の表示の字の型で読んで local\ と比べる）と、その答えのある試験ブックの組
+    $kindCases = @(foreach ($kind in @("save", "local")) {
+            foreach ($row in @($manifest | Where-Object { $_.Answers -contains $kind -and $_.Flags -notcontains "pclocale" })) {
+                @{ book = $row.Name; path = $row.Book; kind = $kind; expect = $row.Expect; reason = $row.Reason; flags = $row.Flags; except = $row.Except }
+            }
+        })
+    # 答えの無い試験ブックと、返す理由（* はその後に例外の文言が続く）。読むもの（揮発性の関数など）は印だけを確かめる
+    $rerouteCases = @(foreach ($row in @($manifest | Where-Object { $_.Answers.Count -eq 0 -and $_.Flags -notcontains "pclocale" })) {
+            @{ book = $row.Name; path = $row.Book; expect = $row.Expect; reason = $row.Reason; flags = $row.Flags }
+        })
     $dataRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\..\testdata"))
     # tests\testdata\office\Excel の新形式のブック（壊れたもの・パスワード付きも）
     $officeCases = @(Get-ChildItem -LiteralPath "$dataRoot\office\Excel" -Recurse -File -Force | Where-Object { $_.Extension -match '(?i)^\.xls[xm]$' } | Sort-Object FullName | ForEach-Object {
@@ -46,6 +34,7 @@ BeforeDiscovery {
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\load.ps1"
+    . "$PSScriptRoot\..\..\helpers\xlsx_manifest.ps1"
     . "${scriptsDir}\shared\office\office_reader.ps1"
 
     $script:answersDir = "${testDataDir}\xlsx_answers"
@@ -74,13 +63,49 @@ BeforeAll {
         return readNativeXlsx (getNativeCore) $path $partMax $totalMax $script:xmlMaxDepth $dateFormat -display:($kind -eq "local") -cultureName "ja-JP"
     }
 
-    # 答え（<字の型>\<ブック>\<シート名>.tsv。save\ か local\）の中身を、シート名 → 中身（末尾の CRLF を除く）で返す
+    # 答え（<字の型>\<ブック>\<シート名>.tsv。save\ か local\）の中身を、シート名 → 中身（末尾の CRLF を除く）で返す。
+    # ファイル名はシート名を製品のインデックスのファイル名と同じく符号化したもの（tests\testdata\xlsx_answers_lib.ps1）。
+    # 中身のあるシートが 1 つも無いブックは、答えのフォルダが無い
     function script:readAnswers([string]$book, [string]$kind = "save") {
         $answers = @{}
-        foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $answersDir "$kind\$book") -Filter *.tsv)) {
-            $answers[$file.BaseName] = ([System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)) -replace "`r`n$", ""
+        $dir = Join-Path $answersDir "$kind\$book"
+        if (!(Test-Path -LiteralPath $dir)) { return $answers }
+        foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter *.tsv)) {
+            $answers[(decodeIndexPlace $file.BaseName)] = ([System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)) -replace "`r`n$", ""
         }
         return $answers
+    }
+
+    # 同じにできないと決めたセル（manifest の except。<シート>!<セル>）を、答えと C# の両方で同じ印に置き換える。
+    # @{ Answers（置き換えた答え）; Texts（シート名 → 置き換えた C# の字）; Same（答えと C# が同じだった except のセル。表が古くならないように数える） }
+    function script:hideExceptCells($result, [hashtable]$answers, [string[]]$except) {
+        $texts = @{}
+        foreach ($sheet in $result.Sheets) { $texts[$sheet.Name] = $sheet.Text }
+        $same = New-Object System.Collections.Generic.List[string]
+        foreach ($cell in $except) {
+            $at = $cell.LastIndexOf("!")
+            $sheetName = $cell.Substring(0, $at)
+            if ($cell.Substring($at + 1) -notmatch '^([A-Z]+)(\d+)$') { throw "except のセルの位置が読めない: $cell" }
+            $col = 0
+            foreach ($ch in $Matches[1].ToCharArray()) { $col = $col * 26 + ([int]$ch - 64) }
+            $row = [int]$Matches[2]
+            $pair = @(foreach ($text in @($answers[$sheetName], $texts[$sheetName])) {
+                    $lines = @(([string]$text) -split "`r`n")
+                    while ($lines.Count -lt $row) { $lines += "" }
+                    # splitTsvCells は配列を 1 つの値で返すので、@() で包まずに受け取る
+                    $cells = New-Object System.Collections.Generic.List[string] (, [string[]](splitTsvCells $lines[$row - 1]))
+                    while ($cells.Count -lt $col) { $cells.Add("") }
+                    , @($lines, $cells)
+                })
+            if ($pair[0][1][$col - 1] -ceq $pair[1][1][$col - 1]) { $same.Add($cell) }
+            foreach ($side in $pair) {
+                $side[1][$col - 1] = "（例外）"
+                $side[0][$row - 1] = $side[1] -join "`t"
+            }
+            $answers[$sheetName] = $pair[0][0] -join "`r`n"
+            $texts[$sheetName] = $pair[1][0] -join "`r`n"
+        }
+        return @{ Answers = $answers; Texts = $texts; Same = $same.ToArray() }
     }
 
     # 2 つの中身を行で比べ、最初に違う行を返す。同じなら空文字
@@ -178,12 +203,6 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         $script:savedState = $script:nativeCoreState
         $script:savedDisabled = $script:nativeCoreDisabled
         [void](useProductCore)
-        # 答えのある試験ブックで、C# が読まずに Excel に回すブックと理由（範囲の外の書式をわざと含むもの）
-        $script:bookReasons = @{
-            matrix_number = "unsupported-format: fractionlarge"
-            matrix_number_1904 = "unsupported-format: fractionlarge"
-            precision = "unsupported-format: fractionlarge"
-        }
     }
     AfterAll {
         $script:nativeCoreState = $script:savedState
@@ -196,26 +215,35 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
     }
 
     It "試験ブック <book>（<kind>）: 答えと同じ字で読むか、決めた理由で Excel に回す" -TestCases $kindCases {
-        param ($book, $kind)
-        $result = readBook (Join-Path $answersDir "books\$book.xlsx") -kind $kind
-        if ($bookReasons.ContainsKey($book)) {
+        param ($book, $path, $kind, $expect, $reason, $flags, $except)
+        $result = readBook (Join-Path $answersDir $path) -kind $kind
+        if ($expect -eq "reroute") {
             $result.Done | Should -BeFalse
-            $result.Reason | Should -Be $bookReasons[$book]
+            testXlsxReason $result.Reason $reason | Should -BeTrue -Because "理由「$($result.Reason)」が manifest の「$reason」に合う"
             return
         }
         $result.Reason | Should -Be ""
         $result.Done | Should -BeTrue
-        if ($book -like "calc_*") {
-            # Excel 以外の道具が作ったブック（Excel は開くと計算し直す。答えは計算し直した字）は、決まりどおり保存された値で読み、印を付ける
-            $result.ForeignCalc | Should -BeTrue
-            $result.Sheets.Count | Should -Be 1
-            $result.Sheets[0].Text | Should -BeExactly "2`t5`t違う文字"
-            return
-        }
-        (@(compareWithAnswers $result (readAnswers $book $kind)) -join "`n") | Should -Be ""
-        $result.NeedsObjectReader | Should -Be ($book -eq "objects")
-        $result.ConditionalNumberFormat | Should -Be ($book -eq "cond_format")
-        $result.Cells | Should -BeGreaterThan 0
+        # 読み手の印（Excel 以外の道具のブック・揮発性の関数・表示形式を変える条件付き書式・図形などの読み手が要る）は manifest と同じ
+        $actualFlags = @(if ($result.ForeignCalc) { "foreign" }; if ($result.VolatileCells -gt 0) { "volatile" }; if ($result.ConditionalNumberFormat) { "cf-numfmt" }; if ($result.NeedsObjectReader) { "objects" })
+        ($actualFlags -join ",") | Should -Be ((@("foreign", "volatile", "cf-numfmt", "objects") | Where-Object { $flags -contains $_ }) -join ",")
+        $answers = readAnswers $book $kind
+        # 同じにできないと決めたセル（Excel 以外の道具のブックの、わざと違う保存値など）は除いて比べ、違うままであることも確かめる
+        $hidden = hideExceptCells $result $answers $except
+        (@($hidden.Same) -join ", ") | Should -Be "" -Because "except のセルが答えと同じになった（manifest の表を直す）"
+        foreach ($sheet in $result.Sheets) { $sheet.Text = $hidden.Texts[$sheet.Name] }
+        (@(compareWithAnswers $result $hidden.Answers) -join "`n") | Should -Be ""
+        if ($answers.Count -gt 0) { $result.Cells | Should -BeGreaterThan 0 }
+    }
+
+    It "Excel 以外の道具が作ったブック（<book>）は、決まりどおり保存された値で読む（Excel は開くと計算し直す）" -TestCases @(
+        @{ book = "calc_none" }, @{ book = "calc_excel" }, @{ book = "calc_fullload" }, @{ book = "calc_old" }, @{ book = "calc_manual" }
+    ) {
+        param ($book)
+        $result = readBook (Join-Path $answersDir "books\$book.xlsx")
+        $result.ForeignCalc | Should -BeTrue
+        $result.Sheets.Count | Should -Be 1
+        $result.Sheets[0].Text | Should -BeExactly "2`t5`t違う文字"
     }
 
     It "試験ブック <book>（<kind>）: 範囲の外と決めたセルを外した写しは、全部のセルが答えと同じ字" -TestCases @(
@@ -261,21 +289,28 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         $saved.Done | Should -BeTrue
     }
 
-    It "Excel に回す理由の試験ブック <book>: 読まずに「<reason>」を返す" -TestCases $rerouteCases {
-        param ($book, $reason)
-        $result = readBook (Join-Path $answersDir "reroute\$book.xlsx")
-        $result.Done | Should -BeFalse
-        $result.Reason | Should -BeLike $reason
-        $result.Sheets.Count | Should -Be 0
+    It "答えの無い試験ブック <book>: 読まずに「<reason>」を返すか、読んで印を付ける" -TestCases $rerouteCases {
+        param ($path, $expect, $reason, $flags)
+        $result = readBook (Join-Path $answersDir $path)
+        if ($expect -eq "reroute") {
+            $result.Done | Should -BeFalse
+            testXlsxReason $result.Reason $reason | Should -BeTrue -Because "理由「$($result.Reason)」が manifest の「$reason」に合う"
+            $result.Sheets.Count | Should -Be 0
+            return
+        }
+        $result.Done | Should -BeTrue
+        $actualFlags = @(if ($result.ForeignCalc) { "foreign" }; if ($result.VolatileCells -gt 0) { "volatile" }; if ($result.ConditionalNumberFormat) { "cf-numfmt" }; if ($result.NeedsObjectReader) { "objects" })
+        ($actualFlags -join ",") | Should -Be ((@("foreign", "volatile", "cf-numfmt", "objects") | Where-Object { $flags -contains $_ }) -join ",")
     }
 
-    It "reroute\ の試験ブックは、どれも理由の表にある（表に無いブックを置かない）" -TestCases @(@{ listed = @($rerouteCases | ForEach-Object { $_.book }) + @("system_date") }) {
-        param ($listed)
-        $present = @(Get-ChildItem -LiteralPath (Join-Path $answersDir "reroute") -Filter *.xlsx | ForEach-Object { $_.BaseName })
+    It "試験ブックのファイル（答えのフォルダ save\・local\・display\ のほかのフォルダのファイル）と manifest の行は 1 対 1（manifest に無いブックを置かない）" {
+        $listed = @((readXlsxManifest $answersDir) | ForEach-Object { $_.Book } | Sort-Object)
+        $present = @(foreach ($dir in @(Get-ChildItem -LiteralPath $answersDir -Directory | Where-Object { @("save", "local", "display") -notcontains $_.Name })) {
+                Get-ChildItem -LiteralPath $dir.FullName -File | ForEach-Object { "$($dir.Name)/$($_.Name)" }
+            }) | Sort-Object
         (@($present | Where-Object { $listed -notcontains $_ }) -join ", ") | Should -Be ""
         (@($listed | Where-Object { $present -notcontains $_ }) -join ", ") | Should -Be ""
     }
-
     It "ZIP として開けないもの（<label>）は not-zip を返す" -TestCases @(
         @{ label = "壊れたファイル"; file = "office\Excel\異常系\壊れたファイル.xlsx" }
         @{ label = "空のファイル"; file = "office\Excel\異常系\空ファイル.xlsx" }
