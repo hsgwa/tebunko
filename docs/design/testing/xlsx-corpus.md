@@ -117,24 +117,28 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 
 ## 軸と値の一覧
 
-`dims` の ID ごとに、その値を持つブック。`books/`・`reroute/` は前からある試験ブック、ほかは `corpus/`。
+`dims` の ID ごとに、その値を持つブック。`books/`・`reroute/` は前からある試験ブック、ほかは `corpus/`。`manifest.tsv` の `dims` の ID は、全部この一覧に載せる（`tests/meta/xlsx_corpus_dims.Tests.ps1` が確かめる）。
 
 ### 書式
 
 | 軸 | 値 | ブック（`dims`） |
 |---|---|---|
-| 組み込みの番号 | 0〜22・27〜58（C# の表にあるもの。東アジアの 27〜36・50〜58 を含む）× 数値と日付、1904 年起点 | `nf_builtin`・`nf_builtin_1904`・`matrix_number`（`nf.builtin`） |
+| 組み込みの番号 | 0〜22・27〜58（C# の表にあるもの。東アジアの 27〜36・50〜58 を含む）× 数値と日付、1904 年起点 | `nf_builtin`・`nf_builtin_1904`（`nf.builtin`） |
 | | 書式コードの無い 23〜26・59〜163（東アジアの 59〜81 を含む） | `nf_builtin_unknown`（`nf.builtin.unknown`） |
 | | 組み込みの番号に書式コードも書いたもの | `builtin_override`・`nf_builtin_override`（`nf.builtin.override`） |
 | | 組み込みの 41〜44 番（会計）に `\` の無い書式コードを書いたもの（日本語の形・英語の形） | `nf_builtin_4144_ja`・`nf_builtin_4144_us`（`nf.builtin.override.acct`） |
-| ユーザー定義の文法 | 1〜4 区切り・色・接頭と接尾の文字・整数と小数の桁（`0` `#` `?`）・千単位の `,` と割る `,`・`%`・`_x`・`*x`（種を決めて 400 個） | `nf_num_0`〜`nf_num_3`（`nf.num.grammar` ほか） |
+| 書式の総当たり | 組み込みとユーザー定義の書式 × 数値（範囲の外の書式もわざと含むので回る） | `matrix_number`・`matrix_number_1904`（`nf.builtin`・`nf.custom`） |
+| | 影の運転で食い違った書式と値 | `format_cases`・`format_cases_1904`（`nf.cases`） |
+| ユーザー定義の文法 | 1〜4 区切り・色・接頭と接尾の文字・整数と小数の桁（`0` `#` `?`）・千単位の `,` と割る `,`・`%`・`_x`・`*x`（種を決めて 400 個） | `nf_num_0`〜`nf_num_3`（`nf.num.grammar`・`nf.sections`・`nf.color`・`nf.literal`・`nf.scale`・`nf.percent`・`nf.fill`・`nf.pad`） |
 | | 整数の桁の無い書式（`.00`・`.0,`・`.##`・`.0%`） | `nf_no_int_digits`（`nf.noint`） |
 | 指数 | `E+` `E-` `e+` `e-`・仮数と指数の桁 | `nf_exponent`（`nf.exponent`） |
 | | 指数の区切りの千単位で割る `,`（`0.,E+0`・`0,E+0`） | `nf_exponent_scale`（`nf.exponent.scale`） |
 | 分数 | `?/?`・`??/??`・`#/8`・`/100`・整数の部分の有無 | `nf_fraction`（`nf.fraction`） |
 | | 整数の部分に 2 桁以上の `0`・`?`（`00 ?/?`・`0,000 ?/?`） | `nf_fraction_intdigits`（`nf.fraction.intdigits`） |
+| | 分子か分母の桁に `0` のある分数（`# 0/00`）・分子の大きい仮分数・分母を決めた分数で分子が半分の近く（回す） | `fraction_zero`（`nf.fraction.zero`）・`rr_fraction_zero_num`（`nf.reroute.fractionzero`）・`fraction_large`（`nf.fraction.large`）・`rr_fraction_large_int`（`nf.reroute.fractionlarge`）・`fraction_half`（`nf.fraction.half`） |
 | `%`・`‰`・割る `,` | `0%`・`0‰`（文字）・`#,##0,,` | `nf_percent_scale`・`nf_percent_large`（`nf.percent`・`nf.permille`・`nf.scale`・`nf.percent.large`） |
 | 条件 | `[>=100]`・`[<0]`・`[=1]`・`[<>0]`・色と条件の順 | `nf_condition`（`nf.condition`） |
+| | どの条件にも合わない値（回す） | `rr_condnone`（`nf.reroute.condnone`） |
 | | 条件と `@` の区切り（`[<0]0;@`・`[=0]"zero";@`） | `nf_condition_at`・`cond_at`（`nf.condition.at`） |
 | | 条件の無い区切りが 2 つ以上（`[=-1]"マイナス一";0;0`） | `rr_condrest`（`nf.condition.rest`） |
 | | 2 区切りで、境目が 0 以下の条件と負号（`[>0]0;-0`・`[>0]0;"▲"0`・`[<-5]0;0`・`[<=-1]"a";"b"`・1904 年起点の `[>0]h:mm;-h:mm`） | `nf_cond2_sign`・`nf_cond2_sign1904`（`nf.condition.sign`） |
@@ -152,80 +156,87 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 | | 日本語の既定の書式で `;@` で終わるもの × 文字と真偽（最後の `@` の区切りで読む） | `nf_at_default`（`nf.at.default`） |
 | | 2・3 つの区切りの最後に `@`（`0;@`・`0;-0;@`・`0;@,`・`0;@"0"`）× 文字・真偽・数 | `nf_at_last`（`nf.at.last`） |
 | | `@` が最後でない区切りにある書式・文字の区切りに数の部品（`0`・`#`・`?`・`.`・`%`・`/`）がある書式の文字（`0;0@`・`0;@%`。Excel はこの書式のブックを開かないので答えは無い） | `at_not_last`・`rr_textpart`（`nf.at.notlast`・`nf.at.textpart`） |
-| 漢数字 | `[DBNum1]`〜`[DBNum3]` の数値・`[$-411]` との順 | `nf_dbnum`（`nf.dbnum`）・`nf_dbnum_large`（`nf.dbnum.large`） |
+| 漢数字 | `[DBNum1]`〜`[DBNum3]` の数値・`[$-411]` との順 | `nf_dbnum`（`nf.dbnum`） |
+| | 1 京以上の値（標準は回す） | `nf_dbnum_large`・`dbnum_large`（`nf.dbnum.large`） |
 | | 標準の小さい値（桁を並べた字が 255 文字まで・超えるもの） | `nf_dbnum_general_small`・`rr_dbnum_general_tiny`（`nf.dbnum.small`） |
 | | 411 でない言語の指定（`804`・`409`・`412`・`1010411`）の数値の区切り（中国語の漢数字・算用数字のままなどになるので回す） | `rr_dbnum_locale_num`（`nf.dbnum.locale.num`） |
-| | `[DBNum3]` の日付・時刻、`[DBNum3]` と `[$-411]` の名前・日本語の月名、`[DBNum3]` と `[$-409]` の日付、`[DBNum1]`・`[DBNum2]` と `[$-411]` の日付 | `nf_dbnum_date`（`nf.dbnum.date3`）・`nf_dbnum3_locale_date`・`rr_dbnum3_monthname`・`rr_dbnum3_409_date`・`rr_dbnum12_locale_date`（`nf.dbnum.locale.date`） |
-| 日付 | `y`・`yy`・`yyyy`・`m`〜`mmmmm`・`d`〜`dddd`・`aaa`・`aaaa` × 言語なし・`[$-411]`・`[$-409]` × 1900 年起点と 1904 年起点 | `nf_date_none`・`nf_date_411`・`nf_date_409`（と `1904`。`nf.date`） |
+| | `[DBNum3]` の日付・時刻 | `nf_dbnum_date`（`nf.dbnum.date3`） |
+| | `[DBNum1]`・`[DBNum2]` の日付（回す） | `dbnum_date`（`nf.dbnum.date`）・`rr_dbnum2_date`（`nf.reroute.dbnumdate`） |
+| | `[DBNum3]` と `[$-411]` の名前・日本語の月名、`[DBNum3]` と `[$-409]` の日付、`[DBNum1]`・`[DBNum2]` と `[$-411]` の日付 | `nf_dbnum3_locale_date`・`rr_dbnum3_monthname`・`rr_dbnum3_409_date`・`rr_dbnum12_locale_date`（`nf.dbnum.locale.date`） |
+| 日付 | `y`・`yy`・`yyyy`・`m`〜`mmmmm`・`d`〜`dddd`・`aaa`・`aaaa` × 言語なし・`[$-411]`・`[$-409]` × 1900 年起点と 1904 年起点 | `nf_date_none`・`nf_date_411`・`nf_date_409`（と `1904`。`nf.date`・`nf.locale.none`・`nf.locale.411`・`nf.locale.409`） |
 | | 仏暦の年 `b`・`bb`・`bbbb` | `nf_buddhist`（`nf.buddhist`） |
+| | 暦の指定 `B1`・`B2`（回す） | `rr_calendar_b1`（`nf.reroute.calendar`）・`hijri_calendar`（`nf.calendar`） |
 | | 9999 年 12 月 31 日を超えて丸め上がる値 | `nf_date_roundup`・`nf_date_roundup1904`（`nf.date.roundup`） |
 | 時刻 | `h`・`hh`・`m`・`mm`・`s`・`ss`・`AM/PM`・`A/P`・`[$-411]` の午前/午後・秒の小数 | `nf_time`・`nf_time1904`（`nf.time`・`nf.ampm`・`nf.subsecond`） |
-| 経過時間 | `[h]`・`[m]`・`[s]`・秒の小数・負の値・大きい値 | `nf_elapsed`・`nf_elapsed1904`・`nf_elapsed_large`（`nf.elapsed`） |
+| 経過時間 | `[h]`・`[m]`・`[s]`・秒の小数・負の値 | `nf_elapsed`・`nf_elapsed1904`（`nf.elapsed`） |
+| | 大きい値（1E+28 秒以上は回す） | `nf_elapsed_large`・`elapsed_large`（`nf.elapsed.large`） |
 | 和暦 | `g`・`gg`・`ggg`・`e`・`ee`・`r`・`rr` | `nf_era`・`nf_era1904`（`nf.era`） |
 | | `[$-409]` の区切りの `g`・`e`・`r` × 元号の境目 | `nf_era_409`（`nf.era.409`） |
 | | 元年（Excel の既定の和暦の書式。`formatCode` は `[$]…`、`x16r2:formatCode16` に `[$-ja-JP-x-gannen]…`）× 元年の日付とほかの年の日付（和暦の年が 1 の値があると回す。元年でない `formatCode16` は読む） | `rr_xl_gannen`・`gannen_format16`・`gannen_years`・`book_views`（`nf.gannen`・`nf.formatcode16`） |
-| 言語の指定（日付の区切り） | `[$-411]`・`[$-409]`（読む） | `locale_names`・`nf_date_411`・`nf_date_409` |
-| | 1 つ目の区切りだけに `[$-409]`（`[$-409]aaa;aaa`・`[$-409]h:mm A/P;h:mm A/P`）× 1900 年起点と 1904 年起点 | `nf_locale_first_section`・`nf_locale_first_section1904`（`nf.locale.firstsection`） |
-| | `804`・`404`・`412`・`407`・`40C`・`809`・`41E`・`ja-JP`・`en-US`・`ja-JP-x-gannen`・`1010409`・`2000000`・`1000000`・`1060401`・`D07041E`・`x-sysdate`（言語ごとに 1 冊。Excel に回す） | `nf_locale_*`（`nf.locale.*`） |
+| 言語の指定（日付の区切り） | `[$-411]`・`[$-409]`（読む） | `locale_names`・`nf_date_411`・`nf_date_409`（`nf.locale.411`・`nf.locale.409`） |
+| | 1 つ目の区切りだけに `[$-409]`（`[$-409]aaa;aaa`・`[$-409]h:mm A/P;h:mm A/P`）× 1900 年起点と 1904 年起点（読む） | `nf_locale_first_section`・`nf_locale_first_section1904`（`nf.locale.firstsection`） |
+| | 読まない言語（言語ごとに 1 冊。Excel に回す）: `804`・`404`・`412`・`407`・`40C`・`809`・`41E`・`ja-JP`・`en-US`・`ja-JP-x-gannen`・`1010409`・`2000000`・`1000000`・`1060401`・`D07041E`・`x-sysdate` | `nf_locale_<言語>`（`nf_locale_804` など 16 冊。`nf.locale.804`・`nf.locale.404`・`nf.locale.412`・`nf.locale.407`・`nf.locale.40c`・`nf.locale.809`・`nf.locale.41e`・`nf.locale.ja-jp`・`nf.locale.en-us`・`nf.locale.ja-jp-x-gannen`・`nf.locale.1010409`・`nf.locale.2000000`・`nf.locale.1000000`・`nf.locale.1060401`・`nf.locale.d07041e`・`nf.locale.x-sysdate`） |
 | システムの日付・時刻 | `[$-F800]`・`[$-F400]` | `system_date`（`nf.system`） |
-| Excel が書く形 | 地域の設定の書式コード（`G/標準`・`[赤]`）と、ZIP を直に書いた書式を Excel が保存し直した形 | `book_xl_local_formats`・`rt_*`（`nf.excel.normalized`・`form.excel.resave`） |
+| Excel が書く形 | 地域の設定の書式コード（`G/標準`・`[赤]`）と、ZIP を直に書いた書式を Excel が保存し直した形 | `book_xl_local_formats`（`nf.local.excel`・`nf.excel.normalized`）・`rt_*`（`form.excel.resave`） |
 
 ### 値
 
-| 軸 | 値 | ブック |
-|---|---|---|
-| 0 と -0 | `0`・`-0`（`<v>-0</v>`） | 数値の表のブック全部・`val_lexical` |
-| とても小さい値・大きい値 | `1E-300`・`2.2250738585072014E-308`・非正規化数・`1E+300`・`9.99999999999999E+307`・double の最大 | 数値の表のブック・`nf_value_edges`・`val_double_max`・`val_lexical` |
-| 15〜17 桁 | `123456789012345`〜`12345678901234567`・`0.30000000000000004` | 数値の表のブック・`precision` |
-| 丸めの境目 | `.5`・`.005`・`2.675`・`1.005`・`99.995` | 数値の表のブック・`precision` |
-| 日付 | 0・1・59・60・61（1900 年のうるう年の誤り）・2958465 と超える値・負の値・和暦の境目 | 日付の表のブック |
-| 1904 年起点 | 日付・時刻・経過時間・組み込み | `*1904`・`book_xl_rtl_1904` |
-| 1 に近い時刻 | `0.999988425925926`・`0.99999999`・秒の半分 | `nf_time` |
-| `<v>` の書き方 | `1.0`・`1e2`・`.5`・`5.`・`0001`・`1e-400`（`+1` は Excel が開かないので入れない） | `val_lexical`（`val.lexical`） |
-| 真偽 | `1`・`0`・`true`・`false` × 書式 | `val_bool`・`nf_text` |
-| エラー | `#NULL!`〜`#N/A`・`#GETTING_DATA`・`#BUSY!` | `val_errors`・`nf_text` |
-| | `#SPILL!`・`#CALC!`（保存値は `#VALUE!` で、本当のエラーは値のメタデータ） | `book_xl_spill_errors` |
+| 軸 | 値 | ブック | `dims` |
+|---|---|---|---|
+| 0 と -0 | `0`・`-0`（`<v>-0</v>`） | 数値の表のブック全部・`val_lexical` | `val.zero` |
+| とても小さい値・大きい値 | `1E-300`・`2.2250738585072014E-308`・非正規化数・`1E+300`・`9.99999999999999E+307`・double の最大 | 数値の表のブック・`nf_value_edges`・`val_double_max`・`val_lexical` | `val.tiny`・`val.huge` |
+| 15〜17 桁 | `123456789012345`〜`12345678901234567`・`0.30000000000000004`・30 桁の数 | 数値の表のブック・`val_lexical` | `val.digits` |
+| 丸めの境目 | `.5`・`.005`・`2.675`・`1.005`・`99.995` | 数値の表のブック・`precision` | `val.round` |
+| 日付 | 0・1・59・60・61（1900 年のうるう年の誤り）・2958465 と超える値・負の値・和暦の境目 | 日付の表のブック | `val.date.1900` |
+| 1904 年起点 | 日付・時刻・経過時間・組み込み | `*1904`・`book_xl_rtl_1904` | `val.date.1904` |
+| 1 に近い時刻 | `0.999988425925926`・`0.99999999`・秒の半分 | `nf_time` | `nf.time` |
+| `<v>` の書き方 | `1.0`・`1e2`・`.5`・`5.`・`0001`・`1e-400`（`+1` は Excel が開かないので入れない） | `val_lexical` | `val.lexical` |
+| 真偽 | `1`・`0`・`true`・`false` × 書式 | `val_bool`・`nf_text` | `val.bool` |
+| | `1`・`0`・`true`・`false` のどれでもない（回す） | `bool_value` | `val.bool.malformed` |
+| エラー | `#NULL!`〜`#N/A`・`#GETTING_DATA`・`#BUSY!` | `val_errors`・`nf_text` | `val.error` |
+| | `#SPILL!`・`#CALC!`（保存値は `#VALUE!` で、本当のエラーは値のメタデータ） | `book_xl_spill_errors` | `val.error.spill`・`val.error.calc` |
 
 ### セルの持ち方
 
-| 軸 | 値 | ブック |
-|---|---|---|
-| 共有文字列と inlineStr | 同じ文字を両方で | `cell_strings` |
-| リッチテキスト・ふりがな | `<r>`・`<rPh>`・`xml:space` の有無 | `cell_rich_phonetic` |
-| 先頭の `'` | `quotePrefix` | `cell_quoteprefix` |
-| 特殊な文字 | 制御文字（`_x0001_`）・`_x005F_`・サロゲートペア・絵文字・結合文字・右から左・ゼロ幅・CR・LF・タブ・NBSP | `cell_strings`・`probe_layout` |
-| 長い文字 | 32,767 文字（上限ちょうど・サロゲートで終わる・共有文字列） | `cell_long` |
-| 数式 | 保存値（数値・文字・真偽・エラー・空の文字）・共有・配列・動的配列・データテーブル・構造化参照 | `cell_formulas`・`book_xl_formulas`・`book_xl_table` |
-| | 保存値の無い式・空の保存値（`<v/>`。openpyxl など） | `no_cached_value`・`empty_cached_value`・`tool_openpyxl_formula` |
-| | 揮発性の関数（答えは作らない） | `book_xl_volatile` |
-| 日付の型 | `t="d"` | `date_cell`・`rr_date_cell_iso`・`tool_openpyxl_isodate` |
-| 値の無いセル | スタイルだけのセル・空の `<v>` | `cell_empty_styled` |
-| 値のメタデータ・知らない型 | `vm`・`t="x"` | `rich_value`・`unknown_cell_type` |
+| 軸 | 値 | ブック | `dims` |
+|---|---|---|---|
+| 共有文字列と inlineStr | 同じ文字を両方で | `cell_strings` | `cell.sst`・`cell.inline` |
+| リッチテキスト・ふりがな | `<r>`・`<rPh>`・共有文字列の `xml:space` の有無 | `cell_rich_phonetic` | `cell.rich`・`cell.phonetic`・`cell.sst.space` |
+| 先頭の `'` | `quotePrefix` | `cell_quoteprefix` | `cell.quoteprefix` |
+| 特殊な文字 | 制御文字（`_x0001_`）・`_x005F_`・サロゲートペア・絵文字・結合文字・右から左・ゼロ幅・CR・LF・タブ・NBSP・前後の空白 | `cell_strings`・`probe_layout` | `cell.text.escape`・`cell.text.surrogate`・`cell.text.combining`・`cell.text.rtl`・`cell.text.zerowidth`・`cell.text.crlf`・`cell.text.special` |
+| 長い文字 | 32,767 文字（上限ちょうど・サロゲートで終わる・共有文字列） | `cell_long` | `cell.text.32767` |
+| 数式 | 保存値（数値・文字・真偽・エラー・空の文字）・共有・配列・動的配列・データテーブル・構造化参照 | `cell_formulas`・`book_xl_formulas`・`book_xl_table` | `cell.formula`・`cell.formula.types`・`cell.formula.shared`・`cell.formula.array`・`cell.formula.dynamic`・`cell.formula.datatable`・`cell.formula.structured` |
+| | 保存値の無い式・空の保存値（`<v/>`。openpyxl など） | `no_cached_value`・`empty_cached_value`・`tool_openpyxl_formula` | `cell.formula.nocache`・`cell.formula.emptycache` |
+| | 揮発性の関数（答えは作らない） | `book_xl_volatile` | `cell.formula.volatile` |
+| 日付の型 | `t="d"` | `date_cell`・`rr_date_cell_iso`・`tool_openpyxl_isodate` | `cell.datecell` |
+| 値の無いセル | スタイルだけのセル・空の `<v>` | `cell_empty_styled` | `cell.empty.styled` |
+| 値のメタデータ・知らない型 | `vm`・`t="x"` | `rich_value`・`unknown_cell_type` | `cell.richvalue`・`cell.unknowntype` |
 
 ### ブックとシートの作り
 
-| 軸 | ブック |
-|---|---|
-| 多いシート（120 枚）・変わったシート名（記号・空白・ファイル名に使えない字・`_x0041_`・31 文字） | `book_many_sheets`・`book_sheet_names` |
-| 非表示・完全に非表示のシート・空のシート・作業中のシートが非表示（`bookViews` の無いブックの先頭のシート）か見える（非表示の 1 枚目と作業中の 2 枚目） | `book_hidden_sheets`・`book_xl_hidden_sheets`・`book_empty`・`book_views`・`hidden_active_sheet`・`rr_hidden_active_sheet` |
-| グラフシート・ダイアログのシート・マクロのシート | `book_xl_chartsheet`・`rr_dialog_sheet`・`form_xlsm_dialogsheet`・`macro_sheet`・`rr_intl_macro_sheet`・`form_xlsm_macrosheet` |
-| 離れたセル（`XFD1`・`C20000`） | `book_sparse` |
-| 結合・非表示の行と列・アウトライン・フィルタ・名前 | `book_hidden_rowcol`・`book_xl_layout`・`book_defined_names`・`probe_layout` |
-| テーブル（集計行）・外部リンク・ピボット | `book_xl_table`・`book_external_link`・`book_xl_pivot` |
-| コメント・スレッドのコメント・入力規則・ハイパーリンク・画像と図形・ヘッダー/フッター | `book_xl_comments`・`book_xl_validation_links`・`book_xl_images_shapes`・`book_xl_headerfooter`・`objects` |
-| 保護・条件付き書式（表示形式を変えるもの・アイコンだけ）・スパークライン・ユーザー設定の XML | `book_xl_protection`・`book_xl_condfmt`・`cond_format`・`book_xl_sparklines`・`book_xl_customxml` |
-| 手動計算・数式を表示するシート・右から左・ゼロを表示しない（3 つ以上の区切りのある条件つきの書式を含む） | `book_xl_manualcalc`・`calc_*`・`form_showformulas`・`show_formulas`・`book_rtl`・`book_xl_rtl_1904`・`book_zero_hidden`・`book_zero_hidden_cond` |
-| パスワードで暗号化したブック（ZIP ではないので `not-zip` で回す） | `tests/testdata/office/Excel/異常系/読み取りパスワード付き.xlsx`（読み手のテストが確かめる） |
+| 軸 | ブック | `dims` |
+|---|---|---|
+| 多いシート（120 枚）・変わったシート名（記号・空白・ファイル名に使えない字・`_x0041_`・31 文字） | `book_many_sheets`・`book_sheet_names` | `struct.sheets.many`・`struct.sheetnames` |
+| 非表示・完全に非表示のシート・空のシート・作業中のシートが非表示（`bookViews` の無いブックの先頭のシート）か見える（非表示の 1 枚目と作業中の 2 枚目） | `book_hidden_sheets`・`book_xl_hidden_sheets`・`book_empty`・`book_views`・`hidden_active_sheet`・`rr_hidden_active_sheet` | `struct.hidden.sheet`・`struct.veryhidden`・`struct.sheets.empty`・`struct.hidden.active` |
+| グラフシートと埋め込みのグラフ・ダイアログのシート・マクロのシート | `book_xl_chartsheet`・`objects`・`rr_dialog_sheet`・`form_xlsm_dialogsheet`・`macro_sheet`・`rr_intl_macro_sheet`・`form_xlsm_macrosheet` | `struct.chartsheet`・`struct.chart`・`struct.dialogsheet`・`struct.macrosheet` |
+| 離れたセル（`XFD1`・`C20000`） | `book_sparse` | `struct.sparse` |
+| 結合・非表示の行と列・アウトライン・フィルタ・名前 | `book_hidden_rowcol`・`book_xl_layout`・`book_defined_names`・`probe_layout` | `struct.merged`・`struct.hidden.rowcol`・`struct.hidden`・`struct.outline`・`struct.autofilter`・`struct.names` |
+| テーブル（集計行）・外部リンク・ピボット | `book_xl_table`・`book_external_link`・`book_xl_pivot` | `struct.table`・`struct.table.totals`・`struct.externallink`・`struct.pivot` |
+| コメント・スレッドのコメント・入力規則・ハイパーリンク・画像と図形・ヘッダー/フッター | `book_xl_comments`・`book_xl_validation_links`・`book_xl_images_shapes`・`book_xl_headerfooter`・`objects` | `struct.comments`・`struct.threaded`・`struct.validation`・`struct.hyperlink`・`struct.images`・`struct.shapes`・`struct.headerfooter` |
+| 保護・条件付き書式（表示形式を変えるもの・アイコンだけ）・スパークライン・ユーザー設定の XML | `book_xl_protection`・`book_xl_condfmt`・`cond_format`・`book_xl_sparklines`・`book_xl_customxml`・`zip_unknown_parts` | `struct.protection`・`struct.condfmt`・`struct.condfmt.numfmt`・`struct.condfmt.icononly`・`struct.sparklines`・`struct.customxml` |
+| 計算（わざと違う保存値・手動計算で古いままの保存値） | `calc_*`・`book_xl_manualcalc` | `book.calc`・`book.calc.manual` |
+| 数式を表示するシート・右から左・ゼロを表示しない（3 つ以上の区切りのある条件つきの書式を含む） | `form_showformulas`・`show_formulas`・`book_rtl`・`book_xl_rtl_1904`・`book_zero_hidden`・`book_zero_hidden_cond`・`probe_layout` | `struct.showformulas`・`struct.rtl`・`struct.zeros`・`struct.zeros.cond` |
+| パスワードで暗号化したブック（ZIP ではないので `not-zip` で回す） | `tests/testdata/office/Excel/異常系/読み取りパスワード付き.xlsx`（読み手のテストが確かめる） | （無い） |
 
 ### 保存の形と ZIP の書き方
 
-| 軸 | ブック |
-|---|---|
-| `.xlsx`・`.xlsm`・Strict Open XML・`.xls`（互換モード）から保存し直したもの | ほとんど全部・`form_xlsm*`・`form_strict`・`strict`・`form_from_xls` |
-| 無圧縮・データ記述子（印の有無）・ZIP64・UTF-8 の印と追加の欄とコメント・部品の順とディレクトリの項目 | `zip_stored`・`zip_descriptor`・`zip_descriptor_nosig`・`zip_zip64`・`zip_utf8_extra`・`zip_order` |
-| 部品の名前と場所・`/` で始まる Target・styles.xml の無いもの・共有文字列と docProps の無いもの・知らない部品 | `zip_part_names`・`zip_absolute_target`・`zip_no_styles`・`zip_no_sst_docprops`・`zip_unknown_parts` |
-| XML の書き方（CDATA・文字参照・コメント・BOM・`mc:Ignorable`・接頭辞・UTF-16・位置の無いセル）・壊れた XML | `xml_variants`・`xml_prefixed`・`xml_utf16`・`zip_no_refs`・`broken_xml` |
-| ほかの道具（openpyxl・xlsxwriter・LibreOffice・Google スプレッドシートの形） | `tool_*` |
+| 軸 | ブック | `dims` |
+|---|---|---|
+| `.xlsx`・`.xlsm`・Strict Open XML・`.xls`（互換モード）から保存し直したもの・ZIP を直に書いたブックを Excel が保存し直したもの | ほとんど全部・`form_xlsm*`・`form_strict`・`strict`・`form_from_xls`・`rt_*` | `form.xlsm`・`form.strict`・`form.compat`・`form.excel.resave` |
+| 無圧縮・データ記述子（印の有無）・ZIP64・UTF-8 の印と追加の欄とコメント・部品の順とディレクトリの項目 | `zip_stored`・`zip_descriptor`・`zip_descriptor_nosig`・`zip_zip64`・`zip_utf8_extra`・`zip_order` | `zip.stored`・`zip.descriptor`・`zip.zip64`・`zip.extra`・`zip.order` |
+| 部品の名前と場所・`/` で始まる Target・styles.xml の無いもの・共有文字列と docProps の無いもの・知らない部品 | `zip_part_names`・`zip_absolute_target`・`zip_no_styles`・`zip_no_sst_docprops`・`zip_unknown_parts` | `zip.partnames`・`zip.nostyles`・`zip.nosst`・`zip.nodocprops`・`zip.unknownparts` |
+| XML の書き方（CDATA・文字参照・コメント・BOM・`mc:Ignorable`・接頭辞・UTF-16・位置の無いセル）・壊れた XML | `xml_variants`・`xml_prefixed`・`xml_utf16`・`zip_no_refs`・`broken_xml` | `xml.cdata`・`xml.charref`・`xml.comment`・`xml.bom`・`xml.ignorable`・`xml.prefix`・`xml.utf16`・`xml.norefs`・`zip.broken` |
+| ほかの道具（openpyxl・xlsxwriter・LibreOffice・Google スプレッドシートの形） | `tool_*` | `tool.openpyxl`・`tool.xlsxwriter`・`tool.libreoffice`・`tool.gsheets` |
 
 ### 範囲の外
 
@@ -246,13 +257,13 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 | 理由 | ブック |
 |---|---|
 | `unsupported-format: builtin:<番号>` | `nf_builtin_unknown` |
-| `unsupported-format: locale:<言語>` | `nf_locale_*`・`rr_numeral_shape`・`rr_sysdate_number` |
+| `unsupported-format: locale:<言語>` | `nf_locale_<言語>`（`nf_locale_804` など 16 冊。`nf_locale_first_section`・`nf_locale_first_section1904` は読む）・`rr_numeral_shape`・`rr_sysdate_number` |
 | `unsupported-format: atsection`・`textpart`（答えは無い） | `at_not_last`・`rr_textpart` |
 | `unsupported-format: dbnumlocale` | `rr_dbnum_locale_num` |
 | `unsupported-format: dbnumdate` | `dbnum_date`・`rr_dbnum2_date`・`rr_dbnum12_locale_date`・`rr_dbnum3_monthname`・`rr_dbnum3_409_date` |
 | `unsupported-format: condat`・`condrest`・`condnone` | `cond_at`・`nf_condition_at`・`rr_condrest`・`rr_condnone`・`rr_cond_round_zero_single` |
 | `unsupported-format: calendar`・`gannen` | `rr_calendar_b1`・`hijri_calendar`・`nf_buddhist`・`gannen_format16`・`rr_xl_gannen` |
-| `unsupported-format: fractionzero`・`fractionlarge`・`fractionhalf`・`dbnumlarge`・`dbnumexp`・`elapsedlarge` | `rr_fraction_zero_num`・`fraction_zero`・`rr_fraction_large_int`・`fraction_large`・`fraction_half`・`dbnum_large`・`rr_dbnum_general_tiny`・`elapsed_large` |
+| `unsupported-format: fractionzero`・`fractionlarge`・`fractionhalf`・`dbnumlarge`・`dbnumexp`・`elapsedlarge` | `rr_fraction_zero_num`・`fraction_zero`・`rr_fraction_large_int`・`fraction_large`・`matrix_number`・`matrix_number_1904`・`precision`・`fraction_half`・`dbnum_large`・`rr_dbnum_general_tiny`・`elapsed_large` |
 | `hidden-active-sheet` | `hidden_active_sheet`・`rr_hidden_active_sheet` |
 | `malformed: bool` | `bool_value` |
 | `rich-value` | `rich_value`・`book_xl_spill_errors` |
@@ -263,7 +274,7 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 
 ## 足し方
 
-1. 軸の値を足すときは、仕様の表（`xlsx_corpus_spec.ps1`）の値の並び・書式の並びに足すか、族ごとの小さいブックを足す。Excel で作る形は `xlsx_corpus_excel_spec.ps1` に手順を足す。`dims` に軸の値の ID を書き、この表にも足す。
+1. 軸の値を足すときは、仕様の表（`xlsx_corpus_spec.ps1`）の値の並び・書式の並びに足すか、族ごとの小さいブックを足す。Excel で作る形は `xlsx_corpus_excel_spec.ps1` に手順を足す。`dims` に軸の値の ID を書き、この一覧にも足す（載っていない ID は `tests/meta/xlsx_corpus_dims.Tests.ps1` が見つける）。
 2. `make_xlsx_corpus.ps1` を流す（印の変わったブックだけが作り直される）。Excel が開かないブックは警告が出るので、書式や値を直す。
 3. 読み手のテスト（`.\tests\run.ps1 -Tag Io -Path tests\tebunko\core\native_xlsx.Tests.ps1`。DLL を作ってから）で食い違いを見る。直すなら読み手を直し、Excel に回すなら `expect` を `reroute: <理由>` にし、同じにできないと決めたセルは `except` に書く。
 4. 足した答えの差分は PR に載せ、変わった字が意図どおりかを確かめる。

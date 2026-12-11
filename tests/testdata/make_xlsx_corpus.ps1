@@ -21,6 +21,9 @@
 #     空きメモリが 1 GB を切ったら止める。
 #   - Excel を起こす間だけ Office のユーザー名を test にし、止めた後に元に戻す（office_user.ps1。控えは make_xlsx_answers.ps1 と
 #     同じ %TEMP%\tebunko_xlsx_answers_office_user.json）。Application.UserName には書かない（レジストリに残るため）。
+# Windows PowerShell（.NET Framework）だけで動かす。ZIP の圧縮（DeflateStream）の実装が .NET の版で違い、PowerShell 7 で作ると
+# 同じ仕様でもバイト列が変わって、全部のブックの仕様の印が変わってしまうため。
+#Requires -PSEdition Desktop
 param (
     [string]$OutDir = "$PSScriptRoot\xlsx_answers",
     [string[]]$Only = @(),
@@ -43,7 +46,8 @@ $nsRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 $nsPkgRel = "http://schemas.openxmlformats.org/package/2006/relationships"
 $relBase = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 $xmlHead = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + "`r`n"
-# 作り方を変えたら上げる（全部のブックの印が変わり、作り直される）
+# 作り方を変えたら上げる（全部のブックの印が変わり、作り直される）。Excel で作るブックの印は作る手順の文だけなので、手順が使う
+# 共通の関数（getCorpusSalesRows・setCorpusValues・newCorpusExcelBook など）を変えたときも上げる（手順の文は変わらず、作り直されないため）
 $corpusMakerVersion = "1"
 $corpusMinFreeMB = 1024
 
@@ -252,6 +256,20 @@ function newSstXml {
     return $xml.Append('</sst>').ToString()
 }
 
+function getSheetPartTypes {
+    # シートの種類から、部品の根の要素の名前（Root が指定されていればそれ）と内容の型を決める
+    param ($sheet, [string]$type)
+    $root = if ($sheet.ContainsKey("Root")) { $sheet.Root } elseif ($type -eq "chartsheet") { "chartsheet" } elseif ($type -eq "dialogsheet") { "dialogsheet" } else { "worksheet" }
+    $contentType = switch -Wildcard ($type) {
+        "chartsheet" { "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml" }
+        "dialogsheet" { "application/vnd.openxmlformats-officedocument.spreadsheetml.dialogsheet+xml" }
+        "xlMacrosheet" { "application/vnd.ms-excel.macrosheet+xml" }
+        "xlIntlMacrosheet" { "application/vnd.ms-excel.intlmacrosheet+xml" }
+        default { "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml" }
+    }
+    return @{ Root = $root; ContentType = $contentType }
+}
+
 function newXlsxEntries {
     # ブックの形（hashtable）を、ZIP の部品の並び（順序つき: 名前 → 文字か byte[]）にする。形の項目:
     #   Sheets（@{ Name; Xml（worksheet の中身）; State; Type（worksheet・chartsheet・xlMacrosheet など）; Part; Rels（シートの関係の XML の中身）; Root（根の要素の名前） }）
@@ -297,17 +315,10 @@ function newXlsxEntries {
         $part = if ($sheet.ContainsKey("Part")) { $sheet.Part } else { "$sheetDir/sheet$i.xml" }
         $typeUri = if ($type -like "http*") { $type } elseif ($type -like "xl*") { "http://schemas.microsoft.com/office/2006/relationships/$type" } else { "$relType/$type" }
         $wbRels += "<Relationship Id=""rId$i"" Type=""$typeUri"" Target=""$part""/>"
-        $root = if ($sheet.ContainsKey("Root")) { $sheet.Root } elseif ($type -eq "chartsheet") { "chartsheet" } elseif ($type -eq "dialogsheet") { "dialogsheet" } elseif ($type -like "xl*Macrosheet") { "worksheet" } else { "worksheet" }
-        $contentType = switch -Wildcard ($type) {
-            "chartsheet" { "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml" }
-            "dialogsheet" { "application/vnd.openxmlformats-officedocument.spreadsheetml.dialogsheet+xml" }
-            "xlMacrosheet" { "application/vnd.ms-excel.macrosheet+xml" }
-            "xlIntlMacrosheet" { "application/vnd.ms-excel.intlmacrosheet+xml" }
-            default { "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml" }
-        }
+        $partTypes = getSheetPartTypes $sheet $type
         $fullPart = if ($part.StartsWith("/")) { $part.TrimStart("/") } else { $workbookDir + $part }
-        [void]$types.Append("<Override PartName=""/$fullPart"" ContentType=""$contentType""/>")
-        $entries[$fullPart] = $xmlHead + "<$root xmlns=""$namespace"" xmlns:r=""$relNs"">" + $sheet.Xml + "</$root>"
+        [void]$types.Append("<Override PartName=""/$fullPart"" ContentType=""$($partTypes.ContentType)""/>")
+        $entries[$fullPart] = $xmlHead + "<$($partTypes.Root) xmlns=""$namespace"" xmlns:r=""$relNs"">" + $sheet.Xml + "</$($partTypes.Root)>"
         if ($sheet.ContainsKey("Rels") -and $sheet.Rels) {
             $leaf = $fullPart.Substring($fullPart.LastIndexOf("/") + 1)
             $entries[$fullPart.Substring(0, $fullPart.LastIndexOf("/") + 1) + "_rels/$leaf.rels"] = $xmlHead + "<Relationships xmlns=""$nsPkgRel"">" + $sheet.Rels + '</Relationships>'
@@ -433,6 +444,26 @@ function invokeExcelBuild {
     if (-not (Test-Path -LiteralPath $path)) { throw "Excel が保存しませんでした: $($spec.Name)" }
 }
 
+function getCorpusSpecHash {
+    # ブック 1 冊の仕様の印（SHA-256 の先頭 16 桁）。ZIP を直に書くブックは書くバイト列（Bytes にも返す）、ほかの道具のブックは置いてある
+    # ファイル、Excel で作るブックは作る手順の文（Excel で保存し直すブックは、元のブックの印も含める。$hashes は名前 → 印）
+    param ($spec, [string]$path, [hashtable]$hashes)
+    switch ($spec.Maker) {
+        "zip" {
+            [byte[]]$bytes = getBookBytes $spec.Book
+            return @{ Hash = (getShortHash ([byte[]]($corpusUtf8.GetBytes("zip|$corpusMakerVersion|") + $bytes))); Bytes = $bytes }
+        }
+        "fixed" {
+            if (-not (Test-Path -LiteralPath $path)) { throw "ほかの道具で作ったブックがありません（作り方は xlsx-corpus.md）: corpus/$($spec.Name)$($spec.Ext)" }
+            return @{ Hash = (getShortHash ([System.IO.File]::ReadAllBytes($path))); Bytes = $null }
+        }
+        default {
+            $text = "$($spec.Maker)|$corpusMakerVersion|$($spec.Ext)|" + $(if ($spec.ContainsKey("Build")) { $spec.Build.ToString() } else { "" }) + "|" + $(if ($spec.ContainsKey("Source")) { $hashes[$spec.Source] } else { "" })
+            return @{ Hash = (getShortHash ($corpusUtf8.GetBytes($text))); Bytes = $null }
+        }
+    }
+}
+
 function getFreeMemoryMB {
     return [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1KB)
 }
@@ -456,10 +487,12 @@ if (Test-Path -LiteralPath $manifestPath) {
         $legacyRows.Add([pscustomobject]$row)
     }
 }
+# 答えのフォルダはブックの名前（拡張子を除く）なので、前からある試験ブックとも重ならないようにする
 $names = @{}
+foreach ($row in $legacyRows) { $names[[System.IO.Path]::GetFileNameWithoutExtension($row.book)] = $row.book }
 foreach ($spec in $specs) {
-    if ($names.ContainsKey($spec.Name)) { throw "ブックの名前が重なっています: $($spec.Name)" }
-    $names[$spec.Name] = $true
+    if ($names.ContainsKey($spec.Name)) { throw "ブックの名前（答えのフォルダの名前）が重なっています: $($spec.Name)（$($names[$spec.Name])）" }
+    $names[$spec.Name] = "corpus/$($spec.Name)$($spec.Ext)"
 }
 $previous = readCorpusManifest
 [System.IO.Directory]::CreateDirectory($corpusDir) | Out-Null
@@ -478,20 +511,9 @@ try {
         $relative = "corpus/$($spec.Name)$($spec.Ext)"
         $path = Join-Path $OutDir $relative.Replace("/", "\")
         $old = if ($previous.ContainsKey($relative)) { $previous[$relative].spec } else { "" }
-        switch ($spec.Maker) {
-            "zip" {
-                [byte[]]$bytes = getBookBytes $spec.Book
-                $hash = getShortHash ([byte[]]($corpusUtf8.GetBytes("zip|$corpusMakerVersion|") + $bytes))
-            }
-            "fixed" {
-                if (-not (Test-Path -LiteralPath $path)) { throw "ほかの道具で作ったブックがありません（作り方は xlsx-corpus.md）: $relative" }
-                $hash = getShortHash ([System.IO.File]::ReadAllBytes($path))
-            }
-            default {
-                $text = "$($spec.Maker)|$corpusMakerVersion|$($spec.Ext)|" + $(if ($spec.ContainsKey("Build")) { $spec.Build.ToString() } else { "" }) + "|" + $(if ($spec.ContainsKey("Source")) { $hashes[$spec.Source] } else { "" })
-                $hash = getShortHash ($corpusUtf8.GetBytes($text))
-            }
-        }
+        $specHash = getCorpusSpecHash $spec $path $hashes
+        $hash = $specHash.Hash
+        $bytes = $specHash.Bytes
         $hashes[$spec.Name] = $hash
         $item = @{ Spec = $spec; Path = $path; Relative = $relative; Hash = $hash; Old = $old; Done = $false }
         $item.Todo = -not $ManifestOnly -and (& $selected $spec.Name) -and ($Force -or $hash -ne $old -or -not (Test-Path -LiteralPath $path))
@@ -502,6 +524,13 @@ try {
         $item.NeedsExcel = $item.Todo -and (@($spec.Answers).Count -gt 0 -or $spec.Maker -eq "excel" -or $spec.Maker -eq "roundtrip")
         if ($item.Todo -and -not $item.NeedsExcel) { $item.Done = $true }
         $items.Add($item)
+    }
+    # Excel で保存し直すブックを、元のブックの仕様が変わったのに元を作り直さずに作ると、古い元から作ったブックに新しい印が付く（-Only rt_* など）
+    foreach ($item in @($items | Where-Object { $_.Todo -and $_.Spec.Maker -eq "roundtrip" })) {
+        $source = @($items | Where-Object { $_.Spec.Name -eq $item.Spec.Source })[0]
+        if ($source.Hash -ne $source.Old -and -not $source.Todo) {
+            throw "$($item.Relative) の元のブック $($source.Relative) の仕様が変わっていますが、作り直していません（-Only に元のブックも入れてください）"
+        }
     }
 
     $excelItems = @($items | Where-Object { $_.NeedsExcel })

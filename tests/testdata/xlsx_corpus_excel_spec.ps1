@@ -3,7 +3,8 @@
 # 作った後に scrub_personal.ps1 が作成者名などを取り除く。手順の文が仕様の印になるので、変えたブックだけが作り直される。
 # 開くたびに値が変わる揮発性の関数は、答えを作らないブック（book_xl_volatile）にだけ入れる。
 
-function getExcelBookSpecs {
+function getExcelLayoutSpecs {
+    # Excel で作るブックのうち、作りの軸（結合・テーブル・ピボット・コメント）
     $read = @("save", "local")
     $specs = New-Object System.Collections.Generic.List[object]
     $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
@@ -64,6 +65,15 @@ function getExcelBookSpecs {
         [void]$thread.AddReply("返信")
         $wb.SaveAs($path, 51)
     }
+    return $specs.ToArray()
+}
+
+function getExcelObjectSpecs {
+    # Excel で作るブックのうち、作りの軸（入力規則とリンク・画像と図形・ヘッダー/フッター・保護）
+    $read = @("save", "local")
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
+
     & $add "book_xl_validation_links" "read" $read @() @("struct.validation", "struct.hyperlink") "Excel で作る: 入力規則（リスト・メッセージ）とハイパーリンク（URL・メール・シートの中・HYPERLINK 関数）" {
         param ($app, $path)
         $wb = newCorpusExcelBook $app "規則"
@@ -120,6 +130,15 @@ function getExcelBookSpecs {
         $wb.Protect("pw", $true)
         $wb.SaveAs($path, 51)
     }
+    return $specs.ToArray()
+}
+
+function getExcelSheetFeatureSpecs {
+    # Excel で作るブックのうち、作りの軸（条件付き書式・スパークライン・ユーザー設定の XML・手動計算・右から左と 1904 年起点）
+    $read = @("save", "local")
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
+
     & $add "book_xl_condfmt" "read" $read @("cf-numfmt") @("struct.condfmt", "struct.condfmt.numfmt", "struct.condfmt.icononly") "Excel で作る: 条件付き書式（カラースケール・データバー・アイコンだけ・表示形式を変える）" {
         param ($app, $path)
         $wb = newCorpusExcelBook $app "条件"
@@ -171,6 +190,15 @@ function getExcelBookSpecs {
         $ws.Range("B1:D1").NumberFormat = "yyyy/m/d h:mm"
         $wb.SaveAs($path, 51)
     }
+    return $specs.ToArray()
+}
+
+function getExcelFormulaSpecs {
+    # Excel で作るブックのうち、数式の結果・エラーと、Excel が書く書式コード
+    $read = @("save", "local")
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
+
     & $add "book_xl_formulas" "read" $read @() @("cell.formula", "cell.formula.shared", "cell.formula.array", "cell.formula.dynamic", "cell.formula.datatable") "Excel で作る: 数式（共有・配列・動的配列のこぼれ・データテーブル・空の文字・エラー）" {
         param ($app, $path)
         $wb = newCorpusExcelBook $app "数式"
@@ -235,6 +263,15 @@ function getExcelBookSpecs {
         }
         $wb.SaveAs($path, 51)
     }
+    return $specs.ToArray()
+}
+
+function getExcelSheetSpecs {
+    # Excel で作るブックのうち、シートの種類と揮発性の関数
+    $read = @("save", "local")
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
+
     & $add "book_xl_chartsheet" "read" $read @("objects") @("struct.chartsheet", "struct.chart") "Excel で作る: グラフシート（出さない）と埋め込みのグラフ" {
         param ($app, $path)
         $wb = newCorpusExcelBook $app "データ"
@@ -269,6 +306,15 @@ function getExcelBookSpecs {
         setCorpusValue $ws.Range("B1") 7
         $wb.SaveAs($path, 51)
     }
+    return $specs.ToArray()
+}
+
+function getExcelFormSpecs {
+    # Excel で作るブックのうち、保存の形
+    $read = @("save", "local")
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
+
     & $add "form_xlsm" "read" $read @() @("form.xlsm") "Excel で作る: マクロ有効ブック（.xlsm。マクロの部品は無い）" {
         param ($app, $path)
         $wb = newCorpusExcelBook $app "マクロ有効"
@@ -323,6 +369,13 @@ function getExcelBookSpecs {
         $app.ActiveWindow.DisplayFormulas = $true
         $wb.SaveAs($path, 51)
     }
+    return $specs.ToArray()
+}
+
+function getExcelBookSpecs {
+    $read = @("save", "local")
+    $specs = New-Object System.Collections.Generic.List[object]
+    foreach ($spec in @(getExcelLayoutSpecs) + @(getExcelObjectSpecs) + @(getExcelSheetFeatureSpecs) + @(getExcelFormulaSpecs) + @(getExcelSheetSpecs) + @(getExcelFormSpecs)) { $specs.Add($spec) }
     foreach ($source in @("nf_num_0", "nf_date_none", "nf_time", "nf_builtin", "nf_literal", "nf_text", "cell_strings", "nf_era")) {
         $specs.Add(@{ Name = "rt_$source"; Ext = ".xlsx"; Maker = "roundtrip"; Source = $source; Expect = "read"; Answers = $read; Flags = @("foreign"); Dims = @("form.excel.resave"); Note = "Excel で作る: $source を Excel で開いて保存し直した形（Excel が書く書式コード・スタイル・共有文字列。計算していないので calcId は 0 で、読み手は foreign の印を付ける）" })
     }

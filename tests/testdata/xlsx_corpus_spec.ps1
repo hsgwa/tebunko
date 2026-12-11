@@ -341,10 +341,19 @@ function getRoundTripBuild {
 
 # ---------------------------------------------------------------- 合成のブック
 
-function getCorpusBookSpecs {
+function getZipVariantPlainXml {
+    # ZIP と部品の書き方の違いのブックのシートの中身（どれも同じ普通のシート）
+    return '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>ZIP の違い</t></is></c><c r="B1" s="1"><v>45658.75</v></c><c r="C1"><v>-1234.5678</v></c></row><row r="2"><c r="A2" t="s"><v>0</v></c></row></sheetData>'
+}
+
+function newZipVariantBook {
+    # ZIP と部品の書き方の違いのブックの形（どれも中身は同じ普通のブック）
+    return @{ Sheets = @(@{ Name = "Z"; Xml = (getZipVariantPlainXml) }); NumFmts = [ordered]@{}; Xfs = @(14); Sst = [System.Collections.Generic.List[string]]@("共有の文字") }
+}
+
+function getCorpusBuiltinSpecs {
     $specs = New-Object System.Collections.Generic.List[object]
     $add = { param ($spec) $specs.Add($spec) }
-
     # --- 組み込みの番号
     $builtinValues = $poolNum + @('45658.75', '0.999988425925926', '1462', '2958465', '-1')
     # 分数の 12・13 番に 1E+28 以上の値は回す見込み（rr_fraction_large_int）なので流さない
@@ -358,7 +367,12 @@ function getCorpusBookSpecs {
     $override.NumFmts = [ordered]@{ 0 = '0.00'; 14 = 'yyyy-mm-dd'; 49 = '"文字"@'; 27 = '[$-411]ggge"年"'; 9 = '0.0%'; 20 = 'h:mm'; 3 = '#,##0'; 23 = 'General'; 100 = '"番号"0' }
     $override.Xfs = @(0, 14, 49, 27, 9, 20, 3, 23, 100)
     & $add @{ Name = "nf_builtin_override"; Ext = ".xlsx"; Maker = "zip"; Expect = "read"; Answers = @("save", "local"); Dims = @("nf.builtin.override"); Note = "組み込みの番号（0・3・9・14・20・23・27・49・100）に書式コードも書いたブック"; Book = $override }
+    return $specs.ToArray()
+}
 
+function getCorpusNumberSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- ユーザー定義の書式（数値）
     $numeric = getNumericGrammarCodes 400 $corpusSeed
     for ($k = 0; $k -lt 4; $k++) {
@@ -381,7 +395,12 @@ function getCorpusBookSpecs {
     & $add (newFormatSpec "nf_dbnum" "漢数字" (getDbNumCodes) $poolNum @("nf.dbnum") "[DBNum1]〜[DBNum3] の数値（1 京以上は nf_dbnum_large、標準のとても小さい値は rr_dbnum_general_tiny）" $false $dbnumExclude)
     & $add (newFormatSpec "nf_dbnum_general_small" "漢数字の小さい値" @('[DBNum1]General', '[DBNum2]General', '[DBNum3]General') @('1E-100', '1E-200', '1.23E-250', '1E-253', '-1E-100', '0.000123456') @("nf.dbnum.small") "[DBNum1]〜[DBNum3] の標準の小さい値（桁を並べた字が 255 文字まで。1E-253 は 255 文字ちょうど）")
     & $add (newFormatSpec "rr_dbnum_general_tiny" "漢数字のとても小さい値" @('[DBNum1]General', '[DBNum2]General', '[DBNum3]General') @('1E-300', '2.2250738585072014E-308', '1E-254', '-1E-300') @("nf.dbnum.small") "[DBNum1]〜[DBNum3] の標準のとても小さい値（桁を並べると 255 文字を超え、Excel は指数の形にする）" $false $null "reroute: unsupported-format: dbnumexp")
+    return $specs.ToArray()
+}
 
+function getCorpusDateTimeSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- 日付・時刻（1900 年起点と 1904 年起点）
     $dates = @(getDateCodes)
     foreach ($system in @(@{ Suffix = ""; D1904 = $false; Dim = "val.date.1900" }, @{ Suffix = "1904"; D1904 = $true; Dim = "val.date.1904" })) {
@@ -398,7 +417,12 @@ function getCorpusBookSpecs {
         & $add (newFormatSpec "nf_era$($system.Suffix)" "和暦" $eraCodes $poolDate @("nf.era", $system.Dim) "和暦（g・gg・ggg・e・ee・r・rr）" $system.D1904)
     }
     & $add (newFormatSpec "nf_dbnum_date" "漢数字の日付" @('[DBNum3]yyyy/m/d', '[DBNum3]h:mm', '[DBNum3]ggge"年"m"月"d"日"', '[DBNum3][$-411]ge.m.d', '[DBNum3]yyyy"年"m"月"d"日"', '[DBNum3]m"月"d"日"(aaa)') $poolDate @("nf.dbnum.date3") "[DBNum3] の日付・時刻")
+    return $specs.ToArray()
+}
 
+function getCorpusLocaleSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- 言語の指定（日付の区切りは 411・409 だけを C# が読む。ほかは言語ごとに 1 冊）
     $localeCodes = @('yyyy/m/d', 'mmmm d, yyyy', 'dddd', 'ddd', 'mmm', 'h:mm AM/PM', 'ggge"年"m"月"d"日"', 'yyyy"年"m"月"d"日"')
     $localeValues = @('45658.75', '45700', '45800.5', '45901', '1', '60', '32516', '43586', '0.25', '2958465')
@@ -416,21 +440,31 @@ function getCorpusBookSpecs {
     & $add (newFormatSpec "nf_numeral" "数字の形" @('[$-1000000]0.00', '[$-1010409]0', '[$-ja-JP]0', '[$-en-US]#,##0.00') $numeralValues @("nf.locale.numeral") "数値の区切りの言語の指定で、字に効かないもの（[$-1000000]・[$-1010409]・[$-ja-JP]・[$-en-US]）")
     & $add (newFormatSpec "rr_numeral_shape" "数字の形を変える" @('[$-2000000]0', '[$-2010000]0', '[$-3000000]0', '[$-D07041E]#,##0') $numeralValues @("nf.locale.numeral.shape") "数字の形を変える言語の指定（[$-2000000] はアラビア・インドの数字）" $false $null "reroute: unsupported-format: locale:2000000")
     & $add (newFormatSpec "rr_sysdate_number" "数のシステムの日付" @('[$-x-sysdate]0', '[$-x-systime]0') $numeralValues @("nf.locale.numeral.system") "数値の区切りのシステムの日付・時刻の指定（数を長い日付・時刻で出す）" $false $null "reroute: unsupported-format: locale:X-SYSDATE")
+    return $specs.ToArray()
+}
 
+function getCorpusRerouteSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- 回す見込みの書式（理由ごとに 1 冊。Excel の答えも作る）
     $rr = @(
         @{ Name = "rr_condnone"; Codes = @('[>100]0;[<-100]0'); Values = @('5', '0', '-5'); Reason = "condnone"; Note = "条件つきの 2 区切りで、どちらの条件にも合わない値" }
         @{ Name = "rr_fraction_zero_num"; Codes = @('# 0/4'); Values = @('1.25'); Reason = "fractionzero"; Note = "分子の桁に 0 のある分数" }
         @{ Name = "rr_calendar_b1"; Codes = @('B1yyyy/mm/dd'); Values = @('45000'); Reason = "calendar"; Note = "暦の指定 B1" }
         @{ Name = "rr_dbnum2_date"; Codes = @('[DBNum2]yyyy"年"m"月"d"日"'); Values = @('45658'); Reason = "dbnumdate"; Note = "[DBNum2] の日付" }
-       @{ Name = "rr_fraction_large_int"; Codes = @('# ?/?'); Values = @('1E+28'); Reason = "fractionlarge"; Note = "整数の部分が大きい分数" }
-   )
+        @{ Name = "rr_fraction_large_int"; Codes = @('# ?/?'); Values = @('1E+28'); Reason = "fractionlarge"; Note = "整数の部分が大きい分数" }
+    )
     & $add (newFormatSpec "nf_dbnum_large" "大きい漢数字" @('[DBNum1]0', '[DBNum2]#,##0', '[DBNum3]0', '[DBNum1]0.00') @('1E+16', '1E+20', '12345678901234567', '-1E+17', '1E+15') @("nf.dbnum.large") "1 京以上の漢数字（0・#,##0 の書式は位取りでなく桁を並べる。標準は rr）")
     & $add (newFormatSpec "nf_elapsed_large" "大きい経過時間" @('[h]:mm', '[h]', '[m]', '[s]') @('1E+15', '1E+20', '-1E+15', '9.1E+22') @("nf.elapsed.large") "大きい経過時間（1E+28 秒より小さいもの）")
     foreach ($r in $rr) {
         & $add (newFormatSpec $r.Name "回す" $r.Codes $r.Values @("nf.reroute.$($r.Reason)") $r.Note $false $null "reroute: unsupported-format: $($r.Reason)")
     }
+    return $specs.ToArray()
+}
 
+function getCorpusFamilySpecs1 {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- 影の運転と Excel の答えの比べで食い違った書式の族（族ごとに 1 冊。読み手を直す・Excel に回すが族ごとに決まるように分ける）
     # 百分率で桁があふれる大きい値（Excel は 1.00E+10 の形にする）
     & $add ((newFormatSpec "nf_percent_large" "大きい百分率" @('0%', '0.00%', '0.0%', '#,##0%', '0\%', '0%;-0%') @('1E+9', '1E+10', '1E+13', '1E+14', '1E+15', '1.5E+16', '1E+20', '1E+100', '1E+248', '1E+249', '1E+250', '1E+251', '1E+252', '-1E+20', '-1E+250', '-1E+251', '123456789.123') @("nf.percent.large") "百分率で桁があふれる大きい値（負号を含めて 255 文字の字は、テキスト保存は書くが画面は # なので Range.Find は当たらない）") + @{ FindMiss = @("大きい百分率!M2", "大きい百分率!P2", "大きい百分率!M7", "大きい百分率!P7") })
@@ -466,6 +500,13 @@ function getCorpusBookSpecs {
         "文字の区切りに数の部品（0・#・?・.・%・/）がある書式の文字（答えは作れない）" $false $null "reroute: unsupported-format: textpart"
     $textpart.Answers = @()
     & $add $textpart
+    return $specs.ToArray()
+}
+
+function getCorpusFamilySpecs2 {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
+    # --- 影の運転と Excel の答えの比べで食い違った書式の族（続き）
     # 条件の無い区切りが 2 つ以上ある条件つきの書式（2 つ目を負の値・3 つ目をそのほかに使い分けるかが決まっていない）
     & $add (newFormatSpec "rr_condrest" "条件の残り" @('[=-1]"マイナス一";0;0', '[>100]"大";0;0') @('-1', '-0.5', '0', '5', '150') @("nf.condition.rest") "条件の無い区切りが 2 つ以上ある条件つきの書式" $false $null "reroute: unsupported-format: condrest")
     # 条件つきの 2 区切りで、境目が 0 以下の条件と負号（2 つ目の区切りの値の符号）
@@ -507,6 +548,12 @@ function getCorpusBookSpecs {
     & $add (newFormatSpec "nf_locale_first_section1904" "1つ目の言語1904" $firstLocaleCodes $firstLocaleValues @("nf.locale.firstsection", "val.date.1904") "1 つ目の区切りだけに [`$-409] がある（1904 年起点。負の値の区切りも日付・時刻で書ける）" $true)
     # 整数の桁の無い書式（.00・.0,）
     & $add (newFormatSpec "nf_no_int_digits" "整数の桁なし" @('.00', '.0,', '.##', '.0', '.00;-.00', '"x".00', '.0%', '.000', '.00_)', '.0,,') @('0', '0.5', '-0.5', '1', '12.345', '-12.345', '1234.5678', '0.004', '0.005', '999.995', '1E+10', '1234567') @("nf.noint") "整数の桁の無い書式（.00・.0, など）")
+    return $specs.ToArray()
+}
+
+function getCorpusValueSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- 値の書き方（ほかの道具が書く <v> の字）・エラー・真偽
     $lexical = @('-0', '1.0', '1e2', '1E+2', '.5', '5.', '0001', '4.9406564584124654E-324', '1e-400', '123456789012345678901234567890', '0.1000000000000000055511151231257827', '1E-307', '9.99999999999999E+307')
     & $add (newSheetSpec "val_double_max" @{ Sheets = @(@{ Name = "最大"; Xml = (newRowsXml @(, @('t:double の最大', '1.7976931348623157E+308', '-1.7976931348623157E+308')) $null) }) } "read" @("val.huge") "double の最大（Excel では持てない値。ほかの道具が書く）")
@@ -521,7 +568,12 @@ function getCorpusBookSpecs {
     $boolBook = @{ Sheets = @(@{ Name = "真偽"; Xml = (newRowsXml $boolRows $null).Replace('<c r="B3"><v>true</v></c>', '<c r="B3" t="b"><v>true</v></c>').Replace('<c r="B4"><v>false</v></c>', '<c r="B4" t="b"><v>false</v></c>') }); NumFmts = [ordered]@{ 164 = '"["@"]"'; 165 = '0.00'; 166 = ';;;' }; Xfs = @(164, 165, 166) }
     # <v>true</v>・<v>false</v>（ほかの道具が書く）の真偽は、テキスト保存は TRUE・FALSE だが、Range.Find では当たらない
     & $add ((newSheetSpec "val_bool" $boolBook "read" @("val.bool") "真偽（1・0・true・false）× 書式") + @{ FindMiss = @("真偽!B3", "真偽!B4") })
+    return $specs.ToArray()
+}
 
+function getCorpusCellSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- セルの持ち方（共有文字列・inlineStr・リッチテキスト・ふりがな・quotePrefix・特殊な文字）
     $special = @("改行`nあり", "CRLF_x000D_`nあり", "CR_x000D_だけ", "タブ`tあり", " 前後の空白 ", "全角　空白", "サロゲート𠮷野家", "絵文字🍣👨‍👩‍👧🇯🇵", ("結合文字かﾞが" + [char]0x3099 + "e" + [char]0x301),
         "アラビア語 مرحبا", "ヘブライ語 שלום", ("ゼロ幅" + [char]0x200B + "空白" + [char]0x200D + "結合" + [char]0xFEFF), ("NBSP" + [char]0xA0 + "空白"), "=1+1", "'先頭のアポストロフィ", "00123", "1E5", "TRUE",
@@ -561,7 +613,12 @@ function getCorpusBookSpecs {
     & $add (newSheetSpec "cell_empty_styled" @{ Sheets = @(@{ Name = "空"; Xml = (newRowsXml $emptyRows $null) }); NumFmts = [ordered]@{ 164 = '"x"0' }; Xfs = @(14, 164, 49) } "read" @("cell.empty.styled") "値の無いスタイルだけのセル・空の <v>")
     & $add (newSheetSpec "rr_date_cell_iso" (newSimpleBook ('<sheetData><row r="1"><c r="A1" t="d"><v>2025-01-01</v></c><c r="B1" t="d" s="1"><v>2025-01-01T12:30:00Z</v></c></row></sheetData>')) "reroute: date-cell" @("cell.datecell") "日付の型のセル（ISO 8601。ほかの道具が書く）")
     $specs[$specs.Count - 1].Book.Xfs = @(14)
+    return $specs.ToArray()
+}
 
+function getCorpusStructureSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- ブックとシートの作り（ZIP を直に書くもの）
     $many = @(1..120 | ForEach-Object { @{ Name = "S$_"; Xml = "<sheetData><row r=""1""><c r=""A1""><v>$_</v></c></row></sheetData>" } })
     & $add (newSheetSpec "book_many_sheets" @{ Sheets = $many } "read" @("struct.sheets.many") "120 枚のシート")
@@ -598,10 +655,15 @@ function getCorpusBookSpecs {
     & $add (newSheetSpec "book_external_link" $extBook "read" @("struct.externallink") "外部のブックへのリンク（相対パス other.xlsx。保存値で読む）")
     & $add (newSheetSpec "rr_dialog_sheet" @{ Sheets = @(@{ Name = "ダイアログ"; Type = "dialogsheet"; Xml = '<sheetPr/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="18.75"/><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' }, @{ Name = "S"; Xml = '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>' }) } "reroute: sheet-type: dialogsheet" @("struct.dialogsheet") "Excel 5.0 のダイアログのシート" @())
     & $add (newSheetSpec "rr_intl_macro_sheet" @{ Sheets = @(@{ Name = "国際マクロ"; Type = "xlIntlMacrosheet"; Xml = '<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>' }) } "reroute: sheet-type: xlIntlMacrosheet" @("struct.macrosheet") "Excel 4.0 の国際マクロのシート" @())
+    return $specs.ToArray()
+}
 
+function getCorpusZipSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- ZIP と部品の書き方の違い（どれも中身は同じ普通のブック）
-    $plain = '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>ZIP の違い</t></is></c><c r="B1" s="1"><v>45658.75</v></c><c r="C1"><v>-1234.5678</v></c></row><row r="2"><c r="A2" t="s"><v>0</v></c></row></sheetData>'
-    $zipBase = { @{ Sheets = @(@{ Name = "Z"; Xml = $plain }); NumFmts = [ordered]@{}; Xfs = @(14); Sst = [System.Collections.Generic.List[string]]@("共有の文字") } }
+    $plain = getZipVariantPlainXml
+    $zipBase = { newZipVariantBook }
     $zipCases = @(
         @{ Name = "zip_stored"; Zip = @{ Store = $true }; Dims = @("zip.stored"); Note = "全部を無圧縮（方式 0）" }
         @{ Name = "zip_descriptor"; Zip = @{ Descriptor = $true }; Dims = @("zip.descriptor"); Note = "データ記述子（ローカルヘッダーの大きさが 0）" }
@@ -646,6 +708,14 @@ function getCorpusBookSpecs {
     $book = & $zipBase
     $book.Sheets[0].Xml = '<sheetData><row><c t="inlineStr"><is><t>位置なし</t></is></c><c><v>2</v></c></row><row><c><v>3</v></c><c r="C2"><v>4</v></c><c><v>5</v></c></row></sheetData>'
     & $add (newSheetSpec "zip_no_refs" $book "read" @("xml.norefs") "セルと行の位置（r）の無いシート")
+    return $specs.ToArray()
+}
+
+function getCorpusXmlSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
+    # --- XML の書き方・知らない部品（どれも中身は同じ普通のブック）
+    $zipBase = { newZipVariantBook }
     $book = & $zipBase
     $book.Mutate = {
         param ($entries)
@@ -683,7 +753,12 @@ function getCorpusBookSpecs {
     $book.Extra = [ordered]@{ "customXml/item1.xml" = '<root xmlns="urn:example">データ</root>'; "xl/unknown/part.bin" = [byte[]](1, 2, 3) }
     $book.ExtraTypes = '<Default Extension="bin" ContentType="application/octet-stream"/>'
     & $add (newSheetSpec "zip_unknown_parts" $book "read" @("zip.unknownparts", "struct.customxml") "知らない部品・customXml")
+    return $specs.ToArray()
+}
 
+function getCorpusToolSpecs {
+    $specs = New-Object System.Collections.Generic.List[object]
+    $add = { param ($spec) $specs.Add($spec) }
     # --- ほかの道具のブックの形をまねたもの（ZIP を直に書く）
     $xwSst = New-Object System.Collections.Generic.List[string]
     $xwRows = @(@('s:見出し', 's:数値', 's:式'), @('s:a', '1234.5', 'f:B2*2|0'), @('s:b', '2|45658.75', 'fs:A2&A3|'))
@@ -710,8 +785,12 @@ function getCorpusBookSpecs {
     & $add @{ Name = "tool_openpyxl"; Ext = ".xlsx"; Maker = "fixed"; Expect = "read"; Flags = @("foreign"); Answers = @("save", "local"); Dims = @("tool.openpyxl"); Note = "openpyxl 3.1.5 で作ったブック（値と書式。式は無い）" }
     & $add @{ Name = "tool_openpyxl_formula"; Ext = ".xlsx"; Maker = "fixed"; Expect = "reroute: no-cached-value"; Answers = @("save", "local"); Dims = @("tool.openpyxl", "cell.formula.nocache"); Note = "openpyxl 3.1.5 の式（保存値を書かない）" }
     & $add @{ Name = "tool_openpyxl_isodate"; Ext = ".xlsx"; Maker = "fixed"; Expect = "reroute: date-cell"; Answers = @("save", "local"); Dims = @("tool.openpyxl", "cell.datecell"); Note = "openpyxl 3.1.5 の iso_dates（t=""d"" のセル）" }
-
-    # --- Excel で作るブック（作りの軸と保存の形）
-    foreach ($spec in @(getExcelBookSpecs)) { & $add $spec }
     return $specs.ToArray()
+}
+
+function getCorpusBookSpecs {
+    # 軸の群ごとの仕様の表を、決まった順に並べる（この順が manifest の行の順になる）。最後は Excel で作るブック（作りの軸と保存の形）
+    return @(getCorpusBuiltinSpecs) + @(getCorpusNumberSpecs) + @(getCorpusDateTimeSpecs) + @(getCorpusLocaleSpecs) + @(getCorpusRerouteSpecs) +
+        @(getCorpusFamilySpecs1) + @(getCorpusFamilySpecs2) + @(getCorpusValueSpecs) + @(getCorpusCellSpecs) + @(getCorpusStructureSpecs) +
+        @(getCorpusZipSpecs) + @(getCorpusXmlSpecs) + @(getCorpusToolSpecs) + @(getExcelBookSpecs)
 }
