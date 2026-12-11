@@ -712,6 +712,8 @@ try {
     }
     foreach ($book in @(Get-ChildItem -LiteralPath $booksDir -Filter *.xlsx | Sort-Object Name)) {
         # 答えはブックごとに消して作り直す（save\・local\ にはほかのスクリプトが作るブックの答えも並ぶので、フォルダごとは消さない）
+        # 名前が空だと $OutDir\<種類>\ そのもの（ほかのブックの答えも全部）を消してしまうので止める
+        if ([string]::IsNullOrEmpty($book.BaseName)) { throw "名前の無いブックの答えのフォルダは消せません: $($book.FullName)" }
         foreach ($kind in @("save", "local", "display")) {
             $dir = Join-Path $OutDir "$kind\$($book.BaseName)"
             if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }

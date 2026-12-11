@@ -293,9 +293,7 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
         foreach ($secret in $secrets) {
             # 数字と記号だけの字・1 文字の字は、数の列や項目の語と見分けられないので外す
             if ($secret.Length -lt 2 -or $secret -notmatch '[\p{L}]') { continue }
-            # 理由の部品（英数字の短い語。ブックの作りから決まる builtin:23 など）と項目の決まった語（unsupported-format・dialogsheet など）に
-            # 含まれてしまう、英数字と記号の短い語（書式コードの ee・セルの字の format・-J など）も外す。これらは記録の形として書いてよい語
-            if ($vocabulary.Contains($secret) -and $secret -cmatch '^(strict|[A-Za-z0-9:_.\-]{1,24}|[\x21-\x7E]{1,4}|[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}・]{2,4})$') { continue }
+            if ($vocabulary.Contains($secret) -and $secret -cmatch '^(strict|[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}・]{2,4})$') { continue }
             $checked++
             $text.Contains($secret) | Should -BeFalse -Because "「$secret」を記録に書かない"
         }
