@@ -5,7 +5,8 @@
 #   maker（作り方）・spec（仕様の印）・dims（確かめる軸の値の ID）・note（説明）
 #   readXlsxManifest <xlsx_answers のフォルダ>
 #     … 行ごとに @{ Book（xlsx_answers からの相対パス）; Name（拡張子を除いたファイル名。答えのフォルダの名前）; Expect（read か reroute）;
-#       Reason（reroute のときの理由。末尾の * は前方一致）; Flags; Answers; Except; FindMiss（どれも並び）; Maker; Dims; Note }
+#       Reason（reroute のときの理由。末尾の * は前方一致）; Flags; Answers; Except; FindMiss（どれも並び）; Maker; Dims; Note }。
+#       同じ book の行が 2 つある・expect が read でも reroute: <理由> でもないときは、行の番号と値を添えて例外にする
 #   testXlsxReason <理由> <期待の理由> … 期待の理由（末尾が * なら前方一致）に合うか
 
 function readXlsxManifest {
@@ -14,13 +15,19 @@ function readXlsxManifest {
     $lines = [System.IO.File]::ReadAllLines($path, [System.Text.Encoding]::UTF8)
     $head = $lines[0] -split "`t"
     $split = { param ([string]$value) if ($value -eq "-" -or $value -eq "") { , @() } else { , @($value -split ",") } }
-    $rows = foreach ($line in @($lines | Select-Object -Skip 1)) {
+    $seen = @{}
+    $rows = for ($n = 1; $n -lt $lines.Count; $n++) {
+        $line = $lines[$n]
         if ($line -eq "") { continue }
         $fields = $line -split "`t"
         $row = @{}
         for ($i = 0; $i -lt $head.Count; $i++) { $row[$head[$i]] = $(if ($i -lt $fields.Count) { $fields[$i] } else { "" }) }
+        # 行の番号は 1 行目（列の名前）から数える
+        if ($seen.ContainsKey($row.book)) { throw "manifest.tsv の $($n + 1) 行目: book「$($row.book)」は $($seen[$row.book]) 行目と同じです" }
+        $seen[$row.book] = $n + 1
         $reason = ""
-        if ($row.expect -like "reroute: *") { $reason = $row.expect.Substring("reroute: ".Length) }
+        if ($row.expect -clike "reroute: ?*") { $reason = $row.expect.Substring("reroute: ".Length) }
+        elseif ($row.expect -cne "read") { throw "manifest.tsv の $($n + 1) 行目: expect「$($row.expect)」は read でも reroute: <理由> でもありません" }
         @{
             Book = $row.book
             Name = [System.IO.Path]::GetFileNameWithoutExtension($row.book)
