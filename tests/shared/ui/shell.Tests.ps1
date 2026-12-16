@@ -203,6 +203,96 @@ Describe "shell.ps1" -Tag Unit {
         }
     }
 
+    Describe "閉じ込め（GetNewClosure）のハンドラの守り" {
+        BeforeAll {
+            function newClosureButton {
+                # 閉じ込めの Click のハンドラを付けたボタンと、失敗の後ろの文が動いたかの入れ物を返す。
+                # guarded なら、実体を変数に取った safe で本体を包む（ダイアログのハンドラと同じ形）
+                param ([bool]$guarded)
+
+                $safeCall = ${function:safe}
+                $seen = @{ After = $false; Sender = $null; Handled = $false }
+                $button = New-Object System.Windows.Controls.Button
+                if ($guarded) {
+                    $button.Add_Click({
+                            param ($sender, $e)
+                            & $safeCall {
+                                $seen.Sender = $sender
+                                $e.Handled = $true
+                                throw "x"
+                                $seen.After = $true
+                            }
+                        }.GetNewClosure())
+                } else {
+                    $button.Add_Click({
+                            param ($sender, $e)
+                            throw "x"
+                            $seen.After = $true
+                        }.GetNewClosure())
+                }
+                return @{ Button = $button; Seen = $seen }
+            }
+
+            function raiseClick($button) {
+                $routed = New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)
+                $button.RaiseEvent($routed)
+                return $routed
+            }
+        }
+
+        It "実体を取った safe で包むと、失敗を 1 回知らせ、後ろの文へ進まない。包んだ中でも `$sender・`$e が見える" {
+            Mock reportUnexpectedError { }
+            $made = newClosureButton $true
+
+            $routed = raiseClick $made.Button
+
+            Should -Invoke reportUnexpectedError -Times 1 -Exactly
+            $made.Seen.After | Should -BeFalse
+            [object]::ReferenceEquals($made.Seen.Sender, $made.Button) | Should -BeTrue
+            $routed.Handled | Should -BeTrue
+        }
+
+        It "包まないと知らせない（今までの動き。テストでは外に try があるため、失敗は RaiseEvent を呼んだ側へ抜ける）" {
+            Mock reportUnexpectedError { }
+            $made = newClosureButton $false
+
+            { raiseClick $made.Button } | Should -Throw "*x*"
+
+            Should -Invoke reportUnexpectedError -Times 0 -Exactly
+            $made.Seen.After | Should -BeFalse
+        }
+    }
+
+    Describe "showErrorDialog の［ログを開く］" {
+        BeforeAll {
+            . "$scriptsDir\shared\ui\message_view.ps1"
+            ${sharedXamlDir} = "$scriptsDir\shared\xaml"
+        }
+
+        It "開けなかった失敗を、1 回知らせる（ダイアログの外へ出さない）" {
+            $logFile = Join-Path $TestDrive "log_to_open.txt"
+            Set-Content -LiteralPath $logFile -Value "x"
+            Mock reportUnexpectedError { }
+            Mock showOwnedDialog {
+                param ($dialog)
+                $open = @($dialog.FindName("ButtonPanel").Children | Where-Object { [string]$_.Content -eq "ログを開く" })[0]
+                $saved = $env:SystemRoot
+                try {
+                    # メモ帳が見つからない形にして、開くのを失敗させる（本物のメモ帳は起動しない）
+                    $env:SystemRoot = Join-Path $TestDrive "no_such_root"
+                    $open.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+                } finally {
+                    $env:SystemRoot = $saved
+                }
+                return $false
+            }
+
+            { showErrorDialog "見出し" "詳しい内容" $logFile $null } | Should -Not -Throw
+
+            Should -Invoke reportUnexpectedError -Times 1 -Exactly
+        }
+    }
+
     Describe "reportUnexpectedError（重ねない・外へ出さない）" {
         It "ダイアログを出している間に safe が受けた別の失敗は、記録されるがダイアログを重ねない" {
             $script:dialogCalls = 0

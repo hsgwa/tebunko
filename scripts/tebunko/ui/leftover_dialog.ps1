@@ -94,20 +94,25 @@ function showLeftoverDialog {
     $chosen = @{ Value = $null }
     # GetNewClosure() したハンドラは、呼び出しが入れ子だと関数を名前で解決できないため、実体を変数に取り込んで & で呼ぶ
     $getToggleText = ${function:getLeftoverDetailToggleText}
+    $safeCall = ${function:safe}
     $ctrl.LeftoverStopButton.Add_Click({
-        $chosen.Value = "stop"
-        $dialog.DialogResult = $true
+        & $safeCall {
+            $chosen.Value = "stop"
+            $dialog.DialogResult = $true
+        }
     }.GetNewClosure())
     # マウス・キーボードでも UI オートメーションの Toggle でも IsChecked が変わるので、Click ではなく Checked / Unchecked で受ける
     $applyToggle = {
-        $open = [bool]$ctrl.DetailToggleButton.IsChecked
-        $ctrl.DetailBox.Visibility = $(if ($open) { "Visible" } else { "Collapsed" })
-        $ctrl.DetailToggleButton.Content = & $getToggleText $open
+        & $safeCall {
+            $open = [bool]$ctrl.DetailToggleButton.IsChecked
+            $ctrl.DetailBox.Visibility = $(if ($open) { "Visible" } else { "Collapsed" })
+            $ctrl.DetailToggleButton.Content = & $getToggleText $open
+        }
     }.GetNewClosure()
     $ctrl.DetailToggleButton.Add_Checked($applyToggle)
     $ctrl.DetailToggleButton.Add_Unchecked($applyToggle)
     # うっかり Enter で終了しないよう、既定は［今回は終了しない］
-    $dialog.Add_ContentRendered({ $ctrl.LeftoverCancelButton.Focus() | Out-Null }.GetNewClosure())
+    $dialog.Add_ContentRendered({ & $safeCall { $ctrl.LeftoverCancelButton.Focus() | Out-Null } }.GetNewClosure())
     $null = showOwnedDialog $dialog
     return $chosen.Value
 }

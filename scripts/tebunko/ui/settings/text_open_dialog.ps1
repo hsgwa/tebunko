@@ -374,7 +374,8 @@ function showTextOpenDialog {
 
     # 選び・絞り込みが変わったら、一覧の見せ方を直す（ハンドラは関数を名前で呼ばず、実体を変数に取って & で呼ぶ）
     $refresh = ${function:updateTextOpenDialogView}
-    $onChange = { & $refresh $ctx }.GetNewClosure()
+    $safeCall = ${function:safe}
+    $onChange = { & $safeCall { & $refresh $ctx } }.GetNewClosure()
     foreach ($rowControl in $ctx.Rows) {
         foreach ($radio in $rowControl.Radios.Values) {
             $radio.Add_Checked($onChange)
@@ -388,17 +389,19 @@ function showTextOpenDialog {
     # ［既定に戻す］: 行を既定の開き方にするだけ（保存は［OK］）
     $defaults = @(getTextOpenRows @())
     $ctrl.TextExtResetButton.Add_Click({
-        for ($i = 0; $i -lt $ctx.Rows.Count; $i++) {
-            $ctx.Rows[$i].Radios[$defaults[$i].Way].IsChecked = $true
+        & $safeCall {
+            for ($i = 0; $i -lt $ctx.Rows.Count; $i++) {
+                $ctx.Rows[$i].Radios[$defaults[$i].Way].IsChecked = $true
+            }
         }
     }.GetNewClosure())
     # エディタの行（ハンドラは関数を名前で呼ばず、実体を変数に取って & で呼ぶ）
     $changeEditor = ${function:changeTextEditorInDialog}
     $resetEditor = ${function:resetTextEditorInDialog}
-    $ctrl.TextExtEditorChangeButton.Add_Click({ & $changeEditor $ctrl }.GetNewClosure())
-    $ctrl.TextExtEditorResetButton.Add_Click({ & $resetEditor $ctrl }.GetNewClosure())
+    $ctrl.TextExtEditorChangeButton.Add_Click({ & $safeCall { & $changeEditor $ctrl } }.GetNewClosure())
+    $ctrl.TextExtEditorResetButton.Add_Click({ & $safeCall { & $resetEditor $ctrl } }.GetNewClosure())
     $dialog = $ctrl.Dialog
-    $ctrl.TextExtOkButton.Add_Click({ $dialog.DialogResult = $true }.GetNewClosure())
+    $ctrl.TextExtOkButton.Add_Click({ & $safeCall { $dialog.DialogResult = $true } }.GetNewClosure())
     & $refresh $ctx
 
     if ($true -ne (showOwnedDialog $dialog)) {

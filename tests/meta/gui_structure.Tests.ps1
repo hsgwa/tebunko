@@ -95,7 +95,7 @@ Describe "失敗の扱い" -Tag Meta {
 
     It "守りなしの、閉じ込めのハンドラを増やさない" {
         $handlers = @(findGuiUnguardedClosureHandlers (getStructure))
-        $handlers.Count | Should -Be 18 -Because (getBaselineReason "閉じ込めのハンドラの中の失敗は、何も知らせずに次の文へ進む。実体を変数に取った safe で包む" $handlers)
+        $handlers.Count | Should -Be 0 -Because (getBaselineReason "閉じ込めのハンドラの中の失敗は、何も知らせずに次の文へ進む。実体を変数に取った safe で包む" $handlers)
     }
 
     It "守りなしの、閉じ込めでないハンドラを増やさない" {

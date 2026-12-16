@@ -115,10 +115,14 @@ function showMessageDialog {
     }
     $panel = $dialog.FindName("ButtonPanel")
     $chosen = @{ Value = getMessageCloseResult $buttons }  # ボタンの Click から書き換えるため、入れ物ごとクロージャに渡す
+    # 閉じ込めのハンドラの中からは関数が見えないため、守り（safe）の実体を変数に取って & で呼ぶ
+    $safeCall = ${function:safe}
     $onClick = {
         param ($sender, $e)
-        $chosen.Value = $sender.Tag
-        $dialog.DialogResult = $true
+        & $safeCall {
+            $chosen.Value = $sender.Tag
+            $dialog.DialogResult = $true
+        }
     }.GetNewClosure()
     $focusTarget = $null
     foreach ($spec in (getMessageButtons $buttons $default)) {
@@ -134,7 +138,7 @@ function showMessageDialog {
         $button.Add_Click($onClick)
         $panel.Children.Add($button) | Out-Null
     }
-    $dialog.Add_ContentRendered({ if ($null -ne $focusTarget) { $focusTarget.Focus() | Out-Null } }.GetNewClosure())
+    $dialog.Add_ContentRendered({ & $safeCall { if ($null -ne $focusTarget) { $focusTarget.Focus() | Out-Null } } }.GetNewClosure())
     $null = showOwnedDialog $dialog
     return [System.Windows.MessageBoxResult]$chosen.Value
 }
@@ -251,10 +255,13 @@ function showWaitDialog {
         $handle[$name] = $dialog.FindName($name)
     }
     $handle.HeadingText.Text = $heading
+    $safeCall = ${function:safe}  # 閉じ込めのハンドラの中からは関数が見えないため、実体を変数に取って & で呼ぶ
     $dialog.Add_Closing({
         param ($sender, $e)
-        if ($handle.Open) {
-            $e.Cancel = $true  # 待つ間は閉じさせない（Alt+F4 でも）
+        & $safeCall {
+            if ($handle.Open) {
+                $e.Cancel = $true  # 待つ間は閉じさせない（Alt+F4 でも）
+            }
         }
     }.GetNewClosure())
     updateWaitDialog $handle @{ Description = $description; Countdown = $countdown; ButtonText = $buttonText; Indeterminate = $indeterminate; Value = $value }
@@ -371,10 +378,10 @@ function showConfirm {
         $ctrl.HintText.Visibility = "Visible"
     }
 
+    $safeCall = ${function:safe}  # 閉じ込めのハンドラの中からは関数が見えないため、実体を変数に取って & で呼ぶ
     $onChoice = {
         param ($sender, $e)
-        $chosen.Value = $sender.Tag
-        $dialog.DialogResult = $true
+        & $safeCall { $chosen.Value = $sender.Tag; $dialog.DialogResult = $true }
     }.GetNewClosure()
     $focusTarget = $null
     $cautious = $false
@@ -405,7 +412,7 @@ function showConfirm {
         $focusTarget = $cancel
     }
 
-    $dialog.Add_ContentRendered({ $focusTarget.Focus() | Out-Null }.GetNewClosure())
+    $dialog.Add_ContentRendered({ & $safeCall { $focusTarget.Focus() | Out-Null } }.GetNewClosure())
     $null = showOwnedDialog $dialog
     return $chosen.Value
 }
@@ -445,9 +452,14 @@ function showErrorDialog {
     if ($logFile -ne "") {
         $open = New-Object System.Windows.Controls.Button
         $open.Content = "ログを開く"
+        # 閉じ込めのハンドラの中からは関数が見えないため、守り（safe）の実体を変数に取って & で呼ぶ。
+        # 閉じ込めの中は $ErrorActionPreference が Continue のままなので、命令の失敗を守りで受けるよう -ErrorAction Stop を付ける
+        $safeCall = ${function:safe}
         $open.Add_Click({
-            if (Test-Path -LiteralPath $logFile) {
-                Start-Process -FilePath "$env:SystemRoot\System32\notepad.exe" -ArgumentList "`"$logFile`""
+            & $safeCall {
+                if (Test-Path -LiteralPath $logFile) {
+                    Start-Process -FilePath "$env:SystemRoot\System32\notepad.exe" -ArgumentList "`"$logFile`"" -ErrorAction Stop
+                }
             }
         }.GetNewClosure())
         $panel.Children.Add($open) | Out-Null

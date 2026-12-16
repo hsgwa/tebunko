@@ -142,6 +142,7 @@ flowchart TD
 - `reportUnexpectedError` は、ステータスとダイアログを出せなくても、例外を外へ出さない。出せなかったことを記録して終わる。
 - 捕まえていない例外の道（`registerUnhandledErrorHandler`）は、書き忘れと WPF の中の例外の受け皿として残す。抑え方と記録の型は `safeQuiet` と同じにする。
 - 閉じ込めのブロックの中では、`scripts/` の関数を名前で呼ばない。閉じ込めの中からは関数が見えず、止めない誤りになって、黙って何もしない（`safe` も同じ）。実体を変数に取って（`${function:safe}`）、`&` で呼ぶ。
+    - 閉じ込めの中は `$ErrorActionPreference` が Continue のまま。cmdlet の失敗を守りで受けるには `-ErrorAction Stop` を付ける。
 - `init<名前>State`・`register<名前>Events`・`start<名前>Services` の失敗は、起動の失敗にする。読み込む側は 1 つずつ握らない（半分だけ用意できた画面を開かない）。起動口 `gui.ps1` の `catch` が受けて、`reportStartupFailure` で知らせる。
 - 閉じる処理は、知らせる処理が失敗しても、閉じ方の分岐へ必ず進む（[閉じるときの順番](../structure/closing.md#閉じるときの順番)）。
 
@@ -174,7 +175,7 @@ flowchart TD
 | `$ui` の名前 | `$ui.<名前>` に、`$ui` に入れる所がある。`FindName` で入れる名前は、XAML に `x:Name` がある | 0 |
 | 失敗の扱い | 閉じ込め（`GetNewClosure`）のブロックの中で、`scripts/` の関数を名前で呼ぶ所 | 0 |
 | 〃 | 守りなしのタイマー | 0 |
-| 〃 | 守りなしの、閉じ込めのハンドラの数 | 基準の数 |
+| 〃 | 守りなしの、閉じ込めのハンドラ | 0 |
 | 〃 | 守りなしの、閉じ込めでないハンドラの数 | 基準の数 |
 | 〃 | 守り（`safe`・`try`）の外にも文があるハンドラの数 | 基準の数 |
 | 〃 | 何も残さない `catch`（本体が空か、`Write-Verbose`・`Write-Debug` だけ）の数 | 基準の数 |
