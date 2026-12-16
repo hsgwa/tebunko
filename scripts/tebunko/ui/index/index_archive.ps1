@@ -2,7 +2,7 @@
 
 function startIndexArchiveJob {
     # エクスポート・インポートを別スレッドで行う。終わるまでインデックスの操作・インデックス作成の開始・
-    # もう一方のエクスポート・インポート・ワークスペースの変更はできないようにする（$script:archiveBusy）。
+    # もう一方のエクスポート・インポート・ワークスペースの変更はできないようにする（仕事の旗の Archive。shell\app_flags.ps1）。
     # scriptBlock（2 つ目の引数）はこの関数が startJob に渡す、裏で動く仕事。
     # tests/meta/ui_thread_io.Tests.ps1 の getStartJobExcludedRanges が、この 2 つ目の引数を startJob の 1 つ目と同じ扱いで除く
     param (
@@ -17,7 +17,7 @@ function startIndexArchiveJob {
 
     markTrace "archive" "${operation}: 始め"
     $script:archiveTraceProgress = $false
-    $script:archiveBusy = $true
+    setJobFlag "Archive" $true
     $script:archiveJobOperation = $operation
     $script:archiveJobOnSuccess = $onSuccess
     updateIndexingButton
@@ -28,7 +28,7 @@ function startIndexArchiveJob {
     startJob $scriptBlock $arguments {
         param ($output, $errorText)
         markTrace "archive" "$($script:archiveJobOperation): 裏の仕事の終わり"
-        $script:archiveBusy = $false
+        setJobFlag "Archive" $false
         stopImportProgress
         setExportingRows @()
         if ($errorText) {
@@ -172,7 +172,7 @@ function newExportIndex {
 }
 
 function startExportSizeCount {
-    # エクスポートのダイアログを開く前に、zip に入れる大きさを別スレッドで数える（数える間は archiveBusy で他の操作を止める）。
+    # エクスポートのダイアログを開く前に、zip に入れる大きさを別スレッドで数える（数える間は仕事の旗の Archive で他の操作を止める）。
     # 数え終えたら continueExport がダイアログを開く。対象は script スコープの入れ物に置いて渡す
     # （GetNewClosure() したスクリプトブロックから名前で関数を呼べない環境があるため、閉じ込めない）
     param (

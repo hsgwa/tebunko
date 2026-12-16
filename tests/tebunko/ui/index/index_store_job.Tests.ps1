@@ -2,6 +2,8 @@
 # 画面と裏の列は偽物にする。ワークスペースが共有フォルダにある場面は、実在しない UNC のパスで表す。
 BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\shell\app_flags.ps1"
+    initAppFlagsState   # 仕事の旗の入れ物（どれも下りた状態）
 
     $script:calls = New-Object System.Collections.Generic.List[string]
     $script:statuses = New-Object System.Collections.Generic.List[string]
@@ -16,7 +18,7 @@ BeforeAll {
         param ([scriptblock]$scriptBlock, [object[]]$arguments, [scriptblock]$onDone, [string]$queue = "default")
         $script:jobs.Add(@{ ScriptBlock = $scriptBlock; Arguments = $arguments; OnDone = $onDone; Queue = $queue })
     }
-    function updateIndexingButton { $script:calls.Add("updateIndexingButton:$($script:indexBusy)") }
+    function updateIndexingButton { $script:calls.Add("updateIndexingButton:$((testJobFlag "IndexStore"))") }
     function saveTargets { $script:calls.Add("saveTargets") }
     function refreshIndexViews { $script:calls.Add("refreshIndexViews") }
     function loadTargets { $script:calls.Add("loadTargets") }
@@ -103,7 +105,7 @@ Describe "applyIndexEdit" -Tag Unit {
         $script:calls.Clear()
         $script:statuses.Clear()
         $script:jobs.Clear()
-        $script:indexBusy = $false
+        setJobFlag "IndexStore" $false
         $script:workspace = newTestWorkspace @{} "\\fileserver\共有\ws\work"
         $script:item = newItem "営業" "\\fileserver\共有\営業"
         $script:other = newItem "技術" "\\fileserver\共有\技術"
@@ -120,8 +122,8 @@ Describe "applyIndexEdit" -Tag Unit {
         Should -Invoke catalogRename -Times 0
         $script:jobs.Count | Should -Be 1
         $script:jobs[0].Queue | Should -Be "network"
-        $script:indexBusy | Should -Be $true
-        (getIndexJobBlocker $false $script:indexBusy $false) | Should -Not -Be ""
+        (testJobFlag "IndexStore") | Should -Be $true
+        (getIndexJobBlocker $false (testJobFlag "IndexStore") $false) | Should -Not -Be ""
         $script:statuses[0] | Should -Be (getIndexStoreJobStatus "rename" "営業" "営業部")
     }
 
@@ -135,7 +137,7 @@ Describe "applyIndexEdit" -Tag Unit {
         & $script:jobs[0].OnDone @() ""
 
         $item.Name | Should -Be "営業部"
-        $script:indexBusy | Should -Be $false
+        (testJobFlag "IndexStore") | Should -Be $false
         $script:calls | Should -Contain "saveTargets"
         $script:calls | Should -Contain "refreshIndexViews"
         $script:calls | Should -Contain "requestGramBuild:open" -Because "古い名前の gram 索引は消えたので、新しい名前の分を裏で作る"
@@ -162,7 +164,7 @@ Describe "applyIndexEdit" -Tag Unit {
         & $script:jobs[0].OnDone @() "届きません"
 
         $item.Name | Should -Be "営業"
-        $script:indexBusy | Should -Be $false
+        (testJobFlag "IndexStore") | Should -Be $false
         $script:statuses[$script:statuses.Count - 1] | Should -Be "インデックス [営業] の名前の変更に失敗しました：届きません"
         $script:calls | Should -Contain "loadTargets"
         $script:calls | Should -Contain "refreshIndexViews"
@@ -220,7 +222,7 @@ Describe "applyIndexEdit" -Tag Unit {
         & $script:jobs[0].OnDone @(@{ SourceFolderError = "届きません" }) ""
 
         $item.Name | Should -Be "営業部"
-        $script:indexBusy | Should -Be $false
+        (testJobFlag "IndexStore") | Should -Be $false
         $script:calls | Should -Contain "saveTargets"
         $script:calls | Should -Not -Contain "loadTargets"
         $script:statuses[$script:statuses.Count - 1] | Should -Be (getSourceFolderFileFailedStatus "届きません")
@@ -250,7 +252,7 @@ Describe "applyIndexEdit" -Tag Unit {
         { & $script:jobs[0].OnDone @() "" } | Should -Throw "*後始末の失敗*"
 
         $script:closed | Should -Be 1
-        $script:indexBusy | Should -Be $false
+        (testJobFlag "IndexStore") | Should -Be $false
     }
 
     It "失敗の結果でも、待っていた閉じる操作は進め、閉じる確認の印は戻す" {
@@ -309,7 +311,7 @@ Describe "applyIndexEdit" -Tag Unit {
         $script:calls | Should -Contain "refreshIndexViews"
         # 記録の書き直しだけが裏に出る（改名の仕事ではない）
         $script:jobs.Count | Should -Be 1
-        $script:indexBusy | Should -Be $false
+        (testJobFlag "IndexStore") | Should -Be $false
     }
 
     It "変わったところが無ければ、何もしない" {
@@ -325,7 +327,7 @@ Describe "startIndexStoreJob（削除）" -Tag Unit {
         $script:calls.Clear()
         $script:statuses.Clear()
         $script:jobs.Clear()
-        $script:indexBusy = $false
+        setJobFlag "IndexStore" $false
         $script:workspace = newTestWorkspace @{} "\\fileserver\共有\ws\work"
     }
 
@@ -333,12 +335,12 @@ Describe "startIndexStoreJob（削除）" -Tag Unit {
         startIndexStoreJob "delete" "営業" "" @() { setStatus "済み" }
 
         $script:jobs[0].Queue | Should -Be "network"
-        $script:indexBusy | Should -Be $true
+        (testJobFlag "IndexStore") | Should -Be $true
         $script:statuses[0] | Should -Be (getIndexStoreJobStatus "delete" "営業" "")
 
         & $script:jobs[0].OnDone @() ""
 
-        $script:indexBusy | Should -Be $false
+        (testJobFlag "IndexStore") | Should -Be $false
         $script:statuses[$script:statuses.Count - 1] | Should -Be "済み"
         $script:calls | Should -Contain "refreshIndexViews"
     }
@@ -401,7 +403,7 @@ Describe "deleteIndex（1 件の削除）" -Tag Unit {
         $script:calls.Clear()
         $script:statuses.Clear()
         $script:jobs.Clear()
-        $script:indexBusy = $false
+        setJobFlag "IndexStore" $false
         $script:closeAfterIndexJob = $false
         $script:workspace = newTestWorkspace @{} "\\fileserver\共有\ws\work"
         $script:item = newItem "営業" "\\fileserver\共有\営業"
@@ -477,7 +479,7 @@ Describe "deleteIndex（1 件の削除）" -Tag Unit {
         $script:calls | Should -Not -Contain "saveTargets"
         $script:calls | Should -Not -Contain "updateIndexSourceFile"
         $script:statuses[$script:statuses.Count - 1] | Should -Be "インデックス [営業] の削除に失敗しました：ワークスペースに接続できません"
-        $script:indexBusy | Should -Be $false
+        (testJobFlag "IndexStore") | Should -Be $false
     }
 }
 
@@ -486,7 +488,7 @@ Describe "deleteIndexes（複数削除）" -Tag Unit {
         $script:calls.Clear()
         $script:statuses.Clear()
         $script:jobs.Clear()
-        $script:indexBusy = $false
+        setJobFlag "IndexStore" $false
         $script:closeAfterIndexJob = $false
         $script:targetItems = New-Object System.Collections.Generic.List[object]
         function testIndexOperable { param($operation) $true }
@@ -507,7 +509,7 @@ Describe "deleteIndexes（複数削除）" -Tag Unit {
 
         $script:jobs.Count | Should -Be 1
         $script:jobs[0].Queue | Should -Be $expected
-        $script:indexBusy | Should -Be $true
+        (testJobFlag "IndexStore") | Should -Be $true
     }
 
     It "削除の途中で閉じようとして待っていたなら、終わってから閉じる" {
@@ -520,7 +522,7 @@ Describe "deleteIndexes（複数削除）" -Tag Unit {
         & $script:jobs[0].OnDone @() ""
 
         $script:closed | Should -Be 1
-        $script:indexBusy | Should -Be $false
+        (testJobFlag "IndexStore") | Should -Be $false
     }
 
     It "閉じるのを待っているときは、結果のダイアログを出さずに閉じ、失敗があればステータスに残す" {

@@ -24,7 +24,7 @@ function requestGramBuild {
     $state = $script:gramBuild
     $sinceFinish = if ($null -eq $state.FinishedAt) { $null } else { ((Get-Date) - $state.FinishedAt).TotalSeconds }
     $onNetwork = ((getWorkspaceJobQueue @($workspace.Dir)) -eq "network")
-    $action = getGramBuildAction $reason $onNetwork ([bool](isIndexingOrPreparing)) ([bool]$script:workspaceMoving) $state.Running $sinceFinish
+    $action = getGramBuildAction $reason $onNetwork ([bool](isIndexingOrPreparing)) (testJobFlag "Moving") $state.Running $sinceFinish
     if ($action -eq "queue") {
         $state.Pending = selectGramBuildPending $state.Pending $reason
         return

@@ -2,6 +2,8 @@
 # 画面と裏の列は偽物にする。ワークスペースが共有フォルダにある場面は、実在しない UNC のパスで表す。
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\shell\app_flags.ps1"
+    initAppFlagsState   # 仕事の旗の入れ物（どれも下りた状態）
 
     $script:statuses = New-Object System.Collections.Generic.List[string]
     $script:jobs = New-Object System.Collections.Generic.List[object]
@@ -27,6 +29,7 @@ BeforeAll {
     }
 
     . "${scriptsDir}\tebunko\ui\indexing_view.ps1"
+    . "${scriptsDir}\tebunko\ui\index\index_edit_view.ps1"   # 開始の可否（getJobGates）
 
     # 画面の型を使うファイルは読み込まず、必要な関数だけを取り出す
     # （dot-source は、この場の scope で行う）
@@ -57,7 +60,7 @@ Describe "startIndexing" -Tag Unit {
         $script:continued.Clear()
         $script:buttonUpdates = 0
         $script:indexingSession = $null
-        $script:indexingPreparing = $false
+        setJobFlag "Preparing" $false
         Mock getWorkspaceBlockMessage { "" }
     }
 
@@ -74,7 +77,7 @@ Describe "startIndexing" -Tag Unit {
             Should -Invoke getLegacyIndexState -Times 0
             $script:jobs.Count | Should -Be 1
             $script:jobs[0].Queue | Should -Be "network"
-            $script:indexingPreparing | Should -Be $true
+            (testJobFlag "Preparing") | Should -Be $true
             (isIndexingOrPreparing) | Should -Be $true
             $script:buttonUpdates | Should -BeGreaterThan 0
             $script:statuses[0] | Should -Be (getWorkspaceCheckingStatus)
@@ -115,7 +118,7 @@ Describe "startIndexing" -Tag Unit {
 
             & $script:jobs[0].OnDone @(@{ Unreachable = $false; LegacyState = @{ HasLegacyIndex = $false } }) ""
 
-            $script:indexingPreparing | Should -Be $false
+            (testJobFlag "Preparing") | Should -Be $false
             $script:continued.Count | Should -Be 1
             $script:continued[0].OnlyNames | Should -Be @("営業")
             $script:statuses[$script:statuses.Count - 1] | Should -Be ""
@@ -126,7 +129,7 @@ Describe "startIndexing" -Tag Unit {
 
             & $script:jobs[0].OnDone @(@{ Unreachable = $true; LegacyState = $null }) ""
 
-            $script:indexingPreparing | Should -Be $false
+            (testJobFlag "Preparing") | Should -Be $false
             $script:continued.Count | Should -Be 0
             $script:statuses[$script:statuses.Count - 1] | Should -Be "ワークスペースに接続できません：\\fileserver\共有\ws"
         }
@@ -136,7 +139,7 @@ Describe "startIndexing" -Tag Unit {
 
             & $script:jobs[0].OnDone @() "届きません"
 
-            $script:indexingPreparing | Should -Be $false
+            (testJobFlag "Preparing") | Should -Be $false
             $script:continued.Count | Should -Be 0
             $script:statuses[$script:statuses.Count - 1] | Should -BeLike "ワークスペースに接続できません：*"
         }
@@ -150,7 +153,7 @@ Describe "startIndexing" -Tag Unit {
             startIndexing @("営業")
 
             $script:jobs.Count | Should -Be 0
-            $script:indexingPreparing | Should -Be $false
+            (testJobFlag "Preparing") | Should -Be $false
             $script:continued.Count | Should -Be 1
             $script:continued[0].OnlyNames | Should -Be @("営業")
         }
@@ -164,7 +167,7 @@ Describe "startIndexing" -Tag Unit {
 
         $script:jobs.Count | Should -Be 0
         $script:continued.Count | Should -Be 0
-        $script:indexingPreparing | Should -Be $false
+        (testJobFlag "Preparing") | Should -Be $false
     }
 }
 
@@ -418,7 +421,7 @@ Describe "確認での取り込む拡張子の変更と、始め直し" -Tag Uni
         $script:indexingRecounting = $false
         $script:indexingOnlyNames = @("売上")
         $script:indexingSession = $null
-        $script:indexingPreparing = $false
+        setJobFlag "Preparing" $false
         $window = [pscustomobject]@{ DialogResult = $null }
         $planRow = [pscustomobject]@{ インデックス名 = "売上"; 区分 = ${planKindIngest}; TextExtensionCounts = @{ ".log" = 5 } }
         $script:confirmDialog = @{ Window = $window; Plan = @($planRow); TextExcludes = @{ "売上" = @(".log") } }
@@ -480,14 +483,14 @@ Describe "確認での取り込む拡張子の変更と、始め直し" -Tag Uni
         $script:indexingRestart | Should -BeNullOrEmpty
     }
 
-    It "一覧の読み込みが続いている（targetsNaming。ネットワークのワークスペース）間は、すぐには呼ばず、待つ関数に任せる（更新の流れが消えない）" {
+    It "一覧の読み込みが続いている（仕事の旗の Naming。ネットワークのワークスペース）間は、すぐには呼ばず、待つ関数に任せる（更新の流れが消えない）" {
         Mock waitAndRestartIndexing {}
         $script:indexingRestart = @{ OnlyNames = @("売上") }
-        $script:targetsNaming = $true
+        setJobFlag "Naming" $true
         try {
             restartIndexingIfRequested 2
         } finally {
-            $script:targetsNaming = $false
+            setJobFlag "Naming" $false
         }
 
         Should -Invoke startIndexing -Times 0
@@ -537,8 +540,8 @@ Describe "確認での取り込む拡張子の変更と、始め直し" -Tag Uni
 Describe "startIndexing（行の進み具合の控え）" -Tag Unit {
     It "新しい回の始めで、行に置いた割合の控えを消す" {
         $script:indexingSession = $null
-        $script:indexingPreparing = $false
-        $script:targetsNaming = $false
+        setJobFlag "Preparing" $false
+        setJobFlag "Naming" $false
         $script:indexRowsPercent = 45
         $script:workspace = newTestWorkspace @{ Dir = "\\fileserver\共有\ws" }
         Mock getWorkspaceBlockMessage { "" }
