@@ -5,6 +5,8 @@ BeforeAll {
 
     $fake = @{ Jobs = (New-Object System.Collections.Generic.List[object]); Errors = (New-Object System.Collections.Generic.List[object]); Indexing = $false }
     function isIndexingOrPreparing { return $fake.Indexing }
+    # 画面の共通部品（shared/ui/shell.ps1）の代わり。終わった仕事を受け取る
+    function pollBackgroundQueue { param ($queue) return $queue.Poll() }
     function writeErrorLog {
         param ([string]$context, $record, [string[]]$lines = @())
         $fake.Errors.Add(@{ Context = $context; Lines = $lines })

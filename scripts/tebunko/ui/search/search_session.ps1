@@ -307,4 +307,4 @@ function finishSearch {
 
 # 検索結果を表に移す 1 回あたりの時間（ミリ秒）。タイマーの間隔（100 ミリ秒）より短くし、その間も画面が操作できるようにする
 ${searchPumpMilliseconds} = 60
-$script:searchTimer = newTimer 100 { safe { pumpSearch } }
+$script:searchTimer = newTimer 100 { safeQuiet { pumpSearch } }
