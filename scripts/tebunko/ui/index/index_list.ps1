@@ -19,8 +19,6 @@ $script:loadingTargets = $false
 $script:targetsLoadRequest = @{ Value = 0 }  # 一覧の読み込みの依頼番号（新しい依頼が出たら、前の依頼の結果は捨てる）
 $script:leftoverIndexes = @()  # ワークスペースに残っているインデックスの「名前と前回のフォルダの組」（getWorkspaceIndexFolders）。名前を付ける入口が使う
 $script:leftoverJobDir = $null  # 上を最後に読み始めたときのワークスペース（$workspace.Dir）
-$script:indexingPreparing = $false  # インデックス作成を始める前に、ネットワークのワークスペースを裏で確かめている間
-$script:indexBusy = $false  # 前のインデックスの削除・名前の変更中（別スレッド）。getIndexJobBlocker に [bool] で渡すため、$null のままにしない
 # 行のチェック（一時の選択。保存しない）の状態が変わったら、行の値と画面の表示を合わせる（Checked・Unchecked。
 # ToggleButton の状態が変わったときに出る、バブルするイベント）。マウスの Click だけでなく、UI オートメーションの
 # TogglePattern（キーボード操作も同様）でも状態が変わったときに出るため、どの操作でも拾える。
@@ -52,9 +50,7 @@ $script:indexingStart = $null
 $script:ingestFailed = 0  # インデックス作成中に一覧へ反映済みの失敗件数
 $script:indexingState = $null
 $script:indexSummary = $null
-$script:targetsNaming = $false  # ネットワークのワークスペースで、一覧のインデックス名を裏で決めている間（loadTargets）。この間は一覧が空で、追加・削除・インデックス作成の開始・ワークスペースの変更をしない
-$script:archiveBusy = $false  # エクスポート・インポート中（別スレッド）。settings\settings.ps1 の testWorkspaceChangeable も見る
-$script:workspaceMoving = $false  # ワークスペースの中身を移している間（別スレッド。settings\settings.ps1 の startWorkspaceMove）。indexBusy とは分ける。閉じるのは移し終わるまで待つ
+# 仕事の旗（作成の前の確かめ中・削除と名前の変更中・名前の決定中・エクスポートとインポート中・ワークスペースの移動中）は shell\app_flags.ps1 が持つ
 $script:closeAfterWorkspaceMove = $false  # 移している間に窓を閉じようとした（移し終わったら閉じる）
 $script:archiveJobOperation = ""
 $script:archiveJobOnSuccess = $null
@@ -66,7 +62,7 @@ function isIndexing {
 function isIndexingOrPreparing {
     # インデックス作成が動いている、または始める前にワークスペースを確かめている間（startIndexing）。
     # どちらの間も、インデックスの操作・ワークスペースの変更・次のインデックス作成の開始はしない
-    return (isIndexing) -or [bool]$script:indexingPreparing
+    return (isIndexing) -or (testJobFlag "Preparing")
 }
 
 function getCurrentIndexJobBlocker {
@@ -78,7 +74,7 @@ function getCurrentIndexJobBlocker {
         [bool]$indexerUnchecked = $false
     )
 
-    return (getIndexJobBlocker ((isIndexingOrPreparing) -or $extraIndexing) ([bool]$script:indexBusy) ([bool]$script:archiveBusy) ([bool]$script:targetsNaming) ([bool]$script:workspaceMoving) $indexerUnchecked)
+    return (getCurrentJobGates $extraIndexing $indexerUnchecked).Blocker
 }
 
 $script:folderCheckRunning = $false
@@ -196,14 +192,14 @@ function loadTargets {
     # 終わるまで一覧は空のまま（数に比例する読み書きや、届かない場所で画面のスレッドが止まらないように）
     $requestBox = $script:targetsLoadRequest
     $requestBox.Value++
-    $script:targetsNaming = $false
+    setJobFlag "Naming" $false
     # 読み直しても、チェック（一時の選択）は名前で引き継ぐ
     $checkedNames = @(getIndexCheckedItems @($script:targetItems) | ForEach-Object { $_.Name })
     $folders = @(getTargetFolders)
     if (@($folders | Where-Object { $_ -and !$_.Name }).Count -gt 0) {
         $script:targetItems.Clear()
         # 名前が決まって一覧を読み込み直すまで、ほかの操作を止める（空の一覧に保存して、設定のほかのインデックスを消さないため）
-        $script:targetsNaming = $true
+        setJobFlag "Naming" $true
         try {
             updateIndexListView
             updateIndexingButton
@@ -224,7 +220,7 @@ function loadTargets {
             }.GetNewClosure() (getWorkspaceJobQueue $workspace.Dir)
         } catch {
             # 裏の仕事を出せなかったときは、印を戻す（残ると、ほかの操作が止まったままになる）
-            $script:targetsNaming = $false
+            setJobFlag "Naming" $false
             throw
         }
         return
@@ -266,7 +262,7 @@ function finishTargetsNaming {
         [string[]]$checkedNames
     )
 
-    $script:targetsNaming = $false
+    setJobFlag "Naming" $false
     if ($errorText) {
         setStatus (getIndexNamingFailedStatus $errorText)
     }

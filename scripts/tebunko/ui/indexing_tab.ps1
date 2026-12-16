@@ -288,7 +288,7 @@ function startIndexing {
         [string[]]$onlyNames = @()
     )
 
-    if ((isIndexingOrPreparing) -or $script:targetsNaming) {
+    if (!(getCurrentJobGates).IndexingStartAllowed) {
         return
     }
     markTrace "index" "開始の押下"
@@ -307,7 +307,7 @@ function startIndexing {
         return
     }
 
-    $script:indexingPreparing = $true
+    setJobFlag "Preparing" $true
     updateIndexingButton
     setStatus (getWorkspaceCheckingStatus)
     $finish = ${function:finishWorkspaceCheck}   # 終わったときの処理は、関数を変数に取って呼ぶ（クロージャからは関数の名前を引けないため）
@@ -332,7 +332,7 @@ function finishWorkspaceCheck {
         [string[]]$onlyNames
     )
 
-    $script:indexingPreparing = $false
+    setJobFlag "Preparing" $false
     updateIndexingButton
     $result = @($output)[0]
     if ($errorText -or $null -eq $result -or $result.Unreachable) {
@@ -677,7 +677,7 @@ function restartIndexingIfRequested {
     if ($null -eq $request -or $exitCode -eq 1) {
         return
     }
-    if ($script:targetsNaming) {
+    if (testJobFlag "Naming") {
         # ネットワークのワークスペースでは、終わった回のあとの一覧の読み込み（インデックス名の割り当て）が裏で続いていて、
         # 今 startIndexing を呼ぶと黙って断られ、更新の流れが消える。終わるまで待ってから始め直す
         waitAndRestartIndexing @($request.OnlyNames)
@@ -694,13 +694,13 @@ function startIndexingForRestart {
 
     $script:indexingRecounting = $true
     startIndexing -onlyNames @($onlyNames)
-    if ($null -eq $script:indexingSession -and -not $script:indexingPreparing) {
+    if ($null -eq $script:indexingSession -and -not (testJobFlag "Preparing")) {
         $script:indexingRecounting = $false   # 始められなかった（ほかの操作の最中など）
     }
 }
 
 function waitAndRestartIndexing {
-    # 一覧の読み込みが終わる（targetsNaming が下りる）まで 0.3 秒ごとに見て、終わったら始め直す。最大 45 秒待ち、それでも終わらなければ諦める
+    # 一覧の読み込みが終わる（仕事の旗の Naming が下りる）まで 0.3 秒ごとに見て、終わったら始め直す。最大 45 秒待ち、それでも終わらなければ諦める
     param (
         [string[]]$onlyNames
     )
@@ -713,16 +713,19 @@ function waitAndRestartIndexing {
     $decide = ${function:getIndexingRestartWaitAction}
     $giveUpText = getIndexingRestartGiveUpText
     $notify = ${function:setStatus}
-    $isNaming = { [bool]$script:targetsNaming }
+    $testFlag = ${function:testJobFlag}
+    $safeQuietCall = ${function:safeQuiet}
     $state.Timer = newTimer 300 {
-            $state.Tries++
-            $action = & $decide (& $isNaming) $state.Tries 150
-            if ($action -eq "wait") { return }
-            $state.Timer.Stop()
-            if ($action -eq "start") {
-                try { & $start $state.Names } catch { Write-Verbose "始め直しを始められませんでした" }
-            } else {
-                & $notify $giveUpText
+            & $safeQuietCall {
+                $state.Tries++
+                $action = & $decide (& $testFlag "Naming") $state.Tries 150
+                if ($action -eq "wait") { return }
+                $state.Timer.Stop()
+                if ($action -eq "start") {
+                    try { & $start $state.Names } catch { Write-Verbose "始め直しを始められませんでした" }
+                } else {
+                    & $notify $giveUpText
+                }
             }
         }.GetNewClosure()
     $state.Timer.Start()
@@ -738,7 +741,7 @@ function getIndexingScanText {
     return "更新するファイルを調べています…"
 }
 
-$script:indexingTimer = newTimer 1000 { safe { updateIndexingProgress } }
+$script:indexingTimer = newTimer 1000 { safeQuiet { updateIndexingProgress } }
 
 $ui.IndexFilesButton.Add_Click({ safe { openIndexFilesDialog } })
 $ui.IndexingButton.Add_Click({ safe { startIndexing } })

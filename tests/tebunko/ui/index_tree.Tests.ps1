@@ -30,6 +30,7 @@ BeforeAll {
     }
 
     # 画面の共通部品（shared\ui\shell.ps1）と［検索］の検索条件の画面（ui\search\search_bar.ps1）の代わり
+    function safeQuiet { param ([scriptblock]$block) & $block }
     function safe {
         param ([scriptblock]$block)
         & $block

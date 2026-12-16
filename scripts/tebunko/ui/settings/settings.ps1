@@ -303,14 +303,14 @@ function applyWorkspace {
 function updateMainContentOperable {
     # 移している間は、ナビと中身を操作できなくする（マウス・Tab・Space など、中身の入口をまとめて止める。窓のキーは shell\window_events.ps1 の PreviewKeyDown）。
     # 終わったら必ず戻す（始められなかったとき・失敗のときも）
-    $operable = testMainContentOperable ([bool]$script:workspaceMoving)
+    $operable = testMainContentOperable (testJobFlag "Moving")
     $ui.NavHost.IsEnabled = $operable
     $ui.ContentHost.IsEnabled = $operable
 }
 
 function startWorkspaceMove {
     # 中身を移す・消す処理は、量によっては数十秒かかるため、裏のスレッドで行う（画面のスレッドで行うと「応答なし」になる）。
-    # 動かしている間は待つ間のダイアログを出し、ほかの操作は止める（$script:workspaceMoving。getIndexJobBlocker が見る）。
+    # 動かしている間は待つ間のダイアログを出し、ほかの操作は止める（仕事の旗の Moving。getIndexJobBlocker が見る）。
     # 終わりの処理は finishWorkspaceMove（画面のスレッド）。閉じるのは、移し終わるまで待つ（shell\closing.ps1 の Closing）
     param (
         [string]$mode,       # "use"・"reset"・"move"（WorkspaceMover.ChangeWorkspace の mode）
@@ -319,7 +319,7 @@ function startWorkspaceMove {
     )
 
     markTrace "workspace" "移動の始め ($mode)"
-    $script:workspaceMoving = $true
+    setJobFlag "Moving" $true
     $script:closeAfterWorkspaceMove = $false
     # 検索の司令の検索・書き出し・用意の空の検索を止める（本文インデックス・gram 索引のファイルを読んでいると、移せないため）。
     # 合図を立てるだけで、止まるのを待たない（移す側の moveDirectoryRetry が、掴まれている間は待って試し直す）
@@ -354,7 +354,7 @@ function startWorkspaceMove {
         }.GetNewClosure() (getWorkspaceJobQueue @($previous, $folder))
     } catch {
         # 始められなかった。印を戻し、ダイアログを閉じて、元の画面に戻す
-        $script:workspaceMoving = $false
+        setJobFlag "Moving" $false
         try { updateMainContentOperable } catch { }
         try { closeIndexingWait } catch { }
         try { updateIndexingButton } catch { }
@@ -376,7 +376,7 @@ function finishWorkspaceMove {
 
     markTrace "workspace" "裏の移動の終わり"
     $closeRequested = [bool]$script:closeAfterWorkspaceMove
-    $script:workspaceMoving = $false
+    setJobFlag "Moving" $false
     $script:closeAfterWorkspaceMove = $false
     try { updateMainContentOperable } catch { }
     $outcome = @{ Ok = $false; Warning = "ワークスペースを移した結果を確かめられませんでした。"; Status = ""; Close = $false }

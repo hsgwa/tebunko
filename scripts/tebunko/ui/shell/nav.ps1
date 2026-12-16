@@ -69,7 +69,7 @@ function invokeShortcutAction {
             return $true
         }
         "Refresh" {
-            if (!(testIndexReadAllowed ([bool]$script:workspaceMoving))) {
+            if (!(testIndexReadAllowed (testJobFlag "Moving"))) {
                 return $true
             }
             safe {

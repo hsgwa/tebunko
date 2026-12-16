@@ -38,6 +38,7 @@ BeforeAll {
     }
 
     # イベント処理が使う画面の共通部品（shared\ui\shell.ps1）の代わり。例外はそのまま出す
+    function safeQuiet { param ([scriptblock]$block) & $block }
     function safe {
         param ([scriptblock]$block)
         & $block

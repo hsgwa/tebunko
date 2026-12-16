@@ -3,6 +3,8 @@
 # （本物のキーは、Gui テストが画面を別プロセスで動かすため送れない。キーを決める判断は nav_view.Tests.ps1）
 BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\shell\app_flags.ps1"
+    initAppFlagsState   # 仕事の旗の入れ物（どれも下りた状態）
     . "${scriptsDir}\tebunko\ui\shell\nav_view.ps1"
     . "${scriptsDir}\tebunko\ui\index\index_list_view.ps1"
     . "${scriptsDir}\tebunko\ui\index\index_edit_view.ps1"
@@ -27,6 +29,7 @@ BeforeAll {
         return $fake
     }
 
+    function safeQuiet { param ([scriptblock]$block) & $block }
     function safe { param ([scriptblock]$block) & $block }
     function refreshIndexingState { $global:navLog.Add("refreshIndexingState") }
     function refreshIndexSummary { $global:navLog.Add("refreshIndexSummary") }
@@ -152,12 +155,12 @@ Describe "invokeShortcutAction" -Tag Unit {
     }
 
     It "Refresh は、ワークスペースを移している間は何も読み直さずキーを受ける" {
-        $script:workspaceMoving = $true
+        setJobFlag "Moving" $true
         try {
             (invokeShortcutAction @{ Action = "Refresh"; Screen = "IndexTab" }) | Should -Be $true
             $global:navLog.Count | Should -Be 0
         } finally {
-            $script:workspaceMoving = $false
+            setJobFlag "Moving" $false
         }
     }
 

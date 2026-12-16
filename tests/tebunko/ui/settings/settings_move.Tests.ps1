@@ -2,6 +2,8 @@
 # 移している間のナビ・中身の操作を止める動きのテスト。関数だけをファイルから取り出し、画面の部品は偽物にする。
 BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\shell\app_flags.ps1"
+    initAppFlagsState   # 仕事の旗の入れ物（どれも下りた状態）
     . "${scriptsDir}\tebunko\ui\index\index_edit_view.ps1"
 
     $tokens = $null
@@ -42,7 +44,7 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
         $script:gramBuildResumeAfterMove = $null
         $script:workspace = [pscustomobject]@{ Dir = "C:\前" }
         $script:window = $null
-        $script:workspaceMoving = $false
+        setJobFlag "Moving" $false
         $script:searchService = [pscustomobject]@{ Cancelled = 0 } | Add-Member -MemberType ScriptMethod -Name Cancel -Value { $this.Cancelled++ } -PassThru
     }
     AfterAll {
@@ -50,11 +52,11 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
     }
 
     It "updateMainContentOperable は、移している間だけナビと中身を使えなくする" {
-        $script:workspaceMoving = $true
+        setJobFlag "Moving" $true
         updateMainContentOperable
         $script:ui.NavHost.IsEnabled | Should -BeFalse
         $script:ui.ContentHost.IsEnabled | Should -BeFalse
-        $script:workspaceMoving = $false
+        setJobFlag "Moving" $false
         updateMainContentOperable
         $script:ui.NavHost.IsEnabled | Should -BeTrue
         $script:ui.ContentHost.IsEnabled | Should -BeTrue
@@ -63,14 +65,14 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
     It "startWorkspaceMove は、裏の仕事を始める前にナビと中身を使えなくし、検索の司令の検索・用意の空の検索を止める" {
         startWorkspaceMove "move" "C:\前" "C:\後"
         @($global:moveProbe.EnabledAtStart) | Should -Be @($false, $false)
-        $script:workspaceMoving | Should -BeTrue
+        (testJobFlag "Moving") | Should -BeTrue
         $script:searchService.Cancelled | Should -Be 1
     }
 
     It "startWorkspaceMove は、始められなかったら、印を下ろしてナビと中身を元に戻し、例外を返す" {
         $global:moveProbe.Throw = $true
         { startWorkspaceMove "move" "C:\前" "C:\後" } | Should -Throw
-        $script:workspaceMoving | Should -BeFalse
+        (testJobFlag "Moving") | Should -BeFalse
         $script:ui.NavHost.IsEnabled | Should -BeTrue
         $script:ui.ContentHost.IsEnabled | Should -BeTrue
     }
@@ -80,7 +82,7 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
         @{ name = "失敗"; outcome = @{ Ok = $false; Close = $false; Status = ""; Warning = "移せませんでした" }; throws = $false; expectThrow = $false }
         @{ name = "結果の判断が例外"; outcome = $null; throws = $true; expectThrow = $true }
     ) {
-        $script:workspaceMoving = $true
+        setJobFlag "Moving" $true
         updateMainContentOperable
         $script:ui.NavHost.IsEnabled | Should -BeFalse
         $global:moveProbe.Outcome = $outcome
@@ -91,7 +93,7 @@ Describe "ワークスペースの移動中のナビ・中身の操作" -Tag Uni
         } else {
             finishWorkspaceMove "move" "C:\前" "C:\後" $null ""
         }
-        $script:workspaceMoving | Should -BeFalse
+        (testJobFlag "Moving") | Should -BeFalse
         $script:ui.NavHost.IsEnabled | Should -BeTrue
         $script:ui.ContentHost.IsEnabled | Should -BeTrue
     }
@@ -115,7 +117,7 @@ Describe "ワークスペースを移す裏の仕事" -Tag Io {
         $ui = $script:ui
         $global:moveProbe = @{ EnabledAtStart = $null; Throw = $false; OutcomeThrow = $false; Outcome = $null; Work = $null; GramRequests = (New-Object System.Collections.Generic.List[string]) }
         $script:window = $null
-        $script:workspaceMoving = $false
+        setJobFlag "Moving" $false
         $script:searchService = $null
     }
     AfterAll {

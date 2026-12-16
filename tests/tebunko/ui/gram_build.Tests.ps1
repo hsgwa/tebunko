@@ -2,9 +2,13 @@
 # 裏の列・タイマーは偽物にし、仕事は出さずに依頼を取っておく（テストが finishGramBuild を呼んで、終わったことにする）。
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\shell\app_flags.ps1"
+    initAppFlagsState   # 仕事の旗の入れ物（どれも下りた状態）
 
     $fake = @{ Jobs = (New-Object System.Collections.Generic.List[object]); Errors = (New-Object System.Collections.Generic.List[object]); Indexing = $false }
     function isIndexingOrPreparing { return $fake.Indexing }
+    # 画面の共通部品（shared/ui/shell.ps1）の代わり。終わった仕事を受け取る
+    function pollBackgroundQueue { param ($queue) return $queue.Poll() }
     function writeErrorLog {
         param ([string]$context, $record, [string[]]$lines = @())
         $fake.Errors.Add(@{ Context = $context; Lines = $lines })
@@ -34,7 +38,7 @@ Describe "requestGramBuild・finishGramBuild" -Tag Unit {
         $fake.Jobs.Clear()
         $fake.Errors.Clear()
         $fake.Indexing = $false
-        $script:workspaceMoving = $false
+        setJobFlag "Moving" $false
         $script:workspace = [pscustomobject]@{ Dir = "C:\Users\test\tebunko_ws" }
         $script:gramBuild = @{ Queue = (newFakeQueue); Signal = $null; Running = $false; Pending = $null; FinishedAt = $null; Timer = (newFakeTimer) }
         Mock postGramBuildJob { $fake.Jobs.Add(@{ ScriptBlock = $scriptBlock; Arguments = $arguments }) }
@@ -83,7 +87,7 @@ Describe "requestGramBuild・finishGramBuild" -Tag Unit {
     ) {
         Mock getWorkspaceJobQueue { $queue }
         $fake.Indexing = $indexing
-        $script:workspaceMoving = $moving
+        setJobFlag "Moving" $moving
         requestGramBuild "import"
         $fake.Jobs.Count | Should -Be 0
         $script:gramBuild.Running | Should -BeFalse
@@ -103,7 +107,7 @@ Describe "requestGramBuild・finishGramBuild" -Tag Unit {
 Describe "stopGramBuild・closeGramBuild・pollGramBuild" -Tag Unit {
     BeforeEach {
         $fake.Jobs.Clear()
-        $script:workspaceMoving = $false
+        setJobFlag "Moving" $false
         $script:workspace = [pscustomobject]@{ Dir = "C:\Users\test\tebunko_ws" }
         $script:gramBuild = @{ Queue = (newFakeQueue); Signal = $null; Running = $false; Pending = $null; FinishedAt = $null; Timer = (newFakeTimer) }
         Mock postGramBuildJob { $fake.Jobs.Add(@{ ScriptBlock = $scriptBlock; Arguments = $arguments }) }
