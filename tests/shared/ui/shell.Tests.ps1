@@ -65,8 +65,8 @@ Describe "shell.ps1" -Tag Unit {
         if (Test-Path (getGuiErrorLogFile)) {
             Remove-Item (getGuiErrorLogFile) -Force
         }
-        $script:unhandledErrorTable = [ordered]@{}
-        $script:unhandledDialogShowing = $false
+        $script:repeatedErrorTable = [ordered]@{}
+        $script:unexpectedDialogShowing = $false
         $script:reportUnexpectedErrorNow = { Get-Date }
         $handler = registerUnhandledErrorHandler $dispatcher
     }
@@ -200,6 +200,205 @@ Describe "shell.ps1" -Tag Unit {
             Should -Invoke showErrorDialog -Times 2 -Exactly -ParameterFilter {
                 $heading -eq "予期しないエラーが起きました。" -and $detail -match ": x$" -and $logFile -match "gui_error_log.txt"
             }
+        }
+    }
+
+    Describe "reportUnexpectedError（重ねない・外へ出さない）" {
+        It "ダイアログを出している間に safe が受けた別の失敗は、記録されるがダイアログを重ねない" {
+            $script:dialogCalls = 0
+            Mock showErrorDialog {
+                $script:dialogCalls++
+                if ($script:dialogCalls -gt 1) { return }
+                # ダイアログを出している間も、ほかのタイマーやイベントは動く。入れ子の DispatcherFrame で同じ状況を作る
+                $done = pumpDispatcherUntilDone @({ safe { throw "重なった別の失敗" } })
+                $done | Should -BeTrue
+            }
+
+            safe { throw "最初の失敗" }
+
+            $script:dialogCalls | Should -Be 1
+            getErrorLogHeadingCount | Should -Be 2
+            (Get-Content (getGuiErrorLogFile) -Raw) | Should -Match "重なった別の失敗"
+        }
+
+        It "ダイアログを出せなくても、<Name> の外へ例外が出ず、出せなかったことが記録に残る" -TestCases @(
+            @{ Name = "safe" }
+            @{ Name = "safeQuiet" }
+        ) {
+            param ($Name)
+            Mock showErrorDialog { throw "ダイアログを作れない" }
+
+            { & $Name { throw "元の失敗" } } | Should -Not -Throw
+
+            $log = Get-Content (getGuiErrorLogFile) -Raw
+            $log | Should -Match "元の失敗"
+            $log | Should -Match "ダイアログを作れない"
+        }
+
+        It "ステータスを書けなくても、safe の外へ例外が出ず、ダイアログは出す" {
+            Mock showErrorDialog { }
+            $saved = $script:statusSink
+            try {
+                setStatusSink { param ([string]$text) throw "ステータスを書けない" }
+                { safe { throw "元の失敗" } } | Should -Not -Throw
+            } finally {
+                $script:statusSink = $saved
+            }
+
+            Should -Invoke showErrorDialog -Times 1 -Exactly
+            (Get-Content (getGuiErrorLogFile) -Raw) | Should -Match "ステータスを書けない"
+        }
+    }
+
+    Describe "safeQuiet（繰り返し起きる所の守り）" {
+        It "同じ例外は、ダイアログ 1 回・記録 1 件・ステータス 1 回。60 秒たつと、飛ばした回数を添えて記録する" {
+            Mock showErrorDialog { }
+            $script:reportUnexpectedErrorNow = { $script:fakeNow }
+            $script:fakeNow = Get-Date
+
+            $failing = { throw "繰り返す失敗" }
+            safeQuiet $failing
+            $ui.StatusText.Text | Should -Be "エラーが発生しました：繰り返す失敗"
+            $ui.StatusText.Text = "別の知らせ"
+            safeQuiet $failing
+            safeQuiet $failing
+
+            getErrorLogHeadingCount | Should -Be 1
+            # 繰り返しのたびにステータスを書き直さない（ほかの知らせを上書きし続けない）
+            $ui.StatusText.Text | Should -Be "別の知らせ"
+            Should -Invoke showErrorDialog -Times 1 -Exactly
+
+            $script:fakeNow = $script:fakeNow.AddSeconds(61)
+            safeQuiet $failing
+
+            getErrorLogHeadingCount | Should -Be 2
+            (Get-Content (getGuiErrorLogFile) -Raw) | Should -Match "同じ例外が2回起きました"
+            $ui.StatusText.Text | Should -Be "エラーが発生しました：繰り返す失敗"
+            Should -Invoke showErrorDialog -Times 1 -Exactly
+        }
+
+        It "例外が無ければ、ブロックを 1 回実行するだけ" {
+            Mock showErrorDialog { }
+            $ran = @{ Count = 0 }
+
+            safeQuiet { $ran.Count++ }
+
+            $ran.Count | Should -Be 1
+            getErrorLogHeadingCount | Should -Be 0
+            Should -Invoke showErrorDialog -Times 0 -Exactly
+        }
+
+        It "同じ失敗（<Label>）は、守りで受けても、捕まえていない例外の道に落ちても、同じ型で知らせ、ダイアログは合わせて 1 回" -TestCases @(
+            # スクリプトの throw は、本物の Dispatcher に投げさせる（届く例外が、発生場所つきの ErrorRecord を持つ）
+            @{ Label = "スクリプトの throw"; Fail = { throw "同じ失敗" }; Real = $true }
+            # .NET のメソッドの例外は、例外が持つ ErrorRecord の中が代わりの型（ParentContainsErrorRecordException）になる
+            @{ Label = ".NET のメソッドの例外"; Fail = { [int]::Parse("数字でない") }; Real = $false }
+        ) {
+            param ($Label, $Fail, $Real)
+            $script:details = New-Object System.Collections.Generic.List[string]
+            Mock showErrorDialog { $script:details.Add($detail) }
+
+            safeQuiet { & $Fail }
+            if ($Real) {
+                pumpDispatcherUntilDone @($Fail) | Should -BeTrue
+            } else {
+                $exception = try { & $Fail } catch { $_.Exception }
+                & $handler $null (newFakeUnhandledArgs $exception)
+            }
+
+            $script:details.Count | Should -Be 1
+            (Get-Content (getGuiErrorLogFile) -Raw) | Should -Not -Match "ParentContainsErrorRecordException"
+        }
+    }
+
+    Describe "タイマーの失敗" {
+        BeforeAll {
+            # 条件が立つまで、画面のスレッドを回す（タイマーの Tick を来させる）。遅い機械のため、保険の 20 秒まで待つ
+            function pumpDispatcherUntil {
+                param ([scriptblock]$condition)
+
+                $frame = New-Object System.Windows.Threading.DispatcherFrame
+                $watch = [System.Diagnostics.Stopwatch]::StartNew()
+                $check = New-Object System.Windows.Threading.DispatcherTimer
+                $check.Interval = [TimeSpan]::FromMilliseconds(20)
+                $check.Add_Tick({ if ((& $condition) -or $watch.Elapsed.TotalSeconds -ge 20) { $frame.Continue = $false } }.GetNewClosure())
+                $check.Start()
+                [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+                $check.Stop()
+            }
+        }
+
+        It "startUiWork のタイマーは、Tick が 1 回失敗しても止まらず、仕事を最後まで回す" {
+            Mock showErrorDialog { }
+            # 1 回に 1 件ずつ回す（予算 0）。時計の 3 回目の読み（= 1 回目の Tick の頭）だけ失敗させる
+            $script:clockCalls = 0
+            Mock getUiWorkMilliseconds {
+                $script:clockCalls++
+                if ($script:clockCalls -eq 3) { throw "時計の失敗" }
+                return 0.0
+            }
+            $state = @{ Seen = (New-Object System.Collections.Generic.List[int]); Done = $false }
+
+            try {
+                startUiWork -Name "タイマーの失敗" -Items @(1, 2, 3) -State $state -BudgetMilliseconds 0 -IntervalMilliseconds 10 `
+                    -OnItem { param ($item, $s) $s.Seen.Add($item) } -OnDone { param ($s) $s.Done = $true }
+                pumpDispatcherUntil { $state.Done }.GetNewClosure()
+            } finally {
+                stopUiWork "タイマーの失敗"
+            }
+
+            $state.Done | Should -BeTrue
+            @($state.Seen) | Should -Be @(1, 2, 3)
+            (Get-Content (getGuiErrorLogFile) -Raw) | Should -Match "時計の失敗"
+        }
+
+        It "裏の仕事を受け取るタイマーが毎回失敗しても、ダイアログは 1 回・記録は 1 件" {
+            Mock showErrorDialog { }
+            $queue = [pscustomobject]@{ Polls = 0 }
+            $queue | Add-Member -MemberType ScriptMethod -Name Poll -Value { $this.Polls++; throw "受け取りの失敗" }
+            $saved = $script:backgroundQueue
+
+            try {
+                setBackgroundQueue $queue
+                $script:jobTimer.Start()
+                pumpDispatcherUntil { $queue.Polls -ge 4 }.GetNewClosure()
+            } finally {
+                $script:jobTimer.Stop()
+                setBackgroundQueue $saved
+            }
+
+            # 繰り返し失敗したこと（Tick が止まらず、4 回は来た）を確かめてから、知らせの数を見る
+            $queue.Polls | Should -BeGreaterOrEqual 4
+            Should -Invoke showErrorDialog -Times 1 -Exactly
+            getErrorLogHeadingCount | Should -Be 1
+        }
+
+        It "裏の仕事の終わりの処理（onDone）の失敗は、同じ例外でも起きるたびに知らせ、同じ回のほかの仕事も受け取る" {
+            Mock showErrorDialog { }
+            # 終わった仕事を 1 回の受け取りで 2 つ返す、偽の列（本物の BackgroundQueue と同じく、受け手に例外を渡す）
+            $queue = [pscustomobject]@{ Rounds = 0; Done = 0 }
+            $queue | Add-Member -MemberType ScriptMethod -Name Poll -Value {
+                param ($onDoneFailed)
+                $this.Rounds++
+                if ($this.Rounds -gt 2) { return 0 }
+                try { throw "終わりの処理の失敗" } catch { & $onDoneFailed $_ }
+                $this.Done++
+                return 1
+            }
+            $saved = $script:backgroundQueue
+
+            try {
+                setBackgroundQueue $queue
+                $script:jobTimer.Start()
+                pumpDispatcherUntil { $queue.Rounds -ge 3 }.GetNewClosure()
+            } finally {
+                $script:jobTimer.Stop()
+                setBackgroundQueue $saved
+            }
+
+            $queue.Done | Should -Be 2
+            Should -Invoke showErrorDialog -Times 2 -Exactly
+            getErrorLogHeadingCount | Should -Be 2
         }
     }
 

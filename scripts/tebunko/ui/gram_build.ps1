@@ -24,7 +24,7 @@ function requestGramBuild {
     $state = $script:gramBuild
     $sinceFinish = if ($null -eq $state.FinishedAt) { $null } else { ((Get-Date) - $state.FinishedAt).TotalSeconds }
     $onNetwork = ((getWorkspaceJobQueue @($workspace.Dir)) -eq "network")
-    $action = getGramBuildAction $reason $onNetwork ([bool](isIndexingOrPreparing)) ([bool]$script:workspaceMoving) $state.Running $sinceFinish
+    $action = getGramBuildAction $reason $onNetwork ([bool](isIndexingOrPreparing)) (testJobFlag "Moving") $state.Running $sinceFinish
     if ($action -eq "queue") {
         $state.Pending = selectGramBuildPending $state.Pending $reason
         return
@@ -34,7 +34,7 @@ function requestGramBuild {
     }
     if ($null -eq $state.Queue) {
         $state.Queue = [BackgroundQueue]::new(1, (getPartLoad lib -then "initWorkspace"), $Host)
-        $state.Timer = newTimer 500 { safe { pollGramBuild } }
+        $state.Timer = newTimer 500 { safeQuiet { pollGramBuild } }
     }
     $state.Signal = [hashtable]::Synchronized(@{ Stop = $false })
     $state.Running = $true
@@ -64,7 +64,7 @@ function postGramBuildJob {
 function pollGramBuild {
     # タイマーから呼ぶ。終わった仕事を受け取り（finishGramBuild）、動いている仕事が無ければタイマーを止める
     $state = $script:gramBuild
-    if ($null -eq $state.Queue -or $state.Queue.Poll() -eq 0) {
+    if ($null -eq $state.Queue -or (pollBackgroundQueue $state.Queue) -eq 0) {
         if ($null -ne $state.Timer) {
             $state.Timer.Stop()
         }

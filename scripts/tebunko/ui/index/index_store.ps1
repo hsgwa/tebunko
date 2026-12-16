@@ -238,7 +238,7 @@ function startIndexStoreJob {
         [scriptblock]$onDone  # 終わった後に画面のスレッドで行うこと（$script:indexJobName で名前を参照できる）
     )
 
-    $script:indexBusy = $true
+    setJobFlag "IndexStore" $true
     $script:indexJobName = $name
     $script:indexJobOnDone = $onDone
     $script:indexJobKind = $kind
@@ -260,7 +260,7 @@ function startIndexStoreJob {
         }
     } (@($kind, $name, $newName) + @(,@($folders)) + @($workspace.Dir, ${settingsFile})) {
         param ($output, $errorText)
-        $script:indexBusy = $false
+        setJobFlag "IndexStore" $false
         updateIndexingButton
         $name = $script:indexJobName
         if ($errorText) {
@@ -339,7 +339,7 @@ function deleteIndexes {
         return
     }
 
-    $script:indexBusy = $true
+    setJobFlag "IndexStore" $true
     $script:indexJobName = ""
     $script:indexJobOnDone = $null
     updateIndexingButton
@@ -354,7 +354,7 @@ function deleteIndexes {
         , $results
     } @(,$names + @($workspace.Dir, ${settingsFile})) {
         param ($output, $errorText)
-        $script:indexBusy = $false
+        setJobFlag "IndexStore" $false
         updateIndexingButton
         try {
             if ($errorText) {

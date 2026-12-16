@@ -11,7 +11,7 @@ $script:tsvCache = newTsvTextCache
 $script:searchService = newSearchService $script:tsvCache
 
 function startSearch {
-    if (!(testIndexReadAllowed ([bool]$script:workspaceMoving))) {
+    if (!(testIndexReadAllowed (testJobFlag "Moving"))) {
         # ワークスペースの中身を移している間は始めない（待つ間のダイアログの裏でも、Enter・F5 は本体に届く）
         return
     }
@@ -307,4 +307,4 @@ function finishSearch {
 
 # 検索結果を表に移す 1 回あたりの時間（ミリ秒）。タイマーの間隔（100 ミリ秒）より短くし、その間も画面が操作できるようにする
 ${searchPumpMilliseconds} = 60
-$script:searchTimer = newTimer 100 { safe { pumpSearch } }
+$script:searchTimer = newTimer 100 { safeQuiet { pumpSearch } }

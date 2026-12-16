@@ -13,7 +13,7 @@
     ${closeKillWaitSeconds} = 15
 
     $script:closeTimer = newTimer 500 {
-        safe {
+        safeQuiet {
             $now = Get-Date
             $indexing = isIndexing
             if ($indexing) {
@@ -85,7 +85,7 @@
         }
         try {
             # インデックスの削除・名前の変更の途中で閉じると、設定とインデックスのフォルダの名前が食い違う。終わるまで待って閉じる
-            $indexJobClose = getIndexJobCloseAction ([bool]$script:indexBusy) ([bool]$script:closeAskedDuringIndexJob) ([bool]$script:workspaceMoving)
+            $indexJobClose = getIndexJobCloseAction (testJobFlag "IndexStore") ([bool]$script:closeAskedDuringIndexJob) (testJobFlag "Moving")
             if ($indexJobClose -eq "waitMove") {
                 # ワークスペースを移している途中で閉じると、中身が移動元と移動先に分かれる。止めずに、移し終わってから閉じる
                 # （終わりの処理 finishWorkspaceMove が閉じる）。待つ間のダイアログの文だけ「終わったら閉じます」に変える
@@ -119,7 +119,7 @@
                 } finally {
                     $script:closeConfirming = $false
                 }
-                if ((getIndexJobCloseAfterConfirm ([string]$answer) ([bool]$script:indexBusy)) -eq "close") {
+                if ((getIndexJobCloseAfterConfirm ([string]$answer) (testJobFlag "IndexStore")) -eq "close") {
                     $script:closeAfterIndexJob = $false
                     $script:closeReady = $true
                     $window.Dispatcher.BeginInvoke([action]{ $window.Close() }) | Out-Null

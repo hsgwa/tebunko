@@ -9,7 +9,7 @@ startup_error_moving.txt
 # golden テストの見本（前の版の setting.config。利用者の設定ではないので追跡する）
 !tests/testdata/compat/settings/**/setting.config
 
-# 自動生成（インデックス・途中状態・検索結果）
+# 自動生成（インデックス・途中状態・検索結果）と、取ってきた合成の .xlsx の試験ブックの山（work/xlsx_corpus。tools/fetch_xlsx_corpus.ps1）
 work/
 
 # 管理者が scripts/native/build.ps1 でビルドする DLL と、ビルドの作業用のフォルダ（公式の配布物には入れない）

@@ -1,6 +1,8 @@
 ﻿# .xlsx の試験ブックと Excel の答え（tests\testdata\xlsx_answers\）のテスト。どのブックにどの答えがあるか・Range.Find で当たらないと分かっている
 # セルはどれかは、期待の表 tests\testdata\xlsx_answers\manifest.tsv から取る（冊数をここに書き写さない）。
-#   Io の Describe … 試験ブックと答えがそろっていること（CI で毎回流す）。
+# 合成の試験ブックの山（corpus/。tebunko-perfdata に置く）は、tools\fetch_xlsx_corpus.ps1 で取ってきたものを読む。無ければ、手元では
+# corpus/ のブックを飛ばし（知らせを 1 行出す）、CI では「山を取ってある」の It が失敗する（tests\helpers\xlsx_manifest.ps1 の assertXlsxCorpus）。
+#   Io の Describe … 試験ブックと答えがそろっていること（CI で毎回流す）。置き場（tebunko と合成の山）ごとに、ブック・答えのフォルダと表が 1 対 1。
 #   Office の Describe … 試験ブックを今の製品の経路（extractWorkbook。Excel のテキスト保存 → formatTsv）で読み、
 #     答え（save\）と同じ字になること。答え（local\）の字で Excel の検索（Range.Find）をすると、同じセルに当たること
 #     （当たらないセルは、理由の分かるものだけ）。Excel の入った機械で
@@ -10,9 +12,10 @@
 BeforeDiscovery {
     $answersDir = "$PSScriptRoot\..\..\testdata\xlsx_answers"
     . "$PSScriptRoot\..\..\helpers\xlsx_manifest.ps1"
-    $manifest = readXlsxManifest $answersDir
-    # 答えのある試験ブック（kinds は、ある答えの種類）
-    $bookCases = @($manifest | Where-Object { $_.Answers.Count -gt 0 } | ForEach-Object { @{ book = $_.Name; path = $_.Book; kinds = $_.Answers; findMiss = $_.FindMiss } })
+    # 合成の試験ブックの山が無ければ、corpus/ の行を除く（無いことは「山を取ってある」の It が知らせる）
+    $manifest = @(selectXlsxRows (readXlsxManifest $answersDir) (getXlsxCorpusState))
+    # 答えのある試験ブック（kinds は、ある答えの種類。root はブックと答えのある置き場）
+    $bookCases = @($manifest | Where-Object { $_.Answers.Count -gt 0 } | ForEach-Object { @{ book = $_.Name; path = $_.Book; root = $_.Root; kinds = $_.Answers; findMiss = $_.FindMiss } })
     $saveCases = @($bookCases | Where-Object { $_.kinds -contains "save" })
     # findmiss が * のブック（Local:=True のテキスト保存と画面の表示が、暦・言語の名前でわざと違うもの）は、Range.Find で確かめない。
     # Range.Find はブックごとに Excel を起こし直すので、全部で約 2 時間かかる。既定では、前からある試験ブック（maker が legacy）と、
@@ -32,9 +35,15 @@ BeforeDiscovery {
     }
     $chosen = @($representatives.Values | ForEach-Object { $_.Name })
     $localCases = @($findable | Where-Object { $findAll -or $_.Maker -eq "legacy" -or @($_.FindMiss).Count -gt 0 -or $chosen -contains $_.Name } |
-            ForEach-Object { @{ book = $_.Name; path = $_.Book; kinds = $_.Answers; findMiss = $_.FindMiss } })
+            ForEach-Object { @{ book = $_.Name; path = $_.Book; root = $_.Root; kinds = $_.Answers; findMiss = $_.FindMiss } })
     # 個人の情報の確かめは、答えの無いブックも含めて全部
-    $allCases = @($manifest | ForEach-Object { @{ book = $_.Name; path = $_.Book } })
+    $allCases = @($manifest | ForEach-Object { @{ book = $_.Name; path = $_.Book; root = $_.Root } })
+    # 置き場（tebunko と合成の山）ごとの、答えのあるブック（name → ある答えの種類）
+    $placeCases = @(foreach ($place in @(getXlsxPlaces $manifest)) {
+            $answers = @{}
+            foreach ($row in $place.Rows) { $answers[$row.Name] = @($row.Answers) }
+            @{ place = $place.Place; dir = $place.Dir; answers = $answers }
+        })
 }
 
 BeforeAll {
@@ -47,13 +56,11 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\xlsx_manifest.ps1"
     . "${testDataDir}\xlsx_answers_lib.ps1"
 
-    $answersDir = "${testDataDir}\xlsx_answers"
-
     function getAnswerNames {
-        # 答えのフォルダにあるシート名（<シート名>.tsv の名前の部分を、製品のインデックスのファイル名の符号化から戻したもの）を名前の順で返す。
-        # 中身のあるシートが 1 つも無いブックは、答えのフォルダが無い
-        param ([string]$kind, [string]$book)
-        $dir = Join-Path $answersDir "$kind\$book"
+        # 答えのフォルダ（<置き場>\<種類>\<ブック>）にあるシート名（<シート名>.tsv の名前の部分を、製品のインデックスのファイル名の符号化から
+        # 戻したもの）を名前の順で返す。中身のあるシートが 1 つも無いブックは、答えのフォルダが無い
+        param ([string]$kind, [string]$book, [string]$root)
+        $dir = Join-Path $root "$kind\$book"
         if (-not (Test-Path -LiteralPath $dir)) { return @() }
         return @(Get-ChildItem -LiteralPath $dir -Filter *.tsv | ForEach-Object { decodeIndexPlace $_.BaseName } | Sort-Object)
     }
@@ -173,17 +180,22 @@ BeforeAll {
 }
 
 Describe "試験ブックと Excel の答えがそろっている" -Tag Io {
-    It "<book> は、manifest にある答え（<kinds>）が同じシートである" -TestCases $bookCases {
-        $first = @(getAnswerNames $kinds[0] $book)
-        foreach ($kind in $kinds) { (@(getAnswerNames $kind $book) -join "|") | Should -Be ($first -join "|") -Because $kind }
+    It "合成の試験ブックの山（tebunko-perfdata の xlsx_answers）を取ってある（無い手元では corpus/ のブックを飛ばす）" {
+        assertXlsxCorpus
     }
 
-    It "save\・local\・display\ のフォルダは、manifest でその答えがあるブックのものだけで、その答えがあるブックには必ずある" {
+    It "<book> は、manifest にある答え（<kinds>）が同じシートである" -TestCases $bookCases {
+        param ($book, $root, $kinds)
+        $first = @(getAnswerNames $kinds[0] $book $root)
+        foreach ($kind in $kinds) { (@(getAnswerNames $kind $book $root) -join "|") | Should -Be ($first -join "|") -Because $kind }
+    }
+
+    It "置き場（<place>）の save\・local\・display\ のフォルダは、manifest でその答えがあるブックのものだけで、その答えがあるブックには必ずある" -TestCases $placeCases {
+        param ($dir, $answers)
         # 中身のあるシートが無いブック（Excel が答えを書かない）は、manifest の answers を - にする
-        $manifest = readXlsxManifest $answersDir
         foreach ($kind in @("save", "local", "display")) {
-            $listed = @($manifest | Where-Object { $_.Answers -contains $kind } | ForEach-Object { $_.Name })
-            $folders = @(Get-ChildItem -LiteralPath "$answersDir\$kind" -Directory | ForEach-Object { $_.Name })
+            $listed = @($answers.Keys | Where-Object { $answers[$_] -contains $kind })
+            $folders = @(if (Test-Path -LiteralPath "$dir\$kind") { Get-ChildItem -LiteralPath "$dir\$kind" -Directory | ForEach-Object { $_.Name } })
             (@($folders | Where-Object { $listed -notcontains $_ }) -join "|") | Should -Be "" -Because "$kind の余分なフォルダ"
             (@($listed | Where-Object { $folders -notcontains $_ }) -join "|") | Should -Be "" -Because "$kind の足りないフォルダ"
         }
@@ -194,10 +206,10 @@ Describe "試験ブックと Excel の答えがそろっている" -Tag Io {
     }
 
     It "<book> に、作成者名・保存先のパス・プリンター名・外部へのリンクが残っていない" -TestCases $allCases {
-        param ($path)
+        param ($path, $root)
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $problems = New-Object System.Collections.Generic.List[string]
-        $zip = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $answersDir $path))
+        $zip = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $root $path))
         try {
             foreach ($entry in @($zip.Entries)) {
                 $name = $entry.FullName
@@ -238,12 +250,13 @@ Describe "試験ブックと Excel の答えがそろっている" -Tag Io {
         ($problems -join ", ") | Should -Be ""
     }
 
-    It "答えは製品の書く TSV と同じ形（BOM 付き UTF-8、末尾が CRLF）" {
-        $bad = foreach ($file in @(Get-ChildItem -LiteralPath $answersDir -Recurse -Filter *.tsv)) {
+    It "置き場（<place>）の答えは、製品の書く TSV と同じ形（BOM 付き UTF-8、末尾が CRLF）" -TestCases $placeCases {
+        param ($dir)
+        $bad = foreach ($file in @(Get-ChildItem -LiteralPath $dir -Recurse -Filter *.tsv)) {
             $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
             $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
             $crlf = $bytes.Length -ge 2 -and $bytes[-2] -eq 13 -and $bytes[-1] -eq 10
-            if (-not ($bom -and $crlf)) { $file.FullName.Substring($answersDir.Length) }
+            if (-not ($bom -and $crlf)) { $file.FullName.Substring($dir.Length) }
         }
         (@($bad) -join ", ") | Should -Be ""
     }
@@ -270,19 +283,19 @@ Describe "試験ブックを今の製品の経路で読むと、Excel の答え�
     }
 
     It "<book>" -TestCases $saveCases {
-        param ($book, $path)
+        param ($book, $path, $root)
         $source = Join-Path $sourceDir ([System.IO.Path]::GetFileName($path))
-        Copy-Item -LiteralPath (Join-Path $answersDir $path) -Destination $source -Force
+        Copy-Item -LiteralPath (Join-Path $root $path) -Destination $source -Force
         [void](extractWorkbook $source)
 
-        $names = @(getAnswerNames "save" $book)
+        $names = @(getAnswerNames "save" $book $root)
         $expectedFiles = @($names | ForEach-Object { toIndexFileName $_ } | Sort-Object)
         # 図形・コメントなどの場所（名前の末尾が [shape] などのファイル）は、Excel の答えの外（6-3 の読み手の比べで確かめる）
         $sheetFiles = @(Get-ChildItem -LiteralPath $tmpDir -File | Where-Object { $_.Name -notmatch '\[[a-z_0-9]+\]\.tsv$' } | ForEach-Object { $_.Name } | Sort-Object)
         ($sheetFiles -join "|") | Should -Be ($expectedFiles -join "|")
 
         $differences = foreach ($name in $names) {
-            $expected = [System.IO.File]::ReadAllText((Join-Path $answersDir "save\$book\$(getAnswerFileName $name)"))
+            $expected = [System.IO.File]::ReadAllText((Join-Path $root "save\$book\$(getAnswerFileName $name)"))
             $actual = [System.IO.File]::ReadAllText((Join-Path $tmpDir (toIndexFileName $name)))
             $difference = getFirstDifference $expected $actual
             if ($difference -ne "") { "${name}: $difference" }
@@ -320,11 +333,11 @@ Describe "答え（local）の字で Excel の検索（Range.Find）をすると
     }
 
     It "<book>" -TestCases $localCases {
-        param ($book, $path, $findMiss)
+        param ($book, $path, $root, $findMiss)
         $knownMisses = @{}
         foreach ($cell in $findMiss) { $knownMisses["$book/$cell"] = $true }
         $source = Join-Path $sourceDir ([System.IO.Path]::GetFileName($path))
-        Copy-Item -LiteralPath (Join-Path $answersDir $path) -Destination $source -Force
+        Copy-Item -LiteralPath (Join-Path $root $path) -Destination $source -Force
         $excel = startTestExcel
         $unexplained = New-Object System.Collections.Generic.List[string]
         $missedKnown = New-Object System.Collections.Generic.List[string]
@@ -332,11 +345,11 @@ Describe "答え（local）の字で Excel の検索（Range.Find）をすると
             # 読み取り専用・リンク更新なし（製品の extractWorkbook と同じ開き方）
             $wb = $excel.App.Workbooks.Open($source, 0, $true, [Type]::Missing, "dummy", "dummy", $true)
             try {
-                foreach ($name in @(getAnswerNames "local" $book)) {
+                foreach ($name in @(getAnswerNames "local" $book $root)) {
                     $sheet = $wb.Worksheets.Item($name)
                     try {
                         showAllCells $sheet
-                        $lines = [System.IO.File]::ReadAllText((Join-Path $answersDir "local\$book\$(getAnswerFileName $name)")).TrimEnd("`r", "`n") -split "`r`n"
+                        $lines = [System.IO.File]::ReadAllText((Join-Path $root "local\$book\$(getAnswerFileName $name)")).TrimEnd("`r", "`n") -split "`r`n"
                         for ($r = 0; $r -lt $lines.Count; $r++) {
                             $cells = splitTsvCells $lines[$r]
                             # 同じ行の同じ字は 1 回だけ探す（書式の総当たりのブックは、同じ字が多い）

@@ -2,6 +2,8 @@
 # 画面と裏の列は偽物にする。ワークスペースが共有フォルダにある場面は、実在しない UNC のパスで表す。
 BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\shell\app_flags.ps1"
+    initAppFlagsState   # 仕事の旗の入れ物（どれも下りた状態）
 
     # 画面のスレッドの分割（stopUiWork ほか。タイマーは偽物）
     . "$PSScriptRoot\..\..\..\helpers\ui_work.ps1"
@@ -122,7 +124,7 @@ Describe "loadTargets" -Tag Unit {
             $script:workspace = newTestWorkspace @{ Dir = "\\fileserver\共有\ws" }
             loadTargets
 
-            $script:targetsNaming | Should -Be $true
+            (testJobFlag "Naming") | Should -Be $true
             (getCurrentIndexJobBlocker) | Should -Be "インデックス名の決定中"
             testIndexOperable "追加" | Should -Be $false
             testIndexOperable "削除" | Should -Be $false
@@ -136,16 +138,16 @@ Describe "loadTargets" -Tag Unit {
 
             & $script:jobs[0].OnDone @() ""
 
-            $script:targetsNaming | Should -Be $false
+            (testJobFlag "Naming") | Should -Be $false
             (getCurrentIndexJobBlocker) | Should -Be ""
             testIndexOperable "追加" | Should -Be $true
 
             $script:namedNow = $false
             loadTargets
-            $script:targetsNaming | Should -Be $true
+            (testJobFlag "Naming") | Should -Be $true
             & $script:jobs[1].OnDone @() "届きません"
 
-            $script:targetsNaming | Should -Be $false
+            (testJobFlag "Naming") | Should -Be $false
         }
 
         It "ネットワークのワークスペース: 結果が届いてから、名前の付いた一覧を並べる" {
@@ -192,12 +194,12 @@ Describe "loadTargets" -Tag Unit {
             $script:jobs.Count | Should -Be 1
             $script:jobs[0].Queue | Should -Be "default"
             $script:targetItems.Count | Should -Be 0
-            $script:targetsNaming | Should -Be $true
+            (testJobFlag "Naming") | Should -Be $true
 
             $script:namedNow = $true
             & $script:jobs[0].OnDone @() ""
 
-            $script:targetsNaming | Should -Be $false
+            (testJobFlag "Naming") | Should -Be $false
             $script:targetItems[0].Name | Should -Be "営業"
         }
     }

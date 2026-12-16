@@ -2,6 +2,8 @@
 # 画面は偽物にする。置き直す回数を数えて、変わらないときは行に触らないことを確かめる。
 BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\shell\app_flags.ps1"
+    initAppFlagsState   # 仕事の旗の入れ物（どれも下りた状態）
     . "${scriptsDir}\shared\ui\types.ps1"
     . "${scriptsDir}\tebunko\ui\index\index_types.ps1"
     . "${scriptsDir}\tebunko\ui\index\index_list_view.ps1"
@@ -77,7 +79,7 @@ Describe "行のボタンの置き直し" -Tag Unit {
         $script:exportingNames = @()
         $script:indexingSession = $null
         $script:indexingState = $null
-        $script:indexBusy = $false; $script:archiveBusy = $false; $script:targetsNaming = $false; $script:workspaceMoving = $false; $script:indexingPreparing = $false
+        setJobFlag "IndexStore" $false; setJobFlag "Archive" $false; setJobFlag "Naming" $false; setJobFlag "Moving" $false; setJobFlag "Preparing" $false
         $script:indexRowsVersion = 0
         $script:indexRowActionsKey = $null
         $script:targetItems.Add((newFakeRow "営業"))
@@ -97,7 +99,7 @@ Describe "行のボタンの置き直し" -Tag Unit {
     }
 
     It "<case> が変わったら、全行に呼ぶ" -TestCases @(
-        @{ case = "動いている処理"; change = { $script:indexBusy = $true } }
+        @{ case = "動いている処理"; change = { setJobFlag "IndexStore" $true } }
         @{ case = "エクスポート中の名前"; change = { $script:exportingNames = @("営業") } }
     ) {
         updateIndexingButton
@@ -229,7 +231,7 @@ Describe "updateIndexRowsProgress" -Tag Unit {
         $script:ui = newFakeUi
         $script:indexRowsPercent = 45
         $script:exportingNames = @()
-        $script:indexBusy = $false; $script:archiveBusy = $false; $script:targetsNaming = $false; $script:workspaceMoving = $false
+        setJobFlag "IndexStore" $false; setJobFlag "Archive" $false; setJobFlag "Naming" $false; setJobFlag "Moving" $false
         $script:indexRowsVersion = 0
         $script:indexRowActionsKey = $null
         $script:indexFileTotal = 0
@@ -265,7 +267,7 @@ Describe "applyIndexStats（予算ぶんずつ反映する）" -Tag Unit {
             $script:targetItems.Add($row)
         }
         $script:exportingNames = @()
-        $script:indexBusy = $false; $script:archiveBusy = $false; $script:targetsNaming = $false; $script:workspaceMoving = $false
+        setJobFlag "IndexStore" $false; setJobFlag "Archive" $false; setJobFlag "Naming" $false; setJobFlag "Moving" $false
         $script:indexRowsVersion = 0
         $script:indexRowActionsKey = $null
         $script:indexFileTotal = 0
@@ -364,7 +366,7 @@ Describe "updateIndexListView" -Tag Unit {
         $script:indexListEmpty = $false
         $script:exportingNames = @()
         $script:indexingSession = $null
-        $script:indexBusy = $false; $script:archiveBusy = $false; $script:targetsNaming = $false; $script:workspaceMoving = $false; $script:indexingPreparing = $false
+        setJobFlag "IndexStore" $false; setJobFlag "Archive" $false; setJobFlag "Naming" $false; setJobFlag "Moving" $false; setJobFlag "Preparing" $false
         $script:indexRowsVersion = 0
         $script:indexRowActionsKey = $null
         $script:indexingState = $null

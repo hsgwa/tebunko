@@ -1,4 +1,4 @@
-﻿# Excel の答え（tests\testdata\xlsx_answers\ の save\・local\・display\）を作る道具。答えを作るスクリプト（make_xlsx_answers.ps1 など）が dot-source する。
+﻿# Excel の答え（tests\testdata\xlsx_answers\ と、tebunko-perfdata に置く合成の山の save\・local\・display\）を作る道具。答えを作るスクリプト（make_xlsx_answers.ps1・make_xlsx_corpus.ps1）が dot-source する。
 # Excel はここの startExcel で自分で起こしたものだけを使い、stopExcel でその Process を止める（名前では止めない）。
 #   save\    … 今の製品の経路の字。Excel のテキスト保存（SaveAs の 42 = xlUnicodeText）を formatTsv で整えたもの
 #   local\   … 画面の表示に切り替えた後の字。テキスト保存に Local:=True を付けたもの（地域の設定の規則で書かれる）を formatTsv で整えたもの

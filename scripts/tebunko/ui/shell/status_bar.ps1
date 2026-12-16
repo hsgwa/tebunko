@@ -70,5 +70,5 @@ function showNativeStatus {
     writeErrorLog "高速化モジュールが無効です（起動時）" $null $view.LogLines
 }
 
-$script:statusLineTimer = newTimer 1000 { safe { updateIndexingStatusLine } }
+$script:statusLineTimer = newTimer 1000 { safeQuiet { updateIndexingStatusLine } }
 $script:statusLineTimer.Start()
