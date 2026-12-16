@@ -42,6 +42,14 @@ sequenceDiagram
 - **最後に、画面のスレッドの Dispatcher を止める（`InvokeShutdown`）。** 止めずに `startGui` から戻ると、PowerShell が終わるときの片づけで、まれに終了コード 5 で終わることがある。例外で抜けるときは止めない（起動の失敗を知らせる画面が同じ Dispatcher を使うため）。二重起動で早く抜ける道筋（`exit`）も通らず、この直しの対象にしていない。
 - **止まった段を後から読めるよう、環境変数 `TEBUNKO_CLOSE_TRACE` にファイルのパスがあるときだけ、各段の前に段の名前と時刻を 1 行ずつ足して書く**（`writeCloseTrace -Path <記録先> -Step <段>`。`shared/core/close_trace.ps1`）。環境変数を読むのは `gui_main.ps1` の起動時の 1 か所だけで、記録先は引数で渡す。段は、`Closing` のハンドラの先頭・`enterIndexingStopFlow` の先頭・`finally` の各段（`indexingSession.Close`・`searchService.Close`・`backgroundQueue.Abandon`・`networkQueue.Abandon` など）・`InvokeShutdown` の前。書けなくても例外は出さない（記録のせいで閉じる処理を止めない）。環境変数が無ければ何も書かず、動きは変わらない。画面のスモークテストは、場面ごとの作業フォルダの `close_trace.txt` にして起動し、失敗の材料に写す。
 - 閉じる処理の途中で予期しない例外が起きたら、知らせたうえで、インデックス作成中なら確認を出さずに止める流れに入り、そうでなければそのまま閉じる。
+- **閉じる状態は、枠の入れ物（`ui/shell/app_flags.ps1` の `$script:appFlags.Close`）に 1 つにまとめる。** 中身は、止まるのを待っている（`Waiting`）・待ち終えた（`Ready`）・期限（`Deadline`）・Office を止めた（`Killed`）と、仕事の終わりを待って閉じる印（`AskedDuringIndexJob`・`AfterIndexJob`・`Confirming`・`AfterWorkspaceMove`）。`closing.ps1` は `getCloseState`・`setCloseState` で読み書きし、仕事の側は `holdCloseForJob`・`testCloseHeld`・`takeCloseHold` を使う（待ちの下ろし方は判断層の `getCloseHoldTake`）。値は確認のモーダルの間にも変わるので、要るたびに読む。
+- **窓を閉じるのは `requestWindowClose` だけ**（`$window.Close()` を書くのはこの関数だけ）。呼ぶ所によって、Ready を立てるかと、閉じる時機が違う。この違いを保つ（`tests/meta/window_close.Tests.ps1` が呼ぶ所とスイッチの組を確かめる）。
+
+  | 呼ぶ所 | 書き方 | 理由 |
+  |---|---|---|
+  | `closeTimer`（止まった・期限を過ぎた） | 先に `setCloseState @{ Ready = $true }` → 待つ間のダイアログを閉じる → `requestWindowClose -Now`（その場で閉じる） | タイマーの中なので、その場で閉じてよい。`Ready` で `Closing` を聞かずに通す |
+  | `Closing` の中（確認で［待たずに閉じる］・聞いている間に作成が終わった） | `requestWindowClose -Ready`（`Ready` を立てて、画面のスレッドの次の順番で閉じる） | 閉じている途中の窓に、その場で `Close` を呼べない |
+  | 削除・名前の変更の終わり、ワークスペースの移動の終わり | `requestWindowClose`（`Ready` を立てず、次の順番で閉じる） | 同じ周期で動く残りの仕事の結果が、閉じた窓に届かないよう次の順番にする。`Closing` はもう一度ふつうの道（作成中なら確認）を通る |
 
 ## インデックスの削除・名前の変更の途中で閉じるとき
 

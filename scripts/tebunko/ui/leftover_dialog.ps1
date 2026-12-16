@@ -47,7 +47,7 @@ function decideLeftoverPrompt {
     if ($null -eq $prompt) {
         return
     }
-    $closing = [bool]$script:closeWaiting -or [bool]$script:closeReady
+    $closing = testWindowClosing
     $timing = getLeftoverPromptTiming $prompt.Count $closing (isIndexing) $script:leftoverNoticesOpen @($window.OwnedWindows).Count
     if ($timing -eq "Defer") {
         $script:leftoverPending = $processes

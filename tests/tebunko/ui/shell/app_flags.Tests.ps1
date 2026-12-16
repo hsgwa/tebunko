@@ -136,3 +136,121 @@ Describe "getJobGates（操作の可否の表）" -Tag Unit {
         $gates.OtherJobRunning | Should -BeFalse
     }
 }
+
+Describe "閉じる状態" -Tag Unit {
+    BeforeEach {
+        initAppFlagsState
+        $script:closed = New-Object System.Collections.Generic.List[string]
+        $script:window = [pscustomobject]@{ Dispatcher = [pscustomobject]@{} }
+        $script:window | Add-Member ScriptMethod Close { $script:closed.Add("Close:Ready=$((getCloseState).Ready)") }
+        # 次の順番に回した閉じる操作は、控えて、テストが流す
+        $script:queued = New-Object System.Collections.Generic.List[object]
+        $script:window.Dispatcher | Add-Member ScriptMethod BeginInvoke { param ($action) $script:queued.Add($action) }
+    }
+
+    It "作ったばかりの入れ物では、閉じる途中でも待ってもいない" {
+        $close = getCloseState
+        @($close.Waiting, $close.Ready, $close.Killed, $close.AskedDuringIndexJob, $close.AfterIndexJob, $close.Confirming, $close.AfterWorkspaceMove) | Should -Be @($false, $false, $false, $false, $false, $false, $false)
+        $close.Deadline | Should -BeNullOrEmpty
+        testWindowClosing | Should -BeFalse
+    }
+
+    It "setCloseState は知らない名前を投げ、そのときは何も書かない" {
+        { setCloseState @{ Ready = $true; Reddy = $true } } | Should -Throw "*Reddy*"
+        (getCloseState).Ready | Should -BeFalse
+    }
+
+    It "getCloseState は写しを返し、写しを変えても状態は変わらない" {
+        $copy = getCloseState
+        $copy.Ready = $true
+        (getCloseState).Ready | Should -BeFalse
+    }
+
+    It "testWindowClosing は、止まるのを待っている間か、待ち終えたあとに真（<label>）" -TestCases @(
+        @{ label = "待っている"; changes = @{ Waiting = $true }; expected = $true }
+        @{ label = "待ち終えた"; changes = @{ Ready = $true }; expected = $true }
+        @{ label = "仕事の終わりを待って閉じるだけ"; changes = @{ AfterIndexJob = $true; AfterWorkspaceMove = $true }; expected = $false }
+    ) {
+        param ($label, $changes, $expected)
+        setCloseState $changes
+
+        testWindowClosing | Should -Be $expected
+    }
+
+    It "holdCloseForJob indexStore は、途中で閉じようとした印と、終わったら閉じる印を立てる" {
+        holdCloseForJob "indexStore"
+
+        $close = getCloseState
+        @($close.AskedDuringIndexJob, $close.AfterIndexJob, $close.AfterWorkspaceMove) | Should -Be @($true, $true, $false)
+        testCloseHeld "indexStore" | Should -BeTrue
+        testCloseHeld "workspaceMove" | Should -BeFalse
+    }
+
+    It "holdCloseForJob workspaceMove は、移し終わったら閉じる印だけを立てる" {
+        holdCloseForJob "workspaceMove"
+
+        $close = getCloseState
+        @($close.AskedDuringIndexJob, $close.AfterIndexJob, $close.AfterWorkspaceMove) | Should -Be @($false, $false, $true)
+    }
+
+    It "知らない種類は、待ちの関数がどれも投げる" {
+        { holdCloseForJob "archive" } | Should -Throw "*archive*"
+        { testCloseHeld "archive" } | Should -Throw "*archive*"
+        { takeCloseHold "archive" } | Should -Throw "*archive*"
+    }
+
+    It "takeCloseHold indexStore（<label>）" -TestCases @(
+        @{ label = "待っていて確認中でなければ、閉じてよいと返し、両方の印を下ろす"; start = @{ AskedDuringIndexJob = $true; AfterIndexJob = $true }; held = $true; asked = $false; after = $false }
+        @{ label = "確認中なら、閉じてよいと返さず、終わったら閉じる印を残す（確認から戻った Closing が決める）"; start = @{ AskedDuringIndexJob = $true; AfterIndexJob = $true; Confirming = $true }; held = $false; asked = $false; after = $true }
+        @{ label = "待っていなければ閉じない（途中で閉じようとした印は下ろす）"; start = @{ AskedDuringIndexJob = $true }; held = $false; asked = $false; after = $false }
+        @{ label = "何も立っていなければ何もしない"; start = @{}; held = $false; asked = $false; after = $false }
+    ) {
+        param ($label, $start, $held, $asked, $after)
+        setCloseState $start
+
+        takeCloseHold "indexStore" | Should -Be $held
+
+        $close = getCloseState
+        $close.AskedDuringIndexJob | Should -Be $asked
+        $close.AfterIndexJob | Should -Be $after
+    }
+
+    It "takeCloseHold workspaceMove は、移し終わったら閉じる印を読んで下ろす（<held>）" -TestCases @(
+        @{ held = $true }
+        @{ held = $false }
+    ) {
+        param ($held)
+        setCloseState @{ AfterWorkspaceMove = $held }
+
+        takeCloseHold "workspaceMove" | Should -Be $held
+
+        (getCloseState).AfterWorkspaceMove | Should -BeFalse
+    }
+
+    It "requestWindowClose -Now は、その場で閉じる（Ready は変えない）" {
+        setCloseState @{ Ready = $true }
+
+        requestWindowClose -Now
+
+        @($script:closed) | Should -Be @("Close:Ready=True")
+        $script:queued.Count | Should -Be 0
+    }
+
+    It "requestWindowClose -Ready は、先に Ready を立て、次の順番で 1 回だけ閉じる" {
+        requestWindowClose -Ready
+
+        (getCloseState).Ready | Should -BeTrue
+        $script:closed.Count | Should -Be 0
+        $script:queued.Count | Should -Be 1
+        $script:queued[0].Invoke()
+        @($script:closed) | Should -Be @("Close:Ready=True")
+    }
+
+    It "requestWindowClose（スイッチ無し）は、Ready を立てずに、次の順番で 1 回だけ閉じる（Closing がふつうの道を通る）" {
+        requestWindowClose
+
+        $script:queued.Count | Should -Be 1
+        $script:queued[0].Invoke()
+        @($script:closed) | Should -Be @("Close:Ready=False")
+    }
+}
