@@ -70,31 +70,36 @@ function showIndexFilesDialog {
     $ctrl.IndexFilesAllRadio.IsChecked = ($ctx.State.Filter -eq "All")
     $ctrl.IndexFilesFailedRadio.IsChecked = ($ctx.State.Filter -eq "Failed")
 
-    # ハンドラ・裏の仕事の結果を受けるところからは関数の名前が見つからないため、実体を変数に取って & で呼ぶ
+    # ハンドラ・裏の仕事の結果を受けるところからは関数の名前が見つからないため、実体を変数に取って & で呼ぶ（ハンドラの守りの safe も）
     $applyFilter = ${function:applyIndexFilesFilter}
     $applyEntries = ${function:applyIndexFilesEntries}
     $openFolder = ${function:openListedFileFolder}
+    $safeCall = ${function:safe}
     $grid = $ctrl.IndexFilesGrid
     # クリックでなく Checked で受ける（支援技術の選択・キー操作でも絞り込みが動く）
-    $ctrl.IndexFilesAllRadio.Add_Checked({ $ctx.State.Filter = "All"; & $applyFilter $ctx }.GetNewClosure())
-    $ctrl.IndexFilesFailedRadio.Add_Checked({ $ctx.State.Filter = "Failed"; & $applyFilter $ctx }.GetNewClosure())
+    $ctrl.IndexFilesAllRadio.Add_Checked({ & $safeCall { $ctx.State.Filter = "All"; & $applyFilter $ctx } }.GetNewClosure())
+    $ctrl.IndexFilesFailedRadio.Add_Checked({ & $safeCall { $ctx.State.Filter = "Failed"; & $applyFilter $ctx } }.GetNewClosure())
     # ［閉じる］は IsCancel（クリックでも Esc でも閉じる）
     $dialog.Add_Closed({
-        $ctx.State.Closed = $true
-        $grid.ItemsSource = $null
+        & $safeCall {
+            $ctx.State.Closed = $true
+            $grid.ItemsSource = $null
+        }
     }.GetNewClosure())
     $grid.Add_MouseDoubleClick({
         param ($sender, $e)
-        # 行の上でのダブルクリックだけを対象にする（列見出し・スクロールバーは除く）
-        $element = $e.OriginalSource
-        while ($element -and !($element -is [System.Windows.Controls.DataGridRow])) {
-            if ($element -is [System.Windows.Controls.Primitives.DataGridColumnHeader] -or $element -is [System.Windows.Controls.Primitives.ScrollBar]) {
-                return
+        & $safeCall {
+            # 行の上でのダブルクリックだけを対象にする（列見出し・スクロールバーは除く）
+            $element = $e.OriginalSource
+            while ($element -and !($element -is [System.Windows.Controls.DataGridRow])) {
+                if ($element -is [System.Windows.Controls.Primitives.DataGridColumnHeader] -or $element -is [System.Windows.Controls.Primitives.ScrollBar]) {
+                    return
+                }
+                $element = [System.Windows.Media.VisualTreeHelper]::GetParent($element)
             }
-            $element = [System.Windows.Media.VisualTreeHelper]::GetParent($element)
-        }
-        if ($element) {
-            & $openFolder $grid.SelectedItem
+            if ($element) {
+                & $openFolder $grid.SelectedItem
+            }
         }
     }.GetNewClosure())
 

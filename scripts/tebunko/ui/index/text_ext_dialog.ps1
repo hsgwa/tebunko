@@ -303,9 +303,10 @@ function showIndexTextExtensionsDialog {
     $refresh = ${function:updateIndexTextExtensionDialogView}
     $toggleGroup = ${function:toggleIndexExtensionGroup}
     $setChecks = ${function:setIndexTextExtensionChecks}
+    $safeCall = ${function:safe}
     $allOn = { param ($member) $true }
     $allOff = { param ($member) $false }
-    $onChange = { & $refresh $ctx }.GetNewClosure()
+    $onChange = { & $safeCall { & $refresh $ctx } }.GetNewClosure()
     foreach ($rowControl in $ctx.Rows) {
         $rowControl.Check.Add_Checked($onChange)
         $rowControl.Check.Add_Unchecked($onChange)
@@ -315,7 +316,7 @@ function showIndexTextExtensionsDialog {
     # 支援技術の切り替え（Click を通らない）でも動くよう、Click でなく Checked・Unchecked・Indeterminate で受ける
     foreach ($heading in $ctx.Headings) {
         $groupName = $heading.Group
-        $onHeading = { if (-not $ctx.State.Busy) { & $toggleGroup $ctx $groupName } }.GetNewClosure()
+        $onHeading = { & $safeCall { if (-not $ctx.State.Busy) { & $toggleGroup $ctx $groupName } } }.GetNewClosure()
         $heading.Check.Add_Checked($onHeading)
         $heading.Check.Add_Unchecked($onHeading)
         $heading.Check.Add_Indeterminate($onHeading)
@@ -325,19 +326,14 @@ function showIndexTextExtensionsDialog {
     $ctrl.TextExtChangedOnly.Add_Unchecked($onChange)
     if ($null -ne $zeroHeader) {
         $zeroHeader.Border.Add_MouseLeftButtonUp({
-            $ctx.State.ZeroExpanded = -not $ctx.State.ZeroExpanded
-            & $refresh $ctx
+            & $safeCall { $ctx.State.ZeroExpanded = -not $ctx.State.ZeroExpanded; & $refresh $ctx }
         }.GetNewClosure())
     }
 
     # ［既定に戻す］は全部チェック、［すべて外す］は全部外す（どちらも保存は［OK］）
-    $ctrl.TextExtResetButton.Add_Click({
-        & $setChecks $ctx $ctx.Rows $allOn
-    }.GetNewClosure())
-    $ctrl.TextExtUncheckAllButton.Add_Click({
-        & $setChecks $ctx $ctx.Rows $allOff
-    }.GetNewClosure())
-    $ctrl.TextExtOkButton.Add_Click({ $dialog.DialogResult = $true }.GetNewClosure())
+    $ctrl.TextExtResetButton.Add_Click({ & $safeCall { & $setChecks $ctx $ctx.Rows $allOn } }.GetNewClosure())
+    $ctrl.TextExtUncheckAllButton.Add_Click({ & $safeCall { & $setChecks $ctx $ctx.Rows $allOff } }.GetNewClosure())
+    $ctrl.TextExtOkButton.Add_Click({ & $safeCall { $dialog.DialogResult = $true } }.GetNewClosure())
     & $refresh $ctx
 
     if ($true -ne (showOwnedDialog $dialog)) {
