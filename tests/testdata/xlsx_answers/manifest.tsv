@@ -1,0 +1,42 @@
+﻿book	expect	flags	answers	except	findmiss	maker	spec	dims	note
+books/book_views.xlsx	read	foreign	save,local,display	-	-	legacy	-	struct.hidden.active,nf.formatcode16	非表示の 1 枚目と作業中の 2 枚目のあるブック・元年でない formatCode16 の書式（読む）
+books/builtin_override.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.builtin.override	組み込みの番号に書式コードも書いたブック
+books/calc_excel.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	-	legacy	-	book.calc	わざと違う保存値（Excel 以外の道具のブックとして保存値で読む）
+books/calc_fullload.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	-	legacy	-	book.calc	fullCalcOnLoad
+books/calc_manual.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	計算!B1,計算!C1	legacy	-	book.calc.manual	手動計算の calcPr（Excel 以外の道具のブックなので Excel は開くと計算し直す。Range.Find は保存値で探すので 計算!B1・C1 に当たらない）
+books/calc_none.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	-	legacy	-	book.calc	calcPr なし
+books/calc_old.xlsx	read	foreign	save,local,display	計算!B1,計算!C1	-	legacy	-	book.calc	古い calcId
+books/cond_format.xlsx	read	foreign,cf-numfmt	save,local,display	-	条件付き!B1	legacy	-	struct.condfmt.numfmt	表示形式を変える条件付き書式（テキスト保存は効かせないので、Range.Find は 条件付き!B1 に当たらない）
+books/format_cases.xlsx	read	foreign	save,local,display	-	書式の境目!C112,書式の境目!D112	legacy	-	nf.cases	影の運転で食い違った書式と値（Range.Find は 書式の境目!C112・D112 に当たらない: 漢数字の標準で桁を並べた全角の 255・256 文字は列の幅の上限を超え、Range.Text が # になる）
+books/format_cases_1904.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.cases,val.date.1904	1904 年起点の日付の上限
+books/gannen_years.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.gannen	元年の書式（formatCode16 の x-gannen）で和暦の年が 1 でない値（読む）
+books/locale_names.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.locale.411,nf.locale.409	言語を指定した月名・曜日
+books/matrix_number.xlsx	reroute: unsupported-format: fractionlarge	foreign	save,local,display	-	-	legacy	-	nf.builtin,nf.custom	書式の総当たり（範囲の外の書式を含む）
+books/matrix_number_1904.xlsx	reroute: unsupported-format: fractionlarge	foreign	save,local,display	-	-	legacy	-	nf.builtin,nf.custom,val.date.1904	書式の総当たり（1904 年起点）
+books/matrix_text.xlsx	read	foreign	save,local,display	-	-	legacy	-	nf.text	書式の総当たり × 文字
+books/objects.xlsx	read	objects	save,local,display	-	-	legacy	-	struct.shapes,struct.comments,struct.headerfooter,struct.chartsheet	図形・コメント・ヘッダー/フッター（Excel で作る）
+books/precision.xlsx	reroute: unsupported-format: fractionlarge	foreign	save,local,display	-	-	legacy	-	val.round	丸めの境目
+books/probe_layout.xlsx	read	foreign	save,local,display	-	規則!A9,規則!G19	legacy	-	cell.text.special,struct.hidden,struct.merged,struct.autofilter,struct.outline,struct.zeros	テキスト保存の規則（Range.Find は 規則!A9 のセルの中の CR と、規則!G19 の結合で隠れたセルの値に当たらない）
+reroute/at_not_last.xlsx	reroute: unsupported-format: atsection	-	-	-	-	legacy	-	nf.at.notlast	@ が最後でない区切りにある書式の文字
+reroute/bad_number.xlsx	reroute: FormatException: *	-	-	-	-	legacy	-	val.lexical	数でない数値
+reroute/bool_value.xlsx	reroute: malformed: bool	-	-	-	-	legacy	-	val.bool.malformed	真偽の値が 1・0・true・false のどれでもない
+reroute/broken_xml.xlsx	reroute: XmlException: *	-	-	-	-	legacy	-	zip.broken	壊れた XML
+reroute/cond_at.xlsx	reroute: unsupported-format: condat	-	-	-	-	legacy	-	nf.condition.at	条件と @ のある区切りが混ざる書式の数
+reroute/date_cell.xlsx	reroute: date-cell	-	-	-	-	legacy	-	cell.datecell	日付の型のセル
+reroute/dbnum_date.xlsx	reroute: unsupported-format: dbnumdate	-	-	-	-	legacy	-	nf.dbnum.date	[DBNum1] の日付
+reroute/dbnum_large.xlsx	reroute: unsupported-format: dbnumlarge	-	-	-	-	legacy	-	nf.dbnum.large	1 京以上の漢数字の標準
+reroute/elapsed_large.xlsx	reroute: unsupported-format: elapsedlarge	-	-	-	-	legacy	-	nf.elapsed.large	大きすぎる経過時間
+reroute/empty_cached_value.xlsx	reroute: no-cached-value	-	-	-	-	legacy	-	cell.formula.emptycache	数式の保存値が空（<v/>）
+reroute/fraction_half.xlsx	reroute: unsupported-format: fractionhalf	-	-	-	-	legacy	-	nf.fraction.half	分母を決めた分数で分子が半分の近く
+reroute/fraction_large.xlsx	reroute: unsupported-format: fractionlarge	-	-	-	-	legacy	-	nf.fraction.large	分子の大きい仮分数
+reroute/fraction_zero.xlsx	reroute: unsupported-format: fractionzero	-	-	-	-	legacy	-	nf.fraction.zero	分子か分母の桁に 0 のある分数
+reroute/gannen_format16.xlsx	reroute: unsupported-format: gannen	-	-	-	-	legacy	-	nf.gannen	formatCode16 の元年の書式で和暦の年が 1
+reroute/hidden_active_sheet.xlsx	reroute: hidden-active-sheet	-	-	-	-	legacy	-	struct.hidden.active	作業中のシートが非表示
+reroute/hijri_calendar.xlsx	reroute: unsupported-format: calendar	-	-	-	-	legacy	-	nf.calendar	暦の指定 B2
+reroute/macro_sheet.xlsx	reroute: sheet-type: xlMacrosheet	-	-	-	-	legacy	-	struct.macrosheet	Excel 4.0 のマクロのシート
+reroute/no_cached_value.xlsx	reroute: no-cached-value	-	-	-	-	legacy	-	cell.formula.nocache	数式の結果が無い
+reroute/rich_value.xlsx	reroute: rich-value	-	-	-	-	legacy	-	cell.richvalue	値のメタデータのあるセル
+reroute/show_formulas.xlsx	reroute: show-formulas	-	-	-	-	legacy	-	struct.showformulas	数式を表示するシート
+reroute/strict.xlsx	reroute: strict	-	-	-	-	legacy	-	form.strict	Strict OOXML
+reroute/system_date.xlsx	read	pclocale,foreign	-	-	-	legacy	-	nf.system	システムの長い日付（PC の地域の設定で結果が変わる）
+reroute/unknown_cell_type.xlsx	reroute: cell-type: x	-	-	-	-	legacy	-	cell.unknowntype	知らない型のセル
