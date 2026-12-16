@@ -178,14 +178,14 @@ BeforeAll {
     function getSourcePathViolations {
         # 取り込みの入口の関数の中で、元のパス（変数 sourcePath）の渡し先が許した処理だけかを調べる。
         # 返す: Found = 見つけた入口の名前、Violations = 許さない渡し先の行（"関数名:行"）。コードを文字列で渡せるので、通ってはいけない形で落ちることをテストで確かめられる。
-        # 許す: copyFileShared・invokeWithSourceCopy（コピー。1 番目の引数のときだけ）・getAppName・testTextExtension（拡張子の判定）・入口どうしの受け渡し・
+        # 許す: copyFileShared・invokeWithSourceCopy（コピー。1 番目の引数のときだけ）・getAppName・testTextExtension・testNativeXlsxExtension（拡張子の判定）・入口どうしの受け渡し・
         #       [System.IO.Path]::GetExtension / GetFileName・[System.IO.FileInfo]::new(toLongPath ...)（大きさをメタデータで見る。元は開かない）
         param (
             [string]$code,
             [string[]]$entries
         )
 
-        $allowedCommands = @("copyFileShared", "getAppName", "testTextExtension", "testPdfExtension", "extractTextFile", "extractPdfFile", "extractWorkbook", "extractDocument")
+        $allowedCommands = @("copyFileShared", "getAppName", "testTextExtension", "testPdfExtension", "testNativeXlsxExtension", "extractTextFile", "extractPdfFile", "ingestWorkbook", "readWorkbookWithNative", "extractWorkbook", "extractDocument")
         $tree = [System.Management.Automation.Language.Parser]::ParseInput($code, [ref]$null, [ref]$null)
         $functions = @($tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | Where-Object { $entries -contains $_.Name })
         $violations = New-Object System.Collections.Generic.List[string]
@@ -1169,7 +1169,7 @@ Describe "取り込み対象のファイルを書き換えないこと（docs/sa
 
     It "取り込みの入口（ingestFile・extractTextFile・extractPdfFile・extractWorkbook・extractDocument）が元のパス（sourcePath 変数）を渡してよいのは、許した処理だけ" {
         # 元を直接読む処理に sourcePath を渡すと落ちる。読むのは、作業領域のコピー（copyFileShared の先）だけ。許す処理は getSourcePathViolations のコメントにある
-        $entries = @("ingestFile", "extractTextFile", "extractPdfFile", "extractWorkbook", "extractDocument")
+        $entries = @("ingestFile", "extractTextFile", "extractPdfFile", "ingestWorkbook", "readWorkbookWithNative", "extractWorkbook", "extractDocument")
         $found = New-Object System.Collections.Generic.List[string]
         $bad = New-Object System.Collections.Generic.List[string]
         foreach ($file in @("extract_text.ps1", "extract_pdf.ps1", "extract_office.ps1")) {

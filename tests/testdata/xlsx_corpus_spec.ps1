@@ -764,8 +764,8 @@ function getCorpusToolSpecs {
     $xwRows = @(@('s:見出し', 's:数値', 's:式'), @('s:a', '1234.5', 'f:B2*2|0'), @('s:b', '2|45658.75', 'fs:A2&A3|'))
     $xw = @{ Sheets = @(@{ Name = "Sheet1"; Xml = '<dimension ref="A1:C3"/><sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>' + (newRowsXml $xwRows $xwSst) + '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' })
         Sst = $xwSst; NumFmts = [ordered]@{ 164 = '#,##0.00' }; Xfs = @(164, 14); CalcPr = '<calcPr calcId="124519" fullCalcOnLoad="1"/>'; App = "Microsoft Excel" }
-    & $add (newSheetSpec "tool_xlsxwriter_like" $xw "read" @("tool.xlsxwriter") "xlsxwriter の形（式の保存値が 0・fullCalcOnLoad。Excel は開くと計算し直す）" -flags @("foreign"))
-    $specs[$specs.Count - 1]["Except"] = @("Sheet1!C2", "Sheet1!C3")
+    # 文字の式の保存値が空（C3）。Excel 以外の道具のブックでは結果を保存しなかったものと見分けられないので、ブックごと Excel に回す
+    & $add (newSheetSpec "tool_xlsxwriter_like" $xw "reroute: no-cached-value" @("tool.xlsxwriter", "cell.formula.emptycache.text") "xlsxwriter の形（式の保存値が 0・fullCalcOnLoad。Excel は開くと計算し直す。文字の式の保存値が空なので Excel に回す）")
     $loSst = New-Object System.Collections.Generic.List[string]
     $loRows = @(@('s:LibreOffice', '1|0.5', 'raw:<f aca="false">B1*2</f><v>1</v>'), @('b:1', '2|45658.75', 's:最後'))
     $lo = @{ Sheets = @(@{ Name = "Sheet1"; Xml = '<sheetPr filterMode="false"><pageSetUpPr fitToPage="false"/></sheetPr><dimension ref="A1:C2"/>' + (newRowsXml $loRows $loSst) }); Sst = $loSst

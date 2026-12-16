@@ -91,16 +91,19 @@ ${postponedReasonInUse}   = "PowerPoint を使っている方がいたため取�
 
 # 取り込むファイルが最初に要る Office のアプリ（docs/design/indexing/parallel.md）。Office を使わずに読めるファイルは空文字を返す
 function getIngestApp {
-    # Excel はセルの表示値を読むため、すべて Excel。Word・PowerPoint は、旧形式（.doc / .ppt）だけ Office が要り、新形式は Office を使わずに直接読む
-    # （中身が旧形式・パスワード付きと分かったら、読み取りが Office が要ると返し、getRerouteApp のアプリに回し直す）。
+    # Excel はセルの表示値を読むため Excel。ただし C# の部品でブックを読めるとき（nativeXlsx。司令が getNativeCore で決めた結果）は、
+    # 新形式のブック（.xlsx・.xlsm。testNativeXlsxExtension）を Office を使わずに読む。
+    # Word・PowerPoint は、旧形式（.doc / .ppt）だけ Office が要り、新形式は Office を使わずに直接読む
+    # （中身が旧形式・パスワード付き、C# で読めないブックと分かったら、読み取りが Office が要ると返し、getRerouteApp のアプリに回し直す）。
     # テキストの拡張子（.txt 等）と PDF（.pdf）は、どの分岐にも当たらないため Office を使わずに読む
     param (
-        [string]$relPath
+        [string]$relPath,
+        [bool]$nativeXlsx = $false
     )
 
     # 種類は getOfficeFileKind（取り込みの対象の拡張子の表）で決め、旧形式かどうかだけをここで見る
     $kind = getOfficeFileKind $relPath
-    if ($kind -eq "Excel") { return "Excel" }
+    if ($kind -eq "Excel") { return $(if ($nativeXlsx -and (testNativeXlsxExtension $relPath)) { "" } else { "Excel" }) }
     $extension = [System.IO.Path]::GetExtension($relPath).ToLowerInvariant()
     if ($kind -eq "Word" -and $extension -eq ".doc") { return "Word" }
     if ($kind -eq "PowerPoint" -and $extension -eq ".ppt") { return "PowerPoint" }
@@ -113,10 +116,53 @@ function getRerouteApp {
         [string]$relPath
     )
 
-    if ((getOfficeFileKind $relPath) -eq "PowerPoint") {
-        return "PowerPoint"
+    $kind = getOfficeFileKind $relPath
+    if ($kind -eq "PowerPoint" -or $kind -eq "Excel") {
+        return $kind
     }
     return "Word"
+}
+
+function testNativeXlsxExtension {
+    # C# の部品のブックの読み手（readNativeXlsx）で読む拡張子（新形式の .xlsx・.xlsm）か。ほかの Excel の種類（.xls など）は今までどおり Excel で読む
+    param (
+        [string]$relPath
+    )
+
+    # 名前に使えない文字があっても例外にしない（getOfficeFileKind と同じく、拡張子を文字列で見る）
+    return ($relPath -match '(?i)\.xls[xm]$')
+}
+
+# C# の部品が読んだブックのうち、印があれば Excel に回す印の名前（getXlsxNativeRoute）。空なら、C# の読み手が読んだ（Done）ブックは印があっても C# の字で取り込む。
+# 印: volatile（揮発性の関数のセルがある）・foreign-calc（Excel 以外の道具が作ったブック）・conditional-number-format（表示形式を変える条件付き書式がある）。
+# Excel に回す範囲を広げる（C# で読むブックを狭める）ときはここに足し、狭めるときは C# の読み手の見分け（scripts\native\XlsxReader.cs）と試験ブックを直す
+${xlsxExcelMarks} = @()
+
+function getXlsxNativeRoute {
+    # C# の部品のブックの読み手の結果（readNativeXlsx の戻り値）から、そのブックを C# の字で取り込むか、Excel に回すかを決める。
+    # C# で取り込むなら空文字、Excel に回すなら理由の名前（C# が読まなかった理由の種類（":" より前。例 not-zip・size・unsupported-format）か、
+    # 回すと決めた印の名前（excelMarks。既定は xlsxExcelMarks））を返す
+    param (
+        [hashtable]$read,
+        [string[]]$excelMarks = ${xlsxExcelMarks}
+    )
+
+    if (!$read.Done) {
+        $kind = ([string]$read.Reason -split ":")[0].Trim()
+        return $(if ($kind) { $kind } else { "unknown" })
+    }
+    $marks = [ordered]@{
+        "volatile" = ([int]$read.VolatileCells -gt 0)
+        "foreign-calc" = [bool]$read.ForeignCalc
+        "conditional-number-format" = [bool]$read.ConditionalNumberFormat
+    }
+    # 印の名前は決まった語（大文字小文字も決まっている）
+    foreach ($mark in $marks.Keys) {
+        if ($marks[$mark] -and @($excelMarks) -ccontains $mark) {
+            return $mark
+        }
+    }
+    return ""
 }
 
 function selectIngestWorker {

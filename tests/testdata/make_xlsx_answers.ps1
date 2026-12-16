@@ -595,6 +595,8 @@ function newRerouteBooks {
         "gannen_format16" = @{ Sheets = @(@{ Name = "元年"; Xml = (& $sheet '<c r="C1" s="1"><v>32516</v></c>') }); Formats = @('[$]ggge"年"m"月"d"日";@'); Format16 = @{ 0 = '[$-ja-JP-x-gannen]ggge"年"m"月"d"日";@' } }
         # 数式の保存値が空（<v/>。ほかの道具が書く）
         "empty_cached_value" = @{ Sheets = @(@{ Name = "空の保存値"; Xml = (& $sheet '<c r="C1"><f>B1*2</f><v/></c>') }) }
+        # 文字の数式の保存値が空で、Excel 以外の道具が作ったブック（calcPr が無い。Excel が保存したブックの空の文字の結果は読む）
+        "empty_cached_text" = @{ Sheets = @(@{ Name = "空の文字"; Xml = (& $sheet '<c r="C1" t="str"><f>"x"&amp;"y"</f><v></v></c>') }) }
         # 真偽のセルの値が 1・0・true・false のどれでもない
         "bool_value" = @{ Sheets = @(@{ Name = "真偽の値"; Xml = (& $sheet '<c r="C1" t="b"><v>yes</v></c>') }) }
         # 分母を決めた分数で、分子が半分の近く（Excel の丸めの向きが値によって違う）

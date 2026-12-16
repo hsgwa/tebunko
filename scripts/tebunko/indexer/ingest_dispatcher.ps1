@@ -295,6 +295,8 @@ class IngestDispatcher {
             }
             $entry.Worker = $pick.Index
             $entry.Task.Office = $true
+            # 回す前のワーカーが書いたログ（Excel に回した理由など）は、回し直し先の結果のログの頭に付けて書く（invokeIngestTask）
+            $entry.Task.RerouteLog = [string]$result.Log
             $this.assign($entry.Worker, $entry.App)
             $this.addTask($entry.Worker, $entry.Task)
             return $null

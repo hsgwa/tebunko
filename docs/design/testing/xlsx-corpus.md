@@ -147,6 +147,7 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 使うテスト:
 
 - `tests/tebunko/core/native_xlsx.Tests.ps1` … 答えのあるブックを今の字の型と画面の表示の字の型で読み、`save/`・`local/` と比べる。期待・理由・印を確かめる。ファイルと表の行が置き場ごとに 1 対 1 であることも確かめる。
+- `tests/tebunko/indexer/extract_office.Tests.ps1` … 取り込みの道（`ingestWorkbook`。Office を持たないワーカー）で、`read` で `save` の答えのあるブックを全部取り込み、書いたシートの TSV が `save/` とバイト単位で同じ（`except` のセルは除く）。`reroute` のブックは何も書かずに Excel の持ち主に回り、ログの理由が `expect` と同じ（DLL のある run だけ）。
 - `tests/tebunko/indexer/xlsx_answers.Tests.ps1` … 答えがそろっていること・個人の情報が残っていないこと（`Io`）。今の製品の経路で読んで `save/` と同じ字・`local/` の字で `Range.Find` が当たること（`Office`）。`Range.Find` はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（`dims` の先頭の語）ごとに `manifest.tsv` の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 `TEBUNKO_XLSX_FIND_ALL=1` を付けて流す。
 - `tests/tools/compare_xlsx_paths.Tests.ps1` … 影の運転の道具の冊数・Excel に回す理由の数を、表から数えたものと比べる。
 - `tests/testdata/make_xlsx_corpus.Tests.ps1` … ZIP を直に書くブックを作り直すと、置いてあるブックとバイト単位で同じ。仕様の印と `corpus/` の行が、仕様の表から作るものと同じ（Excel は使わない）。
@@ -245,6 +246,7 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 | 長い文字 | 32,767 文字（上限ちょうど・サロゲートで終わる・共有文字列） | `cell_long` | `cell.text.32767` |
 | 数式 | 保存値（数値・文字・真偽・エラー・空の文字）・共有・配列・動的配列・データテーブル・構造化参照 | `cell_formulas`・`book_xl_formulas`・`book_xl_table` | `cell.formula`・`cell.formula.types`・`cell.formula.shared`・`cell.formula.array`・`cell.formula.dynamic`・`cell.formula.datatable`・`cell.formula.structured` |
 | | 保存値の無い式・空の保存値（`<v/>`。openpyxl など） | `no_cached_value`・`empty_cached_value`・`tool_openpyxl_formula` | `cell.formula.nocache`・`cell.formula.emptycache` |
+| | Excel 以外の道具のブックの、文字の式の空の保存値（`t="str"` の `<v></v>`。回す。Excel が保存したブックの空の文字の結果は読む） | `empty_cached_text`・`tool_xlsxwriter_like` | `cell.formula.emptycache.text` |
 | | 揮発性の関数（答えは作らない） | `book_xl_volatile` | `cell.formula.volatile` |
 | 日付の型 | `t="d"` | `date_cell`・`rr_date_cell_iso`・`tool_openpyxl_isodate` | `cell.datecell` |
 | 値の無いセル | スタイルだけのセル・空の `<v>` | `cell_empty_styled` | `cell.empty.styled` |
@@ -305,7 +307,7 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 | `hidden-active-sheet` | `hidden_active_sheet`・`rr_hidden_active_sheet` |
 | `malformed: bool` | `bool_value` |
 | `rich-value` | `rich_value`・`book_xl_spill_errors` |
-| `no-cached-value` | `no_cached_value`・`empty_cached_value`・`tool_openpyxl_formula` |
+| `no-cached-value` | `no_cached_value`・`empty_cached_value`・`empty_cached_text`・`tool_openpyxl_formula`・`tool_xlsxwriter_like` |
 | `date-cell` | `date_cell`・`rr_date_cell_iso`・`tool_openpyxl_isodate` |
 | `sheet-type: <種類>` | `macro_sheet`・`rr_intl_macro_sheet`・`rr_dialog_sheet`・`form_xlsm_macrosheet`・`form_xlsm_dialogsheet` |
 | `strict`・`show-formulas`・`cell-type: x`・`FormatException`・`XmlException` | `strict`・`form_strict`・`show_formulas`・`form_showformulas`・`unknown_cell_type`・`bad_number`・`broken_xml` |

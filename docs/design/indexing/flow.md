@@ -37,7 +37,7 @@ flowchart TD
     SRC -- ある --> F["ジャーナルに「始」を記録<br>渡し先のワーカーの列にファイルを渡す（IngestDispatcher の Submit）<br>ワーカーのスレッドが無ければ始める"] --> LOOP
     LOOP -- いいえ --> WAIT{"取り込み中のファイルがある？"}
     WAIT -- はい --> RR{"結果を 1 つ受け取る<br>Office が要る（Reroute）？"}
-    RR -- "はい（中止を求められていないとき）" --> RT["Word・PowerPoint の持ち主に渡し直す（getRerouteApp）<br>取り込み中のまま"] --> LOOP
+    RR -- "はい（中止を求められていないとき）" --> RT["Excel・Word・PowerPoint の持ち主に渡し直す（getRerouteApp）<br>取り込み中のまま"] --> LOOP
     RR -- "中止で止めた（Stopped、または中止後の Reroute）" --> RS["失敗に数えず、『未取り込み』のまま<br>今の行を取り込み一覧に追記<br>以後、次のファイルを渡さない"] --> LOOP
     RR -- いいえ --> R["ログを書き、結果（済・失敗）を取り込み一覧に追記"]
     R --> PF["取り込み中のファイルも、まだ渡していないファイルも無いフォルダを、<br>本文インデックスに書き出す（flushPending → publishIndexFolders。前後で pending_remove.tsv を書く）"] --> LOOP

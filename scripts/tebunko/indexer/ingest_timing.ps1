@@ -16,6 +16,8 @@ class IngestTiming {
     hidden [hashtable]$Kinds
     # Word・PowerPoint の文書を C# の部品で読んだ件数（"C#"）と、PowerShell の読み手で読み直した理由の種類ごとの件数（C# の部品を使うときだけ増える）
     hidden [hashtable]$Native
+    # Excel のブック（.xlsx・.xlsm）を C# の部品で読んだ件数（"C#"）と、Excel に回した理由の名前ごとの件数（C# の部品を使うときだけ増える）
+    hidden [hashtable]$NativeXlsx
     hidden [System.Diagnostics.Stopwatch]$Watch
     hidden [double]$LapStartMs = 0
     hidden [double]$TotalMs = -1
@@ -24,6 +26,7 @@ class IngestTiming {
         $this.Stages = @{}
         $this.Kinds = @{}
         $this.Native = @{}
+        $this.NativeXlsx = @{}
         $this.Watch = [System.Diagnostics.Stopwatch]::new()
     }
 
@@ -95,6 +98,15 @@ class IngestTiming {
         $this.Native[$reason] = $current + 1
     }
 
+    [void] AddNativeXlsx([string]$reason) {
+        # Excel のブック 1 件を、C# で読んだ（"C#"）か、Excel に回した理由の名前（readWorkbookWithNative の timing['NativeXlsx']）で数える
+        $current = 0
+        if ($this.NativeXlsx.ContainsKey($reason)) {
+            $current = [int]$this.NativeXlsx[$reason]
+        }
+        $this.NativeXlsx[$reason] = $current + 1
+    }
+
     [void] AddPostponed([string]$kind) {
         # 結果を受け取らずに後回しにした分（諦めたワーカー・渡さずに残した分）。件数だけ足し、時間は足さない
         $entry = $this.KindEntry($kind)
@@ -147,11 +159,17 @@ class IngestTiming {
             }
         }
         # Native: C# で読んだ件数（"C#"）と読み直しの理由の種類ごとの件数（理由の名前の順）。C# の部品を使わなかった回は空
-        $nativeTable = [ordered]@{}
-        foreach ($reason in @($this.Native.Keys | Sort-Object @{ Expression = { $_ -ne "C#" } }, @{ Expression = { $_ } })) {
-            $nativeTable[$reason] = [int]$this.Native[$reason]
+        # NativeXlsx: Excel のブックを C# で読んだ件数（"C#"）と Excel に回した理由の名前ごとの件数（同じ並べ方）
+        return @{ Stages = $stageTable; Kinds = $kindTable; Native = $this.SortNative($this.Native); NativeXlsx = $this.SortNative($this.NativeXlsx) }
+    }
+
+    hidden [System.Collections.Specialized.OrderedDictionary] SortNative([hashtable]$counts) {
+        # 件数の表を、"C#" を先に、残りを理由の名前の順に並べる
+        $table = [ordered]@{}
+        foreach ($reason in @($counts.Keys | Sort-Object @{ Expression = { $_ -ne "C#" } }, @{ Expression = { $_ } })) {
+            $table[$reason] = [int]$counts[$reason]
         }
-        return @{ Stages = $stageTable; Kinds = $kindTable; Native = $nativeTable }
+        return $table
     }
 
     hidden [string] Sec([double]$seconds) {
@@ -185,21 +203,30 @@ class IngestTiming {
         }
         if ($table.Native.Count -gt 0) {
             # C# の部品で読んだ件数と、PowerShell の読み手で読み直した件数（理由の種類ごと）
-            $done = 0
-            if ($table.Native.Contains("C#")) {
-                $done = [int]$table.Native["C#"]
-            }
-            $reasons = @($table.Native.Keys | Where-Object { $_ -ne "C#" } | ForEach-Object { "$_ $($table.Native[$_])" })
-            $again = 0
-            foreach ($reason in $table.Native.Keys) {
-                if ($reason -ne "C#") {
-                    $again += [int]$table.Native[$reason]
-                }
-            }
-            $detail = $(if ($reasons.Count -gt 0) { "（$($reasons -join '・')）" } else { "" })
-            $lines.Add("Word・PowerPoint の文書: C# の部品で読んだ $done 件 / PowerShell の読み手で読み直した $again 件$detail")
+            $lines.Add("Word・PowerPoint の文書: C# の部品で読んだ $($this.FormatNative($table.Native, 'PowerShell の読み手で読み直した'))")
+        }
+        if ($table.NativeXlsx.Count -gt 0) {
+            # C# の部品で読んだ件数と、Excel に回した件数（理由の名前ごと）
+            $lines.Add("Excel のブック: C# の部品で読んだ $($this.FormatNative($table.NativeXlsx, 'Excel に回した'))")
         }
         return $lines.ToArray()
+    }
+
+    hidden [string] FormatNative([System.Collections.Specialized.OrderedDictionary]$counts, [string]$otherLabel) {
+        # 「<C# で読んだ数> 件 / <otherLabel> <ほかの数> 件（<理由> <数>・…）」の形の文（ログの 1 行の後ろの部分）
+        $done = 0
+        if ($counts.Contains("C#")) {
+            $done = [int]$counts["C#"]
+        }
+        $reasons = @($counts.Keys | Where-Object { $_ -ne "C#" } | ForEach-Object { "$_ $($counts[$_])" })
+        $other = 0
+        foreach ($reason in $counts.Keys) {
+            if ($reason -ne "C#") {
+                $other += [int]$counts[$reason]
+            }
+        }
+        $detail = $(if ($reasons.Count -gt 0) { "（$($reasons -join '・')）" } else { "" })
+        return "$done 件 / $otherLabel $other 件$detail"
     }
 }
 

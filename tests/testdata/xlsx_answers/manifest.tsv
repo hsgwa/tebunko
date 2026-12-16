@@ -26,6 +26,7 @@ reroute/date_cell.xlsx	reroute: date-cell	-	-	-	-	legacy	-	cell.datecell	日付�
 reroute/dbnum_date.xlsx	reroute: unsupported-format: dbnumdate	-	-	-	-	legacy	-	nf.dbnum.date	[DBNum1] の日付
 reroute/dbnum_large.xlsx	reroute: unsupported-format: dbnumlarge	-	-	-	-	legacy	-	nf.dbnum.large	1 京以上の漢数字の標準
 reroute/elapsed_large.xlsx	reroute: unsupported-format: elapsedlarge	-	-	-	-	legacy	-	nf.elapsed.large	大きすぎる経過時間
+reroute/empty_cached_text.xlsx	reroute: no-cached-value	-	-	-	-	legacy	-	cell.formula.emptycache.text	Excel 以外の道具が作ったブックの、文字の数式の保存値が空（<v></v>。Excel が保存したブックの空の文字の結果は読む）
 reroute/empty_cached_value.xlsx	reroute: no-cached-value	-	-	-	-	legacy	-	cell.formula.emptycache	数式の保存値が空（<v/>）
 reroute/fraction_half.xlsx	reroute: unsupported-format: fractionhalf	-	-	-	-	legacy	-	nf.fraction.half	分母を決めた分数で分子が半分の近く
 reroute/fraction_large.xlsx	reroute: unsupported-format: fractionlarge	-	-	-	-	legacy	-	nf.fraction.large	分子の大きい仮分数
@@ -169,7 +170,7 @@ corpus/xml_variants.xlsx	read	-	save,local	-	-	zip	01ddef2c6a61f996	xml.cdata,xm
 corpus/xml_prefixed.xlsx	read	-	save,local	-	-	zip	ebca8f523827a972	xml.prefix	名前空間に接頭辞を付けたシート（x:worksheet）
 corpus/xml_utf16.xlsx	read	-	save,local	-	-	zip	7e19b8f0c7e8c132	xml.utf16	UTF-16 のシートの部品
 corpus/zip_unknown_parts.xlsx	read	-	save,local	-	-	zip	077493b4073a4227	zip.unknownparts,struct.customxml	知らない部品・customXml
-corpus/tool_xlsxwriter_like.xlsx	read	foreign	save,local	Sheet1!C2,Sheet1!C3	-	zip	46a9c0c829b7de99	tool.xlsxwriter	xlsxwriter の形（式の保存値が 0・fullCalcOnLoad。Excel は開くと計算し直す）
+corpus/tool_xlsxwriter_like.xlsx	reroute: no-cached-value	-	save,local	-	-	zip	46a9c0c829b7de99	tool.xlsxwriter,cell.formula.emptycache.text	xlsxwriter の形（式の保存値が 0・fullCalcOnLoad。Excel は開くと計算し直す。文字の式の保存値が空なので Excel に回す）
 corpus/tool_libreoffice_like.xlsx	read	foreign	save,local	-	-	zip	aff6139757f0e9cc	tool.libreoffice	LibreOffice の形（numFmtId 164 が General・大文字の YYYY・calcId なし）
 corpus/tool_gsheets_like.xlsx	read	foreign,objects	save,local	-	-	zip	dafc61b8dfa0b775	tool.gsheets	Google スプレッドシートの形（app.xml・calcPr なし・空の描画）
 corpus/tool_openpyxl.xlsx	read	foreign	save,local	-	-	fixed	4f66da599001a470	tool.openpyxl	openpyxl 3.1.5 で作ったブック（値と書式。式は無い）

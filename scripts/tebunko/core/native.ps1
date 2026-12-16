@@ -217,11 +217,11 @@ function newNativeCore {
         ExportExpandRequest = [Tebunko.Native.ExportExpandRequest]
         ContentIndexBuilder = [Tebunko.Native.ContentIndexBuilder]
         OfficeReader = [Tebunko.Native.OfficeReader]
-        # .xlsx のセルの書式の再現（scripts\native\XlsxFormat.cs）。まだ製品からは呼ばない（試験ブックと Excel の答えの表のテストだけが呼ぶ）
+        # .xlsx のセルの書式の再現（scripts\native\XlsxFormat.cs）。製品はブックの読み手（XlsxReader）の中から使う。この口は試験ブックと Excel の答えの表のテストだけが呼ぶ
         XlsxFormatter = [Tebunko.Native.XlsxFormatter]
         GramBuilder = [Tebunko.Native.GramBuilder]
         GramQuery = [Tebunko.Native.GramQuery]
-        # .xlsx のブックの読み手（scripts\native\XlsxReader.cs）。まだ製品からは呼ばない（readNativeXlsx。試験ブックのテストだけが呼ぶ）
+        # .xlsx のブックの読み手（scripts\native\XlsxReader.cs。readNativeXlsx。取り込みの readWorkbookWithNative が呼ぶ）
         XlsxReader = [Tebunko.Native.XlsxReader]
     }
 }
@@ -423,7 +423,7 @@ function readNativeOfficeUnits {
 
 function readNativeXlsx {
     # C# の部品で .xlsx・.xlsm のブックを読み、今の取り込み（Excel のテキスト保存 → formatTsv）と同じ字のシートの TSV の中身を返す
-    # （scripts\native\XlsxReader.cs。ファイルは書かない）。まだ製品からは呼ばない（取り込みにつなぐのは後の変更）。
+    # （scripts\native\XlsxReader.cs。ファイルは書かない）。取り込み（extract_office.ps1 の readWorkbookWithNative）と影の運転の道具（tools\compare_xlsx_paths.ps1）が呼ぶ。
     #   core: getNativeCore の結果。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限（どれも office_reader.ps1 の値を渡す）
     #   dateFormat: システムの長い日付（[$-F800]）・時刻（[$-F400]）の形の元（既定は今のカルチャ = PC の地域の設定）。.NET の形のまま渡し、
     #               Excel の書式コードへの直しは C# が行う（書式の規則は C# にだけ置く。docs/design/structure/native.md）
