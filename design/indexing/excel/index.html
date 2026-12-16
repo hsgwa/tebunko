@@ -2274,6 +2274,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#excel-の取り込みの入口ingestworkbook" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Excel の取り込みの入口（ingestWorkbook）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Excel の取り込みの入口（ingestWorkbook）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#字の食い違い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        字の食い違い
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#excel-の抽出処理extractworkbook" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2345,28 +2373,6 @@
   
     <nav class="md-nav" aria-label="これからの形（検討中）">
       <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#c-の読み手と-excel-の-2-つの経路" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        C# の読み手と Excel の 2 つの経路
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#字の食い違い" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        字の食い違い
-      
-    </span>
-  </a>
-  
-</li>
         
           <li class="md-nav__item">
   <a href="#索引の正を画面の表示にする" class="md-nav__link">
@@ -4489,6 +4495,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#excel-の取り込みの入口ingestworkbook" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Excel の取り込みの入口（ingestWorkbook）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Excel の取り込みの入口（ingestWorkbook）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#字の食い違い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        字の食い違い
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#excel-の抽出処理extractworkbook" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4562,28 +4596,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#c-の読み手と-excel-の-2-つの経路" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        C# の読み手と Excel の 2 つの経路
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#字の食い違い" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        字の食い違い
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#索引の正を画面の表示にする" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4620,8 +4632,114 @@
 
 
 <h1 id="excel">Excel<a class="headerlink" href="#excel" title="Permanent link">&para;</a></h1>
-<p>扱うこと: Excel ブックのセルの表示値の抽出（COM）、TSV への整形仕様、図形・コメント・ヘッダー・フッターの文字の読み取り（ファイルを直接読む）。扱わないこと: Word・PowerPoint の抽出（<a href="../office-apps/">Word・PowerPoint の共通処理と Office アプリの管理</a>・<a href="../word/">Word</a>・<a href="../powerpoint/">PowerPoint</a>）。先に読むページ: <a href="../">インデックス作成</a>。</p>
-<p>Excel ブックから、セルの表示値（Excel の COM で書き出す）と図形・コメント・ヘッダー・フッターの文字（ファイルを直接読む）を抽出して TSV にする処理（<a href="#excel-の抽出処理extractworkbook">Excel の抽出処理</a>・<a href="#excel-の図形コメントの読み取りreadxlsxobjectunits">Excel の図形・コメントの読み取り</a>）と、Excel が書き出したテキストの整形仕様（<a href="#tsv-整形仕様prettytsv--formattsv">TSV 整形仕様</a>）を扱う。</p>
+<p>扱うこと: Excel ブックのセルの表示値の抽出（C# の部品の読み手か COM）、TSV への整形仕様、図形・コメント・ヘッダー・フッターの文字の読み取り（ファイルを直接読む）。扱わないこと: Word・PowerPoint の抽出（<a href="../office-apps/">Word・PowerPoint の共通処理と Office アプリの管理</a>・<a href="../word/">Word</a>・<a href="../powerpoint/">PowerPoint</a>）。先に読むページ: <a href="../">インデックス作成</a>。</p>
+<p>Excel ブックから、セルの表示値（C# の部品の読み手で読むか、Excel の COM で書き出す）と図形・コメント・ヘッダー・フッターの文字（ファイルを直接読む）を抽出して TSV にする処理（<a href="#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a>・<a href="#excel-の抽出処理extractworkbook">Excel の抽出処理</a>・<a href="#excel-の図形コメントの読み取りreadxlsxobjectunits">Excel の図形・コメントの読み取り</a>）と、Excel が書き出したテキストの整形仕様（<a href="#tsv-整形仕様prettytsv--formattsv">TSV 整形仕様</a>）を扱う。</p>
+<h2 id="excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口（<code>ingestWorkbook</code>）<a class="headerlink" href="#excel-の取り込みの入口ingestworkbook" title="Permanent link">&para;</a></h2>
+<p>Excel のブックの取り込みは <code>ingestWorkbook</code>（<code>extract_office.ps1</code>）から入る。新形式のブック（<code>.xlsx</code>・<code>.xlsm</code>）は、C# の部品（DLL）があれば、先に C# の読み手（<a href="../../structure/native/#xlsx-のブックの読み手t1-抽出の一部">C# の部品（DLL）の「.xlsx のブックの読み手」</a>）で読む。C# が読むのは、今の索引の字（Excel のテキスト保存 → <code>formatTsv</code>）と同じ字になるとテストで確かめた範囲だけ（下の <a href="#字の食い違い">字の食い違い</a>）。範囲の外のブック・旧形式とバイナリ形式（<code>.xls</code>・<code>.xlsb</code>）・DLL が無いときは、今までどおり Excel で読む（<a href="#excel-の抽出処理extractworkbook">Excel の抽出処理</a>）。本文インデックスの形・抽出版は、どちらの道でも同じ。</p>
+<pre class="mermaid"><code>flowchart TD
+    A["ingestWorkbook"] --&gt; B{".xlsx・.xlsm で、C# の部品がある？&lt;br&gt;（Excel の持ち主に回されたブックは見ない）"}
+    B -- はい --&gt; C["readWorkbookWithNative&lt;br&gt;作業フォルダにコピー → readNativeXlsx"]
+    C --&gt; D{"getXlsxNativeRoute&lt;br&gt;C# の字で取り込む？"}
+    D -- はい --&gt; E["シートの TSV を書く&lt;br&gt;図形などがあれば readWorkbookObjects"]
+    D -- "いいえ（理由の名前）" --&gt; F{"Excel を使える？"}
+    B -- いいえ --&gt; F
+    F -- "はい（Excel の持ち主・司令のスレッド）" --&gt; G["extractWorkbook（Excel）"]
+    F -- "いいえ（Office を持たないワーカー）" --&gt; H["「Office が要る」の例外&lt;br&gt;→ 司令が Excel の持ち主に回し直す"]</code></pre>
+<ul>
+<li><strong>渡し先:</strong> 司令は、C# の部品を使えるか（<code>getNativeCore</code>）を 1 回だけ決め、<code>getIngestApp</code> に渡す（<code>getIngestApps</code>）。使えるなら <code>.xlsx</code>・<code>.xlsm</code> は Office を持たないワーカーに渡し、使えないなら今までどおり Excel の持ち主に渡す（<a href="../parallel/">取り込みの並列化</a>）。取り込みのワーカーは司令の結果を受け取る（決め直さない）。</li>
+<li><strong>Excel に回すかの決め方:</strong> C# の読み手が読まなかった（<code>Done</code> が偽）ブックは、理由の種類（<code>Reason</code> の <code>:</code> より前。例 <code>not-zip</code>・<code>strict</code>・<code>unsupported-format</code>・<code>show-formulas</code>・<code>size</code>・<code>XmlException</code>）を名前にして回す。読んだブックの印（揮発性の関数のセル・Excel 以外の道具が作ったブック・表示形式を変える条件付き書式）は、今は回さず C# の字で取り込む（揮発性の関数と Excel 以外の道具は、保存された値で読むと決まっている）。回す範囲は判断層の <code>getXlsxNativeRoute</code> と、回す印の一覧 <code>$xlsxExcelMarks</code>（<code>indexer_decide.ps1</code>。今は空）で決める。印のあるブックも回すときは、印の名前（<code>volatile</code>・<code>foreign-calc</code>・<code>conditional-number-format</code>）を一覧に足す。C# で読む範囲を広げるときは、先に試験ブックと答えを足してから C# の読み手の見分けを直す。</li>
+<li>日本語の Excel の日付と時刻の既定の書式（<code>yyyy/m/d;@</code>・<code>[$-409]h:mm AM/PM;@</code>・<code>[$-411]ggge"年"m"月"d"日";@</code> など）は、最後の区切りが文字の区切り（<code>@</code>）。この書式の列にある見出しや「未定」などの文字・真偽のセルも、C# が最後の <code>@</code> の区切りで読む（ブックごと Excel に回さない）。</li>
+<li>数式の保存値が無いか空（<code>&lt;v/&gt;</code>・<code>&lt;v&gt;&lt;/v&gt;</code>）のセルのあるブックは回す（<code>no-cached-value</code>）。文字の数式（<code>t="str"</code>）の空は、Excel が空の文字の結果をこの形で書くので読む。Excel 以外の道具が作ったブックの文字の数式の空は、結果を保存しなかったものと見分けられないので回す。</li>
+<li><strong>回し方:</strong> Office を持たないワーカーは「Office が要る」の例外（<code>${officeRequiredMessage}</code>）にし、司令が同じファイルを Excel の持ち主（<code>getRerouteApp</code>）に渡し直す（Word・PowerPoint の回し直しと同じ仕組み）。Excel の持ち主は、回されたブックを C# で読み直さずに Excel で読む（<code>Task.Office</code> が真のファイル。<code>$script:officeAssigned</code>）。司令のスレッドで取り込むとき（ワーカーの数が 0）は、その場で Excel で読む。Office の無い PC では、回したブックは今までと同じ文言で失敗になる。</li>
+<li><strong>書くもの:</strong> シートの TSV は、C# が返した中身（<code>formatTsv</code> の後と同じ字）の末尾に CRLF を足し、シート名（<code>toIndexFileName</code>）の取り込みの TSV として書く（<code>writeIngestTsv</code>。Excel の道の <code>writeExcelSheetTsv</code> と同じ中身。取り込みのワーカーでは作業フォルダに書かずメモリに集めて司令に渡す。<a href="../../index-data/publish/#取り込んだ本文をメモリで司令に渡す">入れ替えと書き出し</a>）。空のシートは書かない。図形・コメント・ヘッダー/フッターは、C# の読み手が要ると返したとき（<code>NeedsObjectReader</code>）だけ、今の道と同じ読み手（<code>readWorkbookObjects</code> → <code>readWorkbookObjectUnits</code>）で読んで書く。作業フォルダのコピーは、読んだ後に消す（<code>invokeWithSourceCopy</code>）。</li>
+<li><strong>ログ:</strong> 取り込みの始めの 1 行は、DLL を使うとき <code>Word・PowerPoint の文書と Excel のブック（.xlsx・.xlsm）は、C# の部品（DLL）で読みます。</code>。Excel に回したブックは、ファイルごとに <code>Excel で読みます（高速化モジュールで読めない作り: &lt;理由&gt;）</code> を 1 行書く（理由は C# の読み手の理由の全文か印の名前。Excel の持ち主に回したときは、回し直し先の結果のログの頭に付ける。<a href="../log-warnings/">警告・お知らせ</a>）。取り込みの終わりに、C# で読んだ件数と Excel に回した件数（理由の名前ごと）を 1 行書く（<code>Excel のブック: C# の部品で読んだ &lt;数&gt; 件 / Excel に回した &lt;数&gt; 件（&lt;理由&gt; &lt;数&gt;・…）</code>。<code>IngestTiming</code> の <code>AddNativeXlsx</code>）。受け渡しの口の <code>StageTimings.NativeXlsx</code> と perf の取り込みの結果（<code>NativeXlsxReads</code>）にも同じ件数を出す。</li>
+<li><strong>確かめ:</strong> <code>tests/tebunko/indexer/extract_office.Tests.ps1</code>（道の選び方は Mock で DLL の有無によらず。DLL のある run では、試験ブックの期待の表（<code>tests/testdata/xlsx_answers/manifest.tsv</code>。<a href="../../testing/xlsx-corpus/">.xlsx の試験ブックの山</a>）で C# が読むブックのうち <code>save/</code> の答えのある全部を取り込んで、書いた TSV が Excel の答えとバイト単位で同じか、Excel に回す全部のブックが表の理由で Excel の持ち主に回るか）と、<code>tests/tebunko/indexer/indexer.Tests.ps1</code>（DLL のある run で、起動口から .xlsx・.xlsm を Excel なしで取り込む。取り込みのスレッドの有無で本文インデックスが同じ）。</li>
+</ul>
+<p><strong>課題:</strong></p>
+<ul>
+<li>回す範囲は、試験ブック（合成の試験ブックの山を含む。<a href="../../testing/xlsx-corpus/">.xlsx の試験ブックの山</a>）で確かめた範囲だけで決めている。現場のブックでの突き合わせ（影の運転。下の <a href="#字の食い違い">字の食い違い</a>）で食い違いが見つかったら、試験ブックと答えを足してから、C# を直すか Excel に回す条件を直す。</li>
+<li>前に「Excel が無い」などで失敗した <code>.xlsx</code> は、ほかの失敗と同じく、再取り込みを選んだときに読み直す（自動では読み直さない）。</li>
+<li>C# の読み手はシートの部品を丸ごと文字列にして読むので、取り込みは小さい上限（部品 32 MB・合計 96 MB。<code>getXlsxNativeReadLimits</code>）を渡し、超えたブックは Excel に回す。大きいブック 1 冊のメモリのピークは、まだ perf で測っていない。</li>
+<li>回すブックは、C# の道と Excel の道で元のファイルを 2 回コピーする（Excel の持ち主に回すときも、司令のスレッドでその場で Excel で読むときも）。</li>
+<li>1 件の時間の上限（中止の印）は C# の読み手にはまだ無い（Word・PowerPoint の C# の読み手と同じ）。Excel の見張り（制限時間）は Office を使うファイルの間だけ働く。</li>
+</ul>
+<h3 id="字の食い違い">字の食い違い<a class="headerlink" href="#字の食い違い" title="Permanent link">&para;</a></h3>
+<p>同じセルを、2 つの別の作り（C# の読み手と Excel）が文字にする。その文字が違うこと。</p>
+<table>
+<thead>
+<tr>
+<th>セル</th>
+<th>画面の表示</th>
+<th>今の索引（Excel のテキスト保存。英語（米国）の規則）</th>
+<th>C# の読み手</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>組み込みの日付の書式</td>
+<td><code>2025/1/1</code></td>
+<td><code>1/1/2025</code></td>
+<td>どちらにも作れる</td>
+</tr>
+<tr>
+<td>組み込みの通貨の書式</td>
+<td><code>¥-1</code></td>
+<td><code>($1)</code></td>
+<td>どちらにも作れる</td>
+</tr>
+<tr>
+<td><code>=TODAY()</code></td>
+<td>今日の日付（開くと計算し直す）</td>
+<td>今日の日付</td>
+<td>最後に保存したときの日付</td>
+</tr>
+<tr>
+<td>列の幅が足りないセル</td>
+<td><code>####</code> や指数の表示</td>
+<td>幅に関係ない値</td>
+<td>幅に関係ない値</td>
+</tr>
+<tr>
+<td>表示形式を変える条件付き書式</td>
+<td>条件に合う書式</td>
+<td>元の書式</td>
+<td>元の書式（テキスト保存と同じ。Excel に回さない。印だけ付ける）</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>困ること: 索引の文字が違うと、同じ語で探しても当たる・当たらないが変わる。DLL のある PC では <code>2025/1/1</code> で当たり、無い PC では当たらない、ということが起きることがある。</li>
+<li>今の製品にも、もう食い違いがある: 画面は <code>2025/1/1</code>、索引は <code>1/1/2025</code>。<a href="#これからの形検討中">これからの形</a> の「画面の表示」への切り替えは、これを直すための決定。</li>
+<li>C# の読み手は、試作で今の索引の文字と 1 文字も違わない所まで作れた（試した範囲: 202 の書式 × 24 の数値など）。</li>
+</ul>
+<p><strong>方針（メンテナの決定）: 2 つの経路の文字は、可能な限り同じにする。同じであることはテストで担保する。</strong></p>
+<ul>
+<li><strong>C# が読むのは、テストで Excel と同じ字になると確かめた範囲だけ。</strong> 範囲は「書式・関数・ブックの作り」の一覧として持ち、ブックの中身から見分ける。範囲の外のブックは、DLL があっても Excel に回す。どちらの環境でも Excel が読むので、字は同じになる。</li>
+<li><strong>テストの形:</strong> 試験ブックと、Excel が出した答えをリポジトリに置く。CI（Office なし）で、C# の読み手の出力を答えと毎回比べる。Office のある PC では、同じ試験ブックを Excel の経路でも流し、答えと合うことを確かめる（答えの作り直しもここで行う）。範囲を広げるときは、先に試験ブックと答えを足す。</li>
+<li><strong>現場での確かめ（影の運転）:</strong> メンテナの手元のブックで、同じブックを両方で読み、不一致の件数と「どの書式でずれたか」だけを見る（決定）。試験ブックに無い書式を見つけるため。C# で読めずに Excel に回る割合も、ここで測る。道具は <code>tools\compare_xlsx_paths.ps1</code>（回し方と記録の見方は <a href="../../testing/unit-office/#xlsx-の-2-つの読み手の突き合わせ影の運転">単体テスト（Office）の「影の運転」</a>）。</li>
+<li>食い違いを見つけたら、よく使う書式は C# を直す（日本語の午前・午後、文字の区切りのある日付の負の値の <code>#</code>、指数の丸めの繰り上がり、文字の書式の負の数の桁など）。めったに使わない書式は、直し方が単純で確かなものだけ直し、ほかは C# が形を見分けて Excel に回す（理由は <code>unsupported-format: &lt;部品&gt;</code>。部品の一覧は <a href="../../structure/native/#xlsx-の書式の再現t1-抽出の一部">C# の部品（DLL）の「.xlsx の書式の再現」</a>）。どちらも、食い違った書式と値を試験ブックと答えに足してから入れる。Excel に回す形は、読める隣の形（例: 数字の形を変えない <code>[$-1010409]0</code>・ふつうの値の <code>[DBNum1]General</code>・作業中でない非表示のシート）を回さないよう狭く見分け、隣の形が読めることもテストで確かめる。</li>
+<li><strong>同じにできないと分かっているもの（例外として書く）:</strong></li>
+<li>揮発性の関数（<code>TODAY</code> など）: C# は保存された値、Excel は開いたときの値。保存された値でよいと決まっている。</li>
+<li>Excel 以外の部品が作ったブック: 同じ（数式の保存値が空のセルは、上の「Excel に回すかの決め方」のとおり回す）。</li>
+<li>分母が 3 桁の分数で、値の大きいもの（<code># ???/???</code> の <code>-1552969.4</code> など）: Excel 自身の出力が近似の分数として崩れる。C# は崩れない近似を出し、食い違いを受け入れる。</li>
+<li>元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）と、前の版の zip を後から取り込んだもの: 「画面の表示」の切り替えで取り込み直せないので、前の字のまま残る。同じワークスペースで日付などの字が混ざることがあることを受け入れ、リリースの案内に書く。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>課題</th>
+<th>起きると</th>
+<th>対策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>.xlsx の字が C# と Excel で食い違う</td>
+<td>DLL の有無で索引の文字が変わる</td>
+<td>C# が読む範囲をテストで確かめた所に限る</td>
+</tr>
+</tbody>
+</table>
 <h2 id="excel-の抽出処理extractworkbook">Excel の抽出処理（<code>extractWorkbook</code>）<a class="headerlink" href="#excel-の抽出処理extractworkbook" title="Permanent link">&para;</a></h2>
 <pre class="mermaid"><code>sequenceDiagram
     autonumber
@@ -4786,93 +4904,7 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 <li><strong>グラフシート</strong>: グラフ自体を <code>absoluteAnchor</code> で置いた図形の部品を、通常のシートと同じ形で読む。検索結果から開くときは、<code>Worksheets</code> にグラフシートが無いため <code>Charts</code> から同じ名前のものを探して表示する（セルは選ばない。<a href="../../gui/open-file/">元のファイルを開く</a>）。</li>
 </ul>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「Excel の抽出処理」は「C# の読み手（T1 抽出。<a href="../../structure/native/">C# の部品（DLL）</a>）がセルを読み、読めないブック・DLL が無いときだけ Excel（COM）で読む」形になる。さらに、索引の文字の正を「画面の表示」にする切り替え（下）で、日付・通貨などの字が変わる。</p>
-<h3 id="c-の読み手と-excel-の-2-つの経路">C# の読み手と Excel の 2 つの経路<a class="headerlink" href="#c-の読み手と-excel-の-2-つの経路" title="Permanent link">&para;</a></h3>
-<ul>
-<li>C# の読み手は、ZIP の中の XML からセルを読み、書式を再現して文字にする。書式の規則は C# にしか無い（形式と定数の正本は PowerShell という決まりの例外。DLL が無いときの代わりは Excel）。</li>
-<li>書式の再現（今の索引の字の型）は、C# の部品として入った。まだどこからも呼ばない（<a href="../../structure/native/#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">C# の部品（DLL）の「.xlsx の書式の再現」</a>）。CI（Office なし・DLL あり）で、試験ブックのセルを答え（<code>save/</code>）と毎回比べている（下の「テストの形」のうち、書式の分）。</li>
-<li>ブックの読み手（テキスト保存の規則でシートの TSV の中身を作り、範囲の外のブックを見分けて「Excel に回す」と理由を返す）も、C# の部品として入った。まだどこからも呼ばない（<a href="../../structure/native/#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">C# の部品（DLL）の「.xlsx のブックの読み手」</a>）。CI で、試験ブックが答えと同じか、決めた理由で回ること（回す理由ごとの試験ブック <code>tests/testdata/xlsx_answers/reroute/</code>）を毎回確かめている。</li>
-<li>呼ぶ場所は <code>extractWorkbook</code> の手前。出力は今と同じ形の TSV か、「Excel に回す」。</li>
-<li>日本語の Excel の日付と時刻の既定の書式（<code>yyyy/m/d;@</code>・<code>[$-409]h:mm AM/PM;@</code>・<code>[$-411]ggge"年"m"月"d"日";@</code> など）は、最後の区切りが文字の区切り（<code>@</code>）。この書式の列にある見出しや「未定」などの文字・真偽のセルも、C# が最後の <code>@</code> の区切りで読む（ブックごと Excel に回さない）。</li>
-<li>C# で読めずに Excel に回るブックは、1 件 1.66 秒かかる。回る割合が数 % を超えると、インデックス作成の目標（<a href="../parallel/#これからの形検討中">取り込みの並列化 の「これからの形」</a>）に、それだけで届かない。</li>
-</ul>
-<h3 id="字の食い違い">字の食い違い<a class="headerlink" href="#字の食い違い" title="Permanent link">&para;</a></h3>
-<p>同じセルを、2 つの別の作り（C# の読み手と Excel）が文字にする。その文字が違うこと。</p>
-<table>
-<thead>
-<tr>
-<th>セル</th>
-<th>画面の表示</th>
-<th>今の索引（Excel のテキスト保存。英語（米国）の規則）</th>
-<th>C# の読み手</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>組み込みの日付の書式</td>
-<td><code>2025/1/1</code></td>
-<td><code>1/1/2025</code></td>
-<td>どちらにも作れる</td>
-</tr>
-<tr>
-<td>組み込みの通貨の書式</td>
-<td><code>¥-1</code></td>
-<td><code>($1)</code></td>
-<td>どちらにも作れる</td>
-</tr>
-<tr>
-<td><code>=TODAY()</code></td>
-<td>今日の日付（開くと計算し直す）</td>
-<td>今日の日付</td>
-<td>最後に保存したときの日付</td>
-</tr>
-<tr>
-<td>列の幅が足りないセル</td>
-<td><code>####</code> や指数の表示</td>
-<td>幅に関係ない値</td>
-<td>幅に関係ない値</td>
-</tr>
-<tr>
-<td>表示形式を変える条件付き書式</td>
-<td>条件に合う書式</td>
-<td>元の書式</td>
-<td>元の書式（テキスト保存と同じ。Excel に回さない）</td>
-</tr>
-</tbody>
-</table>
-<ul>
-<li>困ること: 索引の文字が違うと、同じ語で探しても当たる・当たらないが変わる。DLL のある PC では <code>2025/1/1</code> で当たり、無い PC では当たらない、ということが起きることがある。</li>
-<li>今の製品にも、もう食い違いがある: 画面は <code>2025/1/1</code>、索引は <code>1/1/2025</code>。下の「画面の表示」への切り替えは、これを直すための決定。</li>
-<li>C# の読み手は、試作で今の索引の文字と 1 文字も違わない所まで作れた（試した範囲: 202 の書式 × 24 の数値など）。</li>
-</ul>
-<p><strong>方針（メンテナの決定）: 2 つの経路の文字は、可能な限り同じにする。同じであることはテストで担保する。</strong></p>
-<ul>
-<li><strong>C# が読むのは、テストで Excel と同じ字になると確かめた範囲だけ。</strong> 範囲は「書式・関数・ブックの作り」の一覧として持ち、ブックの中身から見分ける。範囲の外のブックは、DLL があっても Excel に回す。どちらの環境でも Excel が読むので、字は同じになる。</li>
-<li><strong>テストの形:</strong> 試験ブックと、Excel が出した答えをリポジトリに置く。CI（Office なし）で、C# の読み手の出力を答えと毎回比べる。Office のある PC では、同じ試験ブックを Excel の経路でも流し、答えと合うことを確かめる（答えの作り直しもここで行う）。範囲を広げるときは、先に試験ブックと答えを足す。</li>
-<li><strong>現場での確かめ（影の運転）:</strong> メンテナの手元のブックで、同じブックを両方で読み、不一致の件数と「どの書式でずれたか」だけを見る（決定）。試験ブックに無い書式を見つけるため。C# で読めずに Excel に回る割合も、ここで測る。道具は <code>tools\compare_xlsx_paths.ps1</code>（回し方と記録の見方は <a href="../../testing/unit-office/#xlsx-の-2-つの読み手の突き合わせ影の運転">単体テスト（Office）の「影の運転」</a>）。</li>
-<li>食い違いを見つけたら、よく使う書式は C# を直す（日本語の午前・午後、文字の区切りのある日付の負の値の <code>#</code>、指数の丸めの繰り上がり、文字の書式の負の数の桁など）。めったに使わない書式は、直し方が単純で確かなものだけ直し、ほかは C# が形を見分けて Excel に回す（理由は <code>unsupported-format: &lt;部品&gt;</code>。部品の一覧は <a href="../../structure/native/#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">C# の部品（DLL）の「.xlsx の書式の再現」</a>）。どちらも、食い違った書式と値を試験ブックと答えに足してから入れる。Excel に回す形は、読める隣の形（例: 数字の形を変えない <code>[$-1010409]0</code>・ふつうの値の <code>[DBNum1]General</code>・作業中でない非表示のシート）を回さないよう狭く見分け、隣の形が読めることもテストで確かめる。</li>
-<li><strong>同じにできないと分かっているもの（例外として書く）:</strong></li>
-<li>揮発性の関数（<code>TODAY</code> など）: C# は保存された値、Excel は開いたときの値。保存された値でよいと決まっている。</li>
-<li>Excel 以外の部品が作ったブック: 同じ。</li>
-<li>分母が 3 桁の分数で、値の大きいもの（<code># ???/???</code> の <code>-1552969.4</code> など）: Excel 自身の出力が近似の分数として崩れる。C# は崩れない近似を出し、食い違いを受け入れる。</li>
-<li>元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）と、前の版の zip を後から取り込んだもの: 「画面の表示」の切り替えで取り込み直せないので、前の字のまま残る。同じワークスペースで日付などの字が混ざることがあることを受け入れ、リリースの案内に書く。</li>
-</ul>
-<table>
-<thead>
-<tr>
-<th>課題</th>
-<th>起きると</th>
-<th>対策</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>.xlsx の字が C# と Excel で食い違う</td>
-<td>DLL の有無で索引の文字が変わる</td>
-<td>C# が読む範囲をテストで確かめた所に限る</td>
-</tr>
-</tbody>
-</table>
+<p>ここは、メンテナが決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。索引の文字の正を「画面の表示」にする切り替え（下）で、日付・通貨などの字が変わる。</p>
 <h3 id="索引の正を画面の表示にする">索引の正を「画面の表示」にする<a class="headerlink" href="#索引の正を画面の表示にする" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> .xlsx の索引の文字の正は「画面の表示」にする（前の版と互換が無くなる変更。<code>feat!</code>）。取り込み直しの扱いは <a href="../target-decision/#これからの形検討中">取り込み対象の決定 の「これからの形」</a>。</p>
 <ul>
@@ -4883,7 +4915,7 @@ work/store/content/営業/見積.xlsx/見積[header_footer].tsv … 社外秘
 <li>注意: <code>Local:=True</code> は Excel の言語と地域の設定に従うので、日本語以外の設定の PC では字が変わることがある。</li>
 <li>CSV UTF-8（62）は、長いセル（32,000 字）が空になるので使わない。</li>
 <li>この字は、試験ブックと Excel の答え（<code>tests/testdata/xlsx_answers/</code>。<code>tests/tebunko/indexer/xlsx_answers.Tests.ps1</code>）で確かめる。</li>
-<li>C# の読み手の画面の表示の字の型も入った。まだ製品からは呼ばない（<a href="../../structure/native/#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">C# の部品（DLL）の「.xlsx の書式の再現」</a>）。CI（DLL あり）で、試験ブックを <code>local/</code> と毎回比べている。</li>
+<li>C# の読み手の画面の表示の字の型も入った。まだ製品からは呼ばない（<a href="../../structure/native/#xlsx-の書式の再現t1-抽出の一部">C# の部品（DLL）の「.xlsx の書式の再現」</a>）。CI（DLL あり）で、試験ブックを <code>local/</code> と毎回比べている。</li>
 <li>答えは入った。<code>local/</code> が切り替えた後の字の正（<code>SaveAs(…, 42, …, Local:=True)</code> を <code>formatTsv</code> で整えたもの）。<code>display/</code>（Range.Text）は、差が出たときに理由を確かめる資料として残す。</li>
 <li><code>Range.Find</code> との突き合わせも入った（<code>Office</code> タグ）。<code>local/</code> の空でないセルの字で、同じ行を Excel の検索（値で探す・セル全体の一致・大文字と小文字と全角と半角を区別する）で探し、そのセルに当たることを確かめる。比べる前に、フィルタを外し、行と列を表示して列幅を自動調整する（Range.Find は画面に見えている字で探し、隠れたセルには当たらないため）。当たらないのは、表示できない値（<code>#</code> だけ）・<code>*</code> の埋め・わざと違う保存値・条件付き書式・セルの中の CR・結合で隠れたセルの値だけで、テストの表に理由つきで載せる。</li>
 <li>日本語以外の地域の設定の PC では、C# は読まずに Excel に回す（C# の表は日本語の規則だけを持つため。OS の地域の名前を頼みで渡す）。条件付き書式で表示形式が変わるブックは、Excel に回さない（<code>Local:=True</code> のテキスト保存も条件付き書式を効かせないので、回しても字は変わらない）。</li>

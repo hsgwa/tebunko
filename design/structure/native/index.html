@@ -2079,10 +2079,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない" class="md-nav__link">
+  <a href="#xlsx-の書式の再現t1-抽出の一部" class="md-nav__link">
     <span class="md-ellipsis">
       
-        .xlsx の書式の再現（T1 抽出の一部。まだ呼ばない）
+        .xlsx の書式の再現（T1 抽出の一部）
       
     </span>
   </a>
@@ -2090,10 +2090,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない" class="md-nav__link">
+  <a href="#xlsx-のブックの読み手t1-抽出の一部" class="md-nav__link">
     <span class="md-ellipsis">
       
-        .xlsx のブックの読み手（T1 抽出の一部。まだ呼ばない）
+        .xlsx のブックの読み手（T1 抽出の一部）
       
     </span>
   </a>
@@ -4760,10 +4760,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない" class="md-nav__link">
+  <a href="#xlsx-の書式の再現t1-抽出の一部" class="md-nav__link">
     <span class="md-ellipsis">
       
-        .xlsx の書式の再現（T1 抽出の一部。まだ呼ばない）
+        .xlsx の書式の再現（T1 抽出の一部）
       
     </span>
   </a>
@@ -4771,10 +4771,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない" class="md-nav__link">
+  <a href="#xlsx-のブックの読み手t1-抽出の一部" class="md-nav__link">
     <span class="md-ellipsis">
       
-        .xlsx のブックの読み手（T1 抽出の一部。まだ呼ばない）
+        .xlsx のブックの読み手（T1 抽出の一部）
       
     </span>
   </a>
@@ -4980,7 +4980,7 @@
 </tbody>
 </table>
 <h2 id="今の形">今の形<a class="headerlink" href="#今の形" title="Permanent link">&para;</a></h2>
-<p>C# の部品に切り替えたのは、検索の照合（下の <a href="#照合t5">照合（T5）</a>）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a>）と、Excel のブックの図形・コメント・ヘッダー/フッターの読み手（T1 抽出のうち .xlsx のセル以外。下の <a href="#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部">Excel の図形・コメント・ヘッダー/フッターの読み手</a>）と、本文の組み立て（T2。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）と、gram 索引の作成（T3。下の <a href="#索引の作成t3">索引の作成（T3）</a>）と、検索結果の出力（T6。下の <a href="#出力t6">出力（T6）</a>）だけ（どれも DLL があるときだけ）。.xlsx のセルの書式の再現（下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）とブックの読み手（下の <a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">.xlsx のブックの読み手</a>）は部品だけが入っていて、まだどこからも呼ばない（.xlsx は今も全部 Excel で読む）。画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、ほかにインストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）で使う。</p>
+<p>C# の部品に切り替えたのは、検索の照合（下の <a href="#照合t5">照合（T5）</a>）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a>）と、Excel のブックの図形・コメント・ヘッダー/フッターの読み手（T1 抽出のうち .xlsx のセル以外。下の <a href="#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部">Excel の図形・コメント・ヘッダー/フッターの読み手</a>）と、.xlsx・.xlsm のセルの読み手（T1 抽出のうち .xlsx のセル。下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>・<a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>。読めると確かめた範囲の外のブックは Excel に回す）と、本文の組み立て（T2。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）と、gram 索引の作成（T3。下の <a href="#索引の作成t3">索引の作成（T3）</a>）と、検索結果の出力（T6。下の <a href="#出力t6">出力（T6）</a>）だけ（どれも DLL があるときだけ）。画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、ほかにインストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）で使う。</p>
 <p>遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（<a href="../../search/speed/">検索を速くする仕組み</a>・<a href="../../indexing/parallel/">取り込みの並列化</a>）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）と、照合（T5）・出力（T6）などの部品が入っている。</p>
 <h3 id="c-に置くもの">C# に置くもの<a class="headerlink" href="#c-に置くもの" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> C# に置くのは、入力と出力が素の値で閉じる計算だけ。DLL は PowerShell のプロセスの中に読み込み、静的メソッドとして呼ぶ。</p>
@@ -5006,7 +5006,7 @@
 <li>アプリケーション制御や EDR から見ると「powershell.exe が署名の無い DLL を読み込む」形になる。</li>
 </ul>
 <h3 id="ビルドと版の印">ビルドと版の印<a class="headerlink" href="#ビルドと版の印" title="Permanent link">&para;</a></h3>
-<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（9）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>MatchRange.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>。Excel は種類 <code>xlsx</code> で <code>XlsxObjects.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。まだ呼ばない。下の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。まだ呼ばない。下の <a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">.xlsx のブックの読み手</a>）。</p>
+<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（9）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>MatchRange.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>。Excel は種類 <code>xlsx</code> で <code>XlsxObjects.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。ブックの読み手が使う。下の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）。</p>
 <p><strong>決定:</strong> ソースは配布物に入れ、導入のときに <code>build.ps1</code> でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
 <p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
 <p><strong>具体的な形:</strong></p>
@@ -5470,8 +5470,8 @@
 <li>C# で読んだか・読み直しの理由の件数は、まだ取り込みの終わりのログに出さない（Word・PowerPoint の件数だけ）。</li>
 <li>1 件の時間の上限（中止の印）は、まだ無い（PowerShell の読み手と同じ）。</li>
 </ul>
-<h3 id="xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現（T1 抽出の一部。まだ呼ばない）<a class="headerlink" href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> .xlsx のセルの生の値と書式から、今の取り込みと同じ字を作る計算を、C# の部品（<code>scripts/native/XlsxFormat.cs</code> の <code>XlsxFormatter.Format</code>）に置く。今の取り込みは Excel のテキスト保存（<code>SaveAs</code> の <code>xlUnicodeText</code>。<code>Local</code> の指定なし）で、英語（米国）の規則の字になる（組み込みの 14 番は <code>m/d/yyyy</code>、5〜8 番は <code>$#,##0_);($#,##0)</code> など。<a href="../../indexing/excel/#字の食い違い">Excel の「これからの形」</a>）。頼みの <code>Display</code> を真にすると、「画面の表示」の字の型（日本語の Excel のテキスト保存に <code>Local:=True</code> を付けた字。組み込みの 14 番は <code>yyyy/m/d</code>、5〜8 番は <code>"¥"#,##0;"¥"\-#,##0</code> など）で作る。部品だけを入れ、製品からはまだ呼ばない（取り込みにつなぐのと、画面の表示の字の型に切り替えるのは後の変更）。</p>
+<h3 id="xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現（T1 抽出の一部）<a class="headerlink" href="#xlsx-の書式の再現t1-抽出の一部" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> .xlsx のセルの生の値と書式から、今の取り込みと同じ字を作る計算を、C# の部品（<code>scripts/native/XlsxFormat.cs</code> の <code>XlsxFormatter.Format</code>）に置く。今の取り込みは Excel のテキスト保存（<code>SaveAs</code> の <code>xlUnicodeText</code>。<code>Local</code> の指定なし）で、英語（米国）の規則の字になる（組み込みの 14 番は <code>m/d/yyyy</code>、5〜8 番は <code>$#,##0_);($#,##0)</code> など。<a href="../../indexing/excel/#字の食い違い">Excel の「これからの形」</a>）。頼みの <code>Display</code> を真にすると、「画面の表示」の字の型（日本語の Excel のテキスト保存に <code>Local:=True</code> を付けた字。組み込みの 14 番は <code>yyyy/m/d</code>、5〜8 番は <code>"¥"#,##0;"¥"\-#,##0</code> など）で作る。製品からは、下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a> の中から、今の字の型で使う（画面の表示の字の型に切り替えるのは後の変更）。</p>
 <p><strong>意図:</strong> .xlsx を Excel なしで読むための土台。書式の規則はいちばん細かく、Excel の答えと突き合わせる表が大きいので、ブックの読み手（ZIP・シート・テキスト保存の囲みの規則）と分けて入れ、表のテストで先に固める。</p>
 <p><strong>具体的な形:</strong></p>
 <table>
@@ -5500,7 +5500,7 @@
 </tr>
 <tr>
 <td>地域の設定</td>
-<td>OS の地域の設定は読まない。現在のカルチャにも依らない（大文字と小文字を区別しない比べは <code>CultureInvariant</code>）。システムの長い日付（<code>[$-F800]</code>）と時刻（<code>[$-F400]</code>）は、Excel の書式コードの形で頼みに入れて渡す（ブックの読み手は、PC の地域の設定の .NET の形を受け取り、C# が Excel の書式コードに直してから使う。下の <a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">.xlsx のブックの読み手</a>）</td>
+<td>OS の地域の設定は読まない。現在のカルチャにも依らない（大文字と小文字を区別しない比べは <code>CultureInvariant</code>）。システムの長い日付（<code>[$-F800]</code>）と時刻（<code>[$-F400]</code>）は、Excel の書式コードの形で頼みに入れて渡す（ブックの読み手は、PC の地域の設定の .NET の形を受け取り、C# が Excel の書式コードに直してから使う。下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）</td>
 </tr>
 <tr>
 <td>状態</td>
@@ -5521,8 +5521,8 @@
 <li>試験ブックに無い書式は確かめていない。現場のブックでの突き合わせ（影の運転）で見つけ、試験ブックと答えを足してから範囲を広げる（<a href="../../indexing/excel/#字の食い違い">Excel の「これからの形」</a>）。</li>
 <li>答えは日本語の Excel 16 の結果で、<code>"¥"</code> が <code>$</code> になるのは日本語の Excel だけの見込み（ほかの言語の Excel の答えは無い）。画面の表示の字の型は日本語の規則だけを持つので、ブックの読み手は地域の設定が日本語でない PC では読まずに Excel に回す（下の <code>locale: &lt;名前&gt;</code>）。</li>
 </ul>
-<h3 id="xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">.xlsx のブックの読み手（T1 抽出の一部。まだ呼ばない）<a class="headerlink" href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> .xlsx・.xlsm のブック（作業フォルダのコピー）を C# の部品（<code>scripts/native/XlsxReader.cs</code> の <code>XlsxReader.Read</code>。PowerShell からは <code>native.ps1</code> の <code>readNativeXlsx</code>）で読み、今の取り込み（Excel のテキスト保存 → <code>formatTsv</code>）と同じ字の、シートごとの TSV の中身を返す。セルの字は上の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a> で作る。今の字と同じになると確かめていないブックは読まずに返し（<code>Done</code> が偽と理由）、呼ぶ側がそのブックを Excel に回す。部品だけを入れ、製品からはまだ呼ばない（取り込みにつなぐのは後の変更）。</p>
+<h3 id="xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手（T1 抽出の一部）<a class="headerlink" href="#xlsx-のブックの読み手t1-抽出の一部" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> .xlsx・.xlsm のブック（作業フォルダのコピー）を C# の部品（<code>scripts/native/XlsxReader.cs</code> の <code>XlsxReader.Read</code>。PowerShell からは <code>native.ps1</code> の <code>readNativeXlsx</code>）で読み、今の取り込み（Excel のテキスト保存 → <code>formatTsv</code>）と同じ字の、シートごとの TSV の中身を返す。セルの字は上の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a> で作る。今の字と同じになると確かめていないブックは読まずに返し（<code>Done</code> が偽と理由）、呼ぶ側がそのブックを Excel に回す。取り込みは <code>extract_office.ps1</code> の <code>readWorkbookWithNative</code> から呼ぶ（Excel に回すかの決め方と回し方は <a href="../../indexing/excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a>）。</p>
 <p><strong>意図:</strong> .xlsx を Excel なしで取り込むための読み手。Excel に回す見分けを「安全な側」に倒し、起きうる失敗を「回しすぎて速くならない」だけにする。見分けは、回す理由ごとの試験ブックで 1 つずつ確かめる。</p>
 <p><strong>具体的な形:</strong></p>
 <table>
@@ -5543,11 +5543,11 @@
 </tr>
 <tr>
 <td>Excel に回す理由（<code>Reason</code>）</td>
-<td><code>not-zip</code>（ZIP として開けない）・<code>strict</code>（Strict OOXML）・<code>malformed: &lt;部品&gt;</code>（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が <code>cellXfs</code> の外、真偽のセルの値が <code>1</code>・<code>0</code>・<code>true</code>・<code>false</code> のどれでもない（<code>malformed: bool</code>）など）・<code>size: part</code>・<code>size: total</code>・<code>xml depth</code>（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・<code>sheet-type: &lt;種類&gt;</code>（ワークシートでもグラフシートでもない表示中のシート）・<code>hidden-active-sheet</code>（作業中のシート（<code>bookViews</code> の <code>activeTab</code>。無ければ 1 枚目）が非表示。ほかの道具が作ったブックで、Excel のテキスト保存は非表示のシートも出す）・<code>show-formulas</code>（数式を表示するシート）・<code>no-cached-value</code>（数式の結果が保存されていないセル。保存値が空の <code>&lt;v/&gt;</code> も。文字の数式の空は読む）・<code>rich-value</code>（値のメタデータのあるセル。データ型・セル内の画像）・<code>date-cell</code>（日付の型のセル）・<code>cell-type: &lt;型&gt;</code>（知らない型のセル）・<code>unsupported-format: &lt;部品&gt;</code>（書式の再現が確かめていない部品。<code>styles.xml</code> の <code>formatCode16</code> に元年（<code>x-gannen</code>）のある書式で、和暦の年（<code>e</code>・<code>r</code>）が 1 になる値は <code>unsupported-format: gannen</code>。Excel は <code>元年</code> と出し、<code>formatCode</code> には書かれない。年が 1 でない値は <code>formatCode</code> と同じ字なので読む）・<code>locale: &lt;名前&gt;</code>（画面の表示の字の型で、PC の地域の設定が日本語 <code>ja-JP</code> でない。Excel の <code>Local:=True</code> は地域の設定に従うので、Excel に回して 2 つの道の字をそろえる。<code>readNativeXlsx</code> は今のカルチャの名前を渡す。比べは名前が <code>ja-JP</code> と同じか（大文字と小文字は区別しない）だけで、中立の <code>ja</code> や、並べ替えの違う名前（<code>ja-JP_</code> で始まるもの）も Excel に回す。製品は <code>-cultureName</code> と <code>-dateFormat</code>（システムの長い日付と時刻の形）を同じカルチャから作る（どちらも既定の今のカルチャのまま渡す）・<code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない）</td>
+<td><code>not-zip</code>（ZIP として開けない）・<code>strict</code>（Strict OOXML）・<code>malformed: &lt;部品&gt;</code>（ブックの部品が無い・形が違う。セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が <code>cellXfs</code> の外、真偽のセルの値が <code>1</code>・<code>0</code>・<code>true</code>・<code>false</code> のどれでもない（<code>malformed: bool</code>）など）・<code>size: part</code>・<code>size: total</code>・<code>xml depth</code>（上限を超えた。Word・PowerPoint の読み手と同じ数え方）・<code>sheet-type: &lt;種類&gt;</code>（ワークシートでもグラフシートでもない表示中のシート）・<code>hidden-active-sheet</code>（作業中のシート（<code>bookViews</code> の <code>activeTab</code>。無ければ 1 枚目）が非表示。ほかの道具が作ったブックで、Excel のテキスト保存は非表示のシートも出す）・<code>show-formulas</code>（数式を表示するシート）・<code>no-cached-value</code>（数式の結果が保存されていないセル。保存値が空の <code>&lt;v/&gt;</code>・<code>&lt;v&gt;&lt;/v&gt;</code> も。文字の数式の空の保存値は、Excel が保存したブックでは空の文字の結果なので読み、Excel 以外の道具が作ったブックでは回す）・<code>rich-value</code>（値のメタデータのあるセル。データ型・セル内の画像）・<code>date-cell</code>（日付の型のセル）・<code>cell-type: &lt;型&gt;</code>（知らない型のセル）・<code>unsupported-format: &lt;部品&gt;</code>（書式の再現が確かめていない部品。<code>styles.xml</code> の <code>formatCode16</code> に元年（<code>x-gannen</code>）のある書式で、和暦の年（<code>e</code>・<code>r</code>）が 1 になる値は <code>unsupported-format: gannen</code>。Excel は <code>元年</code> と出し、<code>formatCode</code> には書かれない。年が 1 でない値は <code>formatCode</code> と同じ字なので読む）・<code>locale: &lt;名前&gt;</code>（画面の表示の字の型で、PC の地域の設定が日本語 <code>ja-JP</code> でない。Excel の <code>Local:=True</code> は地域の設定に従うので、Excel に回して 2 つの道の字をそろえる。<code>readNativeXlsx</code> は今のカルチャの名前を渡す。比べは名前が <code>ja-JP</code> と同じか（大文字と小文字は区別しない）だけで、中立の <code>ja</code> や、並べ替えの違う名前（<code>ja-JP_</code> で始まるもの）も Excel に回す。製品は <code>-cultureName</code> と <code>-dateFormat</code>（システムの長い日付と時刻の形）を同じカルチャから作る（どちらも既定の今のカルチャのまま渡す）・<code>&lt;例外の型名&gt;: &lt;文言&gt;</code>（壊れた XML・数でない値など）。非表示のシートは見ない（回す形があっても回さない）</td>
 </tr>
 <tr>
 <td>保存された値で読むもの</td>
-<td>揮発性の関数（<code>RAND</code>・<code>NOW</code>・<code>TODAY</code>・<code>OFFSET</code>・<code>INDIRECT</code> など）のセルと、Excel 以外の道具が作ったブック（<code>docProps/app.xml</code> の作ったアプリが Excel でない・<code>calcPr</code> が無い・<code>calcId</code> が無いか Excel 16 より古い・<code>fullCalcOnLoad</code>。Excel は開くと全部の数式を計算し直す）は、決まりどおり保存された値で読み、数と印だけを返す（今の字と違いうる例外。影の運転と性能の計測で別に数える）。この印のあるブックも <code>Done</code> が真で返るので、呼ぶ側（取り込みにつなぐ所）は <code>Done</code> だけで決めず、必ず印（<code>VolatileCells</code>・<code>ForeignCalc</code>）を見て扱いを決める。表示形式を変える条件付き書式（<code>dxf</code> の <code>numFmt</code>）はテキスト保存に効かないので読み、印だけを返す</td>
+<td>揮発性の関数（<code>RAND</code>・<code>NOW</code>・<code>TODAY</code>・<code>OFFSET</code>・<code>INDIRECT</code> など）のセルと、Excel 以外の道具が作ったブック（<code>docProps/app.xml</code> の作ったアプリが Excel でない・<code>calcPr</code> が無い・<code>calcId</code> が無いか Excel 16 より古い・<code>fullCalcOnLoad</code>。Excel は開くと全部の数式を計算し直す）は、決まりどおり保存された値で読み、数と印だけを返す（今の字と違いうる例外。影の運転と性能の計測で別に数える）。この印のあるブックも <code>Done</code> が真で返るので、呼ぶ側（取り込みの <code>getXlsxNativeRoute</code>）は <code>Done</code> だけで決めず、必ず印（<code>VolatileCells</code>・<code>ForeignCalc</code>）を見て扱いを決める。表示形式を変える条件付き書式（<code>dxf</code> の <code>numFmt</code>）はテキスト保存に効かないので読み、印だけを返す</td>
 </tr>
 <tr>
 <td>システムの長い日付・時刻</td>
@@ -5555,11 +5555,11 @@
 </tr>
 <tr>
 <td>図形などの読み手が要るか</td>
-<td>表示しているシートに図形・コメント・スレッドのコメントのリレーションシップ、ヘッダー/フッターの文字があるか、表示しているグラフシートがあれば真（取り込みにつなぐときは、真のときだけ図形などの読み手 <code>readWorkbookObjectUnits</code> を呼ぶ。上の <a href="#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部">Excel の図形・コメント・ヘッダー/フッターの読み手</a>）</td>
+<td>表示しているシートに図形・コメント・スレッドのコメントのリレーションシップ、ヘッダー/フッターの文字があるか、表示しているグラフシートがあれば真（取り込みは、真のときだけ図形などの読み手 <code>readWorkbookObjectUnits</code> を呼ぶ。上の <a href="#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部">Excel の図形・コメント・ヘッダー/フッターの読み手</a>）</td>
 </tr>
 <tr>
 <td>上限</td>
-<td>Word・PowerPoint の読み手と同じ（部品 100 MB・合計 300 MB・入れ子 256 段を頼みで受け取る。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める。DTD を禁じ、外の資源を読まない。シートと共有文字列は <code>XmlReader</code> で流して読む）</td>
+<td>Word・PowerPoint の読み手と同じ（部品 100 MB・合計 300 MB・入れ子 256 段を頼みで受け取る。申告の大きさを偽った部品も、申告より 1 バイト多く読んだ所で止める。DTD を禁じ、外の資源を読まない。シートと共有文字列は、部品を丸ごと文字列にしてから <code>XmlReader</code> で読む（要素の木は作らない）。部品を丸ごと持つので、取り込みは図形などの読み手より小さい上限（部品 32 MB・合計 96 MB。<code>extract_office.ps1</code> の <code>getXlsxNativeReadLimits</code>）を渡し、超えたブックは <code>size</code> で Excel に回す）</td>
 </tr>
 <tr>
 <td>口の版</td>
@@ -5573,7 +5573,7 @@
 </table>
 <p><strong>課題:</strong></p>
 <ul>
-<li>試験ブックに無いブックの作り・書式は確かめていない。現場のブックでの突き合わせ（影の運転）で、読めた割合・回った割合（理由ごと）・不一致を数えてから、取り込みにつなぐ。</li>
+<li>試験ブックに無いブックの作り・書式は確かめていない。現場のブックでの突き合わせ（影の運転）で、読めた割合・回った割合（理由ごと）・不一致を数え、その結果で Excel に回す条件（C# の読み手の見分けと、取り込みの回す印 <code>$xlsxExcelMarks</code>）を直す。</li>
 <li>システムの長い日付・時刻の形で Excel の答えと突き合わせたのは、日本語の地域の設定の形（<code>yyyy'年'M'月'd'日'</code>・<code>H:mm:ss</code>）だけ。</li>
 <li>マクロのシート・ダイアログのシートが Excel のテキスト保存に出るかは確かめていない（メンテナの決定で、Excel に回す）。動的配列・配列数式・共有の数式は、保存された値を読む（メンテナの決定。試験ブックでは確かめていない）。どちらも影の運転の数で見直す。</li>
 </ul>
@@ -5720,9 +5720,9 @@
 <tr>
 <td>T1 抽出（.xlsx のセル）</td>
 <td>元のファイル 1 つ → TSV、または「Excel に回す」</td>
-<td><code>extractWorkbook</code> の手前</td>
+<td><code>ingestWorkbook</code>（<code>extractWorkbook</code> の手前。入った。<a href="../../indexing/excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a>）</td>
 <td>Excel（COM）。形式と定数の正本の例外（下）</td>
-<td>試験ブックと Excel の答え（<a href="../../indexing/excel/#これからの形検討中">Excel の「これからの形」</a>）。書式の再現とブックの読み手の部品は入った（上の <a href="#xlsx-の書式の再現t1-抽出の一部まだ呼ばない">.xlsx の書式の再現</a>・<a href="#xlsx-のブックの読み手t1-抽出の一部まだ呼ばない">.xlsx のブックの読み手</a>。まだ呼ばない）。呼ぶ所はこれから</td>
+<td>試験ブックと Excel の答え（<a href="../../indexing/excel/#字の食い違い">Excel の「字の食い違い」</a>。上の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>・<a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）</td>
 </tr>
 <tr>
 <td>T2 本文の組み立て</td>

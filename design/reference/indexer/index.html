@@ -5296,10 +5296,16 @@
 <td>結果を受け取らずに後回しにした分の件数だけを足す（時間は足さない）</td>
 </tr>
 <tr>
+<td><code>AddNative</code> / <code>AddNativeXlsx</code></td>
+<td>reason</td>
+<td>–</td>
+<td>Word・PowerPoint の文書 / Excel のブック 1 件を、C# の部品で読んだ（<code>C#</code>）か、読み直した・Excel に回した理由の名前で数える</td>
+</tr>
+<tr>
 <td><code>ToHashtable</code></td>
 <td>–</td>
-<td><code>@{ Stages; Kinds }</code></td>
-<td>受け渡しの口の <code>StageTimings</code>。段は秒、種類ごとは件数・秒・成功の 1 件の平均 ms。その他は全体から段の合計を引いた残り</td>
+<td><code>@{ Stages; Kinds; Native; NativeXlsx }</code></td>
+<td>受け渡しの口の <code>StageTimings</code>。段は秒、種類ごとは件数・秒・成功の 1 件の平均 ms。その他は全体から段の合計を引いた残り。<code>Native</code>・<code>NativeXlsx</code> は <code>C#</code> を先にした理由ごとの件数</td>
 </tr>
 <tr>
 <td><code>FormatLogLines</code></td>
@@ -5502,19 +5508,35 @@
 </tr>
 <tr>
 <td><code>getIngestApp</code></td>
-<td>relPath</td>
+<td>relPath, nativeXlsx（既定 <code>$false</code>）</td>
 <td>string</td>
-<td>取り込みに最初に要る Office のアプリ（表（<code>$officeFileKinds</code>）の Excel の拡張子は <code>Excel</code>、<code>.doc</code> は <code>Word</code>、<code>.ppt</code> は <code>PowerPoint</code>。それ以外（<code>.docx</code>・<code>.docm</code>・<code>.pptx</code>・<code>.pptm</code>、テキストの拡張子、<code>.pdf</code>）は Office が要らず空）</td>
+<td>取り込みに最初に要る Office のアプリ（表（<code>$officeFileKinds</code>）の Excel の拡張子は <code>Excel</code>。ただし nativeXlsx（C# の部品でブックを読める。司令が <code>getNativeCore</code> で決める）が真なら <code>.xlsx</code>・<code>.xlsm</code> は空。<code>.doc</code> は <code>Word</code>、<code>.ppt</code> は <code>PowerPoint</code>。それ以外（<code>.docx</code>・<code>.docm</code>・<code>.pptx</code>・<code>.pptm</code>、テキストの拡張子、<code>.pdf</code>）は Office が要らず空）</td>
 <td><a href="../../indexing/parallel/">取り込みの並列化</a></td>
-<td>インデックス作成（司令）</td>
+<td>インデックス作成（司令。<code>getIngestApps</code>）</td>
 </tr>
 <tr>
 <td><code>getRerouteApp</code></td>
 <td>relPath</td>
 <td>string</td>
-<td>Office を使わずに読めず、Office が要ると分かったファイルの回し先のアプリ（<code>getOfficeFileKind</code> が <code>PowerPoint</code>（<code>.pptx</code> <code>.pptm</code> <code>.ppt</code>）なら <code>PowerPoint</code>、ほかは <code>Word</code>）</td>
+<td>Office を使わずに読めず、Office が要ると分かったファイルの回し先のアプリ（<code>getOfficeFileKind</code> が <code>PowerPoint</code>（<code>.pptx</code> <code>.pptm</code> <code>.ppt</code>）なら <code>PowerPoint</code>、<code>Excel</code> なら <code>Excel</code>、ほかは <code>Word</code>）</td>
 <td>同上</td>
 <td>インデックス作成（司令）</td>
+</tr>
+<tr>
+<td><code>testNativeXlsxExtension</code></td>
+<td>relPath</td>
+<td>bool</td>
+<td>C# の部品のブックの読み手で読む拡張子（<code>.xlsx</code>・<code>.xlsm</code>。大文字小文字は区別しない。名前に使えない文字があっても例外にしない）か</td>
+<td><a href="../../indexing/excel/#excel-の取り込みの入口ingestworkbook">Excel</a></td>
+<td><code>getIngestApp</code>・<code>ingestWorkbook</code></td>
+</tr>
+<tr>
+<td><code>getXlsxNativeRoute</code></td>
+<td>read（<code>readNativeXlsx</code> の戻り値）, excelMarks（既定 <code>$xlsxExcelMarks</code>）</td>
+<td>string</td>
+<td>C# が読んだブックを C# の字で取り込むなら空、Excel に回すなら理由の名前（C# が読まなかった理由の種類（<code>:</code> より前）か、回すと決めた印（<code>volatile</code>・<code>foreign-calc</code>・<code>conditional-number-format</code>）の名前）。既定の回す印は空（C# の読み手の範囲をそのまま使う）</td>
+<td>同上</td>
+<td><code>readWorkbookWithNative</code></td>
 </tr>
 <tr>
 <td><code>selectIngestWorker</code></td>

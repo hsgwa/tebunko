@@ -4959,6 +4959,7 @@
 <p>使うテスト:</p>
 <ul>
 <li><code>tests/tebunko/core/native_xlsx.Tests.ps1</code> … 答えのあるブックを今の字の型と画面の表示の字の型で読み、<code>save/</code>・<code>local/</code> と比べる。期待・理由・印を確かめる。ファイルと表の行が置き場ごとに 1 対 1 であることも確かめる。</li>
+<li><code>tests/tebunko/indexer/extract_office.Tests.ps1</code> … 取り込みの道（<code>ingestWorkbook</code>。Office を持たないワーカー）で、<code>read</code> で <code>save</code> の答えのあるブックを全部取り込み、書いたシートの TSV が <code>save/</code> とバイト単位で同じ（<code>except</code> のセルは除く）。<code>reroute</code> のブックは何も書かずに Excel の持ち主に回り、ログの理由が <code>expect</code> と同じ（DLL のある run だけ）。</li>
 <li><code>tests/tebunko/indexer/xlsx_answers.Tests.ps1</code> … 答えがそろっていること・個人の情報が残っていないこと（<code>Io</code>）。今の製品の経路で読んで <code>save/</code> と同じ字・<code>local/</code> の字で <code>Range.Find</code> が当たること（<code>Office</code>）。<code>Range.Find</code> はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（<code>dims</code> の先頭の語）ごとに <code>manifest.tsv</code> の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 <code>TEBUNKO_XLSX_FIND_ALL=1</code> を付けて流す。</li>
 <li><code>tests/tools/compare_xlsx_paths.Tests.ps1</code> … 影の運転の道具の冊数・Excel に回す理由の数を、表から数えたものと比べる。</li>
 <li><code>tests/testdata/make_xlsx_corpus.Tests.ps1</code> … ZIP を直に書くブックを作り直すと、置いてあるブックとバイト単位で同じ。仕様の印と <code>corpus/</code> の行が、仕様の表から作るものと同じ（Excel は使わない）。</li>
@@ -5393,6 +5394,12 @@
 </tr>
 <tr>
 <td></td>
+<td>Excel 以外の道具のブックの、文字の式の空の保存値（<code>t="str"</code> の <code>&lt;v&gt;&lt;/v&gt;</code>。回す。Excel が保存したブックの空の文字の結果は読む）</td>
+<td><code>empty_cached_text</code>・<code>tool_xlsxwriter_like</code></td>
+<td><code>cell.formula.emptycache.text</code></td>
+</tr>
+<tr>
+<td></td>
 <td>揮発性の関数（答えは作らない）</td>
 <td><code>book_xl_volatile</code></td>
 <td><code>cell.formula.volatile</code></td>
@@ -5616,7 +5623,7 @@
 </tr>
 <tr>
 <td><code>no-cached-value</code></td>
-<td><code>no_cached_value</code>・<code>empty_cached_value</code>・<code>tool_openpyxl_formula</code></td>
+<td><code>no_cached_value</code>・<code>empty_cached_value</code>・<code>empty_cached_text</code>・<code>tool_openpyxl_formula</code>・<code>tool_xlsxwriter_like</code></td>
 </tr>
 <tr>
 <td><code>date-cell</code></td>
