@@ -4799,6 +4799,10 @@
 <td>画面の土台。XAML の読み込み（<code>loadXaml</code>。<code>ParserContext.BaseUri</code> にそのファイルの場所を渡し、<code>theme.xaml</code> への相対参照を解決する）、ウィンドウの読み込みとアイコン（<code>loadWindow</code>）、色の取得（<code>themeBrush</code>）、予期しないエラーの記録（<code>writeErrorLog</code>）。記録先と見出しは、ツール側が起動のときに <code>setGuiErrorLogSource</code> で登録する（<code>getGuiErrorLogFile</code>・<code>getGuiErrorLogHeader</code> が、登録された先を返す。登録が無いと記録先は <code>$null</code>）</td>
 </tr>
 <tr>
+<td><code>scripts/shared/ui/tooltip_duration.ps1</code></td>
+<td>ツールチップを出しておく時間の既定を、アプリ全体で 1 時間にする（<code>setToolTipShowDurationDefault</code>。<a href="../responsiveness/#ツールチップの表示時間">ツールチップの表示時間</a>）。<code>gui.ps1</code> が、WPF の型を読み込んだ直後・起動中の表示より前に読み込んで呼ぶ</td>
+</tr>
+<tr>
 <td><code>scripts/shared/ui/trimmed_tooltip.ps1</code></td>
 <td>省略（…）で切れているときだけ全文を出すツールチップ（画面層。<code>addTrimmedToolTip</code> は TextBlock の <code>ToolTipOpening</code> で幅を測り、<code>testTextTrimmed</code>（<code>shared/core/text.ps1</code>）が $false なら開かない。行の中の TextBlock は、<code>addTrimmedToolTipToRows</code>（行の <code>Loaded</code> から、印の <code>Tag</code> が付いた TextBlock に付ける。行ごとに 1 回だけ呼ぶ）で付ける）。<code>gui.ps1</code> から読み込む</td>
 </tr>
@@ -4812,7 +4816,7 @@
 </tr>
 <tr>
 <td><code>scripts/shared/ui/shell.ps1</code></td>
-<td>画面の共通部品。待つ間のダイアログ（<code>showWaitDialog</code>・<code>updateWaitDialog</code>・<code>closeWaitDialog</code>）、ステータス表示（<code>setStatus</code>。出し先は <code>setStatusSink</code> で渡された処理で、<code>tebunko/ui/shell/services.ps1</code> が下の欄への書き込みを登録する）、メッセージ・確認の窓の標題に使うツールの表示名を受け取る口（<code>setShellTitle</code>。<code>tebunko/ui/shell/services.ps1</code> が読み込みの直後に渡す）、メッセージ（<code>showMessage</code>。<code>dialog_confirm.xaml</code> を使う自前の画面）、確認ダイアログ（<code>showConfirm</code>。結果の行は <code>factGone</code> / <code>factKept</code> / <code>factNext</code> で <code>ConfirmFact</code> を作り、選択肢のボタンは <code>newChoiceContent</code> で 2 行のボタンにする。ボタンの <code>Click</code> と <code>ContentRendered</code> は <code>GetNewClosure()</code> で値を取り込んだスクリプトブロックにし、スクリプトスコープの変数に置かない）、例外を拾う <code>safe</code>、予期しないエラーを知らせる <code>reportUnexpectedError</code>（<code>safe</code> の catch と、画面のスレッドの <code>Dispatcher</code> で捕まえていない例外の両方から呼ぶ。後者からの呼び出しだけ、同じ例外（型・メッセージ・発生場所）の繰り返しを抑える）と、それを <code>Dispatcher.UnhandledException</code> に登録する <code>registerUnhandledErrorHandler</code>（<code>gui.ps1</code> が起動時に呼ぶ）、タイマー（<code>newTimer</code>）、画面の裏の仕事（<code>startJob</code>。<code>gui.ps1</code> が用意する <code>BackgroundQueue</code> に渡す。<a href="../responsiveness/">画面を固まらせない待たせ方</a>）。画面のスレッドで件数ぶん回す処理の分割（<code>startUiWork</code>・<code>stopUiWork</code>・<code>stopAllUiWork</code>・<code>completeUiWork</code>・<code>testUiWorkRunning</code>。<a href="../responsiveness/">応答性</a>）</td>
+<td>画面の共通部品。待つ間のダイアログ（<code>showWaitDialog</code>・<code>updateWaitDialog</code>・<code>closeWaitDialog</code>）、ステータス表示（<code>setStatus</code>。出し先は <code>setStatusSink</code> で渡された処理で、<code>tebunko/ui/shell/services.ps1</code> が下の欄への書き込みを登録する）、メッセージ・確認の窓の標題に使うツールの表示名を受け取る口（<code>setShellTitle</code>。<code>tebunko/ui/shell/services.ps1</code> が読み込みの直後に渡す）、メッセージ（<code>showMessage</code>。<code>dialog_confirm.xaml</code> を使う自前の画面）、確認ダイアログ（<code>showConfirm</code>。結果の行は <code>factGone</code> / <code>factKept</code> / <code>factNext</code> で <code>ConfirmFact</code> を作り、選択肢のボタンは <code>newChoiceContent</code> で 2 行のボタンにする。ボタンの <code>Click</code> と <code>ContentRendered</code> は <code>GetNewClosure()</code> で値を取り込んだスクリプトブロックにし、スクリプトスコープの変数に置かない）、例外を拾う <code>safe</code>・<code>safeQuiet</code>、予期しないエラーを知らせる <code>reportUnexpectedError</code>（<code>safe</code>・<code>safeQuiet</code> の catch と、画面のスレッドの <code>Dispatcher</code> で捕まえていない例外から呼ぶ。<code>safeQuiet</code> と後者からの呼び出しは、同じ例外（型・メッセージ・発生場所）の繰り返しを抑える。<a href="#失敗の扱い">失敗の扱い</a>）と、それを <code>Dispatcher.UnhandledException</code> に登録する <code>registerUnhandledErrorHandler</code>（<code>gui.ps1</code> が起動時に呼ぶ）、タイマー（<code>newTimer</code>）、画面の裏の仕事（<code>startJob</code>。<code>gui.ps1</code> が用意する <code>BackgroundQueue</code> に渡す。<a href="../responsiveness/">画面を固まらせない待たせ方</a>）。画面のスレッドで件数ぶん回す処理の分割（<code>startUiWork</code>・<code>stopUiWork</code>・<code>stopAllUiWork</code>・<code>completeUiWork</code>・<code>testUiWorkRunning</code>。<a href="../responsiveness/">応答性</a>）</td>
 </tr>
 <tr>
 <td><code>scripts/shared/ui/message_view.ps1</code></td>
@@ -5014,7 +5018,14 @@
 <ul>
 <li><code>catch</code> は、次のどれかにする。投げ直す／想定外として知らせる／想定内として知らせる／理由を値（<code>$null</code> か理由の文）で返して、呼び出し側が知らせる／理由を注釈に書いて無視する。<code>Write-Verbose</code>・<code>Write-Debug</code> は記録にならない（どの起動口も出す設定にしないので、どこにも出ない）。記録のつもりで書かない。</li>
 <li>例外を捕まえるのは、「集める → 判断層に聞く → 当てる」の「集める」の段にする。失敗は値にして判断層に渡し、判断層が「何を・どこに・どの文で出すか」を返す。必ず最後まで進める後始末（閉じる処理・ワークスペースの移動の終わり）は別で、1 行ずつ握ってよい。</li>
-<li>ハンドラ（イベント・タイマー）の本体は、全部の文を <code>safe { }</code> の中に書く。守りの無いハンドラの失敗は、書き方によって動きが違う。タイマーの Tick は、例外を 1 回投げると二度と来なくなる。閉じ込め（<code>GetNewClosure</code>）のハンドラは、何も知らせずに次の文へ進む。</li>
+<li>ハンドラ（イベント・タイマー）の本体は、全部の文を <code>safe { }</code> か <code>safeQuiet { }</code> の中に書く。守りの無いハンドラの失敗は、書き方によって動きが違う。タイマーの Tick は、例外を 1 回投げると二度と来なくなる。閉じ込め（<code>GetNewClosure</code>）のハンドラは、何も知らせずに次の文へ進む。<ul>
+<li><code>safe</code> は、利用者が始めた操作と、その続きに使う。起きるたびに知らせる。続きは、1 回で止まる待ちのタイマー（プレビューの待ち・絞り込みの待ち）と、裏の仕事の終わりの処理（<code>onDone</code>。<code>pollBackgroundQueue</code> が 1 件ずつ受ける）。</li>
+<li><code>safeQuiet</code> は、止めるまで来続けるタイマーの Tick に使う。同じ例外（型・文・起きた場所が同じ）は、ダイアログを画面を開いている間に 1 回、記録とステータスを 60 秒に 1 回にする。記録には、飛ばした回数を添える。</li>
+</ul>
+</li>
+<li>予期しないエラーのダイアログは、1 つだけ出す。出している間に来た別の失敗は、記録とステータスだけにする（タイマーとイベントは、ダイアログの間も動く）。</li>
+<li><code>reportUnexpectedError</code> は、ステータスとダイアログを出せなくても、例外を外へ出さない。出せなかったことを記録して終わる。</li>
+<li>捕まえていない例外の道（<code>registerUnhandledErrorHandler</code>）は、書き忘れと WPF の中の例外の受け皿として残す。抑え方と記録の型は <code>safeQuiet</code> と同じにする。</li>
 <li>閉じ込めのブロックの中では、<code>scripts/</code> の関数を名前で呼ばない。閉じ込めの中からは関数が見えず、止めない誤りになって、黙って何もしない（<code>safe</code> も同じ）。実体を変数に取って（<code>${function:safe}</code>）、<code>&amp;</code> で呼ぶ。</li>
 <li><code>init&lt;名前&gt;State</code>・<code>register&lt;名前&gt;Events</code>・<code>start&lt;名前&gt;Services</code> の失敗は、起動の失敗にする。読み込む側は 1 つずつ握らない（半分だけ用意できた画面を開かない）。起動口 <code>gui.ps1</code> の <code>catch</code> が受けて、<code>reportStartupFailure</code> で知らせる。</li>
 <li>閉じる処理は、知らせる処理が失敗しても、閉じ方の分岐へ必ず進む（<a href="../../structure/closing/#閉じるときの順番">閉じるときの順番</a>）。</li>
@@ -5118,8 +5129,8 @@
 </tr>
 <tr>
 <td>〃</td>
-<td>守りなしのタイマーの数</td>
-<td>基準の数</td>
+<td>守りなしのタイマー</td>
+<td>0</td>
 </tr>
 <tr>
 <td>〃</td>
