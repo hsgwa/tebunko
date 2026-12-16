@@ -3534,6 +3534,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#失敗の扱い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        失敗の扱い
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の口" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の口
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#確かめ方" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4598,6 +4620,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#失敗の扱い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        失敗の扱い
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の口" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の口
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#確かめ方" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4935,6 +4979,79 @@
 <p>画面の関数は、部品と状態から値を集め、判断層の関数（<code>*_view.ps1</code>）に渡して「何を出すか」の答えを受け取り、部品に当てる。判断と文言は画面の関数に書かない（手本は <code>index_detail.ps1</code> の <code>updateIndexDetailPanel</code>）。画面の関数を触る直しのときに、その関数の判断と文言を判断層へ移す。</p>
 <h3 id="ui-の名前"><code>$ui</code> の名前<a class="headerlink" href="#ui-の名前" title="Permanent link">&para;</a></h3>
 <p>コードが使う <code>$ui.&lt;名前&gt;</code> は、領域の表（<code>shell/regions.ps1</code> の <code>Names</code>）か、コードで <code>$ui</code> に入れた名前だけにする。<code>$ui</code> は hashtable なので、名前を打ち間違えると、エラーにならずに <code>$null</code> になる。</p>
+<h3 id="失敗の扱い">失敗の扱い<a class="headerlink" href="#失敗の扱い" title="Permanent link">&para;</a></h3>
+<p>失敗は 3 種類に分け、行き先を 1 つずつに決める。</p>
+<table>
+<thead>
+<tr>
+<th>種類</th>
+<th>例</th>
+<th>行き先</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>想定外</td>
+<td>コードの誤り・WPF の例外</td>
+<td><code>reportUnexpectedError</code>（記録・ステータス・ダイアログ）。<code>safe</code>・<code>failUiWork</code>・起動の失敗（<code>reportStartupFailure</code>）もここに行き着く。画面層のコードは、<code>reportUnexpectedError</code> の外で <code>showErrorDialog</code> を呼ばない</td>
+</tr>
+<tr>
+<td>想定内</td>
+<td>届かない共有フォルダ・開いたままのファイル・クリップボードがふさがっている</td>
+<td>判断層が返す文で、ステータス・帯・ダイアログに出す（文言は<a href="../messages/">メッセージの一覧</a>に載せる）</td>
+</tr>
+<tr>
+<td>無視してよい</td>
+<td>片付けの失敗・見た目だけの失敗</td>
+<td>続ける。無視してよい理由を注釈に書く</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>catch</code> は、次のどれかにする。投げ直す／想定外として知らせる／想定内として知らせる／理由を値（<code>$null</code> か理由の文）で返して、呼び出し側が知らせる／理由を注釈に書いて無視する。<code>Write-Verbose</code>・<code>Write-Debug</code> は記録にならない（どの起動口も出す設定にしないので、どこにも出ない）。記録のつもりで書かない。</li>
+<li>例外を捕まえるのは、「集める → 判断層に聞く → 当てる」の「集める」の段にする。失敗は値にして判断層に渡し、判断層が「何を・どこに・どの文で出すか」を返す。必ず最後まで進める後始末（閉じる処理・ワークスペースの移動の終わり）は別で、1 行ずつ握ってよい。</li>
+<li>ハンドラ（イベント・タイマー）の本体は、全部の文を <code>safe { }</code> の中に書く。守りの無いハンドラの失敗は、書き方によって動きが違う。タイマーの Tick は、例外を 1 回投げると二度と来なくなる。閉じ込め（<code>GetNewClosure</code>）のハンドラは、何も知らせずに次の文へ進む。</li>
+<li>閉じ込めのブロックの中では、<code>scripts/</code> の関数を名前で呼ばない。閉じ込めの中からは関数が見えず、止めない誤りになって、黙って何もしない（<code>safe</code> も同じ）。実体を変数に取って（<code>${function:safe}</code>）、<code>&amp;</code> で呼ぶ。</li>
+<li><code>init&lt;名前&gt;State</code>・<code>register&lt;名前&gt;Events</code>・<code>start&lt;名前&gt;Services</code> の失敗は、起動の失敗にする。読み込む側は 1 つずつ握らない（半分だけ用意できた画面を開かない）。起動口 <code>gui.ps1</code> の <code>catch</code> が受けて、<code>reportStartupFailure</code> で知らせる。</li>
+<li>閉じる処理は、知らせる処理が失敗しても、閉じ方の分岐へ必ず進む（<a href="../../structure/closing/#閉じるときの順番">閉じるときの順番</a>）。</li>
+</ul>
+<h3 id="記録の口">記録の口<a class="headerlink" href="#記録の口" title="Permanent link">&para;</a></h3>
+<p>画面の記録の口は、次の 4 つだけにする。新しい記録は、どれかの口に書く。口を足すときは、この表と、<a href="../../structure/io-files/#増え方と片付け">増え方と片付け</a>・<a href="../../../safety/disclosure/#ログに書く版と環境の情報">ログに書く版と環境の情報</a>を同じ PR で直す。</p>
+<table>
+<thead>
+<tr>
+<th>書くもの</th>
+<th>口</th>
+<th>入り切り</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>想定外の例外と、いつも残したい注意（高速化モジュールが使えない・タイマーの始め直しなど）</td>
+<td>ワークスペースの <code>gui_error_log.txt</code>（<code>writeErrorLog</code>）</td>
+<td>いつも</td>
+</tr>
+<tr>
+<td>時間の計測</td>
+<td>ワークスペースの <code>trace\</code>（<code>markTrace</code>・<code>writeTrace</code>）</td>
+<td>環境変数 <code>TEBUNKO_TRACE</code> を付けたときだけ</td>
+</tr>
+<tr>
+<td>閉じる処理の段</td>
+<td>環境変数 <code>TEBUNKO_CLOSE_TRACE</code> のパス（<code>writeCloseTrace</code>）</td>
+<td>その環境変数を付けたときだけ</td>
+</tr>
+<tr>
+<td>画面が出る前の失敗</td>
+<td>ツールのフォルダの <code>startup_error.txt</code>（<code>writeStartupErrorFile</code>）</td>
+<td>いつも</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>記録に、検索の語と文書の本文を意図しては書かない。例外の文には、パスや検索の語（正規表現の誤り）が入ることがある。</li>
+<li>記録は、本来の処理を止めない。記録の関数は、例外を外に出さない。</li>
+</ul>
 <h3 id="確かめ方">確かめ方<a class="headerlink" href="#確かめ方" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -4990,9 +5107,50 @@
 <td><code>$ui.&lt;名前&gt;</code> に、<code>$ui</code> に入れる所がある。<code>FindName</code> で入れる名前は、XAML に <code>x:Name</code> がある</td>
 <td>0</td>
 </tr>
+<tr>
+<td>失敗の扱い</td>
+<td>閉じ込め（<code>GetNewClosure</code>）のブロックの中で、<code>scripts/</code> の関数を名前で呼ぶ所</td>
+<td>0</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>守りなしのタイマーの数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>守りなしの、閉じ込めのハンドラの数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>守りなしの、閉じ込めでないハンドラの数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>守り（<code>safe</code>・<code>try</code>）の外にも文があるハンドラの数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>何も残さない <code>catch</code>（本体が空か、<code>Write-Verbose</code>・<code>Write-Debug</code> だけ）の数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td><code>-ErrorAction SilentlyContinue</code>・<code>Ignore</code> を付けた命令の数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td><code>reportUnexpectedError</code> の外で <code>showErrorDialog</code> を呼ぶ所</td>
+<td>0</td>
+</tr>
 </tbody>
 </table>
 <p>構文木から決まらない書き方は数えない（<code>Set-Variable</code>・<code>[ref]</code> で作る変数、名前を文字列で組み立てる呼び出し、変数の鍵で <code>$ui</code> に入れる名前）。</p>
+<p>失敗の扱いは、画面層と組み立てのファイルを数える。ハンドラの守り方は、登録にスクリプトブロックをそのまま書いた形（<code>{ }</code>・<code>[型]{ }</code>・<code>{ }.GetNewClosure()</code>）だけを読む。変数や関数の実体を渡す登録は数えない。</p>
 <h3 id="採らない形">採らない形<a class="headerlink" href="#採らない形" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -5017,6 +5175,30 @@
 <tr>
 <td>何でも通す知らせの仕組み</td>
 <td>流れが追えなくなる</td>
+</tr>
+<tr>
+<td>利用者の操作を全部残す記録（操作ログ）</td>
+<td>検索の語とパスが残る</td>
+</tr>
+<tr>
+<td>握った失敗を全部残す仕組み</td>
+<td>握る所は、後始末と見た目だけの失敗。<code>trace</code> に乗せる形は、まとめて書く時機が無い所（閉じる処理）の分が残らない</td>
+</tr>
+<tr>
+<td>想定内の失敗を全部 <code>gui_error_log.txt</code> に書く</td>
+<td>届かない共有フォルダでは、確かめのたびに同じ記録が並び、想定外が埋もれる</td>
+</tr>
+<tr>
+<td>記録の段（Debug・Info・Warn・Error）と、段を選ぶ設定</td>
+<td>口ごとに入り切りが決まっていて、段を選ぶ場面が無い</td>
+</tr>
+<tr>
+<td><code>trace</code> と閉じる処理の記録を 1 つにする</td>
+<td>書く時機が違う（まとめて書く／プロセスが止まる直前まで 1 行ずつ書く）</td>
+</tr>
+<tr>
+<td><code>safe</code> を無くして、捕まえていない例外の道（<code>registerUnhandledErrorHandler</code>）に全部を任せる</td>
+<td>その道に落ちない書き方がある（閉じ込めのハンドラ・タイマー・スクリプトが部品を書き換えて同期で呼ばれるハンドラ）</td>
 </tr>
 </tbody>
 </table>
