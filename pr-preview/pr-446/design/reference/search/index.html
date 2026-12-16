@@ -5175,7 +5175,7 @@
 <td><code>BackgroundQueue</code></td>
 <td>size, prelude, host</td>
 <td>–</td>
-<td>画面から頼まれる短い仕事のスレッド（画面は 2 つで作る）。<code>Post</code>（仕事を始める）・<code>Poll</code>（終わった仕事の onDone を画面のスレッドで呼び、残りの数を返す）・<code>Close</code></td>
+<td>画面から頼まれる短い仕事のスレッド（画面は 2 つで作る）。<code>Post</code>（仕事を始める）・<code>Poll</code>（終わった仕事の onDone を画面のスレッドで呼び、残りの数を返す。onDone の例外の受け手を渡せる）・<code>Close</code></td>
 <td>startJob（<code>shell.ps1</code>）</td>
 </tr>
 <tr>
