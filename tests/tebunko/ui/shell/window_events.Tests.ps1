@@ -17,6 +17,7 @@ BeforeAll {
     function getCurrentScreen { return "SearchTab" }
     function invokeShortcutAction { param ($action) $global:activatedLog.Add("invokeShortcutAction"); return $global:shortcutHandled }
 
+    function safeQuiet { param ([scriptblock]$block) & $block }
     function safe { param ([scriptblock]$block) & $block }
     function getTargetFolders { $global:activatedLog.Add("getTargetFolders"); return @() }
     function getTargetsKey { param ($folders) return $global:targetsKey }

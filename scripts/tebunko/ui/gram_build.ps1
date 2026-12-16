@@ -34,7 +34,7 @@ function requestGramBuild {
     }
     if ($null -eq $state.Queue) {
         $state.Queue = [BackgroundQueue]::new(1, (getPartLoad lib -then "initWorkspace"), $Host)
-        $state.Timer = newTimer 500 { safe { pollGramBuild } }
+        $state.Timer = newTimer 500 { safeQuiet { pollGramBuild } }
     }
     $state.Signal = [hashtable]::Synchronized(@{ Stop = $false })
     $state.Running = $true

@@ -62,6 +62,7 @@ BeforeAll {
     function setStatus { param([string]$text) $script:statuses.Add($text) }
     function showNoticeBanner { param([string]$prefix, [string]$kind, [string]$message) $script:banners.Add("${prefix}|${kind}|${message}") }
     function hideNoticeBanner { param([string]$prefix) $script:banners.Add("${prefix}|hidden") }
+    function safeQuiet { param ([scriptblock]$block) & $block }
     function safe { param([scriptblock]$block) & $block }
     function getCurrentHitRow { }
     function getSelectedRows { }

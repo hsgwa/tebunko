@@ -462,40 +462,34 @@ function showErrorDialog {
 }
 
 # 予期しない例外を繰り返し知らせないための、同じ例外の見分け（型・メッセージ・発生場所）と抑え方の状態。
-# registerUnhandledErrorHandler から reportUnexpectedError を呼ぶときだけ効かせる（safe・Closing の呼び出しは見ない）
-$script:unhandledErrorTable = [ordered]@{}
-${maxUnhandledErrorKeys} = 100  # メッセージにパスなどが入ると際限なく増えるため、古いものから消す
-$script:unhandledDialogShowing = $false
+# reportUnexpectedError を -quiet で呼ぶ所（safeQuiet・registerUnhandledErrorHandler）だけが使う
+$script:repeatedErrorTable = [ordered]@{}
+${maxRepeatedErrorKeys} = 100  # メッセージにパスなどが入ると際限なく増えるため、古いものから消す
+# 予期しないエラーのダイアログを出している間 $true（どの道から来た失敗でも、重ねて出さない）
+$script:unexpectedDialogShowing = $false
 # 時刻の取得はここから行う（テストで差し替えて、60 秒の判定を進められるようにする）
 $script:reportUnexpectedErrorNow = { Get-Date }
 
 function reportUnexpectedError {
-    # 予期しない例外を記録・ステータス・ダイアログで知らせる（内容・順は今までの safe の catch と同じ）。
-    # -unhandled のときだけ、同じ例外（型・メッセージ・発生場所が同じ）の繰り返しを抑える。
-    #   ダイアログ：画面を開いている間に 1 回だけ出す。別の例外でも、ダイアログを出している間は重ねない
-    #   記録：60 秒に 1 回まで。飛ばした間の回数を、次に記録するときに添える
+    # 予期しない例外を記録・ステータス・ダイアログで知らせる。
+    # ダイアログは 1 つだけ出す。出している間に来た別の失敗は、記録とステータスだけにする（タイマーやイベントは、ダイアログの間も動く）。
+    # ステータス・ダイアログを出せなかったときは、そのことを記録して終わる（例外を外へ出さない。Tick の外へ出ると、そのタイマーが止まる）。
+    # -quiet は、繰り返し起きる所のための抑え。同じ例外（型・メッセージ・発生場所が同じ）について、
+    #   ダイアログ：画面を開いている間に 1 回だけ出す
+    #   記録とステータス：60 秒に 1 回まで。飛ばした間の回数を、次に記録するときに添える
     param (
         [string]$context,
         [System.Management.Automation.ErrorRecord]$record,
-        [switch]$unhandled
+        [switch]$quiet
     )
 
     $message = $record.Exception.Message
     $logContext = $context
-    $skipLog = $false
-    $skipDialog = $false
+    $repeated = $false
     $entry = $null
 
-    if ($unhandled) {
-        $key = "$($record.Exception.GetType().FullName)|$message|$($record.InvocationInfo.PositionMessage)"
-        if (!$script:unhandledErrorTable.Contains($key)) {
-            if ($script:unhandledErrorTable.Count -ge ${maxUnhandledErrorKeys}) {
-                $script:unhandledErrorTable.Remove(@($script:unhandledErrorTable.Keys)[0])
-            }
-            $script:unhandledErrorTable[$key] = @{ DialogShown = $false; LastLogged = $null; Skipped = 0 }
-        }
-        $entry = $script:unhandledErrorTable[$key]
-
+    if ($quiet) {
+        $entry = getRepeatedErrorEntry $record
         $now = & $script:reportUnexpectedErrorNow
         if ($null -eq $entry.LastLogged -or ($now - $entry.LastLogged).TotalSeconds -ge 60) {
             if ($entry.Skipped -gt 0) {
@@ -505,31 +499,48 @@ function reportUnexpectedError {
             $entry.Skipped = 0
         } else {
             $entry.Skipped++
-            $skipLog = $true
+            $repeated = $true
         }
-        $skipDialog = $entry.DialogShown -or $script:unhandledDialogShowing
     }
 
-    if (!$skipLog) {
+    if (!$repeated) {
         writeErrorLog $logContext $record
-    }
-    setStatus "エラーが発生しました：$message"
-    if ($skipDialog) {
-        return
-    }
-    $heading = "予期しないエラーが起きました。"
-    $logFile = getGuiErrorLogFile
-    if ($unhandled) {
-        $entry.DialogShown = $true
-        $script:unhandledDialogShowing = $true
         try {
-            showErrorDialog $heading "$($record.Exception.GetType().FullName): $message" $logFile
-        } finally {
-            $script:unhandledDialogShowing = $false
+            setStatus "エラーが発生しました：$message"
+        } catch {
+            writeErrorLog "エラーをステータスに出せませんでした" $_
         }
+    }
+    if ($script:unexpectedDialogShowing -or ($null -ne $entry -and $entry.DialogShown)) {
         return
     }
-    showErrorDialog $heading "$($record.Exception.GetType().FullName): $message" $logFile
+    if ($null -ne $entry) {
+        $entry.DialogShown = $true
+    }
+    $script:unexpectedDialogShowing = $true
+    try {
+        showErrorDialog "予期しないエラーが起きました。" "$($record.Exception.GetType().FullName): $message" (getGuiErrorLogFile)
+    } catch {
+        writeErrorLog "エラーのダイアログを出せませんでした" $_
+    } finally {
+        $script:unexpectedDialogShowing = $false
+    }
+}
+
+function getRepeatedErrorEntry {
+    # 同じ例外（型・メッセージ・発生場所が同じ）の抑え方の状態を返す。初めての例外なら作る
+    param (
+        [System.Management.Automation.ErrorRecord]$record
+    )
+
+    $key = "$($record.Exception.GetType().FullName)|$($record.Exception.Message)|$($record.InvocationInfo.PositionMessage)"
+    if (!$script:repeatedErrorTable.Contains($key)) {
+        if ($script:repeatedErrorTable.Count -ge ${maxRepeatedErrorKeys}) {
+            $script:repeatedErrorTable.Remove(@($script:repeatedErrorTable.Keys)[0])
+        }
+        $script:repeatedErrorTable[$key] = @{ DialogShown = $false; LastLogged = $null; Skipped = 0 }
+    }
+    return $script:repeatedErrorTable[$key]
 }
 
 function registerUnhandledErrorHandler {
@@ -551,12 +562,17 @@ function registerUnhandledErrorHandler {
             if ($exception -is [System.Management.Automation.IContainsErrorRecord]) {
                 # PowerShell のスクリプトブロックが投げた例外は、元の ErrorRecord をそのまま使う
                 $record = $exception.ErrorRecord
+                if ($record.Exception -is [System.Management.Automation.ParentContainsErrorRecordException]) {
+                    # 例外が持つ ErrorRecord は、中の例外が代わりの型になっていることがある。元の例外に入れ直し、
+                    # 同じ失敗を safe・safeQuiet が受けたときと、記録の型と見分けの鍵をそろえる
+                    $record = New-Object System.Management.Automation.ErrorRecord($record, $exception)
+                }
             } else {
                 # WPF が投げた .NET の例外には ErrorRecord が無いため、記録に残せるよう作る
                 $record = New-Object System.Management.Automation.ErrorRecord(
                     $exception, $exception.GetType().FullName, ([System.Management.Automation.ErrorCategory]::NotSpecified), $null)
             }
-            reportUnexpectedError "画面の操作中" $record -unhandled
+            reportUnexpectedError "画面の操作中" $record -quiet
         } catch {
             # 知らせる処理そのものが失敗しても、画面は落とさない
         }
@@ -566,7 +582,7 @@ function registerUnhandledErrorHandler {
 }
 
 function safe {
-    # イベント処理で例外が起きても画面を落とさず、内容を表示する
+    # イベント処理で例外が起きても画面を落とさず、内容を表示する。利用者が押して始まる操作に使う（起きるたびに知らせる）
     param (
         [scriptblock]$block
     )
@@ -575,6 +591,19 @@ function safe {
         & $block
     } catch {
         reportUnexpectedError "画面の操作中" $_
+    }
+}
+
+function safeQuiet {
+    # 繰り返し起きる所（タイマー・行ごと・文字ごと）の守り。同じ例外は 1 回だけ知らせる（reportUnexpectedError の -quiet）
+    param (
+        [scriptblock]$block
+    )
+
+    try {
+        & $block
+    } catch {
+        reportUnexpectedError "画面の操作中" $_ -quiet
     }
 }
 
@@ -619,8 +648,9 @@ function startTimerHeartbeat {
     # 時刻は Stopwatch のミリ秒（時計の時刻を合わせ直しても狂わない）
     $state = @{ Clock = [System.Diagnostics.Stopwatch]::StartNew(); LastTick = 0L; LastCheck = -1L; Gaps = (New-Object System.Collections.Generic.List[long])
         Lost = 0; Logged = 0; LastLog = -1L; Timer = $null; Stop = (New-Object System.Threading.ManualResetEvent($false)); Shell = $null; Async = $null }
-    $state.Timer = newTimer $intervalMilliseconds { $state.LastTick = $state.Clock.ElapsedMilliseconds }.GetNewClosure()
     # GetNewClosure したブロックの中では関数を名前で探せないため、実体を変数に入れて & で呼ぶ
+    $safeQuietCall = ${function:safeQuiet}
+    $state.Timer = newTimer $intervalMilliseconds { & $safeQuietCall { $state.LastTick = $state.Clock.ElapsedMilliseconds } }.GetNewClosure()
     $decide = ${function:getTimerHeartbeatAction}
     $allowLog = ${function:testTimerLogAllowed}
     $getText = ${function:getTimerLostLogText}
@@ -750,7 +780,7 @@ function startJob {
 
 # 終わった仕事を受け取る間隔。プレビューの読み込みも通るため短くする（両方の列に仕事が無ければ止める）
 $script:jobTimer = newTimer 50 {
-    safe {
+    safeQuiet {
         $pending = $script:backgroundQueue.Poll()
         if ($null -ne $script:networkQueue) {
             $pending += $script:networkQueue.Poll()
@@ -916,7 +946,8 @@ function startUiWork {
     if ($script:uiWorks.ContainsKey($Name) -and [object]::ReferenceEquals($script:uiWorks[$Name], $work)) {
         $timer = newTimer $IntervalMilliseconds {
             param ($sender, $e)
-            stepUiWork ([string]$sender.Tag)
+            # stepUiWork は OnItem・OnDone の失敗を自分で受ける。その外の失敗でも、タイマーを止めない
+            safeQuiet { stepUiWork ([string]$sender.Tag) }
         }
         $timer.Tag = $Name
         $work.Timer = $timer

@@ -90,7 +90,7 @@ Describe "失敗の扱い" -Tag Meta {
 
     It "守りなしのタイマーを増やさない" {
         $timers = @(findGuiUnguardedTimers (getStructure))
-        $timers.Count | Should -Be 3 -Because (getBaselineReason "Tick が例外を投げると、そのタイマーは二度と来なくなる。本体を safe で包む" $timers)
+        $timers.Count | Should -Be 0 -Because (getBaselineReason "Tick が例外を投げると、そのタイマーは二度と来なくなる。本体を safeQuiet で包む" $timers)
     }
 
     It "守りなしの、閉じ込めのハンドラを増やさない" {
@@ -105,7 +105,7 @@ Describe "失敗の扱い" -Tag Meta {
 
     It "守りの外にも文があるハンドラを増やさない" {
         $handlers = @(findGuiPartlyGuardedHandlers (getStructure))
-        $handlers.Count | Should -Be 26 -Because (getBaselineReason "ハンドラの本体は、全部の文を safe の中に書く" $handlers)
+        $handlers.Count | Should -Be 23 -Because (getBaselineReason "ハンドラの本体は、全部の文を safe の中に書く" $handlers)
     }
 
     It "何も残さない catch を増やさない" {

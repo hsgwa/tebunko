@@ -2,8 +2,10 @@
 
 # 選択行のプレビューは、↑↓で続けて選択が変わったときは最後の1回だけ読む（巨大なTSVでも操作が重くならないようにする）。
 $script:detailTimer = newTimer 120 {
-    $script:detailTimer.Stop()
-    safe { showDetail }
+    safeQuiet {
+        $script:detailTimer.Stop()
+        showDetail
+    }
 }
 # 読み込みを頼んだプレビューの番号と行（別の行を選んだ後に届いた古い結果を捨てるため）
 $script:previewRequest = 0

@@ -27,8 +27,10 @@ function finishSummaryText {
 }
 
 $script:filterTimer = newTimer 300 {
-    $script:filterTimer.Stop()
-    safe { applyFilter }
+    safeQuiet {
+        $script:filterTimer.Stop()
+        applyFilter
+    }
 }
 
 # ---- イベント ----
