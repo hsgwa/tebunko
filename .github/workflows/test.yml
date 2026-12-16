@@ -79,7 +79,7 @@ jobs:
         run: Install-Module PSScriptAnalyzer -RequiredVersion $env:PSSA_VERSION -Force -Scope CurrentUser -SkipPublisherCheck
 
       # 合成の .xlsx の試験ブックの山（tebunko-perfdata の xlsx_answers/）を、tests\testdata\xlsx_corpus.pin のコミットで work\xlsx_corpus に取ってくる
-      # （docs/design/testing/xlsx-corpus.md「取ってくる」）。試験ブックのテスト（native_xlsx・xlsx_answers・compare_xlsx_paths・make_xlsx_corpus）が読み、
+      # （docs/design/testing/xlsx-corpus.md「取ってくる」）。試験ブックのテスト（native_xlsx・xlsx_answers・extract_office・compare_xlsx_paths・make_xlsx_corpus）が読み、
       # CI では無いと失敗にする。PR でも呼び出しでも、DLL なし・DLL ありの両方の前に 1 回だけ取る
       - name: 合成の .xlsx の試験ブックの山を取ってくる
         shell: powershell

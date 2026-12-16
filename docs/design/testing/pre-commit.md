@@ -37,7 +37,7 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | `tests/` の `*.Tests.ps1` | そのテスト |
 | `tools/<名前>.ps1` | `tests/tools/<名前>.Tests.ps1`（無ければ流さない）。`check_markdown_links.ps1` は `meta/links` も。`gui_structure.ps1`（画面層の作りを数える部品）は `meta/gui_structure` も。`cp932.ps1`（CP932 で表せるかの判定）は、それを使う `tools/check_commit`・`meta/encoding`・`tools/new_single_script`。`single_script_guard.ps1`・`single_script_license.ps1` は `tools/new_single_script` も |
 | `tests/testdata/scrub_personal.ps1` | `tests/testdata/scrub_personal.Tests.ps1` |
-| `tests/testdata/xlsx_corpus.pin`（合成の .xlsx の試験ブックの山のコミットの固定。[.xlsx の試験ブックの山](xlsx-corpus.md)） | 山を読むテスト（`tests/tebunko/core/native_xlsx`・`tests/tebunko/indexer/xlsx_answers`・`tests/tools/compare_xlsx_paths`・`tests/testdata/make_xlsx_corpus` の `.Tests.ps1`） |
+| `tests/testdata/xlsx_corpus.pin`（合成の .xlsx の試験ブックの山のコミットの固定。[.xlsx の試験ブックの山](xlsx-corpus.md)） | 山を読むテスト（`tests/tebunko/core/native_xlsx`・`tests/tebunko/indexer/xlsx_answers`・`tests/tebunko/indexer/extract_office`・`tests/tools/compare_xlsx_paths`・`tests/testdata/make_xlsx_corpus` の `.Tests.ps1`） |
 | `docs/design/indexing/` の `errors*.md`・`log-warnings*.md`、`docs/design/gui/` の `messages*.md` | `meta/error_messages`（利用者に出す文言が一覧にあるか）と `meta/links` |
 | `.md`・`docs/` の中 | `meta/links` |
 | `tests/gui/` の中（画面のスモークテスト） | 流さない（毎日の CI の `gui.yml` と、手元の `-Tag Gui` で流す） |

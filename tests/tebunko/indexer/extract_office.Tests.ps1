@@ -2,17 +2,19 @@
 # Excel・Word・PowerPoint は使わない。COM の入口の getApp を Mock して、同じ呼び方ができる偽のオブジェクトを返す。
 # 偽のオブジェクトは、呼ばれたメソッドと引数を $log に記録し、保存（SaveAs）では本物と同じ形式のファイルを書く。
 # C# の部品の .xlsx の読み手で取り込むテストは、置き場（scripts\native）に DLL を置いた run（CI の「DLL あり」・手元でビルドしたとき）だけ流れる。
+# 合成の試験ブックの山（corpus/。tebunko-perfdata に置く）は、tools\fetch_xlsx_corpus.ps1 で取ってきたものを読む。無ければ、手元では
+# corpus/ のブックを飛ばし（知らせを 1 行出す）、CI では「山を取ってある」の It が失敗する（tests\helpers\xlsx_manifest.ps1 の assertXlsxCorpus）。
 BeforeDiscovery {
     $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\..\scripts\native\tebunko.core.dll")
     # 取り込みの道で確かめる試験ブック。期待の表（tests\testdata\xlsx_answers\manifest.tsv）から取る（冊数・理由をここに書き写さない）。
-    # C# が読むブックのうち今の字の型の答え（save\）のある全部と、Excel に回す全部
+    # C# が読むブックのうち今の字の型の答え（save\）のある全部と、Excel に回す全部。合成の山が無ければ corpus/ の行を除く
     . (Join-Path $PSScriptRoot "..\..\helpers\xlsx_manifest.ps1")
-    $manifest = readXlsxManifest (Join-Path $PSScriptRoot "..\..\testdata\xlsx_answers")
+    $manifest = @(selectXlsxRows (readXlsxManifest (Join-Path $PSScriptRoot "..\..\testdata\xlsx_answers")) (getXlsxCorpusState))
     $ingestReadCases = @(foreach ($row in @($manifest | Where-Object { $_.Expect -eq "read" -and $_.Answers -contains "save" -and $_.Flags -notcontains "pclocale" })) {
-            @{ book = $row.Name; path = $row.Book; except = $row.Except }
+            @{ book = $row.Name; path = $row.Book; root = $row.Root; except = $row.Except }
         })
     $ingestRerouteCases = @(foreach ($row in @($manifest | Where-Object { $_.Expect -eq "reroute" })) {
-            @{ book = $row.Name; path = $row.Book; reason = $row.Reason }
+            @{ book = $row.Name; path = $row.Book; root = $row.Root; reason = $row.Reason }
         })
 }
 
@@ -793,7 +795,7 @@ Describe "ingestWorkbook（C# の部品で読むか、Excel で読むか、Excel
 }
 
 Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
-    # 試験ブック（tests\testdata\xlsx_answers）を Office を持たないワーカーとして取り込み、作業フォルダに書いた TSV が今の取り込みの字
+    # 試験ブック（tests\testdata\xlsx_answers と合成の山）を Office を持たないワーカーとして取り込み、作業フォルダに書いた TSV が今の取り込みの字
     # （Excel の答え save\。prettyTsv が書くのと同じく、末尾に CRLF・BOM 付きの UTF-8）とバイト単位で同じか、期待の表（manifest.tsv）の
     # 理由で Excel の持ち主に回すことを確かめる。どのブックを確かめるかは manifest から取る（BeforeDiscovery）
     BeforeAll {
@@ -852,10 +854,14 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         (getNativeCoreStatus).Reason | Should -Be "loaded"
     }
 
+    It "合成の試験ブックの山（tebunko-perfdata の xlsx_answers）を取ってある（無い手元では corpus/ のブックを飛ばす）" {
+        assertXlsxCorpus
+    }
+
     It "試験ブック <path>: シートの TSV が Excel の答え（save\）と同じバイト列で、図形などは図形などの読み手と同じ" -TestCases $ingestReadCases {
-        param ($book, $path, $except)
+        param ($book, $path, $root, $except)
         $source = Join-Path $TestDrive ([System.IO.Path]::GetFileName($path))
-        Copy-Item -LiteralPath (Join-Path $answersDir $path) -Destination $source -Force
+        Copy-Item -LiteralPath (Join-Path $root $path) -Destination $source -Force
         $timing = @{ CopyMs = 0.0 }
 
         $count = ingestWorkbook $source $timing
@@ -864,7 +870,7 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         $count | Should -Be $written.Count
         # 答えのファイルの名前はシート名を符号化したもの（decodeIndexPlace で戻す）。取り込みはシート名を toIndexFileName の名前で書く
         $answers = @{}
-        foreach ($answer in @(Get-ChildItem -LiteralPath (Join-Path $answersDir "save\$book") -Filter *.tsv)) {
+        foreach ($answer in @(Get-ChildItem -LiteralPath (Join-Path $root "save\$book") -Filter *.tsv)) {
             $answers[(decodeIndexPlace $answer.BaseName)] = [System.IO.File]::ReadAllText($answer.FullName, [System.Text.Encoding]::UTF8) -replace "`r`n$", ""
         }
         $sheetFiles = @($answers.Keys | ForEach-Object { toIndexFileName $_ })
@@ -898,11 +904,11 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
     }
 
     It "Excel に回すブック <path> は、何も書かずに「Office が要る」の例外にし、manifest の理由（<reason>）をログに書いて、理由の名前を数える" -TestCases $ingestRerouteCases {
-        param ($book, $path, $reason)
+        param ($book, $path, $root, $reason)
         $script:rerouteLogs = New-Object System.Collections.Generic.List[string]
         Mock writeIndexerLog { $script:rerouteLogs.Add($text) }
         $source = Join-Path $TestDrive ([System.IO.Path]::GetFileName($path))
-        Copy-Item -LiteralPath (Join-Path $answersDir $path) -Destination $source -Force
+        Copy-Item -LiteralPath (Join-Path $root $path) -Destination $source -Force
         $timing = @{ CopyMs = 0.0 }
         $caught = $null
         try { [void](ingestWorkbook $source $timing) } catch { $caught = $_.Exception.GetBaseException() }
