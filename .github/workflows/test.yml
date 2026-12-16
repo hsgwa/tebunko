@@ -18,6 +18,7 @@
 #   本文の組み立て: 2 つの道の表 content_index_native と、まとめの content_index_store。gram 索引の作成: 2 つの道の表 gram_native と、作る時機の gram_index_store・gram_build。照合・全件の出力: tests\tebunko\search。2 つの道を比べる native_match・native_export を含む。
 #   .xlsx の書式の再現とブックの読み手（まだ呼ばない C# だけの部品）: 試験ブックと Excel の答えの表 native_xlsx_format・native_xlsx）。
 #   ほかのテストは DLL の有無で通る道が変わらないため（道具を C# に切り替えたら、その道具のテストを 2 回目に足す）。
+# テストの前に、合成の .xlsx の試験ブックの山（tebunko-perfdata。コミットは tests\testdata\xlsx_corpus.pin）を tools\fetch_xlsx_corpus.ps1 で取ってくる。
 name: test
 
 on:
@@ -76,6 +77,13 @@ jobs:
         # ランナーに別の版が入っていることがあるため、読み込むときも版を指定する（tests\meta\safety.Tests.ps1 と tools\check_analyzer.ps1 が PSSA_VERSION を読む）。
         # テストの前に入れるのは、テストの中の静的解析（safety.Tests.ps1）も固定した版で動かすため
         run: Install-Module PSScriptAnalyzer -RequiredVersion $env:PSSA_VERSION -Force -Scope CurrentUser -SkipPublisherCheck
+
+      # 合成の .xlsx の試験ブックの山（tebunko-perfdata の xlsx_answers/）を、tests\testdata\xlsx_corpus.pin のコミットで work\xlsx_corpus に取ってくる
+      # （docs/design/testing/xlsx-corpus.md「取ってくる」）。試験ブックのテスト（native_xlsx・xlsx_answers・compare_xlsx_paths・make_xlsx_corpus）が読み、
+      # CI では無いと失敗にする。PR でも呼び出しでも、DLL なし・DLL ありの両方の前に 1 回だけ取る
+      - name: 合成の .xlsx の試験ブックの山を取ってくる
+        shell: powershell
+        run: .\tools\fetch_xlsx_corpus.ps1
 
       # PR で変えたファイルに対応するテストと、変えた .ps1 の静的解析。pull_request では PR をマージした形のコミットを取り出すため、
       # 1 つ目の親（HEAD^1）が main で、HEAD^1 から HEAD までが PR の変更になる

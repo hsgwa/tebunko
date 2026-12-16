@@ -1,0 +1,6 @@
+# 合成の .xlsx の試験ブックの山を置いた tebunko-perfdata のコミット（40 桁）。
+# 山は、tests/testdata/xlsx_answers/manifest.tsv の corpus/ の行のブックと、その Excel の答えで、tebunko-perfdata の xlsx_answers/ にある。
+# tools/fetch_xlsx_corpus.ps1 が、このコミットの xlsx_answers/ だけを work/xlsx_corpus に取ってくる（手元と CI の test）。
+# 山を作り直したら、tebunko-perfdata の PR の最後のコミットに上げる（docs/design/testing/xlsx-corpus.md の「作り直し」）。
+repository https://github.com/hsgwa/tebunko-perfdata.git
+commit cb317bb86bf8198b8859808c4efda42ca7c1a077

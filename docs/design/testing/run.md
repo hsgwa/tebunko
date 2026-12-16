@@ -93,7 +93,7 @@ Windows PowerShell 5.1 は、読み込んだスクリプトの解析結果を、
 | タグ | 内容 | 外部ソフト | 既定で実行 |
 |---|---|---|---|
 | `Unit` | ファイルに触らないもの（判断層、画面の部品を偽物にしたもの） | 不要 | する |
-| `Io` | ファイルの読み書き（`$TestDrive` の中で完結する） | 不要 | する |
+| `Io` | ファイルの読み書き（`$TestDrive` の中で完結する）。合成の .xlsx の試験ブックの山を読むものは、`tools/fetch_xlsx_corpus.ps1` で取ってきた山を読む（無い手元ではその分を飛ばす。[.xlsx の試験ブックの山](xlsx-corpus.md)） | 不要 | する |
 | `Meta` | 構成を守るテスト・安全性の検査 | 不要（PSScriptAnalyzer があれば静的解析も行う） | する |
 | `Office` | Excel・Word・PowerPoint の COM を実際に動かすもの（`indexer.Tests.ps1` の「利用者のPowerPointが起動している場合」と、`indexer_office.Tests.ps1` の `indexer.ps1` の通し・本文インデックスの全文の比べ、`xlsx_answers.Tests.ps1` の試験ブックと Excel の答えの比べ。ほかは `Mock` で確かめる。`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\indexer_office.Tests.ps1`） | 必要 | しない（`-All` で実行） |
 | `Gui` | 本物の画面（`scripts/tebunko/gui.ps1`）を別のプロセスで開いて UI オートメーションで操作するもの（`tests/gui/`。[画面のスモークテスト](gui-smoke.md)） | 不要（Windows の画面が要る。ランナーの Windows で動く） | しない（`-Tag Gui`・`-All` で実行。CI は `gui.yml`） |

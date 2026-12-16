@@ -1,6 +1,6 @@
 ﻿# .xlsx の試験ブックの山
 
-扱うこと: C# の部品の .xlsx の読み手（`scripts/native/XlsxReader.cs`・`XlsxFormat.cs`）が Excel と同じ字を作るかを確かめる、合成の試験ブックの山（`tests/testdata/xlsx_answers/`）の仕様。変える軸と値の一覧、どのブックがどの値を持つか、期待の表（`manifest.tsv`）、作り直し方。扱わないこと: 読み手そのものの規則（[C# の部品（DLL）](../structure/native.md)）、影の運転の道具の使い方（[単体テスト（Office）](unit-office.md)）。先に読むページ: [単体テスト（Office）](unit-office.md)。
+扱うこと: C# の部品の .xlsx の読み手（`scripts/native/XlsxReader.cs`・`XlsxFormat.cs`）が Excel と同じ字を作るかを確かめる、合成の試験ブックの山の仕様。置き場（tebunko-perfdata）と取ってき方、変える軸と値の一覧、どのブックがどの値を持つか、期待の表（`manifest.tsv`）、作り直し方。扱わないこと: 読み手そのものの規則（[C# の部品（DLL）](../structure/native.md)）、影の運転の道具の使い方（[単体テスト（Office）](unit-office.md)）。先に読むページ: [単体テスト（Office）](unit-office.md)。
 
 ## ねらい
 
@@ -12,33 +12,68 @@
 
 ## 置き場と作り方
 
+合成のブックとその答えは、tebunko に置くと大きい（約 6 MB）ので、別のリポジトリ [tebunko-perfdata](https://github.com/hsgwa/tebunko-perfdata) の `xlsx_answers/` に置く。tebunko は使うコミットを `tests/testdata/xlsx_corpus.pin` に固定し、手元と CI は `tools/fetch_xlsx_corpus.ps1` でそのコミットを取ってくる。期待の表・作る道具・仕様の表・テストは tebunko に置く（期待は読み手と一緒に変わるため）。前からある試験ブック（`books/`・`reroute/`）とその答えも tebunko に置く。
+
 ```mermaid
 flowchart LR
     spec["xlsx_corpus_spec.ps1<br>xlsx_corpus_excel_spec.ps1<br>（仕様の表）"] --> gen["make_xlsx_corpus.ps1"]
-    gen --> corpus["corpus/<br>（合成のブック）"]
+    gen --> corpus["tebunko-perfdata の corpus/<br>（合成のブック）"]
     gen --> manifest["manifest.tsv<br>（全部のブックの期待）"]
     corpus --> excel["Excel（COM）"]
-    excel --> answers["save/・local/<br>（Excel の答え）"]
-    manifest --> tests["読み手のテスト・答えのテスト・影の運転の道具のテスト"]
-    answers --> tests
+    excel --> answers["tebunko-perfdata の save/・local/<br>（Excel の答え）"]
+    pin["xlsx_corpus.pin<br>（コミットの固定）"] --> fetch["fetch_xlsx_corpus.ps1"]
+    corpus --> fetch
+    answers --> fetch
+    fetch --> work["work/xlsx_corpus/xlsx_answers/<br>（取ってきた山）"]
+    work --> tests["読み手のテスト・答えのテスト・影の運転の道具のテスト"]
+    manifest --> tests
 ```
 
-| 場所（`tests/testdata/`） | 中身 |
+| 場所 | 中身 |
 |---|---|
-| `xlsx_answers/books/`・`reroute/` | 前からある試験ブック（`make_xlsx_answers.ps1` が作る。期待の表の行は手で書く） |
-| `xlsx_answers/corpus/` | 合成の試験ブック（`make_xlsx_corpus.ps1` が作る。ZIP を直に書くもの・Excel で作るもの・ほかの道具で作ったもの） |
-| `xlsx_answers/save/<ブック>/`・`local/<ブック>/` | Excel の答え（シートごとの TSV。ファイル名はシート名を製品のインデックスのファイル名と同じ決まりで符号化したもの。中身のあるシートが無いブックはフォルダも無い） |
-| `xlsx_answers/manifest.tsv` | 全部の試験ブックの期待の表（下の「期待の表」） |
-| `make_xlsx_corpus.ps1` | 合成の試験ブックと、その答え・期待の表の行を作る |
-| `xlsx_corpus_spec.ps1`・`xlsx_corpus_excel_spec.ps1` | 仕様の表（値の並び・書式の文法・ブックの定義。Excel で作るブックの手順） |
-| `xlsx_answers_lib.ps1` | 答えを作る道具（`make_xlsx_answers.ps1` と共通） |
+| tebunko の `tests/testdata/xlsx_answers/books/`・`reroute/` | 前からある試験ブック（`make_xlsx_answers.ps1` が作る。期待の表の行は手で書く） |
+| tebunko の `tests/testdata/xlsx_answers/save/<ブック>/`・`local/<ブック>/`・`display/<ブック>/` | 前からある試験ブックの Excel の答え |
+| tebunko の `tests/testdata/xlsx_answers/manifest.tsv` | 全部の試験ブックの期待の表（下の「期待の表」） |
+| tebunko の `tests/testdata/xlsx_corpus.pin` | 合成の山を置いた tebunko-perfdata のコミット（40 桁。`repository <URL>` と `commit <コミット>` の 2 行） |
+| tebunko-perfdata の `xlsx_answers/corpus/` | 合成の試験ブック（`make_xlsx_corpus.ps1` が作る。ZIP を直に書くもの・Excel で作るもの・ほかの道具で作ったもの） |
+| tebunko-perfdata の `xlsx_answers/save/<ブック>/`・`local/<ブック>/` | 合成の試験ブックの Excel の答え（シートごとの TSV。ファイル名はシート名を製品のインデックスのファイル名と同じ決まりで符号化したもの。中身のあるシートが無いブックはフォルダも無い） |
+| tebunko の `work/xlsx_corpus/` | 取ってきた tebunko-perfdata（`xlsx_answers/` だけ。git の管理外） |
+| `tests/testdata/make_xlsx_corpus.ps1` | 合成の試験ブックと、その答え・期待の表の行を作る |
+| `tests/testdata/xlsx_corpus_spec.ps1`・`xlsx_corpus_excel_spec.ps1` | 仕様の表（値の並び・書式の文法・ブックの定義。Excel で作るブックの手順） |
+| `tests/testdata/xlsx_answers_lib.ps1` | 答えを作る道具（`make_xlsx_answers.ps1` と共通） |
+| `tools/fetch_xlsx_corpus.ps1` | 合成の山を取ってくる（下の「取ってくる」） |
 
-作り直しは、Excel の入った PC で次を流す。
+### 取ってくる
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_corpus.ps1
+.\tools\fetch_xlsx_corpus.ps1
 ```
 
+- `tests/testdata/xlsx_corpus.pin` に書いたコミットの `xlsx_answers/` だけを、git で `work/xlsx_corpus/` に取り出す（sparse-checkout。履歴は取らない）。作業ツリーの外には書かない。取り出すときに改行を変えない（`core.autocrlf` を `false` にする。tebunko-perfdata の側も `.gitattributes` で `xlsx_answers/**` を `-text` にしてある）。
+- もう一度流すと、pin のコミットに合わせ直す（同じなら取りに行かない）。取ってきたファイルを変えてあると、上書きせずに止まる。
+- テストと作る道具は、環境変数 `TEBUNKO_XLSX_CORPUS`（tebunko-perfdata を取り出したフォルダ）があればその `xlsx_answers/` を、無ければ `work/xlsx_corpus/xlsx_answers/` を読む。
+- 山が無いとき、手元のテストは `corpus/` のブックを飛ばし、取ってくる方法を知らせる（山を読むテストのファイルごとに 1 行）。前からある試験ブックは確かめる。CI（環境変数 `GITHUB_ACTIONS` が `true`）では、山を読むテストのファイルごとの「山を取ってある」が失敗する。`test.yml` はテストの前にこの道具を流す（[CI](ci.md)）。
+- 取ってきた山のコミットが pin と違うとき（pin を上げた main を取り込んだ後など）は、「山を取ってある」が失敗し、流し直しを促す（`TEBUNKO_XLSX_CORPUS` で置き場を変えたときは比べない）。
+- ブックのファイルと期待の表の行、答えのフォルダと表の `answers` が 1 対 1 であることは、置き場（tebunko と合成の山）ごとに確かめる。
+
+### 作り直し
+
+Excel の入った PC で、tebunko-perfdata の作業ツリーに書き、2 つのリポジトリに PR を出す。
+
+1. tebunko-perfdata で、main からブランチを作る。
+2. tebunko で次を流す。期待の表（`tests/testdata/xlsx_answers/manifest.tsv`）も書き直される。
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_corpus.ps1 -OutDir <tebunko-perfdata>\xlsx_answers
+   ```
+
+3. tebunko のテストを、環境変数 `TEBUNKO_XLSX_CORPUS` に tebunko-perfdata の作業ツリーを入れて流す（下の「足し方」の 3）。
+4. tebunko-perfdata に PR を出す。マージはマージコミットで行う（PR の最後のコミットを main の履歴に残し、tebunko が固定したコミットをいつでも取れるようにするため）。
+5. tebunko で、`tests/testdata/xlsx_corpus.pin` をその PR の最後のコミットに上げ、`manifest.tsv` の変更と一緒に PR を出す。CI はそのコミットを取ってきて確かめる（tebunko-perfdata の PR がマージされる前でも、PR のブランチから取れる）。
+
+作る道具（`make_xlsx_corpus.ps1`）の決まり:
+
+- `-OutDir` は山と答えを置くフォルダ（`corpus/`・`save/`・`local/` の親）。既定はテストが読む山（`TEBUNKO_XLSX_CORPUS` の `xlsx_answers/` か `work/xlsx_corpus/xlsx_answers/`）。`corpus/` の無いフォルダには書かない（ほかの道具で作ったブックは作れず、途中までの山ができるため）。
 - ブックごとに「仕様の印」（ZIP を直に書くブックは書くバイト列、Excel で作るブックは作る手順の文、ほかの道具のブックはファイル）の SHA-256 を `manifest.tsv` に書く。前と印が同じブックは作り直さない（バイナリの差分を出さない）。印が変わったブックだけ、答えも作り直す。
 - `-Only <名前>`（ワイルドカード・`,` で複数）は名前に合うブックだけ、`-Force` は印が同じでも作り直す、`-NoExcel` は ZIP を直に書くブックと期待の表だけ、`-ManifestOnly` は期待の表だけを書き直す。作り終えていないブック（Excel を使わなかったなど）は、期待の表の印を前のまま（無ければ `pending`）にし、次に作り直す。
 - ZIP を直に書くブックは、時刻を固定し、乱数は種を決めたもの（同じ仕様なら同じバイト列）。`docProps\core.xml` を書かないので、作成者名は入らない。
@@ -50,7 +85,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_cor
 
 ### ほかの道具で作ったブック
 
-`corpus/tool_openpyxl*.xlsx` は openpyxl 3.1.5（Python 3.15）で作った固定の入力で、生成器は作らずに印だけを数える。作り直すときは次のスクリプトを流し、できたファイルを `corpus/` に置いて `make_xlsx_corpus.ps1` を流す（作成者は `test`）。xlsxwriter・LibreOffice・Google スプレッドシートの形は、`docProps/app.xml`・`calcPr`・式の保存値などの特徴を ZIP を直に書いてまねる（`tool_*_like`）。
+`corpus/tool_openpyxl*.xlsx` は openpyxl 3.1.5（Python 3.15）で作った固定の入力で、生成器は作らずに印だけを数える。作り直すときは次のスクリプトを流し、できたファイルを tebunko-perfdata の `xlsx_answers/corpus/` に置いて `make_xlsx_corpus.ps1` を流す（作成者は `test`。上の「作り直し」）。xlsxwriter・LibreOffice・Google スプレッドシートの形は、`docProps/app.xml`・`calcPr`・式の保存値などの特徴を ZIP を直に書いてまねる（`tool_*_like`）。
 
 ```python
 # python make_openpyxl.py <出力フォルダ>
@@ -98,7 +133,7 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 
 | 列 | 意味 |
 |---|---|
-| `book` | `xlsx_answers/` からの相対パス |
+| `book` | 置き場からの相対パス（`corpus/` で始まるものは tebunko-perfdata の `xlsx_answers/`、ほかは tebunko の `tests/testdata/xlsx_answers/`） |
 | `expect` | `read`（C# の読み手が読み、答えと同じ字）か `reroute: <理由>`（読まずに Excel に回す。末尾の `*` は前方一致） |
 | `flags` | 読み手の印（`foreign` = Excel 以外の道具のブック・`volatile` = 揮発性の関数・`cf-numfmt` = 表示形式を変える条件付き書式・`objects` = 図形などの読み手が要る）。`pclocale` は PC の地域の設定で結果が変わるブック（テストの冊数に入れない） |
 | `answers` | ある答え（`save`・`local`・`display`） |
@@ -111,9 +146,12 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 
 使うテスト:
 
-- `tests/tebunko/core/native_xlsx.Tests.ps1` … 答えのあるブックを今の字の型と画面の表示の字の型で読み、`save/`・`local/` と比べる。期待・理由・印を確かめる。ファイルと表の行が 1 対 1 であることも確かめる。
+- `tests/tebunko/core/native_xlsx.Tests.ps1` … 答えのあるブックを今の字の型と画面の表示の字の型で読み、`save/`・`local/` と比べる。期待・理由・印を確かめる。ファイルと表の行が置き場ごとに 1 対 1 であることも確かめる。
 - `tests/tebunko/indexer/xlsx_answers.Tests.ps1` … 答えがそろっていること・個人の情報が残っていないこと（`Io`）。今の製品の経路で読んで `save/` と同じ字・`local/` の字で `Range.Find` が当たること（`Office`）。`Range.Find` はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（`dims` の先頭の語）ごとに `manifest.tsv` の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 `TEBUNKO_XLSX_FIND_ALL=1` を付けて流す。
 - `tests/tools/compare_xlsx_paths.Tests.ps1` … 影の運転の道具の冊数・Excel に回す理由の数を、表から数えたものと比べる。
+- `tests/testdata/make_xlsx_corpus.Tests.ps1` … ZIP を直に書くブックを作り直すと、置いてあるブックとバイト単位で同じ。仕様の印と `corpus/` の行が、仕様の表から作るものと同じ（Excel は使わない）。
+
+どれも、山が無い手元では `corpus/` のブックを飛ばし、CI では失敗にする（上の「取ってくる」）。
 
 ## 軸と値の一覧
 
@@ -275,6 +313,6 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 ## 足し方
 
 1. 軸の値を足すときは、仕様の表（`xlsx_corpus_spec.ps1`）の値の並び・書式の並びに足すか、族ごとの小さいブックを足す。Excel で作る形は `xlsx_corpus_excel_spec.ps1` に手順を足す。`dims` に軸の値の ID を書き、この一覧にも足す（載っていない ID は `tests/meta/xlsx_corpus_dims.Tests.ps1` が見つける）。
-2. `make_xlsx_corpus.ps1` を流す（印の変わったブックだけが作り直される）。Excel が開かないブックは警告が出るので、書式や値を直す。
-3. 読み手のテスト（`.\tests\run.ps1 -Tag Io -Path tests\tebunko\core\native_xlsx.Tests.ps1`。DLL を作ってから）で食い違いを見る。直すなら読み手を直し、Excel に回すなら `expect` を `reroute: <理由>` にし、同じにできないと決めたセルは `except` に書く。
-4. 足した答えの差分は PR に載せ、変わった字が意図どおりかを確かめる。
+2. 上の「作り直し」のとおり、`make_xlsx_corpus.ps1 -OutDir <tebunko-perfdata>\xlsx_answers` を流す（印の変わったブックだけが作り直される）。Excel が開かないブックは警告が出るので、書式や値を直す。
+3. 環境変数 `TEBUNKO_XLSX_CORPUS` に tebunko-perfdata の作業ツリーを入れ、読み手のテスト（`.\tests\run.ps1 -Tag Io -Path tests\tebunko\core\native_xlsx.Tests.ps1`。DLL を作ってから）で食い違いを見る。直すなら読み手を直し、Excel に回すなら `expect` を `reroute: <理由>` にし、同じにできないと決めたセルは `except` に書く。
+4. 足したブックと答えの差分は tebunko-perfdata の PR に、期待の表の差分と pin は tebunko の PR に載せ、変わった字が意図どおりかを確かめる。

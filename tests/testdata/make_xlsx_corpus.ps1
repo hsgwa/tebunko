@@ -1,8 +1,14 @@
-﻿# .xlsx の合成の試験ブックの山（tests\testdata\xlsx_answers\corpus\）と、Excel の答え（save\・local\）と、全部の試験ブックの期待
+﻿# .xlsx の合成の試験ブックの山（corpus\）と、Excel の答え（save\・local\）と、全部の試験ブックの期待
 # （tests\testdata\xlsx_answers\manifest.tsv）を作り直す。仕様の表は xlsx_corpus_spec.ps1、変える軸と値の一覧は
 # docs\design\testing\xlsx-corpus.md。Excel（COM）の入った PC で動かす。
+# 山と答えは tebunko-perfdata の xlsx_answers\ に置き、期待の表は tebunko に置く（期待は読み手と一緒に変わるため）。
+# 作り直すときは、tebunko-perfdata の作業ツリーの xlsx_answers\ を -OutDir に渡し、tebunko-perfdata の PR を出してから、
+# tests\testdata\xlsx_corpus.pin をその PR の最後のコミットに上げる（xlsx-corpus.md の「作り直し」）。
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_corpus.ps1
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_corpus.ps1 -OutDir <tebunko-perfdata>\xlsx_answers
+#     -OutDir <フォルダ> … 山と答えを置くフォルダ（corpus\・save\・local\ の親）。既定はテストが読む山（getXlsxCorpusDir。環境変数
+#                         TEBUNKO_XLSX_CORPUS の xlsx_answers\ か、tools\fetch_xlsx_corpus.ps1 が取ってきた work\xlsx_corpus\xlsx_answers）。
+#                         corpus\ が無いフォルダには書かない（ほかの道具で作ったブックが要るため。取ってきた山か tebunko-perfdata を渡す）
 #     -Only <名前>   … 名前（ワイルドカード可）に合うブックだけを作る・答えを作る（manifest は全部を書き直す）
 #     -Force         … 仕様の印が前と同じでも作り直す（Excel で作るブックは中の時刻などが変わるので、要るときだけ）
 #     -NoExcel       … Excel を使わない（ZIP を直に書くブックと manifest だけ。Excel で作るブック・答えは前のまま）
@@ -25,7 +31,7 @@
 # 同じ仕様でもバイト列が変わって、全部のブックの仕様の印が変わってしまうため。
 #Requires -PSEdition Desktop
 param (
-    [string]$OutDir = "$PSScriptRoot\xlsx_answers",
+    [string]$OutDir = "",
     [string[]]$Only = @(),
     [switch]$Force,
     [switch]$NoExcel,
@@ -36,9 +42,12 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version 2
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 . "$PSScriptRoot\xlsx_answers_lib.ps1"
+. "$PSScriptRoot\..\..\tools\fetch_xlsx_corpus.ps1"
 
+if (-not $OutDir) { $OutDir = getXlsxCorpusDir }
 $corpusDir = Join-Path $OutDir "corpus"
-$manifestPath = Join-Path $OutDir "manifest.tsv"
+# 期待の表は、前からある試験ブックの行も含めて tebunko の tests\testdata\xlsx_answers\manifest.tsv に置く
+$manifestPath = Join-Path $PSScriptRoot "xlsx_answers\manifest.tsv"
 $corpusUtf8 = New-Object System.Text.UTF8Encoding($false)
 $corpusInvariant = [System.Globalization.CultureInfo]::InvariantCulture
 $nsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -395,7 +404,7 @@ function joinField($values) {
 }
 
 function writeCorpusManifest {
-    # manifest.tsv（BOM 付き UTF-8・CRLF）。列: book（xlsx_answers からの相対パス）・expect（read か reroute: <理由>。理由の末尾の * は前方一致）・
+    # manifest.tsv（BOM 付き UTF-8・CRLF）。列: book（置き場からの相対パス。corpus/ は合成の山、ほかは tests\testdata\xlsx_answers）・expect（read か reroute: <理由>。理由の末尾の * は前方一致）・
     # flags（読み手の印: foreign・volatile・cf-numfmt・objects。pclocale は PC の地域の設定で結果が変わるブック）・answers（ある答え: save・local・display）・
     # except（字が違ってよいセル <シート>!<セル>。同じにできない例外）・findmiss（local の字で Range.Find が当たらないセル <シート>!<セル>。* は確かめない）・
     # maker（作り方）・spec（仕様の印）・dims（軸の値の ID）・note（説明）
@@ -473,6 +482,10 @@ function getFreeMemoryMB {
 . "$PSScriptRoot\xlsx_corpus_spec.ps1"
 # dot-source したとき（仕様の確かめ）は、関数と仕様の表だけを読み込む
 if ($MyInvocation.InvocationName -eq ".") { return }
+# 山の無いフォルダに書き始めない（ほかの道具で作ったブックは作れず、途中までの山ができるため）
+if (-not (Test-Path -LiteralPath $corpusDir -PathType Container)) {
+    throw "合成の試験ブックの山がありません: $corpusDir（.\tools\fetch_xlsx_corpus.ps1 で取ってくるか、-OutDir に tebunko-perfdata の xlsx_answers を渡してください）"
+}
 $specs = @(getCorpusBookSpecs)
 # 前からある試験ブック（make_xlsx_answers.ps1 が作る books\・reroute\）の行は、手で書いた期待なので、前の manifest から順のまま写す
 $legacyRows = New-Object System.Collections.Generic.List[object]
