@@ -3534,6 +3534,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#失敗の扱い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        失敗の扱い
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の口" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の口
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#確かめ方" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4628,6 +4650,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#失敗の扱い" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        失敗の扱い
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#記録の口" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        記録の口
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#確かめ方" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4734,7 +4778,7 @@
 </tr>
 <tr>
 <td><code>scripts/tebunko/xaml/tebunko.xaml</code></td>
-<td>画面の枠（ウィンドウ）。左の欄（<code>NavHost</code>。幅を変えられる）・中身（<code>ContentHost</code>）・下端のステータスバー（<code>StatusBarHost</code>）の 3 つの口だけを持つ。口に入れる中身は別ファイルにし、<code>ui/gui_main.ps1</code>（<code>startGui</code>）が <code>ui/shell/</code> の下のファイルを順に読み込んで入れる。<code>startGui</code> は 150 行以下にし（<code>tests/meta/structure.Tests.ps1</code> が確かめる）、二重起動の防止は、終了の呼び出しを起動口に置く決まりがあるため <code>startGui</code> に残し、そのほかの中身は <code>shell/</code> の <code>settings_recovery.ps1</code>（設定ファイルの退避とワークスペースの決定）・<code>regions.ps1</code>（領域の表）・<code>services.ps1</code>（共通の部品と裏の仕事の列）・<code>screens.ps1</code>（画面ごとの読み込みの表）・<code>window_events.ps1</code>・<code>closing.ps1</code>・<code>startup.ps1</code>・<code>activate_watch.ps1</code> に分ける。画面を足すときは、<code>regions.ps1</code> と <code>screens.ps1</code> に行を足す</td>
+<td>画面の枠（ウィンドウ）。左の欄（<code>NavHost</code>。幅を変えられる）・中身（<code>ContentHost</code>）・下端のステータスバー（<code>StatusBarHost</code>）の 3 つの口だけを持つ。口に入れる中身は別ファイルにし、<code>ui/gui_main.ps1</code>（<code>startGui</code>）が <code>ui/shell/</code> の下のファイルを順に読み込んで入れる。<code>startGui</code> は 150 行以下にし（<code>tests/meta/structure.Tests.ps1</code> が確かめる）、二重起動の防止は、終了の呼び出しを起動口に置く決まりがあるため <code>startGui</code> に残し、そのほかの中身は <code>shell/</code> の <code>settings_recovery.ps1</code>（設定ファイルの退避とワークスペースの決定）・<code>regions.ps1</code>（領域の表）・<code>services.ps1</code>（共通の部品と裏の仕事の列・仕事の旗の入れ物 <code>app_flags.ps1</code> の読み込み）・<code>screens.ps1</code>（画面ごとの読み込みの表）・<code>window_events.ps1</code>・<code>closing.ps1</code>・<code>startup.ps1</code>・<code>activate_watch.ps1</code> に分ける。画面を足すときは、<code>regions.ps1</code> と <code>screens.ps1</code> に行を足す</td>
 </tr>
 <tr>
 <td><code>scripts/tebunko/xaml/shell/nav.xaml</code><br><code>shell/status_bar.xaml</code><br><code>shell/notice_banner.xaml</code></td>
@@ -4785,6 +4829,10 @@
 <td>画面の土台。XAML の読み込み（<code>loadXaml</code>。<code>ParserContext.BaseUri</code> にそのファイルの場所を渡し、<code>theme.xaml</code> への相対参照を解決する）、ウィンドウの読み込みとアイコン（<code>loadWindow</code>）、色の取得（<code>themeBrush</code>）、予期しないエラーの記録（<code>writeErrorLog</code>）。記録先と見出しは、ツール側が起動のときに <code>setGuiErrorLogSource</code> で登録する（<code>getGuiErrorLogFile</code>・<code>getGuiErrorLogHeader</code> が、登録された先を返す。登録が無いと記録先は <code>$null</code>）</td>
 </tr>
 <tr>
+<td><code>scripts/shared/ui/tooltip_duration.ps1</code></td>
+<td>ツールチップを出しておく時間の既定を、アプリ全体で 1 時間にする（<code>setToolTipShowDurationDefault</code>。<a href="../responsiveness/#ツールチップの表示時間">ツールチップの表示時間</a>）。<code>gui.ps1</code> が、WPF の型を読み込んだ直後・起動中の表示より前に読み込んで呼ぶ</td>
+</tr>
+<tr>
 <td><code>scripts/shared/ui/trimmed_tooltip.ps1</code></td>
 <td>省略（…）で切れているときだけ全文を出すツールチップ（画面層。<code>addTrimmedToolTip</code> は TextBlock の <code>ToolTipOpening</code> で幅を測り、<code>testTextTrimmed</code>（<code>shared/core/text.ps1</code>）が $false なら開かない。行の中の TextBlock は、<code>addTrimmedToolTipToRows</code>（行の <code>Loaded</code> から、印の <code>Tag</code> が付いた TextBlock に付ける。行ごとに 1 回だけ呼ぶ）で付ける）。<code>gui.ps1</code> から読み込む</td>
 </tr>
@@ -4798,7 +4846,7 @@
 </tr>
 <tr>
 <td><code>scripts/shared/ui/shell.ps1</code></td>
-<td>画面の共通部品。待つ間のダイアログ（<code>showWaitDialog</code>・<code>updateWaitDialog</code>・<code>closeWaitDialog</code>）、ステータス表示（<code>setStatus</code>。出し先は <code>setStatusSink</code> で渡された処理で、<code>tebunko/ui/shell/services.ps1</code> が下の欄への書き込みを登録する）、メッセージ・確認の窓の標題に使うツールの表示名を受け取る口（<code>setShellTitle</code>。<code>tebunko/ui/shell/services.ps1</code> が読み込みの直後に渡す）、メッセージ（<code>showMessage</code>。<code>dialog_confirm.xaml</code> を使う自前の画面）、確認ダイアログ（<code>showConfirm</code>。結果の行は <code>factGone</code> / <code>factKept</code> / <code>factNext</code> で <code>ConfirmFact</code> を作り、選択肢のボタンは <code>newChoiceContent</code> で 2 行のボタンにする。ボタンの <code>Click</code> と <code>ContentRendered</code> は <code>GetNewClosure()</code> で値を取り込んだスクリプトブロックにし、スクリプトスコープの変数に置かない）、例外を拾う <code>safe</code>、予期しないエラーを知らせる <code>reportUnexpectedError</code>（<code>safe</code> の catch と、画面のスレッドの <code>Dispatcher</code> で捕まえていない例外の両方から呼ぶ。後者からの呼び出しだけ、同じ例外（型・メッセージ・発生場所）の繰り返しを抑える）と、それを <code>Dispatcher.UnhandledException</code> に登録する <code>registerUnhandledErrorHandler</code>（<code>gui.ps1</code> が起動時に呼ぶ）、タイマー（<code>newTimer</code>）、画面の裏の仕事（<code>startJob</code>。<code>gui.ps1</code> が用意する <code>BackgroundQueue</code> に渡す。<a href="../responsiveness/">画面を固まらせない待たせ方</a>）。画面のスレッドで件数ぶん回す処理の分割（<code>startUiWork</code>・<code>stopUiWork</code>・<code>stopAllUiWork</code>・<code>completeUiWork</code>・<code>testUiWorkRunning</code>。<a href="../responsiveness/">応答性</a>）</td>
+<td>画面の共通部品。待つ間のダイアログ（<code>showWaitDialog</code>・<code>updateWaitDialog</code>・<code>closeWaitDialog</code>）、ステータス表示（<code>setStatus</code>。出し先は <code>setStatusSink</code> で渡された処理で、<code>tebunko/ui/shell/services.ps1</code> が下の欄への書き込みを登録する）、メッセージ・確認の窓の標題に使うツールの表示名を受け取る口（<code>setShellTitle</code>。<code>tebunko/ui/shell/services.ps1</code> が読み込みの直後に渡す）、メッセージ（<code>showMessage</code>。<code>dialog_confirm.xaml</code> を使う自前の画面）、確認ダイアログ（<code>showConfirm</code>。結果の行は <code>factGone</code> / <code>factKept</code> / <code>factNext</code> で <code>ConfirmFact</code> を作り、選択肢のボタンは <code>newChoiceContent</code> で 2 行のボタンにする。ボタンの <code>Click</code> と <code>ContentRendered</code> は <code>GetNewClosure()</code> で値を取り込んだスクリプトブロックにし、スクリプトスコープの変数に置かない）、例外を拾う <code>safe</code>・<code>safeQuiet</code>、予期しないエラーを知らせる <code>reportUnexpectedError</code>（<code>safe</code>・<code>safeQuiet</code> の catch と、画面のスレッドの <code>Dispatcher</code> で捕まえていない例外から呼ぶ。<code>safeQuiet</code> と後者からの呼び出しは、同じ例外（型・メッセージ・発生場所）の繰り返しを抑える。<a href="#失敗の扱い">失敗の扱い</a>）と、それを <code>Dispatcher.UnhandledException</code> に登録する <code>registerUnhandledErrorHandler</code>（<code>gui.ps1</code> が起動時に呼ぶ）、タイマー（<code>newTimer</code>）、画面の裏の仕事（<code>startJob</code>。<code>gui.ps1</code> が用意する <code>BackgroundQueue</code> に渡す。<a href="../responsiveness/">画面を固まらせない待たせ方</a>）。画面のスレッドで件数ぶん回す処理の分割（<code>startUiWork</code>・<code>stopUiWork</code>・<code>stopAllUiWork</code>・<code>completeUiWork</code>・<code>testUiWorkRunning</code>。<a href="../responsiveness/">応答性</a>）</td>
 </tr>
 <tr>
 <td><code>scripts/shared/ui/message_view.ps1</code></td>
@@ -4839,6 +4887,10 @@
 <tr>
 <td><code>scripts/tebunko/ui/shell/nav.ps1</code></td>
 <td>左の欄と画面の切り替え（画面層）。窓の中身は領域の表（<code>ui/shell/regions.ps1</code> の <code>$regions</code>。File・Slot・Screen・Names）で読み込み、各領域の <code>x:Name</code> を <code>$ui</code> に集める。画面の中身（<code>Screen</code> の付いた領域）は起動のときに読み込んで <code>$script:screenContents</code> に持ち、<code>selectScreen</code>（画面の名前 → <code>ContentHost</code> に差す）が切り替える。ナビのクリック・Ctrl+Tab・ほかの画面からの切り替えは、すべて <code>selectScreen</code> を通す。起動時の読み込み（<code>loadStartupData</code>）が済むまでは、切り替えても読み直さない</td>
+</tr>
+<tr>
+<td><code>scripts/tebunko/ui/shell/app_flags.ps1</code></td>
+<td>画面をまたぐ仕事の旗の入れ物（画面層・枠の領域。関数だけ）。旗はインデックス作成の前の確かめ中（<code>Preparing</code>）・削除と名前の変更中（<code>IndexStore</code>）・エクスポートとインポート中（<code>Archive</code>）・インデックス名の決定中（<code>Naming</code>）・ワークスペースの移動中（<code>Moving</code>）の 5 つで、<code>$script:appFlags.Jobs</code> に持つ。<code>$script:appFlags</code> に触るのはこのファイルだけで、ほかのファイルは <code>setJobFlag</code>（上げ下げ）・<code>testJobFlag</code>（1 つを読む）・<code>getJobFlags</code>（写し）で読み書きする（知らない名前は投げる）。押せる・押せないは、<code>getCurrentJobGates</code> が旗とインデックス作成中か（<code>isIndexing</code>）を集めて判断層の <code>getJobGates</code>（<code>index/index_edit_view.ps1</code>）に聞く。値は途中で変わり得るので、要るたびに呼ぶ。<code>shell/services.ps1</code> が読み込み、直後に <code>initAppFlagsState</code> を呼ぶ</td>
 </tr>
 <tr>
 <td><code>scripts/tebunko/ui/shell/status_bar.ps1</code><br><code>status_bar_view.ps1</code></td>
@@ -4938,7 +4990,7 @@
 </tbody>
 </table>
 <ul>
-<li>呼ぶのは、そのファイルを読み込んだ側。<code>shell/screens.ps1</code> が読むファイルは、全部を読み込んだ後に、init → register → start の順に呼ぶ。<code>shell/services.ps1</code> が読む <code>shared/ui/shell.ps1</code> と、起動口 <code>gui.ps1</code> が読む <code>app_host.ps1</code>・<code>splash.ps1</code> は、読み込みの直後に init を呼ぶ（<code>shell.ps1</code> は、その後で <code>setStatusSink</code> などを入れる）。<code>try</code> より前に読む <code>startup_error.ps1</code> は init を持たず、定数は値を返す関数にする。</li>
+<li>呼ぶのは、そのファイルを読み込んだ側。<code>shell/screens.ps1</code> が読むファイルは、全部を読み込んだ後に、init → register → start の順に呼ぶ。<code>shell/services.ps1</code> が読む <code>shared/ui/shell.ps1</code>・<code>ui/shell/app_flags.ps1</code> と、起動口 <code>gui.ps1</code> が読む <code>app_host.ps1</code>・<code>splash.ps1</code> は、読み込みの直後に init を呼ぶ（<code>shell.ps1</code> は、その後で <code>setStatusSink</code> などを入れる）。<code>try</code> より前に読む <code>startup_error.ps1</code> は init を持たず、定数は値を返す関数にする。</li>
 <li>ハンドラが使う値は、<code>$script:</code> に置くか、<code>$sender</code>・<code>Tag</code> から取る。init・register の関数のローカル変数は、後から呼ばれる関数・ハンドラからは見えず、黙って空になる。定数も <code>$script:</code> か、値を返す関数にする。</li>
 <li>登録の関数の中で <code>GetNewClosure</code> しない。閉じ込めたハンドラからは、<code>$ui</code> も、関数も、<code>$script:</code> も見えなくなる。</li>
 <li><strong>組み立てのファイル</strong>（起動口 <code>gui.ps1</code> と、<code>startGui</code> の本体が直接読む <code>shell/</code> のファイル。<code>settings_recovery.ps1</code>・<code>regions.ps1</code>・<code>services.ps1</code>・<code>screens.ps1</code>・<code>window_events.ps1</code>・<code>closing.ps1</code>・<code>startup.ps1</code>・<code>activate_watch.ps1</code>）は、いちばん外側に文を書いてよい。その代わり、読み込みと呼び出しの順だけを持ち、関数の定義・<code>$script:</code> の代入・イベントの登録は持たない（関数だけのファイルに置く）。</li>
@@ -4965,6 +5017,89 @@
 <p>画面の関数は、部品と状態から値を集め、判断層の関数（<code>*_view.ps1</code>）に渡して「何を出すか」の答えを受け取り、部品に当てる。判断と文言は画面の関数に書かない（手本は <code>index_detail.ps1</code> の <code>updateIndexDetailPanel</code>）。画面の関数を触る直しのときに、その関数の判断と文言を判断層へ移す。</p>
 <h3 id="ui-の名前"><code>$ui</code> の名前<a class="headerlink" href="#ui-の名前" title="Permanent link">&para;</a></h3>
 <p>コードが使う <code>$ui.&lt;名前&gt;</code> は、領域の表（<code>shell/regions.ps1</code> の <code>Names</code>）か、コードで <code>$ui</code> に入れた名前だけにする。<code>$ui</code> は hashtable なので、名前を打ち間違えると、エラーにならずに <code>$null</code> になる。</p>
+<h3 id="失敗の扱い">失敗の扱い<a class="headerlink" href="#失敗の扱い" title="Permanent link">&para;</a></h3>
+<p>失敗は 3 種類に分け、行き先を 1 つずつに決める。</p>
+<table>
+<thead>
+<tr>
+<th>種類</th>
+<th>例</th>
+<th>行き先</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>想定外</td>
+<td>コードの誤り・WPF の例外</td>
+<td><code>reportUnexpectedError</code>（記録・ステータス・ダイアログ）。<code>safe</code>・<code>failUiWork</code>・起動の失敗（<code>reportStartupFailure</code>）もここに行き着く。画面層のコードは、<code>reportUnexpectedError</code> の外で <code>showErrorDialog</code> を呼ばない</td>
+</tr>
+<tr>
+<td>想定内</td>
+<td>届かない共有フォルダ・開いたままのファイル・クリップボードがふさがっている</td>
+<td>判断層が返す文で、ステータス・帯・ダイアログに出す（文言は<a href="../messages/">メッセージの一覧</a>に載せる）</td>
+</tr>
+<tr>
+<td>無視してよい</td>
+<td>片付けの失敗・見た目だけの失敗</td>
+<td>続ける。無視してよい理由を注釈に書く</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>catch</code> は、次のどれかにする。投げ直す／想定外として知らせる／想定内として知らせる／理由を値（<code>$null</code> か理由の文）で返して、呼び出し側が知らせる／理由を注釈に書いて無視する。<code>Write-Verbose</code>・<code>Write-Debug</code> は記録にならない（どの起動口も出す設定にしないので、どこにも出ない）。記録のつもりで書かない。</li>
+<li>例外を捕まえるのは、「集める → 判断層に聞く → 当てる」の「集める」の段にする。失敗は値にして判断層に渡し、判断層が「何を・どこに・どの文で出すか」を返す。必ず最後まで進める後始末（閉じる処理・ワークスペースの移動の終わり）は別で、1 行ずつ握ってよい。</li>
+<li>ハンドラ（イベント・タイマー）の本体は、全部の文を <code>safe { }</code> か <code>safeQuiet { }</code> の中に書く。守りの無いハンドラの失敗は、書き方によって動きが違う。タイマーの Tick は、例外を 1 回投げると二度と来なくなる。閉じ込め（<code>GetNewClosure</code>）のハンドラは、何も知らせずに次の文へ進む。<ul>
+<li><code>safe</code> は、利用者が始めた操作と、その続きに使う。起きるたびに知らせる。続きは、1 回で止まる待ちのタイマー（プレビューの待ち・絞り込みの待ち）と、裏の仕事の終わりの処理（<code>onDone</code>。<code>pollBackgroundQueue</code> が 1 件ずつ受ける）。</li>
+<li><code>safeQuiet</code> は、止めるまで来続けるタイマーの Tick に使う。同じ例外（型・文・起きた場所が同じ）は、ダイアログを画面を開いている間に 1 回、記録とステータスを 60 秒に 1 回にする。記録には、飛ばした回数を添える。</li>
+</ul>
+</li>
+<li>予期しないエラーのダイアログは、1 つだけ出す。出している間に来た別の失敗は、記録とステータスだけにする（タイマーとイベントは、ダイアログの間も動く）。</li>
+<li><code>reportUnexpectedError</code> は、ステータスとダイアログを出せなくても、例外を外へ出さない。出せなかったことを記録して終わる。</li>
+<li>捕まえていない例外の道（<code>registerUnhandledErrorHandler</code>）は、書き忘れと WPF の中の例外の受け皿として残す。抑え方と記録の型は <code>safeQuiet</code> と同じにする。</li>
+<li>閉じ込めのブロックの中では、<code>scripts/</code> の関数を名前で呼ばない。閉じ込めの中からは関数が見えず、止めない誤りになって、黙って何もしない（<code>safe</code> も同じ）。実体を変数に取って（<code>${function:safe}</code>）、<code>&amp;</code> で呼ぶ。<ul>
+<li>閉じ込めの中は <code>$ErrorActionPreference</code> が Continue のまま。cmdlet の失敗を守りで受けるには <code>-ErrorAction Stop</code> を付ける。</li>
+</ul>
+</li>
+<li><code>init&lt;名前&gt;State</code>・<code>register&lt;名前&gt;Events</code>・<code>start&lt;名前&gt;Services</code> の失敗は、起動の失敗にする。読み込む側は 1 つずつ握らない（半分だけ用意できた画面を開かない）。起動口 <code>gui.ps1</code> の <code>catch</code> が受けて、<code>reportStartupFailure</code> で知らせる。</li>
+<li>閉じる処理は、知らせる処理が失敗しても、閉じ方の分岐へ必ず進む（<a href="../../structure/closing/#閉じるときの順番">閉じるときの順番</a>）。</li>
+</ul>
+<h3 id="記録の口">記録の口<a class="headerlink" href="#記録の口" title="Permanent link">&para;</a></h3>
+<p>画面の記録の口は、次の 4 つだけにする。新しい記録は、どれかの口に書く。口を足すときは、この表と、<a href="../../structure/io-files/#増え方と片付け">増え方と片付け</a>・<a href="../../../safety/disclosure/#ログに書く版と環境の情報">ログに書く版と環境の情報</a>を同じ PR で直す。</p>
+<table>
+<thead>
+<tr>
+<th>書くもの</th>
+<th>口</th>
+<th>入り切り</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>想定外の例外と、いつも残したい注意（高速化モジュールが使えない・タイマーの始め直しなど）</td>
+<td>ワークスペースの <code>gui_error_log.txt</code>（<code>writeErrorLog</code>）</td>
+<td>いつも</td>
+</tr>
+<tr>
+<td>時間の計測</td>
+<td>ワークスペースの <code>trace\</code>（<code>markTrace</code>・<code>writeTrace</code>）</td>
+<td>環境変数 <code>TEBUNKO_TRACE</code> を付けたときだけ</td>
+</tr>
+<tr>
+<td>閉じる処理の段</td>
+<td>環境変数 <code>TEBUNKO_CLOSE_TRACE</code> のパス（<code>writeCloseTrace</code>）</td>
+<td>その環境変数を付けたときだけ</td>
+</tr>
+<tr>
+<td>画面が出る前の失敗</td>
+<td>ツールのフォルダの <code>startup_error.txt</code>（<code>writeStartupErrorFile</code>）</td>
+<td>いつも</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>記録に、検索の語と文書の本文を意図しては書かない。例外の文には、パスや検索の語（正規表現の誤り）が入ることがある。</li>
+<li>記録は、本来の処理を止めない。記録の関数は、例外を外に出さない。</li>
+</ul>
 <h3 id="確かめ方">確かめ方<a class="headerlink" href="#確かめ方" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -5020,9 +5155,50 @@
 <td><code>$ui.&lt;名前&gt;</code> に、<code>$ui</code> に入れる所がある。<code>FindName</code> で入れる名前は、XAML に <code>x:Name</code> がある</td>
 <td>0</td>
 </tr>
+<tr>
+<td>失敗の扱い</td>
+<td>閉じ込め（<code>GetNewClosure</code>）のブロックの中で、<code>scripts/</code> の関数を名前で呼ぶ所</td>
+<td>0</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>守りなしのタイマー</td>
+<td>0</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>守りなしの、閉じ込めのハンドラ</td>
+<td>0</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>守りなしの、閉じ込めでないハンドラの数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>守り（<code>safe</code>・<code>try</code>）の外にも文があるハンドラの数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td>何も残さない <code>catch</code>（本体が空か、<code>Write-Verbose</code>・<code>Write-Debug</code> だけ）の数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td><code>-ErrorAction SilentlyContinue</code>・<code>Ignore</code> を付けた命令の数</td>
+<td>基準の数</td>
+</tr>
+<tr>
+<td>〃</td>
+<td><code>reportUnexpectedError</code> の外で <code>showErrorDialog</code> を呼ぶ所</td>
+<td>0</td>
+</tr>
 </tbody>
 </table>
 <p>構文木から決まらない書き方は数えない（<code>Set-Variable</code>・<code>[ref]</code> で作る変数、名前を文字列で組み立てる呼び出し、変数の鍵で <code>$ui</code> に入れる名前）。</p>
+<p>失敗の扱いは、画面層と組み立てのファイルを数える。ハンドラの守り方は、登録にスクリプトブロックをそのまま書いた形（<code>{ }</code>・<code>[型]{ }</code>・<code>{ }.GetNewClosure()</code>）だけを読む。変数や関数の実体を渡す登録は数えない。</p>
 <h3 id="採らない形">採らない形<a class="headerlink" href="#採らない形" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -5047,6 +5223,30 @@
 <tr>
 <td>何でも通す知らせの仕組み</td>
 <td>流れが追えなくなる</td>
+</tr>
+<tr>
+<td>利用者の操作を全部残す記録（操作ログ）</td>
+<td>検索の語とパスが残る</td>
+</tr>
+<tr>
+<td>握った失敗を全部残す仕組み</td>
+<td>握る所は、後始末と見た目だけの失敗。<code>trace</code> に乗せる形は、まとめて書く時機が無い所（閉じる処理）の分が残らない</td>
+</tr>
+<tr>
+<td>想定内の失敗を全部 <code>gui_error_log.txt</code> に書く</td>
+<td>届かない共有フォルダでは、確かめのたびに同じ記録が並び、想定外が埋もれる</td>
+</tr>
+<tr>
+<td>記録の段（Debug・Info・Warn・Error）と、段を選ぶ設定</td>
+<td>口ごとに入り切りが決まっていて、段を選ぶ場面が無い</td>
+</tr>
+<tr>
+<td><code>trace</code> と閉じる処理の記録を 1 つにする</td>
+<td>書く時機が違う（まとめて書く／プロセスが止まる直前まで 1 行ずつ書く）</td>
+</tr>
+<tr>
+<td><code>safe</code> を無くして、捕まえていない例外の道（<code>registerUnhandledErrorHandler</code>）に全部を任せる</td>
+<td>その道に落ちない書き方がある（閉じ込めのハンドラ・タイマー・スクリプトが部品を書き換えて同期で呼ばれるハンドラ）</td>
 </tr>
 </tbody>
 </table>

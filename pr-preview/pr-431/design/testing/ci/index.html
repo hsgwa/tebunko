@@ -4446,7 +4446,7 @@
 <td><code>test.yml</code></td>
 <td><code>test</code>（ほか <code>pr-comment</code>）</td>
 <td>PR、<code>nightly.yml</code>・<code>release.yml</code> からの呼び出し</td>
-<td>個人情報・文字コードの検査、<code>Signed-off-by</code> の検査（PR のみ）。PR では変えたファイルに対応するテストと、変えた <code>.ps1</code> の静的解析。呼び出しでは全部のテスト（<code>run.ps1 -Ci</code>）、Codecov への送信、全体の PSScriptAnalyzer。テストはどちらも「DLL なし」と「DLL あり」（<code>scripts/native/build.ps1</code> で C# の部品をビルドして置く）の 2 通りで流す</td>
+<td>個人情報・文字コードの検査、<code>Signed-off-by</code> の検査（PR のみ）、合成の .xlsx の試験ブックの山の取得。PR では変えたファイルに対応するテストと、変えた <code>.ps1</code> の静的解析。呼び出しでは全部のテスト（<code>run.ps1 -Ci</code>）、Codecov への送信、全体の PSScriptAnalyzer。テストはどちらも「DLL なし」と「DLL あり」（<code>scripts/native/build.ps1</code> で C# の部品をビルドして置く）の 2 通りで流す</td>
 <td>○</td>
 </tr>
 <tr>
@@ -4547,6 +4547,7 @@
 <li>スクリプトの改行はランナーの <code>core.autocrlf</code> に左右されないよう、<code>.gitattributes</code> で <code>.ps1</code>・<code>.xaml</code>・<code>.bat</code> を CRLF に固定している</li>
 <li>ランナーに Office は入っていないため、タグ <code>Office</code> のテストは既定で外れる。COM を使うインデックス作成の確認は手元で行う（<a href="../#結合テスト手動">結合テスト（手動）</a>）。元のファイルが変わらないことの通しのテスト（<code>tests/tebunko/indexer/source_unchanged.Tests.ps1</code>）のうち Excel・旧形式の PowerPoint を含む分もタグ <code>Office</code> で、CI では流れない。Office の入った Windows の機械で、リリースを出す前に <code>.\tests\run.ps1 -Tag Office</code> を流して失敗 0 を確かめる（Word・PowerPoint の新形式・PDF・ジャンクションの分は <code>Io</code> で CI の <code>test</code> が流す）。CI の必須チェックにはしない（ランナーに Office が無く、常に失敗するため）</li>
 <li>呼び出しのときは、あわせて <code>tools/check_analyzer.ps1</code> で PSScriptAnalyzer の全規則と、5.1 に無い構文・コマンドを検査する（指摘は <code>tests/meta/PSScriptAnalyzer.baseline.tsv</code> の件数より増えても減っても失敗。Windows PowerShell 5.1 でだけ動く。コミット前のフックは、ステージした <code>.ps1</code> だけを <code>-Path</code> で同じように検査する。<a href="../pre-commit/">コミット前に動く検査</a>）。PSScriptAnalyzer の版は <code>test.yml</code> で固定する（Dependabot の対象外のため、上げるときは版を書き換えた PR で <code>-UpdateBaseline</code> してベースラインを直す）。安全性の検査（<code>tests/meta/safety.Tests.ps1</code>）はタグ <code>Meta</code> のため既定で実行される</li>
+<li>テストの前に <code>tools/fetch_xlsx_corpus.ps1</code> で、合成の .xlsx の試験ブックの山（tebunko-perfdata の <code>xlsx_answers/</code>。コミットは <code>tests/testdata/xlsx_corpus.pin</code>）を <code>work/xlsx_corpus/</code> に取ってくる（<a href="../xlsx-corpus/">.xlsx の試験ブックの山</a> の「取ってくる」）。PR でも呼び出しでも、「DLL なし」と「DLL あり」の前に 1 回だけ取る。山を読むテスト（<code>native_xlsx</code>・<code>xlsx_answers</code>・<code>extract_office</code>・<code>compare_xlsx_paths</code>・<code>make_xlsx_corpus</code>）は、CI で山が無いと失敗にする。pin を変えた PR では、<code>run_commit_tests.ps1</code> がこれらのテストを選ぶ（<a href="../pre-commit/">コミット前に動く検査</a>）</li>
 <li>テストの前に <code>tools/check_commit.ps1</code> で、追跡している全ファイルと全コミットの作者を検査する（下の「公開してはいけない内容の検査」）。作者を全履歴で調べるため <code>fetch-depth: 0</code> で取得する。PR では変えたファイルに対応するテストだけを流し、全体を調べる <code>tests/meta/encoding.Tests.ps1</code> は選ばれないことがあるため、文字コード（BOM・CRLF・<code>scripts/</code> が CP932 で表せること）はこの検査で止める</li>
 <li>PR では、PR のコミットに作者の <code>Signed-off-by</code> があり、作者と違うアドレスの行が無いかを <code>tools/check_signoff.ps1 -Range HEAD^1..HEAD^2</code> で確かめる。pull_request では PR をマージした形のコミットを取り出すため、1 つ目の親が main、2 つ目の親が PR の先頭になる。その間だけを調べるので、main から取り込んだコミットと、決まりを作る前の履歴（<code>Signed-off-by</code> が無い）は調べない。マージコミットと bot（作者が <code>...[bot]@users.noreply.github.com</code>）のコミットも調べない</li>
 <li>同じブランチに続けて push したときは、古い実行を取り消す（<code>concurrency</code>）</li>

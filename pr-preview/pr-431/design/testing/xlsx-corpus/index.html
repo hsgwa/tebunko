@@ -4041,6 +4041,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#取ってくる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        取ってくる
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#作り直し" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        作り直し
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ほかの道具で作ったブック" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4556,6 +4578,28 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#取ってくる" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        取ってくる
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#作り直し" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        作り直し
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#ほかの道具で作ったブック" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4708,7 +4752,7 @@
 
 
 <h1 id="xlsx-の試験ブックの山">.xlsx の試験ブックの山<a class="headerlink" href="#xlsx-の試験ブックの山" title="Permanent link">&para;</a></h1>
-<p>扱うこと: C# の部品の .xlsx の読み手（<code>scripts/native/XlsxReader.cs</code>・<code>XlsxFormat.cs</code>）が Excel と同じ字を作るかを確かめる、合成の試験ブックの山（<code>tests/testdata/xlsx_answers/</code>）の仕様。変える軸と値の一覧、どのブックがどの値を持つか、期待の表（<code>manifest.tsv</code>）、作り直し方。扱わないこと: 読み手そのものの規則（<a href="../../structure/native/">C# の部品（DLL）</a>）、影の運転の道具の使い方（<a href="../unit-office/">単体テスト（Office）</a>）。先に読むページ: <a href="../unit-office/">単体テスト（Office）</a>。</p>
+<p>扱うこと: C# の部品の .xlsx の読み手（<code>scripts/native/XlsxReader.cs</code>・<code>XlsxFormat.cs</code>）が Excel と同じ字を作るかを確かめる、合成の試験ブックの山の仕様。置き場（tebunko-perfdata）と取ってき方、変える軸と値の一覧、どのブックがどの値を持つか、期待の表（<code>manifest.tsv</code>）、作り直し方。扱わないこと: 読み手そのものの規則（<a href="../../structure/native/">C# の部品（DLL）</a>）、影の運転の道具の使い方（<a href="../unit-office/">単体テスト（Office）</a>）。先に読むページ: <a href="../unit-office/">単体テスト（Office）</a>。</p>
 <h2 id="ねらい">ねらい<a class="headerlink" href="#ねらい" title="Permanent link">&para;</a></h2>
 <p>読み手は Excel のテキスト保存の字（今の字の型。答えは <code>save/</code>）と、<code>Local:=True</code> を付けた字（画面の表示の字の型。答えは <code>local/</code>）をまねる。どちらも Excel（日本語の Excel 16）が出した字を正とし、読み手が同じ字を作れないブックは、理由を付けて Excel に回す。試験ブックの山は、この 2 つのことを Excel の答えで確かめるための入力で、読み手の品質の保証になる。</p>
 <ul>
@@ -4717,56 +4761,100 @@
 <li>ブックの作り・セルの持ち方・保存の形・ZIP の書き方・ほかの道具の形は、1 つの軸に 1 冊の小さいブックにする。</li>
 </ul>
 <h2 id="置き場と作り方">置き場と作り方<a class="headerlink" href="#置き場と作り方" title="Permanent link">&para;</a></h2>
+<p>合成のブックとその答えは、tebunko に置くと大きい（約 6 MB）ので、別のリポジトリ <a href="https://github.com/hsgwa/tebunko-perfdata">tebunko-perfdata</a> の <code>xlsx_answers/</code> に置く。tebunko は使うコミットを <code>tests/testdata/xlsx_corpus.pin</code> に固定し、手元と CI は <code>tools/fetch_xlsx_corpus.ps1</code> でそのコミットを取ってくる。期待の表・作る道具・仕様の表・テストは tebunko に置く（期待は読み手と一緒に変わるため）。前からある試験ブック（<code>books/</code>・<code>reroute/</code>）とその答えも tebunko に置く。</p>
 <pre class="mermaid"><code>flowchart LR
     spec["xlsx_corpus_spec.ps1&lt;br&gt;xlsx_corpus_excel_spec.ps1&lt;br&gt;（仕様の表）"] --&gt; gen["make_xlsx_corpus.ps1"]
-    gen --&gt; corpus["corpus/&lt;br&gt;（合成のブック）"]
+    gen --&gt; corpus["tebunko-perfdata の corpus/&lt;br&gt;（合成のブック）"]
     gen --&gt; manifest["manifest.tsv&lt;br&gt;（全部のブックの期待）"]
     corpus --&gt; excel["Excel（COM）"]
-    excel --&gt; answers["save/・local/&lt;br&gt;（Excel の答え）"]
-    manifest --&gt; tests["読み手のテスト・答えのテスト・影の運転の道具のテスト"]
-    answers --&gt; tests</code></pre>
+    excel --&gt; answers["tebunko-perfdata の save/・local/&lt;br&gt;（Excel の答え）"]
+    pin["xlsx_corpus.pin&lt;br&gt;（コミットの固定）"] --&gt; fetch["fetch_xlsx_corpus.ps1"]
+    corpus --&gt; fetch
+    answers --&gt; fetch
+    fetch --&gt; work["work/xlsx_corpus/xlsx_answers/&lt;br&gt;（取ってきた山）"]
+    work --&gt; tests["読み手のテスト・答えのテスト・影の運転の道具のテスト"]
+    manifest --&gt; tests</code></pre>
 <table>
 <thead>
 <tr>
-<th>場所（<code>tests/testdata/</code>）</th>
+<th>場所</th>
 <th>中身</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>xlsx_answers/books/</code>・<code>reroute/</code></td>
+<td>tebunko の <code>tests/testdata/xlsx_answers/books/</code>・<code>reroute/</code></td>
 <td>前からある試験ブック（<code>make_xlsx_answers.ps1</code> が作る。期待の表の行は手で書く）</td>
 </tr>
 <tr>
-<td><code>xlsx_answers/corpus/</code></td>
-<td>合成の試験ブック（<code>make_xlsx_corpus.ps1</code> が作る。ZIP を直に書くもの・Excel で作るもの・ほかの道具で作ったもの）</td>
+<td>tebunko の <code>tests/testdata/xlsx_answers/save/&lt;ブック&gt;/</code>・<code>local/&lt;ブック&gt;/</code>・<code>display/&lt;ブック&gt;/</code></td>
+<td>前からある試験ブックの Excel の答え</td>
 </tr>
 <tr>
-<td><code>xlsx_answers/save/&lt;ブック&gt;/</code>・<code>local/&lt;ブック&gt;/</code></td>
-<td>Excel の答え（シートごとの TSV。ファイル名はシート名を製品のインデックスのファイル名と同じ決まりで符号化したもの。中身のあるシートが無いブックはフォルダも無い）</td>
-</tr>
-<tr>
-<td><code>xlsx_answers/manifest.tsv</code></td>
+<td>tebunko の <code>tests/testdata/xlsx_answers/manifest.tsv</code></td>
 <td>全部の試験ブックの期待の表（下の「期待の表」）</td>
 </tr>
 <tr>
-<td><code>make_xlsx_corpus.ps1</code></td>
+<td>tebunko の <code>tests/testdata/xlsx_corpus.pin</code></td>
+<td>合成の山を置いた tebunko-perfdata のコミット（40 桁。<code>repository &lt;URL&gt;</code> と <code>commit &lt;コミット&gt;</code> の 2 行）</td>
+</tr>
+<tr>
+<td>tebunko-perfdata の <code>xlsx_answers/corpus/</code></td>
+<td>合成の試験ブック（<code>make_xlsx_corpus.ps1</code> が作る。ZIP を直に書くもの・Excel で作るもの・ほかの道具で作ったもの）</td>
+</tr>
+<tr>
+<td>tebunko-perfdata の <code>xlsx_answers/save/&lt;ブック&gt;/</code>・<code>local/&lt;ブック&gt;/</code></td>
+<td>合成の試験ブックの Excel の答え（シートごとの TSV。ファイル名はシート名を製品のインデックスのファイル名と同じ決まりで符号化したもの。中身のあるシートが無いブックはフォルダも無い）</td>
+</tr>
+<tr>
+<td>tebunko の <code>work/xlsx_corpus/</code></td>
+<td>取ってきた tebunko-perfdata（<code>xlsx_answers/</code> だけ。git の管理外）</td>
+</tr>
+<tr>
+<td><code>tests/testdata/make_xlsx_corpus.ps1</code></td>
 <td>合成の試験ブックと、その答え・期待の表の行を作る</td>
 </tr>
 <tr>
-<td><code>xlsx_corpus_spec.ps1</code>・<code>xlsx_corpus_excel_spec.ps1</code></td>
+<td><code>tests/testdata/xlsx_corpus_spec.ps1</code>・<code>xlsx_corpus_excel_spec.ps1</code></td>
 <td>仕様の表（値の並び・書式の文法・ブックの定義。Excel で作るブックの手順）</td>
 </tr>
 <tr>
-<td><code>xlsx_answers_lib.ps1</code></td>
+<td><code>tests/testdata/xlsx_answers_lib.ps1</code></td>
 <td>答えを作る道具（<code>make_xlsx_answers.ps1</code> と共通）</td>
+</tr>
+<tr>
+<td><code>tools/fetch_xlsx_corpus.ps1</code></td>
+<td>合成の山を取ってくる（下の「取ってくる」）</td>
 </tr>
 </tbody>
 </table>
-<p>作り直しは、Excel の入った PC で次を流す。</p>
-<div class="highlight"><pre><span></span><code><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">tests</span><span class="p">\</span><span class="n">testdata</span><span class="p">\</span><span class="n">make_xlsx_corpus</span><span class="p">.</span><span class="n">ps1</span>
+<h3 id="取ってくる">取ってくる<a class="headerlink" href="#取ってくる" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="p">.\</span><span class="n">tools</span><span class="p">\</span><span class="n">fetch_xlsx_corpus</span><span class="p">.</span><span class="n">ps1</span>
 </code></pre></div>
 <ul>
+<li><code>tests/testdata/xlsx_corpus.pin</code> に書いたコミットの <code>xlsx_answers/</code> だけを、git で <code>work/xlsx_corpus/</code> に取り出す（sparse-checkout。履歴は取らない）。作業ツリーの外には書かない。取り出すときに改行を変えない（<code>core.autocrlf</code> を <code>false</code> にする。tebunko-perfdata の側も <code>.gitattributes</code> で <code>xlsx_answers/**</code> を <code>-text</code> にしてある）。</li>
+<li>もう一度流すと、pin のコミットに合わせ直す（同じなら取りに行かない）。取ってきたファイルを変えてあると、上書きせずに止まる。</li>
+<li>テストと作る道具は、環境変数 <code>TEBUNKO_XLSX_CORPUS</code>（tebunko-perfdata を取り出したフォルダ）があればその <code>xlsx_answers/</code> を、無ければ <code>work/xlsx_corpus/xlsx_answers/</code> を読む。</li>
+<li>山が無いとき、手元のテストは <code>corpus/</code> のブックを飛ばし、取ってくる方法を知らせる（山を読むテストのファイルごとに 1 行）。前からある試験ブックは確かめる。CI（環境変数 <code>GITHUB_ACTIONS</code> が <code>true</code>）では、山を読むテストのファイルごとの「山を取ってある」が失敗する。<code>test.yml</code> はテストの前にこの道具を流す（<a href="../ci/">CI</a>）。</li>
+<li>取ってきた山のコミットが pin と違うとき（pin を上げた main を取り込んだ後など）は、「山を取ってある」が失敗し、流し直しを促す（<code>TEBUNKO_XLSX_CORPUS</code> で置き場を変えたときは比べない）。</li>
+<li>ブックのファイルと期待の表の行、答えのフォルダと表の <code>answers</code> が 1 対 1 であることは、置き場（tebunko と合成の山）ごとに確かめる。</li>
+</ul>
+<h3 id="作り直し">作り直し<a class="headerlink" href="#作り直し" title="Permanent link">&para;</a></h3>
+<p>Excel の入った PC で、tebunko-perfdata の作業ツリーに書き、2 つのリポジトリに PR を出す。</p>
+<ol>
+<li>tebunko-perfdata で、main からブランチを作る。</li>
+<li>tebunko で次を流す。期待の表（<code>tests/testdata/xlsx_answers/manifest.tsv</code>）も書き直される。</li>
+</ol>
+<div class="highlight"><pre><span></span><code><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">tests</span><span class="p">\</span><span class="n">testdata</span><span class="p">\</span><span class="n">make_xlsx_corpus</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-OutDir</span> <span class="p">&lt;</span><span class="n">tebunko-perfdata</span><span class="p">&gt;\</span><span class="n">xlsx_answers</span>
+</code></pre></div>
+<ol>
+<li>tebunko のテストを、環境変数 <code>TEBUNKO_XLSX_CORPUS</code> に tebunko-perfdata の作業ツリーを入れて流す（下の「足し方」の 3）。</li>
+<li>tebunko-perfdata に PR を出す。マージはマージコミットで行う（PR の最後のコミットを main の履歴に残し、tebunko が固定したコミットをいつでも取れるようにするため）。</li>
+<li>tebunko で、<code>tests/testdata/xlsx_corpus.pin</code> をその PR の最後のコミットに上げ、<code>manifest.tsv</code> の変更と一緒に PR を出す。CI はそのコミットを取ってきて確かめる（tebunko-perfdata の PR がマージされる前でも、PR のブランチから取れる）。</li>
+</ol>
+<p>作る道具（<code>make_xlsx_corpus.ps1</code>）の決まり:</p>
+<ul>
+<li><code>-OutDir</code> は山と答えを置くフォルダ（<code>corpus/</code>・<code>save/</code>・<code>local/</code> の親）。既定はテストが読む山（<code>TEBUNKO_XLSX_CORPUS</code> の <code>xlsx_answers/</code> か <code>work/xlsx_corpus/xlsx_answers/</code>）。<code>corpus/</code> の無いフォルダには書かない（ほかの道具で作ったブックは作れず、途中までの山ができるため）。</li>
 <li>ブックごとに「仕様の印」（ZIP を直に書くブックは書くバイト列、Excel で作るブックは作る手順の文、ほかの道具のブックはファイル）の SHA-256 を <code>manifest.tsv</code> に書く。前と印が同じブックは作り直さない（バイナリの差分を出さない）。印が変わったブックだけ、答えも作り直す。</li>
 <li><code>-Only &lt;名前&gt;</code>（ワイルドカード・<code>,</code> で複数）は名前に合うブックだけ、<code>-Force</code> は印が同じでも作り直す、<code>-NoExcel</code> は ZIP を直に書くブックと期待の表だけ、<code>-ManifestOnly</code> は期待の表だけを書き直す。作り終えていないブック（Excel を使わなかったなど）は、期待の表の印を前のまま（無ければ <code>pending</code>）にし、次に作り直す。</li>
 <li>ZIP を直に書くブックは、時刻を固定し、乱数は種を決めたもの（同じ仕様なら同じバイト列）。<code>docProps\core.xml</code> を書かないので、作成者名は入らない。</li>
@@ -4777,7 +4865,7 @@
 <li>この PC の Excel（日本語）は、COM の <code>Range.NumberFormat</code> も地域の設定の書き方（<code>G/標準</code>・<code>[赤]</code>）で受け渡しする。Excel で作るブックで書式を付けるときは <code>NumberFormatLocal</code> を使う。<code>Value2</code> は、前に渡した値の型に引きずられて落ちることがあるので、1 つの値は IDispatch で直に置く（<code>setCorpusValue</code>）。</li>
 </ul>
 <h3 id="ほかの道具で作ったブック">ほかの道具で作ったブック<a class="headerlink" href="#ほかの道具で作ったブック" title="Permanent link">&para;</a></h3>
-<p><code>corpus/tool_openpyxl*.xlsx</code> は openpyxl 3.1.5（Python 3.15）で作った固定の入力で、生成器は作らずに印だけを数える。作り直すときは次のスクリプトを流し、できたファイルを <code>corpus/</code> に置いて <code>make_xlsx_corpus.ps1</code> を流す（作成者は <code>test</code>）。xlsxwriter・LibreOffice・Google スプレッドシートの形は、<code>docProps/app.xml</code>・<code>calcPr</code>・式の保存値などの特徴を ZIP を直に書いてまねる（<code>tool_*_like</code>）。</p>
+<p><code>corpus/tool_openpyxl*.xlsx</code> は openpyxl 3.1.5（Python 3.15）で作った固定の入力で、生成器は作らずに印だけを数える。作り直すときは次のスクリプトを流し、できたファイルを tebunko-perfdata の <code>xlsx_answers/corpus/</code> に置いて <code>make_xlsx_corpus.ps1</code> を流す（作成者は <code>test</code>。上の「作り直し」）。xlsxwriter・LibreOffice・Google スプレッドシートの形は、<code>docProps/app.xml</code>・<code>calcPr</code>・式の保存値などの特徴を ZIP を直に書いてまねる（<code>tool_*_like</code>）。</p>
 <div class="highlight"><pre><span></span><code><span class="c1"># python make_openpyxl.py &lt;出力フォルダ&gt;</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">datetime</span><span class="o">,</span><span class="w"> </span><span class="nn">sys</span><span class="o">,</span><span class="w"> </span><span class="nn">openpyxl</span>
 <span class="n">FIXED</span> <span class="o">=</span> <span class="n">datetime</span><span class="o">.</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
@@ -4828,7 +4916,7 @@
 <tbody>
 <tr>
 <td><code>book</code></td>
-<td><code>xlsx_answers/</code> からの相対パス</td>
+<td>置き場からの相対パス（<code>corpus/</code> で始まるものは tebunko-perfdata の <code>xlsx_answers/</code>、ほかは tebunko の <code>tests/testdata/xlsx_answers/</code>）</td>
 </tr>
 <tr>
 <td><code>expect</code></td>
@@ -4870,11 +4958,13 @@
 </table>
 <p>使うテスト:</p>
 <ul>
-<li><code>tests/tebunko/core/native_xlsx.Tests.ps1</code> … 答えのあるブックを今の字の型と画面の表示の字の型で読み、<code>save/</code>・<code>local/</code> と比べる。期待・理由・印を確かめる。ファイルと表の行が 1 対 1 であることも確かめる。</li>
+<li><code>tests/tebunko/core/native_xlsx.Tests.ps1</code> … 答えのあるブックを今の字の型と画面の表示の字の型で読み、<code>save/</code>・<code>local/</code> と比べる。期待・理由・印を確かめる。ファイルと表の行が置き場ごとに 1 対 1 であることも確かめる。</li>
 <li><code>tests/tebunko/indexer/extract_office.Tests.ps1</code> … 取り込みの道（<code>ingestWorkbook</code>。Office を持たないワーカー）で、<code>read</code> で <code>save</code> の答えのあるブックを全部取り込み、書いたシートの TSV が <code>save/</code> とバイト単位で同じ（<code>except</code> のセルは除く）。<code>reroute</code> のブックは何も書かずに Excel の持ち主に回り、ログの理由が <code>expect</code> と同じ（DLL のある run だけ）。</li>
 <li><code>tests/tebunko/indexer/xlsx_answers.Tests.ps1</code> … 答えがそろっていること・個人の情報が残っていないこと（<code>Io</code>）。今の製品の経路で読んで <code>save/</code> と同じ字・<code>local/</code> の字で <code>Range.Find</code> が当たること（<code>Office</code>）。<code>Range.Find</code> はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（<code>dims</code> の先頭の語）ごとに <code>manifest.tsv</code> の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 <code>TEBUNKO_XLSX_FIND_ALL=1</code> を付けて流す。</li>
 <li><code>tests/tools/compare_xlsx_paths.Tests.ps1</code> … 影の運転の道具の冊数・Excel に回す理由の数を、表から数えたものと比べる。</li>
+<li><code>tests/testdata/make_xlsx_corpus.Tests.ps1</code> … ZIP を直に書くブックを作り直すと、置いてあるブックとバイト単位で同じ。仕様の印と <code>corpus/</code> の行が、仕様の表から作るものと同じ（Excel は使わない）。</li>
 </ul>
+<p>どれも、山が無い手元では <code>corpus/</code> のブックを飛ばし、CI では失敗にする（上の「取ってくる」）。</p>
 <h2 id="軸と値の一覧">軸と値の一覧<a class="headerlink" href="#軸と値の一覧" title="Permanent link">&para;</a></h2>
 <p><code>dims</code> の ID ごとに、その値を持つブック。<code>books/</code>・<code>reroute/</code> は前からある試験ブック、ほかは <code>corpus/</code>。<code>manifest.tsv</code> の <code>dims</code> の ID は、全部この一覧に載せる（<code>tests/meta/xlsx_corpus_dims.Tests.ps1</code> が確かめる）。</p>
 <h3 id="書式">書式<a class="headerlink" href="#書式" title="Permanent link">&para;</a></h3>
@@ -5552,9 +5642,9 @@
 <h2 id="足し方">足し方<a class="headerlink" href="#足し方" title="Permanent link">&para;</a></h2>
 <ol>
 <li>軸の値を足すときは、仕様の表（<code>xlsx_corpus_spec.ps1</code>）の値の並び・書式の並びに足すか、族ごとの小さいブックを足す。Excel で作る形は <code>xlsx_corpus_excel_spec.ps1</code> に手順を足す。<code>dims</code> に軸の値の ID を書き、この一覧にも足す（載っていない ID は <code>tests/meta/xlsx_corpus_dims.Tests.ps1</code> が見つける）。</li>
-<li><code>make_xlsx_corpus.ps1</code> を流す（印の変わったブックだけが作り直される）。Excel が開かないブックは警告が出るので、書式や値を直す。</li>
-<li>読み手のテスト（<code>.\tests\run.ps1 -Tag Io -Path tests\tebunko\core\native_xlsx.Tests.ps1</code>。DLL を作ってから）で食い違いを見る。直すなら読み手を直し、Excel に回すなら <code>expect</code> を <code>reroute: &lt;理由&gt;</code> にし、同じにできないと決めたセルは <code>except</code> に書く。</li>
-<li>足した答えの差分は PR に載せ、変わった字が意図どおりかを確かめる。</li>
+<li>上の「作り直し」のとおり、<code>make_xlsx_corpus.ps1 -OutDir &lt;tebunko-perfdata&gt;\xlsx_answers</code> を流す（印の変わったブックだけが作り直される）。Excel が開かないブックは警告が出るので、書式や値を直す。</li>
+<li>環境変数 <code>TEBUNKO_XLSX_CORPUS</code> に tebunko-perfdata の作業ツリーを入れ、読み手のテスト（<code>.\tests\run.ps1 -Tag Io -Path tests\tebunko\core\native_xlsx.Tests.ps1</code>。DLL を作ってから）で食い違いを見る。直すなら読み手を直し、Excel に回すなら <code>expect</code> を <code>reroute: &lt;理由&gt;</code> にし、同じにできないと決めたセルは <code>except</code> に書く。</li>
+<li>足したブックと答えの差分は tebunko-perfdata の PR に、期待の表の差分と pin は tebunko の PR に載せ、変わった字が意図どおりかを確かめる。</li>
 </ol>
 
 
