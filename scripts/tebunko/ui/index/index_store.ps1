@@ -160,7 +160,7 @@ function commitIndexDetailEdit {
     )
 
     $item = $script:detailEditItem
-    if ($null -eq $item -or !$ui.IndexDetailName.IsEnabled) {
+    if ($null -eq $item -or !(testIndexDetailEditable)) {
         return
     }
     # 更新・削除などが動いている間は反映しない（入力の途中の欄から出たときに割り込まないよう、メッセージは出さず行の値に戻す）
@@ -192,7 +192,7 @@ function changeIndexSubfolders {
     # 詳細の『サブフォルダを含める』を付け外ししたとき。行の Subfolders を替え（札も替える）、設定にすぐ書く。
     # ［要更新］は印を持たず、今の設定と前回取り込んだときの設定の差から求める（testIndexSubfoldersPending）ので、行を描き直すだけでよい。
     # 値を入れ直している間・更新中（欄が押せない間）・行の値と同じときは何もしない
-    if ($script:indexDetailApplying -or !$ui.IndexDetailSubfolders.IsEnabled) {
+    if ($script:indexDetailApplying -or !(testIndexDetailEditable)) {
         return
     }
     $item = getIndexTargetItem

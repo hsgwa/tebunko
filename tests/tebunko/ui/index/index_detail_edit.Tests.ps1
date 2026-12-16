@@ -26,7 +26,7 @@ BeforeAll {
 
     # index_detail.ps1 は、いちばん外側で画面の部品に触るため、読み込まずに必要な関数だけを取り出す
     $ast = [System.Management.Automation.Language.Parser]::ParseFile("${scriptsDir}\tebunko\ui\index\index_detail.ps1", [ref]$null, [ref]$null)
-    foreach ($functionName in @("changeIndexTextExtensions", "getIndexTextExcludesOf")) {
+    foreach ($functionName in @("changeIndexTextExtensions", "getIndexTextExcludesOf", "setIndexDetailEditable", "testIndexDetailEditable", "setIndexTextExtChangeable")) {
         $node = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $functionName }, $true)
         . ([scriptblock]::Create($node.Extent.Text))
     }
@@ -39,20 +39,6 @@ BeforeAll {
         return $fake
     }
 
-    function setDetailEditable {
-        # 詳細の名前・フォルダパスの欄とサブフォルダの可否を当てる（updateIndexingButton と同じ当て方）
-        param ([bool]$enabled)
-        $ui.IndexDetailName.IsEnabled = $enabled
-        $ui.IndexDetailPath.IsEnabled = $enabled
-        $ui.IndexDetailSubfolders.IsEnabled = $enabled
-    }
-
-    function setTextExtChangeable {
-        # 取り込む拡張子の［変更…］の可否を当てる（updateIndexingButton・setIndexDetailTextExt と同じ当て方）
-        param ([bool]$enabled)
-        $ui.ChangeIndexTextExtensionsButton.IsEnabled = $enabled
-    }
-
     function resetDetailEdit {
         # 毎回、画面と状態を初めの形に戻す
         $script:calls.Clear()
@@ -63,6 +49,8 @@ BeforeAll {
         $script:leftoverIndexes = @()
         $script:indexingState = $null
         $script:indexDetailApplying = $false
+        $script:indexDetailEditable = $true
+        $script:indexTextExtChangeable = $true
     }
 }
 
@@ -76,7 +64,7 @@ Describe "commitIndexDetailEdit" -Tag Unit {
     }
 
     It "欄が押せない間は、反映も、行の値への戻しもしない" {
-        setDetailEditable $false
+        setIndexDetailEditable $false
 
         commitIndexDetailEdit
 
@@ -85,7 +73,7 @@ Describe "commitIndexDetailEdit" -Tag Unit {
     }
 
     It "欄が押せても、ほかの処理が動いていれば、反映せずに行の値へ戻す" {
-        setDetailEditable $true
+        setIndexDetailEditable $true
         $script:blocker = "インデックスの削除"
 
         commitIndexDetailEdit
@@ -95,7 +83,7 @@ Describe "commitIndexDetailEdit" -Tag Unit {
     }
 
     It "欄が押せて、動いている処理が無ければ、反映する" {
-        setDetailEditable $true
+        setIndexDetailEditable $true
 
         commitIndexDetailEdit
 
@@ -112,7 +100,7 @@ Describe "changeIndexSubfolders" -Tag Unit {
     }
 
     It "チェックが押せない間は、行も設定も変えない" {
-        setDetailEditable $false
+        setIndexDetailEditable $false
 
         changeIndexSubfolders
 
@@ -121,12 +109,38 @@ Describe "changeIndexSubfolders" -Tag Unit {
     }
 
     It "チェックが押せるときは、行を変えて設定に書く" {
-        setDetailEditable $true
+        setIndexDetailEditable $true
 
         changeIndexSubfolders
 
         $script:targetItem.Subfolders | Should -Be $false
         @($script:calls) | Should -Be @("saveTargets")
+    }
+}
+
+Describe "詳細の部品の可否と状態" -Tag Unit {
+    BeforeEach {
+        resetDetailEdit
+    }
+
+    It "setIndexDetailEditable は、名前・フォルダパスの欄とサブフォルダの可否と状態を同じ値にする（<enabled>）" -TestCases @(
+        @{ enabled = $false }
+        @{ enabled = $true }
+    ) {
+        param ($enabled)
+
+        setIndexDetailEditable $enabled
+
+        testIndexDetailEditable | Should -Be $enabled
+        @($ui.IndexDetailName.IsEnabled, $ui.IndexDetailPath.IsEnabled, $ui.IndexDetailSubfolders.IsEnabled) | Should -Be @($enabled, $enabled, $enabled)
+    }
+
+    It "setIndexTextExtChangeable は、［変更…］の可否と状態を同じ値にし、名前の欄の状態は変えない" {
+        setIndexTextExtChangeable $false
+
+        $script:indexTextExtChangeable | Should -Be $false
+        $ui.ChangeIndexTextExtensionsButton.IsEnabled | Should -Be $false
+        testIndexDetailEditable | Should -Be $true
     }
 }
 
@@ -139,7 +153,7 @@ Describe "changeIndexTextExtensions" -Tag Unit {
     }
 
     It "［変更…］が押せない間は、ダイアログを出さない" {
-        setTextExtChangeable $false
+        setIndexTextExtChangeable $false
 
         changeIndexTextExtensions
 
@@ -147,7 +161,7 @@ Describe "changeIndexTextExtensions" -Tag Unit {
     }
 
     It "［変更…］が押せても、更新中ならダイアログを出さない" {
-        setTextExtChangeable $true
+        setIndexTextExtChangeable $true
         $script:indexingNow = $true
 
         changeIndexTextExtensions
@@ -156,7 +170,7 @@ Describe "changeIndexTextExtensions" -Tag Unit {
     }
 
     It "［変更…］が押せて、更新中でなければ、ダイアログを出す" {
-        setTextExtChangeable $true
+        setIndexTextExtChangeable $true
 
         changeIndexTextExtensions
 

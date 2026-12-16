@@ -172,11 +172,9 @@ function updateIndexingButton {
     $buttons = getIndexTabButtonsEnabled $blocker $selected
     $ui.NewIndexButton.IsEnabled = $buttons.New
     $ui.IndexDetailPathButton.IsEnabled = $buttons.ChangeFolder
-    # 名前とフォルダパスの欄は、動いている処理が無く、1 件選んでいるときだけ直せる
-    $ui.IndexDetailName.IsEnabled = $buttons.Edit
-    $ui.IndexDetailPath.IsEnabled = $buttons.Edit
-    $ui.IndexDetailSubfolders.IsEnabled = $buttons.Edit   # 更新中・ほかの処理の間は押せない
-    $ui.ChangeIndexTextExtensionsButton.IsEnabled = $buttons.Edit   # 同じ（取り込む拡張子の［変更…］）
+    # 名前とフォルダパスの欄・サブフォルダ・取り込む拡張子の［変更…］は、動いている処理が無く、1 件選んでいるときだけ直せる（更新中・ほかの処理の間は押せない）
+    setIndexDetailEditable $buttons.Edit
+    setIndexTextExtChangeable $buttons.Edit
     # 行の右クリックのメニュー（対象は押した行。可否は getIndexRowMenuEnabled）
     $pressed = $ui.IndexGrid.SelectedItem
     $menu = getIndexRowMenuEnabled $blocker ($null -ne $pressed) $(if ($pressed) { $pressed.IndexLevel } else { "None" }) ($null -ne $pressed -and [bool]$pressed.Path)
@@ -381,6 +379,39 @@ function applyFailedFileState {
 $script:detailRowsKey = $null
 $script:indexingView = $null  # 詳細の「インデックス」の箱に出す、全体の進み具合（updateIndexingProgress が置く。更新中でなければ $null）
 
+# 詳細の部品に最後に当てた可否（XAML の初めの値はどれも押せる）。確定・変更の守りは、部品の IsEnabled でなくこれを読む
+# （IsEnabled は親の可否で変わる実効値のため。docs/design/gui/implementation.md「画面層の決まり」）。
+# 名前・フォルダパスの欄とサブフォルダは同じ値、取り込む拡張子の［変更…］は別に持つ（setIndexDetailTextExt が違う値を当てる）
+$script:indexDetailEditable = $true
+$script:indexTextExtChangeable = $true
+
+function setIndexDetailEditable {
+    # 名前・フォルダパスの欄と『サブフォルダを含める』の可否を、部品と状態の両方に当てる
+    param (
+        [bool]$enabled
+    )
+
+    $script:indexDetailEditable = $enabled
+    $ui.IndexDetailName.IsEnabled = $enabled
+    $ui.IndexDetailPath.IsEnabled = $enabled
+    $ui.IndexDetailSubfolders.IsEnabled = $enabled
+}
+
+function testIndexDetailEditable {
+    # 名前・フォルダパスの欄とサブフォルダに、最後に「押せる」を当てたか（commitIndexDetailEdit・changeIndexSubfolders の守り）
+    return $script:indexDetailEditable
+}
+
+function setIndexTextExtChangeable {
+    # 取り込む拡張子の［変更…］の可否を、部品と状態の両方に当てる
+    param (
+        [bool]$enabled
+    )
+
+    $script:indexTextExtChangeable = $enabled
+    $ui.ChangeIndexTextExtensionsButton.IsEnabled = $enabled
+}
+
 function getIndexTargetItem {
     # 詳細に出している行（名前・フォルダパスの欄と［変更…］、右クリックの［削除］［エクスポート…］の対象・可否もこの行。判定は getIndexDetailItem。［アクション ▼］は別で、可否・対象は getIndexActionsEnabled と、チェックの行が決める）
     return getIndexDetailItem $ui.IndexGrid.SelectedItem @(getIndexCheckedItems @($script:targetItems))
@@ -427,7 +458,7 @@ function getIndexTextExtItemValues {
 function changeIndexTextExtensions {
     # 詳細の「取り込む拡張子」の［変更…］。ダイアログを開き、［OK］で選びが変わっていれば、設定（indexExtensionExcludes）にすぐ書いて一覧・詳細を直す。
     # ［要更新］は印を持たず、前回取り込んだときの設定との差から求めるので、描き直すだけでよい（testIndexTextExcludesChanged）。更新中・ほかの処理の間は何もしない
-    if (!$ui.ChangeIndexTextExtensionsButton.IsEnabled -or (isIndexingOrPreparing)) {
+    if (!$script:indexTextExtChangeable -or (isIndexingOrPreparing)) {
         return
     }
     $item = getIndexTargetItem
@@ -468,7 +499,7 @@ function setIndexDetailTextExt {
     $ui.IndexDetailTextExtSummary.Text = $textExt.Summary
     $ui.IndexDetailTextExtCaption.Text = $textExt.Caption
     setIndexBadge $ui.IndexDetailTextExtStaleBadge $ui.IndexDetailTextExtStaleBadgeText $(if ($textExt.Stale) { "要更新" } else { "" }) "Wait"
-    $ui.ChangeIndexTextExtensionsButton.IsEnabled = $textExt.ChangeEnabled
+    setIndexTextExtChangeable $textExt.ChangeEnabled
 }
 
 function updateIndexDetailPanel {

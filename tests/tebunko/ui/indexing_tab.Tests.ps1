@@ -34,7 +34,7 @@ BeforeAll {
     # 画面の型を使うファイルは読み込まず、必要な関数だけを取り出す
     # （dot-source は、この場の scope で行う）
     foreach ($source in @(
-            @{ File = "${scriptsDir}\tebunko\ui\indexing_tab.ps1"; Names = @("startIndexing", "finishWorkspaceCheck", "confirmIndexingTargets", "changeIndexingTextExtensions", "restartIndexingIfRequested", "startIndexingForRestart", "waitAndRestartIndexing", "getIndexingScanText", "finishIndexing", "showIndexingFinishCounts", "updateIndexingConfirmTotal", "updateIndexingProgress") }
+            @{ File = "${scriptsDir}\tebunko\ui\indexing_tab.ps1"; Names = @("startIndexing", "finishWorkspaceCheck", "confirmIndexingTargets", "changeIndexingTextExtensions", "restartIndexingIfRequested", "startIndexingForRestart", "waitAndRestartIndexing", "getIndexingScanText", "finishIndexing", "showIndexingFinishCounts", "updateIndexingConfirmTotal", "updateIndexingProgress", "setIndexingStopping") }
             @{ File = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Names = @("isIndexing", "isIndexingOrPreparing") }
         )) {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($source.File, [ref]$null, [ref]$null)
@@ -612,14 +612,26 @@ Describe "updateIndexingProgress（中止を頼んだあとの詳細の文）" -
     }
 
     It "<label>" -TestCases @(
-        @{ label = "中止を頼んだあと（［中止］を押せない）は、数える間の詳細の文を上書きしない"; stopEnabled = $false; detail = "中止しています…" }
-        @{ label = "中止を頼んでいなければ、数える間の詳細の文を、インデクサが書いた内容にする"; stopEnabled = $true; detail = "C:\共有\営業部 を見ています" }
+        @{ label = "中止を頼んだあと（［中止］を押せない）は、数える間の詳細の文を上書きしない"; stopping = $true; detail = "中止しています…" }
+        @{ label = "中止を頼んでいなければ、数える間の詳細の文を、インデクサが書いた内容にする"; stopping = $false; detail = "C:\共有\営業部 を見ています" }
     ) {
-        param ($label, $stopEnabled, $detail)
-        $ui.IndexingStopButton.IsEnabled = $stopEnabled
+        param ($label, $stopping, $detail)
+        setIndexingStopping $stopping
 
         updateIndexingProgress
 
         $ui.IndexingProgressDetail.Text | Should -Be $detail
+    }
+
+    It "setIndexingStopping は、［中止］の可否と状態を同じ向きに当てる（<stopping>）" -TestCases @(
+        @{ stopping = $true }
+        @{ stopping = $false }
+    ) {
+        param ($stopping)
+
+        setIndexingStopping $stopping
+
+        $script:indexingStopping | Should -Be $stopping
+        $ui.IndexingStopButton.IsEnabled | Should -Be (!$stopping)
     }
 }
