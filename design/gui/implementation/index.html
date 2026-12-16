@@ -5026,7 +5026,10 @@
 <li>予期しないエラーのダイアログは、1 つだけ出す。出している間に来た別の失敗は、記録とステータスだけにする（タイマーとイベントは、ダイアログの間も動く）。</li>
 <li><code>reportUnexpectedError</code> は、ステータスとダイアログを出せなくても、例外を外へ出さない。出せなかったことを記録して終わる。</li>
 <li>捕まえていない例外の道（<code>registerUnhandledErrorHandler</code>）は、書き忘れと WPF の中の例外の受け皿として残す。抑え方と記録の型は <code>safeQuiet</code> と同じにする。</li>
-<li>閉じ込めのブロックの中では、<code>scripts/</code> の関数を名前で呼ばない。閉じ込めの中からは関数が見えず、止めない誤りになって、黙って何もしない（<code>safe</code> も同じ）。実体を変数に取って（<code>${function:safe}</code>）、<code>&amp;</code> で呼ぶ。</li>
+<li>閉じ込めのブロックの中では、<code>scripts/</code> の関数を名前で呼ばない。閉じ込めの中からは関数が見えず、止めない誤りになって、黙って何もしない（<code>safe</code> も同じ）。実体を変数に取って（<code>${function:safe}</code>）、<code>&amp;</code> で呼ぶ。<ul>
+<li>閉じ込めの中は <code>$ErrorActionPreference</code> が Continue のまま。cmdlet の失敗を守りで受けるには <code>-ErrorAction Stop</code> を付ける。</li>
+</ul>
+</li>
 <li><code>init&lt;名前&gt;State</code>・<code>register&lt;名前&gt;Events</code>・<code>start&lt;名前&gt;Services</code> の失敗は、起動の失敗にする。読み込む側は 1 つずつ握らない（半分だけ用意できた画面を開かない）。起動口 <code>gui.ps1</code> の <code>catch</code> が受けて、<code>reportStartupFailure</code> で知らせる。</li>
 <li>閉じる処理は、知らせる処理が失敗しても、閉じ方の分岐へ必ず進む（<a href="../../structure/closing/#閉じるときの順番">閉じるときの順番</a>）。</li>
 </ul>
@@ -5134,8 +5137,8 @@
 </tr>
 <tr>
 <td>〃</td>
-<td>守りなしの、閉じ込めのハンドラの数</td>
-<td>基準の数</td>
+<td>守りなしの、閉じ込めのハンドラ</td>
+<td>0</td>
 </tr>
 <tr>
 <td>〃</td>
