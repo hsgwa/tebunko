@@ -204,3 +204,78 @@ Describe "`$ui の名前" -Tag Unit {
         @(findGuiUiNamesNotInXaml $script:structure) | Should -Be @("Missing")
     }
 }
+
+Describe "ハンドラの守り方（イベントの登録とタイマー）" -Tag Unit {
+    It "<name>" -TestCases @(
+        @{ name = "本体の全部が safe"; kind = "イベント"; guard = "safe"; closure = $false; code = '$b.Add_Click({ param ($s, $e) safe { run } })' }
+        @{ name = "safeQuiet も守り"; kind = "イベント"; guard = "safe"; closure = $false; code = '$b.Add_Click({ safeQuiet { run } })' }
+        @{ name = "実体を取った変数で呼ぶ safe"; kind = "イベント"; guard = "safe"; closure = $true; code = '$b.Add_Click({ & $safeCall { run } }.GetNewClosure())' }
+        @{ name = "本体の全部が try"; kind = "イベント"; guard = "try"; closure = $false; code = '$b.Add_Click({ try { run } catch { note } })' }
+        @{ name = "守りが無い"; kind = "イベント"; guard = "守りなし"; closure = $false; code = '$b.Add_Click({ run })' }
+        @{ name = "閉じ込めで、守りが無い"; kind = "イベント"; guard = "守りなし"; closure = $true; code = '$b.Add_Click(({ run }.GetNewClosure()))' }
+        @{ name = "safe の外にも文がある"; kind = "イベント"; guard = "一部"; closure = $false; code = '$b.Add_Click({ mark; safe { run } })' }
+        @{ name = "if の中にだけ safe がある"; kind = "イベント"; guard = "一部"; closure = $false; code = '$b.Add_KeyDown({ if ($e.Key -eq "Return") { safe { run } } })' }
+        @{ name = "守りでない変数を & で呼ぶのは守りなし"; kind = "イベント"; guard = "守りなし"; closure = $false; code = '$b.Add_Click({ & $open 1 })' }
+        @{ name = "本体が空"; kind = "イベント"; guard = "空"; closure = $false; code = '$b.Add_Click({ })' }
+        @{ name = "変数を渡す登録は、守り方を決めない"; kind = "イベント"; guard = "式"; closure = $false; code = '$b.Add_Click($handler)' }
+        @{ name = "AddHandler は、最後の引数の型付きのブロックを読む"; kind = "イベント"; guard = "守りなし"; closure = $false
+            code = '$b.AddHandler($event, [System.Windows.RoutedEventHandler]{ run })' }
+        @{ name = "タイマーの Tick が safe"; kind = "タイマー"; guard = "safe"; closure = $false; code = '$t = newTimer 30 { safe { run } }' }
+        @{ name = "タイマーの Tick に守りが無い"; kind = "タイマー"; guard = "守りなし"; closure = $false; code = '$t = newTimer 30 { run }' }
+        @{ name = "タイマーに変数を渡す"; kind = "タイマー"; guard = "式"; closure = $false; code = '$t = newTimer 30 $tick' }
+    ) {
+        $structure = newSampleStructure @{ "tebunko/ui/search/a.ps1" = $code }
+        $found = @(getGuiRegistrations $structure)
+        $found.Count | Should -Be 1
+        $found[0].Kind | Should -Be $kind
+        $found[0].Guard | Should -Be $guard
+        $found[0].Closure | Should -Be $closure
+    }
+
+    It "守りなしを、タイマー・閉じ込めのハンドラ・閉じ込めでないハンドラに分けて返す（判断層と、画面層でないファイルは見ない）" {
+        $structure = newSampleStructure @{
+            "tebunko/ui/search/a.ps1"      = "`$t = newTimer 30 { run }`r`n`$b.Add_Click({ run }.GetNewClosure())`r`n`$b.Add_Click({ run })`r`n`$b.Add_Click({ mark; safe { run } })"
+            "tebunko/ui/search/a_view.ps1" = '$b.Add_Click({ run })'
+            "tebunko/core/paths.ps1"       = '$t = newTimer 30 { run }'
+        }
+        @(findGuiUnguardedTimers $structure) | Should -Be @("tebunko/ui/search/a.ps1:1")
+        @(findGuiUnguardedClosureHandlers $structure) | Should -Be @("tebunko/ui/search/a.ps1:2")
+        @(findGuiUnguardedPlainHandlers $structure) | Should -Be @("tebunko/ui/search/a.ps1:3")
+        @(findGuiPartlyGuardedHandlers $structure) | Should -Be @("tebunko/ui/search/a.ps1:4")
+    }
+}
+
+Describe "閉じ込めの中の関数の呼び出し" -Tag Unit {
+    It "scripts の関数を名前で呼ぶ所だけを返す（変数で呼ぶ形・コマンドレット・ブロックの中で定義した関数・閉じ込めでないブロックは返さない）" {
+        $structure = newSampleStructure @{
+            "tebunko/core/paths.ps1"  = 'function getPath { 1 }'
+            "shared/ui/shell.ps1"     = 'function safe { 1 }'
+            "tebunko/ui/search/a.ps1" = "function make {`r`n`$x = { safe { getPath } }.GetNewClosure()`r`n`$y = { & `$safeCall { 1 }; Get-Date; function inner { 1 }; inner }.GetNewClosure()`r`n`$z = { getPath }`r`n}"
+        }
+        @(findGuiClosureFunctionCalls $structure) | Should -Be @("tebunko/ui/search/a.ps1:2 safe", "tebunko/ui/search/a.ps1:2 getPath")
+    }
+}
+
+Describe "何も残さない catch・-ErrorAction・エラーのダイアログ" -Tag Unit {
+    It "本体が空か、Write-Verbose・Write-Debug だけの catch を返す" {
+        $structure = newSampleStructure @{
+            "tebunko/ui/search/a.ps1" = "function a {`r`ntry { run } catch { }`r`ntry { run } catch { Write-Verbose `"x`" }`r`ntry { run } catch { Write-Debug `"x`"; Write-Verbose `"y`" }`r`ntry { run } catch { `$value = `$null }`r`ntry { run } catch { Write-Verbose `"x`"; throw }`r`ntry { run } catch { setStatus `"x`" }`r`n}"
+        }
+        @(findGuiSilentCatches $structure) | Should -Be @("tebunko/ui/search/a.ps1:2", "tebunko/ui/search/a.ps1:3", "tebunko/ui/search/a.ps1:4")
+    }
+
+    It "-ErrorAction SilentlyContinue・Ignore を付けた命令を返す（Stop は返さない）" {
+        $structure = newSampleStructure @{
+            "tebunko/ui/search/a.ps1" = "function a {`r`nRemove-Item x -ErrorAction SilentlyContinue`r`nGet-Item x -ErrorAction:Ignore`r`nGet-Item x -EA 'SilentlyContinue'`r`nGet-Item x -ErrorAction Stop`r`n}"
+        }
+        @(findGuiSilencedErrorActions $structure) | Should -Be @("tebunko/ui/search/a.ps1:2", "tebunko/ui/search/a.ps1:3", "tebunko/ui/search/a.ps1:4")
+    }
+
+    It "reportUnexpectedError の外で showErrorDialog を呼ぶ所を返す" {
+        $structure = newSampleStructure @{
+            "shared/ui/shell.ps1"     = "function reportUnexpectedError { showErrorDialog 'a' 'b' }"
+            "tebunko/ui/search/a.ps1" = "function a {`r`nshowErrorDialog 'a' 'b'`r`n}"
+        }
+        @(findGuiDirectErrorDialogs $structure) | Should -Be @("tebunko/ui/search/a.ps1:2")
+    }
+}

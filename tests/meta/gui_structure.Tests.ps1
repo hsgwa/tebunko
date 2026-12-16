@@ -82,3 +82,43 @@ Describe "`$ui の名前" -Tag Meta {
         (@(findGuiUiNamesNotInXaml (getStructure)) -join "、") | Should -Be ""
     }
 }
+
+Describe "失敗の扱い" -Tag Meta {
+    It "閉じ込め（GetNewClosure）のブロックの中で、scripts の関数を名前で呼ばない" {
+        (@(findGuiClosureFunctionCalls (getStructure)) -join "、") | Should -Be "" -Because "閉じ込めの中からは関数が見えず、止めない誤りになって、黙って何もしない。実体を変数に取って（`${function:名前}）& で呼ぶ"
+    }
+
+    It "守りなしのタイマーを増やさない" {
+        $timers = @(findGuiUnguardedTimers (getStructure))
+        $timers.Count | Should -Be 3 -Because (getBaselineReason "Tick が例外を投げると、そのタイマーは二度と来なくなる。本体を safe で包む" $timers)
+    }
+
+    It "守りなしの、閉じ込めのハンドラを増やさない" {
+        $handlers = @(findGuiUnguardedClosureHandlers (getStructure))
+        $handlers.Count | Should -Be 18 -Because (getBaselineReason "閉じ込めのハンドラの中の失敗は、何も知らせずに次の文へ進む。実体を変数に取った safe で包む" $handlers)
+    }
+
+    It "守りなしの、閉じ込めでないハンドラを増やさない" {
+        $handlers = @(findGuiUnguardedPlainHandlers (getStructure))
+        $handlers.Count | Should -Be 15 -Because (getBaselineReason "ハンドラの本体は safe で包む" $handlers)
+    }
+
+    It "守りの外にも文があるハンドラを増やさない" {
+        $handlers = @(findGuiPartlyGuardedHandlers (getStructure))
+        $handlers.Count | Should -Be 26 -Because (getBaselineReason "ハンドラの本体は、全部の文を safe の中に書く" $handlers)
+    }
+
+    It "何も残さない catch を増やさない" {
+        $catches = @(findGuiSilentCatches (getStructure))
+        $catches.Count | Should -Be 48 -Because (getBaselineReason "catch は、投げ直す・知らせる・理由を値で返す、のどれかにする（Write-Verbose・Write-Debug はどこにも出ない）" $catches)
+    }
+
+    It "-ErrorAction SilentlyContinue・Ignore を増やさない" {
+        $commands = @(findGuiSilencedErrorActions (getStructure))
+        $commands.Count | Should -Be 8 -Because (getBaselineReason "失敗を黙って捨てる書き方は、理由のある所だけにする" $commands)
+    }
+
+    It "reportUnexpectedError の外で showErrorDialog を呼ばない" {
+        (@(findGuiDirectErrorDialogs (getStructure)) -join "、") | Should -Be "" -Because "予期しないエラーの記録・ステータス・ダイアログは、reportUnexpectedError が 1 か所で出す"
+    }
+}
