@@ -85,9 +85,19 @@ sequenceDiagram
 | `indexingBannerTimer` | 8 秒 | `tebunko/ui/index/index_events.ps1` | インデックス作成の帯を閉じる |
 | 心拍（`startTimerHeartbeat`） | 1 秒 | `shared/ui/shell.ps1` | 下の見張りのための心拍 |
 
+### ツールチップの表示時間
+
+**ツールチップを出しておく時間（`ToolTipService.ShowDuration`）の既定を、アプリ全体で 1 時間にする**（`shared/ui/tooltip_duration.ps1` の `setToolTipShowDurationDefault`。`tebunko/gui.ps1` が、WPF の型を読み込んだ直後・起動中の表示より前に呼ぶ）。明示した値（`status_bar.xaml` の 60 秒）はそのまま効く。
+
+- 理由: .NET Framework 4.8.1 以降は、既定が `Int32.MaxValue`（約 24.8 日）。ツールチップが開くと、WPF はこの間隔で優先度 Normal の `DispatcherTimer` を作る。期限は「`Environment.TickCount` ＋ 間隔」を int で持つので、桁あふれして負になる。ディスパッチャーは、いちばん早い期限を期限どうしの符号付きの引き算で選ぶ。ほかのタイマーが期限を過ぎて残っていると、引き算が桁あふれしてこのタイマーを選び、Win32 のタイマーの待ちが約 24.8 日になる。その結果、画面の `DispatcherTimer` が**全部止まる**（検索の取り出し・閉じる処理など）。結果の行にマウスを置くだけで起きうる。
+- 期限どうしの差が 2^31 に届かなければ桁あふれしないので、間隔を 2^30 ms（約 12.4 日）以下にすれば起きない。1 時間はそれより十分に小さく、利用者にはマウスを置いている間ずっと出ているのと変わらない。
+- 上書きは型（`FrameworkElement`・`FrameworkContentElement`）の既定に行うので、どの窓・どの部品（右クリックのメニュー・表のセル・コードで付けたツールチップ）にも効く。今の既定が 2^30 ms を超えるとき（4.8.1 以降）だけ上書きし、4.8 の既定（5 秒）は変えない。
+- 上書きできなかったときは、起動は続け、`gui_error_log.txt` に 1 件残す（下の見張りが安全網として残る）。
+- `scripts/` の XAML・スクリプトに、2^30 ms を超える表示時間を書かない（`tests/meta/timers.Tests.ps1` が確かめる）。
+
 ### タイマーが止まったときの見張り
 
-UI オートメーションの問い合わせ（画面のテストの道具・画面読み上げ・RPA など）が続くと、画面の `DispatcherTimer` が**全部止まり、問い合わせが止んでも止まったままになる**ことがある（検索の結果が途中の件数のまま増えない・進み具合が動かない）。これを見張りで戻す（`startTimerHeartbeat`。`tebunko/ui/shell/services.ps1` が起動のときに始め、窓が閉じたとき（`tebunko/ui/shell/closing.ps1` の `Add_Closed`）に `stopTimerHeartbeat` で止める）。
+UI オートメーションの問い合わせ（画面のテストの道具・画面読み上げ・RPA など）が続くと、画面の `DispatcherTimer` が**全部止まり、問い合わせが止んでも止まったままになる**ことがある（検索の結果が途中の件数のまま増えない・進み具合が動かない）。上のツールチップの表示時間も、同じく全部を止める元だった（そちらは表示時間を有限にして起こさない。見張りは、どちらの元にも効く安全網として残す）。これを見張りで戻す（`startTimerHeartbeat`。`tebunko/ui/shell/services.ps1` が起動のときに始め、窓が閉じたとき（`tebunko/ui/shell/closing.ps1` の `Add_Closed`）に `stopTimerHeartbeat` で止める）。
 
 - 心拍のタイマー（`newTimer`。1 秒）が、最後に Tick した時刻を控える。時刻は `Stopwatch` のミリ秒で持つ（時計を合わせ直しても狂わない）。
 - 画面の外のスレッド（タイマーの見張り。[スレッドの一覧](../structure/threads.md#スレッドの一覧)）が 1 秒ごとに、画面のスレッドへ確かめの仕事を積む（`Dispatcher.BeginInvoke`。優先度 Normal。前の仕事が終わるまで次を積まない）。確かめの仕事は画面のスレッドで動く。

@@ -35,6 +35,25 @@ BeforeAll {
     }
 }
 
+Describe "ツールチップの表示時間" -Tag Meta {
+    It "ツールチップの表示時間（ShowDuration）に 2^30 ms を超える値を書かない" {
+        # 超えると、ツールチップが開いたときに WPF が作るタイマーの期限が桁あふれし、画面のタイマーが全部止まる
+        # （docs/design/gui/responsiveness.md「ツールチップの表示時間」）
+        $over = New-Object System.Collections.Generic.List[string]
+        $root = [System.IO.Path]::GetFullPath(${scriptsDir}).TrimEnd("\")
+        foreach ($file in Get-ChildItem -LiteralPath ${scriptsDir} -Recurse -File | Where-Object { $_.Extension -in @(".ps1", ".xaml") }) {
+            $text = [System.IO.File]::ReadAllText($file.FullName)
+            foreach ($m in [regex]::Matches($text, '(?i)ShowDuration\s*=\s*"(\d+)"|SetShowDuration\([^,]+,\s*(\d+)\s*\)')) {
+                $value = if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value }
+                if ([long]$value -gt 1073741824) {
+                    $over.Add("$($file.FullName.Substring($root.Length + 1)): $($m.Value)")
+                }
+            }
+        }
+        @($over) | Should -BeNullOrEmpty
+    }
+}
+
 Describe "画面のタイマーを作る所" -Tag Meta {
     It "DispatcherTimer を作るのは shell.ps1 の newTimer だけ" {
         $creations = @(getDispatcherTimerCreations)
