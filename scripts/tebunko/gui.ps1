@@ -56,7 +56,7 @@ try {
     . ([WildcardPattern]::Escape("$PSScriptRoot\..\shared\ui\app_host.ps1".Replace('`', '``')))
     setGuiErrorLogSource { getToolGuiErrorLogFile } { getToolGuiErrorLogHeader }
     if ($toolTipShowDurationFailure) {
-        writeErrorLog "ツールチップの表示時間の既定を変えられませんでした" $null @($toolTipShowDurationFailure)
+        writeErrorLog "ツールチップの表示時間の既定を変えられませんでした" $null @($toolTipShowDurationFailure) -kind 注意
     }
     . ([WildcardPattern]::Escape("$PSScriptRoot\..\shared\ui\trimmed_tooltip.ps1".Replace('`', '``')))
     stepSplash 50

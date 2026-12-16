@@ -172,12 +172,16 @@ function getGuiErrorLogHeader {
 
 # 予期しないエラーを getGuiErrorLogFile のファイルに残す。画面に出したメッセージだけでは、
 # どこで起きたのかが後から分からないため（利用者に見せるのは従来どおりメッセージだけ）。
-# 例外ではない異常（画面のタイマーの止まりに気づいたなど）は、record を $null にして lines に文を渡す
+# 例外ではない異常（画面のタイマーの止まりに気づいたなど）は、record を $null にして lines に文を渡す。
+# kind は見出しの行に付ける種類の印（docs/design/gui/implementation.md「記録の口」）。
+# エラー = 想定外の例外、注意 = 落ちずに動き続ける場面の知らせ、裏の仕事 = 裏の仕事の失敗
 function writeErrorLog {
     param (
         [string]$context,
         [System.Management.Automation.ErrorRecord]$record,
-        [string[]]$lines = @()
+        [string[]]$lines = @(),
+        [ValidateSet("エラー", "注意", "裏の仕事")]
+        [string]$kind = "エラー"
     )
 
     try {
@@ -210,7 +214,7 @@ function writeErrorLog {
                 if ($record.Exception.InnerException) { "内側: $($record.Exception.InnerException)" }
             )
         }
-        $body = (@("==== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') ${context} ====") + $detail + @("")) -join "`r`n"
+        $body = (@("==== $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [${kind}] ${context} ====") + $detail + @("")) -join "`r`n"
         $text = $headerText + $body
         [System.IO.File]::AppendAllText($path, $text, (New-Object System.Text.UTF8Encoding($true)))
     } catch {

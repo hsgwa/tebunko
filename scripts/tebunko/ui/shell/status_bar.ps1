@@ -40,7 +40,7 @@ function startNativeStatusCheck {
         if ($errorText) {
             # 決める仕事そのものが失敗した（DLL を使うかは分からない）。ステータスバーには出さず、記録にだけ残す
             setAboutNativeStatus $null $true
-            writeErrorLog "高速化モジュールの状態を確認できませんでした（起動時）" $null @([string]$errorText)
+            writeErrorLog "高速化モジュールの状態を確認できませんでした（起動時）" $null @([string]$errorText) -kind 注意
             return
         }
         if ($null -ne $output -and @($output).Count -gt 0) {
@@ -67,7 +67,7 @@ function showNativeStatus {
     $ui.NativeStatusText.Text = $view.Text
     $ui.NativeStatusText.ToolTip = $view.ToolTip
     $ui.NativeStatusText.Visibility = "Visible"
-    writeErrorLog "高速化モジュールが無効です（起動時）" $null $view.LogLines
+    writeErrorLog "高速化モジュールが無効です（起動時）" $null $view.LogLines -kind 注意
 }
 
 $script:statusLineTimer = newTimer 1000 { safeQuiet { updateIndexingStatusLine } }
