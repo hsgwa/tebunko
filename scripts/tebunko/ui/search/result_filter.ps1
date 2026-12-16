@@ -27,7 +27,8 @@ function finishSummaryText {
 }
 
 $script:filterTimer = newTimer 300 {
-    safeQuiet {
+    # 1 回で止まる待ちのタイマー。絞り込みの入力の続きなので、失敗は起きるたびに知らせる（safe）
+    safe {
         $script:filterTimer.Stop()
         applyFilter
     }

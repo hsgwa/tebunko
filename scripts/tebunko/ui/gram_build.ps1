@@ -64,7 +64,7 @@ function postGramBuildJob {
 function pollGramBuild {
     # タイマーから呼ぶ。終わった仕事を受け取り（finishGramBuild）、動いている仕事が無ければタイマーを止める
     $state = $script:gramBuild
-    if ($null -eq $state.Queue -or $state.Queue.Poll() -eq 0) {
+    if ($null -eq $state.Queue -or (pollBackgroundQueue $state.Queue) -eq 0) {
         if ($null -ne $state.Timer) {
             $state.Timer.Stop()
         }

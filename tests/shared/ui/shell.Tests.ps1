@@ -313,17 +313,18 @@ Describe "shell.ps1" -Tag Unit {
 
     Describe "タイマーの失敗" {
         BeforeAll {
-            # 画面のスレッドを ms ミリ秒だけ回す（タイマーの Tick を来させる）
-            function pumpDispatcherFor {
-                param ([int]$milliseconds)
+            # 条件が立つまで、画面のスレッドを回す（タイマーの Tick を来させる）。遅い機械のため、保険の 20 秒まで待つ
+            function pumpDispatcherUntil {
+                param ([scriptblock]$condition)
 
                 $frame = New-Object System.Windows.Threading.DispatcherFrame
-                $stop = New-Object System.Windows.Threading.DispatcherTimer
-                $stop.Interval = [TimeSpan]::FromMilliseconds($milliseconds)
-                $stop.Add_Tick({ $frame.Continue = $false }.GetNewClosure())
-                $stop.Start()
+                $watch = [System.Diagnostics.Stopwatch]::StartNew()
+                $check = New-Object System.Windows.Threading.DispatcherTimer
+                $check.Interval = [TimeSpan]::FromMilliseconds(20)
+                $check.Add_Tick({ if ((& $condition) -or $watch.Elapsed.TotalSeconds -ge 20) { $frame.Continue = $false } }.GetNewClosure())
+                $check.Start()
                 [System.Windows.Threading.Dispatcher]::PushFrame($frame)
-                $stop.Stop()
+                $check.Stop()
             }
         }
 
@@ -341,7 +342,7 @@ Describe "shell.ps1" -Tag Unit {
             try {
                 startUiWork -Name "タイマーの失敗" -Items @(1, 2, 3) -State $state -BudgetMilliseconds 0 -IntervalMilliseconds 10 `
                     -OnItem { param ($item, $s) $s.Seen.Add($item) } -OnDone { param ($s) $s.Done = $true }
-                pumpDispatcherFor 400
+                pumpDispatcherUntil { $state.Done }.GetNewClosure()
             } finally {
                 stopUiWork "タイマーの失敗"
             }
@@ -353,21 +354,51 @@ Describe "shell.ps1" -Tag Unit {
 
         It "裏の仕事を受け取るタイマーが毎回失敗しても、ダイアログは 1 回・記録は 1 件" {
             Mock showErrorDialog { }
-            $queue = [pscustomobject]@{}
-            $queue | Add-Member -MemberType ScriptMethod -Name Poll -Value { throw "受け取りの失敗" }
+            $queue = [pscustomobject]@{ Polls = 0 }
+            $queue | Add-Member -MemberType ScriptMethod -Name Poll -Value { $this.Polls++; throw "受け取りの失敗" }
             $saved = $script:backgroundQueue
 
             try {
                 setBackgroundQueue $queue
                 $script:jobTimer.Start()
-                pumpDispatcherFor 400
+                pumpDispatcherUntil { $queue.Polls -ge 4 }.GetNewClosure()
             } finally {
                 $script:jobTimer.Stop()
                 setBackgroundQueue $saved
             }
 
+            # 繰り返し失敗したこと（Tick が止まらず、4 回は来た）を確かめてから、知らせの数を見る
+            $queue.Polls | Should -BeGreaterOrEqual 4
             Should -Invoke showErrorDialog -Times 1 -Exactly
             getErrorLogHeadingCount | Should -Be 1
+        }
+
+        It "裏の仕事の終わりの処理（onDone）の失敗は、同じ例外でも起きるたびに知らせ、同じ回のほかの仕事も受け取る" {
+            Mock showErrorDialog { }
+            # 終わった仕事を 1 回の受け取りで 2 つ返す、偽の列（本物の BackgroundQueue と同じく、受け手に例外を渡す）
+            $queue = [pscustomobject]@{ Rounds = 0; Done = 0 }
+            $queue | Add-Member -MemberType ScriptMethod -Name Poll -Value {
+                param ($onDoneFailed)
+                $this.Rounds++
+                if ($this.Rounds -gt 2) { return 0 }
+                try { throw "終わりの処理の失敗" } catch { & $onDoneFailed $_ }
+                $this.Done++
+                return 1
+            }
+            $saved = $script:backgroundQueue
+
+            try {
+                setBackgroundQueue $queue
+                $script:jobTimer.Start()
+                pumpDispatcherUntil { $queue.Rounds -ge 3 }.GetNewClosure()
+            } finally {
+                $script:jobTimer.Stop()
+                setBackgroundQueue $saved
+            }
+
+            $queue.Done | Should -Be 2
+            Should -Invoke showErrorDialog -Times 2 -Exactly
+            getErrorLogHeadingCount | Should -Be 2
         }
     }
 

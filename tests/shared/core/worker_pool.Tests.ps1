@@ -161,6 +161,22 @@ Describe "BackgroundQueue" -Tag Unit {
         ($script:done | Sort-Object) -join "," | Should -Be "続き|警告付き,読めません"
     }
 
+    It "onDone の例外は、受け手を渡すとそこへ渡し、残りの仕事の onDone も呼ぶ。渡さなければ外へ出る" {
+        $failed = New-Object System.Collections.Generic.List[string]
+        $onFailed = { param ($record) $failed.Add($record.Exception.Message) }.GetNewClosure()
+        $script:queue.Post('"a"', @(), { param ($output, $errorText) throw "終わりの処理の失敗" })
+        $script:queue.Post('"b"', @(), { param ($output, $errorText) $script:done.Add("$($output[0])") })
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($script:queue.Poll($onFailed) -gt 0 -and $watch.Elapsed.TotalSeconds -lt 30) {
+            Start-Sleep -Milliseconds 20
+        }
+        $failed -join "," | Should -Be "終わりの処理の失敗"
+        $script:done -join "," | Should -Be "b"
+
+        $script:queue.Post('"c"', @(), { param ($output, $errorText) throw "受け手なし" })
+        { waitQueue } | Should -Throw "受け手なし"
+    }
+
     It "終わっていない仕事の数を返す" {
         $script:queue.Post('Start-Sleep -Milliseconds 500', @(), $null)
         $script:queue.Poll() | Should -Be 1

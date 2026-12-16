@@ -2,7 +2,8 @@
 
 # 選択行のプレビューは、↑↓で続けて選択が変わったときは最後の1回だけ読む（巨大なTSVでも操作が重くならないようにする）。
 $script:detailTimer = newTimer 120 {
-    safeQuiet {
+    # 1 回で止まる待ちのタイマー。行を選ぶ操作の続きなので、失敗は起きるたびに知らせる（safe）
+    safe {
         $script:detailTimer.Stop()
         showDetail
     }

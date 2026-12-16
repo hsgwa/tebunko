@@ -595,7 +595,8 @@ function safe {
 }
 
 function safeQuiet {
-    # 繰り返し起きる所（タイマー・行ごと・文字ごと）の守り。同じ例外は 1 回だけ知らせる（reportUnexpectedError の -quiet）
+    # 止めるまで来続けるタイマーの Tick の守り。同じ例外は 1 回だけ知らせる（reportUnexpectedError の -quiet）。
+    # 利用者の操作の続き（1 回で止まる待ちのタイマー・裏の仕事の onDone）には使わない。2 回目の操作の失敗が黙るため
     param (
         [scriptblock]$block
     )
@@ -779,11 +780,19 @@ function startJob {
 }
 
 # 終わった仕事を受け取る間隔。プレビューの読み込みも通るため短くする（両方の列に仕事が無ければ止める）
+function pollBackgroundQueue {
+    # 終わった仕事の onDone を呼び、まだ終わっていない仕事の数を返す（タイマーの Tick から呼ぶ）。
+    # onDone は、利用者が始めた操作の続き。失敗は 1 件ずつ、起きるたびに知らせる（Tick の守りの safeQuiet に落とすと、2 回目から黙る）
+    param ($queue)
+
+    return $queue.Poll({ param ($record) reportUnexpectedError "画面の操作中" $record })
+}
+
 $script:jobTimer = newTimer 50 {
     safeQuiet {
-        $pending = $script:backgroundQueue.Poll()
+        $pending = pollBackgroundQueue $script:backgroundQueue
         if ($null -ne $script:networkQueue) {
-            $pending += $script:networkQueue.Poll()
+            $pending += pollBackgroundQueue $script:networkQueue
         }
         if ($pending -eq 0) {
             $script:jobTimer.Stop()
