@@ -592,3 +592,34 @@ Describe "updateIndexingProgress（詳細欄の置き直し）" -Tag Unit {
         $script:indexingView.Processed | Should -Be 5
     }
 }
+
+Describe "updateIndexingProgress（中止を頼んだあとの詳細の文）" -Tag Unit {
+    BeforeAll {
+        function markTrace { param ($a, $b) }
+        function updateIndexingWait { param ($progress) }
+        function getIndexingProgress { @{ Processed = 0; Remaining = 0; Scanned = $false; Confirming = $false; Finishing = $false; Failed = 0; Current = ""; Detail = "C:\共有\営業部 を見ています" } }
+    }
+
+    BeforeEach {
+        $script:indexTraceProgress = $true
+        $script:indexingRecounting = $false
+        $script:taskbar = [pscustomobject]@{ ProgressState = "" }
+        $script:ui = @{}
+        foreach ($name in @("IndexingProgress", "IndexingProgressText", "IndexingProgressDetail", "IndexingStopButton")) {
+            $script:ui[$name] = [pscustomobject]@{ IsIndeterminate = $false; Text = "中止しています…"; IsEnabled = $true }
+        }
+        $script:indexingSession = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name IsRunning -Value { $true } -PassThru
+    }
+
+    It "<label>" -TestCases @(
+        @{ label = "中止を頼んだあと（［中止］を押せない）は、数える間の詳細の文を上書きしない"; stopEnabled = $false; detail = "中止しています…" }
+        @{ label = "中止を頼んでいなければ、数える間の詳細の文を、インデクサが書いた内容にする"; stopEnabled = $true; detail = "C:\共有\営業部 を見ています" }
+    ) {
+        param ($label, $stopEnabled, $detail)
+        $ui.IndexingStopButton.IsEnabled = $stopEnabled
+
+        updateIndexingProgress
+
+        $ui.IndexingProgressDetail.Text | Should -Be $detail
+    }
+}
