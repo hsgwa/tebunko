@@ -29,6 +29,7 @@ BeforeAll {
         return $fake
     }
 
+    function safeQuiet { param ([scriptblock]$block) & $block }
     function safe { param ([scriptblock]$block) & $block }
     function refreshIndexingState { $global:navLog.Add("refreshIndexingState") }
     function refreshIndexSummary { $global:navLog.Add("refreshIndexSummary") }

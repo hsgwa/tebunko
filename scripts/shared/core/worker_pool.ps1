@@ -172,7 +172,13 @@ class BackgroundQueue {
     }
 
     [int] Poll() {
-        # 終わった仕事の onDone を呼び、まだ終わっていない仕事の数を返す
+        # 終わった仕事の onDone を呼び、まだ終わっていない仕事の数を返す。onDone の例外は、そのまま外へ出る
+        return $this.Poll($null)
+    }
+
+    [int] Poll([scriptblock]$onDoneFailed) {
+        # onDoneFailed { param($errorRecord) } を渡すと、onDone の例外をそこへ渡し、残りの仕事の onDone も続けて呼ぶ
+        # （1 つの仕事の終わりの処理の失敗で、同じ回に終わったほかの仕事を取りこぼさない）
         foreach ($job in $this.Jobs.ToArray()) {
             if (!$job.Handle.IsCompleted) {
                 continue
@@ -193,8 +199,17 @@ class BackgroundQueue {
                 }
                 $errorText = $exception.Message
             }
-            if ($job.OnDone) {
+            if (!$job.OnDone) {
+                continue
+            }
+            if ($null -eq $onDoneFailed) {
                 & $job.OnDone $output $errorText
+                continue
+            }
+            try {
+                & $job.OnDone $output $errorText
+            } catch {
+                & $onDoneFailed $_
             }
         }
         return $this.Jobs.Count

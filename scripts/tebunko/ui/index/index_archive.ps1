@@ -94,7 +94,7 @@ function stopImportProgress {
 }
 
 $script:importProgress = $null
-$script:importProgressTimer = newTimer 200 { safe { updateImportProgress } }
+$script:importProgressTimer = newTimer 200 { safeQuiet { updateImportProgress } }
 
 function showIndexExportDialog {
     # エクスポートのダイアログ。書き出し先のフォルダを返す（キャンセルは $null）

@@ -1112,7 +1112,7 @@ function clearExport {
     updateExportButton
 }
 
-$script:exportTimer = newTimer 200 { safe { pumpExport } }
+$script:exportTimer = newTimer 200 { safeQuiet { pumpExport } }
 
 $ui.ResultGrid.Add_MouseDoubleClick({
     param ($sender, $e)

@@ -13,7 +13,7 @@
     ${closeKillWaitSeconds} = 15
 
     $script:closeTimer = newTimer 500 {
-        safe {
+        safeQuiet {
             $now = Get-Date
             $indexing = isIndexing
             if ($indexing) {
