@@ -3479,6 +3479,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ツールチップの表示時間" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ツールチップの表示時間
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#タイマーが止まったときの見張り" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4427,6 +4438,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ツールチップの表示時間" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ツールチップの表示時間
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#タイマーが止まったときの見張り" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4720,8 +4742,17 @@
 </tr>
 </tbody>
 </table>
+<h3 id="ツールチップの表示時間">ツールチップの表示時間<a class="headerlink" href="#ツールチップの表示時間" title="Permanent link">&para;</a></h3>
+<p><strong>ツールチップを出しておく時間（<code>ToolTipService.ShowDuration</code>）の既定を、アプリ全体で 1 時間にする</strong>（<code>shared/ui/tooltip_duration.ps1</code> の <code>setToolTipShowDurationDefault</code>。<code>tebunko/gui.ps1</code> が、WPF の型を読み込んだ直後・起動中の表示より前に呼ぶ）。明示した値（<code>status_bar.xaml</code> の 60 秒）はそのまま効く。</p>
+<ul>
+<li>理由: .NET Framework 4.8.1 以降は、既定が <code>Int32.MaxValue</code>（約 24.8 日）。ツールチップが開くと、WPF はこの間隔で優先度 Normal の <code>DispatcherTimer</code> を作る。期限は「<code>Environment.TickCount</code> ＋ 間隔」を int で持つので、桁あふれして負になる。ディスパッチャーは、いちばん早い期限を期限どうしの符号付きの引き算で選ぶ。ほかのタイマーが期限を過ぎて残っていると、引き算が桁あふれしてこのタイマーを選び、Win32 のタイマーの待ちが約 24.8 日になる。その結果、画面の <code>DispatcherTimer</code> が<strong>全部止まる</strong>（検索の取り出し・閉じる処理など）。結果の行にマウスを置くだけで起きうる。</li>
+<li>期限どうしの差が 2^31 に届かなければ桁あふれしないので、間隔を 2^30 ms（約 12.4 日）以下にすれば起きない。1 時間はそれより十分に小さく、利用者にはマウスを置いている間ずっと出ているのと変わらない。</li>
+<li>上書きは型（<code>FrameworkElement</code>・<code>FrameworkContentElement</code>）の既定に行うので、どの窓・どの部品（右クリックのメニュー・表のセル・コードで付けたツールチップ）にも効く。今の既定が 2^30 ms を超えるとき（4.8.1 以降）だけ上書きし、4.8 の既定（5 秒）は変えない。</li>
+<li>上書きできなかったときは、起動は続け、<code>gui_error_log.txt</code> に 1 件残す（下の見張りが安全網として残る）。</li>
+<li><code>scripts/</code> の XAML・スクリプトに、2^30 ms を超える表示時間を書かない（<code>tests/meta/timers.Tests.ps1</code> が確かめる）。</li>
+</ul>
 <h3 id="タイマーが止まったときの見張り">タイマーが止まったときの見張り<a class="headerlink" href="#タイマーが止まったときの見張り" title="Permanent link">&para;</a></h3>
-<p>UI オートメーションの問い合わせ（画面のテストの道具・画面読み上げ・RPA など）が続くと、画面の <code>DispatcherTimer</code> が<strong>全部止まり、問い合わせが止んでも止まったままになる</strong>ことがある（検索の結果が途中の件数のまま増えない・進み具合が動かない）。これを見張りで戻す（<code>startTimerHeartbeat</code>。<code>tebunko/ui/shell/services.ps1</code> が起動のときに始め、窓が閉じたとき（<code>tebunko/ui/shell/closing.ps1</code> の <code>Add_Closed</code>）に <code>stopTimerHeartbeat</code> で止める）。</p>
+<p>UI オートメーションの問い合わせ（画面のテストの道具・画面読み上げ・RPA など）が続くと、画面の <code>DispatcherTimer</code> が<strong>全部止まり、問い合わせが止んでも止まったままになる</strong>ことがある（検索の結果が途中の件数のまま増えない・進み具合が動かない）。上のツールチップの表示時間も、同じく全部を止める元だった（そちらは表示時間を有限にして起こさない。見張りは、どちらの元にも効く安全網として残す）。これを見張りで戻す（<code>startTimerHeartbeat</code>。<code>tebunko/ui/shell/services.ps1</code> が起動のときに始め、窓が閉じたとき（<code>tebunko/ui/shell/closing.ps1</code> の <code>Add_Closed</code>）に <code>stopTimerHeartbeat</code> で止める）。</p>
 <ul>
 <li>心拍のタイマー（<code>newTimer</code>。1 秒）が、最後に Tick した時刻を控える。時刻は <code>Stopwatch</code> のミリ秒で持つ（時計を合わせ直しても狂わない）。</li>
 <li>画面の外のスレッド（タイマーの見張り。<a href="../../structure/threads/#スレッドの一覧">スレッドの一覧</a>）が 1 秒ごとに、画面のスレッドへ確かめの仕事を積む（<code>Dispatcher.BeginInvoke</code>。優先度 Normal。前の仕事が終わるまで次を積まない）。確かめの仕事は画面のスレッドで動く。</li>
