@@ -38,7 +38,7 @@ function showIndexingPanel {
     $ui.IndexingProgressEta.Text = ""
     $ui.IndexingProgressDetail.Text = "更新するファイルを確認しています。"
     $ui.IndexingStopButton.Visibility = "Visible"
-    $ui.IndexingStopButton.IsEnabled = $true
+    setIndexingStopping $false
     $ui.IndexingSearchButton.Visibility = "Collapsed"
     $taskbar.ProgressState = "Indeterminate"
 }
@@ -266,7 +266,7 @@ function confirmIndexingTargets {
     if ($null -eq $answer) {
         # 取りやめ。インデクサは何も取り込まずに終わる
         $script:indexingCanceledAtConfirm = $true
-        $ui.IndexingStopButton.IsEnabled = $false
+        setIndexingStopping $true
         $ui.IndexingProgressText.Text = "更新を取りやめています…"
         $ui.IndexingProgressDetail.Text = ""
         answerIndexingPlan $channel $null
@@ -403,9 +403,23 @@ function stopIndexing {
         return
     }
     requestIndexingStop $script:indexingSession.Channel
-    $ui.IndexingStopButton.IsEnabled = $false
+    setIndexingStopping $true
     $ui.IndexingProgressDetail.Text = "中止しています…（取り込みを止めて、取り込めた分をまとめています）"
     showIndexingWait "Stopping"
+}
+
+# 中止を頼んだあとか（［中止］に最後に当てた可否の裏返し）。進み具合の表示が、止めている間の文を上書きしないために見る。
+# 部品の IsEnabled から読まない（読むのは画面の都合で変わり得る実効値のため。docs/design/gui/implementation.md「画面層の決まり」）
+$script:indexingStopping = $false
+
+function setIndexingStopping {
+    # 中止を頼んだか（$true で［中止］を押せなくする）を、［中止］の可否と状態の両方に当てる
+    param (
+        [bool]$stopping
+    )
+
+    $script:indexingStopping = $stopping
+    $ui.IndexingStopButton.IsEnabled = !$stopping
 }
 
 # 中止を待つ間のダイアログ（shared\ui\shell.ps1 の showWaitDialog）。Stopping（［中止］のあと）と CloseWait（閉じるときの待ち）の 1 つだけを出す
@@ -490,7 +504,7 @@ function updateIndexingProgress {
     } catch {
         return
     }
-    $stopping = !$ui.IndexingStopButton.IsEnabled
+    $stopping = $script:indexingStopping
     if (-not $script:indexTraceProgress) {
         $script:indexTraceProgress = $true
         markTrace "index" "最初の進み具合"

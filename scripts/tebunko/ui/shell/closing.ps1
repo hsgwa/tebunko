@@ -51,7 +51,7 @@
         $script:closeWaiting = $true
         try { $script:indexingTimer.Stop() } catch { }
         try { $script:indexingSession.Stop() } catch { }
-        try { $ui.IndexingStopButton.IsEnabled = $false } catch { }
+        try { setIndexingStopping $true } catch { }
         try { $ui.IndexingProgressText.Text = "更新を止めています…" } catch { }
         try { $ui.IndexingProgressDetail.Text = "読み取り中のファイルが終わると、画面を閉じます。" } catch { }
         try { setStatus "更新を止めてから閉じます…" } catch { }
