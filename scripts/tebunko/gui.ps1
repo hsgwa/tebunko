@@ -21,6 +21,9 @@ try {
     initTrace $script:traceSpec $(if ($script:traceSpec) { [System.Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime().Ticks } else { 0 })
     markTrace "startup" "01 PowerShell の起動"
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
+    # ツールチップの表示時間の既定を有限にする。部品を作る前（起動中の表示より前）に呼ぶ（docs/design/gui/responsiveness.md「ツールチップの表示時間」）
+    . ([WildcardPattern]::Escape("$PSScriptRoot\..\shared\ui\tooltip_duration.ps1".Replace('`', '``')))
+    $toolTipShowDurationFailure = setToolTipShowDurationDefault
 
     # ---- 起動中の表示 ----
     # スクリプトの読み込みに数秒かかるため、先に小さなウィンドウ（xaml\splash.xaml）を出して、起動していることを知らせる。
@@ -52,6 +55,9 @@ try {
     . ([WildcardPattern]::Escape("$PSScriptRoot\ui\index\index_types.ps1".Replace('`', '``')))
     . ([WildcardPattern]::Escape("$PSScriptRoot\..\shared\ui\app_host.ps1".Replace('`', '``')))
     setGuiErrorLogSource { getToolGuiErrorLogFile } { getToolGuiErrorLogHeader }
+    if ($toolTipShowDurationFailure) {
+        writeErrorLog "ツールチップの表示時間の既定を変えられませんでした" $null @($toolTipShowDurationFailure)
+    }
     . ([WildcardPattern]::Escape("$PSScriptRoot\..\shared\ui\trimmed_tooltip.ps1".Replace('`', '``')))
     stepSplash 50
 
