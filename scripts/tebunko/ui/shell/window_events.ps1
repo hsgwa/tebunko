@@ -27,7 +27,7 @@
         if (!$script:startupLoaded) {
             return
         }
-        if (!(testIndexReadAllowed ([bool]$script:workspaceMoving))) {
+        if (!(testIndexReadAllowed (testJobFlag "Moving"))) {
             return
         }
         safe {
@@ -84,7 +84,7 @@
         # Alt などが混ざったキーは、これまでどおり扱わない
         $others = $modifiers -band (-bnot ([System.Windows.Input.ModifierKeys]::Control -bor [System.Windows.Input.ModifierKeys]::Shift))
         if ($others -ne 0) { return }
-        if (!(testMainContentOperable ([bool]$script:workspaceMoving))) {
+        if (!(testMainContentOperable (testJobFlag "Moving"))) {
             # ワークスペースの中身を移している間は、窓のキー（Ctrl+Tab・F5・Ctrl+F など）を受けない
             $e.Handled = $true
             return

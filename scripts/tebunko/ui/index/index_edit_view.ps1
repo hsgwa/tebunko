@@ -189,6 +189,36 @@ function getIndexJobBlocker {
     return ""
 }
 
+function getJobGates {
+    # 画面をまたぐ仕事の旗（shell\app_flags.ps1 の getJobFlags の写し）とインデックス作成中かから、操作の可否をまとめて決める。
+    #   Blocker: 動いている処理の名前（getIndexJobBlocker。空なら操作してよい）。作成の前の確かめ中と extraIndexing も「インデックス作成中」とみなす
+    #   ReadAllowed・ContentOperable: testIndexReadAllowed・testMainContentOperable の答え
+    #   IndexingStartAllowed: インデックス作成を始めてよいか（startIndexing の入口。作成中・作成の前の確かめ中・インデックス名の決定中だけで断る）
+    #   OtherJobRunning: 作成のほかの仕事の旗が 1 つでも上がっているか（［すべて更新］を押せなくする）
+    #   Flags: 受け取った旗
+    param (
+        [hashtable]$jobs,          # Preparing・IndexStore・Archive・Naming・Moving（どれも [bool]）
+        [bool]$indexing,           # インデックス作成中（isIndexing）
+        [bool]$extraIndexing = $false,
+        [bool]$indexerUnchecked = $false
+    )
+
+    $preparing = [bool]$jobs.Preparing
+    $indexStore = [bool]$jobs.IndexStore
+    $archive = [bool]$jobs.Archive
+    $naming = [bool]$jobs.Naming
+    $moving = [bool]$jobs.Moving
+    $indexingOrPreparing = $indexing -or $preparing
+    return @{
+        Blocker              = (getIndexJobBlocker ($indexingOrPreparing -or $extraIndexing) $indexStore $archive $naming $moving $indexerUnchecked)
+        ReadAllowed          = (testIndexReadAllowed $moving)
+        ContentOperable      = (testMainContentOperable $moving)
+        IndexingStartAllowed = -not ($indexingOrPreparing -or $naming)
+        OtherJobRunning      = $indexStore -or $archive -or $preparing -or $naming -or $moving
+        Flags                = $jobs
+    }
+}
+
 function testIndexReadAllowed {
     # インデックス・設定を読む操作（検索を始める・F5 で読み直す・窓を前に出したときの読み直し）をしてよいか。
     # ワークスペースの中身を移している間は、移動元と移動先の両方を移す側が使っているため、キー操作でも始めない

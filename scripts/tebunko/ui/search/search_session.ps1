@@ -11,7 +11,7 @@ $script:tsvCache = newTsvTextCache
 $script:searchService = newSearchService $script:tsvCache
 
 function startSearch {
-    if (!(testIndexReadAllowed ([bool]$script:workspaceMoving))) {
+    if (!(testIndexReadAllowed (testJobFlag "Moving"))) {
         # ワークスペースの中身を移している間は始めない（待つ間のダイアログの裏でも、Enter・F5 は本体に届く）
         return
     }

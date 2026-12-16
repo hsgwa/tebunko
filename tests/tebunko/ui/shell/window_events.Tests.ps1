@@ -2,6 +2,8 @@
 # 関数だけをファイルから取り出し、読み直しや画面の部品は呼ばれた順を残す偽物にする。
 BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\load.ps1"
+    . "${scriptsDir}\tebunko\ui\shell\app_flags.ps1"
+    initAppFlagsState   # 仕事の旗の入れ物（どれも下りた状態）
     . "${scriptsDir}\tebunko\ui\index\index_edit_view.ps1"
     Add-Type -AssemblyName PresentationCore, WindowsBase
 
@@ -38,7 +40,7 @@ Describe "onWindowActivated" -Tag Unit {
     BeforeEach {
         $global:activatedLog = New-Object System.Collections.Generic.List[string]
         $script:startupLoaded = $true
-        $script:workspaceMoving = $false
+        setJobFlag "Moving" $false
         $script:savedTargets = ""
         $global:targetsKey = ""
         $global:signals = @{ settings = $false; status = $false }
@@ -58,7 +60,7 @@ Describe "onWindowActivated" -Tag Unit {
         @{ name = "ワークスペースを移している間"; moving = $true; loaded = $true }
         @{ name = "起動時の読み込みが済むまで"; moving = $false; loaded = $false }
     ) {
-        $script:workspaceMoving = $moving
+        setJobFlag "Moving" $moving
         $script:startupLoaded = $loaded
         onWindowActivated
         @($global:activatedLog).Count | Should -Be 0
@@ -168,12 +170,12 @@ Describe "onWindowPreviewKeyDown" -Tag Unit {
     BeforeEach {
         $global:activatedLog = New-Object System.Collections.Generic.List[string]
         $global:shortcutHandled = $true
-        $script:workspaceMoving = $false
+        setJobFlag "Moving" $false
         $script:fakeKey = [pscustomobject]@{ Key = "Tab"; Handled = $false }
     }
 
     It "ワークスペースを移している間は、キーを捨て（Handled）、ショートカットを呼ばない" {
-        $script:workspaceMoving = $true
+        setJobFlag "Moving" $true
         onWindowPreviewKeyDown $null $script:fakeKey ([System.Windows.Input.ModifierKeys]::Control)
         $script:fakeKey.Handled | Should -BeTrue
         @($global:activatedLog).Count | Should -Be 0
@@ -193,7 +195,7 @@ Describe "onWindowPreviewKeyDown" -Tag Unit {
     }
 
     It "Alt が混ざったキーは、移している間でも触らない（窓を閉じる Alt+F4 を止めない）" {
-        $script:workspaceMoving = $true
+        setJobFlag "Moving" $true
         onWindowPreviewKeyDown $null $script:fakeKey ([System.Windows.Input.ModifierKeys]::Alt)
         $script:fakeKey.Handled | Should -BeFalse
         @($global:activatedLog).Count | Should -Be 0
