@@ -2,7 +2,9 @@
 #   Unit   … 理由・時間の項目の作り方、セルごとの比べ方、記録の書き読み
 #   Io     … 今の道（Excel）を試験ブックの答え（tests\testdata\xlsx_answers\save）に差し替えて回す。C# の部品（DLL）のある run だけ。
 #            冊数と Excel に回す理由が、試験ブックの期待の表（manifest.tsv。C# のブックの読み手のテスト native_xlsx.Tests.ps1 と同じ表）から
-#            数えたものと同じこと・字の違いの数え方・続きから回せること・記録にセルの値・シート名・ファイル名・書式コードの中身・パスが入らないこと
+#            数えたものと同じこと・字の違いの数え方・続きから回せること・記録にセルの値・シート名・ファイル名・書式コードの中身・パスが入らないこと。
+#            合成の試験ブックの山（corpus/。tools\fetch_xlsx_corpus.ps1 で取ってくる）が無い手元では、前からある試験ブックだけで回す
+#            （「山を取ってある」の It が知らせる。CI では失敗）
 #   Office … 今の道を本物の Excel で回し、試験ブックで字の不一致が 0（Excel と DLL のある機械で
 #            `.\tests\run.ps1 -Tag Office -Path tests\tools\compare_xlsx_paths.Tests.ps1`）
 BeforeDiscovery {
@@ -15,21 +17,28 @@ BeforeAll {
     . "$PSScriptRoot\..\helpers\xlsx_manifest.ps1"
     $script:answersDir = "${testDataDir}\xlsx_answers"
     # 回す試験ブック（manifest の行）。システムの長い日付のブック（pclocale）は、読めるかが PC の地域の設定で変わるので外す。
-    # 今の道を答えに差し替えるので、C# が読むブックは save\ の答えのあるものだけ（揮発性の関数のブックは答えが無い）
-    $script:shadowRows = @((readXlsxManifest $answersDir) | Where-Object { $_.Flags -notcontains "pclocale" -and ($_.Expect -eq "reroute" -or $_.Answers -contains "save") })
+    # 今の道を答えに差し替えるので、C# が読むブックは save\ の答えのあるものだけ（揮発性の関数のブックは答えが無い）。
+    # 合成の試験ブックの山が無ければ、corpus/ の行を除く
+    $script:shadowRows = @(selectXlsxRows (readXlsxManifest $answersDir) (getXlsxCorpusState) |
+            Where-Object { $_.Flags -notcontains "pclocale" -and ($_.Expect -eq "reroute" -or $_.Answers -contains "save") })
+    # ブックの名前（答えのフォルダの名前）→ ブックと答えのある置き場
+    $script:bookRoots = @{}
+    foreach ($row in $shadowRows) { $bookRoots[$row.Name] = $row.Root }
 
     # 回す試験ブックを 1 つのフォルダに写す
     function script:newTestBooks {
         $dir = Join-Path $TestDrive ("books_" + [guid]::NewGuid().ToString("N").Substring(0, 6))
         [void][System.IO.Directory]::CreateDirectory($dir)
-        foreach ($row in $shadowRows) { Copy-Item -LiteralPath (Join-Path $answersDir $row.Book) -Destination $dir }
+        foreach ($row in $shadowRows) { Copy-Item -LiteralPath (Join-Path $row.Root $row.Book) -Destination $dir }
         return $dir
     }
 
-    # 今の道の代わりに、答え（save\<ブック>\<インデックスのファイル名>）をインデックスのファイル名 → 中身で返す。中身のあるシートが無いブックは空
+    # 今の道の代わりに、答え（<置き場>\save\<ブック>\<インデックスのファイル名>）をインデックスのファイル名 → 中身で返す。中身のあるシートが無いブックは空
     function script:readAnswerTexts([string]$bookPath) {
         $texts = @{}
-        $dir = Join-Path $answersDir ("save\" + [System.IO.Path]::GetFileNameWithoutExtension($bookPath))
+        $name = [System.IO.Path]::GetFileNameWithoutExtension($bookPath)
+        $root = $(if ($bookRoots.ContainsKey($name)) { $bookRoots[$name] } else { $answersDir })
+        $dir = Join-Path $root "save\$name"
         if (!(Test-Path -LiteralPath $dir)) { return $texts }
         foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter *.tsv)) {
             $texts[$file.Name] = ([System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)) -replace "`r`n$", ""
@@ -161,6 +170,10 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
         $script:nativeCoreDisabled = $script:savedDisabled
     }
 
+    It "合成の試験ブックの山（tebunko-perfdata の xlsx_answers）を取ってある（無い手元では corpus/ のブックを飛ばす）" {
+        assertXlsxCorpus
+    }
+
     It "試験ブック全部で、字の不一致が 0（Excel 以外の道具が作ったブックの数式は例外に数える）" {
         $full["全体:ブック"].ブック | Should -Be $shadowRows.Count
         $full["全体:C# で読んだブック"].ブック | Should -Be $expectedRead
@@ -281,7 +294,8 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
                 $zip.Dispose()
             }
         }
-        foreach ($tsv in @(Get-ChildItem -LiteralPath "$answersDir\save" -Recurse -Filter *.tsv)) {
+        $saveDirs = @($shadowRows | ForEach-Object { Join-Path $_.Root "save" } | Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ })
+        foreach ($tsv in @(Get-ChildItem -LiteralPath $saveDirs -Recurse -Filter *.tsv)) {
             [void]$secrets.Add($tsv.BaseName)
             foreach ($line in [System.IO.File]::ReadAllLines($tsv.FullName, [System.Text.Encoding]::UTF8)) {
                 foreach ($cell in @(splitTsvCells $line)) { [void]$secrets.Add($cell) }
@@ -293,7 +307,9 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
         foreach ($secret in $secrets) {
             # 数字と記号だけの字・1 文字の字は、数の列や項目の語と見分けられないので外す
             if ($secret.Length -lt 2 -or $secret -notmatch '[\p{L}]') { continue }
-            if ($vocabulary.Contains($secret) -and $secret -cmatch '^(strict|[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}・]{2,4})$') { continue }
+            # 合成の試験ブックの字のうち、記録の決まった語に含まれてしまうもの（書式コードの部品 dd・ee・ge は hidden-active-sheet・sheet-type・
+            # fractionlarge に、表の隅の見出し format と組み込みの番号の見出し builtin:2 は unsupported-format: builtin:23 に含まれる）も外す
+            if ($vocabulary.Contains($secret) -and $secret -cmatch '^(strict|format|builtin:\d{1,3}|[a-z]{2}|[\p{IsCJKUnifiedIdeographs}\p{IsHiragana}\p{IsKatakana}・]{2,4})$') { continue }
             $checked++
             $text.Contains($secret) | Should -BeFalse -Because "「$secret」を記録に書かない"
         }

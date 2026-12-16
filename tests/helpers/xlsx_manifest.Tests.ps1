@@ -31,6 +31,16 @@ Describe "readXlsxManifest" -Tag Unit {
         ($rows[1].FindMiss -join "|") | Should -Be "*"
     }
 
+    It "corpus/ の行の置き場は合成の山のフォルダ、ほかの行は manifest のフォルダ（合成の山の既定は getXlsxCorpusDir）" {
+        $dir = writeManifest @(
+            "books/a.xlsx`tread`t-`tsave`t-`t-`tlegacy`t-`t-`t-",
+            "corpus/c.xlsx`tread`t-`tsave,local`t-`t-`tzip`tx`tval.y`t-")
+        $corpusDir = Join-Path $TestDrive "perfdata\xlsx_answers"
+        $rows = readXlsxManifest $dir $corpusDir
+        @($rows | ForEach-Object { "$($_.Name):$($_.Corpus):$($_.Root)" }) | Should -Be @("a:False:$dir", "c:True:$corpusDir")
+        (readXlsxManifest $dir)[1].Root | Should -Be (getXlsxCorpusDir)
+    }
+
     It "同じ book の行が 2 つあれば、行の番号を添えて例外にする" {
         $dir = writeManifest @("books/a.xlsx`tread`t-`t-`t-`t-`tlegacy`t-`t-`t-", "books/a.xlsx`tread`t-`t-`t-`t-`tlegacy`t-`t-`t-")
         { readXlsxManifest $dir } | Should -Throw "*3 行目*books/a.xlsx*2 行目*"
@@ -44,6 +54,84 @@ Describe "readXlsxManifest" -Tag Unit {
     ) {
         $dir = writeManifest @("books/a.xlsx`t$value`t-`t-`t-`t-`tlegacy`t-`t-`t-")
         { readXlsxManifest $dir } | Should -Throw "*2 行目*expect「$value」*"
+    }
+}
+
+Describe "合成の試験ブックの山の行と置き場" -Tag Unit {
+    BeforeAll {
+        $script:rows = @(
+            @{ Book = "books/a.xlsx"; Name = "a"; Corpus = $false; Root = "C:\Users\test\tebunko\xlsx_answers" }
+            @{ Book = "corpus/c.xlsx"; Name = "c"; Corpus = $true; Root = "C:\Users\test\perfdata\xlsx_answers" }
+            @{ Book = "reroute/b.xlsx"; Name = "b"; Corpus = $false; Root = "C:\Users\test\tebunko\xlsx_answers" }
+        )
+    }
+
+    It "山が<label>なら、<expected> の行を返す" -TestCases @(
+        @{ label = "ある"; present = $true; expected = "a|c|b" }
+        @{ label = "無い"; present = $false; expected = "a|b" }
+    ) {
+        param ($present, $expected)
+        (@(selectXlsxRows $rows @{ Present = $present }) | ForEach-Object { $_.Name }) -join "|" | Should -Be $expected
+    }
+
+    It "置き場ごとに、行を表の順でまとめる（tebunko と合成の山）" {
+        $places = @(getXlsxPlaces $rows)
+        @($places | ForEach-Object { "$($_.Place)=$((@($_.Rows | ForEach-Object { $_.Name })) -join ',')" }) | Should -Be @("tebunko=a,b", "合成の山=c")
+        $places[1].Dir | Should -Be "C:\Users\test\perfdata\xlsx_answers"
+    }
+
+    It "山の状態が <label> なら、テストでの扱いは <action>" -TestCases @(
+        @{ label = "ある"; state = @{ Present = $true; Required = $true; Stale = "" }; action = "ok" }
+        @{ label = "手元で無い"; state = @{ Present = $false; Required = $false; Stale = "" }; action = "skip" }
+        @{ label = "CI で無い"; state = @{ Present = $false; Required = $true; Stale = "" }; action = "fail" }
+        @{ label = "取ってきたコミットが pin と違う"; state = @{ Present = $true; Required = $false; Stale = ('d' * 40) }; action = "fail" }
+    ) {
+        param ($state, $action)
+        getXlsxCorpusAction $state | Should -Be $action
+    }
+}
+
+Describe "合成の試験ブックの山の状態" -Tag Io {
+    BeforeAll {
+        $script:savedCorpusEnv = $env:TEBUNKO_XLSX_CORPUS
+        $script:savedActions = $env:GITHUB_ACTIONS
+        $script:pinCommit = 'e' * 40
+        $script:pinPath = Join-Path $TestDrive "xlsx_corpus.pin"
+        [System.IO.File]::WriteAllText($pinPath, "repository https://example.com/perfdata.git`r`ncommit $pinCommit`r`n")
+    }
+    AfterAll {
+        $env:TEBUNKO_XLSX_CORPUS = $savedCorpusEnv
+        $env:GITHUB_ACTIONS = $savedActions
+    }
+
+    It "置き場（TEBUNKO_XLSX_CORPUS）に山が<label>なら、Present は <present>・知らせは「<message>」（取ってきたコミットとは比べない）" -TestCases @(
+        @{ label = "ある"; make = $true; ci = ""; present = $true; message = "" }
+        @{ label = "無い（手元）"; make = $false; ci = ""; present = $false; message = "*corpus/ のブックを飛ばします*fetch_xlsx_corpus.ps1*" }
+        @{ label = "無い（CI）"; make = $false; ci = "true"; present = $false; message = "*ありません*CI では*fetch_xlsx_corpus.ps1*" }
+    ) {
+        param ($make, $ci, $present, $message)
+        $root = Join-Path $TestDrive ("perfdata_" + [guid]::NewGuid().ToString("N").Substring(0, 6))
+        if ($make) { [void][System.IO.Directory]::CreateDirectory((Join-Path $root "xlsx_answers\corpus")) }
+        $env:TEBUNKO_XLSX_CORPUS = $root
+        $env:GITHUB_ACTIONS = $ci
+        $state = getXlsxCorpusState
+        $state.Dir | Should -Be (Join-Path $root "xlsx_answers")
+        $state.Present | Should -Be $present
+        $state.Required | Should -Be ($ci -eq "true")
+        $state.Stale | Should -Be ""
+        $state.Message | Should -BeLike $(if ($message) { $message } else { "" })
+    }
+
+    It "取ってきたフォルダのコミットが<label>なら、<expected>" -TestCases @(
+        @{ label = "pin と同じ"; head = ('e' * 40); expected = "空文字" }
+        @{ label = "pin と違う"; head = ('f' * 40); expected = "そのコミット" }
+        @{ label = "分からない（ブランチ）"; head = "ref: refs/heads/main"; expected = "空文字" }
+    ) {
+        param ($head, $expected)
+        $fetchDir = Join-Path $TestDrive ("fetch_" + [guid]::NewGuid().ToString("N").Substring(0, 6))
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $fetchDir ".git"))
+        [System.IO.File]::WriteAllText((Join-Path $fetchDir ".git\HEAD"), "$head`n")
+        getXlsxCorpusStale $fetchDir $pinPath | Should -Be $(if ($expected -eq "そのコミット") { $head } else { "" })
     }
 }
 

@@ -29,6 +29,8 @@
 #     single_script_guard.ps1・single_script_license.ps1 は new_single_script も
 #   - tools/isolation/*.ps1（既定のワークスペースを守る共通の関数）は tests/tools/run_isolated.Tests.ps1
 #   - tests/testdata/scrub_personal.ps1 は tests/testdata/scrub_personal.Tests.ps1
+#   - 合成の .xlsx の試験ブックの山のコミットの固定（tests/testdata/xlsx_corpus.pin）は、山を読むテスト（ブックの読み手の表 native_xlsx・
+#     試験ブックと答えの xlsx_answers・影の運転の compare_xlsx_paths・山を作る道具の make_xlsx_corpus）
 #   - .md と docs/ の中は links（リンク先のファイル・見出し）
 #   - 次のものは、どのテストに効くか分からないため速いテスト（Unit・Meta）を全部流す
 #     対応するテストが無い・消した scripts/ の .ps1、tests/ の上のどれにも当たらないもの（run.ps1・helpers・testdata など）
@@ -136,6 +138,14 @@ function selectCommitTests([string[]]$files, [string]$root) {
         }
         if ($file -ieq "tests/testdata/scrub_personal.ps1") {
             & $add "tests/testdata/scrub_personal.Tests.ps1"
+            continue
+        }
+        # 合成の .xlsx の試験ブックの山のコミットを変えたら、取ってきた山を読むテストを流す
+        if ($file -ieq "tests/testdata/xlsx_corpus.pin") {
+            & $add "tests/tebunko/core/native_xlsx.Tests.ps1"
+            & $add "tests/tebunko/indexer/xlsx_answers.Tests.ps1"
+            & $add "tests/tools/compare_xlsx_paths.Tests.ps1"
+            & $add "tests/testdata/make_xlsx_corpus.Tests.ps1"
             continue
         }
         if ($file -match '^tests/') {
