@@ -531,6 +531,9 @@ if ($ingestResult) {
         addMetric "ingest_per_file_ms" "" $stat.ToLower() $ingestResult.PerFileMs[$stat] "ms"
         foreach ($ph in $ingestResult.PhaseSeconds) { addMetric "ingest_phase_seconds" $ph.Phase $stat.ToLower() $ph.Stats[$stat] "s" }
     }
+    # メモリ: プロセスのワーキングセットのピーク（全回の最大）と、全体の時間が中央値の回の段階ごとの最大（取り込みの段階の値が読み手の分）
+    addMetric "ingest_peak_working_set_mb" "" "max" $ingestResult.PeakWorkingSetMB "MB"
+    foreach ($p in @($ingestResult.Resources)) { addMetric "ingest_phase_working_set_max_mb" $p.Phase "max" $p.WorkingSetMaxMB "MB" }
 }
 if ($indexResult -and $indexResult.Pack) {
     addMetric "index_seconds" "" "value" $indexResult.Pack.Seconds "s"
