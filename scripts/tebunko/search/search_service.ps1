@@ -45,7 +45,7 @@ ${searchServiceScript} = {
         foreach ($request in $requests.GetConsumingEnumerable()) {
             if ($request.Kind -eq "Export") {
                 # 結果の書き出し。溢れ（検索の続きの置き場所）には触らず、キャッシュも縮めない
-                invokeSearchExport $request
+                invokeSearchExportTraced $request
                 continue
             }
             $requestRoot = try { [Workspace]::new($request.WorkDir).TmpRoot } catch { $null }

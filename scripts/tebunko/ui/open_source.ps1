@@ -838,14 +838,19 @@ function showInExplorer {
 }
 
 function copySelectedRows {
+    # 選んでいる行をクリップボードに写す。処理の記録（区分 result）の区切りを、行を集める（getSelectedRows）→ 文字にする → 写す の境目に置く
     $rows = getSelectedRows
     if ($rows.Count -eq 0) {
+        writeResultTrace
         return
     }
     $result = toSearchResultLines $rows
     $text = ((@($result.Header) + $result.Lines.ToArray()) -join "`r`n") + "`r`n"
+    markTrace "result" "コピー: 文字にし終え（行の数 $($rows.Count)・文字の数 $($text.Length)）"
     [System.Windows.Clipboard]::SetText($text)
     setStatus "$($rows.Count) 行をコピーしました（Excel に貼り付けると、元の列の位置に並びます）"
+    markTrace "result" "コピー: 終わり"
+    writeResultTrace
 }
 
 function copySourcePath {
@@ -982,6 +987,8 @@ function startExport {
     updateExportButton
     setStatus (getExportWritingText 0)
     $script:exportTimer.Start()
+    # 出力の準備（getExportHits）の区切りを書く（書き出しそのものは、司令のスレッドが区分 export に書く）
+    writeResultTrace
 }
 
 function clickExportButton {

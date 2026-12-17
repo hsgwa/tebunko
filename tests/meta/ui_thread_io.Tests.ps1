@@ -73,6 +73,9 @@ BeforeAll {
         @{ File = "index_archive.ps1"; Function = "startIndexArchiveJob"; Call = "writeTrace"; Count = 2; Reason = "処理の記録（trace.ps1。環境変数 TEBUNKO_TRACE を付けたときだけ、区分ごとに 1 回の区間が終わった時に、ワークスペースの trace フォルダへ小さな TSV を 1 回足す。ネットワークのワークスペースには書かない。付けなければ何もしない）" }
         @{ File = "settings.ps1"; Function = "finishWorkspaceMove"; Call = "writeTrace"; Reason = "処理の記録（trace.ps1。環境変数 TEBUNKO_TRACE を付けたときだけ、区分ごとに 1 回の区間が終わった時に、ワークスペースの trace フォルダへ小さな TSV を 1 回足す。ネットワークのワークスペースには書かない。付けなければ何もしない）" }
         @{ File = "indexing_tab.ps1"; Function = "finishIndexing"; Call = "writeTrace"; Reason = "処理の記録（trace.ps1。環境変数 TEBUNKO_TRACE を付けたときだけ、区分ごとに 1 回の区間が終わった時に、ワークスペースの trace フォルダへ小さな TSV を 1 回足す。ネットワークのワークスペースには書かない。付けなければ何もしない）" }
+        @{ File = "result_list.ps1"; Function = "writeResultTrace"; Call = "writeTrace"; Reason = "処理の記録（trace.ps1）の区分 result。TEBUNKO_TRACE に result を付けたときだけ、結果の表の操作（並べ替え・開閉・続き・すべて開く・出力の準備・コピー）と検索の終わりに、ワークスペースの trace フォルダへ小さな TSV を 1 回足す。ネットワークのワークスペースには書かない。付けなければ何もしない" }
+        @{ File = "index_tree.ps1"; Function = "setAllIndexChecked"; Call = "writeTrace"; Reason = "処理の記録（trace.ps1）の区分 target。TEBUNKO_TRACE に target を付けたときだけ、ツリーの全選択・全解除の終わりに、ワークスペースの trace フォルダへ小さな TSV を 1 回足す。ネットワークのワークスペースには書かない。付けなければ何もしない" }
+        @{ File = "index_list.ps1"; Function = "toggleAllIndexRows"; Call = "writeTrace"; Reason = "処理の記録（trace.ps1）の区分 target。TEBUNKO_TRACE に target を付けたときだけ、一覧の見出しの全選択の終わりに、ワークスペースの trace フォルダへ小さな TSV を 1 回足す。ネットワークのワークスペースには書かない。付けなければ何もしない" }
 
         # ---- tebunko/ui/workspace_jobs.ps1 ----
         @{ File = "workspace_jobs.ps1"; Function = "testStartupIndexExists"; Call = "testIndexExists"; Reason = "ローカルの場所だけ（ネットワークの場所は先に真を返し、呼ばない）" }

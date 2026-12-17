@@ -1793,7 +1793,7 @@ Describe "pumpSearch（検索スレッドのヒットを見出しに取り込む
         $tokens = $null
         $errors = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile("${scriptsDir}\tebunko\ui\search\search_session.ps1", [ref]$tokens, [ref]$errors)
-        $definitions = $ast.FindAll({ param ($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in @("pumpSearch", "showSearchProgress") }, $true)
+        $definitions = $ast.FindAll({ param ($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in @("pumpSearch", "afterPumpSearch", "showSearchProgress") }, $true)
         foreach ($definition in $definitions) { . ([scriptblock]::Create($definition.Extent.Text)) }
         ${searchPumpMilliseconds} = 60000
         $script:searchService = [pscustomobject]@{}
@@ -1961,5 +1961,30 @@ Describe "getExportHits（並べ替え・上限内は、行を作らず表の順
 
         "$($hit.RelDir)" | Should -Be $row.RelDir
         "$($hit.Line)" | Should -Be $row.Line
+    }
+}
+
+Describe "writeResultTrace（結果の表の処理の記録）" -Tag Io {
+    AfterEach {
+        initTrace ""
+    }
+
+    It "区分 result が切りなら、ほかの区分の控えがあってもファイルを作らない" {
+        $workspace = [pscustomobject]@{ TraceDir = (Join-Path $TestDrive "trace_off") }
+        initTrace "search"
+        markTrace "search" "ほかの区分"
+        markTrace "result" "切りの区分"
+        writeResultTrace
+        Test-Path -LiteralPath $workspace.TraceDir | Should -Be $false
+    }
+
+    It "区分 result が入りなら、控えを trace フォルダに書く" {
+        $workspace = [pscustomobject]@{ TraceDir = (Join-Path $TestDrive "trace_on") }
+        initTrace "result"
+        markTrace "result" "並べ替え: 始め"
+        writeResultTrace
+        $files = @(Get-ChildItem -LiteralPath $workspace.TraceDir -Filter "*.tsv")
+        $files.Count | Should -Be 1
+        [System.IO.File]::ReadAllText($files[0].FullName) | Should -Match "result`t並べ替え: 始め"
     }
 }
