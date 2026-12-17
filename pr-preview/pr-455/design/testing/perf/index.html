@@ -4724,10 +4724,10 @@
 </ul>
 </li>
 <li>大きい .xlsx の取り込み … <code>xlsx_big</code> が <code>1</code> で、<code>base_ref</code> が空のときだけ。C# の部品のブックの読み手はシートの部品を丸ごと文字列にして読むので、取り込みは小さい上限（部品 1 つと 1 冊の合計の展開後の大きさ。<code>getXlsxNativeReadLimits</code>）を渡し、超えたブックを Excel に回す（<a href="../../indexing/excel/">Excel の取り込み</a>）。その上限に近いブックを読み取りのスレッドが同時に読んだときの、取り込みのプロセスのメモリのピークを測る<ul>
-<li><code>tools/perf/new_xlsx_big_data.ps1</code> が、測る ref の上限の 9 割に近いブックを ZIP から組み立てる（Office は使わない）。シートの数は 合計の上限 ÷ 部品の上限 の切り捨てで、どのシートの部品も 部品の上限 × 0.9 を超えない所まで行を足す（残りの小さな部品を足しても合計の上限を超えない）。どちらの形も Excel が保存したブックと同じ作り（セルの番地・スタイル・calcPr・作ったアプリ）で、C# の読み手が Excel に回さない形だけを使う</li>
+<li><code>tools/perf/new_xlsx_big_data.ps1</code> が、測る ref の上限の 9 割に近いブックを ZIP から組み立てる（Office は使わない）。シートの数は 合計の上限 ÷ 部品の上限 の切り捨てで、どのシートの部品も 部品の上限 × 0.9 を超えない所まで行を足す（残りの小さな部品を足しても合計の上限を超えない）。上限に 1 冊の読んだ字の量（<code>TextMaxChars</code>）がある版では、行ごとの字の量の上の見積もりで、1 冊の読んだ字もその 0.9 倍を超えない所までにする（共有文字列を繰り返し指す形は、XML の大きさより先にこちらで決まる）。どちらの形も Excel が保存したブックと同じ作り（セルの番地・スタイル・calcPr・作ったアプリ）で、C# の読み手が Excel に回さない形だけを使う</li>
 <li>numbers … どのセルも数値（1 行 10 セル。表示形式なし・桁区切り・小数 2 桁・百分率）</li>
 <li>strings … どのセルも共有文字列を指す（1 行 8 セル。1,000 種類の文字列を順に繰り返し指すので、読んだ字がシートの部品より大きくなる）</li>
-<li>形ごとに 6 冊（1 冊目の写し。読み取りのスレッドの数より多くし、全部のスレッドが同時に大きいブックを読むようにする）を、<code>measure_perf.ps1 -Office -Repeat 1</code> で 1 回取り込む（見出しの名前・artifact は <code>xlsx-big-&lt;形&gt;</code>、<code>metrics.csv</code> の指標の名前は <code>xlsx_big_&lt;形&gt;_ingest_</code>）。メモリのピークは、その節の「取り込みのリソース」（計測のプロセスのワーキングセットのピークと、段階ごとの最大）にある。C# の部品で読まなかったブックがあれば（上限が変わって Excel に回ったなど）、失敗にする</li>
+<li>形ごとに 6 冊（1 冊目の写し。読み取りのスレッドの数より多くし、全部のスレッドが同時に大きいブックを読むようにする）を、<code>measure_perf.ps1 -Office -Repeat 1</code> で 1 回取り込む（見出しの名前・artifact は <code>xlsx-big-&lt;形&gt;</code>、<code>metrics.csv</code> の指標の名前は <code>xlsx_big_&lt;形&gt;_ingest_</code>）。メモリのピークは、その節の「取り込みのリソース」（計測のプロセスのワーキングセットのピークと、段階ごとの最大）と、<code>metrics.csv</code> の <code>xlsx_big_&lt;形&gt;_ingest_peak_working_set_mb</code>（プロセスのピーク）・<code>xlsx_big_&lt;形&gt;_ingest_phase_working_set_max_mb</code>（段階ごとの最大。語の列に段階の名前。取り込みの段階の値が読み手の分）にある（ほかの取り込みの計測でも、名前の頭を除いて同じ指標が出る）。形ごとに全部を測り終えてから、C# の部品で読まなかったブックがあれば（上限が変わって Excel に回ったなど）、失敗にする</li>
 <li>作ったブックの作り（シート・行・セルの数、展開後とファイルの大きさ）は Summary の「大きい .xlsx の取り込み」の節と、artifact の <code>xlsx_big.md</code>・<code>xlsx_big.json</code>。合否・線は置かない</li>
 </ul>
 </li>
