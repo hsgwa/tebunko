@@ -830,9 +830,10 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         $script:savedDisabled = $script:nativeCoreDisabled
         $script:nativeCoreState = resolveNativeCore -dllPath (Join-Path "${scriptsDir}\native" "tebunko.core.dll") -disabled $false
         $script:nativeCoreDisabled = $false
-        # 答えを作った PC の地域の設定（システムの長い日付・時刻の形と地域の名前。製品は今のカルチャを C# に渡し、ja-JP でなければ C# は読まない）
+        # 答えを作った PC の地域の設定（ja-JP の既定の形。システムの長い日付・時刻の形と地域の名前。製品は今のカルチャから決めて C# に渡し、
+        # ja-JP の既定の形でなければ C# は読まない。getXlsxNativeCultureName）
         $script:savedCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
-        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP")
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP", $false)
         $script:answersDir = "${testDataDir}\xlsx_answers"
         ${tmpDir} = Join-Path $TestDrive "native_tmp"
         Mock getApp { throw "Excel は使わない" }
@@ -923,18 +924,24 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         Should -Invoke getApp -Times 0 -Exactly -Scope It
     }
 
-    It "PC の地域の設定が日本語（ja-JP）でなければ（<culture>）、C# は読まずに理由 locale で Excel の持ち主に回す" -TestCases @(
-        @{ culture = "en-US" }
-        @{ culture = "ja" }
+    It "PC の地域の設定が日本語（ja-JP）の既定の形でなければ（<name>）、C# は読まずに理由 locale で Excel の持ち主に回す" -TestCases @(
+        @{ name = "en-US"; culture = "en-US"; custom = $false; reason = "locale: en-US" }
+        @{ name = "ja"; culture = "ja"; custom = $false; reason = "locale: ja" }
+        @{ name = "ja-JP で短い日付の形を変えた"; culture = "ja-JP"; custom = $true; reason = "locale: ja-JP:custom" }
     ) {
-        param ($culture)
+        param ($name, $culture, $custom, $reason)
         $source = Join-Path $TestDrive "cond_format.xlsx"
         Copy-Item -LiteralPath (Join-Path $answersDir "books\cond_format.xlsx") -Destination $source -Force
         $script:rerouteLogs = New-Object System.Collections.Generic.List[string]
         Mock writeIndexerLog { $script:rerouteLogs.Add($text) }
         $thread = [System.Threading.Thread]::CurrentThread
         $saved = $thread.CurrentCulture
-        $thread.CurrentCulture = [System.Globalization.CultureInfo]::new($culture)
+        $set = [System.Globalization.CultureInfo]::new($culture, $false)
+        if ($custom) {
+            $set = $set.Clone()
+            $set.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd"
+        }
+        $thread.CurrentCulture = $set
         try {
             $timing = @{ CopyMs = 0.0 }
             $caught = $null
@@ -944,7 +951,7 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         }
         $caught.Message | Should -Be ${officeRequiredMessage}
         $timing.NativeXlsx | Should -Be "locale"
-        $rerouteLogs -join "|" | Should -Be "    Excel で読みます（高速化モジュールで読めない作り: locale: $culture）"
+        $rerouteLogs -join "|" | Should -Be "    Excel で読みます（高速化モジュールで読めない作り: $reason）"
         @(Get-ChildItem -LiteralPath $tmpDir -Force).Count | Should -Be 0
     }
 

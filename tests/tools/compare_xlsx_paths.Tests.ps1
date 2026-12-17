@@ -51,7 +51,7 @@ BeforeAll {
         $thread = [System.Threading.Thread]::CurrentThread
         $saved = $thread.CurrentCulture
         try {
-            $thread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP")
+            $thread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP", $false)
             return (& $block)
         } finally {
             $thread.CurrentCulture = $saved

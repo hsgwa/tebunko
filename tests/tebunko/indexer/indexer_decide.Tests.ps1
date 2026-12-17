@@ -31,6 +31,38 @@ Describe "getExtractVersion" -Tag Unit {
     }
 }
 
+Describe "getXlsxNativeCultureName" -Tag Unit {
+    It "日本語（ja-JP）の既定の形なら ja-JP、ほかの地域の設定なら、その名前" {
+        getXlsxNativeCultureName ([System.Globalization.CultureInfo]::new("ja-JP", $false)) | Should -BeExactly "ja-JP"
+        getXlsxNativeCultureName ([System.Globalization.CultureInfo]::new("en-US", $false)) | Should -BeExactly "en-US"
+        getXlsxNativeCultureName ([System.Globalization.CultureInfo]::new("ja", $false)) | Should -BeExactly "ja"
+    }
+
+    It "ja-JP でも、利用者が <part> を変えていれば ja-JP:custom（C# は読まずに Excel に回す）" -TestCases @(
+        @{ part = "短い日付の形"; change = { param ($c) $c.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd" } }
+        @{ part = "短い時刻の形"; change = { param ($c) $c.DateTimeFormat.ShortTimePattern = "tt h:mm" } }
+        @{ part = "日付の区切り"; change = { param ($c) $c.DateTimeFormat.DateSeparator = "-" } }
+        @{ part = "午前の字"; change = { param ($c) $c.DateTimeFormat.AMDesignator = "AM" } }
+        @{ part = "暦"; change = { param ($c) $c.DateTimeFormat.Calendar = [System.Globalization.JapaneseCalendar]::new() } }
+        @{ part = "通貨記号"; change = { param ($c) $c.NumberFormat.CurrencySymbol = "円" } }
+        @{ part = "小数点"; change = { param ($c) $c.NumberFormat.NumberDecimalSeparator = "," } }
+        @{ part = "負の数の形"; change = { param ($c) $c.NumberFormat.NumberNegativePattern = 0 } }
+        @{ part = "桁の区切りの数"; change = { param ($c) $c.NumberFormat.NumberGroupSizes = [int[]]@(4) } }
+    ) {
+        param ($part, $change)
+        $culture = [System.Globalization.CultureInfo]::new("ja-JP", $false).Clone()
+        & $change $culture
+        getXlsxNativeCultureName $culture | Should -BeExactly "ja-JP:custom"
+    }
+
+    It "長い日付・時刻の形だけを変えたなら ja-JP（C# が受け取ってシステムの長い日付・時刻に使う）" {
+        $culture = [System.Globalization.CultureInfo]::new("ja-JP", $false).Clone()
+        $culture.DateTimeFormat.LongDatePattern = "yyyy'年'M'月'd'日' dddd"
+        $culture.DateTimeFormat.LongTimePattern = "tt h:mm:ss"
+        getXlsxNativeCultureName $culture | Should -BeExactly "ja-JP"
+    }
+}
+
 Describe "getIngestDecision（抽出版）" -Tag Unit {
     It "抽出版が空は 1 とみなす" {
         (getIngestDecision (newRow ${stateDone} -version "") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "outdated"

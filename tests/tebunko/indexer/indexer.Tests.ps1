@@ -1565,7 +1565,7 @@ Describe "indexer.ps1（.xlsx を C# の部品の読み手で取り込む。DLL 
     # （取り込みのスレッドは、作ったスレッドの地域の設定を受け継ぐ）
     BeforeAll {
         $script:savedCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
-        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP")
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP", $false)
         $source = Join-Path $TestDrive "ブック"
         [System.IO.Directory]::CreateDirectory("$source\資料") | Out-Null
         Copy-Item -LiteralPath "${testDataDir}\xlsx_answers\books\cond_format.xlsx" -Destination "$source\条件.xlsx"
