@@ -17,7 +17,7 @@
     # （docs/design/gui/responsiveness.md「タイマーが止まったときの見張り」）
     . ([WildcardPattern]::Escape("$TebunkoDir\..\shared\ui\timer_heartbeat_view.ps1".Replace('`', '``')))
     $writeLog = ${function:writeErrorLog}
-    startTimerHeartbeat $window.Dispatcher { param ([string]$line) & $writeLog "画面のタイマー" $null @($line) }.GetNewClosure()
+    startTimerHeartbeat $window.Dispatcher { param ([string]$line) & $writeLog "画面のタイマー" $null @($line) -kind 注意 }.GetNewClosure()
     # 画面から頼む短い仕事（startJob）のスレッド。長い仕事（件数の数え上げ等）の間もプレビューが待たないよう 2 つにする。
     # 各スレッドは最初の仕事の前に lib.ps1 を 1 回だけ読み込み、ワークスペースを決める
     # （docs/design/structure/threads.md「スレッドの一覧」）。

@@ -67,7 +67,7 @@
             param ($output, $errorText)
             $reason = if ($errorText) { [string]$errorText } elseif ($null -ne $output -and @($output).Count -gt 0 -and !$output[0].Ok) { [string]$output[0].Reason } else { "" }
             if ($reason) {
-                writeErrorLog "前の版が作った検索用のファイルを消せませんでした（起動時）" ([System.Management.Automation.ErrorRecord]::new([System.Exception]::new($reason), "OldSystemIndex", [System.Management.Automation.ErrorCategory]::NotSpecified, $null))
+                writeErrorLog "前の版が作った検索用のファイルを消せませんでした（起動時）" ([System.Management.Automation.ErrorRecord]::new([System.Exception]::new($reason), "OldSystemIndex", [System.Management.Automation.ErrorCategory]::NotSpecified, $null)) -kind 注意
             }
         } (getWorkspaceJobQueue @($workspace.Dir))
     }
