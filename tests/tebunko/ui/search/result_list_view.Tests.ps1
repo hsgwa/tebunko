@@ -499,6 +499,75 @@ Describe "sortFileGroups（ヒットが多いファイル）" -Tag Unit {
     }
 }
 
+Describe "sortGroupRows・sortGroupOrder（sortFileGroups を 2 つに分けた形）" -Tag Unit {
+    BeforeAll {
+        # 分ける前の sortFileGroups の本体の写し（分けた 2 つが同じ並びを返すかの見本。本体を直しても、ここは直さない）
+        function sortFileGroupsBefore {
+            param ($groups, [string]$property, [bool]$descending, [int]$limit = ${groupRowLimit})
+
+            $byValue = @{ Expression = $property; Descending = $descending }
+            $byOrder = @{ Expression = "Order"; Descending = $false }
+            $rowKeys = if ($property -eq "Location") { @($byValue, @{ Expression = "LineNumber"; Descending = $descending }, $byOrder) } else { @($byValue, $byOrder) }
+            foreach ($group in $groups) {
+                if ($group.HitCount -gt $limit) {
+                    continue
+                }
+                $sorted = @($group.Rows | Sort-Object $rowKeys)
+                $group.Rows.Clear()
+                $group.Rows.AddRange([object[]]$sorted)
+            }
+            $byFirst = @{ Expression = { if ($_.Rows.Count -gt 0) { $_.Rows[0].$property } }; Descending = $descending }
+            $sortedGroups = New-Object 'System.Collections.Generic.List[object]'
+            $sortedGroups.AddRange([object[]]@($groups | Sort-Object $byFirst, $byOrder))
+            return , $sortedGroups
+        }
+
+        function newSortSample {
+            # 大文字・小文字だけが違う値、同じ値、行の無いファイル、上限（3）を超えるファイルを含む見出しの並び
+            $groups = @(
+                (newTestGroup 0 @((newTestRow 0 "abc" 3 "Sheet1"), (newTestRow 1 "ABC" 3 "sheet1"), (newTestRow 2 "Abd" 1 "Sheet1")))
+                (newTestGroup 1 @((newTestRow 3 "abc" 2 "SHEET1"), (newTestRow 4 "abc" 2 "SHEET1")))
+                (newTestGroup 2 @((newTestRow 5 "b" 10 "a"), (newTestRow 6 "B" 9 "A"), (newTestRow 7 "b" 9 "a")))
+                (newTestGroup 3 @())
+                (newTestGroup 4 @((newTestRow 8 "z" 1 "Z"), (newTestRow 9 "a" 50 "a"), (newTestRow 10 "m" 4 "m"), (newTestRow 11 "A" 4 "M")))
+            )
+            foreach ($group in $groups) {
+                $group | Add-Member -NotePropertyName HitCount -NotePropertyValue $group.Rows.Count
+                foreach ($row in $group.Rows) {
+                    $row | Add-Member -NotePropertyName Kind -NotePropertyValue $(if ($row.Order % 2 -eq 0) { "セル" } else { "せる" })
+                }
+            }
+            return , $groups
+        }
+
+        function getSortShape {
+            # 見出しの順と、見出しごとの行の順（Order）を 1 つの文字列にする
+            param ($sorted)
+
+            return (@($sorted | ForEach-Object { "$($_.Order):" + (@($_.Rows | ForEach-Object { $_.Order }) -join ",") }) -join " / ")
+        }
+    }
+
+    It "<Property> の<Label>で、分ける前と同じ並びになる" -TestCases @(
+        @{ Property = "Line"; Descending = $false; Label = "昇順" }
+        @{ Property = "Line"; Descending = $true; Label = "降順" }
+        @{ Property = "LineNumber"; Descending = $false; Label = "昇順" }
+        @{ Property = "LineNumber"; Descending = $true; Label = "降順" }
+        @{ Property = "Location"; Descending = $false; Label = "昇順" }
+        @{ Property = "Location"; Descending = $true; Label = "降順" }
+        @{ Property = "Kind"; Descending = $false; Label = "昇順" }
+        @{ Property = "Kind"; Descending = $true; Label = "降順" }
+    ) {
+        $before = newSortSample
+        $expected = getSortShape (sortFileGroupsBefore $before $Property $Descending 3)
+        $split = newSortSample
+        sortGroupRows $split $Property $Descending 3
+        getSortShape (sortGroupOrder $split $Property $Descending) | Should -Be $expected
+        $whole = newSortSample
+        getSortShape (sortFileGroups $whole $Property $Descending 3) | Should -Be $expected
+    }
+}
+
 Describe "getResultMenuItems" -Tag Unit {
     BeforeAll {
         function menuText {
