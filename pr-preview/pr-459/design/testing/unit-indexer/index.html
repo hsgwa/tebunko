@@ -4432,8 +4432,8 @@
 <td>形式ごとの抽出版、取り込むかどうかと理由（新規・更新あり・前回未完了（<code>未取り込み</code> でエラーがあっても同じ）・インデックスなし・前回失敗・前の抽出版）</td>
 </tr>
 <tr>
-<td><code>getIngestApp</code> / <code>getRerouteApp</code> / <code>testNativeXlsxExtension</code> / <code>getXlsxNativeRoute</code> / <code>selectIngestWorker</code></td>
-<td>Excel はすべて Excel（C# の部品でブックを読めるときは <code>.xlsx</code>・<code>.xlsm</code> だけ Office が要らない）、旧形式の Word・PowerPoint はそのアプリ、新形式は Office が要らない（空）。回し直すときは、PowerPoint のファイルは PowerPoint、Excel のブックは Excel、それ以外は Word。C# が読まなかったブックは理由の種類で、読んだブックは回す印に当たるときだけ Excel に回す（既定の回す印は空）。表（<code>$officeFileKinds</code>）に無い拡張子（<code>.pptz</code> など）は Office とみなさない。渡し先は、持ち主へ（満杯なら待つ・諦めていれば後回し）・持ち主がいなければ持ち主のいないいちばん空いているワーカー・Office が要らないファイルは持ち主のいないワーカーを先に・すべて諦めていれば後回し（<code>-TestCases</code> の表）</td>
+<td><code>getIngestApp</code> / <code>getRerouteApp</code> / <code>testNativeXlsxExtension</code> / <code>getXlsxNativeRoute</code> / <code>getXlsxNativeCultureName</code> / <code>selectIngestWorker</code></td>
+<td>Excel はすべて Excel（C# の部品でブックを読めるときは <code>.xlsx</code>・<code>.xlsm</code> だけ Office が要らない）、旧形式の Word・PowerPoint はそのアプリ、新形式は Office が要らない（空）。回し直すときは、PowerPoint のファイルは PowerPoint、Excel のブックは Excel、それ以外は Word。C# が読まなかったブックは理由の種類で、読んだブックは回す印に当たるときだけ Excel に回す（既定の回す印は空）。C# に渡す地域の設定の名前は、<code>ja-JP</code> の既定の形なら <code>ja-JP</code>・ほかの地域はその名前・<code>ja-JP</code> で短い日付・区切り・午前の字・暦・通貨記号・小数点・負の数の形・桁の区切りの数のどれかを変えたら <code>ja-JP:custom</code>、長い日付・時刻の形だけを変えたなら <code>ja-JP</code>。表（<code>$officeFileKinds</code>）に無い拡張子（<code>.pptz</code> など）は Office とみなさない。渡し先は、持ち主へ（満杯なら待つ・諦めていれば後回し）・持ち主がいなければ持ち主のいないいちばん空いているワーカー・Office が要らないファイルは持ち主のいないワーカーを先に・すべて諦めていれば後回し（<code>-TestCases</code> の表）</td>
 </tr>
 <tr>
 <td><code>createTargetList</code> / <code>findTargetFiles</code></td>
