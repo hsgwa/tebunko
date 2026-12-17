@@ -4479,7 +4479,7 @@
 <p>扱うこと: pre-commit・commit-msg フックの内容、変更したファイルから流すテストの選び方、公開してはいけない内容の検査（個人情報・文字コード）。先に読むページ: <a href="../ci/">CI</a>。</p>
 <pre class="mermaid"><code>flowchart TD
     C["git commit"] --&gt; P1["pre-commit 1: check_commit.ps1 -Staged"]
-    P1 --&gt; P2["pre-commit 2: run_commit_tests.ps1（対応するテストと、.ps1 の静的解析）"]
+    P1 --&gt; P2["pre-commit 2: run_commit_tests.ps1（.ps1 の静的解析と、対応するテスト）"]
     P2 --&gt; M1["commit-msg 1: check_commit_message.ps1"]
     M1 --&gt; M2["commit-msg 2: check_signoff.ps1"]
     M2 --&gt; OK["コミット成立"]</code></pre>
@@ -4507,7 +4507,7 @@
 <tr>
 <td><code>pre-commit</code></td>
 <td>2</td>
-<td><code>tools/run_commit_tests.ps1</code>：ステージした変更に対応するテストだけを、既定のタグ（<code>Unit</code>・<code>Io</code>・<code>Meta</code>）で流す。失敗したテストだけを表示する。選び方は下の表。あわせて、ステージした <code>scripts/</code>・<code>tools/</code>・<code>tests/</code> の <code>.ps1</code> だけに PSScriptAnalyzer をかけ（<code>tools/check_analyzer.ps1 -Path</code>。下の「静的解析」）、指摘がベースラインより増えたら失敗にする。全テストと全体の静的解析は CI で行う</td>
+<td><code>tools/run_commit_tests.ps1</code>：先に、ステージした <code>scripts/</code>・<code>tools/</code>・<code>tests/</code> の <code>.ps1</code> だけに PSScriptAnalyzer をかけ（<code>tools/check_analyzer.ps1 -Path</code>。下の「静的解析」）、指摘がベースラインより増えたら失敗にする。そのあと、ステージした変更に対応するテストだけを、既定のタグ（<code>Unit</code>・<code>Io</code>・<code>Meta</code>）で流す。失敗したテストだけを表示する。選び方は下の表。全テストと全体の静的解析は CI で行う</td>
 <td>変更による（文書だけなら 20 秒ほど、全部流すと 1 分半ほど）</td>
 </tr>
 <tr>
