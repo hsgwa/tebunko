@@ -12,7 +12,7 @@
 // 今の字と同じになると確かめていないブックは、読まずに返す（Done = false と Reason。呼ぶ側はそのブックを Excel に回す）。Reason:
 //   not-zip                     ZIP として開けない（旧形式・暗号化・壊れたもの）
 //   strict                      Strict OOXML
-//   malformed: <部品>           ブックの部品が無い・形が違う（セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が cellXfs の外など）
+//   malformed: <部品>           ブックの部品が無い・形が違う（セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が cellXfs の外、セルより後ろで字の出し方を変える sheetView など）
 //   size: part・size: total     部品 1 つか合計の大きさの上限を超えた（OfficeReader と同じ数え方）
 //   size: text                  1 冊の読んだ字（シートの TSV の中身の字の数の合計）の上限を超えた（共有文字列を繰り返し指すと、部品の大きさによらず字が膨らむ）
 //   xml depth                   XML の入れ子の上限を超えた
@@ -649,6 +649,8 @@ namespace Tebunko.Native
         bool inPhonetic;
         bool inFormula;
         bool preserve;
+        // セルを 1 つでも受け手に渡したか
+        bool cellsSeen;
 
         public XlsxSheetParser(TextReader text, int maxDepth, Regex volatileRegex)
         {
@@ -792,8 +794,12 @@ namespace Tebunko.Native
                     if (!empty) sheet.HasHeaderFooter = true;
                     break;
                 case "sheetView":
-                    if (reader.GetAttribute("showZeros") == "0" || reader.GetAttribute("showZeros") == "false") sheet.ShowZeros = false;
-                    if (reader.GetAttribute("showFormulas") == "1" || reader.GetAttribute("showFormulas") == "true") sheet.ShowFormulas = true;
+                    bool hideZeros = reader.GetAttribute("showZeros") == "0" || reader.GetAttribute("showZeros") == "false";
+                    bool showFormulas = reader.GetAttribute("showFormulas") == "1" || reader.GetAttribute("showFormulas") == "true";
+                    // セルより後ろの sheetView（スキーマの順と違う。ほかの道具が作ったもの）が字の出し方を変えるなら、もう渡したセルに効かせられないので読まない
+                    if (cellsSeen && (hideZeros || showFormulas)) throw new OfficeFallbackException("malformed: sheet");
+                    if (hideZeros) sheet.ShowZeros = false;
+                    if (showFormulas) sheet.ShowFormulas = true;
                     break;
             }
         }
@@ -873,6 +879,7 @@ namespace Tebunko.Native
             if (cell.Type == "inlineStr") cell.Inline = inline.ToString();
             XlsxCell done = cell;
             cell = null;
+            cellsSeen = true;
             onCell(done, sheet);
         }
 
@@ -939,7 +946,8 @@ namespace Tebunko.Native
     // セルを読んだ順に TSV の行にする（全部のセルを持たない）。持つのは書いた字と、今の行と、まだ書いていない空白だけの行だけ。
     // 字は XlsxRows.ToTsv と同じ（行は 1 行目から、無い行は空の行。列は A 列から、間の空のセルはタブ。行末のタブと、末尾の空白だけの行は落とす）。
     // 前の行より前の行・同じ行の前の列か同じ列のセルが来たら XlsxUnorderedException（並べ直しは XlsxRows が行う）。
-    // 書いた字が maxChars を超えたら size: text
+    // 書いた字・まだ書いていない空白だけの行・今の行の字の合計が maxChars を超えたら size: text（行末のタブや末尾の空白だけの行など、
+    // 最後に落ちる字も数えるので、TSV が上限に収まるのに早めに止めることがある。Excel に回るだけで安全な側）
     internal sealed class XlsxTsvWriter : IXlsxRowSink
     {
         readonly StringBuilder output = new StringBuilder();
@@ -984,10 +992,7 @@ namespace Tebunko.Native
             }
             line.Append(XlsxRows.Quote(text));
             col = cellCol;
-            if (output.Length + line.Length > maxChars)
-            {
-                throw new OfficeFallbackException("size: text");
-            }
+            CheckChars();
         }
 
         public string Finish()
@@ -1018,7 +1023,14 @@ namespace Tebunko.Native
             if (lines > 0) target.Append("\r\n");
             target.Append(text);
             lines++;
-            if (output.Length > maxChars)
+            line.Clear();
+            CheckChars();
+        }
+
+        // 書いた字・まだ書いていない空白だけの行（共有文字列の空白を繰り返し指すと、ここが膨らむ）・今の行の字の合計を上限と比べる
+        void CheckChars()
+        {
+            if ((long)output.Length + pending.Length + line.Length > maxChars)
             {
                 throw new OfficeFallbackException("size: text");
             }
@@ -1035,7 +1047,7 @@ namespace Tebunko.Native
         readonly List<int> rowNumbers = new List<int>();
         readonly List<List<KeyValuePair<int, string>>> rowCells = new List<List<KeyValuePair<int, string>>>();
         readonly long maxChars;
-        // 持ったセルの字の数の合計（TSV の字の数より少ない。上限を超えたら早めに止める）
+        // 持ったセルの囲んだ字の数の合計（タブと改行は入らない。上限を超えたら、並べ終える前に止める）
         long chars;
         bool ordered = true;
 
@@ -1046,7 +1058,8 @@ namespace Tebunko.Native
 
         public void Add(int row, int col, string text)
         {
-            // 囲んだ字で持ち、その字の数で数える（TSV の字の数はこれにタブと改行を足した数なので、超えたらもう収まらない）
+            // 囲んだ字で持ち、その字の数で数える（同じ位置を上書きする重複のセルや、末尾で落ちる空白だけの行の字も数えるので、
+            // TSV が上限に収まるのに早めに止めることがある。Excel に回るだけで安全な側）
             string quoted = Quote(text);
             chars += quoted.Length;
             if (chars > maxChars)

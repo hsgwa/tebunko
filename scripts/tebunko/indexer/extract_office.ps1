@@ -439,7 +439,7 @@ function ingestWorkbook {
 # （共有文字列を繰り返し指すと、部品の大きさによらず字が膨らむ）。超えたブックは理由 size で Excel に回す
 $script:xlsxNativePartMaxBytes = 32MB
 $script:xlsxNativeTotalMaxBytes = 96MB
-$script:xlsxNativeTextMaxChars = 32000000
+$script:xlsxNativeTextMaxChars = 16000000
 
 function getXlsxNativeReadLimits {
     # C# の部品のブックの読み手に渡す上限 @{ PartMaxBytes; TotalMaxBytes; TextMaxChars }（部品と合計は、上の値と図形などの読み手の上限の小さい方）
@@ -487,6 +487,8 @@ function readWorkbookWithNative {
         # C# の中身は formatTsv の後と同じ字（末尾の改行なし。空のシートは入らない）。Excel の道（writeExcelSheetTsv）と同じく、CRLF を足して
         # 取り込みの TSV として書く（取り込みのワーカーではメモリに集めて司令に渡す。writeIngestTsv）
         writeIngestTsv (Join-Path $tmpDir (toIndexFileName $sheet.Name)) "$($sheet.Text)`r`n"
+        # 書いたシートの字はすぐ手放す（大きいブックで、C# の答えの字と取り込みの TSV の字を両方持ち続けないため）
+        $sheet.Text = $null
         $count++
     }
     if ($null -ne $read.ObjectUnits) {

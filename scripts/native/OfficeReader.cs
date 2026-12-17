@@ -425,7 +425,6 @@ namespace Tebunko.Native
         }
     }
 
-    // XML の読み方（office_reader.ps1 の newXmlDocument・readXmlLines とその仲間）
     // ZIP の部品の中身を読む流れ（OfficePackage.OpenEntryReader）。申告の大きさ + 1 バイトまでしか読まず、その 1 バイトが読めたら
     // 中身がヘッダーの値より長い（偽りのヘッダー）ので size: part（ReadEntry と同じ）
     internal sealed class BoundedEntryStream : Stream
@@ -550,6 +549,10 @@ namespace Tebunko.Native
 
         public override int Read(byte[] buffer, int offset, int count)
         {
+            if (count == 0)
+            {
+                return 0;
+            }
             if (prefixPosition < prefixEnd)
             {
                 int copied = Math.Min(count, prefixEnd - prefixPosition);
@@ -589,6 +592,7 @@ namespace Tebunko.Native
         }
     }
 
+    // XML の読み方（office_reader.ps1 の newXmlDocument・readXmlLines とその仲間）
     internal static class OfficeXml
     {
         public const string NsWord = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
