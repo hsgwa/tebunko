@@ -95,6 +95,32 @@ Describe "newXlsxBigBook（取り込みのメモリのピークを測る大き�
         foreach ($sample in $samples) { $native.Sheets[0].Text.Contains($sample) | Should -BeTrue -Because $sample }
     }
 
+    It "textChars を渡すと、<kind> のブックは読んだ字の量の見積もりが超えない所で行を止める" -TestCases @(
+        @{ kind = "numbers" }
+        @{ kind = "strings" }
+    ) {
+        param ($kind)
+        $full = newXlsxBigBook (Join-Path $TestDrive "full-$kind.xlsx") $kind 2 (1MB)
+        $capped = newXlsxBigBook (Join-Path $TestDrive "capped-$kind.xlsx") $kind 2 (1MB) -textChars 20000
+        $capped.Rows | Should -BeGreaterThan 0
+        $capped.Rows | Should -BeLessThan $full.Rows
+    }
+
+    It "C# の部品の読み手が <kind> のブックから読んだ字（TSV と行の区切り）は、textChars を超えない" -Skip:(!$dllPlaced) -TestCases @(
+        @{ kind = "numbers" }
+        @{ kind = "strings" }
+    ) {
+        param ($kind)
+        $path = Join-Path $TestDrive "text-$kind.xlsx"
+        [void](newXlsxBigBook $path $kind 2 (1MB) -textChars 20000)
+        $limits = getXlsxNativeReadLimits
+        $native = readNativeXlsx (getNativeCore) $path $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth
+        getXlsxNativeRoute $native | Should -BeNullOrEmpty
+        $chars = 0
+        foreach ($sheet in $native.Sheets) { $chars += $sheet.Text.Length + 2 }
+        $chars | Should -BeLessOrEqual 20000
+    }
+
     It "<name> は止める" -TestCases @(
         @{ name = "kind が numbers・strings でない"; kind = "dates"; sheets = 1; partBytes = 65536; words = 10; message = "*kind*" }
         @{ name = "sheets が 0"; kind = "numbers"; sheets = 0; partBytes = 65536; words = 10; message = "*sheets*" }
@@ -146,10 +172,28 @@ Describe "new_xlsx_big_data.ps1（大きい .xlsx の置き場）" -Tag Io {
         $info = readBigJson $dest
         $info.PartMaxBytes | Should -Be 40000
         $info.TotalMaxBytes | Should -Be 90000
+        # 字の量の上限を持たない版は、上限なし
+        $info.TextMaxChars | Should -Be 0
         foreach ($k in $info.Kinds) {
             $k.Sheets | Should -Be 2
             $k.SheetPartBytes | Should -BeLessOrEqual 36000
         }
+    }
+
+    It "測る tebunko が字の量の上限（TextMaxChars）を持てば、それの Ratio 倍に収め、作りに書く" {
+        $tool = Join-Path $TestDrive "tool-text"
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $tool "scripts\tebunko\indexer"))
+        [System.IO.File]::WriteAllText((Join-Path $tool "scripts\tebunko\lib.ps1"), "")
+        [System.IO.File]::WriteAllText((Join-Path $tool "scripts\tebunko\indexer\indexer_lib.ps1"), 'function getXlsxNativeReadLimits { return @{ PartMaxBytes = 40000; TotalMaxBytes = 90000; TextMaxChars = 30000 } }')
+        $dest = Join-Path $TestDrive "from-tool-text"
+        & $script:newBig -Dest $dest -Tool $tool -Books 1 -Words 20 6>$null
+        $info = readBigJson $dest
+        $info.TextMaxChars | Should -Be 30000
+        $numbers = @($info.Kinds | Where-Object { $_.Kind -eq "numbers" })[0]
+        $strings = @($info.Kinds | Where-Object { $_.Kind -eq "strings" })[0]
+        # 共有文字列を繰り返し指す形は、1 行の字が多いので、字の量の上限で行が先に決まる
+        $strings.RowsPerSheet | Should -BeLessThan $numbers.RowsPerSheet
+        [System.IO.File]::ReadAllText((Join-Path $dest "xlsx_big.md"), [System.Text.Encoding]::UTF8) | Should -Match "1 冊の読んだ字 30,000 字"
     }
 
     It "前に作った置き場（xlsx_big.json がある）は作り直し、そうでないフォルダの同じ名前のフォルダは消さずに止める" {

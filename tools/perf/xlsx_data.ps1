@@ -68,18 +68,20 @@ function newXlsxBigBook {
     #   sheets    : シートの数
     #   partBytes : シートの部品 1 つの展開後の大きさの上限（バイト。超えない所まで行を足す）
     #   words     : strings の共有文字列の種類の数
+    #   textChars : 1 冊の読んだ字（TSV）の量の上限（字。0 は上限なし）。行ごとの字の量の上の見積もりで、超えない所まで行を足す
     # 戻り値: @{ Rows（シート 1 枚の行の数）; Cells（全部のシートのセルの数）; PartBytes（シートの部品 1 つの展開後の大きさ）; TotalBytes（全部の部品の展開後の大きさの合計） }
     param (
         [string]$path,
         [string]$kind,
         [int]$sheets,
         [long]$partBytes,
-        [int]$words = 1000
+        [int]$words = 1000,
+        [long]$textChars = 0
     )
 
     if ($sheets -lt 1) { throw "sheets は 1 以上にしてください。" }
-    # シートの部品を 1 回だけ組み立て、シートの数だけ書く
-    $sheet = newXlsxBigSheet $kind $partBytes $words
+    # シートの部品を 1 回だけ組み立て、シートの数だけ書く（字の量の上限は、シートで等分する）
+    $sheet = newXlsxBigSheet $kind $partBytes $words ([long][Math]::Floor($textChars / $sheets))
     $sheetBytes = $sheet.Bytes
     $cells = $sheet.Rows * $sheet.CellsPerRow * $sheets
     $parts = getXlsxBigParts $kind $sheets $cells $words
@@ -123,7 +125,6 @@ function getXlsxBigParts {
         [int]$words
     )
 
-    $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $nsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     $nsRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     $nsPkg = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -161,7 +162,7 @@ function getXlsxBigParts {
         $sst = New-Object System.Text.StringBuilder
         [void]$sst.Append($declaration + '<sst xmlns="' + $nsMain + '" count="' + $cells + '" uniqueCount="' + $words + '">')
         for ($i = 0; $i -lt $words; $i++) {
-            [void]$sst.Append([string]::Format($inv, "<si><t>取引先 {0:D5} 東京都千代田区丸の内 {1} 丁目 第 {2} 営業部 備考</t></si>", $i, ($i % 9 + 1), ($i % 30 + 1)))
+            [void]$sst.Append("<si><t>" + (getXlsxBigWord $i) + "</t></si>")
         }
         [void]$sst.Append('</sst>')
         $parts["xl/sharedStrings.xml"] = $sst.ToString()
@@ -169,17 +170,38 @@ function getXlsxBigParts {
     return $parts
 }
 
+function getXlsxBigWord {
+    # strings の共有文字列の index 番目（0 から）。架空の取引先と住所の字（タブ・,・" を含まないので、TSV で囲まれない）
+    param (
+        [int]$index
+    )
+
+    return [string]::Format([System.Globalization.CultureInfo]::InvariantCulture, "取引先 {0:D5} 東京都千代田区丸の内 {1} 丁目 第 {2} 営業部 備考", $index, ($index % 9 + 1), ($index % 30 + 1))
+}
+
 function newXlsxBigSheet {
-    # newXlsxBigBook のシートの部品 1 つ（UTF-8 のバイト列）を、partBytes を超えない所まで行を足して作る。
-    # 戻り値: @{ Bytes（部品のバイト列）; Rows（行の数）; CellsPerRow（1 行のセルの数） }。kind・partBytes・words は newXlsxBigBook と同じ
+    # newXlsxBigBook のシートの部品 1 つ（UTF-8 のバイト列）を、partBytes を超えず、読んだ字の量の見積もりが textChars を超えない所まで行を足して作る。
+    # 戻り値: @{ Bytes（部品のバイト列）; Rows（行の数）; CellsPerRow（1 行のセルの数） }。kind・partBytes・words は newXlsxBigBook と同じ。
+    # textChars はシート 1 枚の字の量の上限（0 は上限なし）
     param (
         [string]$kind,
         [long]$partBytes,
-        [int]$words
+        [int]$words,
+        [long]$textChars = 0
     )
 
     if (@("numbers", "strings") -notcontains $kind) { throw "kind は numbers か strings にしてください。" }
     if ($words -lt 1) { throw "words は 1 以上にしてください。" }
+    # 1 行の読んだ字（TSV の 1 行と行の区切りの CRLF）の量の上の見積もり。
+    # numbers は、どのセルも 11 字以下（行の番号が 100 万までの値。桁区切りのある 3 セルは " で囲まれて 2 字増える）で、10 セル・タブ 9・CRLF で 128 字に収まる。
+    # strings は、いちばん長い共有文字列のセル 8 つと、タブ 7・CRLF
+    if ($kind -eq "numbers") {
+        $rowTextChars = 128
+    } else {
+        $longest = 0
+        for ($i = 0; $i -lt $words; $i++) { $longest = [Math]::Max($longest, (getXlsxBigWord $i).Length) }
+        $rowTextChars = 8 * ($longest + 1) + 1
+    }
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + "`r`n" +
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData>'
@@ -208,10 +230,11 @@ function newXlsxBigSheet {
         }
         $row = [string]::Format($inv, $rowFormat, $values)
         if ($text.Length + $row.Length + $tail.Length -gt $partBytes) { break }
+        if ($textChars -gt 0 -and ($rows + 1) * $rowTextChars -gt $textChars) { break }
         [void]$text.Append($row)
         $rows++
     }
-    if ($rows -eq 0) { throw "partBytes が小さすぎて、シートに行を 1 つも入れられません。" }
+    if ($rows -eq 0) { throw "partBytes か字の量の上限が小さすぎて、シートに行を 1 つも入れられません。" }
     [void]$text.Append($tail)
     return @{ Bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($text.ToString()); Rows = $rows; CellsPerRow = $cellsPerRow }
 }
