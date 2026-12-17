@@ -65,6 +65,73 @@ Describe "run_commit_tests.ps1 の選び方" -Tag Unit {
     }
 }
 
+# CI の PR（-Base）の広い選び方（-Wide で同じに選ぶ）。対応表に無いつながりで、PR が通って nightly で初めて落ちたことを防ぐ
+Describe "run_commit_tests.ps1 の CI の PR の広い選び方（-Wide）" -Tag Io {
+    BeforeAll {
+        function selectWide([string[]]$files, [switch]$native) {
+            if ($native) { return @(& $select -List -Wide -Native -Files $files) }
+            return @(& $select -List -Wide -Files $files)
+        }
+    }
+
+    It "<name>" -TestCases @(
+        @{ name = "CI の設定は、それを読むテスト（perf.yml の concurrency の組）"; files = @(".github/workflows/perf.yml"); expected = "tests/tools/perf_scattered.Tests.ps1" }
+        @{ name = "tools の下のフォルダの道具は、それを呼ぶテスト"; files = @("tools/perf/new_xlsx_big_data.ps1"); expected = "tests/tools/xlsx_perf_data.Tests.ps1" }
+        @{ name = "scripts の .ps1 は、リポジトリ全体を調べる決まりの検査（return_comma）も"; files = @("scripts/tebunko/indexer/indexer_run.ps1"); expected = "tests/meta/return_comma.Tests.ps1" }
+        @{ name = "対応表で選ぶテストも残す"; files = @("scripts/tebunko/indexer/indexer_run.ps1"); expected = "tests/tebunko/indexer/indexer_run.Tests.ps1" }
+        @{ name = "CI の設定を変えても、tests/meta の全部"; files = @(".github/workflows/perf.yml"); expected = "tests/meta/safety.Tests.ps1" }
+    ) {
+        param($name, $files, $expected)
+        selectWide $files | Should -Contain $expected
+    }
+
+    It "文書だけの変更では、tests/meta の全部は足さない" {
+        $selected = selectWide @("docs/design/testing/ci.md")
+        $selected | Should -Contain "tests/meta/links.Tests.ps1"
+        $selected | Should -Not -Contain "tests/meta/safety.Tests.ps1"
+    }
+
+    It "区切りの無い名前は、ほかの名前の一部には当てない（README.md は tests/testdata/README.md を書いたテストを選ばない）" {
+        # links は対応表で選ぶ（.md を変えたとき）ので除く
+        $selected = @(selectWide @("README.md") | Where-Object { $_ -ne "tests/meta/links.Tests.ps1" })
+        $selected.Count | Should -BeGreaterThan 0
+        foreach ($test in $selected) {
+            $text = [System.IO.File]::ReadAllText((Join-Path "$PSScriptRoot\..\.." $test))
+            $text | Should -Match '(?i)(?<![\w.\\/-])README\.md' -Because $test
+        }
+    }
+
+    It "全部を流すと決めた変更は、広げても all" {
+        selectWide @("tests/run.ps1") | Should -Be "all"
+    }
+
+    It "画面のテスト（tests/gui/）は、書いてあっても選ばない" {
+        selectWide @("scripts/tebunko/ui/result_list.ps1") | Where-Object { $_ -match '^tests/gui/' } | Should -BeNullOrEmpty
+    }
+}
+
+Describe "run_commit_tests.ps1 の DLL ありの回の選び方（-Native）" -Tag Io {
+    It "いつも流す C# の道具のテストに、選んだテストのうち DLL を置いたときだけ流すものを足す（試験ブックを変えたら compare_xlsx_paths）" {
+        $selected = @(& $select -List -Wide -Native -Files "tests/tools/compare_xlsx_paths.Tests.ps1", "tests/shared/core/text.Tests.ps1")
+        $selected | Should -Contain "tests/tebunko/core/native.Tests.ps1"
+        $selected | Should -Contain "tests/tebunko/search"
+        $selected | Should -Contain "tests/tools/compare_xlsx_paths.Tests.ps1"
+        $selected | Should -Not -Contain "tests/shared/core/text.Tests.ps1"
+    }
+
+    It "全部を流すと決めた変更は、全テストのうち DLL の有無で道が変わるものを選ぶ（all にしない）" {
+        $selected = @(& $select -List -Wide -Native -Files "tests/testdata/xlsx_answers/books/builtin_override.xlsx")
+        $selected | Should -Not -Contain "all"
+        $selected | Should -Contain "tests/tools/compare_xlsx_paths.Tests.ps1"
+        $selected | Should -Contain "tests/tebunko/indexer/indexer.Tests.ps1"
+        @($selected | Where-Object { $_ -match '^tests/tebunko/search/' }).Count | Should -Be 0 -Because "tests/tebunko/search はフォルダごと流す"
+    }
+
+    It "変更が無くても、いつも流す C# の道具のテストは流す" {
+        @(& $select -List -Native -Files @()) | Should -Contain "tests/meta/safety.Tests.ps1"
+    }
+}
+
 # CI の PR（test.yml）は、ステージした変更の代わりに -Base から HEAD までの変更で選ぶ
 Describe "run_commit_tests.ps1 -Base" -Tag Io {
     It "HEAD から HEAD までは変更が無いので、テストを選ばない" {

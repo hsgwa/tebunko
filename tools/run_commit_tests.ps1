@@ -36,6 +36,11 @@
 #     対応するテストが無い・消した scripts/ の .ps1、tests/ の上のどれにも当たらないもの（run.ps1・helpers・testdata など）
 #   - それ以外（.github/・画像・設定など）はテストを流さない
 # -Base のとき（CI の PR）は、全部を流すと決めたら、速いテストだけでなく既定のタグ（Unit・Io・Meta）を全部流す。
+# -Base のとき（CI の PR）は、上の表より広く選ぶ（コミット前のフックは速さのため上の表だけ）。nightly で初めて落ちることを防ぐため。
+#   - 変えたファイルのパスか、リポジトリで 1 つしかない（か消した）ファイル名が書いてあるテスト（.github/ の設定を読むテスト、tools/perf/ の道具を呼ぶテストなど）
+#   - 文書（.md・docs/）でないものを変えたら、tests/meta/ の全部（リポジトリ全体を調べる決まりの検査）
+# -Native（CI の PR の DLL ありの回）は、C# に切り替えた道具のいつも流すテストと、選んだテスト（全部なら全テスト）のうち
+# DLL の有無で道が変わるテスト（DLL を置いたときだけ流すものなど）を流す。
 # 選んだテストファイルは既定のタグ（Unit・Io・Meta）で流す。文字コード（BOM・CRLF・scripts/ が CP932 で表せること）は、
 # ここで選ぶテスト（tests/meta/encoding）ではなく、変えたファイルを必ず調べる tools/check_commit.ps1 が確かめる。
 # あわせて、ステージした scripts・tools・tests の .ps1 だけに PSScriptAnalyzer をかけ（tools/check_analyzer.ps1 -Path）、
@@ -51,7 +56,9 @@ param (
     [string]$AnalyzerVersion,  # PSScriptAnalyzer の版（既定は .github/workflows/test.yml の PSSA_VERSION。テストで差し替える）
     [string]$AnalyzerScript = "$PSScriptRoot\check_analyzer.ps1",  # 静的解析のスクリプト（テストで差し替える）
     [string]$AnalyzerModule = "PSScriptAnalyzer",  # 静的解析のモジュール名（テストで差し替える）
-    [string]$Edition = $PSVersionTable.PSEdition   # PowerShell の版（テストで差し替える）
+    [string]$Edition = $PSVersionTable.PSEdition,  # PowerShell の版（テストで差し替える）
+    [switch]$Wide,     # CI の PR と同じ広い選び方にする（-Base のときは指定しなくても広くする。-List で確かめる用）
+    [switch]$Native    # DLL ありの回（CI の PR）。選んだテストのうち DLL の有無で道が変わるものと、いつも流す C# の道具のテストを流す。静的解析はかけない
 )
 
 $ErrorActionPreference = "Stop"
@@ -174,6 +181,78 @@ function selectCommitTests([string[]]$files, [string]$root) {
     return @{ All = $false; Paths = $paths.ToArray() }
 }
 
+# 選ぶ対象のテストファイル（git が管理する tests/ の *.Tests.ps1。画面のテスト tests/gui/ は除く）。tests/ からの相対パス（/ 区切り）
+function getCommitTestFiles([string]$root) {
+    $all = @(git -C $root -c core.quotepath=off ls-files -- "tests/*.Tests.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "git ls-files が失敗しました" }
+    return @($all | Where-Object { $_ -notmatch '(?i)^tests/gui/' })
+}
+
+# 変えたファイルのパス（/ と \ の両方）か、リポジトリで 1 つしかない（か消した）ファイル名が書いてあるテストを選ぶ。
+# 対応表に無いつながり（perf.yml を読むテスト、tools/perf/ の道具を呼ぶテストなど）を拾うため
+function selectReferencingTests([string[]]$changed, [string]$root) {
+    $leafCount = @{}
+    foreach ($tracked in @(git -C $root -c core.quotepath=off ls-files)) {
+        $leaf = [System.IO.Path]::GetFileName($tracked).ToLowerInvariant()
+        $leafCount[$leaf] = 1 + [int]$leafCount[$leaf]
+    }
+    # 区切りの無い名前（ファイル名・リポジトリの直下のファイル）は、ほかの名前の一部（xlsx_perf.yml の perf.yml など）に当たらないよう、前に名前の字が無い所だけ
+    $patterns = New-Object System.Collections.Generic.List[string]
+    foreach ($file in @($changed | Where-Object { $_ -and $_ -notmatch '(?i)^tests/gui/' })) {
+        $leaf = [System.IO.Path]::GetFileName($file)
+        $names = @($file, $file.Replace('/', '\'))
+        if ([int]$leafCount[$leaf.ToLowerInvariant()] -le 1) { $names += $leaf }
+        foreach ($name in $names) {
+            $boundary = if ($name -match '[\\/]') { "" } else { '(?<![\w.\\/-])' }
+            $patterns.Add($boundary + [regex]::Escape($name))
+        }
+    }
+    $found = New-Object System.Collections.Generic.List[string]
+    if ($patterns.Count -eq 0) { return $found.ToArray() }
+    $regex = [regex]::new("(?i)" + ($patterns -join "|"))
+    foreach ($test in getCommitTestFiles $root) {
+        if ($regex.IsMatch([System.IO.File]::ReadAllText((Join-Path $root $test)))) { $found.Add($test) }
+    }
+    return $found.ToArray()
+}
+
+# CI の PR の広い選び方。対応表で選んだテストに、変えたファイルを書いてあるテストと、
+# 文書（.md・docs/）でないものを変えたときは tests/meta/ の全部（リポジトリ全体を調べる決まりの検査）を足す
+function addWideTests($selected, [string[]]$files, [string]$root) {
+    if ($selected.All) { return $selected }
+    $changed = @($files | Where-Object { $_ } | ForEach-Object { $_.Replace('\', '/') })
+    $paths = New-Object System.Collections.Generic.List[string]
+    $wanted = @($selected.Paths) + @(selectReferencingTests $changed $root)
+    if (@($changed | Where-Object { $_ -notmatch '(?i)(\.md$|^docs/)' }).Count -gt 0) {
+        $wanted += @(getCommitTestFiles $root | Where-Object { $_ -match '^tests/meta/' })
+    }
+    foreach ($path in $wanted) { if ($path -and !$paths.Contains($path)) { $paths.Add($path) } }
+    return @{ All = $false; Paths = $paths.ToArray() }
+}
+
+# DLL ありの回でいつも流す、C# に切り替えた道具のテスト（docs/design/testing/ci.md「test.yml」）
+$script:alwaysNativeTests = @(
+    "tests/tebunko/core/native.Tests.ps1", "tests/meta/safety.Tests.ps1", "tests/tebunko/core/native_office.Tests.ps1",
+    "tests/tebunko/core/native_xlsx_objects.Tests.ps1", "tests/tebunko/indexer/extract_office.Tests.ps1",
+    "tests/tebunko/index/content_index_native.Tests.ps1", "tests/tebunko/index/content_index_store.Tests.ps1",
+    "tests/tebunko/index/gram_native.Tests.ps1", "tests/tebunko/index/gram_index_store.Tests.ps1", "tests/tebunko/index/gram_build.Tests.ps1",
+    "tests/tebunko/search", "tests/tebunko/core/native_xlsx_format.Tests.ps1", "tests/tebunko/core/native_xlsx.Tests.ps1"
+)
+
+# DLL ありの回に流すテスト。いつも流すテストに、選んだテスト（全部なら全テスト）のうち DLL の有無で道が変わるもの
+# （DLL を置いたときだけ流す $dllPlaced・道の切り替え・DLL のファイル名が書いてあるもの）を足す
+function selectNativeTests($selected, [string]$root) {
+    $candidates = if ($selected.All) { getCommitTestFiles $root } else { @($selected.Paths) }
+    $paths = New-Object System.Collections.Generic.List[string]
+    foreach ($path in $script:alwaysNativeTests) { $paths.Add($path) }
+    foreach ($test in @($candidates)) {
+        $full = Join-Path $root $test
+        if ($paths.Contains($test) -or $test -match '(?i)^tests/tebunko/search/' -or !(Test-Path -LiteralPath $full -PathType Leaf)) { continue }
+        if ([System.IO.File]::ReadAllText($full) -match 'dllPlaced|getNativeCore|setNativeCoreEnabled|tebunko\.core\.dll') { $paths.Add($test) }
+    }
+    return @{ All = $false; Paths = $paths.ToArray() }
+}
+
 # CI が固定した PSScriptAnalyzer の版（.github/workflows/test.yml の PSSA_VERSION）。無ければ空
 function readPinnedAnalyzerVersion([string]$root) {
     $yml = Join-Path $root ".github\workflows\test.yml"
@@ -233,6 +312,8 @@ if ($PSBoundParameters.ContainsKey("Files")) {
 . (Join-Path $PSScriptRoot "analyzer_baseline.ps1")
 if (!$PSBoundParameters.ContainsKey("AnalyzerVersion")) { $AnalyzerVersion = readPinnedAnalyzerVersion $rootDir }
 $selected = selectCommitTests $Files $rootDir
+if ($Base -or $Wide) { $selected = addWideTests $selected $Files $rootDir }
+if ($Native) { $selected = selectNativeTests $selected $rootDir }
 $analyzerTargets = @(selectAnalyzerFiles $Files $rootDir)
 
 if ($List) {
@@ -250,7 +331,8 @@ if ($ListAnalyzer) {
 
 # 静的解析はテストより先に流す。scripts・tools の設定の PSScriptAnalyzer は 2 GB 近く使い、テストの後に流すと、
 # テスト（このプロセスで流す）が持ったままのメモリと重なるため。どちらかが落ちても両方を流し、テストの終了コードを先に返す
-$analyzerExit = runCommitAnalyzer $analyzerTargets $AnalyzerScript $AnalyzerModule $AnalyzerVersion $Edition
+# DLL ありの回（-Native）は、同じ変更に 1 回目（DLL なし）がかけたので、かけない
+$analyzerExit = if ($Native) { 0 } else { runCommitAnalyzer $analyzerTargets $AnalyzerScript $AnalyzerModule $AnalyzerVersion $Edition }
 
 $run = Join-Path $rootDir "tests\run.ps1"
 $testCode = 0
