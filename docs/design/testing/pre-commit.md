@@ -48,7 +48,7 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 
 ### 静的解析
 
-`run_commit_tests.ps1` は、テストのあとに、ステージした `scripts/`・`tools/`・`tests/` の `.ps1` だけに `tools/check_analyzer.ps1 -Path <相対パス>` をかける（`-ListAnalyzer -Files <パス>` で対象だけ出せる）。
+`run_commit_tests.ps1` は、テストの前に、ステージした `scripts/`・`tools/`・`tests/` の `.ps1` だけに `tools/check_analyzer.ps1 -Path <相対パス>` をかける（`-ListAnalyzer -Files <パス>` で対象だけ出せる）。テストより先に流すのは、`scripts/`・`tools/` の設定の解析が 2 GB 近いメモリを使い、テストの後に流すと、テスト（フックのプロセスで流す）が持ったままのメモリと重なるため。どちらかが落ちても両方を流し、テストの終了コードを先に返す。
 
 - そのファイルの（ファイル・規則）の件数だけを `tests/meta/PSScriptAnalyzer.baseline.tsv` と比べ、増えても減っても失敗にする（直して減らしたら、ベースラインも同じコミットで直す）。ほかのファイルの増減は見ない。
 - 検査するのは作業ツリーのファイルで、部分ステージの中身ではない。消した・名前を変えて元が無い `.ps1` は飛ばす。
