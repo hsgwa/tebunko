@@ -57,3 +57,148 @@ function newXlsxPerfBook {
         $zip.Dispose()
     }
 }
+
+function newXlsxBigBook {
+    # 取り込みのメモリのピークを測るための大きいブック（.xlsx）を作る（tools\perf\new_xlsx_big_data.ps1 が使う）。
+    # Excel が保存したブックと同じ作り（セルの番地・スタイル・calcPr・docProps/app.xml の作ったアプリ）にし、C# の部品の読み手が Excel に回さない形だけを使う。
+    # シートの部品は ASCII だけで書くので、字の数が展開後の大きさ（バイト）になる。どのシートも同じ中身の別の部品にする。
+    #   path      : 書き出すファイルのパス（あれば上書きする）
+    #   kind      : numbers … どのセルも数値（1 行 10 セル。表示形式なし・桁区切り・小数 2 桁・百分率を混ぜる）
+    #               strings … どのセルも共有文字列を指す（1 行 8 セル。words 種類の文字列を順に繰り返し指すので、読んだ字はシートの部品より大きくなる）
+    #   sheets    : シートの数
+    #   partBytes : シートの部品 1 つの展開後の大きさの上限（バイト。超えない所まで行を足す）
+    #   words     : strings の共有文字列の種類の数
+    # 戻り値: @{ Rows（シート 1 枚の行の数）; Cells（全部のシートのセルの数）; PartBytes（シートの部品 1 つの展開後の大きさ）; TotalBytes（全部の部品の展開後の大きさの合計） }
+    param (
+        [string]$path,
+        [string]$kind,
+        [int]$sheets,
+        [long]$partBytes,
+        [int]$words = 1000
+    )
+
+    if ($sheets -lt 1) { throw "sheets は 1 以上にしてください。" }
+    # シートの部品を 1 回だけ組み立て、シートの数だけ書く
+    $sheet = newXlsxBigSheet $kind $partBytes $words
+    $sheetBytes = $sheet.Bytes
+    $cells = $sheet.Rows * $sheet.CellsPerRow * $sheets
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $nsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    $nsRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    $nsPkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+    $nsType = "application/vnd.openxmlformats-officedocument"
+    $declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + "`r`n"
+
+    if ([System.IO.File]::Exists($path)) { [System.IO.File]::Delete($path) }
+    $zip = [System.IO.Compression.ZipFile]::Open($path, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $addText = {
+            param ([string]$name, [string]$text)
+            $entry = $zip.CreateEntry($name, [System.IO.Compression.CompressionLevel]::Optimal)
+            $writer = New-Object System.IO.StreamWriter($entry.Open(), $utf8)
+            try { $writer.Write($text) } finally { $writer.Dispose() }
+        }
+        $types = New-Object System.Text.StringBuilder
+        [void]$types.Append($declaration + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>')
+        [void]$types.Append('<Override PartName="/xl/workbook.xml" ContentType="' + $nsType + '.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + $nsType + '.spreadsheetml.styles+xml"/>')
+        [void]$types.Append('<Override PartName="/docProps/app.xml" ContentType="' + $nsType + '.extended-properties+xml"/>')
+        if ($kind -eq "strings") { [void]$types.Append('<Override PartName="/xl/sharedStrings.xml" ContentType="' + $nsType + '.spreadsheetml.sharedStrings+xml"/>') }
+        $sheetTags = New-Object System.Text.StringBuilder
+        $relTags = New-Object System.Text.StringBuilder
+        for ($i = 1; $i -le $sheets; $i++) {
+            [void]$types.Append('<Override PartName="/xl/worksheets/sheet' + $i + '.xml" ContentType="' + $nsType + '.spreadsheetml.worksheet+xml"/>')
+            [void]$sheetTags.Append('<sheet name="Sheet' + $i + '" sheetId="' + $i + '" r:id="rId' + $i + '"/>')
+            [void]$relTags.Append('<Relationship Id="rId' + $i + '" Type="' + $nsRel + '/worksheet" Target="worksheets/sheet' + $i + '.xml"/>')
+        }
+        [void]$types.Append('</Types>')
+        [void]$relTags.Append('<Relationship Id="rId' + ($sheets + 1) + '" Type="' + $nsRel + '/styles" Target="styles.xml"/>')
+        if ($kind -eq "strings") { [void]$relTags.Append('<Relationship Id="rId' + ($sheets + 2) + '" Type="' + $nsRel + '/sharedStrings" Target="sharedStrings.xml"/>') }
+
+        & $addText "[Content_Types].xml" $types.ToString()
+        & $addText "_rels/.rels" ($declaration + '<Relationships xmlns="' + $nsPkg + '"><Relationship Id="rId1" Type="' + $nsRel + '/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="' + $nsRel + '/extended-properties" Target="docProps/app.xml"/></Relationships>')
+        & $addText "docProps/app.xml" ($declaration + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application></Properties>')
+        & $addText "xl/workbook.xml" ($declaration + '<workbook xmlns="' + $nsMain + '" xmlns:r="' + $nsRel + '"><bookViews><workbookView activeTab="0"/></bookViews><sheets>' + $sheetTags.ToString() + '</sheets><calcPr calcId="191029"/></workbook>')
+        & $addText "xl/_rels/workbook.xml.rels" ($declaration + '<Relationships xmlns="' + $nsPkg + '">' + $relTags.ToString() + '</Relationships>')
+        # スタイル 1 = 桁区切り（3: #,##0）・2 = 小数 2 桁（2: 0.00）・3 = 百分率（10: 0.00%）。どれも Excel の組み込みの表示形式
+        & $addText "xl/styles.xml" ($declaration + '<styleSheet xmlns="' + $nsMain + '"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
+            '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+            '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+            '<xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>')
+        if ($kind -eq "strings") {
+            $sst = New-Object System.Text.StringBuilder
+            [void]$sst.Append($declaration + '<sst xmlns="' + $nsMain + '" count="' + $cells + '" uniqueCount="' + $words + '">')
+            for ($i = 0; $i -lt $words; $i++) {
+                [void]$sst.Append([string]::Format($inv, "<si><t>取引先 {0:D5} 東京都千代田区丸の内 {1} 丁目 第 {2} 営業部 備考</t></si>", $i, ($i % 9 + 1), ($i % 30 + 1)))
+            }
+            [void]$sst.Append('</sst>')
+            & $addText "xl/sharedStrings.xml" $sst.ToString()
+        }
+        for ($i = 1; $i -le $sheets; $i++) {
+            $entry = $zip.CreateEntry("xl/worksheets/sheet$i.xml", [System.IO.Compression.CompressionLevel]::Optimal)
+            $stream = $entry.Open()
+            try { $stream.Write($sheetBytes, 0, $sheetBytes.Length) } finally { $stream.Dispose() }
+        }
+    } finally {
+        $zip.Dispose()
+    }
+
+    $read = [System.IO.Compression.ZipFile]::OpenRead($path)
+    try {
+        $total = 0L
+        foreach ($entry in $read.Entries) { $total += $entry.Length }
+    } finally {
+        $read.Dispose()
+    }
+    return @{ Rows = $sheet.Rows; Cells = $cells; PartBytes = [long]$sheetBytes.Length; TotalBytes = $total }
+}
+
+function newXlsxBigSheet {
+    # newXlsxBigBook のシートの部品 1 つ（UTF-8 のバイト列）を、partBytes を超えない所まで行を足して作る。
+    # 戻り値: @{ Bytes（部品のバイト列）; Rows（行の数）; CellsPerRow（1 行のセルの数） }。kind・partBytes・words は newXlsxBigBook と同じ
+    param (
+        [string]$kind,
+        [long]$partBytes,
+        [int]$words
+    )
+
+    if (@("numbers", "strings") -notcontains $kind) { throw "kind は numbers か strings にしてください。" }
+    if ($words -lt 1) { throw "words は 1 以上にしてください。" }
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + "`r`n" +
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData>'
+    $tail = '</sheetData><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/></worksheet>'
+    if ($kind -eq "numbers") {
+        $cellsPerRow = 10
+        $rowFormat = '<row r="{0}"><c r="A{0}"><v>{0}</v></c><c r="B{0}" s="1"><v>{1}</v></c><c r="C{0}" s="2"><v>{2}</v></c><c r="D{0}" s="3"><v>{3}</v></c><c r="E{0}"><v>{4}</v></c>' +
+            '<c r="F{0}" s="1"><v>{5}</v></c><c r="G{0}" s="2"><v>{6}</v></c><c r="H{0}" s="3"><v>{7}</v></c><c r="I{0}"><v>{8}</v></c><c r="J{0}" s="1"><v>{9}</v></c></row>'
+    } else {
+        $cellsPerRow = 8
+        $rowFormat = '<row r="{0}"><c r="A{0}" t="s"><v>{1}</v></c><c r="B{0}" t="s"><v>{2}</v></c><c r="C{0}" t="s"><v>{3}</v></c><c r="D{0}" t="s"><v>{4}</v></c>' +
+            '<c r="E{0}" t="s"><v>{5}</v></c><c r="F{0}" t="s"><v>{6}</v></c><c r="G{0}" t="s"><v>{7}</v></c><c r="H{0}" t="s"><v>{8}</v></c></row>'
+    }
+    $text = New-Object System.Text.StringBuilder
+    [void]$text.Append($head)
+    $rows = 0L
+    while ($true) {
+        $r = $rows + 1
+        if ($kind -eq "numbers") {
+            $values = [object[]]@($r, ($r * 37), ($r / 8), (($r % 100) / 100), ($r * 1.5), ($r * 101), ($r / 4), (($r % 50) / 50), ($r * 2.5), ($r * 1009))
+        } else {
+            $first = ($rows * $cellsPerRow) % $words
+            $values = New-Object object[] ($cellsPerRow + 1)
+            $values[0] = $r
+            for ($k = 0; $k -lt $cellsPerRow; $k++) { $values[$k + 1] = ($first + $k) % $words }
+        }
+        $row = [string]::Format($inv, $rowFormat, $values)
+        if ($text.Length + $row.Length + $tail.Length -gt $partBytes) { break }
+        [void]$text.Append($row)
+        $rows++
+    }
+    if ($rows -eq 0) { throw "partBytes が小さすぎて、シートに行を 1 つも入れられません。" }
+    [void]$text.Append($tail)
+    return @{ Bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($text.ToString()); Rows = $rows; CellsPerRow = $cellsPerRow }
+}
