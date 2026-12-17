@@ -4890,7 +4890,7 @@
 </tr>
 <tr>
 <td><code>scripts/tebunko/ui/shell/app_flags.ps1</code></td>
-<td>画面をまたぐ仕事の旗の入れ物（画面層・枠の領域。関数だけ）。旗はインデックス作成の前の確かめ中（<code>Preparing</code>）・削除と名前の変更中（<code>IndexStore</code>）・エクスポートとインポート中（<code>Archive</code>）・インデックス名の決定中（<code>Naming</code>）・ワークスペースの移動中（<code>Moving</code>）の 5 つで、<code>$script:appFlags.Jobs</code> に持つ。<code>$script:appFlags</code> に触るのはこのファイルだけで、ほかのファイルは <code>setJobFlag</code>（上げ下げ）・<code>testJobFlag</code>（1 つを読む）・<code>getJobFlags</code>（写し）で読み書きする（知らない名前は投げる）。押せる・押せないは、<code>getCurrentJobGates</code> が旗とインデックス作成中か（<code>isIndexing</code>）を集めて判断層の <code>getJobGates</code>（<code>index/index_edit_view.ps1</code>）に聞く。値は途中で変わり得るので、要るたびに呼ぶ。<code>shell/services.ps1</code> が読み込み、直後に <code>initAppFlagsState</code> を呼ぶ</td>
+<td>画面をまたぐ仕事の旗の入れ物（画面層・枠の領域。関数だけ）。旗はインデックス作成の前の確かめ中（<code>Preparing</code>）・削除と名前の変更中（<code>IndexStore</code>）・エクスポートとインポート中（<code>Archive</code>）・インデックス名の決定中（<code>Naming</code>）・ワークスペースの移動中（<code>Moving</code>）の 5 つで、<code>$script:appFlags.Jobs</code> に持つ。<code>$script:appFlags</code> に触るのはこのファイルだけで、ほかのファイルは <code>setJobFlag</code>（上げ下げ）・<code>testJobFlag</code>（1 つを読む）・<code>getJobFlags</code>（写し）で読み書きする（知らない名前は投げる）。押せる・押せないは、<code>getCurrentJobGates</code> が旗とインデックス作成中か（<code>isIndexing</code>）を集めて判断層の <code>getJobGates</code>（<code>index/index_edit_view.ps1</code>）に聞く。値は途中で変わり得るので、要るたびに呼ぶ。閉じる状態（<code>$script:appFlags.Close</code>）と、窓を閉じる唯一の関数 <code>requestWindowClose</code> もここに置く（<a href="../../structure/closing/#閉じるときの順番">閉じるときの順番</a>）。<code>shell/services.ps1</code> が読み込み、直後に <code>initAppFlagsState</code> を呼ぶ</td>
 </tr>
 <tr>
 <td><code>scripts/tebunko/ui/shell/status_bar.ps1</code><br><code>status_bar_view.ps1</code></td>
@@ -5010,7 +5010,7 @@
 <li>画面どうし（検索・インデックス管理・設定の間）は、相手の領域の「公開の関数」か、枠に置く「知らせ」だけで関わる。</li>
 <li>公開の関数は、領域ごとに 1 つのファイルに集める。公開のファイルは状態に触らず、持ち主の関数を呼ぶだけにする。</li>
 <li>知らせは、登録された関数を、順に同期で呼ぶ表。何でも通す仕組みにはせず、種類ごとにこのページに載せる（流れを追えるように）。</li>
-<li>窓を閉じたいときは、<code>$window.Close()</code> を呼ばず、枠の関数に頼む。</li>
+<li>窓を閉じたいときは、<code>$window.Close()</code> を呼ばず、枠の関数 <code>requestWindowClose</code>（<code>shell/app_flags.ps1</code>）に頼む。</li>
 <li>1 つの部品のイベントは、1 つのファイルが登録する。</li>
 </ul>
 <h3 id="画面の関数は集める--判断層に聞く--当てるだけにする">画面の関数は「集める → 判断層に聞く → 当てる」だけにする<a class="headerlink" href="#画面の関数は集める--判断層に聞く--当てるだけにする" title="Permanent link">&para;</a></h3>
@@ -5098,8 +5098,35 @@
 </table>
 <ul>
 <li>記録に、検索の語と文書の本文を意図しては書かない。例外の文には、パスや検索の語（正規表現の誤り）が入ることがある。</li>
-<li>記録は、本来の処理を止めない。記録の関数は、例外を外に出さない。</li>
+<li>記録は、本来の処理を止めない。記録の関数は、例外を外に出さない（<code>writeErrorLog</code> の <code>-kind</code> に決まっていない値を渡す書き誤りだけは、呼ぶ所で例外になる）。</li>
 </ul>
+<p><code>gui_error_log.txt</code> の 1 件ごとの見出しの行は <code>==== &lt;日時&gt; [&lt;種類&gt;] &lt;文脈&gt; ====</code> にする。読む人が、想定外の失敗を注意の記録と分けて探せるようにするため。種類は次の 3 つだけ（<code>writeErrorLog</code> の <code>-kind</code>。省くと <code>エラー</code>）。</p>
+<table>
+<thead>
+<tr>
+<th>種類</th>
+<th>使う場面</th>
+<th>例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>エラー</code></td>
+<td>想定外の例外。<code>reportUnexpectedError</code> の道と、起動・実行中の失敗</td>
+<td>守り（<code>safe</code>）で受けた例外・知らせのダイアログを出せなかった</td>
+</tr>
+<tr>
+<td><code>注意</code></td>
+<td>落ちずに、代わりの道や前のままの形で動き続ける場面の知らせ</td>
+<td>画面のタイマーの始め直し・高速化モジュールが使えない・前の版のファイルを消せない・標準のフォルダ選択の代わりにファイルを開くダイアログを使う・自前のメッセージの画面の代わりに OS 標準のメッセージボックスを使う・ツールチップの表示時間を変えられない・エクスプローラーやファイルを開けない</td>
+</tr>
+<tr>
+<td><code>裏の仕事</code></td>
+<td>画面の外のスレッドで動かした仕事の失敗</td>
+<td>今は使う所が無い（受け付ける値と意味だけを決めている）</td>
+</tr>
+</tbody>
+</table>
 <h3 id="確かめ方">確かめ方<a class="headerlink" href="#確かめ方" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

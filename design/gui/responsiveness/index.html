@@ -4810,7 +4810,7 @@
 <li>画面の外のスレッド（タイマーの見張り。<a href="../../structure/threads/#スレッドの一覧">スレッドの一覧</a>）が 1 秒ごとに、画面のスレッドへ確かめの仕事を積む（<code>Dispatcher.BeginInvoke</code>。優先度 Normal。前の仕事が終わるまで次を積まない）。確かめの仕事は画面のスレッドで動く。</li>
 <li>確かめの仕事そのものが前の回から 2 秒より遅れたときは、画面のスレッドが別の仕事で塞がっていて心拍も遅れただけと見なし、心拍の待ちを数え直す（眠りから戻ったときも、確かめが遅れるのでこれに当たる）。</li>
 <li>確かめは間に合っているのに心拍が 3 秒来ていなければ（判定は判断層の <code>getTimerHeartbeatAction</code>。<code>shared/ui/timer_heartbeat_view.ps1</code>）、<strong>心拍のタイマーを止めて始め直す</strong>。続けて数えないよう、その時刻を最後の心拍とみなす。</li>
-<li>そのとき、ワークスペースの <code>gui_error_log.txt</code> に 1 件残す（<code>==== &lt;日時&gt; 画面のタイマー ====</code> と、<code>&lt;時:分:秒.ミリ秒&gt; 画面のタイマーの心拍が &lt;秒&gt; 秒来ていなかったため、心拍のタイマーを始め直しました（直前の確かめの間隔: &lt;秒&gt;・&lt;秒&gt;）</code>。文は <code>getTimerLostLogText</code>）。記録は 1 回の起動で 5 件まで、前の記録から 1 分あける（<code>testTimerLogAllowed</code>。問い合わせが続く使い方で増え続けないように）。始め直しは上限にかかわらず行う。</li>
+<li>そのとき、ワークスペースの <code>gui_error_log.txt</code> に 1 件残す（<code>==== &lt;日時&gt; [注意] 画面のタイマー ====</code> と、<code>&lt;時:分:秒.ミリ秒&gt; 画面のタイマーの心拍が &lt;秒&gt; 秒来ていなかったため、心拍のタイマーを始め直しました（直前の確かめの間隔: &lt;秒&gt;・&lt;秒&gt;）</code>。文は <code>getTimerLostLogText</code>）。記録は 1 回の起動で 5 件まで、前の記録から 1 分あける（<code>testTimerLogAllowed</code>。問い合わせが続く使い方で増え続けないように）。始め直しは上限にかかわらず行う。</li>
 <li>画面のテスト（<code>tests/gui/gui_helpers.ps1</code> の <code>invokeGuiScene</code>）は、場面の終わりに、その場面の記録の行を出力に出す（CI の繰り返しで、成功した回の記録も数えるため）。</li>
 </ul>
 <p>確かめたこと（CI の <code>gui.yml</code> の繰り返し。S13 D は検索中に要約欄を読み続ける場面。どれも 15 回）:</p>
