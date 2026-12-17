@@ -336,10 +336,7 @@ function extractWorkbook {
                         }
 
                         [void]$target.Activate()
-                        # 42 = xlUnicodeText。10 番目の引数 Local を True にして、日付・通貨などを画面の表示と同じ地域の設定の規則で書かせる
-                        # （付けないと英語（米国）の規則で書く。C# の部品の読み手の画面の表示の字の型と同じ字。Excel の答え tests\testdata\xlsx_answers の local\）
-                        $missing = [Type]::Missing
-                        [void]$target.SaveAs($tmpPath, 42, $missing, $missing, $missing, $missing, $missing, $missing, $missing, $true)
+                        [void]$target.SaveAs($tmpPath, 42, [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing, $true)  # 42 = xlUnicodeText。10 番目の Local を True（日付・通貨などを画面の表示と同じ地域の設定の規則で書く）
                     } finally {
                         if ($temp) {
                             # 一時シートは、次のシートの Index がずれないようすぐ削除する（ブックは保存せずに閉じる）
@@ -455,7 +452,7 @@ function getXlsxNativeReadLimits {
 
 function readWorkbookWithNative {
     # 新形式のブックを C# の部品のブックの読み手（readNativeXlsx）の画面の表示の字の型で読み、シートの TSV（Excel の道の Local を付けたテキスト保存 →
-    # formatTsv と同じ字。PC の地域の設定が日本語（ja-JP）でなければ、C# は読まずに理由 locale で Excel に回す）と、
+    # formatTsv と同じ字。PC の地域の設定が日本語（ja-JP）の既定の形でなければ、C# は読まずに理由 locale で Excel に回す。getXlsxNativeCultureName）と、
     # 図形・コメント・ヘッダー/フッターの TSV（要るときだけ readWorkbookObjects）を作業フォルダに出力して、出力した数を返す。
     # Excel に回すと決めたブック（getXlsxNativeRoute）は何も出力せずに -1 を返す。
     # timing を渡すと、C# で読んだか（"C#"）・Excel に回した理由の名前を timing['NativeXlsx'] に入れる（司令が IngestTiming で数え、取り込みの終わりのログに書く）
@@ -469,7 +466,8 @@ function readWorkbookWithNative {
     $copyPath = Join-Path $tmpDir ("source" + [System.IO.Path]::GetExtension($sourcePath))
     $read = invokeWithSourceCopy $sourcePath $copyPath {
         $limits = getXlsxNativeReadLimits
-        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -display -textMaxChars $limits.TextMaxChars
+        $culture = getXlsxNativeCultureName ([System.Globalization.CultureInfo]::CurrentCulture)
+        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -display -cultureName $culture -textMaxChars $limits.TextMaxChars
         $route = getXlsxNativeRoute $native
         $objectUnits = $null
         if (!$route -and $native.NeedsObjectReader) {
