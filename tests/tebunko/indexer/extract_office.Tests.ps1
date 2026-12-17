@@ -7,10 +7,10 @@
 BeforeDiscovery {
     $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\..\scripts\native\tebunko.core.dll")
     # 取り込みの道で確かめる試験ブック。期待の表（tests\testdata\xlsx_answers\manifest.tsv）から取る（冊数・理由をここに書き写さない）。
-    # C# が読むブックのうち今の字の型の答え（save\）のある全部と、Excel に回す全部。合成の山が無ければ corpus/ の行を除く
+    # C# が読むブックのうち画面の表示の字の型の答え（local\）のある全部と、Excel に回す全部。合成の山が無ければ corpus/ の行を除く
     . (Join-Path $PSScriptRoot "..\..\helpers\xlsx_manifest.ps1")
     $manifest = @(selectXlsxRows (readXlsxManifest (Join-Path $PSScriptRoot "..\..\testdata\xlsx_answers")) (getXlsxCorpusState))
-    $ingestReadCases = @(foreach ($row in @($manifest | Where-Object { $_.Expect -eq "read" -and $_.Answers -contains "save" -and $_.Flags -notcontains "pclocale" })) {
+    $ingestReadCases = @(foreach ($row in @($manifest | Where-Object { $_.Expect -eq "read" -and $_.Answers -contains "local" -and $_.Flags -notcontains "pclocale" })) {
             @{ book = $row.Name; path = $row.Book; root = $row.Root; except = $row.Except }
         })
     $ingestRerouteCases = @(foreach ($row in @($manifest | Where-Object { $_.Expect -eq "reroute" })) {
@@ -54,7 +54,7 @@ BeforeAll {
         return newFake @{ Row = $row; Column = $column; Rows = @{ Count = $rows }; Columns = @{ Count = $columns } } @{}
     }
 
-    # 偽のシート。SaveAs では Excel の「Unicode テキスト」と同じ UTF-16（BOM 付き）で $text を書く。
+    # 偽のシート。SaveAs では Excel の「Unicode テキスト」と同じ UTF-16（BOM 付き）で $text を書き、保存の形式と 10 番目の引数（Local）を $log に記録する。
     #   used      : 使用範囲（UsedRange）の @(行, 列, 行数, 列数)
     #   dataLast  : 値のある最後のセルの @(行, 列)（Cells.Find の結果。@(0, 0) は値のあるセルが無い = Find が何も返さない）
     function newSheet([string]$name, [int]$visible, [string]$text, [int[]]$used = @(1, 1, 1, 1), [int[]]$dataLast = @(1, 1)) {
@@ -80,7 +80,7 @@ BeforeAll {
             }
             Activate = { [void]$log.Add("Activate:$($this.Name)") }
             SaveAs = {
-                [void]$log.Add("SaveAs:$($this.Name):$($args[1])")
+                [void]$log.Add("SaveAs:$($this.Name):$($args[1]):Local=$($args[9])")
                 [System.IO.File]::WriteAllText($args[0], $this.Text, [System.Text.Encoding]::Unicode)
             }
             Delete = { [void]$log.Add("Delete:$($this.Name)"); return $true }  # 本物の Worksheet.Delete は Boolean を返す
@@ -219,7 +219,7 @@ Describe "extractWorkbook（偽の Excel）" -Tag Io {
         [System.IO.Directory]::CreateDirectory($tmpDir) | Out-Null
     }
 
-    It "表示しているシートだけを書き出し、空のシートは TSV にしない" {
+    It "表示しているシートだけを、地域の設定の規則（Local を True）でテキスト保存して書き出し、空のシートは TSV にしない" {
         $excel = newExcel @(
             (newSheet "売上" -1 "品名`t金額`r`nりんご`t100`r`n"),
             (newSheet "非表示" 0 "隠し`r`n"),
@@ -231,7 +231,7 @@ Describe "extractWorkbook（偽の Excel）" -Tag Io {
         extractWorkbook $source | Should -Be 1
         listTmp | Should -Be @("売上.tsv")
         readTsv "売上.tsv" | Should -Be "品名`t金額`r`nりんご`t100`r`n"
-        @($log | Where-Object { $_ -like "SaveAs:*" }) -join "|" | Should -Be "SaveAs:売上:42|SaveAs:空:42"
+        @($log | Where-Object { $_ -like "SaveAs:*" }) -join "|" | Should -Be "SaveAs:売上:42:Local=True|SaveAs:空:42:Local=True"
     }
 
     It "作業フォルダのコピーを読み取り専用・ダミーのパスワードで開き、保存せずに閉じてコピーを消す" {
@@ -261,7 +261,7 @@ Describe "extractWorkbook（偽の Excel）" -Tag Io {
 
         extractWorkbook $source | Should -Be 1
         ($log | Where-Object { $_ -notlike "Open:*" -and $_ -notlike "Close:*" }) -join "|" |
-            Should -Be "AddSheet|Copy:肥大|Activate:一時|SaveAs:一時:42|Delete:一時"
+            Should -Be "AddSheet|Copy:肥大|Activate:一時|SaveAs:一時:42:Local=True|Delete:一時"
         readTsv "肥大.tsv" | Should -Be "`t`tデータ`r`n"
     }
 
@@ -309,7 +309,7 @@ Describe "extractWorkbook（偽の Excel）" -Tag Io {
 
         extractWorkbook $source | Should -Be 1
         ($log | Where-Object { $_ -notlike "Open:*" -and $_ -notlike "Close:*" }) -join "|" |
-            Should -Be "AddSheet|Delete:一時|Activate:肥大|SaveAs:肥大:42"
+            Should -Be "AddSheet|Delete:一時|Activate:肥大|SaveAs:肥大:42:Local=True"
         readTsv "肥大.tsv" | Should -Be "元のシート`r`n"
         Should -Invoke writeIndexerLog -Times 1 -Exactly -Scope It -ParameterFilter { "$text" -match "肥大 の使用範囲を縮められませんでした" }
     }
@@ -795,8 +795,8 @@ Describe "ingestWorkbook（C# の部品で読むか、Excel で読むか、Excel
 }
 
 Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
-    # 試験ブック（tests\testdata\xlsx_answers と合成の山）を Office を持たないワーカーとして取り込み、作業フォルダに書いた TSV が今の取り込みの字
-    # （Excel の答え save\。prettyTsv が書くのと同じく、末尾に CRLF・BOM 付きの UTF-8）とバイト単位で同じか、期待の表（manifest.tsv）の
+    # 試験ブック（tests\testdata\xlsx_answers と合成の山）を Office を持たないワーカーとして取り込み、作業フォルダに書いた TSV が Excel の道の字
+    # （Excel の答え local\。prettyTsv が書くのと同じく、末尾に CRLF・BOM 付きの UTF-8）とバイト単位で同じか、期待の表（manifest.tsv）の
     # 理由で Excel の持ち主に回すことを確かめる。どのブックを確かめるかは manifest から取る（BeforeDiscovery）
     BeforeAll {
         . "$PSScriptRoot\..\..\helpers\xlsx_manifest.ps1"
@@ -830,9 +830,10 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         $script:savedDisabled = $script:nativeCoreDisabled
         $script:nativeCoreState = resolveNativeCore -dllPath (Join-Path "${scriptsDir}\native" "tebunko.core.dll") -disabled $false
         $script:nativeCoreDisabled = $false
-        # 答えを作った PC の地域の設定（システムの長い日付・時刻の形。製品は今のカルチャの形を C# に渡す）
+        # 答えを作った PC の地域の設定（ja-JP の既定の形。システムの長い日付・時刻の形と地域の名前。製品は今のカルチャから決めて C# に渡し、
+        # ja-JP の既定の形でなければ C# は読まない。getXlsxNativeCultureName）
         $script:savedCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
-        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP")
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP", $false)
         $script:answersDir = "${testDataDir}\xlsx_answers"
         ${tmpDir} = Join-Path $TestDrive "native_tmp"
         Mock getApp { throw "Excel は使わない" }
@@ -858,7 +859,7 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         assertXlsxCorpus
     }
 
-    It "試験ブック <path>: シートの TSV が Excel の答え（save\）と同じバイト列で、図形などは図形などの読み手と同じ" -TestCases $ingestReadCases {
+    It "試験ブック <path>: シートの TSV が Excel の答え（local\）と同じバイト列で、図形などは図形などの読み手と同じ" -TestCases $ingestReadCases {
         param ($book, $path, $root, $except)
         $source = Join-Path $TestDrive ([System.IO.Path]::GetFileName($path))
         Copy-Item -LiteralPath (Join-Path $root $path) -Destination $source -Force
@@ -870,7 +871,7 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         $count | Should -Be $written.Count
         # 答えのファイルの名前はシート名を符号化したもの（decodeIndexPlace で戻す）。取り込みはシート名を toIndexFileName の名前で書く
         $answers = @{}
-        foreach ($answer in @(Get-ChildItem -LiteralPath (Join-Path $root "save\$book") -Filter *.tsv)) {
+        foreach ($answer in @(Get-ChildItem -LiteralPath (Join-Path $root "local\$book") -Filter *.tsv)) {
             $answers[(decodeIndexPlace $answer.BaseName)] = [System.IO.File]::ReadAllText($answer.FullName, [System.Text.Encoding]::UTF8) -replace "`r`n$", ""
         }
         $sheetFiles = @($answers.Keys | ForEach-Object { toIndexFileName $_ })
@@ -921,6 +922,37 @@ Describe "ingestWorkbook（C# の部品の読み手で取り込む。DLL あり�
         testXlsxReason $logged $reason | Should -BeTrue -Because "ログ「$($rerouteLogs[0])」の理由が manifest の「$reason」に合う"
         @(Get-ChildItem -LiteralPath $tmpDir -Force).Count | Should -Be 0
         Should -Invoke getApp -Times 0 -Exactly -Scope It
+    }
+
+    It "PC の地域の設定が日本語（ja-JP）の既定の形でなければ（<name>）、C# は読まずに理由 locale で Excel の持ち主に回す" -TestCases @(
+        @{ name = "en-US"; culture = "en-US"; custom = $false; reason = "locale: en-US" }
+        @{ name = "ja"; culture = "ja"; custom = $false; reason = "locale: ja" }
+        @{ name = "ja-JP で短い日付の形を変えた"; culture = "ja-JP"; custom = $true; reason = "locale: ja-JP:custom" }
+    ) {
+        param ($name, $culture, $custom, $reason)
+        $source = Join-Path $TestDrive "cond_format.xlsx"
+        Copy-Item -LiteralPath (Join-Path $answersDir "books\cond_format.xlsx") -Destination $source -Force
+        $script:rerouteLogs = New-Object System.Collections.Generic.List[string]
+        Mock writeIndexerLog { $script:rerouteLogs.Add($text) }
+        $thread = [System.Threading.Thread]::CurrentThread
+        $saved = $thread.CurrentCulture
+        $set = [System.Globalization.CultureInfo]::new($culture, $false)
+        if ($custom) {
+            $set = $set.Clone()
+            $set.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd"
+        }
+        $thread.CurrentCulture = $set
+        try {
+            $timing = @{ CopyMs = 0.0 }
+            $caught = $null
+            try { [void](ingestWorkbook $source $timing) } catch { $caught = $_.Exception.GetBaseException() }
+        } finally {
+            $thread.CurrentCulture = $saved
+        }
+        $caught.Message | Should -Be ${officeRequiredMessage}
+        $timing.NativeXlsx | Should -Be "locale"
+        $rerouteLogs -join "|" | Should -Be "    Excel で読みます（高速化モジュールで読めない作り: $reason）"
+        @(Get-ChildItem -LiteralPath $tmpDir -Force).Count | Should -Be 0
     }
 
     It "ZIP でないブック（中身が旧形式・パスワード付き）も、C# は読まずに Excel の持ち主に回す" {

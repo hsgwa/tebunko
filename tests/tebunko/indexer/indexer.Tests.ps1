@@ -1560,8 +1560,12 @@ Describe "indexer.ps1（取り込みのスレッド）" -Tag Io {
 }
 
 Describe "indexer.ps1（.xlsx を C# の部品の読み手で取り込む。DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
-    # Excel は起動しない（C# で読めるブックだけを置く）。Excel に回すブックの回し直しは、invokeIngestTask と ingestWorkbook のテストで確かめる
+    # Excel は起動しない（C# で読めるブックだけを置く）。Excel に回すブックの回し直しは、invokeIngestTask と ingestWorkbook のテストで確かめる。
+    # C# の読み手は PC の地域の設定が日本語（ja-JP）のときだけ読むので、地域の設定の違う PC（CI など）でも ja-JP にして流す
+    # （取り込みのスレッドは、作ったスレッドの地域の設定を受け継ぐ）
     BeforeAll {
+        $script:savedCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP", $false)
         $source = Join-Path $TestDrive "ブック"
         [System.IO.Directory]::CreateDirectory("$source\資料") | Out-Null
         Copy-Item -LiteralPath "${testDataDir}\xlsx_answers\books\cond_format.xlsx" -Destination "$source\条件.xlsx"
@@ -1589,6 +1593,9 @@ Describe "indexer.ps1（.xlsx を C# の部品の読み手で取り込む。DLL 
             return , $lines.ToArray()
         }
     }
+    AfterAll {
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = $script:savedCulture
+    }
     It "取り込みのスレッドを使っても使わなくても（Workers = <workers>）、.xlsx・.xlsm を Excel なしで取り込み、C# で読んだ件数をログと受け渡しの口に出す" -TestCases @(
         @{ workers = 0 }
         @{ workers = 2 }
@@ -1610,7 +1617,7 @@ Describe "indexer.ps1（.xlsx を C# の部品の読み手で取り込む。DLL 
         $log = [System.IO.File]::ReadAllText("$root\work\indexing_log.txt")
         $log | Should -Match "Word・PowerPoint の文書と Excel のブック（\.xlsx・\.xlsm）は、C# の部品（DLL）で読みます。"
         $log | Should -Match "Excel のブック: C# の部品で読んだ 3 件 / Excel に回した 0 件"
-        # シートの字（Excel のテキスト保存と同じ字。tests\testdata\xlsx_answers\save）と、図形などの場所が本文インデックスに入る
+        # シートの字（Excel の道と同じ画面の表示の字。tests\testdata\xlsx_answers\local）と、図形などの場所が本文インデックスに入る
         $lines = (readXlsxContentLines $root) -join "`n"
         $lines | Should -Match "条件付き"
         $lines | Should -Match "ヘッダーだけ"

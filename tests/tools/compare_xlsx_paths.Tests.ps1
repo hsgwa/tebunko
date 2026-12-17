@@ -1,6 +1,6 @@
 ﻿# 影の運転の道具（tools\compare_xlsx_paths.ps1）のテスト。
 #   Unit   … 理由・時間の項目の作り方、セルごとの比べ方、記録の書き読み
-#   Io     … 今の道（Excel）を試験ブックの答え（tests\testdata\xlsx_answers\save）に差し替えて回す。C# の部品（DLL）のある run だけ。
+#   Io     … 今の道（Excel）を試験ブックの答え（tests\testdata\xlsx_answers\local。Excel の道の字）に差し替えて回す。C# の部品（DLL）のある run だけ。
 #            冊数と Excel に回す理由が、試験ブックの期待の表（manifest.tsv。C# のブックの読み手のテスト native_xlsx.Tests.ps1 と同じ表）から
 #            数えたものと同じこと・字の違いの数え方・続きから回せること・記録にセルの値・シート名・ファイル名・書式コードの中身・パスが入らないこと。
 #            合成の試験ブックの山（corpus/。tools\fetch_xlsx_corpus.ps1 で取ってくる）が無い手元では、前からある試験ブックだけで回す
@@ -17,10 +17,10 @@ BeforeAll {
     . "$PSScriptRoot\..\helpers\xlsx_manifest.ps1"
     $script:answersDir = "${testDataDir}\xlsx_answers"
     # 回す試験ブック（manifest の行）。システムの長い日付のブック（pclocale）は、読めるかが PC の地域の設定で変わるので外す。
-    # 今の道を答えに差し替えるので、C# が読むブックは save\ の答えのあるものだけ（揮発性の関数のブックは答えが無い）。
+    # 今の道を答えに差し替えるので、C# が読むブックは local\ の答えのあるものだけ（揮発性の関数のブックは答えが無い）。
     # 合成の試験ブックの山が無ければ、corpus/ の行を除く
     $script:shadowRows = @(selectXlsxRows (readXlsxManifest $answersDir) (getXlsxCorpusState) |
-            Where-Object { $_.Flags -notcontains "pclocale" -and ($_.Expect -eq "reroute" -or $_.Answers -contains "save") })
+            Where-Object { $_.Flags -notcontains "pclocale" -and ($_.Expect -eq "reroute" -or $_.Answers -contains "local") })
     # ブックの名前（答えのフォルダの名前）→ ブックと答えのある置き場
     $script:bookRoots = @{}
     foreach ($row in $shadowRows) { $bookRoots[$row.Name] = $row.Root }
@@ -33,12 +33,12 @@ BeforeAll {
         return $dir
     }
 
-    # 今の道の代わりに、答え（<置き場>\save\<ブック>\<インデックスのファイル名>）をインデックスのファイル名 → 中身で返す。中身のあるシートが無いブックは空
+    # 今の道の代わりに、答え（<置き場>\local\<ブック>\<インデックスのファイル名>）をインデックスのファイル名 → 中身で返す。中身のあるシートが無いブックは空
     function script:readAnswerTexts([string]$bookPath) {
         $texts = @{}
         $name = [System.IO.Path]::GetFileNameWithoutExtension($bookPath)
         $root = $(if ($bookRoots.ContainsKey($name)) { $bookRoots[$name] } else { $answersDir })
-        $dir = Join-Path $root "save\$name"
+        $dir = Join-Path $root "local\$name"
         if (!(Test-Path -LiteralPath $dir)) { return $texts }
         foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter *.tsv)) {
             $texts[$file.Name] = ([System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)) -replace "`r`n$", ""
@@ -46,12 +46,12 @@ BeforeAll {
         return $texts
     }
 
-    # 答えの地域の設定（日本語）で回す（C# の道は、システムの長い日付・時刻の形を今のカルチャから取る）
+    # 答えの地域の設定（日本語）で回す（C# の道は、システムの長い日付・時刻の形と地域の名前を今のカルチャから取り、ja-JP でなければ読まない）
     function script:invokeWithAnswerCulture([scriptblock]$block) {
         $thread = [System.Threading.Thread]::CurrentThread
         $saved = $thread.CurrentCulture
         try {
-            $thread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP")
+            $thread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP", $false)
             return (& $block)
         } finally {
             $thread.CurrentCulture = $saved
@@ -97,6 +97,9 @@ Describe "compare_xlsx_paths.ps1 の部品" -Tag Unit {
     It "Excel に回す理由「<reason>」は、記録では「<item>」" -TestCases @(
         @{ reason = "not-zip"; item = "Excel に回す:not-zip" }
         @{ reason = "size: total"; item = "Excel に回す:size: total" }
+        @{ reason = "size: text"; item = "Excel に回す:size: text" }
+        @{ reason = "locale: en-US"; item = "Excel に回す:locale: en-US" }
+        @{ reason = "locale: "; item = "Excel に回す:locale: (その他)" }
         @{ reason = "unsupported-format: system:F800"; item = "Excel に回す:unsupported-format: system:F800" }
         @{ reason = "sheet-type: xlMacrosheet"; item = "Excel に回す:sheet-type: xlMacrosheet" }
         @{ reason = "cell-type: 山田"; item = "Excel に回す:cell-type: (その他)" }
@@ -294,8 +297,8 @@ Describe "compare_xlsx_paths.ps1 で今の道を答えに差し替えて回す�
                 $zip.Dispose()
             }
         }
-        $saveDirs = @($shadowRows | ForEach-Object { Join-Path $_.Root "save" } | Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ })
-        foreach ($tsv in @(Get-ChildItem -LiteralPath $saveDirs -Recurse -Filter *.tsv)) {
+        $answerDirs = @($shadowRows | ForEach-Object { Join-Path $_.Root "local" } | Sort-Object -Unique | Where-Object { Test-Path -LiteralPath $_ })
+        foreach ($tsv in @(Get-ChildItem -LiteralPath $answerDirs -Recurse -Filter *.tsv)) {
             [void]$secrets.Add($tsv.BaseName)
             foreach ($line in [System.IO.File]::ReadAllLines($tsv.FullName, [System.Text.Encoding]::UTF8)) {
                 foreach ($cell in @(splitTsvCells $line)) { [void]$secrets.Add($cell) }

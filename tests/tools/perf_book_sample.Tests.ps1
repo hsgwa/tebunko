@@ -192,6 +192,25 @@ Describe "perf.yml の本物のブックの入力と段" -Tag Unit {
         (stepNamed "結果を Summary に書き出す") | Should -Match '"xlsx_books\.md"'
     }
 
+    It "データを作った後・測る前に、実行機の地域の設定を ja-JP にし、新しいプロセスで確かめる（.xlsx の C# の読み手は ja-JP のときだけ読む）" {
+        $name = "地域の設定を利用者の PC と同じ日本語（ja-JP）にする（実行機の上だけ）"
+        $step = stepNamed $name
+        $step | Should -Not -Match "(?m)^        if: " -Because "どの計測も、利用者の PC と同じ地域の設定で測る"
+        $run = [regex]::Match($step, "(?ms)^        run: \|\n(.*)$").Groups[1].Value
+        $run | Should -Match '(?m)^          Set-Culture ja-JP$'
+        $run | Should -Match ([regex]::Escape('if ($name -ne "ja-JP") { throw'))
+        $run | Should -Not -Match "[^\x00-\x7F]" -Because "run は ASCII だけ"
+        $jobs = $script:yml.Substring($script:yml.IndexOf("`njobs:"))
+        $names = @([regex]::Split($jobs, "(?m)^(?=      - name: )") | Where-Object { $_ -match "^      - name: " } | ForEach-Object { [regex]::Match($_, "^      - name: (.*)").Groups[1].Value })
+        $index = [array]::IndexOf($names, $name)
+        foreach ($data in @("データを生成する", "取り込みのデータを生成する", "本物のブックの標本を作る", "大きい .xlsx を作る", "散らばる語のデータを生成する")) {
+            $index | Should -BeGreaterThan ([array]::IndexOf($names, $data)) -Because "データ（$data）の中身を変えない"
+        }
+        foreach ($measure in @("計測する", "前と後を比べて測る", "本物のブックの取り込みを測る", "大きい .xlsx の取り込みを測る")) {
+            $index | Should -BeLessThan ([array]::IndexOf($names, $measure)) -Because "$measure より前"
+        }
+    }
+
     It "取り込みの metrics.csv の指標の名前を、結果の名前から作った books_<冊数>_docx_ingest_・books_xlsx_ingest_ に変える" {
         $measure = stepNamed "本物のブックの取り込みを測る"
         $measure | Should -Match ([regex]::Escape('$measured.Add(@("docx", "books\sample-$n", "books-$n-docx"))'))

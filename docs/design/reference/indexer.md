@@ -153,7 +153,7 @@
 
 | 関数 | 入力 | 出力 | 概要 | 詳細 | 使用元 |
 |---|---|---|---|---|---|
-| `getExtractVersion` | path | int | ファイルの形式（拡張子）の今の抽出版（読み取る内容の版。`.xlsx` `.xlsm` はグラフの項目名を読まず、グラフ・SmartArt・ヘッダー・フッターを読む 4、`.docx` `.docm` `.doc` は埋め込みを読む 4、`.pptx` `.pptm` `.ppt` はスライドマスター・ノートマスターを読む 5、ほかは 1） | [取り込み対象の決定](../indexing/target-decision.md#取り込み対象の決定createtargetlist) | testExtractOutdated、インデックス作成（取り込み一覧の抽出版の列） |
+| `getExtractVersion` | path | int | ファイルの形式（拡張子）の今の抽出版（読み取る内容の版。`.xlsx` `.xlsm` `.xls` `.xlsb` はセルの字を画面の表示にする 5、`.docx` `.docm` `.doc` は埋め込みを読む 4、`.pptx` `.pptm` `.ppt` はスライドマスター・ノートマスターを読む 5、ほかは 1） | [取り込み対象の決定](../indexing/target-decision.md#取り込み対象の決定createtargetlist) | testExtractOutdated、インデックス作成（取り込み一覧の抽出版の列） |
 | `testExtractOutdated` | row | bool | 取り込み一覧の行が、今の抽出版より前の版で取り込んだものか（抽出版の列が空なら 1） | 同上 | getIngestDecision |
 | `getIngestDecision` | old（前回の行 / `$null`）, updated, size, indexComplete | `@{Ingest; Reason}` | 取り込むかどうかと理由（`done` / `failed` / `new` / `updated` / `pending` / `lost` / `outdated`）。更新日時・サイズが同じでも、TSV が欠けていれば `lost`、前の抽出版なら `outdated` で取り込み直す | 同上 | createTargetList |
 | `getIndexSelectableExtensions` | – | string[] | 取り込み対象として選べる拡張子の全部（小文字。Office 10 個・PDF・テキスト 75 個の 86 個。並びは Office・PDF・テキスト） | [取り込み対象の決定](../indexing/target-decision.md) | `getIndexTargetExtensions`・`getTargetExtensionCounts`・取り込み対象の拡張子のダイアログ |
@@ -163,6 +163,7 @@
 | `getRerouteApp` | relPath | string | Office を使わずに読めず、Office が要ると分かったファイルの回し先のアプリ（`getOfficeFileKind` が `PowerPoint`（`.pptx` `.pptm` `.ppt`）なら `PowerPoint`、`Excel` なら `Excel`、ほかは `Word`） | 同上 | インデックス作成（司令） |
 | `testNativeXlsxExtension` | relPath | bool | C# の部品のブックの読み手で読む拡張子（`.xlsx`・`.xlsm`。大文字小文字は区別しない。名前に使えない文字があっても例外にしない）か | [Excel](../indexing/excel.md#excel-の取り込みの入口ingestworkbook) | `getIngestApp`・`ingestWorkbook` |
 | `getXlsxNativeRoute` | read（`readNativeXlsx` の戻り値）, excelMarks（既定 `$xlsxExcelMarks`） | string | C# が読んだブックを C# の字で取り込むなら空、Excel に回すなら理由の名前（C# が読まなかった理由の種類（`:` より前）か、回すと決めた印（`volatile`・`foreign-calc`・`conditional-number-format`）の名前）。既定の回す印は空（C# の読み手の範囲をそのまま使う） | 同上 | `readWorkbookWithNative` |
+| `getXlsxNativeCultureName` | culture（PC の地域の設定。取り込みは今のカルチャ） | string | C# の部品のブックの読み手（画面の表示の字の型）に渡す地域の設定の名前。日本語（`ja-JP`）の既定の形なら `ja-JP`、ほかの地域ならその名前、`ja-JP` でも利用者が日付・時刻・数・通貨の形（短い日付・区切り・午前と午後・暦・通貨記号・負の数の形など。長い日付・時刻は除く）を変えていれば `ja-JP:custom`（C# は `ja-JP` でない名前を理由 `locale` で Excel に回す） | [Excel の取り込みの入口](../indexing/excel.md#excel-の取り込みの入口ingestworkbook) | `readWorkbookWithNative`・影の運転の道具（`compare_xlsx_paths.ps1`）・perf の読み手の計測（`measure_xlsx_books.ps1`） |
 | `selectIngestWorker` | workers（ワーカーごとの `@{Busy; Owns; Abandoned}`）, app, capacity | `@{Kind=Worker／Wait／Abandoned; Index}` | 取り込むファイルの渡し先を決める。Office が要るファイルは、そのアプリの持ち主へ（満杯なら `Wait`、持ち主が諦めていれば `Abandoned`）。持ち主がいなければ、持ち主のいないワーカーのうちいちばん空いているもの。Office が要らないファイルは、持ち主のいないワーカーのうちいちばん空いているもの（無ければ、諦めていないいちばん空いているもの）。すべて諦めていれば `Abandoned` | 同上 | `IngestDispatcher` |
 | `getFullyIngestedIndexNames` | ranPaths（その回で取り込みを回したフォルダのパス）, folders（`@{Name; Path; Enabled}`） | 名前の配列 | 名前の有効なフォルダをすべて回したインデックス名（同じ名前のフォルダの 1 つだけを回した回では、取り込んだときの取り込まない拡張子を更新しない）。有効なフォルダが無い名前は返さない | 同上 | recordIngestedTextExtensions |
 
