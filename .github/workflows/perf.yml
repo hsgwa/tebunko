@@ -506,6 +506,7 @@ jobs:
           [void][System.IO.Directory]::CreateDirectory((Join-Path $work "result"))
           foreach ($file in @("xlsx_big.json", "xlsx_big.md")) { Copy-Item -LiteralPath (Join-Path $data $file) -Destination (Join-Path $work "result\$file") }
           $info = [System.IO.File]::ReadAllText((Join-Path $data "xlsx_big.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+          $problems = New-Object System.Collections.Generic.List[string]
           foreach ($k in $info.Kinds) {
             $name = "xlsx-big-" + $k.Kind
             $out = Join-Path $work "result\$name"
@@ -515,15 +516,17 @@ jobs:
             $prefix = $name.Replace("-", "_") + "_ingest_"
             $text = [System.IO.File]::ReadAllText($csv, [System.Text.Encoding]::UTF8).Replace(',"ingest_', ",`"$prefix")
             [System.IO.File]::WriteAllText($csv, $text, (New-Object System.Text.UTF8Encoding($true)))
-            # every big book has to be read by the C# reader (a rerouted book is not the C# reader's memory: fix the data)
+            # every big book has to be read by the C# reader (a rerouted book is not the C# reader's memory: fix the data).
+            # measure every kind first, then fail, so that the numbers of the other kind are kept
             $result = [System.IO.File]::ReadAllText((Join-Path $out "result.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
             $read = 0
             if ($null -ne $result.Ingest.NativeXlsxReads) {
               $p = $result.Ingest.NativeXlsxReads.PSObject.Properties["C#"]
               if ($null -ne $p) { $read = [int]$p.Value }
             }
-            if ($read -ne [int]$k.Books) { throw "${name}: the C# reader read $read of $($k.Books) books (see the ingest section of the summary)." }
+            if ($read -ne [int]$k.Books) { $problems.Add("${name}: the C# reader read $read of $($k.Books) books (see the ingest section of the summary).") }
           }
+          if ($problems.Count -gt 0) { throw ($problems -join " ") }
 
       - name: 本物のブックの取り込みを、前の版・DLL なし・DLL ありで交互に測る（入力 native が compare のとき）
         if: ${{ inputs.books != '0' && inputs.base_ref != '' && inputs.native == 'compare' }}

@@ -1,5 +1,5 @@
 ﻿# 取り込みのメモリのピークを測るための、大きい .xlsx の置き場を作る（perf.yml の入力 xlsx_big が 1 のとき。手元でも使える。Office は使わない）。
-# C# の部品のブックの読み手に渡す上限（getXlsxnativeReadLimits。部品 1 つと 1 冊の合計の展開後の大きさ）の Ratio 倍に近いブックを、形ごとに Books 冊作る。
+# C# の部品のブックの読み手に渡す上限（getXlsxNativeReadLimits。部品 1 つと 1 冊の合計の展開後の大きさ）の Ratio 倍に近いブックを、形ごとに Books 冊作る。
 #
 #   .\tools\perf\new_xlsx_big_data.ps1 -Dest <フォルダ> [-Tool <測る tebunko>] [-Books 6] [-Ratio 0.9] [-Words 1000] [-PartMaxBytes <n> -TotalMaxBytes <n>]
 #   -Dest   … <Dest>\numbers\・<Dest>\strings\ に 大きいブックnn.xlsx を作り、作りを <Dest>\xlsx_big.json と <Dest>\xlsx_big.md に書く
@@ -11,7 +11,7 @@
 # シートの数は 合計の上限 ÷ 部品の上限 の切り捨て（最低 1）。どのシートの部品も 部品の上限 × Ratio を超えない所まで行を足すので、
 # シートの部品の合計は 合計の上限 × Ratio 以下になり、残りの小さな部品を足しても合計の上限を超えない（超えたら止める）。
 # 形は xlsx_data.ps1 の newXlsxBigBook（numbers … どのセルも数値・strings … どのセルも共有文字列を繰り返し指す）。1 冊目を作り、残りはその写し。
-# 書くのは -Dest の下だけで、ワークスペース・設定には触らない。
+# 書くのは -Dest の下だけで、ワークスペース・設定には触らない。-Dest に numbers・strings のフォルダがあれば、前に作った置き場（xlsx_big.json がある）のときだけ作り直す。
 param (
     [Parameter(Mandatory = $true)][string]$Dest,
     [string]$Tool,
@@ -35,25 +35,30 @@ if ($PartMaxBytes -le 0) {
     $indexerLib = Join-Path (Split-Path -Parent (resolveTebunkoLib $Tool)) "indexer\indexer_lib.ps1"
     if (!(Test-Path -LiteralPath $indexerLib)) { throw "測る tebunko に indexer\indexer_lib.ps1 がありません。" }
     . ([WildcardPattern]::Escape($indexerLib.Replace('`', '``')))
-    assertTebunkoFunctions @("getXlsxnativeReadLimits")
-    $limits = getXlsxnativeReadLimits
+    assertTebunkoFunctions @("getXlsxNativeReadLimits")
+    $limits = getXlsxNativeReadLimits
     $PartMaxBytes = [long]$limits.PartMaxBytes
     $TotalMaxBytes = [long]$limits.TotalMaxBytes
 }
 
 $sheets = [int][Math]::Max(1, [Math]::Floor($TotalMaxBytes / $PartMaxBytes))
 $partBytes = [long][Math]::Floor($PartMaxBytes * $Ratio)
-# 相対パスは PowerShell の今の場所から決める（.nET の今のフォルダとは違うことがある）
+# 相対パスは PowerShell の今の場所から決める（.NET の今のフォルダとは違うことがある）
 $Dest = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Dest).TrimEnd("\")
 $digits = [Math]::Max(2, "$Books".Length)
 $labels = [ordered]@{ numbers = "数値だけ"; strings = "共有文字列を繰り返し指す" }
-$kinds = new-Object System.Collections.Generic.List[object]
+$kinds = New-Object System.Collections.Generic.List[object]
+# 前に作った置き場（xlsx_big.json がある）だけを作り直す。ほかのフォルダの同じ名前のフォルダは消さない
+$previous = [System.IO.File]::Exists((Join-Path $Dest "xlsx_big.json"))
 foreach ($kind in $labels.Keys) {
     $dir = Join-Path $Dest $kind
-    if ([System.IO.Directory]::Exists($dir)) { [System.IO.Directory]::Delete($dir, $true) }
+    if ([System.IO.Directory]::Exists($dir)) {
+        if (!$previous) { throw "$dir は大きい .xlsx の置き場ではありません（$Dest に xlsx_big.json がありません）。空のフォルダか、前に作った置き場を -Dest に指定してください。" }
+        [System.IO.Directory]::Delete($dir, $true)
+    }
     [void][System.IO.Directory]::CreateDirectory($dir)
     $first = Join-Path $dir ("大きいブック{0}.xlsx" -f (1).ToString("D$digits"))
-    $watch = [System.Diagnostics.Stopwatch]::Startnew()
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $book = newXlsxBigBook $first $kind $sheets $partBytes $Words
     $seconds = $watch.Elapsed.TotalSeconds
     if ($book.PartBytes -gt $PartMaxBytes -or $book.TotalBytes -gt $TotalMaxBytes) {
@@ -62,25 +67,25 @@ foreach ($kind in $labels.Keys) {
     for ($i = 2; $i -le $Books; $i++) {
         [System.IO.File]::Copy($first, (Join-Path $dir ("大きいブック{0}.xlsx" -f $i.ToString("D$digits"))))
     }
-    $fileBytes = (new-Object System.IO.FileInfo($first)).Length
+    $fileBytes = (New-Object System.IO.FileInfo($first)).Length
     $kinds.Add([ordered]@{
         Kind = $kind; Label = $labels[$kind]; Books = $Books; Sheets = $sheets; RowsPerSheet = $book.Rows; CellsPerBook = $book.Cells
         SheetPartBytes = $book.PartBytes; TotalBytes = $book.TotalBytes; FileBytes = $fileBytes; Seconds = [Math]::Round($seconds, 1)
     })
-    Write-Information ("{0}: {1} シート × {2:n0} 行・展開後 {3:n1} MB・ファイル {4:n1} MB（{5:n1} 秒）× {6} 冊" -f $kind, $sheets, $book.Rows, ($book.TotalBytes / 1MB), ($fileBytes / 1MB), $seconds, $Books) -InformationAction Continue
+    Write-Information ("{0}: {1} シート × {2:N0} 行・展開後 {3:N1} MB・ファイル {4:N1} MB（{5:N1} 秒）× {6} 冊" -f $kind, $sheets, $book.Rows, ($book.TotalBytes / 1MB), ($fileBytes / 1MB), $seconds, $Books) -InformationAction Continue
 }
 
 $info = [ordered]@{ PartMaxBytes = $PartMaxBytes; TotalMaxBytes = $TotalMaxBytes; Ratio = $Ratio; Kinds = $kinds.ToArray() }
-$utf8 = new-Object System.Text.UTF8Encoding($false)
+$utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Dest "xlsx_big.json"), ($info | ConvertTo-Json -Depth 4), $utf8)
-$md = new-Object System.Collections.Generic.List[string]
+$md = New-Object System.Collections.Generic.List[string]
 $md.Add("## 大きい .xlsx の取り込み")
 $md.Add("")
-$md.Add(("C# の部品のブックの読み手の上限（部品 1 つ {0:n1} MB・1 冊の合計 {1:n1} MB。展開後）の {2:P0} に近いブックを、形ごとに {3} 冊（1 冊目の写し）取り込んだ。メモリのピークと時間は、形ごとの節（xlsx-big-numbers・xlsx-big-strings）の「取り込みのリソース」にある。" -f ($PartMaxBytes / 1MB), ($TotalMaxBytes / 1MB), $Ratio, $Books))
+$md.Add(("C# の部品のブックの読み手の上限（部品 1 つ {0:N1} MB・1 冊の合計 {1:N1} MB。展開後）の {2:P0} に近いブックを、形ごとに {3} 冊（1 冊目の写し）取り込んだ。メモリのピークと時間は、形ごとの節（xlsx-big-numbers・xlsx-big-strings）の「取り込みのリソース」にある。" -f ($PartMaxBytes / 1MB), ($TotalMaxBytes / 1MB), $Ratio, $Books))
 $md.Add("")
 $md.Add("| 形 | シート | 1 枚の行 | 1 冊のセル | シートの部品 1 つ | 1 冊の合計 | ファイル |")
 $md.Add("|---|---:|---:|---:|---:|---:|---:|")
 foreach ($k in $kinds) {
-    $md.Add(("| {0}（{1}） | {2} | {3:n0} | {4:n0} | {5:n1} MB | {6:n1} MB | {7:n1} MB |" -f $k.Kind, $k.Label, $k.Sheets, $k.RowsPerSheet, $k.CellsPerBook, ($k.SheetPartBytes / 1MB), ($k.TotalBytes / 1MB), ($k.FileBytes / 1MB)))
+    $md.Add(("| {0}（{1}） | {2} | {3:N0} | {4:N0} | {5:N1} MB | {6:N1} MB | {7:N1} MB |" -f $k.Kind, $k.Label, $k.Sheets, $k.RowsPerSheet, $k.CellsPerBook, ($k.SheetPartBytes / 1MB), ($k.TotalBytes / 1MB), ($k.FileBytes / 1MB)))
 }
 [System.IO.File]::WriteAllText((Join-Path $Dest "xlsx_big.md"), (($md -join "`n") + "`n"), $utf8)

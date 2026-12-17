@@ -152,6 +152,18 @@ Describe "new_xlsx_big_data.ps1（大きい .xlsx の置き場）" -Tag Io {
         }
     }
 
+    It "前に作った置き場（xlsx_big.json がある）は作り直し、そうでないフォルダの同じ名前のフォルダは消さずに止める" {
+        $dest = Join-Path $TestDrive "again"
+        & $script:newBig -Dest $dest -Books 2 -Words 20 -PartMaxBytes 65536 -TotalMaxBytes 200000 6>$null
+        & $script:newBig -Dest $dest -Books 1 -Words 20 -PartMaxBytes 65536 -TotalMaxBytes 200000 6>$null
+        @(Get-ChildItem -LiteralPath (Join-Path $dest "numbers") -Filter "*.xlsx").Count | Should -Be 1
+        $other = Join-Path $TestDrive "other"
+        [void][System.IO.Directory]::CreateDirectory((Join-Path $other "numbers"))
+        [System.IO.File]::WriteAllText((Join-Path $other "numbers\keep.txt"), "x")
+        { & $script:newBig -Dest $other -Books 1 -Words 20 -PartMaxBytes 65536 -TotalMaxBytes 200000 6>$null } | Should -Throw "*xlsx_big.json*"
+        [System.IO.File]::Exists((Join-Path $other "numbers\keep.txt")) | Should -BeTrue
+    }
+
     It "<name> は止める" -TestCases @(
         @{ name = "Books が 0"; extra = @{ Books = 0; PartMaxBytes = 65536; TotalMaxBytes = 200000 }; message = "*-Books*" }
         @{ name = "Ratio が 0"; extra = @{ Ratio = 0; PartMaxBytes = 65536; TotalMaxBytes = 200000 }; message = "*-Ratio*" }
@@ -204,7 +216,9 @@ Describe "perf.yml の大きい .xlsx の入力と段" -Tag Unit {
         $measure | Should -Match ([regex]::Escape('$name = "xlsx-big-" + $k.Kind'))
         $measure | Should -Match ([regex]::Escape('$prefix = $name.Replace("-", "_") + "_ingest_"'))
         $measure | Should -Match ([regex]::Escape('PSObject.Properties["C#"]'))
-        $measure | Should -Match ([regex]::Escape('if ($read -ne [int]$k.Books) { throw'))
+        # 形ごとに測り終えてから止める（ほかの形の数字を残す）
+        $measure | Should -Match ([regex]::Escape('if ($read -ne [int]$k.Books) { $problems.Add('))
+        $measure | Should -Match ([regex]::Escape('if ($problems.Count -gt 0) { throw ($problems -join " ") }'))
     }
 
     It "Summary に、作ったブックの作り（xlsx_big.md）と形ごとの取り込みの節（xlsx-big-<形>）を足す" {

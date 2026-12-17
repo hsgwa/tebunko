@@ -82,60 +82,17 @@ function newXlsxBigBook {
     $sheet = newXlsxBigSheet $kind $partBytes $words
     $sheetBytes = $sheet.Bytes
     $cells = $sheet.Rows * $sheet.CellsPerRow * $sheets
+    $parts = getXlsxBigParts $kind $sheets $cells $words
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $utf8 = New-Object System.Text.UTF8Encoding($false)
-    $nsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    $nsRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    $nsPkg = "http://schemas.openxmlformats.org/package/2006/relationships"
-    $nsType = "application/vnd.openxmlformats-officedocument"
-    $declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + "`r`n"
-
     if ([System.IO.File]::Exists($path)) { [System.IO.File]::Delete($path) }
     $zip = [System.IO.Compression.ZipFile]::Open($path, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
-        $addText = {
-            param ([string]$name, [string]$text)
+        foreach ($name in $parts.Keys) {
             $entry = $zip.CreateEntry($name, [System.IO.Compression.CompressionLevel]::Optimal)
             $writer = New-Object System.IO.StreamWriter($entry.Open(), $utf8)
-            try { $writer.Write($text) } finally { $writer.Dispose() }
-        }
-        $types = New-Object System.Text.StringBuilder
-        [void]$types.Append($declaration + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>')
-        [void]$types.Append('<Override PartName="/xl/workbook.xml" ContentType="' + $nsType + '.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + $nsType + '.spreadsheetml.styles+xml"/>')
-        [void]$types.Append('<Override PartName="/docProps/app.xml" ContentType="' + $nsType + '.extended-properties+xml"/>')
-        if ($kind -eq "strings") { [void]$types.Append('<Override PartName="/xl/sharedStrings.xml" ContentType="' + $nsType + '.spreadsheetml.sharedStrings+xml"/>') }
-        $sheetTags = New-Object System.Text.StringBuilder
-        $relTags = New-Object System.Text.StringBuilder
-        for ($i = 1; $i -le $sheets; $i++) {
-            [void]$types.Append('<Override PartName="/xl/worksheets/sheet' + $i + '.xml" ContentType="' + $nsType + '.spreadsheetml.worksheet+xml"/>')
-            [void]$sheetTags.Append('<sheet name="Sheet' + $i + '" sheetId="' + $i + '" r:id="rId' + $i + '"/>')
-            [void]$relTags.Append('<Relationship Id="rId' + $i + '" Type="' + $nsRel + '/worksheet" Target="worksheets/sheet' + $i + '.xml"/>')
-        }
-        [void]$types.Append('</Types>')
-        [void]$relTags.Append('<Relationship Id="rId' + ($sheets + 1) + '" Type="' + $nsRel + '/styles" Target="styles.xml"/>')
-        if ($kind -eq "strings") { [void]$relTags.Append('<Relationship Id="rId' + ($sheets + 2) + '" Type="' + $nsRel + '/sharedStrings" Target="sharedStrings.xml"/>') }
-
-        & $addText "[Content_Types].xml" $types.ToString()
-        & $addText "_rels/.rels" ($declaration + '<Relationships xmlns="' + $nsPkg + '"><Relationship Id="rId1" Type="' + $nsRel + '/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="' + $nsRel + '/extended-properties" Target="docProps/app.xml"/></Relationships>')
-        & $addText "docProps/app.xml" ($declaration + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application></Properties>')
-        & $addText "xl/workbook.xml" ($declaration + '<workbook xmlns="' + $nsMain + '" xmlns:r="' + $nsRel + '"><bookViews><workbookView activeTab="0"/></bookViews><sheets>' + $sheetTags.ToString() + '</sheets><calcPr calcId="191029"/></workbook>')
-        & $addText "xl/_rels/workbook.xml.rels" ($declaration + '<Relationships xmlns="' + $nsPkg + '">' + $relTags.ToString() + '</Relationships>')
-        # スタイル 1 = 桁区切り（3: #,##0）・2 = 小数 2 桁（2: 0.00）・3 = 百分率（10: 0.00%）。どれも Excel の組み込みの表示形式
-        & $addText "xl/styles.xml" ($declaration + '<styleSheet xmlns="' + $nsMain + '"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
-            '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
-            '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
-            '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
-            '<xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>')
-        if ($kind -eq "strings") {
-            $sst = New-Object System.Text.StringBuilder
-            [void]$sst.Append($declaration + '<sst xmlns="' + $nsMain + '" count="' + $cells + '" uniqueCount="' + $words + '">')
-            for ($i = 0; $i -lt $words; $i++) {
-                [void]$sst.Append([string]::Format($inv, "<si><t>取引先 {0:D5} 東京都千代田区丸の内 {1} 丁目 第 {2} 営業部 備考</t></si>", $i, ($i % 9 + 1), ($i % 30 + 1)))
-            }
-            [void]$sst.Append('</sst>')
-            & $addText "xl/sharedStrings.xml" $sst.ToString()
+            try { $writer.Write($parts[$name]) } finally { $writer.Dispose() }
         }
         for ($i = 1; $i -le $sheets; $i++) {
             $entry = $zip.CreateEntry("xl/worksheets/sheet$i.xml", [System.IO.Compression.CompressionLevel]::Optimal)
@@ -154,6 +111,62 @@ function newXlsxBigBook {
         $read.Dispose()
     }
     return @{ Rows = $sheet.Rows; Cells = $cells; PartBytes = [long]$sheetBytes.Length; TotalBytes = $total }
+}
+
+function getXlsxBigParts {
+    # newXlsxBigBook のシート以外の部品（部品の名前 → XML の字）を、書く順の辞書で返す。
+    # kind・sheets・words は newXlsxBigBook と同じ。cells は共有文字列の count に書く、全部のシートのセルの数
+    param (
+        [string]$kind,
+        [int]$sheets,
+        [long]$cells,
+        [int]$words
+    )
+
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $nsMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    $nsRel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    $nsPkg = "http://schemas.openxmlformats.org/package/2006/relationships"
+    $nsType = "application/vnd.openxmlformats-officedocument"
+    $declaration = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + "`r`n"
+    $types = New-Object System.Text.StringBuilder
+    [void]$types.Append($declaration + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>')
+    [void]$types.Append('<Override PartName="/xl/workbook.xml" ContentType="' + $nsType + '.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="' + $nsType + '.spreadsheetml.styles+xml"/>')
+    [void]$types.Append('<Override PartName="/docProps/app.xml" ContentType="' + $nsType + '.extended-properties+xml"/>')
+    if ($kind -eq "strings") { [void]$types.Append('<Override PartName="/xl/sharedStrings.xml" ContentType="' + $nsType + '.spreadsheetml.sharedStrings+xml"/>') }
+    $sheetTags = New-Object System.Text.StringBuilder
+    $relTags = New-Object System.Text.StringBuilder
+    for ($i = 1; $i -le $sheets; $i++) {
+        [void]$types.Append('<Override PartName="/xl/worksheets/sheet' + $i + '.xml" ContentType="' + $nsType + '.spreadsheetml.worksheet+xml"/>')
+        [void]$sheetTags.Append('<sheet name="Sheet' + $i + '" sheetId="' + $i + '" r:id="rId' + $i + '"/>')
+        [void]$relTags.Append('<Relationship Id="rId' + $i + '" Type="' + $nsRel + '/worksheet" Target="worksheets/sheet' + $i + '.xml"/>')
+    }
+    [void]$types.Append('</Types>')
+    [void]$relTags.Append('<Relationship Id="rId' + ($sheets + 1) + '" Type="' + $nsRel + '/styles" Target="styles.xml"/>')
+    if ($kind -eq "strings") { [void]$relTags.Append('<Relationship Id="rId' + ($sheets + 2) + '" Type="' + $nsRel + '/sharedStrings" Target="sharedStrings.xml"/>') }
+
+    $parts = [ordered]@{}
+    $parts["[Content_Types].xml"] = $types.ToString()
+    $parts["_rels/.rels"] = $declaration + '<Relationships xmlns="' + $nsPkg + '"><Relationship Id="rId1" Type="' + $nsRel + '/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="' + $nsRel + '/extended-properties" Target="docProps/app.xml"/></Relationships>'
+    $parts["docProps/app.xml"] = $declaration + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application></Properties>'
+    $parts["xl/workbook.xml"] = $declaration + '<workbook xmlns="' + $nsMain + '" xmlns:r="' + $nsRel + '"><bookViews><workbookView activeTab="0"/></bookViews><sheets>' + $sheetTags.ToString() + '</sheets><calcPr calcId="191029"/></workbook>'
+    $parts["xl/_rels/workbook.xml.rels"] = $declaration + '<Relationships xmlns="' + $nsPkg + '">' + $relTags.ToString() + '</Relationships>'
+    # スタイル 1 = 桁区切り（3: #,##0）・2 = 小数 2 桁（2: 0.00）・3 = 百分率（10: 0.00%）。どれも Excel の組み込みの表示形式
+    $parts["xl/styles.xml"] = $declaration + '<styleSheet xmlns="' + $nsMain + '"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+        '<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+        '<xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>'
+    if ($kind -eq "strings") {
+        $sst = New-Object System.Text.StringBuilder
+        [void]$sst.Append($declaration + '<sst xmlns="' + $nsMain + '" count="' + $cells + '" uniqueCount="' + $words + '">')
+        for ($i = 0; $i -lt $words; $i++) {
+            [void]$sst.Append([string]::Format($inv, "<si><t>取引先 {0:D5} 東京都千代田区丸の内 {1} 丁目 第 {2} 営業部 備考</t></si>", $i, ($i % 9 + 1), ($i % 30 + 1)))
+        }
+        [void]$sst.Append('</sst>')
+        $parts["xl/sharedStrings.xml"] = $sst.ToString()
+    }
+    return $parts
 }
 
 function newXlsxBigSheet {
