@@ -12,8 +12,9 @@
 // 今の字と同じになると確かめていないブックは、読まずに返す（Done = false と Reason。呼ぶ側はそのブックを Excel に回す）。Reason:
 //   not-zip                     ZIP として開けない（旧形式・暗号化・壊れたもの）
 //   strict                      Strict OOXML
-//   malformed: <部品>           ブックの部品が無い・形が違う（セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が cellXfs の外など）
+//   malformed: <部品>           ブックの部品が無い・形が違う（セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が cellXfs の外、セルより後ろで字の出し方を変える sheetView など）
 //   size: part・size: total     部品 1 つか合計の大きさの上限を超えた（OfficeReader と同じ数え方）
+//   size: text                  1 冊の読んだ字（シートの TSV の中身の字の数の合計）の上限を超えた（共有文字列を繰り返し指すと、部品の大きさによらず字が膨らむ）
 //   xml depth                   XML の入れ子の上限を超えた
 //   sheet-type: <種類>          表示しているシートが、ワークシートでもグラフシートでもない（マクロのシートなど）
 //   hidden-active-sheet         作業中のシート（bookViews の activeTab。無ければ 1 枚目）が非表示（ほかの道具が作ったブック）
@@ -29,6 +30,10 @@
 // 数と印だけを返す（VolatileCells・ForeignCalc。今の字と違いうる例外として数える）。この印のあるブックも Done = true で返るので、
 // 呼ぶ側は Done だけで決めず、必ず印を見て扱いを決める（数える・Excel に回すかを決める）。表示形式を変える条件付き書式（dxf の numFmt）は
 // テキスト保存には効かないので読み、印だけを返す（ConditionalNumberFormat）。
+//
+// メモリ: シートは ZIP の部品から前から流して読み（部品を丸ごとの文字列にしない）、セルを読んだ順に TSV の行にする（全部のセルを持たない）。
+// 行・列の順が乱れたシート（ほかの道具が作ったもの）だけは、全部のセルの字を持って並べ直す道で読み直す。持つのは、読んだ字と共有文字列の表と、
+// 乱れたシートのセルの字だけ（1 冊の読んだ字には上限を置く）。
 //
 // 口は「頼みの入れ物」を 1 つ受け取り、「答えの入れ物」を 1 つ返す。ファイルは読むだけで、書かない。OS の地域の設定は読まない
 // （システムの長い日付・時刻の形は頼みで受け取る）。静的な変数に書かない。スレッドを作らない。
@@ -53,6 +58,8 @@ namespace Tebunko.Native
         // ZIP の部品 1 つの展開後の大きさの上限と、1 ファイルの合計の上限（バイト。office_reader.ps1 の zipPartMaxBytes・zipTotalMaxBytes）
         public long PartMaxBytes;
         public long TotalMaxBytes;
+        // 1 冊の読んだ字（中身のあるシートの TSV の中身の字の数の合計）の上限。超えたら読まずに返す（Reason は size: text）。0 以下は上限なし
+        public long TextMaxChars;
         // XML の要素の入れ子の上限（段。根の要素を 1 段と数える。office_reader.ps1 の xmlMaxDepth）
         public int XmlMaxDepth;
         // システムの長い日付（[$-F800]）と時刻（[$-F400]）の形。PC の地域の設定の .NET の形のまま（DateTimeFormatInfo の LongDatePattern・
@@ -134,7 +141,7 @@ namespace Tebunko.Native
                     using (zip)
                     {
                         OfficePackage package = new OfficePackage(zip, request.PartMaxBytes, request.TotalMaxBytes, request.XmlMaxDepth);
-                        return new XlsxBook(package, request.LongDatePattern, request.LongTimePattern, request.Display).Read();
+                        return new XlsxBook(package, request.LongDatePattern, request.LongTimePattern, request.Display, request.TextMaxChars).Read();
                     }
                 }
             }
@@ -178,10 +185,9 @@ namespace Tebunko.Native
         public string Vm;
     }
 
-    // シート 1 枚（読んだまま）
+    // シート 1 枚の印（読んだまま。セルは読んだ順に XlsxSheetParser.Parse の受け手に渡し、ここには持たない）
     internal sealed class XlsxSheet
     {
-        public List<XlsxCell> Cells = new List<XlsxCell>();
         public bool ShowZeros = true;
         public bool ShowFormulas;
         public bool HasHeaderFooter;
@@ -213,15 +219,19 @@ namespace Tebunko.Native
         readonly HashSet<int> gannenFmts = new HashSet<int>();
         readonly List<int> xfNumFmts = new List<int>();
         readonly Dictionary<int, string> codeByStyle = new Dictionary<int, string>();
+        readonly long textMax;
         XlsxNumberFormat format;
         string sharedStringsPart;
         List<string> sharedStrings;
+        // 読んだシートの TSV の中身の字の数の合計（1 冊の読んだ字の上限 textMax と比べる）
+        long textChars;
 
-        public XlsxBook(OfficePackage package, string longDatePattern, string longTimePattern, bool display)
+        public XlsxBook(OfficePackage package, string longDatePattern, string longTimePattern, bool display, long textMax)
         {
             this.package = package;
             this.longDatePattern = longDatePattern;
             this.longTimePattern = longTimePattern;
+            this.textMax = textMax;
             this.display = display;
         }
 
@@ -406,34 +416,74 @@ namespace Tebunko.Native
 
         // ---------------------------------------------------------------- シート
 
-        // シート 1 枚を TSV の中身にする（formatTsv の後と同じ字。中身が無ければ空文字）
+        // シート 1 枚を TSV の中身にする（formatTsv の後と同じ字。中身が無ければ空文字）。部品は前から流して読み、セルを読んだ順に TSV の行にする。
+        // 行・列の順が乱れていたら（XlsxUnorderedException）、同じ部品を読み直して、全部のセルの字を持って並べ直す（XlsxRows）
         string ReadSheetText(string part)
         {
-            string xml = package.ReadEntry(part);
-            if (xml == null)
+            int cells = result.Cells;
+            int volatileCells = result.VolatileCells;
+            string text;
+            using (TextReader reader = package.OpenEntryReader(part, true))
             {
-                throw new OfficeFallbackException("malformed: sheet");
+                if (reader == null)
+                {
+                    throw new OfficeFallbackException("malformed: sheet");
+                }
+                foreach (OfficeRelation rel in package.ReadRelations(part).Values)
+                {
+                    if (EndsWith(rel.Type, "/drawing") || EndsWith(rel.Type, "/comments") || EndsWith(rel.Type, "/threadedComment")) result.NeedsObjectReader = true;
+                }
+                try
+                {
+                    text = ParseSheet(reader, new XlsxTsvWriter(TextLeft()));
+                }
+                catch (XlsxUnorderedException)
+                {
+                    text = null;
+                }
             }
-            foreach (OfficeRelation rel in package.ReadRelations(part).Values)
+            if (text == null)
             {
-                if (EndsWith(rel.Type, "/drawing") || EndsWith(rel.Type, "/comments") || EndsWith(rel.Type, "/threadedComment")) result.NeedsObjectReader = true;
+                // 読み直しで同じセルを数え直す
+                result.Cells = cells;
+                result.VolatileCells = volatileCells;
+                using (TextReader reader = package.OpenEntryReader(part, false))
+                {
+                    text = ParseSheet(reader, new XlsxRows(TextLeft()));
+                }
             }
-            XlsxSheet sheet = new XlsxSheetParser(xml, package.MaxDepth, volatileRegex).Parse();
+            textChars += text.Length;
+            return text;
+        }
+
+        // このシートで読んでよい字の数（1 冊の読んだ字の上限の残り。上限が無ければ long.MaxValue）
+        long TextLeft()
+        {
+            return textMax > 0 ? textMax - textChars : long.MaxValue;
+        }
+
+        // シートの部品を読み、セルを読んだ順に字にして sink に渡し、sink の TSV の中身を返す
+        string ParseSheet(TextReader reader, IXlsxRowSink sink)
+        {
+            XlsxSheet sheet = new XlsxSheetParser(reader, package.MaxDepth, volatileRegex).Parse(delegate (XlsxCell cell, XlsxSheet flags)
+            {
+                // 数式を表示するシート（sheetView はセルより前にある）は、セルを字にする前に止める
+                if (flags.ShowFormulas)
+                {
+                    throw new OfficeFallbackException("show-formulas");
+                }
+                string text = CellText(cell, flags);
+                if (cell.Volatile) result.VolatileCells++;
+                if (text == null) return;
+                result.Cells++;
+                sink.Add(cell.Row, cell.Col, text);
+            });
             if (sheet.HasHeaderFooter) result.NeedsObjectReader = true;
             if (sheet.ShowFormulas)
             {
                 throw new OfficeFallbackException("show-formulas");
             }
-            XlsxRows rows = new XlsxRows();
-            foreach (XlsxCell cell in sheet.Cells)
-            {
-                string text = CellText(cell, sheet);
-                if (cell.Volatile) result.VolatileCells++;
-                if (text == null) continue;
-                result.Cells++;
-                rows.Add(cell.Row, cell.Col, text);
-            }
-            return rows.ToTsv();
+            return sink.Finish();
         }
 
         // セル 1 つの字。値が無ければ null。今の字と同じになると確かめていないセルなら、ブックを読まない
@@ -519,7 +569,11 @@ namespace Tebunko.Native
         {
             if (sharedStrings == null)
             {
-                sharedStrings = sharedStringsPart == null ? new List<string>() : XlsxSheetParser.ReadSharedStrings(package.ReadEntry(sharedStringsPart), package.MaxDepth);
+                // 共有文字列の部品も前から流して読む（表の字は持つ）
+                using (TextReader reader = sharedStringsPart == null ? null : package.OpenEntryReader(sharedStringsPart, true))
+                {
+                    sharedStrings = XlsxSheetParser.ReadSharedStrings(reader, package.MaxDepth);
+                }
             }
             return sharedStrings[index];
         }
@@ -567,14 +621,14 @@ namespace Tebunko.Native
         }
     }
 
-    // シートの XML を読む（XmlReader で前から順に。DTD を禁じ、入れ子の上限を超えたら読まない）
+    // シートの XML を読む（XmlReader で前から順に。DTD を禁じ、入れ子の上限を超えたら読まない）。セルは読んだ順に、1 つずつ受け手に渡す
     internal sealed class XlsxSheetParser
     {
         // Excel のシートの大きさ（行と列の番号の上限）
         const int MaxRow = 1048576;
         const int MaxCol = 16384;
 
-        readonly string xml;
+        readonly TextReader text;
         readonly int maxDepth;
         readonly Regex volatileRegex;
         readonly XlsxSheet sheet = new XlsxSheet();
@@ -583,6 +637,8 @@ namespace Tebunko.Native
         readonly StringBuilder inline = new StringBuilder();
         readonly StringBuilder run = new StringBuilder();
         readonly StringBuilder formula = new StringBuilder();
+        // 読み終えたセル（とシートの印）の受け手（Parse の引数）
+        Action<XlsxCell, XlsxSheet> onCell;
         XlsxCell cell;
         string sharedIndex;
         int row;
@@ -593,22 +649,25 @@ namespace Tebunko.Native
         bool inPhonetic;
         bool inFormula;
         bool preserve;
+        // セルを 1 つでも受け手に渡したか
+        bool cellsSeen;
 
-        public XlsxSheetParser(string xml, int maxDepth, Regex volatileRegex)
+        public XlsxSheetParser(TextReader text, int maxDepth, Regex volatileRegex)
         {
-            this.xml = xml;
+            this.text = text;
             this.maxDepth = maxDepth;
             this.volatileRegex = volatileRegex;
         }
 
-        public static XmlReader NewReader(string xml)
+        // 部品の字を前から読む XmlReader（字の流れは呼ぶ側が閉じる）
+        public static XmlReader NewReader(TextReader text)
         {
             XmlReaderSettings settings = new XmlReaderSettings();
             settings.DtdProcessing = DtdProcessing.Prohibit;
             settings.XmlResolver = null;
             settings.CheckCharacters = false;
             settings.IgnoreComments = true;
-            return XmlReader.Create(new StringReader(xml), settings);
+            return XmlReader.Create(text, settings);
         }
 
         static bool IsText(XmlNodeType type)
@@ -629,18 +688,18 @@ namespace Tebunko.Native
             }
         }
 
-        // 共有文字列（si ごとの文字。ふりがなは除き、preserve の無い <t> は前後の空白を落とす）
-        public static List<string> ReadSharedStrings(string xml, int maxDepth)
+        // 共有文字列（si ごとの文字。ふりがなは除き、preserve の無い <t> は前後の空白を落とす）。source が null（部品が無い）なら空
+        public static List<string> ReadSharedStrings(TextReader source, int maxDepth)
         {
             List<string> list = new List<string>();
-            if (xml == null)
+            if (source == null)
             {
                 return list;
             }
             StringBuilder text = new StringBuilder();
             StringBuilder part = new StringBuilder();
             bool inT = false, inPh = false, keep = false;
-            using (XmlReader reader = NewReader(xml))
+            using (XmlReader reader = NewReader(source))
             {
                 while (reader.Read())
                 {
@@ -667,9 +726,11 @@ namespace Tebunko.Native
             return list;
         }
 
-        public XlsxSheet Parse()
+        // シートを読み、読み終えたセルを 1 つずつ receiver に渡す（セルとその時までのシートの印。sheetView はセルより前にある）。シートの印を返す
+        public XlsxSheet Parse(Action<XlsxCell, XlsxSheet> receiver)
         {
-            using (XmlReader reader = NewReader(xml))
+            onCell = receiver;
+            using (XmlReader reader = NewReader(text))
             {
                 while (reader.Read())
                 {
@@ -733,8 +794,12 @@ namespace Tebunko.Native
                     if (!empty) sheet.HasHeaderFooter = true;
                     break;
                 case "sheetView":
-                    if (reader.GetAttribute("showZeros") == "0" || reader.GetAttribute("showZeros") == "false") sheet.ShowZeros = false;
-                    if (reader.GetAttribute("showFormulas") == "1" || reader.GetAttribute("showFormulas") == "true") sheet.ShowFormulas = true;
+                    bool hideZeros = reader.GetAttribute("showZeros") == "0" || reader.GetAttribute("showZeros") == "false";
+                    bool showFormulas = reader.GetAttribute("showFormulas") == "1" || reader.GetAttribute("showFormulas") == "true";
+                    // セルより後ろの sheetView（スキーマの順と違う。ほかの道具が作ったもの）が字の出し方を変えるなら、もう渡したセルに効かせられないので読まない
+                    if (cellsSeen && (hideZeros || showFormulas)) throw new OfficeFallbackException("malformed: sheet");
+                    if (hideZeros) sheet.ShowZeros = false;
+                    if (showFormulas) sheet.ShowFormulas = true;
                     break;
             }
         }
@@ -812,8 +877,10 @@ namespace Tebunko.Native
             if (cell == null) return;
             if (cell.HasValue || cell.Type != null) cell.Value = value.ToString();
             if (cell.Type == "inlineStr") cell.Inline = inline.ToString();
-            sheet.Cells.Add(cell);
+            XlsxCell done = cell;
             cell = null;
+            cellsSeen = true;
+            onCell(done, sheet);
         }
 
         // セルの位置（A1 の形）
@@ -864,18 +931,141 @@ namespace Tebunko.Native
         }
     }
 
-    // セルの字を行と列に並べ、テキスト保存 → formatTsv と同じ TSV の中身にする
-    internal sealed class XlsxRows
+    // 字にしたセルの受け手。セルを読んだ順に Add し、Finish で TSV の中身（テキスト保存 → formatTsv と同じ字）を返す
+    internal interface IXlsxRowSink
+    {
+        void Add(int row, int col, string text);
+        string Finish();
+    }
+
+    // セルの行・列の順が乱れていた（XlsxTsvWriter が投げる。シートを XlsxRows で読み直す合図）
+    internal sealed class XlsxUnorderedException : Exception
+    {
+    }
+
+    // セルを読んだ順に TSV の行にする（全部のセルを持たない）。持つのは書いた字と、今の行と、まだ書いていない空白だけの行だけ。
+    // 字は XlsxRows.ToTsv と同じ（行は 1 行目から、無い行は空の行。列は A 列から、間の空のセルはタブ。行末のタブと、末尾の空白だけの行は落とす）。
+    // 前の行より前の行・同じ行の前の列か同じ列のセルが来たら XlsxUnorderedException（並べ直しは XlsxRows が行う）。
+    // 書いた字・まだ書いていない空白だけの行・今の行の字の合計が maxChars を超えたら size: text（行末のタブや末尾の空白だけの行など、
+    // 最後に落ちる字も数えるので、TSV が上限に収まるのに早めに止めることがある。Excel に回るだけで安全な側）
+    internal sealed class XlsxTsvWriter : IXlsxRowSink
+    {
+        readonly StringBuilder output = new StringBuilder();
+        // まだ書いていない、空白だけの行（区切りの CRLF を含めた形）。後ろに中身のある行が来たら書き、来なければ捨てる
+        readonly StringBuilder pending = new StringBuilder();
+        readonly StringBuilder line = new StringBuilder();
+        readonly long maxChars;
+        // 書いた行とまだ書いていない行の数（次の行が何行目か - 1）
+        int lines;
+        // 今の行の番号（0 はまだ無い）と、今の行の最後のセルの列（0 はまだ無い）
+        int row;
+        int col;
+
+        public XlsxTsvWriter(long maxChars)
+        {
+            this.maxChars = maxChars;
+        }
+
+        public void Add(int cellRow, int cellCol, string text)
+        {
+            if (cellRow != row)
+            {
+                if (cellRow < row)
+                {
+                    throw new XlsxUnorderedException();
+                }
+                if (row != 0)
+                {
+                    EndRow();
+                }
+                row = cellRow;
+                col = 0;
+                line.Clear();
+            }
+            else if (cellCol <= col)
+            {
+                throw new XlsxUnorderedException();
+            }
+            for (int c = Math.Max(col, 1); c < cellCol; c++)
+            {
+                line.Append('\t');
+            }
+            line.Append(XlsxRows.Quote(text));
+            col = cellCol;
+            CheckChars();
+        }
+
+        public string Finish()
+        {
+            if (row != 0)
+            {
+                EndRow();
+            }
+            return output.ToString();
+        }
+
+        // 今の行を、前の無い行（空の行）とともに書く。空白だけの行は、後ろに中身のある行が来るまで書かない
+        void EndRow()
+        {
+            string text = line.ToString().TrimEnd('\t');
+            bool blank = text.Trim().Length == 0;
+            if (!blank)
+            {
+                output.Append(pending);
+                pending.Clear();
+            }
+            StringBuilder target = blank ? pending : output;
+            while (lines < row - 1)
+            {
+                if (lines > 0) target.Append("\r\n");
+                lines++;
+            }
+            if (lines > 0) target.Append("\r\n");
+            target.Append(text);
+            lines++;
+            line.Clear();
+            CheckChars();
+        }
+
+        // 書いた字・まだ書いていない空白だけの行（共有文字列の空白を繰り返し指すと、ここが膨らむ）・今の行の字の合計を上限と比べる
+        void CheckChars()
+        {
+            if ((long)output.Length + pending.Length + line.Length > maxChars)
+            {
+                throw new OfficeFallbackException("size: text");
+            }
+        }
+    }
+
+    // セルの字を行と列に並べ、テキスト保存 → formatTsv と同じ TSV の中身にする（全部のセルの字を持つ。行・列の順が乱れたシートを並べ直す道）。
+    // 字の数の合計が maxChars を超えたら size: text
+    internal sealed class XlsxRows : IXlsxRowSink
     {
         // セル内の改行の代わりの文字（U+2028。scripts\shared\core\text.ps1 の cellNewLine）
         const char CellNewLine = (char)0x2028;
 
         readonly List<int> rowNumbers = new List<int>();
         readonly List<List<KeyValuePair<int, string>>> rowCells = new List<List<KeyValuePair<int, string>>>();
+        readonly long maxChars;
+        // 持ったセルの囲んだ字の数の合計（タブと改行は入らない。上限を超えたら、並べ終える前に止める）
+        long chars;
         bool ordered = true;
+
+        public XlsxRows(long maxChars)
+        {
+            this.maxChars = maxChars;
+        }
 
         public void Add(int row, int col, string text)
         {
+            // 囲んだ字で持ち、その字の数で数える（同じ位置を上書きする重複のセルや、末尾で落ちる空白だけの行の字も数えるので、
+            // TSV が上限に収まるのに早めに止めることがある。Excel に回るだけで安全な側）
+            string quoted = Quote(text);
+            chars += quoted.Length;
+            if (chars > maxChars)
+            {
+                throw new OfficeFallbackException("size: text");
+            }
             int last = rowNumbers.Count - 1;
             if (last < 0 || rowNumbers[last] != row)
             {
@@ -886,7 +1076,7 @@ namespace Tebunko.Native
             }
             List<KeyValuePair<int, string>> cells = rowCells[last];
             if (cells.Count > 0 && cells[cells.Count - 1].Key >= col) ordered = false;
-            cells.Add(new KeyValuePair<int, string>(col, text));
+            cells.Add(new KeyValuePair<int, string>(col, quoted));
         }
 
         public string ToTsv()
@@ -900,7 +1090,7 @@ namespace Tebunko.Native
                 foreach (KeyValuePair<int, string> cell in row.Value)
                 {
                     while (col < cell.Key) { line.Append('\t'); col++; }
-                    line.Append(Quote(cell.Value));
+                    line.Append(cell.Value);
                 }
                 lines.Add(line.ToString().TrimEnd('\t'));
             }
@@ -909,6 +1099,16 @@ namespace Tebunko.Native
                 lines.RemoveAt(lines.Count - 1);
             }
             return string.Join("\r\n", lines);
+        }
+
+        public string Finish()
+        {
+            string text = ToTsv();
+            if (text.Length > maxChars)
+            {
+                throw new OfficeFallbackException("size: text");
+            }
+            return text;
         }
 
         // 行の順。ファイルの順が乱れていれば、同じ位置は後のセルを使い、行・列の順に並べ直す
@@ -939,7 +1139,7 @@ namespace Tebunko.Native
         }
 
         // テキスト保存の囲み（,・"・タブ・改行を含むセルは " で囲み、中の " は ""）と、セル内の改行の置き換え
-        static string Quote(string text)
+        internal static string Quote(string text)
         {
             if (text.IndexOfAny(new char[] { '"', '\t', '\r', '\n', ',' }) < 0)
             {
