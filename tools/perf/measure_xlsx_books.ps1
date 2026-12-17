@@ -4,9 +4,11 @@
 # 同じ中身の .docx（<標本>\docx の同じ相対パス）があれば、C# の部品の文書の読み手（readNativeOfficeUnits）でも読み、.xlsx と .docx の時間の比を出す
 # （.docx の取り込みの計測を .xlsx に置き換える見積もりに使う）。
 # 読むのは 1 本のスレッドで、読み手の時間だけ（コピー・置き場への移し・まとめは入らない）。測る前に 1 冊を読んで温める（測った値には入れない）。
+# 読み手に画面の表示の字の型（readNativeXlsx の -display）があれば、取り込みと同じくその型で読む（PC の地域の設定が日本語でなければ、全部が理由 locale で Excel に回る）。
 #
 #   .\tools\perf\measure_xlsx_books.ps1 -Tool <測る tebunko> -Samples <標本のフォルダ>,... -Out <結果のフォルダ>
 #   -Samples … 標本のフォルダ（中に xlsx\ と、あれば docx\）。, で区切った 1 つの文字列でも渡せる（powershell.exe -File から呼ぶため）
+#   -Culture … 読む間の PC の地域の設定（カルチャの名前。例 ja-JP）。空なら今のまま（perf.yml は、実行機の地域の設定を ja-JP にしてから呼ぶ）
 #
 # C# の部品が使えない（DLL が無い・読み込めない）ときは止める。ファイルは読むだけで、標本には書かない。
 # 書くもの: <Out>\xlsx_books.md（Summary の節）・<Out>\xlsx_books.json（標本ごとのまとめ。ブックの名前・中身は書かない）
@@ -14,10 +16,12 @@ param (
     [Parameter(Mandatory = $true)][string]$Tool,
     [Parameter(Mandatory = $true)][string[]]$Samples,
     [Parameter(Mandatory = $true)][string]$Out,
-    [int]$Population = 54000
+    [int]$Population = 54000,
+    [string]$Culture = ""
 )
 
 $ErrorActionPreference = "Stop"
+if ($Culture) { [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::new($Culture) }
 . ([WildcardPattern]::Escape("$PSScriptRoot\perf_common.ps1".Replace('`', '``')))
 . ([WildcardPattern]::Escape("$PSScriptRoot\ingest_common.ps1".Replace('`', '``')))
 # 読み手は、インデックス作成の読み込み口（indexer\indexer_lib.ps1。lib.ps1 も読み込む）が読み込む
@@ -29,13 +33,16 @@ assertTebunkoFunctions @("getNativeCore", "getNativeCoreStatus", "readNativeXlsx
 $objectReader = resolveTebunkoFunction @("readWorkbookObjectUnits", "readXlsxObjectUnits")
 $core = getNativeCore
 if ($null -eq $core) { throw "C# の部品が使えません（$((getNativeCoreStatus).Reason)）。perf.yml の入力 native を 1 にして流してください。" }
+# 取り込みと同じ字の型で読む。画面の表示の字の型の無い版は、今までの字の型で読む
+$xlsxReadOptions = @{}
+if ((Get-Command readNativeXlsx).Parameters.ContainsKey("display")) { $xlsxReadOptions["display"] = $true }
 
 function measureXlsxBook {
     # 1 冊を読み、getXlsxBookReadSummary の 1 行を返す。docx: 同じ中身の .docx のパス（無ければ空）
     param ([string]$xlsx, [string]$docx)
 
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
-    $read = readNativeXlsx $core $xlsx $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth
+    $read = readNativeXlsx $core $xlsx $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth @xlsxReadOptions
     $xlsxMs = $watch.Elapsed.TotalMilliseconds
     $objectMs = $null
     if ($read.Done -and $read.NeedsObjectReader) {
