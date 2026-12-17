@@ -3,8 +3,8 @@
 # 合成の試験ブックの山（corpus/。tebunko-perfdata に置く）は、tools\fetch_xlsx_corpus.ps1 で取ってきたものを読む。無ければ、手元では
 # corpus/ のブックを飛ばし（知らせを 1 行出す）、CI では「山を取ってある」の It が失敗する（tests\helpers\xlsx_manifest.ps1 の assertXlsxCorpus）。
 #   Io の Describe … 試験ブックと答えがそろっていること（CI で毎回流す）。置き場（tebunko と合成の山）ごとに、ブック・答えのフォルダと表が 1 対 1。
-#   Office の Describe … 試験ブックを今の製品の経路（extractWorkbook。Excel のテキスト保存 → formatTsv）で読み、
-#     答え（save\）と同じ字になること。答え（local\）の字で Excel の検索（Range.Find）をすると、同じセルに当たること
+#   Office の Describe … 試験ブックを製品の Excel の道（extractWorkbook。Local を付けた Excel のテキスト保存 → formatTsv）で読み、
+#     答え（local\）と同じ字になること。答え（local\）の字で Excel の検索（Range.Find）をすると、同じセルに当たること
 #     （当たらないセルは、理由の分かるものだけ）。Excel の入った機械で
 #     `.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\xlsx_answers.Tests.ps1`。
 #     Range.Find は既定で一部のブックだけ（下の localCases）。全部は環境変数 TEBUNKO_XLSX_FIND_ALL=1 を付けて流す（約 2 時間）。
@@ -16,7 +16,7 @@ BeforeDiscovery {
     $manifest = @(selectXlsxRows (readXlsxManifest $answersDir) (getXlsxCorpusState))
     # 答えのある試験ブック（kinds は、ある答えの種類。root はブックと答えのある置き場）
     $bookCases = @($manifest | Where-Object { $_.Answers.Count -gt 0 } | ForEach-Object { @{ book = $_.Name; path = $_.Book; root = $_.Root; kinds = $_.Answers; findMiss = $_.FindMiss } })
-    $saveCases = @($bookCases | Where-Object { $_.kinds -contains "save" })
+    $pathCases = @($bookCases | Where-Object { $_.kinds -contains "local" })
     # findmiss が * のブック（Local:=True のテキスト保存と画面の表示が、暦・言語の名前でわざと違うもの）は、Range.Find で確かめない。
     # Range.Find はブックごとに Excel を起こし直すので、全部で約 2 時間かかる。既定では、前からある試験ブック（maker が legacy）と、
     # 当たらないセル（findmiss）を持つブックと、合成のブックの軸の群の代表だけを確かめる。全部を確かめるときは、
@@ -262,7 +262,7 @@ Describe "試験ブックと Excel の答えがそろっている" -Tag Io {
     }
 }
 
-Describe "試験ブックを今の製品の経路で読むと、Excel の答え（save）と同じ字になる" -Tag Office {
+Describe "試験ブックを製品の Excel の道で読むと、Excel の答え（local）と同じ字になる" -Tag Office {
     BeforeAll {
         $excel = startTestExcel
         $excelApp = $excel.App
@@ -282,20 +282,20 @@ Describe "試験ブックを今の製品の経路で読むと、Excel の答え�
         [System.IO.Directory]::CreateDirectory($tmpDir) | Out-Null
     }
 
-    It "<book>" -TestCases $saveCases {
+    It "<book>" -TestCases $pathCases {
         param ($book, $path, $root)
         $source = Join-Path $sourceDir ([System.IO.Path]::GetFileName($path))
         Copy-Item -LiteralPath (Join-Path $root $path) -Destination $source -Force
         [void](extractWorkbook $source)
 
-        $names = @(getAnswerNames "save" $book $root)
+        $names = @(getAnswerNames "local" $book $root)
         $expectedFiles = @($names | ForEach-Object { toIndexFileName $_ } | Sort-Object)
         # 図形・コメントなどの場所（名前の末尾が [shape] などのファイル）は、Excel の答えの外（6-3 の読み手の比べで確かめる）
         $sheetFiles = @(Get-ChildItem -LiteralPath $tmpDir -File | Where-Object { $_.Name -notmatch '\[[a-z_0-9]+\]\.tsv$' } | ForEach-Object { $_.Name } | Sort-Object)
         ($sheetFiles -join "|") | Should -Be ($expectedFiles -join "|")
 
         $differences = foreach ($name in $names) {
-            $expected = [System.IO.File]::ReadAllText((Join-Path $root "save\$book\$(getAnswerFileName $name)"))
+            $expected = [System.IO.File]::ReadAllText((Join-Path $root "local\$book\$(getAnswerFileName $name)"))
             $actual = [System.IO.File]::ReadAllText((Join-Path $tmpDir (toIndexFileName $name)))
             $difference = getFirstDifference $expected $actual
             if ($difference -ne "") { "${name}: $difference" }

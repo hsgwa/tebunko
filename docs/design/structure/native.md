@@ -297,7 +297,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 
 ### .xlsx の書式の再現（T1 抽出の一部）
 
-**決定:** .xlsx のセルの生の値と書式から、今の取り込みと同じ字を作る計算を、C# の部品（`scripts/native/XlsxFormat.cs` の `XlsxFormatter.Format`）に置く。今の取り込みは Excel のテキスト保存（`SaveAs` の `xlUnicodeText`。`Local` の指定なし）で、英語（米国）の規則の字になる（組み込みの 14 番は `m/d/yyyy`、5〜8 番は `$#,##0_);($#,##0)` など。[Excel の「これからの形」](../indexing/excel.md#字の食い違い)）。頼みの `Display` を真にすると、「画面の表示」の字の型（日本語の Excel のテキスト保存に `Local:=True` を付けた字。組み込みの 14 番は `yyyy/m/d`、5〜8 番は `"¥"#,##0;"¥"\-#,##0` など）で作る。製品からは、下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部) の中から、今の字の型で使う（画面の表示の字の型に切り替えるのは後の変更）。
+**決定:** .xlsx のセルの生の値と書式から、取り込みの Excel の道と同じ字を作る計算を、C# の部品（`scripts/native/XlsxFormat.cs` の `XlsxFormatter.Format`）に置く。取り込みの Excel の道は、Excel のテキスト保存（`SaveAs` の `xlUnicodeText`）に `Local:=True` を付けた「画面の表示」の字の型で書く（日本語の Excel では、組み込みの 14 番は `yyyy/m/d`、5〜8 番は `"¥"#,##0;"¥"\-#,##0` など。[Excel の「索引の字は画面の表示に合わせる」](../indexing/excel.md#索引の字は画面の表示に合わせる)）。C# は頼みの `Display` を真にすると、この字の型で作る。製品は、下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部) の中から、この字の型で使う。`Display` が偽なら、`Local` を付けないテキスト保存の字の型（英語（米国）の規則。組み込みの 14 番は `m/d/yyyy`、5〜8 番は `$#,##0_);($#,##0)` など）で作る（製品からは使わない。テストで Excel の答えの `save/` と比べる）。
 
 **意図:** .xlsx を Excel なしで読むための土台。書式の規則はいちばん細かく、Excel の答えと突き合わせる表が大きいので、ブックの読み手（ZIP・シート・テキスト保存の囲みの規則）と分けて入れ、表のテストで先に固める。
 
@@ -316,12 +316,12 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 
 **課題:**
 
-- 試験ブックに無い書式は確かめていない。現場のブックでの突き合わせ（影の運転）で見つけ、試験ブックと答えを足してから範囲を広げる（[Excel の「これからの形」](../indexing/excel.md#字の食い違い)）。
+- 試験ブックに無い書式は確かめていない。現場のブックでの突き合わせ（影の運転）で見つけ、試験ブックと答えを足してから範囲を広げる（[Excel の「字の食い違い」](../indexing/excel.md#字の食い違い)）。
 - 答えは日本語の Excel 16 の結果で、`"¥"` が `$` になるのは日本語の Excel だけの見込み（ほかの言語の Excel の答えは無い）。画面の表示の字の型は日本語の規則だけを持つので、ブックの読み手は地域の設定が日本語でない PC では読まずに Excel に回す（下の `locale: <名前>`）。
 
 ### .xlsx のブックの読み手（T1 抽出の一部）
 
-**決定:** .xlsx・.xlsm のブック（作業フォルダのコピー）を C# の部品（`scripts/native/XlsxReader.cs` の `XlsxReader.Read`。PowerShell からは `native.ps1` の `readNativeXlsx`）で読み、今の取り込み（Excel のテキスト保存 → `formatTsv`）と同じ字の、シートごとの TSV の中身を返す。セルの字は上の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部) で作る。今の字と同じになると確かめていないブックは読まずに返し（`Done` が偽と理由）、呼ぶ側がそのブックを Excel に回す。取り込みは `extract_office.ps1` の `readWorkbookWithNative` から呼ぶ（Excel に回すかの決め方と回し方は [Excel の取り込みの入口](../indexing/excel.md#excel-の取り込みの入口ingestworkbook)）。
+**決定:** .xlsx・.xlsm のブック（作業フォルダのコピー）を C# の部品（`scripts/native/XlsxReader.cs` の `XlsxReader.Read`。PowerShell からは `native.ps1` の `readNativeXlsx`）で読み、取り込みの Excel の道（`Local:=True` を付けた Excel のテキスト保存 → `formatTsv`）と同じ字の、シートごとの TSV の中身を返す。セルの字は上の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部) で作る。Excel の道と同じ字になると確かめていないブックは読まずに返し（`Done` が偽と理由）、呼ぶ側がそのブックを Excel に回す。取り込みは `extract_office.ps1` の `readWorkbookWithNative` から、画面の表示の字の型（`-display`）で呼ぶ（Excel に回すかの決め方と回し方は [Excel の取り込みの入口](../indexing/excel.md#excel-の取り込みの入口ingestworkbook)）。
 
 **意図:** .xlsx を Excel なしで取り込むための読み手。Excel に回す見分けを「安全な側」に倒し、起きうる失敗を「回しすぎて速くならない」だけにする。見分けは、回す理由ごとの試験ブックで 1 つずつ確かめる。
 
@@ -456,7 +456,7 @@ flowchart LR
 
 **意図:** DLL が無いときも PowerShell は同じ定数で動く。C# に写しを持つと、片方だけ直す事故が起きる。
 
-**例外（決定）:** .xlsx のセルの読み（書式の再現）。書式の規則は C# にしかない。DLL が無いときの代わりは Excel（COM）。2 つの経路の字は、テストで同じことを担保する（[Excel の「これからの形」](../indexing/excel.md#これからの形検討中)）。
+**例外（決定）:** .xlsx のセルの読み（書式の再現）。書式の規則は C# にしかない。DLL が無いときの代わりは Excel（COM）。2 つの経路の字は、テストで同じことを担保する（[Excel の「字の食い違い」](../indexing/excel.md#字の食い違い)）。
 
 **課題:** 計算の規則（文字のそろえ方・場所の名前の組み立て・並べ方）は 2 つの実装に残る。下の表のテストで守る。
 

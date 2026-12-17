@@ -111,7 +111,8 @@ Describe "measure_xlsx_books.ps1" -Tag Io {
 
     It "DLL があれば、標本の .xlsx を 1 冊ずつ読み、回す冊と理由・.docx との比を JSON と Markdown に書く（名前は書かない）" -Skip:(!$dllPlaced) {
         $out = Join-Path $TestDrive "out-dll"
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:measure -Tool $script:tool -Samples $script:sample -Out $out | Out-Null
+        # 読み手は取り込みと同じ画面の表示の字の型で読み、地域の設定が ja-JP でなければ全部を Excel に回すので、ja-JP で読ませる（CI の実行機は en-US）
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:measure -Tool $script:tool -Samples $script:sample -Out $out -Culture ja-JP | Out-Null
         $LASTEXITCODE | Should -Be 0
         $r = [System.IO.File]::ReadAllText((Join-Path $out "xlsx_books.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
         $r.Native | Should -Be "loaded"
