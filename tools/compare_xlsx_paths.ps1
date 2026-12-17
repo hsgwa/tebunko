@@ -365,9 +365,10 @@ function invokeShadowBook {
     addShadowCount $counts "全体:ブック"
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        # 取り込みと同じ上限・同じ決め方（getXlsxNativeReadLimits・getXlsxNativeRoute）で、C# で読むか Excel に回すかを決める
+        # 取り込みと同じ上限・地域の設定の名前・決め方（getXlsxNativeReadLimits・getXlsxNativeCultureName・getXlsxNativeRoute）で、C# で読むか Excel に回すかを決める
         $limits = getXlsxNativeReadLimits
-        $native = readNativeXlsx $core $copyPath $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -display -textMaxChars $limits.TextMaxChars
+        $culture = getXlsxNativeCultureName ([System.Globalization.CultureInfo]::CurrentCulture)
+        $native = readNativeXlsx $core $copyPath $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -display -cultureName $culture -textMaxChars $limits.TextMaxChars
     } catch {
         addShadowCount $counts "C# の道:例外:$($_.Exception.GetBaseException().GetType().Name)"
         return $counts
