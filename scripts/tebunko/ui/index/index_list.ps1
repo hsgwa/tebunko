@@ -51,7 +51,6 @@ $script:ingestFailed = 0  # インデックス作成中に一覧へ反映済み�
 $script:indexingState = $null
 $script:indexSummary = $null
 # 仕事の旗（作成の前の確かめ中・削除と名前の変更中・名前の決定中・エクスポートとインポート中・ワークスペースの移動中）は shell\app_flags.ps1 が持つ
-$script:closeAfterWorkspaceMove = $false  # 移している間に窓を閉じようとした（移し終わったら閉じる）
 $script:archiveJobOperation = ""
 $script:archiveJobOnSuccess = $null
 

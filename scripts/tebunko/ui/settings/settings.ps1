@@ -320,7 +320,7 @@ function startWorkspaceMove {
 
     markTrace "workspace" "移動の始め ($mode)"
     setJobFlag "Moving" $true
-    $script:closeAfterWorkspaceMove = $false
+    [void](takeCloseHold "workspaceMove")   # 前の移動の「移し終わったら閉じる」を持ち越さない
     # 検索の司令の検索・書き出し・用意の空の検索を止める（本文インデックス・gram 索引のファイルを読んでいると、移せないため）。
     # 合図を立てるだけで、止まるのを待たない（移す側の moveDirectoryRetry が、掴まれている間は待って試し直す）
     if ($script:searchService) { $script:searchService.Cancel() }
@@ -375,9 +375,8 @@ function finishWorkspaceMove {
     )
 
     markTrace "workspace" "裏の移動の終わり"
-    $closeRequested = [bool]$script:closeAfterWorkspaceMove
+    $closeRequested = takeCloseHold "workspaceMove"
     setJobFlag "Moving" $false
-    $script:closeAfterWorkspaceMove = $false
     try { updateMainContentOperable } catch { }
     $outcome = @{ Ok = $false; Warning = "ワークスペースを移した結果を確かめられませんでした。"; Status = ""; Close = $false }
     try {
@@ -407,7 +406,7 @@ function finishWorkspaceMove {
         $script:gramBuildResumeAfterMove = $null
         try { closeIndexingWait } catch { }
         if ($outcome.Close) {
-            $window.Dispatcher.BeginInvoke([action]{ $window.Close() }) | Out-Null
+            requestWindowClose
         }
         writeTrace "workspace" $workspace.TraceDir
     }
