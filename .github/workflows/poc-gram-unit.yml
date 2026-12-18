@@ -1,0 +1,143 @@
+# 試作（PoC）: 2-gram 索引の単位（文書まで・行まで・文字の位置まで）と、大きさを減らす手を、同じ実行機で比べる（tools/poc/gram-unit）。
+# 試作のブランチ（poc/gram-unit）への push で動く（新しいワークフローは既定のブランチに無いと workflow_dispatch で起動できないため）。
+# 測る条件は tools/poc/gram-unit/ci.json に書く（scale・組の数・語・作る形・測る形・Defender・冷えた 1 回目）。同じ条件で測り直すときは run を再実行する。
+# 流れ: perfdata のデータを作る → Defender を利用者の PC の既定に近づける → 今の製品で本文インデックス（pack）と gram 索引を作る（tools/perf/measure_index.ps1）
+#       → 試作の DLL を作る → 試作の索引を作る（build.ps1） → 形を交互に、冷えた 1 回目を測る（run.ps1）。結果は Summary と artifact に出す。
+# run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため）。
+name: poc-gram-unit
+
+on:
+  push:
+    branches: [poc/gram-unit]
+    paths:
+      - tools/poc/gram-unit/**
+      - .github/workflows/poc-gram-unit.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: poc-gram-unit-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # perf.yml と同じ値
+  PERFDATA_SHA: 0a35ccc9c96ab43de23d30be9eecec13e28fe83e
+
+jobs:
+  poc:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tool
+          persist-credentials: false
+
+      - name: Check CPU
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cfg = Get-Content -Raw -Encoding UTF8 .\tool\tools\poc\gram-unit\ci.json | ConvertFrom-Json
+          $cpu = (@(Get-CimInstance Win32_Processor)[0].Name).Trim()
+          Write-Host "CPU: $cpu"
+          # requireCpu: stop early when the runner is not the CPU used for the decision (rerun until it matches)
+          if ("$($cfg.requireCpu)" -ne "" -and $cpu -notlike "*$($cfg.requireCpu)*") { Write-Host "::error::CPU is not $($cfg.requireCpu)"; exit 1 }
+
+      - name: Checkout perfdata
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hsgwa/tebunko-perfdata
+          ref: ${{ env.PERFDATA_SHA }}
+          path: perfdata
+          persist-credentials: false
+
+      - name: Generate data
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{ n = "FreeGB"; e = { [Math]::Round($_.Free / 1GB, 1) } }, @{ n = "UsedGB"; e = { [Math]::Round($_.Used / 1GB, 1) } } | Out-String | Write-Host
+          $cfg = Get-Content -Raw -Encoding UTF8 .\tool\tools\poc\gram-unit\ci.json | ConvertFrom-Json
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          $watch = [System.Diagnostics.Stopwatch]::StartNew()
+          & .\perfdata\tools\new_index.ps1 -Dest (Join-Path $work "store\content\perfdata") -Scale ([double]$cfg.scale)
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Host ("new_index.ps1: {0:N0} s" -f $watch.Elapsed.TotalSeconds)
+
+      - name: Enable Defender
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cfg = Get-Content -Raw -Encoding UTF8 .\tool\tools\poc\gram-unit\ci.json | ConvertFrom-Json
+          if ([int]$cfg.defender -eq 1) {
+            $work = Join-Path $env:RUNNER_TEMP "poc"
+            $out = Join-Path $work "result"
+            & .\tool\tools\perf\enable_defender.ps1 -Work $work -Out $out
+            [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "defender.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+          }
+
+      - name: Build content index and current gram index
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          $out = Join-Path $work "result"
+          [void][System.IO.Directory]::CreateDirectory($out)
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\perf\measure_index.ps1 -Tool tool -Index (Join-Path $work "store\content\perfdata") -Work $work -Out (Join-Path $out "index.json")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Build PoC DLL and indexes
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cfg = Get-Content -Raw -Encoding UTF8 .\tool\tools\poc\gram-unit\ci.json | ConvertFrom-Json
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          $out = Join-Path $work "result"
+          $dll = Join-Path $work "dll\GramUnit.dll"
+          [void][System.IO.Directory]::CreateDirectory((Split-Path $dll))
+          & powershell.exe -NoProfile -Command "Add-Type -Path '$((Resolve-Path .\tool\tools\poc\gram-unit\GramUnit.cs).ProviderPath)' -OutputAssembly '$dll' -OutputType Library"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $content = Join-Path $work "store\content\perfdata"
+          $dest = Join-Path $work "pgu"
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\poc\gram-unit\build.ps1 -Dll $dll -Tool tool -ContentRoot $content -Dest $dest -Unit records -Forms $cfg.formsRecords -Out (Join-Path $out "build_records.json")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\poc\gram-unit\build.ps1 -Dll $dll -Tool tool -ContentRoot $content -Dest $dest -Unit positions -Forms $cfg.formsPositions -Out (Join-Path $out "build_positions.json")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-ChildItem $dest | Format-Table Name, Length | Out-String | Write-Host
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{ n = "FreeGB"; e = { [Math]::Round($_.Free / 1GB, 1) } } | Out-String | Write-Host
+
+      - name: Measure
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cfg = Get-Content -Raw -Encoding UTF8 .\tool\tools\poc\gram-unit\ci.json | ConvertFrom-Json
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          $out = Join-Path $work "result"
+          . .\tool\tools\perf\volume_io.ps1
+          [void](waitVolumeQuiet (getVolumeName $work) 120)
+          $cold = @()
+          if ([int]$cfg.cold -eq 1) { $cold = @("-ColdCache") }
+          $sha = git -C tool rev-parse HEAD
+          $wordsFile = Join-Path $work "word_names.txt"
+          [System.IO.File]::WriteAllText($wordsFile, [string]$cfg.words, (New-Object System.Text.UTF8Encoding($false)))
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\poc\gram-unit\run.ps1 @cold -Tool tool -Dll (Join-Path $work "dll\GramUnit.dll") -IndexDir (Join-Path $work "pgu") -ContentRoot (Join-Path $work "store\content\perfdata") -Words perfdata\words.tsv -WordNamesFile $wordsFile -Forms $cfg.searchForms -Rounds ([int]$cfg.rounds) -Out $out -Builds ((Join-Path $out "build_records.json") + "," + (Join-Path $out "build_positions.json")) -ProductIndex (Join-Path $out "index.json") -Label ("scale {0} ({1})" -f $cfg.scale, $sha.Substring(0, 7))
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Summary
+        if: always()
+        shell: powershell
+        run: |
+          $summary = Join-Path $env:RUNNER_TEMP "poc\result\summary.md"
+          if (Test-Path -LiteralPath $summary) {
+            [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText($summary, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
+          }
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: poc-gram-unit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/poc/result
+          retention-days: 90
+          if-no-files-found: ignore
