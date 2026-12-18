@@ -1,0 +1,135 @@
+# PoC: 取り込みは 1 時間に届くか（製品の取り込みの流れに .xlsx の C# の読み手をつないだ形を測る）。Draft PR のブランチでだけ動く。main には入れない。
+# このブランチに push すると動く（workflow_dispatch は main に無いワークフローでは使えないため）。測る量は下の env で決める。
+# 手順: perfdata の scale 1 の TSV を作り、そこから標本（.xlsx と、同じ中身の .docx）を作る → Defender を利用者の PC の既定に近づける →
+#   5.4 万冊のまとめと gram 索引を測る（tools/poc/ingest/measure_publish_full.ps1）→ 標本の取り込みを形とスレッドの数を変えて測る（run_e8.ps1）。
+# 結果は Summary と artifact（e8.md・e8.json・runs/*.json・full.json）。
+# run の中は ASCII だけで書く（Windows PowerShell 5.1 は BOM の無いスクリプトを ANSI として読むため）。
+name: poc-ingest
+
+on:
+  push:
+    branches: [poc/ingest-1h]
+    paths:
+      - "tools/poc/**"
+      - ".github/workflows/poc-ingest.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: poc-ingest-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PERFDATA_SHA: 0a35ccc9c96ab43de23d30be9eecec13e28fe83e
+  BOOKS: "2000"          # PoC の形（.xlsx）の標本のおよその冊数
+  PRODUCT_BOOKS: "500"   # 今の製品（.docx）の標本のおよその冊数
+  ROUNDS: "5"
+  THREADS: "1,2,3"
+  PRODUCT_THREADS: "1,2,3"
+  SPLIT: "3"
+  DISPLAY: "1"           # C# の読み手を「画面の表示」の型にする
+  FULL: "1"              # 5.4 万冊のまとめと gram 索引を測る
+  REQUIRE_CPU: "7763"    # 判定は EPYC 7763 の run を正とする。違う型の実行機なら、測らずにすぐ止める（流し直して当たるまで待つ）
+  VARIANTS: "xlsx-lean,xlsx-lean-publish"
+  PRODUCT_VARIANTS: "product,product-lean"
+
+jobs:
+  e8:
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Check the CPU type
+        shell: powershell
+        run: |
+          $cpu = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name.Trim()
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "CPU: $cpu`n`n", (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "CPU: $cpu"
+          if ($env:REQUIRE_CPU -and $cpu -notmatch $env:REQUIRE_CPU) { Write-Host "::error::CPU is not $($env:REQUIRE_CPU). Re-run to get one."; exit 1 }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tool
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hsgwa/tebunko-perfdata
+          ref: ${{ env.PERFDATA_SHA }}
+          path: perfdata
+          persist-credentials: false
+
+      - name: Make data (scale 1 TSV and the book samples)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          $full = Join-Path $work "full\store\content\perfdata"
+          $watch = [System.Diagnostics.Stopwatch]::StartNew()
+          & .\perfdata\tools\new_index.ps1 -Dest $full -Scale 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Host ("new_index.ps1 (scale 1): {0:N0} s" -f $watch.Elapsed.TotalSeconds)
+          & .\tool\tools\perf\new_book_sample.ps1 -Index $full -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "sample-xlsx") -Books ([int]$env:BOOKS) -Formats xlsx
+          & .\tool\tools\perf\new_book_sample.ps1 -Index $full -NewBooks .\perfdata\tools\new_books.ps1 -Dest (Join-Path $work "sample-docx") -Books ([int]$env:PRODUCT_BOOKS) -Formats docx
+          if ($env:FULL -eq "1") {
+            robocopy (Join-Path $work "full") (Join-Path $work "fullcs") /E /MT:8 /NFL /NDL /NJH /NJS
+            if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          }
+          exit 0
+
+      - name: Enable Defender like a user PC
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          $out = Join-Path $work "result"
+          & .\tool\tools\perf\enable_defender.ps1 -Work $work -Out $out
+          [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText((Join-Path $out "defender.md"), [System.Text.Encoding]::UTF8) + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+      - name: Build the PoC DLL
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          & .\tool\tools\poc\ingest\build_dll.ps1 -Out (Join-Path $env:RUNNER_TEMP "poc\dll\poc.dll")
+
+      - name: Measure merging 54k books and the gram index
+        if: ${{ env.FULL == '1' }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tool\tools\poc\ingest\measure_publish_full.ps1 -Tool tool -Product (Join-Path $work "full\store\content\perfdata") -CSharp (Join-Path $work "fullcs\store\content\perfdata") -Dll (Join-Path $work "dll\poc.dll") -Out (Join-Path $work "result\full.json")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          [System.IO.Directory]::Delete((Join-Path $work "full"), $true)
+          [System.IO.Directory]::Delete((Join-Path $work "fullcs"), $true)
+
+      - name: Measure ingest
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "poc"
+          $threads = [int[]]($env:THREADS.Split(","))
+          $productThreads = [int[]]($env:PRODUCT_THREADS.Split(","))
+          $opt = @{}
+          if ($env:DISPLAY -eq "1") { $opt.Display = $true }
+          $fullJson = Join-Path $work "result\full.json"
+          & .\tool\tools\poc\ingest\run_e8.ps1 @opt -Tool tool -Dll (Join-Path $work "dll\poc.dll") -Xlsx (Join-Path $work "sample-xlsx\xlsx") -Docx (Join-Path $work "sample-docx\docx") -Work (Join-Path $work "w") -Out (Join-Path $work "result") -Rounds ([int]$env:ROUNDS) -Threads $threads -ProductThreads $productThreads -Split ([int]$env:SPLIT) -Variants ($env:VARIANTS.Split(",")) -ProductVariants ($env:PRODUCT_VARIANTS.Split(",")) -Full $fullJson -RunId $env:GITHUB_RUN_ID
+          Copy-Item (Join-Path $work "sample-xlsx\sample.json") (Join-Path $work "result\sample-xlsx.json")
+          Copy-Item (Join-Path $work "sample-docx\sample.json") (Join-Path $work "result\sample-docx.json")
+
+      - name: Write the summary
+        if: always()
+        shell: powershell
+        run: |
+          $md = Join-Path $env:RUNNER_TEMP "poc\result\e8.md"
+          if (Test-Path -LiteralPath $md) {
+            [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, [System.IO.File]::ReadAllText($md, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: poc-ingest-${{ github.run_id }}
+          path: ${{ runner.temp }}/poc/result
+          retention-days: 90
+          if-no-files-found: ignore
