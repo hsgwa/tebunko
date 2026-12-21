@@ -10,7 +10,9 @@
 
 変更は **ブランチ → PR → main** の順で入れる。GitHub の操作は `gh` で行う。貢献の始め方（Issue の立て方・開発の準備）は [.github/CONTRIBUTING.ja.md](.github/CONTRIBUTING.ja.md) にある。
 
-**ラベル付け・マージ・リリースはメンテナが行う。** エージェントはこれらを試みない。
+**マージ・リリースはメンテナが行う。** エージェントはこれらを試みない。
+
+**リリースノートの分類のラベルは、CI が PR のタイトルの型から自動で付ける**（`label.yml`。`feat` → `enhancement` など、`!` があれば `breaking` も。対応は `tools/commit_message_rules.ps1` の表）。間違っていればメンテナが直す。ほかのラベル（`perf-check`・`windows-*` など）もメンテナが付ける。エージェントはラベルを付け外ししない。
 
 - **main へは PR 経由でだけ入れる。** main への直接 push はブランチ保護（ruleset）で禁止し、必須チェック（`test.yml` の `test`・`title.yml` の `pr-title`・`docs.yml` の `docs`・`codeql.yml` の `analyze`）が通らないとマージできない。PR のブランチが最新の main を取り込んでいないときもマージできない。
 - **1 つの PR には 1 つの目的だけを入れる。** 目的と関係のない修正は別の PR にする。
