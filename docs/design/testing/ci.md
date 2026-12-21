@@ -89,16 +89,19 @@ PR のタイトルの型から、リリースノートの分類（`.github/relea
 
 - **触るのは `enhancement`・`bug`・`documentation`・`internal`・`breaking` だけ。** ほかのラベル（`dependencies`・`perf-check`・`windows-*` など）は付けも外しもしない。型を変えたら古い型のラベルを外し、`!` を外したら `breaking` を外す。`revert` では型のラベルに触らず、`breaking` だけを決める
 - **タイトルの形が違う・git が自動で作るタイトル（GitHub の取り消しの PR の `Revert "..."` など）では何もしない。** 形は `title.yml` の `pr-title` が止める
-- **間違っていればメンテナが直す。** 動くのは PR の作成・reopen と、タイトルを変えたときだけ（`edited` のうち `github.event.changes.title` があるとき）。本文の編集では動かないので、直したラベルを戻さない
+- **間違っていればメンテナが直す。** 動くのは PR の作成・reopen と、タイトルを変えたときだけ（`edited` のうち `github.event.changes.title` があるとき）。本文の編集では動かないので、直したラベルを戻さない。reopen ではタイトルの型どおりに付け直すため、メンテナが直したラベルが戻ることがある（そのときはもう一度直す）
+- **付け外しの直前に、PR の今のラベルを読み直す**（`GET /repos/{owner}/{repo}/issues/{番号}/labels`）。イベントに載っているラベルはイベントの時点のもので、前の実行が付けたラベルを含まないため（たとえば `feat` で作ってすぐ `fix` に変えると、前の実行が付けた `enhancement` を見落として `bug` と両方が残る）
+- **大文字・小文字を区別せずに比べる。** GitHub のラベルの名前は大文字・小文字を区別しないため。外すときは付いている名前のまま外す
+- **外すラベルが既に無い（404）ときは、注意を出して続ける。** ほかの実行・メンテナが先に外したとき。それ以外の失敗は、ジョブを失敗にする
 - **Dependabot の PR は外す。** Dependabot が `dependencies` を付ける（`build(deps)`・`ci(deps)` に `internal` を足さない）
 - **必須チェックにしない。** ラベルはマージの可否に関係しない
 - **`pull_request_target` で動かす。** `pull_request` ではフォークの PR のトークンが読み取りだけになり、ラベルを付けられないため。`pull_request_target` は書き込みのトークンで動くので、次を守る
-  - PR のコードは取り出さず、動かさない。既定のブランチ（`github.event.repository.default_branch`）から `tools/apply_pr_labels.ps1` と `tools/commit_message_rules.ps1` だけを取り出す（`sparse-checkout`・`persist-credentials: false`）
-  - タイトルと今のラベルは信頼できない入力のため、式で `run` に埋め込まず環境変数で渡す（ラベルは `toJSON` の JSON の配列）
+  - PR のコードは取り出さず、動かさない。既定のブランチ（`github.event.repository.default_branch`）から `tools/apply_pr_labels.ps1`・`tools/commit_message_rules.ps1`・`tools/pr_labels_gh.ps1` だけを取り出す（`sparse-checkout`・`persist-credentials: false`）
+  - タイトルは信頼できない入力のため、式で `run` に埋め込まず環境変数で渡す
   - ワークフロー全体の権限は `contents: read` だけにし、`pull-requests: write` は `label` ジョブだけに付ける
-  - 付け外しは `gh api` で REST の issues のラベルの口（`POST /repos/{owner}/{repo}/issues/{番号}/labels`・`DELETE .../labels/{名前}`）を呼ぶ。トークンは `GITHUB_TOKEN`
+  - 読み書きは `gh api` で REST の issues のラベルの口（`GET`・`POST /repos/{owner}/{repo}/issues/{番号}/labels`・`DELETE .../labels/{名前}`）を呼ぶ（`tools/pr_labels_gh.ps1`）。トークンは `GITHUB_TOKEN`
 - **この道具を変える PR では、その PR の実行で動くのは既定のブランチ（main）の版になる。** `pull_request_target` は既定のブランチのワークフローと道具で動くため。変えた道具が効くのは main に入ってから
-- PR ごとに 1 本だけ動かす（`concurrency`。グループは `label-<番号>`）。続けて編集したら、古い実行を取り消す
+- PR ごとに 1 本だけ動かす（`concurrency`。グループは `label-<番号>`）。動いている実行は取り消さず（`cancel-in-progress: false`）、終わってから次を動かす。待っている実行は、GitHub の決まりで最新の 1 本だけが残る。取り消すと、ラベルを付け終えたところで止まった実行の分が残るため（今のラベルを読み直すので、残っても次の実行が外すが、途中で止めないほうが分かりやすい）
 - `GITHUB_TOKEN` で付けたラベルは、ほかのワークフローを起動しない（GitHub の決まり）。`perf-check.yml` の `labeled` も動かない
 - 起動の速い ubuntu のランナーで `pwsh` を使う。そのため `tools/apply_pr_labels.ps1` も 5.1 と 7 の両方で動くように書く
 

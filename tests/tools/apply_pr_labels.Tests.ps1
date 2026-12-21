@@ -1,5 +1,5 @@
 ﻿# PR のタイトルの型からラベルを決める判定（tools\commit_message_rules.ps1 の getTitleLabels・getLabelChanges）と、
-# 付け外しを出すスクリプト（tools\apply_pr_labels.ps1）のテスト。gh は呼ばない（-Number を渡さない）
+# 付け外しを出すスクリプト（tools\apply_pr_labels.ps1）、gh を呼ぶ部品（tools\pr_labels_gh.ps1）のテスト。本物の gh は呼ばない（Mock する）
 BeforeAll {
     . "$PSScriptRoot\..\..\tools\commit_message_rules.ps1"
     $apply = "$PSScriptRoot\..\..\tools\apply_pr_labels.ps1"
@@ -87,7 +87,8 @@ Describe "getLabelChanges" -Tag Unit {
         @{ name = "revert! は breaking だけ付ける"; title = "revert!: 戻す"; current = @("enhancement"); expected = "add=breaking remove=" }
         @{ name = "形が違うタイトルでは何もしない"; title = "足す"; current = @("bug", "breaking"); expected = "add= remove=" }
         @{ name = "GitHub が作る取り消しの PR のタイトルでは何もしない"; title = 'Revert "feat: 足す"'; current = @("enhancement"); expected = "add= remove=" }
-        @{ name = "ラベルの名前は大文字・小文字を区別する"; title = "fix: 直す"; current = @("Bug"); expected = "add=bug remove=" }
+        @{ name = "ラベルの名前は大文字・小文字を区別しない（付いていれば足さない）"; title = "fix: 直す"; current = @("Bug"); expected = "add= remove=" }
+        @{ name = "外すときは付いている名前のまま返す"; title = "docs: 書く"; current = @("Bug", "Breaking"); expected = "add=documentation remove=Breaking,Bug" }
     ) {
         param($title, $current, $expected)
         formatChanges (getLabelChanges $title $current) | Should -Be $expected
@@ -105,5 +106,86 @@ Describe "apply_pr_labels.ps1" -Tag Unit {
         $out = @(& $apply -Title $title -LabelsJson $json)
         $LASTEXITCODE | Should -Be 0
         ($out -join "|") | Should -Be ($expected -join "|")
+    }
+}
+
+Describe "pr_labels_gh.ps1（gh を Mock する）" -Tag Unit {
+    BeforeAll {
+        . "$PSScriptRoot\..\..\tools\pr_labels_gh.ps1"
+        # gh が入っていない PC でも Mock できるよう、先に同じ名前の関数を置く
+        function gh { throw "本物の gh は呼ばない" }
+    }
+
+    BeforeEach {
+        $calls = New-Object System.Collections.ArrayList
+    }
+
+    It "今のラベルは GET の口から読む" {
+        Mock gh { $null = $calls.Add($args -join " "); $global:LASTEXITCODE = 0; "enhancement"; "perf-check" }
+        $labels = getPrLabels "owner/repo" 12
+        ($labels -join ",") | Should -Be "enhancement,perf-check"
+        $calls.Count | Should -Be 1
+        $calls[0] | Should -Be "api repos/owner/repo/issues/12/labels --paginate --jq .[].name"
+    }
+
+    It "今のラベルを読めなければ止める" {
+        Mock gh { $global:LASTEXITCODE = 1; "gh: Not Found (HTTP 404)" }
+        { getPrLabels "owner/repo" 12 } | Should -Throw "*PR のラベルを読めませんでした*"
+    }
+
+    It "足すラベルを 1 回の POST でまとめて付け、外すラベルを 1 つずつ DELETE する" {
+        Mock gh { $null = $calls.Add($args -join " "); $global:LASTEXITCODE = 0 }
+        setPrLabels "owner/repo" 12 @("enhancement", "breaking") @("bug")
+        $calls.Count | Should -Be 2
+        $calls[0] | Should -Be "api --method POST repos/owner/repo/issues/12/labels -f labels[]=enhancement -f labels[]=breaking --silent"
+        $calls[1] | Should -Be "api --method DELETE repos/owner/repo/issues/12/labels/bug --silent"
+    }
+
+    It "足す・外すものが無ければ gh を呼ばない" {
+        Mock gh { $null = $calls.Add($args -join " "); $global:LASTEXITCODE = 0 }
+        setPrLabels "owner/repo" 12 @() @()
+        $calls.Count | Should -Be 0
+    }
+
+    It "付けられなければ止める" {
+        Mock gh { $global:LASTEXITCODE = 1; "gh: Validation Failed (HTTP 422)" }
+        { setPrLabels "owner/repo" 12 @("enhancement") @() } | Should -Throw "*ラベルを付けられませんでした*"
+    }
+
+    It "外すラベルが既に無い（404）なら注意を出して続ける" {
+        Mock gh { $null = $calls.Add($args -join " "); $global:LASTEXITCODE = 1; "gh: Label does not exist (HTTP 404)" }
+        $warnings = @(setPrLabels "owner/repo" 12 @() @("bug", "breaking") 3>&1)
+        $calls.Count | Should -Be 2
+        $warnings.Count | Should -Be 2
+        "$($warnings[0])" | Should -Match "bug"
+    }
+
+    It "外せない（404 以外）なら止める" {
+        Mock gh { $global:LASTEXITCODE = 1; "gh: Forbidden (HTTP 403)" }
+        { setPrLabels "owner/repo" 12 @() @("bug") } | Should -Throw "*ラベル bug を外せませんでした*"
+    }
+}
+
+Describe "apply_pr_labels.ps1 -Number（gh を Mock する）" -Tag Unit {
+    BeforeAll {
+        function gh { throw "本物の gh は呼ばない" }
+        $savedRepo = $env:GITHUB_REPOSITORY
+    }
+
+    AfterAll {
+        $env:GITHUB_REPOSITORY = $savedRepo
+    }
+
+    It "イベントの時点のラベルではなく、gh で読み直した今のラベルから付け外しする" {
+        $calls = New-Object System.Collections.ArrayList
+        # GET では前の実行が付けた enhancement を返す
+        Mock gh { $null = $calls.Add($args -join " "); $global:LASTEXITCODE = 0; if ($args -contains "--jq") { "enhancement" } }
+        $env:GITHUB_REPOSITORY = "owner/repo"
+        $out = @(& $apply -Title "fix: 直す" -LabelsJson "[]" -Number 7)
+        ($out -join "|") | Should -Be "add: bug|remove: enhancement"
+        $calls.Count | Should -Be 3
+        $calls[0] | Should -Match "^api repos/owner/repo/issues/7/labels "
+        $calls[1] | Should -Match "labels\[\]=bug"
+        $calls[2] | Should -Match "labels/enhancement"
     }
 }

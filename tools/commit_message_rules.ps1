@@ -87,7 +87,8 @@ function getTitleLabels([string]$line) {
 # PR のタイトルと今のラベルから、足すラベルと外すラベルを決める（Add・Remove。どちらも名前の配列）。
 # 触るのは $managedLabels だけ。型を変えたら古い型のラベルを外し、! を外したら breaking を外す。
 # タイトルの形が違う・git が自動で作るメッセージのときは何もしない。revert のように型のラベルを自動で付けない型では、
-# 型のラベルには触らず breaking だけを決める（メンテナが付けたラベルを外さないため）
+# 型のラベルには触らず breaking だけを決める（メンテナが付けたラベルを外さないため）。
+# GitHub のラベルの名前は大文字・小文字を区別しないため、比べるときも区別しない（-contains・-eq）。外すときは付いている名前のまま返す
 function getLabelChanges([string]$title, [string[]]$current) {
     $add = @()
     $remove = @()
@@ -95,14 +96,19 @@ function getLabelChanges([string]$title, [string[]]$current) {
     $wanted = getTitleLabels $title
     if ($null -eq $wanted) { return @{ Add = $add; Remove = $remove } }
 
+    $keep = @()
     if ($wanted.Type) {
-        if ($have -cnotcontains $wanted.Type) { $add += $wanted.Type }
-        foreach ($label in $managedLabels) {
-            if ($label -ceq $breakingLabel -or $label -ceq $wanted.Type) { continue }
-            if ($have -ccontains $label) { $remove += $label }
-        }
+        $keep += $wanted.Type
+        if ($have -notcontains $wanted.Type) { $add += $wanted.Type }
     }
-    if ($wanted.Breaking -and $have -cnotcontains $breakingLabel) { $add += $breakingLabel }
-    if (!$wanted.Breaking -and $have -ccontains $breakingLabel) { $remove += $breakingLabel }
+    if ($wanted.Breaking) {
+        $keep += $breakingLabel
+        if ($have -notcontains $breakingLabel) { $add += $breakingLabel }
+    }
+    # 外してよいのは、型のラベルを決めた型なら $managedLabels の全部、決めない型（revert）なら breaking だけ
+    $removable = if ($wanted.Type) { $managedLabels } else { @($breakingLabel) }
+    foreach ($label in $have) {
+        if ($removable -contains $label -and $keep -notcontains $label) { $remove += $label }
+    }
     return @{ Add = $add; Remove = $remove }
 }

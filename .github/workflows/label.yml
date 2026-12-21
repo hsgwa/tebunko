@@ -5,8 +5,8 @@
 #
 # フォークからの PR にも付けるため pull_request_target で動かす（pull_request ではフォークの PR のトークンが読み取りだけになる）。
 # pull_request_target は書き込みのトークンで動くため、次を守る（docs/design/testing/ci.md「label.yml」）:
-#   ・PR のコードは取り出さず、動かさない。既定のブランチから、使う 2 つのスクリプトだけを取り出す
-#   ・タイトルとラベルは信頼できない入力のため、式で run に埋め込まず環境変数で渡す
+#   ・PR のコードは取り出さず、動かさない。既定のブランチから、使う 3 つのスクリプトだけを取り出す
+#   ・タイトルは信頼できない入力のため、式で run に埋め込まず環境変数で渡す
 #   ・書き込みの権限（pull-requests: write）はジョブだけに付ける
 # スクリプトは PowerShell 7 でも動くように書いてあるため、起動の速い ubuntu のランナーで pwsh を使う
 name: label
@@ -18,10 +18,11 @@ on:
 permissions:
   contents: read
 
-# PR ごとに 1 本だけ動かす。続けて編集したら、動いている古い実行を取り消す（最新のタイトルだけを使う）
+# PR ごとに 1 本だけ動かす。動いている実行は取り消さず、終わるのを待ってから次を動かす（待っている実行は最新の 1 本だけが残る）。
+# 取り消すと、付け終えたところで止まった実行のラベルが残ることがあるため。付け外しの前に今のラベルを gh で読み直す
 concurrency:
   group: label-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   label:
@@ -43,6 +44,7 @@ jobs:
           sparse-checkout: |
             tools/apply_pr_labels.ps1
             tools/commit_message_rules.ps1
+            tools/pr_labels_gh.ps1
           sparse-checkout-cone-mode: false
 
       - name: ラベルを付け外しする
@@ -50,6 +52,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: ${{ github.event.pull_request.title }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
           NUMBER: ${{ github.event.pull_request.number }}
-        run: ./tools/apply_pr_labels.ps1 -Title $env:TITLE -LabelsJson $env:LABELS -Number $env:NUMBER
+        run: ./tools/apply_pr_labels.ps1 -Title $env:TITLE -Number $env:NUMBER
