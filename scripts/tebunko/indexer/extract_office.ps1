@@ -410,7 +410,7 @@ function readWorkbookObjects {
 function ingestWorkbook {
     # Excel のブックを取り込み、作業フォルダに出力した TSV の数を返す。timing はコピーの時間を足す入れ物（invokeWithSourceCopy）。
     # 新形式のブック（.xlsx・.xlsm）は、C# の部品（getNativeCore）があれば、先に C# の読み手で読む（readWorkbookWithNative）。
-    # C# が読まなかったブック（今の字と同じになると確かめていない作り。getXlsxNativeRoute）・C# の部品が無いときは、
+    # C# が読まなかったブック（Excel の道の字と同じになると確かめていない作り。getXlsxNativeRoute）・C# の部品が無いときは、
     # Office を持たないワーカーなら「Office が要る」の例外にして Excel の持ち主に回し、Excel を使えるなら今までどおり Excel で読む（extractWorkbook）。
     # Excel の持ち主に回されたブック・Office が要ると決めて渡されたブック（$script:officeAssigned）は、C# で読み直さずに Excel で読む
     param (
@@ -451,7 +451,7 @@ function getXlsxNativeReadLimits {
 }
 
 function readWorkbookWithNative {
-    # 新形式のブックを C# の部品のブックの読み手（readNativeXlsx）の画面の表示の字の型で読み、シートの TSV（Excel の道の Local を付けたテキスト保存 →
+    # 新形式のブックを C# の部品のブックの読み手（readNativeXlsx）で読み、シートの TSV（Excel の道の Local を付けたテキスト保存 →
     # formatTsv と同じ字。PC の地域の設定が日本語（ja-JP）の既定の形でなければ、C# は読まずに理由 locale で Excel に回す。getXlsxNativeCultureName）と、
     # 図形・コメント・ヘッダー/フッターの TSV（要るときだけ readWorkbookObjects）を作業フォルダに出力して、出力した数を返す。
     # Excel に回すと決めたブック（getXlsxNativeRoute）は何も出力せずに -1 を返す。
@@ -467,7 +467,7 @@ function readWorkbookWithNative {
     $read = invokeWithSourceCopy $sourcePath $copyPath {
         $limits = getXlsxNativeReadLimits
         $culture = getXlsxNativeCultureName ([System.Globalization.CultureInfo]::CurrentCulture)
-        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -display -cultureName $culture -textMaxChars $limits.TextMaxChars
+        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -cultureName $culture -textMaxChars $limits.TextMaxChars
         $route = getXlsxNativeRoute $native
         $objectUnits = $null
         if (!$route -and $native.NeedsObjectReader) {
