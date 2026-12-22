@@ -161,6 +161,22 @@ class SearchService {
         return "検索のスレッドが止まりました。"
     }
 
+    [System.Management.Automation.ErrorRecord] GetFailureRecord() {
+        # 司令のスレッドが止まっていれば、その理由を記録に残す形（型・場所・スタックの付いた ErrorRecord）で返す（動いている・理由が無ければ $null）。
+        # 止めない誤りは最初の記録、例外で止まったなら例外の鎖の、場所の付いた最も内側の記録（getJobFailureRecord）
+        if ($null -eq $this.PowerShell -or !$this.Handle.IsCompleted) {
+            return $null
+        }
+        if ($this.PowerShell.Streams.Error.Count -gt 0) {
+            return $this.PowerShell.Streams.Error[0]
+        }
+        $reason = $this.PowerShell.InvocationStateInfo.Reason
+        if ($null -ne $reason) {
+            return (getJobFailureRecord $reason)
+        }
+        return $null
+    }
+
     [hashtable] Request([hashtable]$request) {
         # 要求を渡す。実行中の要求は取り消す（次の要求が先に始まる）。司令のスレッドが止まっていれば作り直す
         $this.Cancel()

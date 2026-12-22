@@ -216,7 +216,7 @@ function loadTargets {
                     return
                 }
                 & $finish $errorText $checkedNames
-            }.GetNewClosure() (getWorkspaceJobQueue $workspace.Dir)
+            }.GetNewClosure() (getWorkspaceJobQueue $workspace.Dir) -expectedFailure   # 届かない・書けないときは、理由を finishTargetsNaming が出す
         } catch {
             # 裏の仕事を出せなかったときは、印を戻す（残ると、ほかの操作が止まったままになる）
             setJobFlag "Naming" $false
@@ -251,7 +251,7 @@ function refreshLeftoverIndexes {
             return
         }
         $script:leftoverIndexes = if ($errorText) { @() } else { @($output | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Name = [string]$_.Name; Path = [string]$_.Path } }) }
-    } (getWorkspaceJobQueue $dir)
+    } (getWorkspaceJobQueue $dir) -expectedFailure   # 届かないワークスペースでは読めない。控えを空にする
 }
 
 function finishTargetsNaming {
@@ -325,7 +325,7 @@ function updateIndexSourceFile {
         if ($errorText) {
             setStatus (getSourceFolderFileFailedStatus $errorText)
         }
-    } (getWorkspaceJobQueue $dir)
+    } (getWorkspaceJobQueue $dir) -expectedFailure   # 届かない・書けないときは、理由をステータスに出す
 }
 
 function refreshIndexViews {

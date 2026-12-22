@@ -177,6 +177,84 @@ Describe "BackgroundQueue" -Tag Unit {
         { waitQueue } | Should -Throw "受け手なし"
     }
 
+    It "仕事の失敗（<Label>）は、型・場所・スタックの付いた記録を受け口に渡し、errorText は前と同じ文面で onDone に渡す" -TestCases @(
+        @{ Label = "throw"; Script = 'function innerJob { throw "読めません" }; innerJob'
+            Type = "RuntimeException"; Position = 'throw "読めません"'; Stack = "at innerJob"; ErrorText = { param ($record) "読めません" } }
+        @{ Label = "止める誤り"; Script = '$ErrorActionPreference = "Stop"; Get-Item -LiteralPath "C:\存在しないフォルダ\x.txt"'
+            Type = "ItemNotFoundException"; Position = "Get-Item -LiteralPath"; Stack = "<ScriptBlock>"
+            # errorText は、包んでいる ActionPreferenceStopException の文面（中に元の例外の文面が入る）
+            ErrorText = { param ($record) $null } }
+        @{ Label = "無い関数"; Script = '存在しない関数を呼ぶ; "続き"'
+            Type = "CommandNotFoundException"; Position = "存在しない関数を呼ぶ"; Stack = "<ScriptBlock>"; ErrorText = { param ($record) $record.ToString() } }
+        @{ Label = ".NET の例外"; Script = '[int]::Parse("数字でない")'
+            Type = "MethodInvocationException"; Position = '::Parse("数字でない")'; Stack = "<ScriptBlock>"; ErrorText = { param ($record) $record.ToString() } }
+        @{ Label = ".NET の例外（止める）"; Script = '$ErrorActionPreference = "Stop"; [int]::Parse("数字でない")'
+            Type = "MethodInvocationException"; Position = '::Parse("数字でない")'; Stack = "<ScriptBlock>"; ErrorText = { param ($record) $null } }
+    ) {
+        param ($Label, $Script, $Type, $Position, $Stack, $ErrorText)
+        $records = New-Object System.Collections.Generic.List[object]
+        $texts = New-Object System.Collections.Generic.List[string]
+        $order = New-Object System.Collections.Generic.List[string]
+        $onJobFailed = { param ($record, $source) $records.Add($record); $order.Add("受け口:$source") }.GetNewClosure()
+        $script:queue.Post($Script, @(), { param ($output, $errorText) $texts.Add($errorText); $order.Add("onDone") }.GetNewClosure(), $false, "呼んだ所.ps1:12")
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($script:queue.Poll($null, $onJobFailed) -gt 0 -and $watch.Elapsed.TotalSeconds -lt 30) {
+            Start-Sleep -Milliseconds 20
+        }
+
+        $records.Count | Should -Be 1
+        $record = $records[0]
+        $record | Should -BeOfType [System.Management.Automation.ErrorRecord]
+        $record.Exception.GetType().Name | Should -Be $Type
+        $record.InvocationInfo.PositionMessage | Should -BeLike "*$Position*"
+        $record.ScriptStackTrace | Should -BeLike "*$Stack*"
+        # 場所は仕事の中。受け取る部品（EndInvoke の呼び出し）の場所ではない
+        $record.ScriptStackTrace | Should -Not -BeLike "*worker_pool.ps1*"
+        # 受け口は onDone より前に呼ぶ
+        $order -join "," | Should -Be "受け口:呼んだ所.ps1:12,onDone"
+        $expected = & $ErrorText $record
+        if ($null -ne $expected) {
+            $texts[0] | Should -BeExactly $expected
+        } else {
+            # 例外で終わった仕事の errorText は、前と同じく例外の鎖の最も内側の文面（記録の例外の、最も内側の文面を含む）
+            $innermost = $record.Exception
+            while ($innermost.InnerException) {
+                $innermost = $innermost.InnerException
+            }
+            $texts[0] | Should -Match ([regex]::Escape($innermost.Message))
+        }
+    }
+
+    It "成功した仕事と、失敗は想定内の印を付けた仕事は、受け口に渡さない（onDone には errorText を渡す）" {
+        $records = New-Object System.Collections.Generic.List[object]
+        $onJobFailed = { param ($record, $source) $records.Add($record) }.GetNewClosure()
+        $script:queue.Post('"成功"', @(), { param ($output, $errorText) $script:done.Add("$($output[0])") })
+        $script:queue.Post('throw "届きません"', @(), { param ($output, $errorText) $script:done.Add($errorText) }, $true)
+        $script:queue.Post('Write-Error "警告"', @(), { param ($output, $errorText) $script:done.Add($errorText) }, $true, "呼んだ所.ps1:3")
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($script:queue.Poll($null, $onJobFailed) -gt 0 -and $watch.Elapsed.TotalSeconds -lt 30) {
+            Start-Sleep -Milliseconds 20
+        }
+        $records.Count | Should -Be 0
+        $script:done.Count | Should -Be 3
+        foreach ($text in "成功", "届きません", "警告") {
+            $script:done | Should -Contain $text
+        }
+    }
+
+    It "受け口が投げても、onDone は呼ぶ。onDone の無い仕事の失敗も受け口に渡す" {
+        $sources = New-Object System.Collections.Generic.List[string]
+        $onJobFailed = { param ($record, $source) $sources.Add($source); throw "記録の失敗" }.GetNewClosure()
+        $script:queue.Post('throw "仕事の失敗"', @(), { param ($output, $errorText) $script:done.Add($errorText) })
+        $script:queue.Post('throw "知らせない仕事"', @(), $null, $false, "温める仕事")
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        while ($script:queue.Poll($null, $onJobFailed) -gt 0 -and $watch.Elapsed.TotalSeconds -lt 30) {
+            Start-Sleep -Milliseconds 20
+        }
+        $script:done -join "," | Should -Be "仕事の失敗"
+        ($sources | Sort-Object) -join "," | Should -Be ",温める仕事"
+    }
+
     It "終わっていない仕事の数を返す" {
         $script:queue.Post('Start-Sleep -Milliseconds 500', @(), $null)
         $script:queue.Poll() | Should -Be 1

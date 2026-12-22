@@ -1533,8 +1533,13 @@ Describe "exportResults" -Tag Io {
             $service | Add-Member ScriptMethod Export { param ($request) $this.Requests.Add($request); if ($this.Run) { invokeSearchExport $request }; return $request }
             $service | Add-Member ScriptMethod IsRunning { return $this.Running }
             $service | Add-Member ScriptMethod GetFailure { return $this.Failure }
+            $service | Add-Member ScriptMethod GetFailureRecord { if ($this.Failure) { return (New-Object System.Management.Automation.ErrorRecord((New-Object System.Exception $this.Failure), "Test", "NotSpecified", $null)) } return $null }
             return $service
         }
+
+        # 画面の共通部品（shared/ui/shell.ps1）の代わり。裏の仕事の失敗の記録を取っておく
+        $script:backgroundFailures = New-Object System.Collections.Generic.List[string]
+        function reportBackgroundFailure { param ([string]$source, $record) $script:backgroundFailures.Add("${source}|$($record.Exception.Message)") }
 
         function newExportSearch {
             param ([string]$workDir, [string]$word = "りんご", [bool]$truncated = $false)
@@ -1919,10 +1924,13 @@ Describe "exportResults" -Tag Io {
         $script:searchService = newFakeService $false
         $script:searchService.Running = $false
         $script:searchService.Failure = "検索のスレッドが止まりました。"
+        $script:backgroundFailures.Clear()
 
         exportResults "xlsx"
         pumpExport
         lastStatus | Should -Be "検索結果を出力できませんでした：検索のスレッドが止まりました。"
+        # 止まった理由は、型・場所・スタックの記録にも 1 回だけ残す
+        @($script:backgroundFailures) | Should -Be @("検索の司令|検索のスレッドが止まりました。")
         $ui.ExportButtonText.Text | Should -Be "出力"
         $script:exportJob | Should -BeNullOrEmpty
     }

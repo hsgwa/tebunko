@@ -38,9 +38,9 @@ function startNativeStatusCheck {
     } @() {
         param ($output, $errorText)
         if ($errorText) {
-            # 決める仕事そのものが失敗した（DLL を使うかは分からない）。ステータスバーには出さず、記録にだけ残す
+            # 決める仕事そのものが失敗した（DLL を使うかは分からない）。ステータスバーには出さない
+            # （例外は、裏の仕事の列が型・場所・スタックつきで記録に残す。startJob）
             setAboutNativeStatus $null $true
-            writeErrorLog "高速化モジュールの状態を確認できませんでした（起動時）" $null @([string]$errorText) -kind 注意
             return
         }
         if ($null -ne $output -and @($output).Count -gt 0) {

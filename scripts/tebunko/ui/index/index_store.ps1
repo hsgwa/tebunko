@@ -303,7 +303,7 @@ function startIndexStoreJob {
             # 後始末が例外になっても、待っていた閉じる操作は必ず進める
             finishIndexJobClose
         }
-    } (getWorkspaceJobQueue $workspace.IndexDir)
+    } (getWorkspaceJobQueue $workspace.IndexDir) -expectedFailure   # 届かない・改名や削除ができないときは、理由をステータスに出す（削除は帯にも）
 }
 
 function finishIndexJobClose {
@@ -381,7 +381,7 @@ function deleteIndexes {
         } finally {
             finishIndexJobClose
         }
-    } (getWorkspaceJobQueue $workspace.IndexDir)
+    } (getWorkspaceJobQueue $workspace.IndexDir) -expectedFailure   # 届かない・消せないときは、理由を帯とステータスに出す
 }
 
 function deleteIndex {
