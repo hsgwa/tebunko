@@ -4479,7 +4479,7 @@
 <p>扱うこと: pre-commit・commit-msg フックの内容、変更したファイルから流すテストの選び方、公開してはいけない内容の検査（個人情報・文字コード）。先に読むページ: <a href="../ci/">CI</a>。</p>
 <pre class="mermaid"><code>flowchart TD
     C["git commit"] --&gt; P1["pre-commit 1: check_commit.ps1 -Staged"]
-    P1 --&gt; P2["pre-commit 2: run_commit_tests.ps1（対応するテストと、.ps1 の静的解析）"]
+    P1 --&gt; P2["pre-commit 2: run_commit_tests.ps1（.ps1 の静的解析と、対応するテスト）"]
     P2 --&gt; M1["commit-msg 1: check_commit_message.ps1"]
     M1 --&gt; M2["commit-msg 2: check_signoff.ps1"]
     M2 --&gt; OK["コミット成立"]</code></pre>
@@ -4507,7 +4507,7 @@
 <tr>
 <td><code>pre-commit</code></td>
 <td>2</td>
-<td><code>tools/run_commit_tests.ps1</code>：ステージした変更に対応するテストだけを、既定のタグ（<code>Unit</code>・<code>Io</code>・<code>Meta</code>）で流す。失敗したテストだけを表示する。選び方は下の表。あわせて、ステージした <code>scripts/</code>・<code>tools/</code>・<code>tests/</code> の <code>.ps1</code> だけに PSScriptAnalyzer をかけ（<code>tools/check_analyzer.ps1 -Path</code>。下の「静的解析」）、指摘がベースラインより増えたら失敗にする。全テストと全体の静的解析は CI で行う</td>
+<td><code>tools/run_commit_tests.ps1</code>：先に、ステージした <code>scripts/</code>・<code>tools/</code>・<code>tests/</code> の <code>.ps1</code> だけに PSScriptAnalyzer をかけ（<code>tools/check_analyzer.ps1 -Path</code>。下の「静的解析」）、指摘がベースラインより増えたら失敗にする。そのあと、ステージした変更に対応するテストだけを、既定のタグ（<code>Unit</code>・<code>Io</code>・<code>Meta</code>）で流す。失敗したテストだけを表示する。選び方は下の表。全テストと全体の静的解析は CI で行う</td>
 <td>変更による（文書だけなら 20 秒ほど、全部流すと 1 分半ほど）</td>
 </tr>
 <tr>
@@ -4585,7 +4585,7 @@
 </table>
 <p>文字コード（BOM・CRLF・<code>scripts/</code> が CP932 で表せること）は <code>check_commit.ps1 -Staged</code> が確かめるため、<code>meta/encoding</code> はフックでは流さない。<code>meta/encoding</code> はリポジトリ全体を調べるテストで、上の表のとおり変えたファイルからは選ばれないことがある（<code>scripts/</code> の <code>.ps1</code> を変えても選ばない）。選ぶ方に頼ると、<code>scripts/</code> に CP932 で表せない字が入っても PR の CI もフックも止めない穴ができたため、止めるのは変えたファイルを必ず調べる <code>check_commit.ps1</code> にまとめている。</p>
 <h3 id="静的解析">静的解析<a class="headerlink" href="#静的解析" title="Permanent link">&para;</a></h3>
-<p><code>run_commit_tests.ps1</code> は、テストのあとに、ステージした <code>scripts/</code>・<code>tools/</code>・<code>tests/</code> の <code>.ps1</code> だけに <code>tools/check_analyzer.ps1 -Path &lt;相対パス&gt;</code> をかける（<code>-ListAnalyzer -Files &lt;パス&gt;</code> で対象だけ出せる）。</p>
+<p><code>run_commit_tests.ps1</code> は、テストの前に、ステージした <code>scripts/</code>・<code>tools/</code>・<code>tests/</code> の <code>.ps1</code> だけに <code>tools/check_analyzer.ps1 -Path &lt;相対パス&gt;</code> をかける（<code>-ListAnalyzer -Files &lt;パス&gt;</code> で対象だけ出せる）。テストより先に流すのは、<code>scripts/</code>・<code>tools/</code> の設定の解析が 2 GB 近いメモリを使い、テストの後に流すと、テスト（フックのプロセスで流す）が持ったままのメモリと重なるため。どちらかが落ちても両方を流し、テストの終了コードを先に返す。</p>
 <ul>
 <li>そのファイルの（ファイル・規則）の件数だけを <code>tests/meta/PSScriptAnalyzer.baseline.tsv</code> と比べ、増えても減っても失敗にする（直して減らしたら、ベースラインも同じコミットで直す）。ほかのファイルの増減は見ない。</li>
 <li>検査するのは作業ツリーのファイルで、部分ステージの中身ではない。消した・名前を変えて元が無い <code>.ps1</code> は飛ばす。</li>
