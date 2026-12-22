@@ -482,6 +482,7 @@ function writeSearchExportBody {
     if (!(writeSearchExportShown $request $state)) {
         return $false
     }
+    markTrace "export" "司令: 表の分を書き終え（件数 $($state.Count)・範囲 $($scope.Scope)）"
     if ($scope.Scope -eq "Overflow") {
         return (writeSearchExportOverflow $request $state)
     }
@@ -580,6 +581,21 @@ function restartSearchExportHeadOnly {
         return $null
     }
     return $fresh
+}
+
+function invokeSearchExportTraced {
+    # 書き出しの要求を実行する（invokeSearchExport）。処理の記録（shared/core/trace.ps1）の区分 export の、始めと終わりを控える（司令のスレッド）。
+    # 終わりの名前には結果（Outcome）と書いた件数を付ける。書くのは、画面が見る Finished が立ったあと（画面を待たせない。invokeSearchRequest と同じ）
+    param (
+        [hashtable]$request
+    )
+
+    markTrace "export" "司令: 受け取り（形式 $($request.Format)）"
+    invokeSearchExport $request
+    markTrace "export" "司令: 終わり（$($request.Outcome)・件数 $($request.Written)）"
+    if (testTrace "export") {
+        writeTrace "export" ([Workspace]::new($request.WorkDir).TraceDir)
+    }
 }
 
 function invokeSearchExport {

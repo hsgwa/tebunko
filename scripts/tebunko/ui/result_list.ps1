@@ -267,6 +267,29 @@ function testResultSorted {
     return (testSortStateActive $script:resultSort)
 }
 
+function writeResultTrace {
+    # 処理の記録（shared\core\trace.ps1）の区分 result（結果の表とコピー）の控えを、ワークスペースの trace フォルダへ足す。
+    # 操作（並べ替え・見出しの開閉・続き・すべて開く／折りたたむ・出力の準備・コピー）と検索の終わり（finishResults）に 1 回ずつ呼ぶ。
+    # 区分が切りなら何もしない（控えも無いので、ファイルを作らない）
+    if (!(testTrace "result")) {
+        return
+    }
+    writeTrace "result" $workspace.TraceDir
+}
+
+function getFlushTraceCounts {
+    # 処理の記録（afterPumpSearch の区切り）の名前に入れる件数（表への反映を待つ見出しの数・ヒットの数）。待つ見出しが無ければ空
+    if ($script:dirtyGroups.Count -eq 0) {
+        return ""
+    }
+    return "見出しの数 $($script:dirtyGroups.Count)・ヒットの数 $($script:hitCount)"
+}
+
+function getResultTraceCounts {
+    # 処理の記録の名前に入れる件数（見出しの数・表の項目の数）
+    return "見出しの数 $($script:groupList.Count)・項目の数 $($script:resultItems.Count)"
+}
+
 function updateMoreRow {
     # 見出しの下の行の末尾の「続き」の行（MoreRow）を、まだ行にしていないヒットに合わせる。
     # 開いていて、残りがあり、絞り込みに合うときだけ置き、そうでなければ（表に入っていれば出して）無くす
@@ -354,6 +377,7 @@ function setResultItems {
     )
 
     $selected = $ui.ResultGrid.SelectedItem
+    markTrace "result" "setResultItems: 始め（項目の数 $($items.Count)・見出しの数 $($script:groupList.Count)・印 $([int]!$Marked)）"
     if (!$Marked) {
         foreach ($group in $script:groupList) {
             $group.InView = $false
@@ -370,14 +394,21 @@ function setResultItems {
                 $item.Group.MoreInView = $true
             }
         }
+        markTrace "result" "setResultItems: 印を付け終え"
     }
     $script:resultItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]' (, [System.Collections.Generic.List[object]]$items)
+    markTrace "result" "setResultItems: ObservableCollection を作り終え"
     $ui.ResultGrid.ItemsSource = $script:resultItems
     showSortMark
-    if ($null -ne $selected -and $script:resultItems.Contains($selected)) {
+    markTrace "result" "setResultItems: ItemsSource を入れ終え"
+    $scrolled = ($null -ne $selected -and $script:resultItems.Contains($selected))
+    if ($scrolled) {
         $ui.ResultGrid.SelectedItem = $selected
+        markTrace "result" "setResultItems: ScrollIntoView の前"
         $ui.ResultGrid.ScrollIntoView($selected)
     }
+    # 選び直して ScrollIntoView を呼んだか（呼んだときは、直前の「ScrollIntoView の前」からここまでがその時間）
+    markTrace "result" "setResultItems: 終わり（ScrollIntoView $([int]$scrolled)）"
 }
 
 function showSortMark {
@@ -397,14 +428,19 @@ function showSortMark {
 
 function rebuildResults {
     # 見出しの開閉・絞り込み・並べ替えのあとに、表の中身を作り直す（開いているファイルの行は、ここで作る。上限を超えた分は「続き」の行にする）
+    markTrace "result" "rebuildResults: 始め（見出しの数 $($script:groupList.Count)）"
     foreach ($group in $script:groupList) {
         if ($group.IsExpanded) {
             ensureDisplayRows $group
         }
         updateMoreRow $group
     }
-    setResultItems (getResultItems $script:groupList)
+    markTrace "result" "rebuildResults: 行と続きの行を作り終え"
+    $items = getResultItems $script:groupList
+    markTrace "result" "rebuildResults: getResultItems の終わり（項目の数 $($items.Count)）"
+    setResultItems $items
     updateResultPaneHeight $script:resultItems.Count
+    markTrace "result" "rebuildResults: 終わり"
 }
 
 function toggleFileGroup {
@@ -414,29 +450,34 @@ function toggleFileGroup {
     )
 
     waitResultTable
+    markTrace "result" "見出しの開閉: 始め（開く $([int]!$group.IsExpanded)・ヒットの数 $($group.HitCount)・表の行の数 $($group.DisplayedCount)・$(getResultTraceCounts)）"
     if ($group.IsExpanded) {
         $group.SetExpanded($false)
         updateMoreRow $group
         if ($group.DisplayedCount -gt ${rebuildThreshold}) {
             rebuildResults
-            return
+        } else {
+            $index = $script:resultItems.IndexOf($group) + 1
+            for ($i = 0; $i -lt $group.DisplayedCount; $i++) {
+                $script:resultItems.RemoveAt($index)
+            }
+            $group.DisplayedCount = 0
+            updateResultPaneHeight $script:resultItems.Count
         }
-        $index = $script:resultItems.IndexOf($group) + 1
-        for ($i = 0; $i -lt $group.DisplayedCount; $i++) {
-            $script:resultItems.RemoveAt($index)
-        }
-        $group.DisplayedCount = 0
-        updateResultPaneHeight $script:resultItems.Count
     } else {
         $group.SetExpanded($true)
         ensureDisplayRows $group
-        if ((getGroupDisplayCount $group.ShownRows.Count $group.HitCount $group.RowLimit) -gt ${rebuildThreshold}) {
+        $count = getGroupDisplayCount $group.ShownRows.Count $group.HitCount $group.RowLimit
+        markTrace "result" "見出しの開閉: 行を作り終え（行の数 $count）"
+        if ($count -gt ${rebuildThreshold}) {
             rebuildResults
-            return
+        } else {
+            insertGroupRows $group
+            updateResultPaneHeight $script:resultItems.Count
         }
-        insertGroupRows $group
-        updateResultPaneHeight $script:resultItems.Count
     }
+    markTrace "result" "見出しの開閉: 終わり（続きの行 $([int]($null -ne $group.MoreRow))）"
+    writeResultTrace
 }
 
 function showMoreGroupRows {
@@ -446,22 +487,26 @@ function showMoreGroupRows {
     )
 
     waitResultTable
+    markTrace "result" "続きの行: 始め（ヒットの数 $($group.HitCount)・表の行の数 $($group.DisplayedCount)・$(getResultTraceCounts)）"
     $group.RowLimit = getNextRowLimit $group.RowLimit
     $first = $group.DisplayedCount
     ensureDisplayRows $group
-    if (!$group.InView -or !$group.IsExpanded) {
-        return
+    markTrace "result" "続きの行: 行を作り終え"
+    if ($group.InView -and $group.IsExpanded) {
+        $end = getGroupDisplayCount $group.ShownRows.Count $group.HitCount $group.RowLimit
+        if ($end - $first -gt ${rebuildThreshold}) {
+            rebuildResults
+        } else {
+            insertGroupRows $group
+            updateResultPaneHeight $script:resultItems.Count
+        }
+        if ($first -lt $end) {
+            markTrace "result" "続きの行: ScrollIntoView の前"
+            $ui.ResultGrid.ScrollIntoView($group.ShownRows[$first])
+        }
     }
-    $end = getGroupDisplayCount $group.ShownRows.Count $group.HitCount $group.RowLimit
-    if ($end - $first -gt ${rebuildThreshold}) {
-        rebuildResults
-    } else {
-        insertGroupRows $group
-        updateResultPaneHeight $script:resultItems.Count
-    }
-    if ($first -lt $end) {
-        $ui.ResultGrid.ScrollIntoView($group.ShownRows[$first])
-    }
+    markTrace "result" "続きの行: 終わり（続きの行 $([int]($null -ne $group.MoreRow))）"
+    writeResultTrace
 }
 
 function activateResultItem {
@@ -488,6 +533,7 @@ function setAllFileGroupsExpanded {
     )
 
     waitResultTable
+    markTrace "result" "すべて開く・折りたたむ: 始め（開く $([int]$expanded)・$(getResultTraceCounts)）"
     $script:expandNew = $expanded
     if ($expanded) {
         [void](setExpandRowLimits)
@@ -501,7 +547,10 @@ function setAllFileGroupsExpanded {
         }
         $group.SetExpanded($expanded)
     }
+    markTrace "result" "すべて開く・折りたたむ: 上限と開閉を付け終え（1 ファイルの上限 $($script:expandRowLimit)）"
     rebuildResults
+    markTrace "result" "すべて開く・折りたたむ: 終わり（$(getResultTraceCounts)）"
+    writeResultTrace
 }
 
 function setExpandRowLimits {
@@ -659,6 +708,7 @@ function sortResults {
     $descending = getNextSortDirection $script:resultSort $property
     $script:resultSort = @{ Property = $property; Descending = $descending }
     applySort $property $descending
+    writeResultTrace
 }
 
 function getKindByLocation {
@@ -694,6 +744,7 @@ function applySort {
     foreach ($group in $script:groupList) {
         $totalHits += $group.HitCount
     }
+    markTrace "result" "並べ替え: 始め（$property・降順 $([int]$descending)・ヒットの数 $totalHits・$(getResultTraceCounts)）"
     foreach ($group in $script:groupList) {
         if (testSortByHitOrder $group.HitCount $totalHits) {
             $group.HitOrder = getSortedHitOrder $group.Runs $property $descending $(if ($property -eq "Kind") { getKindByLocation $group } else { newNameTable })
@@ -711,13 +762,20 @@ function applySort {
     if ($script:expandNew) {
         [void](setExpandRowLimits $totalHits)
     }
-    $sorted = sortFileGroups $script:groupList $property $descending
+    markTrace "result" "並べ替え: 鍵と行を作り終え"
+    # 判断は sortFileGroups と同じ（行の並べ替えとファイルの順を分けて呼び、間に区切りを置く）
+    sortGroupRows $script:groupList $property $descending
+    markTrace "result" "並べ替え: sortGroupRows の終わり"
+    $sorted = sortGroupOrder $script:groupList $property $descending
+    markTrace "result" "並べ替え: sortGroupOrder の終わり"
     $script:groupList.Clear()
     $script:groupList.AddRange($sorted)
     foreach ($group in $script:groupList) {
         resetShownRows $group
     }
+    markTrace "result" "並べ替え: resetShownRows の終わり"
     rebuildResults
+    markTrace "result" "並べ替え: 終わり（$(getResultTraceCounts)）"
 }
 
 function finishResults {
@@ -726,7 +784,9 @@ function finishResults {
         # 上限を配り直して表を作り直すことがあるので、絞り込みの仕事が回っていれば先に回し切る（仕事の終わりが、古い上限の表で上書きしないため）
         waitResultTable
     }
+    markTrace "result" "検索の終わり: 始め（$(getResultTraceCounts)）"
     flushResults -SkipPaneHeight
+    markTrace "result" "検索の終わり: flushResults の終わり"
     if (testSortStateActive $script:resultSort) {
         applySort $script:resultSort.Property $script:resultSort.Descending
     } elseif ($script:expandNew -and (setExpandRowLimits)) {
@@ -735,6 +795,8 @@ function finishResults {
     } else {
         updateResultPaneHeight $script:resultItems.Count
     }
+    markTrace "result" "検索の終わり: 終わり（$(getResultTraceCounts)）"
+    writeResultTrace
 }
 
 function getCurrentHitRow {
@@ -775,6 +837,7 @@ function getExportHits {
     )
 
     waitResultTable
+    markTrace "result" "出力の準備: 始め（表の順 $([int]($sorted -and !$truncated))・$(getResultTraceCounts)）"
     $parts = New-Object 'System.Collections.Generic.List[object]'
     $byTable = ($sorted -and !$truncated)
     $groups = $(if ($byTable) { $script:groupList } else { $script:groupList | Sort-Object Order })
@@ -788,6 +851,7 @@ function getExportHits {
             $parts.Add(@{ Runs = $group.Runs.ToArray(); Order = $order })
         }
     }
+    markTrace "result" "出力の準備: 終わり（ファイルの数 $($parts.Count)）"
     return , $parts.ToArray()
 }
 
@@ -798,6 +862,7 @@ function getSelectedRows {
     foreach ($item in $ui.ResultGrid.SelectedItems) {
         [void]$selected.Add($item)
     }
+    markTrace "result" "選んだ行を集める: 始め（選んだ項目の数 $($selected.Count)・$(getResultTraceCounts)）"
     $rows = New-Object 'System.Collections.Generic.List[object]'
     foreach ($group in $script:groupList) {
         $whole = $selected.Contains($group)
@@ -810,6 +875,7 @@ function getSelectedRows {
             }
         }
     }
+    markTrace "result" "選んだ行を集める: 終わり（行の数 $($rows.Count)）"
     return , $rows.ToArray()
 }
 

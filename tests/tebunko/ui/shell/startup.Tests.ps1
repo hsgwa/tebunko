@@ -58,14 +58,17 @@ Describe "起動時の前の版のシステムインデックスの片付け" -T
         Should -Invoke removeOldSystemIndex -Times 0 -Exactly
     }
 
-    It "消す仕事が <name> ときも例外にせず、理由を画面エラーの記録に残す" -TestCases @(
-        @{ name = "失敗を返した"; behavior = { return @{ Ok = $false; Reason = "使用中です" } }; expected = "*使用中です*" }
-        @{ name = "例外で終わった"; behavior = { throw "仕事が落ちました" }; expected = "*仕事が落ちました*" }
-    ) {
-        Mock removeOldSystemIndex $behavior
+    It "消す仕事が失敗を返したときも例外にせず、理由を画面エラーの記録に残す" {
+        Mock removeOldSystemIndex { return @{ Ok = $false; Reason = "使用中です" } }
         { startOldSystemIndexRemoval } | Should -Not -Throw
         @($global:errorLogs).Count | Should -Be 1
-        $global:errorLogs[0] | Should -BeLike $expected
+        $global:errorLogs[0] | Should -BeLike "*使用中です*"
+    }
+
+    It "消す仕事が例外で終わったときは例外にせず、ここでは記録しない（型・場所・スタックの記録は裏の仕事の列が残す）" {
+        Mock removeOldSystemIndex { throw "仕事が落ちました" }
+        { startOldSystemIndexRemoval } | Should -Not -Throw
+        @($global:errorLogs).Count | Should -Be 0
     }
 
     It "消せなくても例外にせず、画面エラーの記録に 1 行残す" {

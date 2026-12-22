@@ -10,8 +10,8 @@ BeforeAll {
     # 画面の共通部品（shared/ui/shell.ps1）の代わり。終わった仕事を受け取る
     function pollBackgroundQueue { param ($queue) return $queue.Poll() }
     function writeErrorLog {
-        param ([string]$context, $record, [string[]]$lines = @())
-        $fake.Errors.Add(@{ Context = $context; Lines = $lines })
+        param ([string]$context, $record, [string[]]$lines = @(), [string]$kind = "エラー")
+        $fake.Errors.Add(@{ Context = $context; Lines = $lines; Kind = $kind })
     }
 
     . "${scriptsDir}\tebunko\ui\gram_build_view.ps1"
@@ -93,13 +93,14 @@ Describe "requestGramBuild・finishGramBuild" -Tag Unit {
         $script:gramBuild.Running | Should -BeFalse
     }
 
-    It "作れなかったインデックス・例外は、画面エラーの記録に残す" {
+    It "作れなかったインデックスは、画面エラーの記録に [裏の仕事] で残す。例外は裏の仕事の列が残すので、ここでは書かない" {
         requestGramBuild "open"
         finishGramBuild @(@{ Built = $true; Failed = @(@{ Name = "営業"; Reason = "壊れています" }) }) ""
         $fake.Errors.Count | Should -Be 1
         $fake.Errors[0].Lines | Should -Be @("gram 索引を作れませんでした（営業。次の機会に作り直します）: 壊れています")
+        $fake.Errors[0].Kind | Should -Be "裏の仕事"
         finishGramBuild $null "読めません"
-        $fake.Errors.Count | Should -Be 2
+        $fake.Errors.Count | Should -Be 1
         $script:gramBuild.Running | Should -BeFalse
     }
 }

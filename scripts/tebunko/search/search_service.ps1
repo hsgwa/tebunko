@@ -45,7 +45,7 @@ ${searchServiceScript} = {
         foreach ($request in $requests.GetConsumingEnumerable()) {
             if ($request.Kind -eq "Export") {
                 # 結果の書き出し。溢れ（検索の続きの置き場所）には触らず、キャッシュも縮めない
-                invokeSearchExport $request
+                invokeSearchExportTraced $request
                 continue
             }
             $requestRoot = try { [Workspace]::new($request.WorkDir).TmpRoot } catch { $null }
@@ -159,6 +159,22 @@ class SearchService {
             return $this.PowerShell.Streams.Error[0].ToString()
         }
         return "検索のスレッドが止まりました。"
+    }
+
+    [System.Management.Automation.ErrorRecord] GetFailureRecord() {
+        # 司令のスレッドが止まっていれば、その理由を記録に残す形（型・場所・スタックの付いた ErrorRecord）で返す（動いている・理由が無ければ $null）。
+        # 止めない誤りは最初の記録、例外で止まったなら例外の鎖の、場所の付いた最も内側の記録（getJobFailureRecord）
+        if ($null -eq $this.PowerShell -or !$this.Handle.IsCompleted) {
+            return $null
+        }
+        if ($this.PowerShell.Streams.Error.Count -gt 0) {
+            return $this.PowerShell.Streams.Error[0]
+        }
+        $reason = $this.PowerShell.InvocationStateInfo.Reason
+        if ($null -ne $reason) {
+            return (getJobFailureRecord $reason)
+        }
+        return $null
     }
 
     [hashtable] Request([hashtable]$request) {

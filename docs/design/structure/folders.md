@@ -50,6 +50,7 @@ flowchart LR
 | `tests/` | テスト | Pester テスト（`scripts/` と同じ構成。[テスト](../testing/index.md)） |
 | `tools/check_commit.ps1` | 開発用 | 公開してはいけない内容（利用者名を含むパス・メールアドレス・Office ファイルの作成者名など）・`.ps1` と `.xaml` の文字コード・`scripts/` の CP932 で表せない文字・長すぎるファイル名を検査する。pre-commit フックと CI が使う（[コミット前に動く検査](../testing/pre-commit.md)） |
 | `tools/check_commit_message.ps1` | 開発用 | コミットメッセージの 1 行目・PR と Issue のタイトルが Conventional Commits の形かを確かめる。commit-msg フックと CI（`title.yml`）が使う |
+| `tools/apply_pr_labels.ps1`・`tools/commit_message_rules.ps1`・`tools/pr_labels_gh.ps1` | 開発用 | PR のタイトルの型から、リリースノートの分類のラベルを付け外しする（CI の `label.yml`）。型とラベルの対応・タイトルの形の判定は `commit_message_rules.ps1` にまとめ、`check_commit_message.ps1` も使う。gh を呼ぶところは `pr_labels_gh.ps1` |
 | `tools/check_signoff.ps1` | 開発用 | コミットに作者の `Signed-off-by` があるかを確かめる。commit-msg フックと CI（`test.yml`）が使う |
 | `tools/check_markdown_links.ps1` | 開発用 | git で管理している `.md` の相対リンクの先（ファイル・見出し）があるかを確かめる。`tests/meta/links.Tests.ps1` が使う（[テストの実行](../testing/run.md)） |
 | `tools/hooks/pre-commit`・`tools/hooks/commit-msg`・`tools/install_hooks.ps1` | 開発用 | コミット時の検査。clone 後に `install_hooks.ps1` を 1 回実行して有効にする（[コミット前に動く検査](../testing/pre-commit.md)） |
@@ -66,7 +67,7 @@ flowchart LR
 | `tools/mkdocs/` | 開発用 | 設計書の Web サイトを作る設定（`mkdocs.yml`）・フック（`hooks.py`）・使うパッケージ（`requirements.txt`）（[CI](../testing/ci.md)） |
 | `tools/pr_checks_comment.ps1` | 開発用 | 動いたワークフロー自身の結果（成功・失敗など）と実行へのリンクを、そのワークフローの PR コメント（ワークフローごとに 1 件）に書く・書き換える。`.github/actions/pr-comment`（複合アクション）から、test・title・docs・codeql・gui・perf-check の各ワークフローの `pr-comment` ジョブが呼ぶ（[CI](../testing/ci.md)） |
 | `.github/actions/pr-comment/` | 開発用 | 上の `tools/pr_checks_comment.ps1` を呼ぶ共有の複合アクション。呼び出し側のジョブ（`pr-comment`）だけに `pull-requests: write` を持たせる（[CI](../testing/ci.md)） |
-| `.github/workflows/` | 開発用 | CI（`test.yml`・`title.yml`・`docs.yml`・`codeql.yml`・`scorecard.yml`）、画面のスモークテスト（`gui.yml`）、毎日 1 回のテスト（`nightly.yml`）、性能の計測（`perf.yml`・`gram.yml`）・速さの回帰テスト（`perf-check.yml`）と配布物の公開（`release.yml`）（[CI](../testing/ci.md)） |
+| `.github/workflows/` | 開発用 | CI（`test.yml`・`title.yml`・`label.yml`・`docs.yml`・`codeql.yml`・`scorecard.yml`）、画面のスモークテスト（`gui.yml`）、毎日 1 回のテスト（`nightly.yml`）、性能の計測（`perf.yml`・`gram.yml`）・速さの回帰テスト（`perf-check.yml`）と配布物の公開（`release.yml`）（[CI](../testing/ci.md)） |
 | `.github/codecov.yml` | 開発用 | Codecov の設定。ASCII の文字だけで書く（[CI](../testing/ci.md)） |
 | `.github/dependabot.yml`・`.github/release.yml` | 開発用 | 依存（GitHub Actions・MkDocs のパッケージ）の更新 PR の設定と、リリースノートを PR のラベルで分ける設定 |
 | `.github/ISSUE_TEMPLATE/`・`.github/pull_request_template.md`・`.github/title_comment.md` | 開発用 | Issue・PR のテンプレートと、形の違う Issue のタイトルに付けるコメント |

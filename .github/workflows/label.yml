@@ -1,0 +1,56 @@
+# PR のタイトルの型から、リリースノートの分類のラベル（.github/release.yml）を自動で付ける（tools/apply_pr_labels.ps1）。
+# 型とラベルの対応は tools/commit_message_rules.ps1 の $typeRules（feat → enhancement など）、! があれば breaking も付ける。
+# 触るのは enhancement・bug・documentation・internal・breaking だけで、ほかのラベル（dependencies・perf-check など）には触らない。
+# 間違っていればメンテナが直す（タイトルを変えない限り、付け直さない）。必須チェックにはしない。
+#
+# フォークからの PR にも付けるため pull_request_target で動かす（pull_request ではフォークの PR のトークンが読み取りだけになる）。
+# pull_request_target は書き込みのトークンで動くため、次を守る（docs/design/testing/ci.md「label.yml」）:
+#   ・PR のコードは取り出さず、動かさない。既定のブランチから、使う 3 つのスクリプトだけを取り出す
+#   ・タイトルは信頼できない入力のため、式で run に埋め込まず環境変数で渡す
+#   ・書き込みの権限（pull-requests: write）はジョブだけに付ける
+# スクリプトは PowerShell 7 でも動くように書いてあるため、起動の速い ubuntu のランナーで pwsh を使う
+name: label
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+
+# PR ごとに 1 本だけ動かす。動いている実行は取り消さず、終わるのを待ってから次を動かす（待っている実行は最新の 1 本だけが残る）。
+# 取り消すと、付け終えたところで止まった実行のラベルが残ることがあるため。付け外しの前に今のラベルを gh で読み直す
+concurrency:
+  group: label-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  label:
+    # Dependabot の PR は Dependabot が dependencies を付けるため外す。
+    # 編集（edited）は、タイトルが変わったときだけ動かす（本文の編集で、メンテナが直したラベルを戻さないため）
+    if: >-
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      (github.event.action != 'edited' || github.event.changes.title != null)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: 既定のブランチの内容を取り出す（PR のコードは使わない）
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            tools/apply_pr_labels.ps1
+            tools/commit_message_rules.ps1
+            tools/pr_labels_gh.ps1
+          sparse-checkout-cone-mode: false
+
+      - name: ラベルを付け外しする
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: ./tools/apply_pr_labels.ps1 -Title $env:TITLE -Number $env:NUMBER

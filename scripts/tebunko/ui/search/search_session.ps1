@@ -197,7 +197,25 @@ function pumpSearch {
         [void]$script:dirtyGroups.Add($group)
         $script:hitCount += $rowCount
     }
+    afterPumpSearch $s
+}
+
+function afterPumpSearch {
+    # pumpSearch の 1 回の後半。取り出したヒットを表に反映し（flushResults）、進み具合を出し、検索が終わっていれば finishSearch を呼ぶ。
+    # 処理の記録（区分 search）の区切りは、この回に表へ反映するものがあったときだけ置く（何も届かない回で記録を増やさない）
+    param (
+        $s
+    )
+
+    $shared = $s.Shared
+    $counts = getFlushTraceCounts
+    if ($counts) {
+        markTrace "search" "画面: 取り出し終わり（$counts）"
+    }
     flushResults
+    if ($counts) {
+        markTrace "search" "画面: flush の終わり"
+    }
     if ($script:hitCount -gt 0 -and !$s.TraceFirstRow) {
         $s.TraceFirstRow = $true
         markTrace "search" "画面: 最初の行"
@@ -207,6 +225,7 @@ function pumpSearch {
     if (!$shared.Finished -and !$script:searchService.IsRunning()) {
         # 司令のスレッドが止まった（lib.ps1 を読み込めなかった等）。次の検索で作り直す
         $shared.Error = $script:searchService.GetFailure()
+        reportBackgroundFailure "検索の司令" ($script:searchService.GetFailureRecord())
         $shared.Finished = $true
     }
     if ($shared.Finished -and $shared.Queue.IsEmpty) {

@@ -154,7 +154,8 @@ function startGuiProcess {
     # （powershell -Command "...; & 'gui.ps1'"）より入れ子が 1 段浅くなり、その 1 段の違いで
     # .GetNewClosure() したスクリプトブロックが関数を名前で解決できなくなる不具合（#149 で見つかった）を
     # このテストがすり抜けてしまうため）
-    param ($Tool)
+    #   Trace: 処理の記録の区分（環境変数 TEBUNKO_TRACE に渡す。shared\core\trace.ps1）。空なら、このプロセスの環境変数をそのまま引き継ぐ
+    param ($Tool, [string]$Trace = "")
     $command = "& '$($Tool.Gui.Replace("'", "''"))'"
     # 既定のワークスペースを、$TestDrive の中に差し替えて起動する（起動した子のプロセスに引き継がれる。外れた値は例外にして起動しない）
     assertNotRealWorkspace $Tool.DefaultWorkspace
@@ -163,11 +164,14 @@ function startGuiProcess {
     # 閉じる処理の記録（本体の gui_main.ps1 が、段ごとに 1 行ずつ足す）を、場面ごとの作業フォルダに置く。失敗の材料に写す（saveGuiEvidence）
     $previousCloseTrace = $env:TEBUNKO_CLOSE_TRACE
     $env:TEBUNKO_CLOSE_TRACE = Join-Path $Tool.Work "close_trace.txt"
+    $previousTrace = $env:TEBUNKO_TRACE
+    if ($Trace) { $env:TEBUNKO_TRACE = $Trace }
     try {
         $p = Start-Process powershell.exe -ArgumentList @("-NoProfile", "-STA", "-ExecutionPolicy", "RemoteSigned", "-Command", $command) -PassThru -WindowStyle Hidden
     } finally {
         $env:TEBUNKO_DEFAULT_WORKSPACE = $previousWorkspace
         $env:TEBUNKO_CLOSE_TRACE = $previousCloseTrace
+        $env:TEBUNKO_TRACE = $previousTrace
     }
     $null = $p.Handle   # ExitCode を取るため、起動の直後にハンドルを持つ
     return $p
@@ -179,7 +183,9 @@ function startGui {
     # （XAML の読み込み例外など）、そこで失敗の材料を残してからプロセスを止められるようにするため
     param (
         $Tool,
-        [string]$Scene
+        [string]$Scene,
+        # 処理の記録の区分（startGuiProcess の Trace）。記録はワークスペースの trace\ に書かれる（getGuiTraceCount で読む）
+        [string]$Trace = ""
     )
 
     $pool = [runspacefactory]::CreateRunspacePool(1, 4)
@@ -187,7 +193,7 @@ function startGui {
     $S = @{ Tool = $Tool; Scene = $Scene; Step = "起動"; Async = New-Object System.Collections.ArrayList; Pool = $pool; Window = $null; Timing = [ordered]@{}; Extra = @() }
     # 同じワークスペースを使う前の場面の止まりを数えないよう、起動前の記録の行数を控える（writeGuiTimerRearms）
     $S.RearmsBefore = @(getGuiTimerRearms $S).Count
-    $S.Process = startGuiProcess $Tool
+    $S.Process = startGuiProcess $Tool $Trace
     return $S
 }
 
@@ -1260,4 +1266,49 @@ function measureGuiActionStall {
         if ($shell.HadErrors) { throw "操作が出せなかった: $($shell.Streams.Error | Select-Object -First 1)" }
     }
     return @{ Longest = [Math]::Round($longest, 2); Total = [Math]::Round($total.Elapsed.TotalSeconds, 1); Queries = $count }
+}
+
+function getGuiTraceCount {
+    # 起動した画面（startGui の Trace で記録を入れたもの）が書いた処理の記録（ワークスペースの trace\<起点>_<PID>_<スレッド>.tsv）のうち、
+    # 区分が Category で、名前が Text で始まる行の数。記録は操作の終わりにまとめて書かれるので、操作が終わったかを、表の行をたどらずに見分けられる
+    # （measureGuiActionStall の Done から呼ぶ）。書いている最中でも読めるよう、共有を許して開く。読めないファイルは数えない
+    param ($S, [string]$Category, [string]$Text)
+
+    $dir = Join-Path $S.Tool.Work "trace"
+    if (!(Test-Path -LiteralPath $dir)) { return 0 }
+    $count = 0
+    foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter "*_$($S.Process.Id)_*.tsv" -File)) {
+        try {
+            $stream = New-Object IO.FileStream($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+            # 変数の名前は大文字・小文字を区別しないので、引数の $Text と別の名前にする
+            try { $content = (New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $stream.Dispose() }
+        } catch {
+            Write-Verbose "処理の記録を読めなかった（次の問い合わせで読み直す）: $($_.Exception.Message)"
+            continue
+        }
+        foreach ($line in ($content -split "\r?\n")) {
+            $cells = $line -split "`t"
+            if ($cells.Count -ge 5 -and $cells[2] -eq $Category -and $cells[3].StartsWith($Text)) { $count++ }
+        }
+    }
+    return $count
+}
+
+function findGuiResultHeader {
+    # 結果の表（ResultGrid）の、ファイルの見出しの行（AutomationProperties.Name がファイル名）を探す。
+    # 表は仮想化され、画面に出ていない行は UI オートメーションの木に無い（ランナーの画面は 1024×768 前後で、出る行が少ない）。
+    # 見つからなければ、表を上から 10% ずつスクロールしながら探す
+    param ($S, [string]$Name)
+
+    $grid = findGui $S.Window -Id "ResultGrid"
+    $row = findGui $grid -Name $Name -Type DataItem
+    if ($row) { return $row }
+    $scroll = $grid.GetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern)
+    foreach ($percent in 0..10) {
+        $scroll.SetScrollPercent([Windows.Automation.ScrollPattern]::NoScroll, $percent * 10)
+        Start-Sleep -Milliseconds 300   # スクロールしたあと、行が作られて木に出るのを少し待つ
+        $row = findGui $grid -Name $Name -Type DataItem
+        if ($row) { return $row }
+    }
+    throw "結果の表に見出し「$Name」が無い"
 }
