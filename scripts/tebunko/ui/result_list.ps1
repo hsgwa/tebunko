@@ -316,19 +316,26 @@ function getGcTraceCounts {
 function traceResultDrawn {
     # 表を差し替えたあと、WPF が行を並べて描き終えた時刻（配置と描画の後・手が空いた時）を記録する。差し替えの後の止まりが、どこにあるかを見分ける。
     # 区分 result が切りなら何もしない
+    #   after: 何のあとの描画か（記録の名前に入れる）
+    param (
+        [string]$after
+    )
+
     if (!(testTrace "result")) {
         return
     }
     $dispatcher = $ui.ResultGrid.Dispatcher
-    [void]$dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, [Action]{
-        safeQuiet { markTrace "result" "表の描画: 並べて描き終え（$(getGcTraceCounts)）" }
-    })
-    [void]$dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [Action]{
+    [void]$dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, [Action[string]]{
+        param ($name)
+        safeQuiet { markTrace "result" "表の描画: 並べて描き終え（$name・$(getGcTraceCounts)）" }
+    }, $after)
+    [void]$dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [Action[string]]{
+        param ($name)
         safeQuiet {
-            markTrace "result" "表の描画: 手が空いた（$(getGcTraceCounts)）"
+            markTrace "result" "表の描画: 手が空いた（$name・$(getGcTraceCounts)）"
             writeResultTrace
         }
-    })
+    }, $after)
 }
 
 function updateMoreRow {
@@ -597,7 +604,7 @@ function setAllFileGroupsExpanded {
     startResultTableWork -Continue {
         markTrace "result" "すべて開く・折りたたむ: 終わり（$(getResultTraceCounts)・$(getGcTraceCounts)）"
         writeResultTrace
-        traceResultDrawn
+        traceResultDrawn "すべて開く・折りたたむ"
     }
 }
 
@@ -945,8 +952,9 @@ function finishResults {
     }
     invokeAfterResultTable {
         updateResultPaneHeight $script:resultItems.Count
-        markTrace "result" "検索の終わり: 終わり（$(getResultTraceCounts)）"
+        markTrace "result" "検索の終わり: 終わり（$(getResultTraceCounts)・$(getGcTraceCounts)）"
         writeResultTrace
+        traceResultDrawn "検索の終わり"
     }
 }
 
