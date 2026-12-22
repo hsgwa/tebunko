@@ -69,6 +69,40 @@ function getNativeMarkSource {
     return ($lines -join "`r`n") + "`r`n"
 }
 
+function setNativeFixedIds {
+    # 同じソースから、バイト単位で同じ DLL ができるようにする（配った DLL を、ソースからビルドし直して確かめられるように）。
+    # この csc.exe には /deterministic が無く、ビルドのたびに変わる値を次の 3 か所に書く。どれも動きには関わらない。
+    #   PE の見出しのビルドの日時                    … 固定の値（2020-01-01 00:00:00 UTC）にする
+    #   モジュールの GUID（MVID）と、それを名前に含む型 … ソースのハッシュの先頭 16 バイトから作った GUID にする
+    # 場所を 1 つに決められないときは、書き換えずに例外にする
+    param (
+        [string]$path,
+        [string]$hash
+    )
+
+    $bytes = [System.IO.File]::ReadAllBytes($path)
+    # 1 バイトを 1 文字にする符号（ISO-8859-1）で文字列にして、位置を探す
+    $latin1 = [System.Text.Encoding]::GetEncoding(28591)
+    $text = $latin1.GetString($bytes)
+    $names = [regex]::Matches($text, '<PrivateImplementationDetails>(\{[0-9A-F-]{36}\})')
+    if ($names.Count -ne 1) {
+        throw "作った DLL のモジュールの GUID の場所を決められません（名前に GUID を含む型が $($names.Count) 件）: $path"
+    }
+    $nameAt = $names[0].Groups[1].Index
+    $old = $latin1.GetString(([Guid]$names[0].Groups[1].Value).ToByteArray())
+    $mvidAt = $text.IndexOf($old, [System.StringComparison]::Ordinal)
+    if ($mvidAt -lt 0 -or $text.IndexOf($old, $mvidAt + 1, [System.StringComparison]::Ordinal) -ge 0) {
+        throw "作った DLL のモジュールの GUID の場所を決められません（GUID の値が 1 か所に決まらない）: $path"
+    }
+
+    $id = New-Object Guid ($hash.Substring(0, 32))
+    [System.Array]::Copy($id.ToByteArray(), 0, $bytes, $mvidAt, 16)
+    [System.Array]::Copy($latin1.GetBytes($id.ToString("B").ToUpperInvariant()), 0, $bytes, $nameAt, 38)
+    # 日時は、PE の見出し（0x3C が指す "PE\0\0"）の 8 バイト後ろの 4 バイト。1970-01-01 からの秒数
+    [System.Array]::Copy([BitConverter]::GetBytes([int]1577836800), 0, $bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 8, 4)
+    [System.IO.File]::WriteAllBytes($path, $bytes)
+}
+
 function invokeNativeBuild {
     # sourceDir の *.cs を outDir\tebunko.core.dll にビルドし、DLL のパスを返す。失敗したら例外
     param (
@@ -128,6 +162,7 @@ function invokeNativeBuild {
         }
     }
 
+    setNativeFixedIds $out $hash
     $mark = readNativeMark $out
     if ($mark -ne $hash) {
         throw "作った DLL の版の印が、ソースのハッシュと一致しません（印: $mark / ソース: $hash）: $out"

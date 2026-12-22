@@ -249,6 +249,15 @@ if ($state.Core) {
         Test-Path -LiteralPath (Join-Path $script:buildDir "obj") | Should -Be $false
     }
 
+    It "同じソースから 2 回ビルドすると、バイト単位で同じ DLL になる" {
+        # ビルドの日時は秒の単位で入るので、1 秒以上空けて、偶然そろうことを避ける
+        Start-Sleep -Milliseconds 1100
+        $again = Join-Path $TestDrive "build-again"
+        & "${scriptsDir}\native\build.ps1" -OutDir $again *> $null
+        (Get-FileHash -LiteralPath (Join-Path $again "tebunko.core.dll") -Algorithm SHA256).Hash |
+            Should -Be (Get-FileHash -LiteralPath $script:builtDll -Algorithm SHA256).Hash
+    }
+
     It "今のソースと同じ印の DLL は読み込み、照合の口を呼べる（中身の無い頼みは断る）" {
         $lines = invokeProbe $script:builtDll
         $lines[0] | Should -Be "loaded"

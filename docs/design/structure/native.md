@@ -60,6 +60,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
   - 数字の形でない `AssemblyInformationalVersion` を書いても、警告 CS1607 は出ない（出るのは `AssemblyFileVersion` が数字の形でないときだけ。試作で確かめた）。`-warnaserror+` のままビルドできる。
   - ハッシュは、禁止の語（`tools/script_rules.ps1` の WeakHash。SHA256Managed を禁じる）に当たらない方法で求める（今の決まりどおり CryptoServiceProvider）。
   - 版の印は「古い DLL と組み合わさらない」ための印で、「改ざんされていない」ことの確かめにはならない。文書でそう書かない。
+- 同じバイト列: この `csc.exe` には `/deterministic` が無く、ビルドのたびに変わる値を 3 か所に書く（PE の見出しの日時・モジュールの GUID（MVID）・その GUID を名前に含む型 `<PrivateImplementationDetails>{…}`）。`build.ps1` の `setNativeFixedIds` が、ビルドした後に、日時を固定の値、GUID をソースのハッシュの先頭 16 バイトに書き換える。同じソース・同じ版の `csc.exe` なら、バイト単位で同じ DLL になる（`tests/tebunko/core/native.Tests.ps1`）。配った DLL を、ソースからビルドし直して確かめられるようにするため。場所を 1 つに決められないときは、書き換えずに止まる。`csc.exe` の版が違うときに同じになるとは言えない。
 - DLL の名前は固定（`tebunko.core.dll`）で、置き場は `scripts\native\`（`.gitignore` でコミットしない）。tebunko の動作中は DLL がロックされるので、`build.ps1` は「tebunko を閉じてから実行する」と言って止まる。読み込みを断られた DLL（MOTW 付きなど）も、プロセスが終わるまでロックされる（試作で確かめた）。読み込み中の DLL は上書き・削除できない（ビルドは CS0016 で止まる）が、名前の変更はできる。使っている人がいても入れ替えたいときは、名前を変えてから作る形も取れる（古い名前の片付けが要る）。
 
 **導入（決まったこと）:**
@@ -81,7 +82,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 
 **課題:**
 
-- この `csc.exe` には `/deterministic` が無い。同じソースからバイト単位で同じ DLL はできない。「同じ DLL」はソースのハッシュで代える（[未決](#未決)）。
+- `csc.exe` の版が違うと、同じソースからでも DLL のバイト列が違いうる。tebunko が「今のソースの DLL か」を見るのは、バイト列ではなくソースのハッシュ（版の印）である。
 - C# 5 までなので、新しい書き方が使えない。`Span` も無い。
 - 版を上げるたびにビルドし直す必要がある。し直すまでは PowerShell の経路で動く（DLL が置いてあるのに古いことを、ステータスバーに出す）。
 - 決まりの確かめ: `tests/meta/safety.Tests.ps1` が、コンパイラ（`csc.exe`）を呼ぶのは `scripts/` の中では `build.ps1` だけ（`tools/new_installer.ps1` は配布物の外）、アセンブリを読み込むのは `native.ps1` の `LoadFrom` の 1 か所だけ、C# のソースに禁止の語が無いことを確かめる。`build.ps1` は、起動口からたどれる検査と単一 .ps1 化の決まりの対象の外（管理者が直接動かす台本のため）。公式の zip に `.dll`・`.exe` があると、`tools/check_release_package.ps1` が止める。
@@ -540,6 +541,4 @@ public sealed class MatchRequest {
 
 ### 未決
 
-| 決めること | 選択肢と良し悪し | いつまでに |
-|---|---|---|
-| 「同じ DLL」を、バイト単位の一致ではなくソースのハッシュで代えてよいか | バイト単位で同じにはできない（`csc.exe` に `/deterministic` が無い）。土台はソースのハッシュで代える形で入れた（仮） | 部品を C# に切り替える前 |
+今は無い。

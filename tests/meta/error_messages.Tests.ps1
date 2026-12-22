@@ -53,7 +53,7 @@ BeforeAll {
         @{ Text = "仕事の旗の名前が不明です: {}"; Reason = "開発者向けの内部エラー（setJobFlag・testJobFlag に渡す旗の名前の書き間違いを知らせる。呼び出しはどれも決まった名前を書くので、利用者には出ない）" }
         @{ Text = "閉じる状態の名前が不明です: {}"; Reason = "開発者向けの内部エラー（setCloseState に渡す閉じる状態の名前の書き間違い。利用者の操作では起きない）" }
         @{ Text = "閉じるのを待つ仕事の種類が不明です: {}"; Reason = "開発者向けの内部エラー（holdCloseForJob・testCloseHeld・takeCloseHold・getCloseHoldTake に渡す種類の書き間違い。利用者の操作では起きない）" }
-        @{ Pattern = '^(C# のソース（\*\.cs）がありません|csc\.exe が見つかりません|\{\} を使っている tebunko があります|\{\} に書き込めません|ビルドに失敗しました|作った DLL の版の印が)'; Reason = "管理者が DLL をビルドするとき（scripts\native\build.ps1）の文言。利用者の画面・ログには出ない（build.ps1 を動かした窓に出る）" }
+        @{ Pattern = '^(C# のソース（\*\.cs）がありません|csc\.exe が見つかりません|\{\} を使っている tebunko があります|\{\} に書き込めません|ビルドに失敗しました|作った DLL の版の印が|作った DLL のモジュールの GUID の場所を決められません)'; Reason = "管理者が DLL をビルドするとき（scripts\native\build.ps1）の文言。利用者の画面・ログには出ない（build.ps1 を動かした窓に出る）" }
     )
 
     # 追えない呼び出しの一覧: Key（<ファイル名>:<関数名>:<引数の表記>）・Reason。
