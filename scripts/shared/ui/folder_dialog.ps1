@@ -31,7 +31,7 @@ function selectFolder {
     try {
         return showFolderPicker $description $start $hwnd
     } catch {
-        writeErrorLog "フォルダ選択（標準のフォルダ選択を開けないため、ファイルを開くダイアログで選んでもらう）" $_
+        writeErrorLog "フォルダ選択（標準のフォルダ選択を開けないため、ファイルを開くダイアログで選んでもらう）" $_ -kind 注意
     }
     return showFolderByFileDialog $description $start $hwnd
 }

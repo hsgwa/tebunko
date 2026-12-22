@@ -224,15 +224,35 @@ Describe "writeErrorLog（版と環境の見出しと、大きさでの入れ替
         $text = [System.IO.File]::ReadAllText($global:testErrorLog)
         $text | Should -Match "^﻿?==== テストの診断情報 ===="
         (countHeaders $global:testErrorLog) | Should -Be 1
-        ([regex]::Matches($text, "==== [\d\- :]+ 確かめ ====")).Count | Should -Be 2
+        ([regex]::Matches($text, "==== [\d\- :]+ \[エラー\] 確かめ ====")).Count | Should -Be 2
     }
 
     It "例外が無い（record が `$null）ときは、lines の行をそのまま書く" {
         useTestHeader
         writeErrorLog "画面のタイマー" $null @("1 行目", "2 行目")
         $text = [System.IO.File]::ReadAllText($global:testErrorLog)
-        $text | Should -Match "==== [\d\- :]+ 画面のタイマー ====`r`n1 行目`r`n2 行目`r`n"
+        $text | Should -Match "==== [\d\- :]+ \[エラー\] 画面のタイマー ====`r`n1 行目`r`n2 行目`r`n"
         $text | Should -Not -Match "Exception"
+    }
+
+    It "見出しの行に種類の印 [<expected>] を付ける（<label>）" -TestCases @(
+        @{ label = "指定なし"; kind = $null; expected = "エラー" }
+        @{ label = "エラー"; kind = "エラー"; expected = "エラー" }
+        @{ label = "注意"; kind = "注意"; expected = "注意" }
+        @{ label = "裏の仕事"; kind = "裏の仕事"; expected = "裏の仕事" }
+    ) {
+        param ($label, $kind, $expected)
+        if ($null -eq $kind) {
+            writeErrorLog "種類の確かめ" $null @("本文")
+        } else {
+            writeErrorLog "種類の確かめ" $null @("本文") -kind $kind
+        }
+        $text = [System.IO.File]::ReadAllText($global:testErrorLog)
+        $text | Should -Match ("(?m)^﻿?==== \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[" + [regex]::Escape($expected) + "\] 種類の確かめ ====`r`n本文`r`n")
+    }
+
+    It "決まっていない種類は受け付けない" {
+        { writeErrorLog "種類の確かめ" $null @("本文") -kind "情報" } | Should -Throw
     }
 
     It "1 MB 以上なら _previous に移し、新しいファイルの先頭に見出しを書いてから記録する" {

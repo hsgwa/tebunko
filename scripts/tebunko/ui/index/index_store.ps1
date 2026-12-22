@@ -308,15 +308,10 @@ function startIndexStoreJob {
 
 function finishIndexJobClose {
     # 改名・削除の途中で閉じようとして待っていたなら、終わったので閉じる（設定への反映は済んでいる）。
-    # 同じ周期で動く残りの仕事の結果が、閉じた窓に届かないよう、閉じるのは画面のスレッドの次の順番にする
-    $script:closeAskedDuringIndexJob = $false
-    if ($script:closeConfirming) {
-        # 「待たずに閉じるか」の確認を出している間（Closing の途中）。ここで Close を呼ぶと窓が壊れるので、確認から戻ったときに閉じる
-        return
-    }
-    if ($script:closeAfterIndexJob) {
-        $script:closeAfterIndexJob = $false
-        $window.Dispatcher.BeginInvoke([action]{ $window.Close() }) | Out-Null
+    # 待ちの下ろし方（「待たずに閉じるか」の確認を出している間は閉じない）は takeCloseHold（判断層の getCloseHoldTake）が決める。
+    # 同じ周期で動く残りの仕事の結果が、閉じた窓に届かないよう、閉じるのは画面のスレッドの次の順番にする（requestWindowClose）
+    if (takeCloseHold "indexStore") {
+        requestWindowClose
     }
 }
 
@@ -374,7 +369,7 @@ function deleteIndexes {
             updateIndexSourceFile
             updateIndexListView
             refreshIndexViews
-            if ($script:closeAfterIndexJob) {
+            if (testCloseHeld "indexStore") {
                 # 閉じるのを待っているときは、結果のダイアログ（閉じるまで進めない）を出さずに、失敗があればステータスに残して閉じる
                 $failed = @($results | Where-Object { !$_.Ok })
                 if ($failed.Count -gt 0) {

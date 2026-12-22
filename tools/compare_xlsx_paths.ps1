@@ -367,7 +367,7 @@ function invokeShadowBook {
     try {
         # 取り込みと同じ上限・同じ決め方（getXlsxNativeReadLimits・getXlsxNativeRoute）で、C# で読むか Excel に回すかを決める
         $limits = getXlsxNativeReadLimits
-        $native = readNativeXlsx $core $copyPath $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth
+        $native = readNativeXlsx $core $copyPath $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -textMaxChars $limits.TextMaxChars
     } catch {
         addShadowCount $counts "C# の道:例外:$($_.Exception.GetBaseException().GetType().Name)"
         return $counts

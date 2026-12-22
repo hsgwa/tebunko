@@ -170,6 +170,7 @@ Describe "getXlsxNativeRoute" -Tag Unit {
         @{ name = "読んだブックで印が無ければ C#（空）"; read = @{ Done = $true; Reason = ""; VolatileCells = 0; ForeignCalc = $false; ConditionalNumberFormat = $false }; marks = @(); expected = "" }
         @{ name = "読まなかったブックは理由の種類（: より前）"; read = @{ Done = $false; Reason = "unsupported-format: [DBNum1]" }; marks = @(); expected = "unsupported-format" }
         @{ name = "大きさの上限は size"; read = @{ Done = $false; Reason = "size: part" }; marks = @(); expected = "size" }
+        @{ name = "読んだ字の量の上限も size"; read = @{ Done = $false; Reason = "size: text" }; marks = @(); expected = "size" }
         @{ name = "例外の文言は型の名前だけ"; read = @{ Done = $false; Reason = "XmlException: 予期しない <シート名> の文字" }; marks = @(); expected = "XmlException" }
         @{ name = ": の無い理由はそのまま"; read = @{ Done = $false; Reason = "not-zip" }; marks = @(); expected = "not-zip" }
         @{ name = "理由が空でも Excel に回す"; read = @{ Done = $false; Reason = "" }; marks = @(); expected = "unknown" }

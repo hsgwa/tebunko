@@ -63,9 +63,10 @@ BeforeAll {
         return (getNativeCore)
     }
 
-    # $kind は字の型（save = 今の字の型。local = 画面の表示の字の型。地域の設定は答えを作った PC と同じ ja-JP として渡す）
-    function script:readBook([string]$path, $dateFormat = $script:answerDateFormat, [long]$partMax = $script:zipPartMaxBytes, [long]$totalMax = $script:zipTotalMaxBytes, [string]$kind = "save") {
-        return readNativeXlsx (getNativeCore) $path $partMax $totalMax $script:xmlMaxDepth $dateFormat -display:($kind -eq "local") -cultureName "ja-JP"
+    # $kind は字の型（save = 今の字の型。local = 画面の表示の字の型。地域の設定は答えを作った PC と同じ ja-JP として渡す）。
+    # $textMax は 1 冊の読んだ字の上限（0 は上限なし）
+    function script:readBook([string]$path, $dateFormat = $script:answerDateFormat, [long]$partMax = $script:zipPartMaxBytes, [long]$totalMax = $script:zipTotalMaxBytes, [string]$kind = "save", [long]$textMax = 0) {
+        return readNativeXlsx (getNativeCore) $path $partMax $totalMax $script:xmlMaxDepth $dateFormat -display:($kind -eq "local") -cultureName "ja-JP" -textMaxChars $textMax
     }
 
     # 答え（<置き場>\<字の型>\<ブック>\<シート名>.tsv。save\ か local\）の中身を、シート名 → 中身（末尾の CRLF を除く）で返す。
@@ -125,6 +126,40 @@ BeforeAll {
             "xl/_rels/workbook.xml.rels" = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'
             "xl/styles.xml" = "<styleSheet xmlns=`"http://schemas.openxmlformats.org/spreadsheetml/2006/main`"><numFmts>${numFmts}</numFmts><cellXfs><xf numFmtId=`"0`"/>${xfs}</cellXfs></styleSheet>"
             "xl/worksheets/sheet1.xml" = "<worksheet ${main}>${sheetXml}</worksheet>"
+        }
+    }
+
+    # シートが sheetXmls の枚数のブックの部品（共有文字列 sharedStrings は sst の中身。空なら共有文字列の部品を置かない）
+    function script:booksEntries([string[]]$sheetXmls, [string]$sharedStrings = "") {
+        $main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+        $relType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        $sheets = (@(for ($i = 1; $i -le $sheetXmls.Count; $i++) { "<sheet name=`"S$i`" sheetId=`"$i`" r:id=`"rId$i`"/>" }) -join "")
+        $rels = (@(for ($i = 1; $i -le $sheetXmls.Count; $i++) { "<Relationship Id=`"rId$i`" Type=`"$relType/worksheet`" Target=`"worksheets/sheet$i.xml`"/>" }) -join "")
+        if ($sharedStrings) { $rels += "<Relationship Id=`"rIdS`" Type=`"$relType/sharedStrings`" Target=`"sharedStrings.xml`"/>" }
+        $entries = [ordered]@{
+            "xl/workbook.xml" = "<workbook ${main}><sheets>${sheets}</sheets></workbook>"
+            "xl/_rels/workbook.xml.rels" = "<Relationships xmlns=`"http://schemas.openxmlformats.org/package/2006/relationships`">${rels}</Relationships>"
+            "xl/styles.xml" = "<styleSheet xmlns=`"http://schemas.openxmlformats.org/spreadsheetml/2006/main`"><cellXfs><xf numFmtId=`"0`"/></cellXfs></styleSheet>"
+        }
+        for ($i = 1; $i -le $sheetXmls.Count; $i++) { $entries["xl/worksheets/sheet$i.xml"] = "<worksheet ${main}>$($sheetXmls[$i - 1])</worksheet>" }
+        if ($sharedStrings) { $entries["xl/sharedStrings.xml"] = "<sst xmlns=`"http://schemas.openxmlformats.org/spreadsheetml/2006/main`">${sharedStrings}</sst>" }
+        return $entries
+    }
+
+    # 部品をそれぞれの文字コードで書いた ZIP を作る（encodings は部品の名前 → Encoding。無い部品は BOM の無い UTF-8）
+    function script:newZipEncoded([string]$path, $entries, [hashtable]$encodings) {
+        $stream = [System.IO.File]::Create($path)
+        $zip = New-Object System.IO.Compression.ZipArchive($stream, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($name in $entries.Keys) {
+                $encoding = if ($encodings.ContainsKey($name)) { $encodings[$name] } else { New-Object System.Text.UTF8Encoding($false) }
+                $writer = New-Object System.IO.StreamWriter($zip.CreateEntry($name).Open(), $encoding)
+                $writer.Write($entries[$name])
+                $writer.Dispose()
+            }
+        } finally {
+            $zip.Dispose()
+            $stream.Dispose()
         }
     }
 
@@ -408,6 +443,101 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         }
         [System.IO.File]::WriteAllBytes($path, $raw)
         (readBook $path).Reason | Should -Be "size: part"
+    }
+
+    It "行・列の順が乱れたシートは、全部のセルを並べ直して読む（同じ位置は後のセル。数えたセルも 1 回ずつ）" {
+        $path = Join-Path $TestDrive "乱れ.xlsx"
+        newZip $path (bookEntries ('<sheetData><row r="3"><c r="A3"><v>3</v></c></row><row r="1"><c r="B1"><v>12</v></c><c r="A1"><v>11</v></c><c r="A1"><v>10</v></c></row></sheetData>'))
+        $result = readBook $path
+        $result.Done | Should -BeTrue
+        $result.Sheets[0].Text | Should -BeExactly "10`t12`r`n`r`n3"
+        $result.Cells | Should -Be 4
+    }
+
+    It "空白だけの行は、後ろに中身のある行があれば残し、末尾なら落とす（セルを読んだ順に TSV にする道）" {
+        $path = Join-Path $TestDrive "空白の行.xlsx"
+        $space = '<is><t xml:space="preserve"> </t></is>'
+        newZip $path (bookEntries ("<sheetData><row r=`"1`"><c r=`"A1`" t=`"inlineStr`">$space</c></row><row r=`"3`"><c r=`"A3`"><v>1</v></c></row>" +
+            "<row r=`"4`"><c r=`"A4`" t=`"inlineStr`">$space</c></row><row r=`"6`"><c r=`"B6`" t=`"inlineStr`">$space</c></row></sheetData>"))
+        (readBook $path).Sheets[0].Text | Should -BeExactly " `r`n`r`n1"
+    }
+
+    It "シートの部品の文字コード（<name>）を BOM で見分けて読む" -TestCases @(
+        @{ name = "BOM 付き UTF-8"; encoding = (New-Object System.Text.UTF8Encoding($true)) }
+        @{ name = "UTF-16 LE"; encoding = (New-Object System.Text.UnicodeEncoding($false, $true)) }
+        @{ name = "UTF-16 BE"; encoding = (New-Object System.Text.UnicodeEncoding($true, $true)) }
+    ) {
+        param ($name, $encoding)
+        $path = Join-Path $TestDrive "文字コード.xlsx"
+        newZipEncoded $path (bookEntries ('<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>日本語の字</t></is></c></row></sheetData>')) @{ "xl/worksheets/sheet1.xml" = $encoding }
+        (readBook $path).Sheets[0].Text | Should -BeExactly "日本語の字" -Because $name
+    }
+
+    It "共有文字列の部品の文字コード（UTF-16 LE）も BOM で見分けて読む" {
+        $path = Join-Path $TestDrive "共有文字列の文字コード.xlsx"
+        $entries = booksEntries @('<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData>') '<si><t>共有の字</t></si>'
+        newZipEncoded $path $entries @{ "xl/sharedStrings.xml" = (New-Object System.Text.UnicodeEncoding($false, $true)) }
+        (readBook $path).Sheets[0].Text | Should -BeExactly "共有の字"
+    }
+
+    It "1 冊の読んだ字の上限は、シートをまたいで数える" {
+        $path = Join-Path $TestDrive "2 枚.xlsx"
+        newZip $path (booksEntries @('<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>abcd</t></is></c></row></sheetData>', '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>efgh</t></is></c></row></sheetData>'))
+        # 1 枚目 4 字・2 枚目 4 字
+        @((readBook $path -textMax 8).Sheets).Count | Should -Be 2
+        (readBook $path -textMax 7).Reason | Should -Be "size: text"
+    }
+
+    It "空白だけの行も、読んだ字の上限に数える（末尾で落ちる行も数え、早めに回す）" {
+        $space = '<is><t xml:space="preserve">      </t></is>'
+        $middle = Join-Path $TestDrive "間の空白.xlsx"
+        newZip $middle (bookEntries ("<sheetData><row r=`"1`"><c r=`"A1`" t=`"inlineStr`"><is><t>a</t></is></c></row><row r=`"2`"><c r=`"A2`" t=`"inlineStr`">$space</c></row>" +
+            "<row r=`"3`"><c r=`"A3`" t=`"inlineStr`"><is><t>b</t></is></c></row></sheetData>"))
+        # a・CRLF・空白 6 字・CRLF・b の 12 字
+        (readBook $middle -textMax 12).Sheets[0].Text | Should -BeExactly "a`r`n      `r`nb"
+        (readBook $middle -textMax 11).Reason | Should -Be "size: text"
+        # 末尾の空白だけの行は TSV から落ちるが（a の 1 字）、読む間は数える（共有文字列の空白を繰り返し指して膨らむのを止める）
+        $tail = Join-Path $TestDrive "末尾の空白.xlsx"
+        newZip $tail (bookEntries ("<sheetData><row r=`"1`"><c r=`"A1`" t=`"inlineStr`"><is><t>a</t></is></c></row><row r=`"2`"><c r=`"A2`" t=`"inlineStr`">$space</c></row></sheetData>"))
+        (readBook $tail).Sheets[0].Text | Should -BeExactly "a"
+        (readBook $tail -textMax 5).Reason | Should -Be "size: text"
+    }
+
+    It "順の乱れたシートを読み直しても、揮発性の関数のセルと部品の大きさの合計を 2 回数えない" {
+        $path = Join-Path $TestDrive "乱れと揮発.xlsx"
+        $entries = bookEntries '<sheetData><row r="2"><c r="A2"><v>2</v></c></row><row r="1"><c r="A1"><f>RAND()</f><v>0.5</v></c></row></sheetData>'
+        newZip $path $entries
+        $result = readBook $path
+        $result.Sheets[0].Text | Should -BeExactly "0.5`r`n2"
+        $result.Cells | Should -Be 2
+        $result.VolatileCells | Should -Be 1
+        # 読む部品の大きさの合計（どれも BOM の無い UTF-8）ちょうどなら読み、1 バイト少なければ回す
+        $total = 0
+        foreach ($name in $entries.Keys) { $total += [System.Text.Encoding]::UTF8.GetByteCount($entries[$name]) }
+        (readBook $path -totalMax $total).Done | Should -BeTrue
+        (readBook $path -totalMax ($total - 1)).Reason | Should -Be "size: total"
+    }
+
+    It "セルより後ろの sheetView が字の出し方を変えるなら回し（malformed: sheet）、変えないなら読む" {
+        $changes = Join-Path $TestDrive "後ろの sheetView.xlsx"
+        newZip $changes (bookEntries '<sheetData><row r="1"><c r="A1"><v>0</v></c></row></sheetData><sheetViews><sheetView showZeros="0" workbookViewId="0"/></sheetViews>')
+        (readBook $changes).Reason | Should -Be "malformed: sheet"
+        $same = Join-Path $TestDrive "後ろの sheetView（変えない）.xlsx"
+        newZip $same (bookEntries '<sheetData><row r="1"><c r="A1"><v>0</v></c></row></sheetData><sheetViews><sheetView workbookViewId="0"/></sheetViews>')
+        (readBook $same).Sheets[0].Text | Should -BeExactly "0"
+    }
+
+    It "1 冊の読んだ字が上限を超えたら、読まずに size: text を返す（<way>）" -TestCases @(
+        @{ way = "セルを読んだ順に TSV にする道"; rows = '<row r="1"><c r="A1" t="inlineStr"><is><t>abcd</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>efgh</t></is></c></row>' }
+        @{ way = "順が乱れたシートを並べ直す道"; rows = '<row r="2"><c r="A2" t="inlineStr"><is><t>efgh</t></is></c></row><row r="1"><c r="A1" t="inlineStr"><is><t>abcd</t></is></c></row>' }
+    ) {
+        param ($way, $rows)
+        $path = Join-Path $TestDrive "字の量.xlsx"
+        newZip $path (bookEntries "<sheetData>$rows</sheetData>")
+        # TSV は abcd・CRLF・efgh の 10 字。上限ちょうどなら読み、1 字少なければ回す。0 は上限なし
+        (readBook $path -textMax 10).Sheets[0].Text | Should -BeExactly "abcd`r`nefgh"
+        (readBook $path -textMax 9).Reason | Should -Be "size: text"
+        (readBook $path).Done | Should -BeTrue
     }
 
     It "<part> の XML の入れ子が上限ちょうどなら読み、上限を超えたら xml depth を返す" -TestCases @(

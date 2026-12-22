@@ -248,6 +248,10 @@ if ($ListAnalyzer) {
     exit 0
 }
 
+# 静的解析はテストより先に流す。scripts・tools の設定の PSScriptAnalyzer は 2 GB 近く使い、テストの後に流すと、
+# テスト（このプロセスで流す）が持ったままのメモリと重なるため。どちらかが落ちても両方を流し、テストの終了コードを先に返す
+$analyzerExit = runCommitAnalyzer $analyzerTargets $AnalyzerScript $AnalyzerModule $AnalyzerVersion $Edition
+
 $run = Join-Path $rootDir "tests\run.ps1"
 $testCode = 0
 if ($TestExit -ge 0) {
@@ -268,6 +272,4 @@ if ($TestExit -ge 0) {
     $testCode = $LASTEXITCODE
 }
 
-# テストが落ちていても静的解析は流し、両方の結果を見せる
-$analyzerExit = runCommitAnalyzer $analyzerTargets $AnalyzerScript $AnalyzerModule $AnalyzerVersion $Edition
 exit (decideCommitExit $testCode $analyzerExit)

@@ -227,16 +227,7 @@ namespace Tebunko.Native
             {
                 return null;
             }
-            long length = entry.Length;
-            if (length > partMax)
-            {
-                throw new OfficeFallbackException("size: part");
-            }
-            total += length;
-            if (total > totalMax)
-            {
-                throw new OfficeFallbackException("size: total");
-            }
+            long length = Count(entry, true);
             // 申告の大きさぶんを先に確保しない（申告を偽った部品で大きな配列を作らない）。32 KB ずつ読み、読んだ分だけ積む。
             // 読む量は申告の大きさ + 1 バイトまでに絞り、その 1 バイトが読めたら中身がヘッダーの値より長い（偽りのヘッダー）
             byte[] buffer = new byte[32768];
@@ -263,6 +254,75 @@ namespace Tebunko.Native
                 }
                 return Decode(data.GetBuffer(), (int)data.Length);
             }
+        }
+
+        // ZIP の中のファイルを、前から読む TextReader で返す（丸ごとの文字列を作らない。大きいシートを読むため）。無ければ null。
+        // 大きさの数え方と上限・文字コードの見分けは ReadEntry と同じ（申告の大きさで部品と合計の上限を確かめ、申告より長い中身は size: part。
+        // BOM 付き UTF-8・UTF-16 LE/BE を見分け、無ければ UTF-8）。countTotal が偽なら合計に足さない（同じ部品を読み直すとき）。呼ぶ側が閉じる
+        public TextReader OpenEntryReader(string name, bool countTotal)
+        {
+            ZipArchiveEntry entry = zip.GetEntry(name);
+            if (entry == null)
+            {
+                return null;
+            }
+            long length = Count(entry, countTotal);
+            Stream stream = new BoundedEntryStream(entry.Open(), length);
+            try
+            {
+                byte[] head = new byte[3];
+                int count = 0;
+                while (count < head.Length)
+                {
+                    int read = stream.Read(head, count, head.Length - count);
+                    if (read <= 0)
+                    {
+                        break;
+                    }
+                    count += read;
+                }
+                Encoding encoding = new UTF8Encoding(false);
+                int skip = 0;
+                if (count >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF)
+                {
+                    skip = 3;
+                }
+                else if (count >= 2 && head[0] == 0xFF && head[1] == 0xFE)
+                {
+                    encoding = new UnicodeEncoding(false, false);
+                    skip = 2;
+                }
+                else if (count >= 2 && head[0] == 0xFE && head[1] == 0xFF)
+                {
+                    encoding = new UnicodeEncoding(true, false);
+                    skip = 2;
+                }
+                return new StreamReader(new PrefixedStream(head, skip, count - skip, stream), encoding, false, 32768);
+            }
+            catch
+            {
+                stream.Dispose();
+                throw;
+            }
+        }
+
+        // 部品の申告の大きさを部品の上限と比べ、countTotal なら合計に足して合計の上限と比べる。申告の大きさを返す
+        private long Count(ZipArchiveEntry entry, bool countTotal)
+        {
+            long length = entry.Length;
+            if (length > partMax)
+            {
+                throw new OfficeFallbackException("size: part");
+            }
+            if (countTotal)
+            {
+                total += length;
+                if (total > totalMax)
+                {
+                    throw new OfficeFallbackException("size: total");
+                }
+            }
+            return length;
         }
 
         // readZipEntry と同じ規則で文字列にする（BOM 付き UTF-8・UTF-16 LE/BE を見分け、無ければ UTF-8）
@@ -362,6 +422,173 @@ namespace Tebunko.Native
                 }
             }
             return string.Join("/", parts);
+        }
+    }
+
+    // ZIP の部品の中身を読む流れ（OfficePackage.OpenEntryReader）。申告の大きさ + 1 バイトまでしか読まず、その 1 バイトが読めたら
+    // 中身がヘッダーの値より長い（偽りのヘッダー）ので size: part（ReadEntry と同じ）
+    internal sealed class BoundedEntryStream : Stream
+    {
+        private readonly Stream inner;
+        private readonly long length;
+        private long position;
+
+        public BoundedEntryStream(Stream inner, long length)
+        {
+            this.inner = inner;
+            this.length = length;
+        }
+
+        public override bool CanRead
+        {
+            get { return true; }
+        }
+
+        public override bool CanSeek
+        {
+            get { return false; }
+        }
+
+        public override bool CanWrite
+        {
+            get { return false; }
+        }
+
+        public override long Length
+        {
+            get { throw new NotSupportedException(); }
+        }
+
+        public override long Position
+        {
+            get { return position; }
+            set { throw new NotSupportedException(); }
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int read = inner.Read(buffer, offset, (int)Math.Min(count, length + 1 - position));
+            position += read;
+            if (position > length)
+            {
+                throw new OfficeFallbackException("size: part");
+            }
+            return read;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+
+    // 先に読んだバイト（BOM を見分けた残り）を返してから、元の流れを読む
+    internal sealed class PrefixedStream : Stream
+    {
+        private readonly byte[] prefix;
+        private readonly int prefixEnd;
+        private readonly Stream inner;
+        private int prefixPosition;
+
+        public PrefixedStream(byte[] prefix, int offset, int count, Stream inner)
+        {
+            this.prefix = prefix;
+            this.prefixPosition = offset;
+            this.prefixEnd = offset + count;
+            this.inner = inner;
+        }
+
+        public override bool CanRead
+        {
+            get { return true; }
+        }
+
+        public override bool CanSeek
+        {
+            get { return false; }
+        }
+
+        public override bool CanWrite
+        {
+            get { return false; }
+        }
+
+        public override long Length
+        {
+            get { throw new NotSupportedException(); }
+        }
+
+        public override long Position
+        {
+            get { throw new NotSupportedException(); }
+            set { throw new NotSupportedException(); }
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (count == 0)
+            {
+                return 0;
+            }
+            if (prefixPosition < prefixEnd)
+            {
+                int copied = Math.Min(count, prefixEnd - prefixPosition);
+                Array.Copy(prefix, prefixPosition, buffer, offset, copied);
+                prefixPosition += copied;
+                return copied;
+            }
+            return inner.Read(buffer, offset, count);
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 

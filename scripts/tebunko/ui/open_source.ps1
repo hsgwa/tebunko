@@ -832,7 +832,7 @@ function showInExplorer {
         Start-Process -FilePath "explorer.exe" -ArgumentList "/select,`"${path}`""
         return $true
     } catch {
-        writeErrorLog "エクスプローラーでファイルを見せられませんでした" $_
+        writeErrorLog "エクスプローラーでファイルを見せられませんでした" $_ -kind 注意
         return $false
     }
 }
@@ -958,7 +958,7 @@ function openExportedFile {
         Invoke-Item -LiteralPath $path -ErrorAction Stop
         return $true
     } catch {
-        writeErrorLog "出力したファイルを開けませんでした" $_
+        writeErrorLog "出力したファイルを開けませんでした" $_ -kind 注意
         return $false
     }
 }

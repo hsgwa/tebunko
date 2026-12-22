@@ -5,7 +5,7 @@
 ```mermaid
 flowchart TD
     C["git commit"] --> P1["pre-commit 1: check_commit.ps1 -Staged"]
-    P1 --> P2["pre-commit 2: run_commit_tests.ps1（対応するテストと、.ps1 の静的解析）"]
+    P1 --> P2["pre-commit 2: run_commit_tests.ps1（.ps1 の静的解析と、対応するテスト）"]
     P2 --> M1["commit-msg 1: check_commit_message.ps1"]
     M1 --> M2["commit-msg 2: check_signoff.ps1"]
     M2 --> OK["コミット成立"]
@@ -23,7 +23,7 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | フック | 順 | 内容 | 所要時間の目安 |
 |---|---|---|---|
 | `pre-commit` | 1 | `tools/check_commit.ps1 -Staged`：ステージした内容と、これから作るコミットの作者を検査する | 数秒 |
-| `pre-commit` | 2 | `tools/run_commit_tests.ps1`：ステージした変更に対応するテストだけを、既定のタグ（`Unit`・`Io`・`Meta`）で流す。失敗したテストだけを表示する。選び方は下の表。あわせて、ステージした `scripts/`・`tools/`・`tests/` の `.ps1` だけに PSScriptAnalyzer をかけ（`tools/check_analyzer.ps1 -Path`。下の「静的解析」）、指摘がベースラインより増えたら失敗にする。全テストと全体の静的解析は CI で行う | 変更による（文書だけなら 20 秒ほど、全部流すと 1 分半ほど） |
+| `pre-commit` | 2 | `tools/run_commit_tests.ps1`：先に、ステージした `scripts/`・`tools/`・`tests/` の `.ps1` だけに PSScriptAnalyzer をかけ（`tools/check_analyzer.ps1 -Path`。下の「静的解析」）、指摘がベースラインより増えたら失敗にする。そのあと、ステージした変更に対応するテストだけを、既定のタグ（`Unit`・`Io`・`Meta`）で流す。失敗したテストだけを表示する。選び方は下の表。全テストと全体の静的解析は CI で行う | 変更による（文書だけなら 20 秒ほど、全部流すと 1 分半ほど） |
 | `commit-msg` | 1 | `tools/check_commit_message.ps1 -Path <メッセージのファイル>`：1 行目が Conventional Commits の形（`feat: ...` など。AGENTS.md「GitHub の運用」）か。`#` で始まる行と空行は飛ばし、git が自動で作るメッセージ（`Merge ...` `Revert "..."` `fixup! ...` など）は調べない | – |
 | `commit-msg` | 2 | `tools/check_signoff.ps1 -Path <メッセージのファイル>`：作者（`git var GIT_AUTHOR_IDENT`）のメールアドレスの `Signed-off-by:` 行があり、作者と違うメールアドレスの `Signed-off-by:` 行が無いか（`git commit -s` で付く。大文字・小文字は区別しない）。`#` で始まる行と、`git commit -v` の切り取り線より後ろ（差分）は数えない。マージコミット（1 行目が `Merge `）と bot の作者は調べない | – |
 
@@ -48,7 +48,7 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 
 ### 静的解析
 
-`run_commit_tests.ps1` は、テストのあとに、ステージした `scripts/`・`tools/`・`tests/` の `.ps1` だけに `tools/check_analyzer.ps1 -Path <相対パス>` をかける（`-ListAnalyzer -Files <パス>` で対象だけ出せる）。
+`run_commit_tests.ps1` は、テストの前に、ステージした `scripts/`・`tools/`・`tests/` の `.ps1` だけに `tools/check_analyzer.ps1 -Path <相対パス>` をかける（`-ListAnalyzer -Files <パス>` で対象だけ出せる）。テストより先に流すのは、`scripts/`・`tools/` の設定の解析が 2 GB 近いメモリを使い、テストの後に流すと、テスト（フックのプロセスで流す）が持ったままのメモリと重なるため。どちらかが落ちても両方を流し、テストの終了コードを先に返す。
 
 - そのファイルの（ファイル・規則）の件数だけを `tests/meta/PSScriptAnalyzer.baseline.tsv` と比べ、増えても減っても失敗にする（直して減らしたら、ベースラインも同じコミットで直す）。ほかのファイルの増減は見ない。
 - 検査するのは作業ツリーのファイルで、部分ステージの中身ではない。消した・名前を変えて元が無い `.ps1` は飛ばす。

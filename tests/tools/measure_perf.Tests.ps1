@@ -1188,6 +1188,9 @@ Describe "measure_perf.ps1 -Office" -Tag Io {
             @($metrics | Where-Object { $_.metric -eq "ingest_per_file_ms" -and $_.stat -eq $stat }).Count | Should -Be 1
             @($metrics | Where-Object { $_.metric -eq "ingest_phase_seconds" -and $_.word -eq "取り込み" -and $_.stat -eq $stat }).Count | Should -Be 1
         }
+        # メモリのピーク（プロセス全体）と、段階ごとのワーキングセットの最大
+        @($metrics | Where-Object { $_.metric -eq "ingest_peak_working_set_mb" -and $_.stat -eq "max" }).Count | Should -Be 1
+        @($metrics | Where-Object { $_.metric -eq "ingest_phase_working_set_max_mb" -and $_.word -eq "取り込み" -and $_.stat -eq "max" }).Count | Should -Be 1
         @($metrics | Where-Object { $_.metric -eq "ingest_files" }).value | Should -Be "4"
         @($metrics | Where-Object { $_.metric -like "index_*" -or $_.metric -like "search_*" }).Count | Should -Be 0
     }

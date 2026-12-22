@@ -433,17 +433,20 @@ function ingestWorkbook {
     return (extractWorkbook $sourcePath -timing $timing)
 }
 
-# C# の部品のブックの読み手（readNativeXlsx）に渡す、部品 1 つと 1 冊の合計の展開後の大きさの上限（バイト）。
-# 読み手はシートの部品を丸ごと文字列にしてから読むので、取り込みのワーカーが並んでもメモリが膨らみすぎないよう、
-# 図形などの読み手の上限（office_reader.ps1 の zipPartMaxBytes・zipTotalMaxBytes）より小さくする。超えたブックは理由 size で Excel に回す
+# C# の部品のブックの読み手（readNativeXlsx）に渡す、部品 1 つと 1 冊の合計の展開後の大きさの上限（バイト）と、1 冊の読んだ字の量の上限（字）。
+# 読み手はシートを流して読むが、読んだ字（TSV）は 1 冊ぶん持つので、取り込みのワーカーが並んでもメモリが膨らみすぎないよう、
+# 部品と合計は図形などの読み手の上限（office_reader.ps1 の zipPartMaxBytes・zipTotalMaxBytes）より小さくし、字の量にも上限を置く
+# （共有文字列を繰り返し指すと、部品の大きさによらず字が膨らむ）。超えたブックは理由 size で Excel に回す
 $script:xlsxNativePartMaxBytes = 32MB
 $script:xlsxNativeTotalMaxBytes = 96MB
+$script:xlsxNativeTextMaxChars = 16000000
 
 function getXlsxNativeReadLimits {
-    # C# の部品のブックの読み手に渡す上限 @{ PartMaxBytes; TotalMaxBytes }（上の値と、図形などの読み手の上限の小さい方）
+    # C# の部品のブックの読み手に渡す上限 @{ PartMaxBytes; TotalMaxBytes; TextMaxChars }（部品と合計は、上の値と図形などの読み手の上限の小さい方）
     return @{
         PartMaxBytes = [Math]::Min([long]$script:xlsxNativePartMaxBytes, [long]$script:zipPartMaxBytes)
         TotalMaxBytes = [Math]::Min([long]$script:xlsxNativeTotalMaxBytes, [long]$script:zipTotalMaxBytes)
+        TextMaxChars = [long]$script:xlsxNativeTextMaxChars
     }
 }
 
@@ -462,7 +465,7 @@ function readWorkbookWithNative {
     $copyPath = Join-Path $tmpDir ("source" + [System.IO.Path]::GetExtension($sourcePath))
     $read = invokeWithSourceCopy $sourcePath $copyPath {
         $limits = getXlsxNativeReadLimits
-        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth
+        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -textMaxChars $limits.TextMaxChars
         $route = getXlsxNativeRoute $native
         $objectUnits = $null
         if (!$route -and $native.NeedsObjectReader) {
@@ -484,6 +487,8 @@ function readWorkbookWithNative {
         # C# の中身は formatTsv の後と同じ字（末尾の改行なし。空のシートは入らない）。Excel の道（writeExcelSheetTsv）と同じく、CRLF を足して
         # 取り込みの TSV として書く（取り込みのワーカーではメモリに集めて司令に渡す。writeIngestTsv）
         writeIngestTsv (Join-Path $tmpDir (toIndexFileName $sheet.Name)) "$($sheet.Text)`r`n"
+        # 書いたシートの字はすぐ手放す（大きいブックで、C# の答えの字と取り込みの TSV の字を両方持ち続けないため）
+        $sheet.Text = $null
         $count++
     }
     if ($null -ne $read.ObjectUnits) {

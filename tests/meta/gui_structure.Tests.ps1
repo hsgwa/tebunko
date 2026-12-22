@@ -34,7 +34,7 @@ Describe "画面層のファイルは、関数の定義だけにする" -Tag Met
         $left = @(findGuiAssemblyLeftovers (getStructure))
         $current = @($left | ForEach-Object { "$($_.Path)（関数 $($_.Functions)・状態 $($_.States)・登録 $($_.Events)）" })
         $total = ($left | ForEach-Object { $_.Functions + $_.States + $_.Events } | Measure-Object -Sum).Sum
-        $total | Should -Be 60 -Because (getBaselineReason "組み立てのファイルは、読み込みと呼び出しの順だけを持つ" $current)
+        $total | Should -Be 38 -Because (getBaselineReason "組み立てのファイルは、読み込みと呼び出しの順だけを持つ" $current)
     }
 
     It "関数とハンドラは、ほかの関数のローカル変数を読まない" {
@@ -48,7 +48,7 @@ Describe "状態（`$script:）は、持ち主のファイルだけが触る" -T
         $refs = @(findGuiNonOwnerStateRefs (getStructure))
         $byName = @($refs | Group-Object { $_.Name } | ForEach-Object { "$($_.Name)=$(($_.Group | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum)" })
         $total = ($refs | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
-        $total | Should -Be 224 -Because (getBaselineReason "状態は、作ったファイル（持ち主）の関数を通して読み書きする" $byName)
+        $total | Should -Be 213 -Because (getBaselineReason "状態は、作ったファイル（持ち主）の関数を通して読み書きする" $byName)
     }
 
     It "持ち主のファイルが 2 つ以上ある状態が無い" {
