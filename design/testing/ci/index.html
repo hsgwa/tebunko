@@ -4420,10 +4420,11 @@
 
 
 <h1 id="ci">CI<a class="headerlink" href="#ci" title="Permanent link">&para;</a></h1>
-<p>扱うこと: GitHub Actions のワークフロー一覧（test・title・docs・codeql・scorecard・gui・nightly・perf-check・release・restricted）と、それぞれの必須チェックの内容。扱わないこと: 性能の計測（<a href="../perf/">性能とリソースの計測のしかた</a>）、速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）、コミット前のフック（<a href="../pre-commit/">コミット前に動く検査</a>）。先に読むページ: <a href="../run/">テストの実行</a>。</p>
+<p>扱うこと: GitHub Actions のワークフロー一覧（test・title・label・docs・codeql・scorecard・gui・nightly・perf-check・release・restricted）と、それぞれの必須チェックの内容。扱わないこと: 性能の計測（<a href="../perf/">性能とリソースの計測のしかた</a>）、速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）、コミット前のフック（<a href="../pre-commit/">コミット前に動く検査</a>）。先に読むページ: <a href="../run/">テストの実行</a>。</p>
 <pre class="mermaid"><code>flowchart TD
     C["コミット・PR"] --&gt; T["test.yml&lt;br&gt;test → pr-comment"]
     C --&gt; TI["title.yml&lt;br&gt;pr-title・issue-title → pr-comment"]
+    C --&gt; L["label.yml&lt;br&gt;label"]
     C --&gt; D["docs.yml&lt;br&gt;changes・build → pr-comment（ほか publish）"]
     C --&gt; CQ["codeql.yml&lt;br&gt;analyze → pr-comment"]
     C --&gt; PCK["perf-check.yml&lt;br&gt;search・ingest → pr-comment"]
@@ -4455,6 +4456,13 @@
 <td>PR・Issue の作成と編集（PR は push でも）</td>
 <td>タイトルが Conventional Commits の形か</td>
 <td>○（<code>pr-title</code>）</td>
+</tr>
+<tr>
+<td><code>label.yml</code></td>
+<td><code>label</code></td>
+<td>PR の作成・タイトルの編集・reopen（<code>pull_request_target</code>。フォークの PR も）</td>
+<td>タイトルの型から、リリースノートの分類のラベルを付け外しする</td>
+<td>–</td>
 </tr>
 <tr>
 <td><code>docs.yml</code></td>
@@ -4569,6 +4577,61 @@
 <li>起動の速い ubuntu のランナーで <code>pwsh</code>（PowerShell 7）を使う。そのため <code>tools/check_commit_message.ps1</code> は 5.1 と 7 の両方で動くように書く</li>
 <li>Dependabot の PR も同じ形にする（<code>.github/dependabot.yml</code> の <code>commit-message</code>。<code>ci(deps): bump ...</code> <code>build(deps): bump ...</code>）</li>
 </ul>
+<p><strong><code>label.yml</code>（PR のラベルを自動で付ける）</strong></p>
+<p>PR のタイトルの型から、リリースノートの分類（<code>.github/release.yml</code>）のラベルを <code>tools/apply_pr_labels.ps1</code> で付け外しする。型とラベルの対応は <code>tools/commit_message_rules.ps1</code> の <code>$typeRules</code> の 1 か所だけに書き、<code>check_commit_message.ps1</code> が出す型の一覧の説明もこの表から作る。</p>
+<table>
+<thead>
+<tr>
+<th>型</th>
+<th>ラベル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>feat</code>・<code>perf</code></td>
+<td><code>enhancement</code></td>
+</tr>
+<tr>
+<td><code>fix</code></td>
+<td><code>bug</code></td>
+</tr>
+<tr>
+<td><code>docs</code></td>
+<td><code>documentation</code></td>
+</tr>
+<tr>
+<td><code>refactor</code>・<code>test</code>・<code>style</code>・<code>build</code>・<code>ci</code>・<code>chore</code></td>
+<td><code>internal</code></td>
+</tr>
+<tr>
+<td><code>revert</code></td>
+<td>自動では付けない（取り消した PR と同じラベルをメンテナが付ける）</td>
+</tr>
+<tr>
+<td><code>!</code> 付き（どの型でも）</td>
+<td>上に加えて <code>breaking</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>触るのは <code>enhancement</code>・<code>bug</code>・<code>documentation</code>・<code>internal</code>・<code>breaking</code> だけ。</strong> ほかのラベル（<code>dependencies</code>・<code>perf-check</code>・<code>windows-*</code> など）は付けも外しもしない。型を変えたら古い型のラベルを外し、<code>!</code> を外したら <code>breaking</code> を外す。<code>revert</code> では型のラベルに触らず、<code>breaking</code> だけを決める</li>
+<li><strong>タイトルの形が違う・git が自動で作るタイトル（GitHub の取り消しの PR の <code>Revert "..."</code> など）では何もしない。</strong> 形は <code>title.yml</code> の <code>pr-title</code> が止める</li>
+<li><strong>間違っていればメンテナが直す。</strong> 動くのは PR の作成・reopen と、タイトルを変えたときだけ（<code>edited</code> のうち <code>github.event.changes.title</code> があるとき）。本文の編集では動かないので、直したラベルを戻さない。reopen ではタイトルの型どおりに付け直すため、メンテナが直したラベルが戻ることがある（そのときはもう一度直す）</li>
+<li><strong>付け外しの直前に、PR の今のラベルを読み直す</strong>（<code>GET /repos/{owner}/{repo}/issues/{番号}/labels</code>）。イベントに載っているラベルはイベントの時点のもので、前の実行が付けたラベルを含まないため（たとえば <code>feat</code> で作ってすぐ <code>fix</code> に変えると、前の実行が付けた <code>enhancement</code> を見落として <code>bug</code> と両方が残る）</li>
+<li><strong>大文字・小文字を区別せずに比べる。</strong> GitHub のラベルの名前は大文字・小文字を区別しないため。外すときは付いている名前のまま外す</li>
+<li><strong>外すラベルが既に無い（404）ときは、注意を出して続ける。</strong> ほかの実行・メンテナが先に外したとき。それ以外の失敗は、ジョブを失敗にする</li>
+<li><strong>Dependabot の PR は外す。</strong> Dependabot が <code>dependencies</code> を付ける（<code>build(deps)</code>・<code>ci(deps)</code> に <code>internal</code> を足さない）</li>
+<li><strong>必須チェックにしない。</strong> ラベルはマージの可否に関係しない</li>
+<li><strong><code>pull_request_target</code> で動かす。</strong> <code>pull_request</code> ではフォークの PR のトークンが読み取りだけになり、ラベルを付けられないため。<code>pull_request_target</code> は書き込みのトークンで動くので、次を守る</li>
+<li>PR のコードは取り出さず、動かさない。既定のブランチ（<code>github.event.repository.default_branch</code>）から <code>tools/apply_pr_labels.ps1</code>・<code>tools/commit_message_rules.ps1</code>・<code>tools/pr_labels_gh.ps1</code> だけを取り出す（<code>sparse-checkout</code>・<code>persist-credentials: false</code>）</li>
+<li>タイトルは信頼できない入力のため、式で <code>run</code> に埋め込まず環境変数で渡す</li>
+<li>ワークフロー全体の権限は <code>contents: read</code> だけにし、<code>pull-requests: write</code> は <code>label</code> ジョブだけに付ける</li>
+<li>読み書きは <code>gh api</code> で REST の issues のラベルの口（<code>GET</code>・<code>POST /repos/{owner}/{repo}/issues/{番号}/labels</code>・<code>DELETE .../labels/{名前}</code>）を呼ぶ（<code>tools/pr_labels_gh.ps1</code>）。トークンは <code>GITHUB_TOKEN</code></li>
+<li><strong>この道具を変える PR では、その PR の実行で動くのは既定のブランチ（main）の版になる。</strong> <code>pull_request_target</code> は既定のブランチのワークフローと道具で動くため。変えた道具が効くのは main に入ってから</li>
+<li>PR ごとに 1 本だけ動かす（<code>concurrency</code>。グループは <code>label-&lt;番号&gt;</code>）。動いている実行は取り消さず（<code>cancel-in-progress: false</code>）、終わってから次を動かす。待っている実行は、GitHub の決まりで最新の 1 本だけが残る。取り消すと、ラベルを付け終えたところで止まった実行の分が残るため（今のラベルを読み直すので、残っても次の実行が外すが、途中で止めないほうが分かりやすい）</li>
+<li><code>GITHUB_TOKEN</code> で付けたラベルは、ほかのワークフローを起動しない（GitHub の決まり）。<code>perf-check.yml</code> の <code>labeled</code> も動かない</li>
+<li>起動の速い ubuntu のランナーで <code>pwsh</code> を使う。そのため <code>tools/apply_pr_labels.ps1</code> も 5.1 と 7 の両方で動くように書く</li>
+</ul>
 <p><strong><code>gui.yml</code>（画面のスモークテスト）</strong></p>
 <p>本物の画面（WPF）を windows ランナーで別のプロセスとして開き、UI オートメーションで、起動・タブ・検索・インデックスの追加から作成・ワークスペースの変更・閉じるまでを動かす（<code>tests/gui/*.Tests.ps1</code>、タグ <code>Gui</code>。何を動かすかは <a href="../gui-smoke/">画面のスモークテスト</a>）。ジョブは <code>gui-smoke</code> 1 つで、<code>.\tests\run.ps1 -Tag Gui</code> を流す。</p>
 <ul>
@@ -4608,7 +4671,7 @@
 <p><strong>結果を PR のコメントに書く（<code>pr-comment</code> ジョブ）</strong></p>
 <p>test・title・docs・codeql・perf-check の 5 つのワークフローは、どれも自分の確認のジョブに続けて <code>pr-comment</code> ジョブを持つ。共有の複合アクション <code>.github/actions/pr-comment</code>（中身は <code>tools/pr_checks_comment.ps1</code> を呼ぶだけ）を使い、<strong>そのワークフロー自身の結果</strong>（成功・失敗・取り消し・スキップ）と実行へのリンクを PR のコメントに書く・書き換える。結果を 1 つのコメントにまとめる集約ワークフローは無い。個別のワークフローをやり直しても、そのワークフロー自身のコメントだけが書き換わる。</p>
 <ul>
-<li><strong><code>pull_request_target</code> は使わない。</strong> <code>pr-comment</code> ジョブは、ほかのジョブと同じ <code>pull_request</code> のワークフロー実行の中にある。PR のコードを動かすジョブ（<code>test</code>・<code>build</code> など）とは分け、複合アクションを呼ぶ前に、既定のブランチ（<code>github.event.repository.default_branch</code>）の内容で <code>tools/pr_checks_comment.ps1</code> と <code>.github/actions/pr-comment/</code> だけを改めて checkout する。ローカルの複合アクションは、呼ぶ時点で作業ツリーに置かれている内容で動くため、PR のブランチの内容のままにしておくと、PR で書き換えた道具・アクションが <code>pull-requests: write</code> の権限で動いてしまう。これを避けるための守りで、効く範囲は限られる（フォークの PR のトークンはそもそも読み取りだけで、同じリポジトリのブランチからの PR はワークフローの YAML 自体を書き換えられるため）。権限をジョブ単位に絞ることなどと重ねた多重の守りの 1 つ</li>
+<li><strong><code>pull_request_target</code> は使わない</strong>（ラベルを付ける <code>label.yml</code> は別のワークフローで、上の「<code>label.yml</code>」の守りのもとで使う）。<code>pr-comment</code> ジョブは、ほかのジョブと同じ <code>pull_request</code> のワークフロー実行の中にある。PR のコードを動かすジョブ（<code>test</code>・<code>build</code> など）とは分け、複合アクションを呼ぶ前に、既定のブランチ（<code>github.event.repository.default_branch</code>）の内容で <code>tools/pr_checks_comment.ps1</code> と <code>.github/actions/pr-comment/</code> だけを改めて checkout する。ローカルの複合アクションは、呼ぶ時点で作業ツリーに置かれている内容で動くため、PR のブランチの内容のままにしておくと、PR で書き換えた道具・アクションが <code>pull-requests: write</code> の権限で動いてしまう。これを避けるための守りで、効く範囲は限られる（フォークの PR のトークンはそもそも読み取りだけで、同じリポジトリのブランチからの PR はワークフローの YAML 自体を書き換えられるため）。権限をジョブ単位に絞ることなどと重ねた多重の守りの 1 つ</li>
 <li><strong>この道具・複合アクションを変える PR では、その PR の CI で動くのは既定のブランチ（main）の版になる。</strong> 新しく作った PR では main にまだ無いため <code>pr-comment</code> ジョブが「Can't find 'action.yml'」で失敗する（必須チェックではないのでマージは止まらない）。入力を足したときも、main に入るまでその PR の CI では効かない</li>
 <li><strong><code>pull-requests: write</code> は <code>pr-comment</code> ジョブだけに付ける。</strong> ワークフロー全体には広げず、ほかのジョブ・ステップは今までどおり読み取りだけにする</li>
 <li><strong>フォークの PR では書けないことがある。</strong> <code>pull_request</code> イベントはフォークからの PR では読み取り専用のトークンになり、コメントの作成・書き換えが 403 になる。<code>tools/pr_checks_comment.ps1</code> はこれを例外にせず、警告を出すだけでジョブを失敗にしない。結果は常に（書けたかどうかに関わらず）Actions の Summary に書くため、フォークの PR でも結果は見える</li>
