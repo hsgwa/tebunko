@@ -4998,7 +4998,7 @@
 </tr>
 <tr>
 <td><code>result</code></td>
-<td>結果の表とコピー。並べ替え（<code>applySort</code>: 始め → 鍵と行を作り終え → <code>sortGroupRows</code> の終わり → <code>sortGroupOrder</code> の終わり → <code>resetShownRows</code> の終わり → 終わり）。表の作り直し（<code>rebuildResults</code>: 始め → 行と続きの行を作り終え → <code>getResultItems</code> の終わり → 終わり）。表の入れ替え（<code>setResultItems</code>: 始め → 印を付け終え → ObservableCollection を作り終え → ItemsSource を入れ終え →〈選び直すときだけ〉ScrollIntoView の前 → 終わり。終わりの名前に ScrollIntoView を呼んだか）。見出しの開閉（<code>toggleFileGroup</code>）・続きの行（<code>showMoreGroupRows</code>）・すべて開く／折りたたむ（<code>setAllFileGroupsExpanded</code>）・検索の終わり（<code>finishResults</code>）・出力の準備（<code>getExportHits</code>）・選んだ行を集める（<code>getSelectedRows</code>）・コピー（<code>copySelectedRows</code>）の始め → 境目 → 終わり</td>
+<td>結果の表とコピー。並べ替え（<code>applySort</code>: 始め → 鍵と行を作り終え → <code>sortGroupOrder</code> の終わり → <code>resetShownRows</code> の終わり → 終わり）。表の作り直し（<code>rebuildResults</code>: 始め → 行と続きの行を作り終え → <code>getResultItems</code> の終わり → 終わり）。表の入れ替え（<code>setResultItems</code>: 始め → 印を付け終え → ObservableCollection を作り終え → ItemsSource を入れ終え →〈選び直すときだけ〉ScrollIntoView の前 → 終わり。終わりの名前に ScrollIntoView を呼んだか）。見出しの開閉（<code>toggleFileGroup</code>）・続きの行（<code>showMoreGroupRows</code>）・すべて開く／折りたたむ（<code>setAllFileGroupsExpanded</code>）・検索の終わり（<code>finishResults</code>）・出力の準備（<code>getExportHits</code>）・選んだ行を集める（<code>getSelectedRows</code>）・コピー（<code>copySelectedRows</code>）の始め → 境目 → 終わり</td>
 <td>操作の終わり（<code>sortResults</code>・<code>toggleFileGroup</code>・<code>showMoreGroupRows</code>・<code>setAllFileGroupsExpanded</code>・<code>finishResults</code>・<code>copySelectedRows</code>・<code>startExport</code>）に <code>writeResultTrace</code> で 1 回</td>
 </tr>
 <tr>
