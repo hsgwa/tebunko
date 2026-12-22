@@ -12,7 +12,7 @@ $script:groupList = New-Object 'System.Collections.Generic.List[object]'    # Fi
 $script:dirtyGroups = New-Object 'System.Collections.Generic.HashSet[object]'  # 検索中にヒットが増えた FileGroup（flushResults で表に反映する）
 $script:resultItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
 $script:traits = newNameTable     # 行の種類の判定（ファイルの種類・テキストか・セル番地つきの場所か）を、ファイルと場所ごとに覚えておく
-$script:places = newNameTable     # 場所の表示（describePlace）を、種類（Excel か）と場所ごとに覚えておく
+$script:places = newNameTable     # 場所の表示（describePlace）を、ファイルの種類と場所ごとに覚えておく
 $script:fileKinds = newNameTable  # ファイルの種類（getContentIndexFileKind）を、拡張子（最後の . から後ろ）ごとに覚えておく
 $script:rowWord = ""             # 表の行の強調に使う検索ワードと正規表現（startSearch が setRowPattern で決める）
 $script:rowPattern = $null
@@ -102,7 +102,7 @@ function getPlace {
         [string]$fileKind    # getContentIndexFileKind $book（呼ぶ側が 1 回だけ求めた値）
     )
 
-    $key = "$([int]($fileKind -eq "Excel"))|$location"
+    $key = "$fileKind|$location"   # 種類ごとに分ける（同じ「ページ003」でも、Word は「3 ページ（目安）」、PDF は「3 ページ」）
     $described = $script:places[$key]
     if ($null -eq $described) {
         $described = describePlace $book $location
