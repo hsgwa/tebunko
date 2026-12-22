@@ -9,7 +9,7 @@
 //   セル内の改行は U+2028（formatTsv の replaceCellNewLine）。行末の空のセルと末尾の空行は落とす（途中の空行は行番号を保つため残す）。
 //   共有文字列・文字のセル・シート名の _xHHHH_ は文字に戻す。xml:space="preserve" の無い <t> は前後の空白を落とす。ふりがな（rPh）は出さない。
 //
-// 今の字と同じになると確かめていないブックは、読まずに返す（Done = false と Reason。呼ぶ側はそのブックを Excel に回す）。Reason:
+// Excel の道の字と同じになると確かめていないブックは、読まずに返す（Done = false と Reason。呼ぶ側はそのブックを Excel に回す）。Reason:
 //   not-zip                     ZIP として開けない（旧形式・暗号化・壊れたもの）
 //   strict                      Strict OOXML
 //   malformed: <部品>           ブックの部品が無い・形が違う（セルの行が 1〜1,048,576・列が 1〜16,384 の外、スタイルの番号が cellXfs の外、セルより後ろで字の出し方を変える sheetView など）
@@ -27,7 +27,7 @@
 //   locale: <名前>              PC の地域の設定（頼みの CultureName）が日本語（ja-JP）でない（字の規則は日本語のものだけを持つ）
 //   <例外の型名>: <文言>        そのほかの例外（壊れた XML・数でない値など）
 // 揮発性の関数のセルと、Excel 以外の道具が作ったブック（開くと Excel が全部の数式を計算し直す）は、決まりどおり保存された値で読み、
-// 数と印だけを返す（VolatileCells・ForeignCalc。今の字と違いうる例外として数える）。この印のあるブックも Done = true で返るので、
+// 数と印だけを返す（VolatileCells・ForeignCalc。Excel の道の字と違いうる例外として数える）。この印のあるブックも Done = true で返るので、
 // 呼ぶ側は Done だけで決めず、必ず印を見て扱いを決める（数える・Excel に回すかを決める）。表示形式を変える条件付き書式（dxf の numFmt）は
 // テキスト保存には効かないので読み、印だけを返す（ConditionalNumberFormat）。
 //
@@ -482,7 +482,7 @@ namespace Tebunko.Native
             return sink.Finish();
         }
 
-        // セル 1 つの字。値が無ければ null。今の字と同じになると確かめていないセルなら、ブックを読まない
+        // セル 1 つの字。値が無ければ null。Excel の道の字と同じになると確かめていないセルなら、ブックを読まない
         string CellText(XlsxCell cell, XlsxSheet sheet)
         {
             if (cell.Vm != null) throw new OfficeFallbackException("rich-value");
