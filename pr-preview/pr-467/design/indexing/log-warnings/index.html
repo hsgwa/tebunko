@@ -4422,7 +4422,7 @@
 </tr>
 <tr>
 <td><code>Excel で読みます（高速化モジュールで読めない作り: &lt;理由&gt;）</code></td>
-<td>高速化モジュール（DLL）がある PC で、<code>.xlsx</code>・<code>.xlsm</code> のブックが、C# の部品の読み手で今と同じ字になると確かめていない作りだった（色なし。理由は C# の読み手が返した理由（例 <code>unsupported-format: dbnumdate</code>・<code>no-cached-value</code>・<code>size: part</code>）か、Excel に回すと決めた印の名前）。そのブックは Excel で読む（Office を持たないワーカーでは Excel の持ち主に回す）。<a href="../excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a></td>
+<td>高速化モジュール（DLL）がある PC で、<code>.xlsx</code>・<code>.xlsm</code> のブックが、C# の部品の読み手で Excel の道と同じ字になると確かめていない作りだった（色なし。理由は C# の読み手が返した理由（例 <code>unsupported-format: dbnumdate</code>・<code>no-cached-value</code>・<code>size: part</code>。PC の地域の設定が日本語の既定の形でなければ、どのブックも <code>locale: &lt;地域の名前&gt;</code>。日本語で日付・時刻・数・通貨の形を変えた PC は <code>locale: ja-JP:custom</code>）か、Excel に回すと決めた印の名前）。そのブックは Excel で読む（Office を持たないワーカーでは Excel の持ち主に回す）。<a href="../excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a></td>
 </tr>
 <tr>
 <td><code>予備の読み取りに失敗しました: &lt;元のメッセージ&gt;</code></td>

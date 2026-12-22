@@ -4754,7 +4754,7 @@
 <h1 id="xlsx-の試験ブックの山">.xlsx の試験ブックの山<a class="headerlink" href="#xlsx-の試験ブックの山" title="Permanent link">&para;</a></h1>
 <p>扱うこと: C# の部品の .xlsx の読み手（<code>scripts/native/XlsxReader.cs</code>・<code>XlsxFormat.cs</code>）が Excel と同じ字を作るかを確かめる、合成の試験ブックの山の仕様。置き場（tebunko-perfdata）と取ってき方、変える軸と値の一覧、どのブックがどの値を持つか、期待の表（<code>manifest.tsv</code>）、作り直し方。扱わないこと: 読み手そのものの規則（<a href="../../structure/native/">C# の部品（DLL）</a>）、影の運転の道具の使い方（<a href="../unit-office/">単体テスト（Office）</a>）。先に読むページ: <a href="../unit-office/">単体テスト（Office）</a>。</p>
 <h2 id="ねらい">ねらい<a class="headerlink" href="#ねらい" title="Permanent link">&para;</a></h2>
-<p>読み手は Excel のテキスト保存の字（今の字の型。答えは <code>save/</code>）と、<code>Local:=True</code> を付けた字（画面の表示の字の型。答えは <code>local/</code>）をまねる。どちらも Excel（日本語の Excel 16）が出した字を正とし、読み手が同じ字を作れないブックは、理由を付けて Excel に回す。試験ブックの山は、この 2 つのことを Excel の答えで確かめるための入力で、読み手の品質の保証になる。</p>
+<p>読み手は、<code>Local:=True</code> を付けた Excel のテキスト保存の字（画面の表示の字の型。取り込みの字。答えは <code>local/</code>）と、<code>Local</code> を付けない字（前の字の型。答えは <code>save/</code>）をまねる。どちらも Excel（日本語の Excel 16）が出した字を正とし、読み手が同じ字を作れないブックは、理由を付けて Excel に回す。試験ブックの山は、この 2 つのことを Excel の答えで確かめるための入力で、読み手の品質の保証になる。</p>
 <ul>
 <li>書式 × 値の組は、読み手が読む見込みのものを表のブック（<code>nf_*</code>）にまとめる。1 つでも読めない組があるとブック全部が Excel に回るので、回す見込みの組は理由ごとの小さいブック（<code>rr_*</code>・<code>nf_locale_*</code>）に分ける。</li>
 <li>食い違いが見つかった書式の族は、族ごとに 1 冊にする。読み手を直すか Excel に回すかが族ごとに決まり、ほかのブックの期待が動かない。</li>
@@ -4958,9 +4958,9 @@
 </table>
 <p>使うテスト:</p>
 <ul>
-<li><code>tests/tebunko/core/native_xlsx.Tests.ps1</code> … 答えのあるブックを今の字の型と画面の表示の字の型で読み、<code>save/</code>・<code>local/</code> と比べる。期待・理由・印を確かめる。ファイルと表の行が置き場ごとに 1 対 1 であることも確かめる。</li>
-<li><code>tests/tebunko/indexer/extract_office.Tests.ps1</code> … 取り込みの道（<code>ingestWorkbook</code>。Office を持たないワーカー）で、<code>read</code> で <code>save</code> の答えのあるブックを全部取り込み、書いたシートの TSV が <code>save/</code> とバイト単位で同じ（<code>except</code> のセルは除く）。<code>reroute</code> のブックは何も書かずに Excel の持ち主に回り、ログの理由が <code>expect</code> と同じ（DLL のある run だけ）。</li>
-<li><code>tests/tebunko/indexer/xlsx_answers.Tests.ps1</code> … 答えがそろっていること・個人の情報が残っていないこと（<code>Io</code>）。今の製品の経路で読んで <code>save/</code> と同じ字・<code>local/</code> の字で <code>Range.Find</code> が当たること（<code>Office</code>）。<code>Range.Find</code> はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（<code>dims</code> の先頭の語）ごとに <code>manifest.tsv</code> の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 <code>TEBUNKO_XLSX_FIND_ALL=1</code> を付けて流す。</li>
+<li><code>tests/tebunko/core/native_xlsx.Tests.ps1</code> … 答えのあるブックを前の字の型と画面の表示の字の型で読み、<code>save/</code>・<code>local/</code> と比べる。期待・理由・印を確かめる。ファイルと表の行が置き場ごとに 1 対 1 であることも確かめる。</li>
+<li><code>tests/tebunko/indexer/extract_office.Tests.ps1</code> … 取り込みの道（<code>ingestWorkbook</code>。Office を持たないワーカー）で、<code>read</code> で <code>local</code> の答えのあるブックを全部取り込み、書いたシートの TSV が <code>local/</code> とバイト単位で同じ（<code>except</code> のセルは除く）。<code>reroute</code> のブックは何も書かずに Excel の持ち主に回り、ログの理由が <code>expect</code> と同じ（DLL のある run だけ）。</li>
+<li><code>tests/tebunko/indexer/xlsx_answers.Tests.ps1</code> … 答えがそろっていること・個人の情報が残っていないこと（<code>Io</code>）。製品の Excel の道で読んで <code>local/</code> と同じ字・<code>local/</code> の字で <code>Range.Find</code> が当たること（<code>Office</code>）。<code>Range.Find</code> はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（<code>dims</code> の先頭の語）ごとに <code>manifest.tsv</code> の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 <code>TEBUNKO_XLSX_FIND_ALL=1</code> を付けて流す。</li>
 <li><code>tests/tools/compare_xlsx_paths.Tests.ps1</code> … 影の運転の道具の冊数・Excel に回す理由の数を、表から数えたものと比べる。</li>
 <li><code>tests/testdata/make_xlsx_corpus.Tests.ps1</code> … ZIP を直に書くブックを作り直すと、置いてあるブックとバイト単位で同じ。仕様の印と <code>corpus/</code> の行が、仕様の表から作るものと同じ（Excel は使わない）。</li>
 </ul>
