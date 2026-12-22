@@ -782,6 +782,8 @@ public static class TebunkoGuiNative {
     [DllImport("user32.dll")]
     public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")]
+    public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr hWnd, out TebunkoGuiRect rect);
@@ -1227,13 +1229,48 @@ function measureGuiStall {
     return @{ Longest = [Math]::Round($longest, 2); Total = [Math]::Round($total.Elapsed.TotalSeconds, 1); Queries = $count }
 }
 
+function startGuiPumpProbe {
+    # 画面のスレッドが窓のメッセージに応えるまでの時間を、別のスレッドで 50ms ごとに測り続ける（何もしないメッセージ WM_NULL を送る）。
+    # UI オートメーションの問い合わせは、測る側やほかの窓の都合でも待たされる。こちらは画面のスレッドが塞がったときだけ延びるので、
+    # 問い合わせの待ちが画面の止まりかを見分けられる。戻り値を stopGuiPumpProbe に渡すと止めて、一番長い待ち（秒）を返す
+    param ($S)
+
+    $state = [hashtable]::Synchronized(@{ Stop = $false; Longest = 0.0; LongestAt = 0.0; Count = 0 })
+    $shell = [powershell]::Create()
+    [void]$shell.AddScript({
+        param ($handle, $state)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $answer = [IntPtr]::Zero
+        while (!$state.Stop) {
+            $sent = $clock.Elapsed.TotalSeconds
+            # 0x0000 = WM_NULL、0 = SMTO_NORMAL。60 秒で打ち切る
+            [void][TebunkoGuiNative]::SendMessageTimeout([IntPtr]$handle, 0, [IntPtr]::Zero, [IntPtr]::Zero, 0, 60000, [ref]$answer)
+            $seconds = $clock.Elapsed.TotalSeconds - $sent
+            $state.Count++
+            if ($seconds -gt $state.Longest) { $state.Longest = $seconds; $state.LongestAt = $sent }
+            Start-Sleep -Milliseconds 50
+        }
+    }).AddArgument([int]$S.Window.Current.NativeWindowHandle).AddArgument($state)
+    return @{ Shell = $shell; Result = $shell.BeginInvoke(); State = $state }
+}
+
+function stopGuiPumpProbe {
+    # startGuiPumpProbe を止め、一番長い待ち（Longest 秒）・それを送った時刻（LongestAt 秒）・送った回数（Count）を返す
+    param ($Probe)
+
+    $Probe.State.Stop = $true
+    try { [void]$Probe.Shell.EndInvoke($Probe.Result) } finally { $Probe.Shell.Dispose() }
+    return @{ Longest = [Math]::Round($Probe.State.Longest, 2); LongestAt = [Math]::Round($Probe.State.LongestAt, 1); Count = $Probe.State.Count }
+}
+
 function measureGuiActionStall {
     # 起動済みの画面（$S.Window がある）への操作 1 回のあとの、画面が応答しなかった一番長い時間（秒）を測って返す（invokeGuiScene の中で呼ぶ）。
     # Action は別のスレッド（ランスペース）から出す（画面のスレッドが塞がっても、測る側が待たされないため。closeGuiWindowAsync と同じ形）。
     # Action には $Argument（UI オートメーションの部品など）が 1 つ渡る。Action の中は、その場で Add-Type 済みの UIAutomationClient の型だけを使い、
     # このファイルの関数は使えない。$null なら操作は出さず、Done が真になるまでの止まりを測る。
     # Done は、操作が戻ったか（真偽）を引数に取れる。真を返したあとも $Settle 秒は問い合わせを続け、遅れて走る処理の止まりも拾う。
-    # 数え方は measureGuiStall と同じ（1 回の問い合わせの時間 = 止まって見えた時間。戻り値 Longest・Total・Queries）。$Timeout 秒で打ち切り、例外にする
+    # 数え方は measureGuiStall と同じ（1 回の問い合わせの時間 = 止まって見えた時間。戻り値 Longest・Total・Queries）。$Timeout 秒で打ち切り、例外にする。
+    # LongestAt は一番長い問い合わせを始めた時刻（秒）、Pump は窓のメッセージの待ち（stopGuiPumpProbe の値）
     param ($S, [scriptblock]$Action, [scriptblock]$Done, $Argument = $null, [double]$Settle = 0, [int]$Timeout = 120)
 
     $shell = $null
@@ -1246,26 +1283,33 @@ function measureGuiActionStall {
         [void]$S.Async.Add(@{ Shell = $shell; Result = $handle })
     }
     $longest = 0.0
+    $longestAt = 0.0
     $count = 0
+    $probe = startGuiPumpProbe $S
     $total = [Diagnostics.Stopwatch]::StartNew()
     $settleStart = $null
-    while ($true) {
-        if ($S.Process.HasExited) { throw "画面が終了した（終了コード $($S.Process.ExitCode)）。止まりの測定の途中" }
-        $actionDone = (!$shell -or $handle.IsCompleted)
-        if ($shell -and $handle.IsCompleted -and $shell.HadErrors) { break }   # 操作が例外で終わった。下の EndInvoke で原因の文言で落とす（終わりの条件を待たない）
-        $result = invokeGuiStallQuery $S $Done @($actionDone)
-        $longest = [Math]::Max($longest, $result.Seconds)
-        $count++
-        if ($result.Finished -and $null -eq $settleStart) { $settleStart = [Diagnostics.Stopwatch]::StartNew() }
-        if ($null -ne $settleStart -and $settleStart.Elapsed.TotalSeconds -ge $Settle) { break }
-        if ($total.Elapsed.TotalSeconds -gt $Timeout) { throw "止まりの測定の終わりの条件が $Timeout 秒以内に整わなかった" }
-        Start-Sleep -Milliseconds 100
+    try {
+        while ($true) {
+            if ($S.Process.HasExited) { throw "画面が終了した（終了コード $($S.Process.ExitCode)）。止まりの測定の途中" }
+            $actionDone = (!$shell -or $handle.IsCompleted)
+            if ($shell -and $handle.IsCompleted -and $shell.HadErrors) { break }   # 操作が例外で終わった。下の EndInvoke で原因の文言で落とす（終わりの条件を待たない）
+            $asked = $total.Elapsed.TotalSeconds
+            $result = invokeGuiStallQuery $S $Done @($actionDone)
+            if ($result.Seconds -gt $longest) { $longest = $result.Seconds; $longestAt = $asked }
+            $count++
+            if ($result.Finished -and $null -eq $settleStart) { $settleStart = [Diagnostics.Stopwatch]::StartNew() }
+            if ($null -ne $settleStart -and $settleStart.Elapsed.TotalSeconds -ge $Settle) { break }
+            if ($total.Elapsed.TotalSeconds -gt $Timeout) { throw "止まりの測定の終わりの条件が $Timeout 秒以内に整わなかった" }
+            Start-Sleep -Milliseconds 100
+        }
+    } finally {
+        $pump = stopGuiPumpProbe $probe
     }
     if ($shell -and $handle.IsCompleted) {
         try { [void]$shell.EndInvoke($handle) } catch { throw "操作が出せなかった: $($_.Exception.InnerException.Message)" }
         if ($shell.HadErrors) { throw "操作が出せなかった: $($shell.Streams.Error | Select-Object -First 1)" }
     }
-    return @{ Longest = [Math]::Round($longest, 2); Total = [Math]::Round($total.Elapsed.TotalSeconds, 1); Queries = $count }
+    return @{ Longest = [Math]::Round($longest, 2); Total = [Math]::Round($total.Elapsed.TotalSeconds, 1); Queries = $count; LongestAt = [Math]::Round($longestAt, 1); Pump = $pump }
 }
 
 function getGuiTraceCount {
