@@ -16,8 +16,11 @@
 #      （.doc は Word が新形式に変換した後も埋め込みが残るため上げる。.ppt は変換後に埋め込みが残らないため上げない）。
 #   5（.pptx / .pptm / .ppt）: PowerPoint のスライドマスター・レイアウト・ノートマスターの、プレースホルダー以外の文字を
 #      "スライドマスター"・"ノートマスター" として読む（.ppt も .pptx に変換してから読むため、ここで上げる）。
+#   5（.xlsx / .xlsm / .xls / .xlsb）: Excel のセルの字を画面の表示（日付・通貨などを PC の地域の設定の規則で書いた字）にする
+#      （Excel の道はテキスト保存に Local を付け、C# の部品の読み手は画面の表示の字の型で読む。.xls・.xlsb も Excel の道の字が変わるため上げる。
+#      ほかの形式の版と数をそろえて 5 にする）。
 ${extractVersions} = @{
-    ".xlsx" = 4; ".xlsm" = 4
+    ".xlsx" = 5; ".xlsm" = 5; ".xls" = 5; ".xlsb" = 5
     ".docx" = 4; ".docm" = 4; ".doc" = 4
     ".pptx" = 5; ".pptm" = 5; ".ppt" = 5
 }
@@ -163,6 +166,40 @@ function getXlsxNativeRoute {
         }
     }
     return ""
+}
+
+# 利用者が変えたかを見る地域の設定の形（getXlsxNativeCultureName）。長い日付・時刻の形（LongDatePattern・LongTimePattern）は、
+# C# の部品の読み手が受け取ってシステムの長い日付・時刻（[$-F800]・[$-F400]）に使うので入れない
+${xlsxCultureDateParts} = @("ShortDatePattern", "ShortTimePattern", "DateSeparator", "TimeSeparator", "AMDesignator", "PMDesignator")
+${xlsxCultureNumberParts} = @("CurrencySymbol", "CurrencyDecimalSeparator", "CurrencyGroupSeparator", "CurrencyGroupSizes", "CurrencyNegativePattern",
+    "CurrencyPositivePattern", "NumberDecimalSeparator", "NumberGroupSeparator", "NumberGroupSizes", "NumberNegativePattern", "NegativeSign",
+    "PercentSymbol", "DigitSubstitution")
+
+function getXlsxNativeCultureName {
+    # C# の部品のブックの読み手（readNativeXlsx -display）に渡す地域の設定の名前を、PC の地域の設定（culture。取り込みは今のカルチャ）から決める。
+    # C# の画面の表示の字の型は、日本語（ja-JP）の既定の形だけを持つ。ja-JP でも、利用者が Windows で日付・時刻・数・通貨の形（短い日付・区切り・
+    # 午前と午後・暦・通貨記号・負の数の形など）を変えていれば、Excel の道の字がその形になりうるので、"ja-JP:custom" を返して C# に読ませない
+    # （C# は ja-JP でない名前を、理由 locale: <名前> で Excel に回す）。変えたかは、利用者の上書きの無い ja-JP の形と比べて見分ける
+    param (
+        [System.Globalization.CultureInfo]$culture
+    )
+
+    if ($culture.Name -cne "ja-JP") {
+        return $culture.Name
+    }
+    $default = [System.Globalization.CultureInfo]::new("ja-JP", $false)
+    if ($culture.DateTimeFormat.Calendar.GetType() -ne $default.DateTimeFormat.Calendar.GetType()) {
+        return "ja-JP:custom"
+    }
+    $pairs = @(${xlsxCultureDateParts} | ForEach-Object { , @($culture.DateTimeFormat.$_, $default.DateTimeFormat.$_) }) +
+        @(${xlsxCultureNumberParts} | ForEach-Object { , @($culture.NumberFormat.$_, $default.NumberFormat.$_) })
+    foreach ($pair in $pairs) {
+        # 桁の区切りの数（int の並び）も、字にして比べる
+        if ((@($pair[0]) -join ",") -cne (@($pair[1]) -join ",")) {
+            return "ja-JP:custom"
+        }
+    }
+    return "ja-JP"
 }
 
 function selectIngestWorker {

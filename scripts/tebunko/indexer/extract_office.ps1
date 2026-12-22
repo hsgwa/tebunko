@@ -336,7 +336,7 @@ function extractWorkbook {
                         }
 
                         [void]$target.Activate()
-                        [void]$target.SaveAs($tmpPath, 42)  # 42 = xlUnicodeText
+                        [void]$target.SaveAs($tmpPath, 42, [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing, [Type]::Missing, $true)  # 42 = xlUnicodeText。10 番目の Local を True（日付・通貨などを画面の表示と同じ地域の設定の規則で書く）
                     } finally {
                         if ($temp) {
                             # 一時シートは、次のシートの Index がずれないようすぐ削除する（ブックは保存せずに閉じる）
@@ -451,7 +451,8 @@ function getXlsxNativeReadLimits {
 }
 
 function readWorkbookWithNative {
-    # 新形式のブックを C# の部品のブックの読み手（readNativeXlsx）で読み、シートの TSV（今の取り込みの Excel のテキスト保存 → formatTsv と同じ字）と、
+    # 新形式のブックを C# の部品のブックの読み手（readNativeXlsx）の画面の表示の字の型で読み、シートの TSV（Excel の道の Local を付けたテキスト保存 →
+    # formatTsv と同じ字。PC の地域の設定が日本語（ja-JP）の既定の形でなければ、C# は読まずに理由 locale で Excel に回す。getXlsxNativeCultureName）と、
     # 図形・コメント・ヘッダー/フッターの TSV（要るときだけ readWorkbookObjects）を作業フォルダに出力して、出力した数を返す。
     # Excel に回すと決めたブック（getXlsxNativeRoute）は何も出力せずに -1 を返す。
     # timing を渡すと、C# で読んだか（"C#"）・Excel に回した理由の名前を timing['NativeXlsx'] に入れる（司令が IngestTiming で数え、取り込みの終わりのログに書く）
@@ -465,7 +466,8 @@ function readWorkbookWithNative {
     $copyPath = Join-Path $tmpDir ("source" + [System.IO.Path]::GetExtension($sourcePath))
     $read = invokeWithSourceCopy $sourcePath $copyPath {
         $limits = getXlsxNativeReadLimits
-        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -textMaxChars $limits.TextMaxChars
+        $culture = getXlsxNativeCultureName ([System.Globalization.CultureInfo]::CurrentCulture)
+        $native = readNativeXlsx $core (toLongPath $copyPath) $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -display -cultureName $culture -textMaxChars $limits.TextMaxChars
         $route = getXlsxNativeRoute $native
         $objectUnits = $null
         if (!$route -and $native.NeedsObjectReader) {
@@ -484,7 +486,7 @@ function readWorkbookWithNative {
 
     $count = 0
     foreach ($sheet in $read.Sheets) {
-        # C# の中身は formatTsv の後と同じ字（末尾の改行なし。空のシートは入らない）。Excel の道（writeExcelSheetTsv）と同じく、CRLF を足して
+        # C# の中身は Excel の道の formatTsv の後と同じ字（末尾の改行なし。空のシートは入らない）。Excel の道（writeExcelSheetTsv）と同じく、CRLF を足して
         # 取り込みの TSV として書く（取り込みのワーカーではメモリに集めて司令に渡す。writeIngestTsv）
         writeIngestTsv (Join-Path $tmpDir (toIndexFileName $sheet.Name)) "$($sheet.Text)`r`n"
         # 書いたシートの字はすぐ手放す（大きいブックで、C# の答えの字と取り込みの TSV の字を両方持ち続けないため）

@@ -14,13 +14,11 @@ BeforeAll {
 }
 
 Describe "getExtractVersion" -Tag Unit {
-    It "Excel・Word の新形式と .doc は 4、PowerPoint は 5、旧形式・バイナリ形式は 1（大文字の拡張子も同じ）" {
-        # Excel の新形式は、ヘッダー・フッターを読む版で 4
-        getExtractVersion "売上\a.xlsx" | Should -Be 4
-        getExtractVersion "売上\a.XLSM" | Should -Be 4
-        # Excel の旧形式・バイナリ形式は、図形・コメント・グラフ・SmartArt を読まない
-        getExtractVersion "売上\a.xls" | Should -Be 1
-        getExtractVersion "売上\a.xlsb" | Should -Be 1
+    It "Excel は 5、Word の新形式と .doc は 4、PowerPoint は 5、ほかは 1（大文字の拡張子も同じ）" {
+        # Excel は、セルの字を画面の表示にする版で 5（旧形式・バイナリ形式も Excel の道の字が変わるため上げる）
+        foreach ($ext in @(".xlsx", ".XLSM", ".xls", ".xlsb")) {
+            getExtractVersion "売上\a$ext" | Should -Be 5
+        }
         # Word の新形式は、埋め込みの中の文字を読む版で 4。.doc も Word が新形式に変換した後に埋め込みが残るため 4
         foreach ($ext in @(".docx", ".docm", ".doc")) {
             getExtractVersion "売上\a$ext" | Should -Be 4
@@ -33,18 +31,49 @@ Describe "getExtractVersion" -Tag Unit {
     }
 }
 
+Describe "getXlsxNativeCultureName" -Tag Unit {
+    It "日本語（ja-JP）の既定の形なら ja-JP、ほかの地域の設定なら、その名前" {
+        getXlsxNativeCultureName ([System.Globalization.CultureInfo]::new("ja-JP", $false)) | Should -BeExactly "ja-JP"
+        getXlsxNativeCultureName ([System.Globalization.CultureInfo]::new("en-US", $false)) | Should -BeExactly "en-US"
+        getXlsxNativeCultureName ([System.Globalization.CultureInfo]::new("ja", $false)) | Should -BeExactly "ja"
+    }
+
+    It "ja-JP でも、利用者が <part> を変えていれば ja-JP:custom（C# は読まずに Excel に回す）" -TestCases @(
+        @{ part = "短い日付の形"; change = { param ($c) $c.DateTimeFormat.ShortDatePattern = "yyyy-MM-dd" } }
+        @{ part = "短い時刻の形"; change = { param ($c) $c.DateTimeFormat.ShortTimePattern = "tt h:mm" } }
+        @{ part = "日付の区切り"; change = { param ($c) $c.DateTimeFormat.DateSeparator = "-" } }
+        @{ part = "午前の字"; change = { param ($c) $c.DateTimeFormat.AMDesignator = "AM" } }
+        @{ part = "暦"; change = { param ($c) $c.DateTimeFormat.Calendar = [System.Globalization.JapaneseCalendar]::new() } }
+        @{ part = "通貨記号"; change = { param ($c) $c.NumberFormat.CurrencySymbol = "円" } }
+        @{ part = "小数点"; change = { param ($c) $c.NumberFormat.NumberDecimalSeparator = "," } }
+        @{ part = "負の数の形"; change = { param ($c) $c.NumberFormat.NumberNegativePattern = 0 } }
+        @{ part = "桁の区切りの数"; change = { param ($c) $c.NumberFormat.NumberGroupSizes = [int[]]@(4) } }
+    ) {
+        param ($part, $change)
+        $culture = [System.Globalization.CultureInfo]::new("ja-JP", $false).Clone()
+        & $change $culture
+        getXlsxNativeCultureName $culture | Should -BeExactly "ja-JP:custom"
+    }
+
+    It "長い日付・時刻の形だけを変えたなら ja-JP（C# が受け取ってシステムの長い日付・時刻に使う）" {
+        $culture = [System.Globalization.CultureInfo]::new("ja-JP", $false).Clone()
+        $culture.DateTimeFormat.LongDatePattern = "yyyy'年'M'月'd'日' dddd"
+        $culture.DateTimeFormat.LongTimePattern = "tt h:mm:ss"
+        getXlsxNativeCultureName $culture | Should -BeExactly "ja-JP"
+    }
+}
+
 Describe "getIngestDecision（抽出版）" -Tag Unit {
     It "抽出版が空は 1 とみなす" {
         (getIngestDecision (newRow ${stateDone} -version "") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "outdated"
         (getIngestDecision (newRow ${stateDone} -version "" -relPath "売上\a.docx") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "outdated"
-        # 版が上がっていない形式（Excel の旧形式）は、抽出版が空でも取り込み直さない
-        (getIngestDecision (newRow ${stateDone} -version "" -relPath "売上\a.xls") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
+        # 版が上がっていない形式（PDF）は、抽出版が空でも取り込み直さない
+        (getIngestDecision (newRow ${stateDone} -version "" -relPath "売上\a.pdf") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
     }
 
     It "ヘッダー・フッター・埋め込みをまだ読まなかった版（抽出版 3）の .xlsx・.xlsm・.docx は取り込み直す" {
         (getIngestDecision (newRow ${stateDone} -version "3") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "outdated"
         (getIngestDecision (newRow ${stateDone} -version "3" -relPath "売上\a.xlsm") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "outdated"
-        (getIngestDecision (newRow ${stateDone} -version "4") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
         (getIngestDecision (newRow ${stateDone} -version "3" -relPath "報告\a.docx") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "outdated"
         (getIngestDecision (newRow ${stateDone} -version "4" -relPath "報告\a.docx") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
     }
@@ -56,14 +85,26 @@ Describe "getIngestDecision（抽出版）" -Tag Unit {
         foreach ($name in @("a.pptx", "a.pptm", "a.ppt")) {
             (getIngestDecision (newRow ${stateDone} -version "5" -relPath "報告\$name") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
         }
-        (getIngestDecision (newRow ${stateDone} -version "4" -relPath "報告\a.xlsx") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
+        (getIngestDecision (newRow ${stateDone} -version "5" -relPath "報告\a.xlsx") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
         (getIngestDecision (newRow ${stateDone} -version "4" -relPath "報告\a.docx") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
+    }
+
+    It "セルの字を画面の表示にする前の版（抽出版 4 以前）の Excel のブック（<name>）は、旧形式・バイナリ形式も取り込み直す" -TestCases @(
+        @{ name = "a.xlsx" }
+        @{ name = "a.xlsm" }
+        @{ name = "a.xls" }
+        @{ name = "a.XLSB" }
+    ) {
+        param ($name)
+        foreach ($version in @("4", "")) {
+            (getIngestDecision (newRow ${stateDone} -version $version -relPath "売上\$name") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "outdated" -Because "抽出版「$version」"
+        }
+        (getIngestDecision (newRow ${stateDone} -version "5" -relPath "売上\$name") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
     }
 
     It "グラフの項目名をまだ読まなかった版（抽出版 2）の .xlsx・.docx は取り込み直す（outdated）" {
         (getIngestDecision (newRow ${stateDone} -version "2") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "outdated"
         (getIngestDecision (newRow ${stateDone} -version "2" -relPath "報告\a.docx") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "outdated"
-        (getIngestDecision (newRow ${stateDone} -version "2" -relPath "報告\a.xls") "2026/01/01 10:00:00" "1000" $true).Reason | Should -Be "done"
     }
 }
 
@@ -71,17 +112,17 @@ Describe "getIngestDecision" -Tag Unit {
     # 一覧の行（状態・抽出版。更新日時 2026/01/01 10:00:00・サイズ 1000）と、今のファイル（更新日時・サイズ）・インデックスの有無 → 取り込むか・理由。
     # state が $null の行は、一覧に無いファイル
     It "<name>" -TestCases @(
-        @{ name = "一覧に無ければ取り込む（new）"; state = $null; version = "4"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $true; reason = "new" }
-        @{ name = "更新日時が変わっていれば取り込む（updated）"; state = $stateDone; version = "4"; updated = "2026/02/02 09:00:00"; size = "1000"; indexed = $true; ingest = $true; reason = "updated" }
-        @{ name = "サイズが変わっていれば取り込む（updated）"; state = $stateDone; version = "4"; updated = "2026/01/01 10:00:00"; size = "2000"; indexed = $true; ingest = $true; reason = "updated" }
-        @{ name = "取り込み済みで更新も無ければ取り込まない（done）"; state = $stateDone; version = "4"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $false; reason = "done" }
-        @{ name = "取り込み済みでもインデックスが無ければ取り込み直す（lost）"; state = $stateDone; version = "4"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $false; ingest = $true; reason = "lost" }
+        @{ name = "一覧に無ければ取り込む（new）"; state = $null; version = "5"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $true; reason = "new" }
+        @{ name = "更新日時が変わっていれば取り込む（updated）"; state = $stateDone; version = "5"; updated = "2026/02/02 09:00:00"; size = "1000"; indexed = $true; ingest = $true; reason = "updated" }
+        @{ name = "サイズが変わっていれば取り込む（updated）"; state = $stateDone; version = "5"; updated = "2026/01/01 10:00:00"; size = "2000"; indexed = $true; ingest = $true; reason = "updated" }
+        @{ name = "取り込み済みで更新も無ければ取り込まない（done）"; state = $stateDone; version = "5"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $false; reason = "done" }
+        @{ name = "取り込み済みでもインデックスが無ければ取り込み直す（lost）"; state = $stateDone; version = "5"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $false; ingest = $true; reason = "lost" }
         @{ name = "前の抽出版で取り込んだ「済」は、更新が無くても取り込み直す（outdated）"; state = $stateDone; version = "1"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $true; reason = "outdated" }
-        @{ name = "前回失敗し、更新も無ければ取り込まない（failed。再取り込みするかは呼び出し元が決める）"; state = $stateFailed; version = "4"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $false; reason = "failed" }
-        @{ name = "前回失敗でも、更新されていれば取り込む（updated）"; state = $stateFailed; version = "4"; updated = "2026/03/03 08:00:00"; size = "1000"; indexed = $true; ingest = $true; reason = "updated" }
-        @{ name = "前回失敗は、インデックスの有無を見ない（failed のまま）"; state = $stateFailed; version = "4"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $false; ingest = $false; reason = "failed" }
+        @{ name = "前回失敗し、更新も無ければ取り込まない（failed。再取り込みするかは呼び出し元が決める）"; state = $stateFailed; version = "5"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $false; reason = "failed" }
+        @{ name = "前回失敗でも、更新されていれば取り込む（updated）"; state = $stateFailed; version = "5"; updated = "2026/03/03 08:00:00"; size = "1000"; indexed = $true; ingest = $true; reason = "updated" }
+        @{ name = "前回失敗は、インデックスの有無を見ない（failed のまま）"; state = $stateFailed; version = "5"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $false; ingest = $false; reason = "failed" }
         @{ name = "前回失敗は、抽出版が古くても failed のまま（再取り込みするかは呼び出し元が決める）"; state = $stateFailed; version = ""; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $false; reason = "failed" }
-        @{ name = "前回「未取り込み」で終わっていれば取り込む（pending）"; state = $stateNew; version = "4"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $true; reason = "pending" }
+        @{ name = "前回「未取り込み」で終わっていれば取り込む（pending）"; state = $stateNew; version = "5"; updated = "2026/01/01 10:00:00"; size = "1000"; indexed = $true; ingest = $true; reason = "pending" }
     ) {
         param ($name, $state, $version, $updated, $size, $indexed, $ingest, $reason)
         $row = if ($null -eq $state) { $null } else { newRow $state -version $version }

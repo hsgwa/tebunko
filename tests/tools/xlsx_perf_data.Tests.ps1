@@ -88,7 +88,9 @@ Describe "newXlsxBigBook（取り込みのメモリのピークを測る大き�
         $path = Join-Path $TestDrive "read-$kind.xlsx"
         $book = newXlsxBigBook $path $kind 2 32768
         $limits = getXlsxNativeReadLimits
-        $native = readNativeXlsx (getNativeCore) $path $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth
+        # 取り込みと同じ画面の表示の字の型で、地域の設定を ja-JP の既定の形として読む
+        $japanese = [System.Globalization.CultureInfo]::new("ja-JP", $false)
+        $native = readNativeXlsx (getNativeCore) $path $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth $japanese.DateTimeFormat -display -cultureName $japanese.Name
         getXlsxNativeRoute $native | Should -BeNullOrEmpty
         $native.Cells | Should -Be $book.Cells
         @($native.Sheets).Count | Should -Be 2
@@ -114,7 +116,9 @@ Describe "newXlsxBigBook（取り込みのメモリのピークを測る大き�
         $path = Join-Path $TestDrive "text-$kind.xlsx"
         [void](newXlsxBigBook $path $kind 2 (1MB) -textChars 20000)
         $limits = getXlsxNativeReadLimits
-        $native = readNativeXlsx (getNativeCore) $path $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth
+        # 取り込みと同じ画面の表示の字の型で、地域の設定を ja-JP の既定の形として読む
+        $japanese = [System.Globalization.CultureInfo]::new("ja-JP", $false)
+        $native = readNativeXlsx (getNativeCore) $path $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth $japanese.DateTimeFormat -display -cultureName $japanese.Name
         getXlsxNativeRoute $native | Should -BeNullOrEmpty
         $chars = 0
         foreach ($sheet in $native.Sheets) { $chars += $sheet.Text.Length + 2 }

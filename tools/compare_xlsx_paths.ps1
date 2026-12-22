@@ -3,9 +3,9 @@
 #   .\tools\compare_xlsx_paths.ps1 -Path <フォルダかブック> -Out <記録の TSV> [-Restart] [-MaxBooks <冊数>]
 #
 # 2 つの道:
-#   今の道 … 今の取り込み（extractWorkbook。Excel のテキスト保存 → formatTsv）。Excel は自分で 1 本起動し、終わりにそれだけを止める
+#   今の道 … 今の取り込み（extractWorkbook。Excel のテキスト保存（Local を付ける）→ formatTsv）。Excel は自分で 1 本起動し、終わりにそれだけを止める
 #            （office_app.ps1 の getApp・stopAllApps。1 冊の制限時間は取り込みと同じ見張りで止める）
-#   C# の道 … C# の部品のブックの読み手（readNativeXlsx）。C# が読まずに Excel に回すと決めたブックは、今の道で読まずに理由だけを数える
+#   C# の道 … C# の部品のブックの読み手（readNativeXlsx。取り込みと同じ画面の表示の字の型）。C# が読まずに Excel に回すと決めたブックは、今の道で読まずに理由だけを数える
 # 両方で読めたブックは、シートごと・セルごとに字を比べる。ブックは作業フォルダ（%TEMP% の下）にコピーしてから読み、元のファイルには触らない。
 #
 # 記録（-Out）に書くのは件数だけ（項目・ブック・セル・ミリ秒の 4 列の TSV）。セルの値・ファイル名・フォルダ名・パス・シート名・
@@ -43,9 +43,9 @@ Add-Type -AssemblyName System.IO.Compression
 # 1 冊の時間の分布の区切り（ミリ秒。これ以下の最初の区切りに数える）
 $script:shadowTimeLimits = @(50, 100, 200, 500, 1000, 2000, 5000, 10000, 30000)
 # C# が Excel に回す理由のうち、そのまま記録に書くもの（XlsxReader.cs の Reason の一覧）
-$script:shadowFixedReasons = @("not-zip", "strict", "size: part", "size: total", "xml depth", "show-formulas", "no-cached-value", "rich-value", "date-cell", "hidden-active-sheet")
-# 「<種類>: <部品>」の形の理由。部品はブックの作りから決まる英数字の短い語だけを書く（そうでなければ「(その他)」）
-$script:shadowTokenReasons = @("malformed", "sheet-type", "cell-type", "unsupported-format")
+$script:shadowFixedReasons = @("not-zip", "strict", "size: part", "size: total", "size: text", "xml depth", "show-formulas", "no-cached-value", "rich-value", "date-cell", "hidden-active-sheet")
+# 「<種類>: <部品>」の形の理由。部品はブックの作りから決まる英数字の短い語（locale は PC の地域の設定の名前）だけを書く（そうでなければ「(その他)」）
+$script:shadowTokenReasons = @("malformed", "sheet-type", "cell-type", "unsupported-format", "locale")
 
 function getShadowRerouteItem {
     # C# が返した Excel に回す理由を、記録の項目にする。決まった語と、英数字の短い語だけを残す（例外の文言はブックの中身を含みうるので、型の名前だけ）
@@ -365,9 +365,10 @@ function invokeShadowBook {
     addShadowCount $counts "全体:ブック"
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     try {
-        # 取り込みと同じ上限・同じ決め方（getXlsxNativeReadLimits・getXlsxNativeRoute）で、C# で読むか Excel に回すかを決める
+        # 取り込みと同じ上限・地域の設定の名前・決め方（getXlsxNativeReadLimits・getXlsxNativeCultureName・getXlsxNativeRoute）で、C# で読むか Excel に回すかを決める
         $limits = getXlsxNativeReadLimits
-        $native = readNativeXlsx $core $copyPath $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -textMaxChars $limits.TextMaxChars
+        $culture = getXlsxNativeCultureName ([System.Globalization.CultureInfo]::CurrentCulture)
+        $native = readNativeXlsx $core $copyPath $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -display -cultureName $culture -textMaxChars $limits.TextMaxChars
     } catch {
         addShadowCount $counts "C# の道:例外:$($_.Exception.GetBaseException().GetType().Name)"
         return $counts

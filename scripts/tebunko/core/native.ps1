@@ -422,13 +422,14 @@ function readNativeOfficeUnits {
 }
 
 function readNativeXlsx {
-    # C# の部品で .xlsx・.xlsm のブックを読み、今の取り込み（Excel のテキスト保存 → formatTsv）と同じ字のシートの TSV の中身を返す
+    # C# の部品で .xlsx・.xlsm のブックを読み、取り込みの Excel の道（Excel のテキスト保存 → formatTsv）と同じ字のシートの TSV の中身を返す
     # （scripts\native\XlsxReader.cs。ファイルは書かない）。取り込み（extract_office.ps1 の readWorkbookWithNative）と影の運転の道具（tools\compare_xlsx_paths.ps1）が呼ぶ。
     #   core: getNativeCore の結果。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限（どれも office_reader.ps1 の値を渡す）
     #   textMaxChars: 1 冊の読んだ字（シートの TSV の中身の字の数の合計）の上限。超えたら Reason は size: text。0 以下は上限なし（取り込みは getXlsxNativeReadLimits の値）
     #   dateFormat: システムの長い日付（[$-F800]）・時刻（[$-F400]）の形の元（既定は今のカルチャ = PC の地域の設定）。.NET の形のまま渡し、
     #               Excel の書式コードへの直しは C# が行う（書式の規則は C# にだけ置く。docs/design/structure/native.md）
-    #   display: 画面の表示の字の型（Excel のテキスト保存に Local:=True を付けた字）で読む。まだ製品からは付けない
+    #   display: 画面の表示の字の型（Excel のテキスト保存に Local:=True を付けた字）で読む。取り込み（readWorkbookWithNative）は付ける。
+    #            付けないと今までの字の型（Local を付けないテキスト保存の字。英語（米国）の規則）で読む
     #   cultureName: PC の地域の設定の名前（既定は今のカルチャ）。display のときに ja-JP でなければ読まない（Reason は locale: <名前>。
     #               中立の ja・ja-JP_ で始まる並べ替えの違う名前も回す）。製品は cultureName と dateFormat を同じカルチャから作る
     #               （どちらも既定のまま渡す。テストだけが別々に渡す）

@@ -111,10 +111,13 @@ Describe "measure_xlsx_books.ps1" -Tag Io {
 
     It "DLL があれば、標本の .xlsx を 1 冊ずつ読み、回す冊と理由・.docx との比を JSON と Markdown に書く（名前は書かない）" -Skip:(!$dllPlaced) {
         $out = Join-Path $TestDrive "out-dll"
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:measure -Tool $script:tool -Samples $script:sample -Out $out | Out-Null
+        # 読み手は取り込みと同じ画面の表示の字の型で読み、地域の設定が ja-JP でなければ全部を Excel に回すので、ja-JP で読ませる（CI の実行機は en-US）
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:measure -Tool $script:tool -Samples $script:sample -Out $out -Culture ja-JP | Out-Null
         $LASTEXITCODE | Should -Be 0
         $r = [System.IO.File]::ReadAllText((Join-Path $out "xlsx_books.json"), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
         $r.Native | Should -Be "loaded"
+        $r.Display | Should -BeTrue
+        $r.Culture | Should -Be "ja-JP"
         $s = @($r.Samples)[0]
         $s.Books | Should -Be 2
         $s.Done | Should -Be 1
@@ -123,6 +126,20 @@ Describe "measure_xlsx_books.ps1" -Tag Io {
         $s.XlsxToDocx | Should -BeGreaterThan 0
         $text = [System.IO.File]::ReadAllText((Join-Path $out "xlsx_books.md"), [System.Text.Encoding]::UTF8) + [System.IO.File]::ReadAllText((Join-Path $out "xlsx_books.json"), [System.Text.Encoding]::UTF8)
         $text | Should -Not -Match "資料|部署"
+    }
+
+    It "DLL があっても、地域の設定が ja-JP でなく全部の冊が Excel に回るなら（<culture>）、結果を書かずに止める" -Skip:(!$dllPlaced) -TestCases @(
+        @{ culture = "en-US" }
+    ) {
+        param ($culture)
+        $out = Join-Path $TestDrive "out-$culture"
+        # 子のプロセスの標準エラー（止めた理由）を、このプロセスの例外にしない
+        $ErrorActionPreference = "Continue"
+        $message = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script:measure -Tool $script:tool -Samples $script:sample -Out $out -Culture $culture 2>&1 | Out-String)
+        $LASTEXITCODE | Should -Not -Be 0
+        # 止めた理由（子のプロセスの文字コードで日本語が崩れうるので、ASCII の所だけを見る）
+        $message | Should -Match ([regex]::Escape("-Culture ja-JP"))
+        Test-Path -LiteralPath (Join-Path $out "xlsx_books.json") | Should -BeFalse
     }
 
     It "DLL が無ければ、理由を出して止める" -Skip:($dllPlaced) {
