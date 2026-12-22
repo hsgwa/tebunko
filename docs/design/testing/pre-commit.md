@@ -44,6 +44,12 @@ clone したら 1 回だけ次を実行する。`core.hooksPath` を `tools/hook
 | 対応するテストが無い・消した `scripts/` の `.ps1`、`tests/` のほかのファイル（`run.ps1`・`helpers/`・`testdata/` など） | 速いテスト（`Unit`・`Meta`）を全部 |
 | それ以外（`.github/`・画像・設定など） | 流さない |
 
+CI の PR（`-Base`。[CI](ci.md) の「test.yml」）では、上の表より広く選ぶ。上の表に無いつながりで、PR が通って毎日の nightly で初めて落ちることを防ぐため。コミット前のフックは速さのため上の表だけにする（`-Wide` を付けると、CI の PR と同じに選んだものを `-List` で出せる）。
+
+- 変えたファイルのパス（`/` 区切りと `\` 区切り）か、リポジトリに 1 つしかない（か消した）ファイル名が書いてあるテストを足す（`.github/workflows/` の設定を読むテスト、`tools/perf/` の道具を呼ぶテストなど）。区切りの無い名前は、ほかの名前の一部（`xlsx_perf.yml` の中の `perf.yml` など）には当てない。
+- 文書（`.md`・`docs/` の中）でないものを変えたら、`tests/meta/` の全部（リポジトリ全体を調べる決まりの検査）を足す。
+- DLL ありの回（`-Native`）は、C# に切り替えた道具のいつも流すテスト（`run_commit_tests.ps1` の `alwaysNativeTests`）に、選んだテスト（全部なら全テスト）のうち DLL の有無で道が変わるもの（DLL を置いたときだけ流す `$dllPlaced`・道の切り替え `setNativeCoreEnabled` などが書いてあるもの）を足す。DLL が無いと飛ばすテストは、1 回目（DLL なし）では確かめられないため。
+
 文字コード（BOM・CRLF・`scripts/` が CP932 で表せること）は `check_commit.ps1 -Staged` が確かめるため、`meta/encoding` はフックでは流さない。`meta/encoding` はリポジトリ全体を調べるテストで、上の表のとおり変えたファイルからは選ばれないことがある（`scripts/` の `.ps1` を変えても選ばない）。選ぶ方に頼ると、`scripts/` に CP932 で表せない字が入っても PR の CI もフックも止めない穴ができたため、止めるのは変えたファイルを必ず調べる `check_commit.ps1` にまとめている。
 
 ### 静的解析
