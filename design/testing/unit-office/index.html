@@ -4542,7 +4542,7 @@
 </tbody>
 </table>
 <h2 id="xlsx-の-2-つの読み手の突き合わせ影の運転">.xlsx の 2 つの読み手の突き合わせ（影の運転）<a class="headerlink" href="#xlsx-の-2-つの読み手の突き合わせ影の運転" title="Permanent link">&para;</a></h2>
-<p>C# の部品のブックの読み手（<code>readNativeXlsx</code>）が、今の取り込み（<code>extractWorkbook</code>。Excel のテキスト保存 → <code>formatTsv</code>）と同じ字を出すかを、メンテナの手元のブックで確かめる道具が <code>tools\compare_xlsx_paths.ps1</code>。試験ブック（<code>tests\testdata\xlsx_answers</code> と、tebunko-perfdata に置く合成の山。<a href="../xlsx-corpus/">.xlsx の試験ブックの山</a>）に無い書式・ブックの作りを見つけることと、C# が読まずに Excel に回すブックの割合を測ることが目的。製品の動きは変えない。</p>
+<p>C# の部品のブックの読み手（<code>readNativeXlsx</code>。取り込みと同じ画面の表示の字の型）が、取り込みの Excel の道（<code>extractWorkbook</code>。<code>Local:=True</code> を付けた Excel のテキスト保存 → <code>formatTsv</code>）と同じ字を出すかを、メンテナの手元のブックで確かめる道具が <code>tools\compare_xlsx_paths.ps1</code>。試験ブック（<code>tests\testdata\xlsx_answers</code> と、tebunko-perfdata に置く合成の山。<a href="../xlsx-corpus/">.xlsx の試験ブックの山</a>）に無い書式・ブックの作りを見つけることと、C# が読まずに Excel に回すブックの割合を測ることが目的。製品の動きは変えない。</p>
 <p><strong>回し方</strong>（Excel と C# の部品のある Windows で）</p>
 <div class="highlight"><pre><span></span><code>.\scripts\native\build.ps1
 .\tools\compare_xlsx_paths.ps1 -Path D:\共有\営業部 -Out C:\Users\test\shadow.tsv
@@ -4640,7 +4640,7 @@
 </tr>
 <tr>
 <td><code>Io</code>（C# の部品のある run）</td>
-<td>今の道を答え（<code>save\</code>）に差し替えて試験ブックで回し（合成の山が無い手元では、前からある試験ブックだけ）、字の不一致が 0・Excel に回す数と理由が、試験ブックの期待の表（<code>manifest.tsv</code>。<a href="../xlsx-corpus/">.xlsx の試験ブックの山</a>）から数えたものと同じ（冊数をテストに書き写さない）。字が違うセルを型と書式の種類で数え、例外を別に数える。途中で止めて続けても同じ数になる。字を全部違えても、記録に試験ブックのファイル名・シート名・セルの字・書式コード・パスが入らず、項目は決まった形だけ</td>
+<td>今の道を答え（<code>local\</code>）に差し替えて試験ブックで回し（合成の山が無い手元では、前からある試験ブックだけ）、字の不一致が 0・Excel に回す数と理由が、試験ブックの期待の表（<code>manifest.tsv</code>。<a href="../xlsx-corpus/">.xlsx の試験ブックの山</a>）から数えたものと同じ（冊数をテストに書き写さない）。字が違うセルを型と書式の種類で数え、例外を別に数える。途中で止めて続けても同じ数になる。字を全部違えても、記録に試験ブックのファイル名・シート名・セルの字・書式コード・パスが入らず、項目は決まった形だけ</td>
 </tr>
 <tr>
 <td><code>Office</code>（Excel と C# の部品のある機械）</td>

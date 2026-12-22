@@ -5471,7 +5471,7 @@
 <li>1 件の時間の上限（中止の印）は、まだ無い（PowerShell の読み手と同じ）。</li>
 </ul>
 <h3 id="xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現（T1 抽出の一部）<a class="headerlink" href="#xlsx-の書式の再現t1-抽出の一部" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> .xlsx のセルの生の値と書式から、今の取り込みと同じ字を作る計算を、C# の部品（<code>scripts/native/XlsxFormat.cs</code> の <code>XlsxFormatter.Format</code>）に置く。今の取り込みは Excel のテキスト保存（<code>SaveAs</code> の <code>xlUnicodeText</code>。<code>Local</code> の指定なし）で、英語（米国）の規則の字になる（組み込みの 14 番は <code>m/d/yyyy</code>、5〜8 番は <code>$#,##0_);($#,##0)</code> など。<a href="../../indexing/excel/#字の食い違い">Excel の「これからの形」</a>）。頼みの <code>Display</code> を真にすると、「画面の表示」の字の型（日本語の Excel のテキスト保存に <code>Local:=True</code> を付けた字。組み込みの 14 番は <code>yyyy/m/d</code>、5〜8 番は <code>"¥"#,##0;"¥"\-#,##0</code> など）で作る。製品からは、下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a> の中から、今の字の型で使う（画面の表示の字の型に切り替えるのは後の変更）。</p>
+<p><strong>決定:</strong> .xlsx のセルの生の値と書式から、取り込みの Excel の道と同じ字を作る計算を、C# の部品（<code>scripts/native/XlsxFormat.cs</code> の <code>XlsxFormatter.Format</code>）に置く。取り込みの Excel の道は、Excel のテキスト保存（<code>SaveAs</code> の <code>xlUnicodeText</code>）に <code>Local:=True</code> を付けた「画面の表示」の字の型で書く（日本語の Excel では、組み込みの 14 番は <code>yyyy/m/d</code>、5〜8 番は <code>"¥"#,##0;"¥"\-#,##0</code> など。<a href="../../indexing/excel/#索引の字は画面の表示に合わせる">Excel の「索引の字は画面の表示に合わせる」</a>）。C# は頼みの <code>Display</code> を真にすると、この字の型で作る。製品は、下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a> の中から、この字の型で使う。<code>Display</code> が偽なら、<code>Local</code> を付けないテキスト保存の字の型（英語（米国）の規則。組み込みの 14 番は <code>m/d/yyyy</code>、5〜8 番は <code>$#,##0_);($#,##0)</code> など）で作る（製品からは使わない。テストで Excel の答えの <code>save/</code> と比べる）。</p>
 <p><strong>意図:</strong> .xlsx を Excel なしで読むための土台。書式の規則はいちばん細かく、Excel の答えと突き合わせる表が大きいので、ブックの読み手（ZIP・シート・テキスト保存の囲みの規則）と分けて入れ、表のテストで先に固める。</p>
 <p><strong>具体的な形:</strong></p>
 <table>
@@ -5518,11 +5518,11 @@
 </table>
 <p><strong>課題:</strong></p>
 <ul>
-<li>試験ブックに無い書式は確かめていない。現場のブックでの突き合わせ（影の運転）で見つけ、試験ブックと答えを足してから範囲を広げる（<a href="../../indexing/excel/#字の食い違い">Excel の「これからの形」</a>）。</li>
+<li>試験ブックに無い書式は確かめていない。現場のブックでの突き合わせ（影の運転）で見つけ、試験ブックと答えを足してから範囲を広げる（<a href="../../indexing/excel/#字の食い違い">Excel の「字の食い違い」</a>）。</li>
 <li>答えは日本語の Excel 16 の結果で、<code>"¥"</code> が <code>$</code> になるのは日本語の Excel だけの見込み（ほかの言語の Excel の答えは無い）。画面の表示の字の型は日本語の規則だけを持つので、ブックの読み手は地域の設定が日本語でない PC では読まずに Excel に回す（下の <code>locale: &lt;名前&gt;</code>）。</li>
 </ul>
 <h3 id="xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手（T1 抽出の一部）<a class="headerlink" href="#xlsx-のブックの読み手t1-抽出の一部" title="Permanent link">&para;</a></h3>
-<p><strong>決定:</strong> .xlsx・.xlsm のブック（作業フォルダのコピー）を C# の部品（<code>scripts/native/XlsxReader.cs</code> の <code>XlsxReader.Read</code>。PowerShell からは <code>native.ps1</code> の <code>readNativeXlsx</code>）で読み、今の取り込み（Excel のテキスト保存 → <code>formatTsv</code>）と同じ字の、シートごとの TSV の中身を返す。セルの字は上の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a> で作る。今の字と同じになると確かめていないブックは読まずに返し（<code>Done</code> が偽と理由）、呼ぶ側がそのブックを Excel に回す。取り込みは <code>extract_office.ps1</code> の <code>readWorkbookWithNative</code> から呼ぶ（Excel に回すかの決め方と回し方は <a href="../../indexing/excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a>）。</p>
+<p><strong>決定:</strong> .xlsx・.xlsm のブック（作業フォルダのコピー）を C# の部品（<code>scripts/native/XlsxReader.cs</code> の <code>XlsxReader.Read</code>。PowerShell からは <code>native.ps1</code> の <code>readNativeXlsx</code>）で読み、取り込みの Excel の道（<code>Local:=True</code> を付けた Excel のテキスト保存 → <code>formatTsv</code>）と同じ字の、シートごとの TSV の中身を返す。セルの字は上の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a> で作る。Excel の道と同じ字になると確かめていないブックは読まずに返し（<code>Done</code> が偽と理由）、呼ぶ側がそのブックを Excel に回す。取り込みは <code>extract_office.ps1</code> の <code>readWorkbookWithNative</code> から、画面の表示の字の型（<code>-display</code>）で呼ぶ（Excel に回すかの決め方と回し方は <a href="../../indexing/excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a>）。</p>
 <p><strong>意図:</strong> .xlsx を Excel なしで取り込むための読み手。Excel に回す見分けを「安全な側」に倒し、起きうる失敗を「回しすぎて速くならない」だけにする。見分けは、回す理由ごとの試験ブックで 1 つずつ確かめる。</p>
 <p><strong>具体的な形:</strong></p>
 <table>
@@ -5835,7 +5835,7 @@
 <h3 id="形式と定数の正本">形式と定数の正本<a class="headerlink" href="#形式と定数の正本" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> 本文インデックスと索引の形の定数は、今の判断層を正本のままにする。C# は定数を自分で持たず、引数で受け取る。</p>
 <p><strong>意図:</strong> DLL が無いときも PowerShell は同じ定数で動く。C# に写しを持つと、片方だけ直す事故が起きる。</p>
-<p><strong>例外（決定）:</strong> .xlsx のセルの読み（書式の再現）。書式の規則は C# にしかない。DLL が無いときの代わりは Excel（COM）。2 つの経路の字は、テストで同じことを担保する（<a href="../../indexing/excel/#これからの形検討中">Excel の「これからの形」</a>）。</p>
+<p><strong>例外（決定）:</strong> .xlsx のセルの読み（書式の再現）。書式の規則は C# にしかない。DLL が無いときの代わりは Excel（COM）。2 つの経路の字は、テストで同じことを担保する（<a href="../../indexing/excel/#字の食い違い">Excel の「字の食い違い」</a>）。</p>
 <p><strong>課題:</strong> 計算の規則（文字のそろえ方・場所の名前の組み立て・並べ方）は 2 つの実装に残る。下の表のテストで守る。</p>
 <h3 id="インターフェース">インターフェース<a class="headerlink" href="#インターフェース" title="Permanent link">&para;</a></h3>
 <h4 id="変わりにくい物で切る">変わりにくい物で切る<a class="headerlink" href="#変わりにくい物で切る" title="Permanent link">&para;</a></h4>
