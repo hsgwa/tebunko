@@ -5175,14 +5175,14 @@
 <td><code>BackgroundQueue</code></td>
 <td>size, prelude, host</td>
 <td>–</td>
-<td>画面から頼まれる短い仕事のスレッド（画面は 2 つで作る）。<code>Post</code>（仕事を始める）・<code>Poll</code>（終わった仕事の onDone を画面のスレッドで呼び、残りの数を返す。onDone の例外の受け手を渡せる）・<code>Close</code></td>
+<td>画面から頼まれる短い仕事のスレッド（画面は 2 つで作る）。<code>Post</code>（仕事を始める。失敗は想定内の印と、頼んだ所を渡せる）・<code>Poll</code>（終わった仕事の onDone を画面のスレッドで呼び、残りの数を返す。onDone の例外の受け手と、仕事の失敗（型・場所・スタックの付いた記録。<code>getJobFailureRecord</code>）の受け手を渡せる）・<code>Close</code></td>
 <td>startJob（<code>shell.ps1</code>）</td>
 </tr>
 <tr>
 <td><code>newSearchService</code> / <code>SearchService</code></td>
 <td>libPath, cache, workers</td>
 <td><code>SearchService</code></td>
-<td>検索の司令のスレッド（画面を開いている間 1 つ）。<code>Request</code>（前の要求を取り消して新しい要求を渡す。スレッドが止まっていれば作り直す）・<code>Export</code>（書き出しの要求を渡す。実行中の検索は取り消さない。作り直したときも、要求が持つ条件と本文インデックスのファイルの一覧で上限を超えた分を照合し直せる）・<code>Cancel</code>・<code>IsRunning</code>・<code>GetFailure</code>・<code>Close</code>（5 秒待って止まらなければスレッドを止める）</td>
+<td>検索の司令のスレッド（画面を開いている間 1 つ）。<code>Request</code>（前の要求を取り消して新しい要求を渡す。スレッドが止まっていれば作り直す）・<code>Export</code>（書き出しの要求を渡す。実行中の検索は取り消さない。作り直したときも、要求が持つ条件と本文インデックスのファイルの一覧で上限を超えた分を照合し直せる）・<code>Cancel</code>・<code>IsRunning</code>・<code>GetFailure</code>（止まった理由の文）・<code>GetFailureRecord</code>（止まった理由の、型・場所・スタックの付いた記録）・<code>Close</code>（5 秒待って止まらなければスレッドを止める）</td>
 <td>画面</td>
 </tr>
 <tr>

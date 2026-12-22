@@ -4601,6 +4601,11 @@
 <td>コミットメッセージの 1 行目・PR と Issue のタイトルが Conventional Commits の形かを確かめる。commit-msg フックと CI（<code>title.yml</code>）が使う</td>
 </tr>
 <tr>
+<td><code>tools/apply_pr_labels.ps1</code>・<code>tools/commit_message_rules.ps1</code>・<code>tools/pr_labels_gh.ps1</code></td>
+<td>開発用</td>
+<td>PR のタイトルの型から、リリースノートの分類のラベルを付け外しする（CI の <code>label.yml</code>）。型とラベルの対応・タイトルの形の判定は <code>commit_message_rules.ps1</code> にまとめ、<code>check_commit_message.ps1</code> も使う。gh を呼ぶところは <code>pr_labels_gh.ps1</code></td>
+</tr>
+<tr>
 <td><code>tools/check_signoff.ps1</code></td>
 <td>開発用</td>
 <td>コミットに作者の <code>Signed-off-by</code> があるかを確かめる。commit-msg フックと CI（<code>test.yml</code>）が使う</td>
@@ -4683,7 +4688,7 @@
 <tr>
 <td><code>.github/workflows/</code></td>
 <td>開発用</td>
-<td>CI（<code>test.yml</code>・<code>title.yml</code>・<code>docs.yml</code>・<code>codeql.yml</code>・<code>scorecard.yml</code>）、画面のスモークテスト（<code>gui.yml</code>）、毎日 1 回のテスト（<code>nightly.yml</code>）、性能の計測（<code>perf.yml</code>・<code>gram.yml</code>）・速さの回帰テスト（<code>perf-check.yml</code>）と配布物の公開（<code>release.yml</code>）（<a href="../../testing/ci/">CI</a>）</td>
+<td>CI（<code>test.yml</code>・<code>title.yml</code>・<code>label.yml</code>・<code>docs.yml</code>・<code>codeql.yml</code>・<code>scorecard.yml</code>）、画面のスモークテスト（<code>gui.yml</code>）、毎日 1 回のテスト（<code>nightly.yml</code>）、性能の計測（<code>perf.yml</code>・<code>gram.yml</code>）・速さの回帰テスト（<code>perf-check.yml</code>）と配布物の公開（<code>release.yml</code>）（<a href="../../testing/ci/">CI</a>）</td>
 </tr>
 <tr>
 <td><code>.github/codecov.yml</code></td>

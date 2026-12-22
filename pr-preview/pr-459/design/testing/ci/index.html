@@ -4420,10 +4420,11 @@
 
 
 <h1 id="ci">CI<a class="headerlink" href="#ci" title="Permanent link">&para;</a></h1>
-<p>扱うこと: GitHub Actions のワークフロー一覧（test・title・docs・codeql・scorecard・gui・nightly・perf-check・release・restricted）と、それぞれの必須チェックの内容。扱わないこと: 性能の計測（<a href="../perf/">性能とリソースの計測のしかた</a>）、速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）、コミット前のフック（<a href="../pre-commit/">コミット前に動く検査</a>）。先に読むページ: <a href="../run/">テストの実行</a>。</p>
+<p>扱うこと: GitHub Actions のワークフロー一覧（test・title・label・docs・codeql・scorecard・gui・nightly・perf-check・release・restricted）と、それぞれの必須チェックの内容。扱わないこと: 性能の計測（<a href="../perf/">性能とリソースの計測のしかた</a>）、速さの回帰テスト（<a href="../perf-check/">速さの回帰テストと上限の決め方</a>）、コミット前のフック（<a href="../pre-commit/">コミット前に動く検査</a>）。先に読むページ: <a href="../run/">テストの実行</a>。</p>
 <pre class="mermaid"><code>flowchart TD
     C["コミット・PR"] --&gt; T["test.yml&lt;br&gt;test → pr-comment"]
     C --&gt; TI["title.yml&lt;br&gt;pr-title・issue-title → pr-comment"]
+    C --&gt; L["label.yml&lt;br&gt;label"]
     C --&gt; D["docs.yml&lt;br&gt;changes・build → pr-comment（ほか publish）"]
     C --&gt; CQ["codeql.yml&lt;br&gt;analyze → pr-comment"]
     C --&gt; PCK["perf-check.yml&lt;br&gt;search・ingest → pr-comment"]
@@ -4457,6 +4458,13 @@
 <td>○（<code>pr-title</code>）</td>
 </tr>
 <tr>
+<td><code>label.yml</code></td>
+<td><code>label</code></td>
+<td>PR の作成・タイトルの編集・reopen（<code>pull_request_target</code>。フォークの PR も）</td>
+<td>タイトルの型から、リリースノートの分類のラベルを付け外しする</td>
+<td>–</td>
+</tr>
+<tr>
 <td><code>docs.yml</code></td>
 <td><code>docs</code>（ほかに <code>changes</code>・<code>publish</code>・<code>pr-comment</code>）</td>
 <td>PR、main で設計書が変わったとき</td>
@@ -4486,9 +4494,9 @@
 </tr>
 <tr>
 <td><code>gui.yml</code></td>
-<td><code>gui-smoke</code>（ほか手動の <code>gui-repeat</code>）</td>
+<td><code>gui-smoke</code>・<code>gui-perf</code>・<code>gui-perf-summary</code>（ほか手動の <code>gui-repeat</code>）</td>
 <td><code>nightly.yml</code> からの呼び出し、手動</td>
-<td>本物の画面を windows ランナーで開き、画面遷移（<a href="../gui-smoke/">画面のスモークテスト</a>）を UI オートメーションで確かめる</td>
+<td>本物の画面を windows ランナーで開き、画面遷移（<a href="../gui-smoke/">画面のスモークテスト</a>）を UI オートメーションで確かめる。画面のもっさりの場面（<a href="../gui-smoke/#画面のもっさりの場面">画面のもっさりの場面</a>）を 5 回測り、Summary に表を書く</td>
 <td>–</td>
 </tr>
 <tr>
@@ -4569,8 +4577,63 @@
 <li>起動の速い ubuntu のランナーで <code>pwsh</code>（PowerShell 7）を使う。そのため <code>tools/check_commit_message.ps1</code> は 5.1 と 7 の両方で動くように書く</li>
 <li>Dependabot の PR も同じ形にする（<code>.github/dependabot.yml</code> の <code>commit-message</code>。<code>ci(deps): bump ...</code> <code>build(deps): bump ...</code>）</li>
 </ul>
+<p><strong><code>label.yml</code>（PR のラベルを自動で付ける）</strong></p>
+<p>PR のタイトルの型から、リリースノートの分類（<code>.github/release.yml</code>）のラベルを <code>tools/apply_pr_labels.ps1</code> で付け外しする。型とラベルの対応は <code>tools/commit_message_rules.ps1</code> の <code>$typeRules</code> の 1 か所だけに書き、<code>check_commit_message.ps1</code> が出す型の一覧の説明もこの表から作る。</p>
+<table>
+<thead>
+<tr>
+<th>型</th>
+<th>ラベル</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>feat</code>・<code>perf</code></td>
+<td><code>enhancement</code></td>
+</tr>
+<tr>
+<td><code>fix</code></td>
+<td><code>bug</code></td>
+</tr>
+<tr>
+<td><code>docs</code></td>
+<td><code>documentation</code></td>
+</tr>
+<tr>
+<td><code>refactor</code>・<code>test</code>・<code>style</code>・<code>build</code>・<code>ci</code>・<code>chore</code></td>
+<td><code>internal</code></td>
+</tr>
+<tr>
+<td><code>revert</code></td>
+<td>自動では付けない（取り消した PR と同じラベルをメンテナが付ける）</td>
+</tr>
+<tr>
+<td><code>!</code> 付き（どの型でも）</td>
+<td>上に加えて <code>breaking</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>触るのは <code>enhancement</code>・<code>bug</code>・<code>documentation</code>・<code>internal</code>・<code>breaking</code> だけ。</strong> ほかのラベル（<code>dependencies</code>・<code>perf-check</code>・<code>windows-*</code> など）は付けも外しもしない。型を変えたら古い型のラベルを外し、<code>!</code> を外したら <code>breaking</code> を外す。<code>revert</code> では型のラベルに触らず、<code>breaking</code> だけを決める</li>
+<li><strong>タイトルの形が違う・git が自動で作るタイトル（GitHub の取り消しの PR の <code>Revert "..."</code> など）では何もしない。</strong> 形は <code>title.yml</code> の <code>pr-title</code> が止める</li>
+<li><strong>間違っていればメンテナが直す。</strong> 動くのは PR の作成・reopen と、タイトルを変えたときだけ（<code>edited</code> のうち <code>github.event.changes.title</code> があるとき）。本文の編集では動かないので、直したラベルを戻さない。reopen ではタイトルの型どおりに付け直すため、メンテナが直したラベルが戻ることがある（そのときはもう一度直す）</li>
+<li><strong>付け外しの直前に、PR の今のラベルを読み直す</strong>（<code>GET /repos/{owner}/{repo}/issues/{番号}/labels</code>）。イベントに載っているラベルはイベントの時点のもので、前の実行が付けたラベルを含まないため（たとえば <code>feat</code> で作ってすぐ <code>fix</code> に変えると、前の実行が付けた <code>enhancement</code> を見落として <code>bug</code> と両方が残る）</li>
+<li><strong>大文字・小文字を区別せずに比べる。</strong> GitHub のラベルの名前は大文字・小文字を区別しないため。外すときは付いている名前のまま外す</li>
+<li><strong>外すラベルが既に無い（404）ときは、注意を出して続ける。</strong> ほかの実行・メンテナが先に外したとき。それ以外の失敗は、ジョブを失敗にする</li>
+<li><strong>Dependabot の PR は外す。</strong> Dependabot が <code>dependencies</code> を付ける（<code>build(deps)</code>・<code>ci(deps)</code> に <code>internal</code> を足さない）</li>
+<li><strong>必須チェックにしない。</strong> ラベルはマージの可否に関係しない</li>
+<li><strong><code>pull_request_target</code> で動かす。</strong> <code>pull_request</code> ではフォークの PR のトークンが読み取りだけになり、ラベルを付けられないため。<code>pull_request_target</code> は書き込みのトークンで動くので、次を守る</li>
+<li>PR のコードは取り出さず、動かさない。既定のブランチ（<code>github.event.repository.default_branch</code>）から <code>tools/apply_pr_labels.ps1</code>・<code>tools/commit_message_rules.ps1</code>・<code>tools/pr_labels_gh.ps1</code> だけを取り出す（<code>sparse-checkout</code>・<code>persist-credentials: false</code>）</li>
+<li>タイトルは信頼できない入力のため、式で <code>run</code> に埋め込まず環境変数で渡す</li>
+<li>ワークフロー全体の権限は <code>contents: read</code> だけにし、<code>pull-requests: write</code> は <code>label</code> ジョブだけに付ける</li>
+<li>読み書きは <code>gh api</code> で REST の issues のラベルの口（<code>GET</code>・<code>POST /repos/{owner}/{repo}/issues/{番号}/labels</code>・<code>DELETE .../labels/{名前}</code>）を呼ぶ（<code>tools/pr_labels_gh.ps1</code>）。トークンは <code>GITHUB_TOKEN</code></li>
+<li><strong>この道具を変える PR では、その PR の実行で動くのは既定のブランチ（main）の版になる。</strong> <code>pull_request_target</code> は既定のブランチのワークフローと道具で動くため。変えた道具が効くのは main に入ってから</li>
+<li>PR ごとに 1 本だけ動かす（<code>concurrency</code>。グループは <code>label-&lt;番号&gt;</code>）。動いている実行は取り消さず（<code>cancel-in-progress: false</code>）、終わってから次を動かす。待っている実行は、GitHub の決まりで最新の 1 本だけが残る。取り消すと、ラベルを付け終えたところで止まった実行の分が残るため（今のラベルを読み直すので、残っても次の実行が外すが、途中で止めないほうが分かりやすい）</li>
+<li><code>GITHUB_TOKEN</code> で付けたラベルは、ほかのワークフローを起動しない（GitHub の決まり）。<code>perf-check.yml</code> の <code>labeled</code> も動かない</li>
+<li>起動の速い ubuntu のランナーで <code>pwsh</code> を使う。そのため <code>tools/apply_pr_labels.ps1</code> も 5.1 と 7 の両方で動くように書く</li>
+</ul>
 <p><strong><code>gui.yml</code>（画面のスモークテスト）</strong></p>
-<p>本物の画面（WPF）を windows ランナーで別のプロセスとして開き、UI オートメーションで、起動・タブ・検索・インデックスの追加から作成・ワークスペースの変更・閉じるまでを動かす（<code>tests/gui/*.Tests.ps1</code>、タグ <code>Gui</code>。何を動かすかは <a href="../gui-smoke/">画面のスモークテスト</a>）。ジョブは <code>gui-smoke</code> 1 つで、<code>.\tests\run.ps1 -Tag Gui</code> を流す。</p>
+<p>本物の画面（WPF）を windows ランナーで別のプロセスとして開き、UI オートメーションで、起動・タブ・検索・インデックスの追加から作成・ワークスペースの変更・閉じるまでを動かす（<code>tests/gui/*.Tests.ps1</code>、タグ <code>Gui</code>。何を動かすかは <a href="../gui-smoke/">画面のスモークテスト</a>）。画面遷移を確かめるジョブは <code>gui-smoke</code> 1 つで、<code>.\tests\run.ps1 -Tag Gui</code> を流す。</p>
 <ul>
 <li><strong><code>test.yml</code> には入れない。</strong> <code>test.yml</code> は <code>release.yml</code> から呼ばれ、release は test を待つため、画面のテストが不安定なときにリリースまで止まる。別のワークフローにすれば <code>test</code> と並んで動き、<code>test</code> の時間も延びない</li>
 <li><strong>PR・main への push では動かさない。</strong> 1 回に 12〜16 分かかるため、毎日 1 回 <code>nightly.yml</code> から呼ぶ（<code>workflow_call</code>）。PR で確かめたいときは、PR のブランチを選んで手で動かす（<code>workflow_dispatch</code>。<code>gui-repeat</code> も一緒に動くので、<code>repeat</code> を小さくする）</li>
@@ -4581,6 +4644,7 @@
 <li>落ちたときの材料（画面の画像・写した先の <code>gui_error_log.txt</code>・<code>indexing_log.txt</code>・窓の一覧）は、成否にかかわらず成果物 <code>gui-smoke-results</code>（<code>work/test/gui/&lt;場面&gt;/</code>）として保存する</li>
 <li><strong>稀な落ち方の率は <code>gui-repeat</code> で測る。</strong> <code>gui.yml</code> の <code>gui-repeat</code> は、画面を閉じる場面と起動失敗の記録のテスト（入力 <code>paths</code> の既定の 4 ファイル）を <code>repeat</code> 回（既定 50、上限 50）、5 本の matrix（<code>shard</code>）に分けて流す。1 本は <code>repeat / 5</code> 回で、<code>timeout-minutes</code> は 90。途中で落ちても続け、回ごとに「成功・終了コード 5・閉じない・記録の待ち切れ・そのほか」を数え、集計の job（<code>gui-repeat-summary</code>）が Summary に表で書く。落ちた回の材料は成果物 <code>gui-repeat-&lt;shard&gt;</code> に残る。手動（<code>workflow_dispatch</code>）のときだけ動き、毎日の <code>gui-smoke</code> は変えない（手動で呼ぶと <code>gui-smoke</code> も一緒に動く）。測っている間に push すると <code>concurrency</code> で取り消されるので、push しない</li>
 <li><strong>落ちたときの再実行は 1 回まで。</strong> 2 回続けて同じ段階で落ちたら、偶然ではなく直すものとして扱う（画面の文言を変えたときは、探している文言のテストを直す）</li>
+<li><strong>画面のもっさりの場面は <code>gui-perf</code> で測る。</strong> <code>.\tests\run.ps1 -Tag GuiPerf</code>（<code>tests/gui/sluggish.Tests.ps1</code>）を、5 本の matrix（<code>run</code>）で並べて流す（1 ジョブで 5 回は時間の上限を超えるため）。1 本の <code>timeout-minutes</code> は 60。合否の上限は置かず、場面ごとの JSON を成果物 <code>gui-perf-&lt;回&gt;</code> に残すだけで、落ちるのは機能の失敗だけ。集計の job（<code>gui-perf-summary</code>。ubuntu の <code>pwsh</code>）が <code>tools/perf/summarize_gui_perf.ps1</code> で、場面ごとの 5 回の最小〜最大と、5 つの操作の内訳の表を Summary に書く。毎日の呼び出しと手動の両方で動く。手動で入力 <code>perf_only</code> を 1 にすると、<code>gui-smoke</code>・<code>gui-repeat</code> を動かさずに計測だけを流す（直す PR は、そのブランチでこれを 1 回流す）</li>
 <li><strong>S6 も手元で流す。</strong> 既定のワークスペースは環境変数 <code>TEBUNKO_DEFAULT_WORKSPACE</code> で差し替えた場所で画面を起動するため、利用者の既定のワークスペースには触れない</li>
 <li>ツールは <code>scripts/</code> を <code>$TestDrive</code> に写して起動し、設定ファイルもワークスペースも写した先に置く。作業ツリーの <code>setting.config</code>・<code>work\index</code>、<code>%LOCALAPPDATA%\tebunko</code>、<code>Documents\tebunko_ws</code> が、流す前後で変わらないことも各場面で確かめる</li>
 </ul>
@@ -4589,7 +4653,7 @@
 <ul>
 <li><code>check</code> … 前に成功した <code>nightly.yml</code> の実行のコミットと main が同じなら、流さない（Summary に書く）。手動のときは必ず流す</li>
 <li><code>test</code> … <code>test.yml</code> を呼ぶ（全部のテスト・カバレッジの下限・Codecov への送信・全体の静的解析）。<code>test.yml</code> の <code>pr-comment</code> ジョブが <code>pull-requests: write</code> を求めるため、呼ぶ側でも許可する（<code>release.yml</code> と同じ）。秘密の値（<code>CODECOV_TOKEN</code>）は <code>secrets: inherit</code> で渡す</li>
-<li><code>gui</code> … <code>gui.yml</code> を呼ぶ（画面のスモークテスト）。<code>test</code> と並んで動く</li>
+<li><code>gui</code> … <code>gui.yml</code> を呼ぶ（画面のスモークテストと、画面のもっさりの場面の計測）。<code>test</code> と並んで動く。計測（<code>gui-perf</code>）は上限と比べないが、機能の失敗は <code>gui</code> の失敗になる</li>
 <li><code>notify</code> … <code>test</code>・<code>gui</code> のどちらかが失敗したら、Discord に、どれが失敗したかと実行へのリンクを知らせる。Webhook の URL はリポジトリの Secrets の <code>DISCORD_WEBHOOK_URL</code> に置き、式で <code>run</code> に埋め込まず環境変数で渡す。無ければ知らせずに Summary に書く</li>
 <li>同じ時に 2 つは動かさない（<code>concurrency</code>。取り消さずに待つ）</li>
 </ul>
@@ -4608,7 +4672,7 @@
 <p><strong>結果を PR のコメントに書く（<code>pr-comment</code> ジョブ）</strong></p>
 <p>test・title・docs・codeql・perf-check の 5 つのワークフローは、どれも自分の確認のジョブに続けて <code>pr-comment</code> ジョブを持つ。共有の複合アクション <code>.github/actions/pr-comment</code>（中身は <code>tools/pr_checks_comment.ps1</code> を呼ぶだけ）を使い、<strong>そのワークフロー自身の結果</strong>（成功・失敗・取り消し・スキップ）と実行へのリンクを PR のコメントに書く・書き換える。結果を 1 つのコメントにまとめる集約ワークフローは無い。個別のワークフローをやり直しても、そのワークフロー自身のコメントだけが書き換わる。</p>
 <ul>
-<li><strong><code>pull_request_target</code> は使わない。</strong> <code>pr-comment</code> ジョブは、ほかのジョブと同じ <code>pull_request</code> のワークフロー実行の中にある。PR のコードを動かすジョブ（<code>test</code>・<code>build</code> など）とは分け、複合アクションを呼ぶ前に、既定のブランチ（<code>github.event.repository.default_branch</code>）の内容で <code>tools/pr_checks_comment.ps1</code> と <code>.github/actions/pr-comment/</code> だけを改めて checkout する。ローカルの複合アクションは、呼ぶ時点で作業ツリーに置かれている内容で動くため、PR のブランチの内容のままにしておくと、PR で書き換えた道具・アクションが <code>pull-requests: write</code> の権限で動いてしまう。これを避けるための守りで、効く範囲は限られる（フォークの PR のトークンはそもそも読み取りだけで、同じリポジトリのブランチからの PR はワークフローの YAML 自体を書き換えられるため）。権限をジョブ単位に絞ることなどと重ねた多重の守りの 1 つ</li>
+<li><strong><code>pull_request_target</code> は使わない</strong>（ラベルを付ける <code>label.yml</code> は別のワークフローで、上の「<code>label.yml</code>」の守りのもとで使う）。<code>pr-comment</code> ジョブは、ほかのジョブと同じ <code>pull_request</code> のワークフロー実行の中にある。PR のコードを動かすジョブ（<code>test</code>・<code>build</code> など）とは分け、複合アクションを呼ぶ前に、既定のブランチ（<code>github.event.repository.default_branch</code>）の内容で <code>tools/pr_checks_comment.ps1</code> と <code>.github/actions/pr-comment/</code> だけを改めて checkout する。ローカルの複合アクションは、呼ぶ時点で作業ツリーに置かれている内容で動くため、PR のブランチの内容のままにしておくと、PR で書き換えた道具・アクションが <code>pull-requests: write</code> の権限で動いてしまう。これを避けるための守りで、効く範囲は限られる（フォークの PR のトークンはそもそも読み取りだけで、同じリポジトリのブランチからの PR はワークフローの YAML 自体を書き換えられるため）。権限をジョブ単位に絞ることなどと重ねた多重の守りの 1 つ</li>
 <li><strong>この道具・複合アクションを変える PR では、その PR の CI で動くのは既定のブランチ（main）の版になる。</strong> 新しく作った PR では main にまだ無いため <code>pr-comment</code> ジョブが「Can't find 'action.yml'」で失敗する（必須チェックではないのでマージは止まらない）。入力を足したときも、main に入るまでその PR の CI では効かない</li>
 <li><strong><code>pull-requests: write</code> は <code>pr-comment</code> ジョブだけに付ける。</strong> ワークフロー全体には広げず、ほかのジョブ・ステップは今までどおり読み取りだけにする</li>
 <li><strong>フォークの PR では書けないことがある。</strong> <code>pull_request</code> イベントはフォークからの PR では読み取り専用のトークンになり、コメントの作成・書き換えが 403 になる。<code>tools/pr_checks_comment.ps1</code> はこれを例外にせず、警告を出すだけでジョブを失敗にしない。結果は常に（書けたかどうかに関わらず）Actions の Summary に書くため、フォークの PR でも結果は見える</li>

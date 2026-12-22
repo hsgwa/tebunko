@@ -5045,8 +5045,20 @@
 </tr>
 </tbody>
 </table>
+<p>裏の仕事（<code>startJob</code> で別のスレッドに出した仕事・検索の司令のスレッド）の失敗は、次のようにする。</p>
 <ul>
-<li><code>catch</code> は、次のどれかにする。投げ直す／想定外として知らせる／想定内として知らせる／理由を値（<code>$null</code> か理由の文）で返して、呼び出し側が知らせる／理由を注釈に書いて無視する。<code>Write-Verbose</code>・<code>Write-Debug</code> は記録にならない（どの起動口も出す設定にしないので、どこにも出ない）。記録のつもりで書かない。</li>
+<li>仕事が例外を投げた・止めない誤りを書いて終わったときは、<code>BackgroundQueue.Poll</code> が型・文・場所・スタックの付いた記録（<code>ScriptStackTrace</code> が空でない、例外の鎖の最も内側の記録。止めない誤りは最初の記録）を取り出し、<code>onDone</code> より前に <code>reportBackgroundFailure</code> へ渡す。記録は <code>gui_error_log.txt</code> に <code>[裏の仕事]</code> の見出しで残し、ステータスもダイアログも出さない（利用者への知らせは、その仕事の <code>onDone</code> が持つ）。文脈は、仕事のスクリプトブロックを書いた所（<code>&lt;ファイル名&gt;:&lt;行&gt;</code>）。</li>
+<li>同じ例外（型・文・場所が同じ）は、60 秒に 1 回まで記録する。抑えの状態は、画面側の <code>safeQuiet</code> のものと分けて持つ（裏の記録が、画面側の同じ例外の記録を抑えないため）。</li>
+<li><code>onDone</code> に渡す <code>$errorText</code> の文面は変えない（止めない誤りは最初の記録の文、例外は鎖の最も内側の例外の文）。</li>
+<li>受け口（記録）が失敗しても、<code>onDone</code> は呼ぶ。受け口を守る <code>try</code> は状態層の <code>Poll</code> に置き、画面層に空の <code>catch</code> を足さない。</li>
+<li>失敗を <code>throw</code> で返して <code>onDone</code> が知らせる仕事（届かない場所・書けないファイルなど）は、<code>startJob</code> に <code>-expectedFailure</code> を付けて記録から外す。印を付けた仕事では、コードの誤りで起きた例外も記録に残らない。印を付けるのは、想定内の失敗を <code>throw</code> で返す仕事だけにする。</li>
+<li><code>onDone</code> で同じ例外をもう一度記録しない（<code>$errorText</code> から <code>ErrorRecord</code> を作り直すと、場所とスタックの無い記録が二重に残る）。</li>
+<li>
+<p>検索の司令のスレッドが止まったときは、呼ぶ所（検索・書き出しの受け取り）が <code>SearchService.GetFailureRecord()</code> を <code>reportBackgroundFailure "検索の司令"</code> に 1 回渡す。</p>
+</li>
+<li>
+<p><code>catch</code> は、次のどれかにする。投げ直す／想定外として知らせる／想定内として知らせる／理由を値（<code>$null</code> か理由の文）で返して、呼び出し側が知らせる／理由を注釈に書いて無視する。<code>Write-Verbose</code>・<code>Write-Debug</code> は記録にならない（どの起動口も出す設定にしないので、どこにも出ない）。記録のつもりで書かない。</p>
+</li>
 <li>例外を捕まえるのは、「集める → 判断層に聞く → 当てる」の「集める」の段にする。失敗は値にして判断層に渡し、判断層が「何を・どこに・どの文で出すか」を返す。必ず最後まで進める後始末（閉じる処理・ワークスペースの移動の終わり）は別で、1 行ずつ握ってよい。</li>
 <li>ハンドラ（イベント・タイマー）の本体は、全部の文を <code>safe { }</code> か <code>safeQuiet { }</code> の中に書く。守りの無いハンドラの失敗は、書き方によって動きが違う。タイマーの Tick は、例外を 1 回投げると二度と来なくなる。閉じ込め（<code>GetNewClosure</code>）のハンドラは、何も知らせずに次の文へ進む。<ul>
 <li><code>safe</code> は、利用者が始めた操作と、その続きに使う。起きるたびに知らせる。続きは、1 回で止まる待ちのタイマー（プレビューの待ち・絞り込みの待ち）と、裏の仕事の終わりの処理（<code>onDone</code>。<code>pollBackgroundQueue</code> が 1 件ずつ受ける）。</li>
@@ -5075,7 +5087,7 @@
 </thead>
 <tbody>
 <tr>
-<td>想定外の例外と、いつも残したい注意（高速化モジュールが使えない・タイマーの始め直しなど）</td>
+<td>想定外の例外と、いつも残したい注意（高速化モジュールが使えない・タイマーの始め直しなど）と、裏の仕事の失敗（<code>reportBackgroundFailure</code>）</td>
 <td>ワークスペースの <code>gui_error_log.txt</code>（<code>writeErrorLog</code>）</td>
 <td>いつも</td>
 </tr>
@@ -5122,8 +5134,8 @@
 </tr>
 <tr>
 <td><code>裏の仕事</code></td>
-<td>画面の外のスレッドで動かした仕事の失敗</td>
-<td>今は使う所が無い（受け付ける値と意味だけを決めている）</td>
+<td>画面の外のスレッドで動かした仕事の失敗（上の<a href="#失敗の扱い">失敗の扱い</a>の裏の仕事）</td>
+<td>裏の仕事が投げた例外・書いた止めない誤り（<code>reportBackgroundFailure</code>）・検索の司令のスレッドが止まった・gram 索引を作れなかったインデックス</td>
 </tr>
 </tbody>
 </table>

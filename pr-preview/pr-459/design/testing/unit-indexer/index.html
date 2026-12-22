@@ -4547,7 +4547,7 @@
 </tr>
 <tr>
 <td><code>BackgroundQueue</code></td>
-<td>終わった仕事の出力を onDone に渡す、失敗は errorText で渡す、終わっていない仕事の数、onDone の例外を受け手に渡して残りの仕事の onDone も呼ぶ、閉じると終わっていない仕事を止める</td>
+<td>終わった仕事の出力を onDone に渡す、失敗は errorText で渡す、終わっていない仕事の数、onDone の例外を受け手に渡して残りの仕事の onDone も呼ぶ、仕事の失敗（throw・止める誤り・無い関数・.NET の例外）の型・場所・スタックを onDone より前に受け口に渡す、失敗は想定内の印の仕事は渡さない、受け口が投げても onDone を呼ぶ、閉じると終わっていない仕事を止める</td>
 </tr>
 <tr>
 <td><code>newSearchRequest</code> / <code>invokeSearchRequest</code></td>

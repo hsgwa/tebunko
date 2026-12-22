@@ -4465,6 +4465,10 @@
 <td>形が合うタイトルを通し、違うものを止める、git が自動で作るメッセージは調べない、コメント行と空行を飛ばして最初の行を調べる、CRLF のファイル、空のメッセージは通す</td>
 </tr>
 <tr>
+<td><code>apply_pr_labels.ps1</code>・<code>commit_message_rules.ps1</code> の <code>getLabelChanges</code>・<code>pr_labels_gh.ps1</code></td>
+<td>型ごとのラベル（<code>revert</code> は付けない）、<code>!</code> で <code>breaking</code>、型を変えたら古い型のラベルを外す、<code>!</code> を外したら <code>breaking</code> を外す、自動で扱わないラベル（<code>dependencies</code>・<code>perf-check</code> など）に触らない、大文字・小文字を区別しない、形が違う・git が自動で作るタイトルでは何もしない、自動で扱うラベルが <code>.github/release.yml</code> の分類にある、今のラベルの JSON（空・1 つ・複数）を読む。gh を Mock して、今のラベルを GET で読み直すこと、付けるラベルを 1 回の POST（<code>-f labels[]=...</code>）にまとめること、失敗で止めること、外すときの 404 は注意だけで続けること</td>
+</tr>
+<tr>
 <td><code>check_signoff.ps1</code></td>
 <td>作者の <code>Signed-off-by</code> があり、ほかの <code>Signed-off-by:</code> の行（山かっこ無し・後ろに文字が続く・山かっこが 2 つ・名前だけの行を含む）が無ければ通す、無い・作者の形でない行が 1 つでもあれば止める（出力に違う行のメールアドレスは出さず、<code>-Range</code> は SHA だけ）、コメント行と <code>git commit -v</code> の差分の中は数えない、マージコミット・bot は調べない</td>
 </tr>
