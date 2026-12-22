@@ -4572,7 +4572,7 @@
 </tr>
 <tr>
 <td><code>tests/gui/</code></td>
-<td>画面のスモークテスト（<code>gui_helpers</code>＝共通の関数、<code>smoke</code>・<code>index</code>・<code>search</code>・<code>settings</code>・<code>leftover</code>・<code>leftover_real</code>＝場面。タグ <code>Gui</code>。<a href="../gui-smoke/">画面のスモークテスト</a>）</td>
+<td>画面のスモークテスト（<code>gui_helpers</code>＝共通の関数、<code>smoke</code>・<code>index</code>・<code>search</code>・<code>settings</code>・<code>leftover</code>・<code>leftover_real</code>＝場面。タグ <code>Gui</code>。<a href="../gui-smoke/">画面のスモークテスト</a>）。<code>sluggish</code> は画面のもっさりの場面の計測（タグ <code>GuiPerf</code>。<a href="../gui-smoke/#画面のもっさりの場面">画面のもっさりの場面</a>）</td>
 </tr>
 <tr>
 <td><code>tests/tools/</code></td>
@@ -4679,7 +4679,7 @@
 </tr>
 <tr>
 <td><code>runner</code></td>
-<td><code>tests/run.ps1</code> が、実行したテストが 0 件なら失敗にすること、<code>powershell.exe -File</code> で渡したカンマ区切りのタグを分けて受け取ること、<code>Gui</code> を既定では流さず <code>-Tag Gui</code> と <code>-All</code> では流すこと</td>
+<td><code>tests/run.ps1</code> が、実行したテストが 0 件なら失敗にすること、<code>powershell.exe -File</code> で渡したカンマ区切りのタグを分けて受け取ること、<code>Gui</code> を既定では流さず <code>-Tag Gui</code> と <code>-All</code> では流すこと、<code>GuiPerf</code> を既定・<code>-All</code>・<code>-Tag Gui</code> では流さず <code>-Tag GuiPerf</code> でだけ流すこと</td>
 </tr>
 <tr>
 <td><code>safety</code></td>
@@ -4760,6 +4760,12 @@
 <td>しない（<code>-Tag Gui</code>・<code>-All</code> で実行。CI は <code>gui.yml</code>）</td>
 </tr>
 <tr>
+<td><code>GuiPerf</code></td>
+<td>画面のもっさりの場面の計測（<code>tests/gui/sluggish.Tests.ps1</code>。<a href="../gui-smoke/#画面のもっさりの場面">画面のもっさりの場面</a>）。合否の上限は置かず、値を残すだけ</td>
+<td>不要（Windows の画面が要る）</td>
+<td>しない（<code>-All</code> でも実行しない。CI の <code>gui.yml</code> の <code>gui-perf</code> が <code>-Tag GuiPerf</code> で流す）</td>
+</tr>
+<tr>
 <td><code>Slow</code></td>
 <td>時間のかかるもの（検索・本文インデックスの作成・取り込みの速さの回帰テスト。<code>tests/tools/perf_*.Tests.ps1</code>。<a href="../perf-check/"><code>perf-check.yml</code></a>）</td>
 <td>検索の側は tebunko-perfdata（データを作るスクリプトのリポジトリ）が要る</td>
@@ -4774,7 +4780,7 @@
 </tbody>
 </table>
 <p>実行は <code>tests/run.ps1</code> から行う。</p>
-<div class="highlight"><pre><span></span><code>.\tests\run.ps1              既定（Unit・Io・Meta。Office・Slow・Gui・Manual は外す）
+<div class="highlight"><pre><span></span><code>.\tests\run.ps1              既定（Unit・Io・Meta。Office・Slow・Gui・GuiPerf・Manual は外す）
 .\tests\run.ps1 -Tag Unit    速い確認だけ
 .\tests\run.ps1 -All         Office・Slow・Gui も含める（Office と、tebunko-perfdata が必要。Gui は画面を開くので、操作しないで待つ）
 .\tests\run.ps1 -Tag Slow    Slow だけ（手元で 3〜4 分ずつ。下の「`perf-check.yml`」）

@@ -4854,7 +4854,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 </tr>
 </tbody>
 </table>
-<p>制限言語モード（AppLocker・WDAC が強制する場合）では、DLL を使わずに PowerShell だけで動きます。このときは知らせを出しません（AppLocker で確かめた。下の「制限のある環境」）。DLL を使えるかを決める処理そのものが失敗したときも知らせは出さず、<code>gui_error_log.txt</code> に「高速化モジュールの状態を確認できませんでした（起動時）」の見出しで書きます。</p>
+<p>制限言語モード（AppLocker・WDAC が強制する場合）では、DLL を使わずに PowerShell だけで動きます。このときは知らせを出しません（AppLocker で確かめた。下の「制限のある環境」）。DLL を使えるかを決める処理そのものが失敗したときも知らせは出さず、<code>gui_error_log.txt</code> に <code>[裏の仕事]</code> の見出しで、例外の型・場所・スタックを書きます。</p>
 <h3 id="バージョン情報で確かめる">バージョン情報で確かめる<a class="headerlink" href="#バージョン情報で確かめる" title="Permanent link">&para;</a></h3>
 <p>画面左下の［バージョン情報］の「高速化モジュール：」の行には、知らせを出さない場合も含めて、いつも今の状態が出ます。</p>
 <table>

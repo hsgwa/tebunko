@@ -4112,6 +4112,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#画面のもっさりの場面" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        画面のもっさりの場面
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -4393,6 +4404,17 @@
     <span class="md-ellipsis">
       
         画面のスモークテスト
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#画面のもっさりの場面" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        画面のもっさりの場面
       
     </span>
   </a>
@@ -4926,7 +4948,7 @@
 <tbody>
 <tr>
 <td>元のファイルを開く（通常・読み取り専用・新規）、フォルダを開く、ログを開く、結果をファイルに出力、失敗したファイルのフォルダを開く</td>
-<td>行き先が外のアプリ（Office・エクスプローラー・メモ帳）。ランナーに Office が無く、手元では利用者の窓と区別しにくい</td>
+<td>行き先が外のアプリ（Office・エクスプローラー・メモ帳）。ランナーに Office が無く、手元では利用者の窓と区別しにくい（<a href="#画面のもっさりの場面">画面のもっさりの場面</a>の 7 は CSV に出力し、開いたメモ帳を PID で止めるが、速さを測るためで、出力の中身は確かめない）</td>
 <td><code>tests/tebunko/ui/open_source.Tests.ps1</code>（<code>Invoke-Item</code>・<code>Start-Process</code> を偽物にして確かめている）。<a href="../gui-tests/#画面の確認">画面の確認</a>の手の確かめ</td>
 </tr>
 <tr>
@@ -4951,7 +4973,7 @@
 </tr>
 <tr>
 <td>右クリックのメニューの項目を押すこと（コピーの内容）</td>
-<td>UI オートメーションではメニューの項目を押せない（行き先は結果の行の選択・プレビューと同じ。メニューの並びは <code>context_menu.Tests.ps1</code>）</td>
+<td>行き先は結果の行の選択・プレビューと同じで、コピーの内容は画面の外（クリップボード）。メニューの並びは <code>context_menu.Tests.ps1</code>。メニューキーで開いたメニューの項目は Invoke パターンで押せる（<a href="#画面のもっさりの場面">画面のもっさりの場面</a>の 18 が押している）が、スモークテストでは確かめない</td>
 <td><code>tests/tebunko/ui/open_source.Tests.ps1</code>（コピーの内容の単体テスト）。リリース前の手の確かめ</td>
 </tr>
 <tr>
@@ -4966,6 +4988,158 @@
 </tr>
 </tbody>
 </table>
+<h2 id="画面のもっさりの場面">画面のもっさりの場面<a class="headerlink" href="#画面のもっさりの場面" title="Permanent link">&para;</a></h2>
+<p>ヒットのあるファイルが多いときなどに画面が長く止まる操作を、本物の画面で測って値を残す（<a href="../../gui/responsiveness/#結果の表の作り直しの要件と方針">結果の表の作り直しの要件と方針</a> の方針 3「測ってから直す」）。スモークテストと同じ仕組み（<code>gui_helpers.ps1</code>）で動かすが、確かめるのは画面遷移ではなく、操作 1 回の止まりと、その内訳である。</p>
+<ul>
+<li>置き場所は <code>tests/gui/sluggish.Tests.ps1</code>、タグは <code>GuiPerf</code> だけ（<code>Gui</code> を付けない。両方付けると <code>-Tag GuiPerf</code> で <code>Gui</code> の除外が勝って 0 件になる。CI で 1 回に 10〜17 分かかり、<code>gui-smoke</code>（16〜17 分・上限 30 分）に足すと上限に収まらない）。<code>tests/run.ps1</code> は、既定でも <code>-All</code> でも外す</li>
+<li>流すのは CI の <code>gui.yml</code> のジョブ <code>gui-perf</code>（matrix で 5 本並べる）だけ。毎日の <code>nightly.yml</code> から呼ぶ。直す PR は、そのブランチで <code>gui.yml</code> を手で動かす（入力 <code>perf_only</code> を 1 にすると計測だけ）。速さは手元では測らない</li>
+<li><strong>合否の上限は置かない。</strong> 値を残すだけで、落ちるのは待ち切れ・画面の終了・部品が見つからないなどの機能の失敗だけ。上限は値を見てから、直す子ごとに決める</li>
+<li>1 場面 = 1 回の起動で、検索は 1 回。続けて測るのが自然な組（［すべて開く］→［すべて折りたたむ］、絞り込みの 1 文字 → 空にする）だけ、同じ起動で 2 つ測る</li>
+<li>止まりは <code>measureGuiActionStall</code>（操作のあと、UI オートメーションの問い合わせが待たされた一番長い時間 = 最長停止。操作から終わりまで = そろうまで）。終わりの見分けは、要約欄を 1 回だけ探して読むか、処理の記録（<code>TEBUNKO_TRACE=search,result,export,target</code>。<a href="../perf/#処理の記録traceと起動から最初の検索までの計測">処理の記録（trace）</a>）に操作の終わりの区切りが書かれたかで行い（<code>getGuiTraceCount</code>）、表の行はたどらない（たどると 1 回の問い合わせが重く、止まっていなくても止まりに見えるため）</li>
+<li>内訳は、閉じたあとに記録を読んで作る（<code>tools/perf/summarize_gui_perf.ps1</code> の <code>getGuiPerfBreakdown</code>）。区間は、同じスレッド・同じ区分・同じ処理の 1 つ前の区切りから、その区切りまで。同じ区切りが何度も出るもの（流し込みの 1 回ごと）は、回数・合計・1 回の最長にまとめる</li>
+<li>場面ごとに JSON（場面・最長停止・そろうまで・問い合わせの回数・内訳・実行機の CPU の型）を <code>work\test\gui-perf\&lt;回&gt;_&lt;番号&gt;.json</code> に書く（成果物 <code>gui-perf-&lt;回&gt;</code>。失敗の材料 <code>work\test\gui\</code> も同じ成果物に入る）。<code>gui-perf-summary</code> が 5 本の JSON を集め、場面ごとの 5 回の最小〜最大の表と、5 つの操作（流し込み・並べ替え・すべて開く・見出しを開く・出力）の内訳の表を Summary に書く。実行機の CPU で値が 1.3〜1.5 倍ずれるので、CPU の型ごとの回数も出す</li>
+<li>出力のあとに画面がメモ帳で開く。止めるのは、押す前に無かったプロセスのうち、窓の題名が出力のファイル名のものだけ（<code>$S.Extra</code> に入れて、PID で止める）</li>
+<li>手元で動きだけを確かめるときは、環境変数 <code>TEBUNKO_GUI_PERF_INDEXES</code> でファイルが多い形のインデックスの数を減らせる（既定 500）</li>
+</ul>
+<p><strong>データ</strong>（<code>BeforeAll</code> でその場で作る。リポジトリには入れない）</p>
+<table>
+<thead>
+<tr>
+<th>形</th>
+<th>中身</th>
+<th>要約欄の終わり</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ファイルが多い</td>
+<td>S13 と同じ。インデックス 500 件 × 同じ語を 1 行だけ含むファイル 19 件（9,500 ファイル・9,500 件）</td>
+<td><code>一致 9,500 件（9,500 ファイル）</code></td>
+</tr>
+<tr>
+<td>ヒットが多い</td>
+<td>インデックス 20 件 × 1 ファイル × 500 行に、999・1,000・1,001・2,500 行のファイルを 1 つずつ（別のインデックス）足す（24 ファイル・15,500 件）。1 ファイルの行の上限（1,000）の前後で「続き」の行の有無が分かれる</td>
+<td><code>一致 15,500 件（24 ファイル）</code></td>
+</tr>
+</tbody>
+</table>
+<p>どちらも検索結果の件数の上限を無し（<code>searchLimit</code> 0）にする。</p>
+<p><strong>場面</strong>（番号は Summary の表の番号）</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">#</th>
+<th>形</th>
+<th>操作</th>
+<th>終わりの見分け</th>
+<th>内訳の節</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td>ファイルが多い</td>
+<td>［検索］を押す（流し込み）</td>
+<td>要約欄</td>
+<td>流し込み</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td>ファイルが多い</td>
+<td>［場所］の列見出しで並べ替え</td>
+<td>記録 <code>並べ替え: 終わり</code></td>
+<td>並べ替え</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td>ファイルが多い</td>
+<td>［すべて開く］</td>
+<td>記録 <code>すべて開く・折りたたむ: 終わり</code></td>
+<td>すべて開く</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td>ファイルが多い</td>
+<td>3 に続けて［すべて折りたたむ］</td>
+<td>同じ記録の 2 回目</td>
+<td>–</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td>ファイルが多い</td>
+<td>絞り込み欄に 1 文字</td>
+<td>要約欄</td>
+<td>–</td>
+</tr>
+<tr>
+<td style="text-align: right;">6</td>
+<td>ファイルが多い</td>
+<td>5 に続けて欄を空にする（0 件から全部へ）</td>
+<td>要約欄</td>
+<td>–</td>
+</tr>
+<tr>
+<td style="text-align: right;">7</td>
+<td>ファイルが多い</td>
+<td>［出力 ▾］の［CSV (.csv)］</td>
+<td>記録 <code>export</code> の <code>司令: 終わり</code></td>
+<td>出力</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td>ファイルが多い</td>
+<td>検索対象のツリーの［解除］</td>
+<td>記録 <code>ツリーの全選択: 終わり</code></td>
+<td>–</td>
+</tr>
+<tr>
+<td style="text-align: right;">9</td>
+<td>ファイルが多い</td>
+<td>インデックス一覧の見出しの全選択（フォーカスを移して Space）</td>
+<td>記録 <code>一覧の全選択: 終わり</code></td>
+<td>–</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td>ヒットが多い</td>
+<td>［検索］を押す（流し込み）</td>
+<td>要約欄</td>
+<td>流し込み</td>
+</tr>
+<tr>
+<td style="text-align: right;">11〜15</td>
+<td>ヒットが多い</td>
+<td>500・999・1,000・1,001・2,500 行のファイルの見出しを選んで Enter で開く</td>
+<td>記録 <code>見出しの開閉: 終わり</code></td>
+<td>見出しを開く（名前に続きの行・ScrollIntoView の有無）</td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td>ファイルが多い</td>
+<td>並べ替えてから検索（［検索］を押し、要約欄に検索中の件数が出たら列見出しで並べ替え、検索の終わりまで）</td>
+<td>要約欄</td>
+<td>–</td>
+</tr>
+<tr>
+<td style="text-align: right;">17</td>
+<td>ファイルが多い</td>
+<td>［すべて開く］を押してから検索（16 と同じく、流し込みの途中で押す）</td>
+<td>要約欄</td>
+<td>–</td>
+</tr>
+<tr>
+<td style="text-align: right;">18</td>
+<td>ファイルが多い</td>
+<td>並べ替えの直後に行を選んでコピー（先頭の見出しを開いておき、並べ替え → ヒットの行を選ぶ → メニューキーで開いた右クリックのメニューの［選んだ行をコピー］）</td>
+<td>記録 <code>コピー: 終わり</code></td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>16・17 は、検索を押す前に並べ替え・［すべて開く］の状態を作っても、新しい検索の始めに消える（<code>clearResults</code>）ため、流し込みの途中で押す形にした。押した区切りが総数より前だったか（<code>DuringSearch</code>）も JSON に残す</li>
+<li>11〜15 は、見出しを選ぶとプレビューが先頭の行を読むので、選んでから 2 秒置いて開く</li>
+</ul>
 
 
 

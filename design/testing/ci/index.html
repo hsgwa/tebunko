@@ -4494,9 +4494,9 @@
 </tr>
 <tr>
 <td><code>gui.yml</code></td>
-<td><code>gui-smoke</code>（ほか手動の <code>gui-repeat</code>）</td>
+<td><code>gui-smoke</code>・<code>gui-perf</code>・<code>gui-perf-summary</code>（ほか手動の <code>gui-repeat</code>）</td>
 <td><code>nightly.yml</code> からの呼び出し、手動</td>
-<td>本物の画面を windows ランナーで開き、画面遷移（<a href="../gui-smoke/">画面のスモークテスト</a>）を UI オートメーションで確かめる</td>
+<td>本物の画面を windows ランナーで開き、画面遷移（<a href="../gui-smoke/">画面のスモークテスト</a>）を UI オートメーションで確かめる。画面のもっさりの場面（<a href="../gui-smoke/#画面のもっさりの場面">画面のもっさりの場面</a>）を 5 回測り、Summary に表を書く</td>
 <td>–</td>
 </tr>
 <tr>
@@ -4633,7 +4633,7 @@
 <li>起動の速い ubuntu のランナーで <code>pwsh</code> を使う。そのため <code>tools/apply_pr_labels.ps1</code> も 5.1 と 7 の両方で動くように書く</li>
 </ul>
 <p><strong><code>gui.yml</code>（画面のスモークテスト）</strong></p>
-<p>本物の画面（WPF）を windows ランナーで別のプロセスとして開き、UI オートメーションで、起動・タブ・検索・インデックスの追加から作成・ワークスペースの変更・閉じるまでを動かす（<code>tests/gui/*.Tests.ps1</code>、タグ <code>Gui</code>。何を動かすかは <a href="../gui-smoke/">画面のスモークテスト</a>）。ジョブは <code>gui-smoke</code> 1 つで、<code>.\tests\run.ps1 -Tag Gui</code> を流す。</p>
+<p>本物の画面（WPF）を windows ランナーで別のプロセスとして開き、UI オートメーションで、起動・タブ・検索・インデックスの追加から作成・ワークスペースの変更・閉じるまでを動かす（<code>tests/gui/*.Tests.ps1</code>、タグ <code>Gui</code>。何を動かすかは <a href="../gui-smoke/">画面のスモークテスト</a>）。画面遷移を確かめるジョブは <code>gui-smoke</code> 1 つで、<code>.\tests\run.ps1 -Tag Gui</code> を流す。</p>
 <ul>
 <li><strong><code>test.yml</code> には入れない。</strong> <code>test.yml</code> は <code>release.yml</code> から呼ばれ、release は test を待つため、画面のテストが不安定なときにリリースまで止まる。別のワークフローにすれば <code>test</code> と並んで動き、<code>test</code> の時間も延びない</li>
 <li><strong>PR・main への push では動かさない。</strong> 1 回に 12〜16 分かかるため、毎日 1 回 <code>nightly.yml</code> から呼ぶ（<code>workflow_call</code>）。PR で確かめたいときは、PR のブランチを選んで手で動かす（<code>workflow_dispatch</code>。<code>gui-repeat</code> も一緒に動くので、<code>repeat</code> を小さくする）</li>
@@ -4644,6 +4644,7 @@
 <li>落ちたときの材料（画面の画像・写した先の <code>gui_error_log.txt</code>・<code>indexing_log.txt</code>・窓の一覧）は、成否にかかわらず成果物 <code>gui-smoke-results</code>（<code>work/test/gui/&lt;場面&gt;/</code>）として保存する</li>
 <li><strong>稀な落ち方の率は <code>gui-repeat</code> で測る。</strong> <code>gui.yml</code> の <code>gui-repeat</code> は、画面を閉じる場面と起動失敗の記録のテスト（入力 <code>paths</code> の既定の 4 ファイル）を <code>repeat</code> 回（既定 50、上限 50）、5 本の matrix（<code>shard</code>）に分けて流す。1 本は <code>repeat / 5</code> 回で、<code>timeout-minutes</code> は 90。途中で落ちても続け、回ごとに「成功・終了コード 5・閉じない・記録の待ち切れ・そのほか」を数え、集計の job（<code>gui-repeat-summary</code>）が Summary に表で書く。落ちた回の材料は成果物 <code>gui-repeat-&lt;shard&gt;</code> に残る。手動（<code>workflow_dispatch</code>）のときだけ動き、毎日の <code>gui-smoke</code> は変えない（手動で呼ぶと <code>gui-smoke</code> も一緒に動く）。測っている間に push すると <code>concurrency</code> で取り消されるので、push しない</li>
 <li><strong>落ちたときの再実行は 1 回まで。</strong> 2 回続けて同じ段階で落ちたら、偶然ではなく直すものとして扱う（画面の文言を変えたときは、探している文言のテストを直す）</li>
+<li><strong>画面のもっさりの場面は <code>gui-perf</code> で測る。</strong> <code>.\tests\run.ps1 -Tag GuiPerf</code>（<code>tests/gui/sluggish.Tests.ps1</code>）を、5 本の matrix（<code>run</code>）で並べて流す（1 ジョブで 5 回は時間の上限を超えるため）。1 本の <code>timeout-minutes</code> は 60。合否の上限は置かず、場面ごとの JSON を成果物 <code>gui-perf-&lt;回&gt;</code> に残すだけで、落ちるのは機能の失敗だけ。集計の job（<code>gui-perf-summary</code>。ubuntu の <code>pwsh</code>）が <code>tools/perf/summarize_gui_perf.ps1</code> で、場面ごとの 5 回の最小〜最大と、5 つの操作の内訳の表を Summary に書く。毎日の呼び出しと手動の両方で動く。手動で入力 <code>perf_only</code> を 1 にすると、<code>gui-smoke</code>・<code>gui-repeat</code> を動かさずに計測だけを流す（直す PR は、そのブランチでこれを 1 回流す）</li>
 <li><strong>S6 も手元で流す。</strong> 既定のワークスペースは環境変数 <code>TEBUNKO_DEFAULT_WORKSPACE</code> で差し替えた場所で画面を起動するため、利用者の既定のワークスペースには触れない</li>
 <li>ツールは <code>scripts/</code> を <code>$TestDrive</code> に写して起動し、設定ファイルもワークスペースも写した先に置く。作業ツリーの <code>setting.config</code>・<code>work\index</code>、<code>%LOCALAPPDATA%\tebunko</code>、<code>Documents\tebunko_ws</code> が、流す前後で変わらないことも各場面で確かめる</li>
 </ul>
@@ -4652,7 +4653,7 @@
 <ul>
 <li><code>check</code> … 前に成功した <code>nightly.yml</code> の実行のコミットと main が同じなら、流さない（Summary に書く）。手動のときは必ず流す</li>
 <li><code>test</code> … <code>test.yml</code> を呼ぶ（全部のテスト・カバレッジの下限・Codecov への送信・全体の静的解析）。<code>test.yml</code> の <code>pr-comment</code> ジョブが <code>pull-requests: write</code> を求めるため、呼ぶ側でも許可する（<code>release.yml</code> と同じ）。秘密の値（<code>CODECOV_TOKEN</code>）は <code>secrets: inherit</code> で渡す</li>
-<li><code>gui</code> … <code>gui.yml</code> を呼ぶ（画面のスモークテスト）。<code>test</code> と並んで動く</li>
+<li><code>gui</code> … <code>gui.yml</code> を呼ぶ（画面のスモークテストと、画面のもっさりの場面の計測）。<code>test</code> と並んで動く。計測（<code>gui-perf</code>）は上限と比べないが、機能の失敗は <code>gui</code> の失敗になる</li>
 <li><code>notify</code> … <code>test</code>・<code>gui</code> のどちらかが失敗したら、Discord に、どれが失敗したかと実行へのリンクを知らせる。Webhook の URL はリポジトリの Secrets の <code>DISCORD_WEBHOOK_URL</code> に置き、式で <code>run</code> に埋め込まず環境変数で渡す。無ければ知らせずに Summary に書く</li>
 <li>同じ時に 2 つは動かさない（<code>concurrency</code>。取り消さずに待つ）</li>
 </ul>
