@@ -1065,9 +1065,11 @@ function pumpExport {
         return
     }
     $request = $job.Request
-    if (!$request.Finished -and !$script:searchService.IsRunning()) {
-        # 司令のスレッドが止まった。次の検索で作り直す
-        $request.Error = $script:searchService.GetFailure()
+    $service = $script:searchService
+    if (!$request.Finished -and !$service.IsRunning()) {
+        # 司令のスレッドが止まった。次の検索で作り直す。止まった理由は、型・場所・スタックつきで記録にも残す
+        $request.Error = $service.GetFailure()
+        reportBackgroundFailure "検索の司令" ($service.GetFailureRecord())
         $request.Outcome = "Failed"
         $request.Finished = $true
     }

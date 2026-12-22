@@ -340,6 +340,99 @@ Describe "shell.ps1" -Tag Unit {
         }
     }
 
+    Describe "reportBackgroundFailure（裏の仕事の失敗の記録）" {
+        BeforeEach {
+            $script:repeatedBackgroundFailureTable = [ordered]@{}
+            $script:reportUnexpectedErrorNow = { $script:fakeNow }
+            $script:fakeNow = Get-Date
+            Mock showErrorDialog { }
+        }
+
+        It "[裏の仕事] の見出しで型・場所・スタックを記録し、ステータスもダイアログも出さない。同じ例外は 60 秒に 1 回" {
+            $record = try { throw "裏の失敗" } catch { $_ }
+
+            reportBackgroundFailure "呼んだ所.ps1:12" $record
+            reportBackgroundFailure "呼んだ所.ps1:12" $record
+            reportBackgroundFailure "呼んだ所.ps1:12" $record
+
+            getErrorLogHeadingCount | Should -Be 1
+            $log = Get-Content (getGuiErrorLogFile) -Raw
+            $log | Should -Match "==== .* \[裏の仕事\] 呼んだ所\.ps1:12 ===="
+            $log | Should -Match "System\.Management\.Automation\.RuntimeException: 裏の失敗"
+            $log | Should -Match ([regex]::Escape($record.InvocationInfo.PositionMessage))
+            $log | Should -Match ([regex]::Escape($record.ScriptStackTrace))
+            $ui.StatusText.Text | Should -Be ""
+            Should -Invoke showErrorDialog -Times 0 -Exactly
+
+            $script:fakeNow = $script:fakeNow.AddSeconds(61)
+            reportBackgroundFailure "呼んだ所.ps1:12" $record
+
+            getErrorLogHeadingCount | Should -Be 2
+            (Get-Content (getGuiErrorLogFile) -Raw) | Should -Match "同じ例外が2回起きました"
+        }
+
+        It "記録が無ければ何もしない" {
+            reportBackgroundFailure "呼んだ所.ps1:12" $null
+            getErrorLogHeadingCount | Should -Be 0
+        }
+
+        It "裏の記録の抑えは、画面側（safeQuiet）の抑えと別に持つ（裏で記録した同じ例外も、画面側は記録する）" {
+            $failing = { throw "同じ所の失敗" }
+            $record = try { & $failing } catch { $_ }
+
+            reportBackgroundFailure "呼んだ所.ps1:12" $record
+            safeQuiet $failing
+            reportBackgroundFailure "呼んだ所.ps1:12" $record
+
+            getErrorLogHeadingCount | Should -Be 2
+            $log = Get-Content (getGuiErrorLogFile) -Raw
+            $log | Should -Match "\[裏の仕事\]"
+            $log | Should -Match "\[エラー\]"
+        }
+
+        It "pollBackgroundQueue は、仕事の失敗を呼んだ場所つきで記録に渡す（場所が無ければ「裏の仕事」）" {
+            $queue = [pscustomobject]@{}
+            $queue | Add-Member -MemberType ScriptMethod -Name Poll -Value {
+                param ($onDoneFailed, $onJobFailed)
+                $first = try { throw "一つ目の失敗" } catch { $_ }
+                $second = try { throw "二つ目の失敗" } catch { $_ }
+                & $onJobFailed $first "呼んだ所.ps1:7"
+                & $onJobFailed $second ""
+                return 0
+            }
+
+            pollBackgroundQueue $queue | Should -Be 0
+
+            $log = Get-Content (getGuiErrorLogFile) -Raw
+            $log | Should -Match "\[裏の仕事\] 呼んだ所\.ps1:7 ===="
+            $log | Should -Match "\[裏の仕事\] 裏の仕事 ===="
+            Should -Invoke showErrorDialog -Times 0 -Exactly
+        }
+
+        It "startJob は、失敗は想定内の印と呼んだ場所（ファイル名と行）を列に渡す" {
+            $queue = [pscustomobject]@{ Posts = (New-Object System.Collections.Generic.List[object]) }
+            $queue | Add-Member -MemberType ScriptMethod -Name Post -Value {
+                param ($text, $arguments, $onDone, $expectedFailure, $source)
+                $this.Posts.Add(@{ Expected = $expectedFailure; Source = $source })
+            }
+            $saved = $script:backgroundQueue
+            try {
+                setBackgroundQueue $queue
+                startJob { 1 } @() { }
+                startJob { 2 } @() { } -expectedFailure
+            } finally {
+                $script:jobTimer.Stop()
+                setBackgroundQueue $saved
+            }
+
+            $queue.Posts.Count | Should -Be 2
+            $queue.Posts[0].Expected | Should -BeFalse
+            $queue.Posts[1].Expected | Should -BeTrue
+            $queue.Posts[0].Source | Should -BeLike "shell.Tests.ps1:*"
+            $queue.Posts[0].Source | Should -Not -Be $queue.Posts[1].Source
+        }
+    }
+
     Describe "safeQuiet（繰り返し起きる所の守り）" {
         It "同じ例外は、ダイアログ 1 回・記録 1 件・ステータス 1 回。60 秒たつと、飛ばした回数を添えて記録する" {
             Mock showErrorDialog { }

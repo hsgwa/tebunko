@@ -603,6 +603,11 @@ It "語が長くなった次の要求は前の結果から絞り、読んだ内�
             }
             $service.IsRunning() | Should -Be $false
             $service.GetFailure() | Should -Not -BeNullOrEmpty
+            # 記録に残す形（型・場所・スタックの付いた ErrorRecord）でも返す
+            $record = $service.GetFailureRecord()
+            $record | Should -BeOfType [System.Management.Automation.ErrorRecord]
+            $record.Exception.Message | Should -Be "部品を読み込めません"
+            $record.ScriptStackTrace | Should -Not -BeNullOrEmpty
         } finally {
             $service.Close()
         }
@@ -640,6 +645,7 @@ It "語が長くなった次の要求は前の結果から絞り、読んだ内�
                 Start-Sleep -Milliseconds 20
             }
             $service.GetFailure() | Should -Match "司令のエラー"
+            $service.GetFailureRecord().Exception.Message | Should -Be "司令のエラー"
         } finally {
             $service.Close()
         }

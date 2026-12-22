@@ -225,6 +225,7 @@ function afterPumpSearch {
     if (!$shared.Finished -and !$script:searchService.IsRunning()) {
         # 司令のスレッドが止まった（lib.ps1 を読み込めなかった等）。次の検索で作り直す
         $shared.Error = $script:searchService.GetFailure()
+        reportBackgroundFailure "検索の司令" ($script:searchService.GetFailureRecord())
         $shared.Finished = $true
     }
     if ($shared.Finished -and $shared.Queue.IsEmpty) {

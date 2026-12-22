@@ -68,14 +68,15 @@ function selectGramBuildPending {
 }
 
 function getGramBuildErrorLines {
-    # 裏の仕事の結果（invokeGramBuild の戻り値）と例外の文面から、画面エラーの記録に残す行を返す（残すものが無ければ空の配列）
+    # 裏の仕事の結果（invokeGramBuild の戻り値）と例外の文面から、画面エラーの記録に残す行を返す（残すものが無ければ空の配列）。
+    # 例外で終わったときは残さない（裏の仕事の列が、型・場所・スタックつきで記録に残すため）
     param (
         $result,
         [string]$errorText
     )
 
     if ($errorText) {
-        return , @("gram 索引を作れませんでした（次の機会に作り直します）: $errorText")
+        return , @()
     }
     $lines = New-Object System.Collections.Generic.List[string]
     if ($null -ne $result) {
