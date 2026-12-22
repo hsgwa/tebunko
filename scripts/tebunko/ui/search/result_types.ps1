@@ -390,6 +390,8 @@ class FileGroup : NotifyBase {
     # 並べ替えているときの、ヒットの並び順（見つかった順の番号。表の行はこの順に作る）。ヒットが上限を超えるファイルだけ
     # （全件の行は作らないので、生のヒットを並べ替えておく）。無ければ見つかった順
     [int[]]$HitOrder
+    # 並べ替えで、ファイルの順を決める値（並べ替えた後の先頭のヒットの値。prepareSortValues が入れ、sortGroupOrder が比べる）
+    [object]$SortValue
     # 見出しの下の行の末尾に出す「続き」の行（残りのヒットがあるとき。無ければ $null）と、それを表に入れているか
     [object]$MoreRow
     [bool]$MoreInView

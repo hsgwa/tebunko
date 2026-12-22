@@ -221,11 +221,6 @@ Describe "getExpandRowLimit" -Tag Unit {
 }
 
 Describe "totalRowLimit を超えるときの並べ替え" -Tag Unit {
-    It "getSortRowTarget: 合計が上限を超えるなら 1" {
-        getSortRowTarget 500 100000 | Should -Be 1
-        getSortRowTarget 500 0 | Should -Be 500
-        getSortRowTarget 500 0 400 | Should -Be 1
-    }
     It "testSortByHitOrder" -ForEach @(
         @{ hits = 1001; total = 0; expected = $true }
         @{ hits = 500; total = 100000; expected = $true }
@@ -235,13 +230,17 @@ Describe "totalRowLimit を超えるときの並べ替え" -Tag Unit {
     }
 }
 
-Describe "getSortRowTarget" -Tag Unit {
-    It "<name>" -TestCases @(
-        @{ name = "上限以下なら並べ替えるので全件"; hits = 1000; expected = 1000 }
-        @{ name = "上限を超えるなら並べ替えないので 1 件"; hits = 1001; expected = 1 }
+Describe "testSortableByHit" -Tag Unit {
+    It "<property>: getSortedHitOrder が並べられる列だけ `$true（<expected>）" -TestCases @(
+        @{ property = "Location"; expected = $true }
+        @{ property = "Kind"; expected = $true }
+        @{ property = "LineNumber"; expected = $true }
+        @{ property = "Line"; expected = $true }
+        @{ property = "Book"; expected = $false }
     ) {
-        param ($name, $hits, $expected)
-        getSortRowTarget $hits | Should -Be $expected
+        param ($property, $expected)
+        testSortableByHit $property | Should -Be $expected
+        ($null -ne (getSortedHitOrder (newTestRuns @([pscustomobject]@{ Book = "b"; Location = "A"; LineNumber = 1; Line = "a" })).Runs $property $false (newNameTable))) | Should -Be $expected
     }
 }
 
@@ -450,121 +449,50 @@ Describe "getShownHitRows" -Tag Unit {
     }
 }
 
-Describe "sortFileGroups" -Tag Unit {
-    It "ファイルの中の行を並べ替え、ファイルは先頭の行の順にする" {
-        $a = newTestGroup 1 @((newTestRow 1 "a" 5), (newTestRow 2 "a" 9))
-        $b = newTestGroup 2 @((newTestRow 3 "b" 7), (newTestRow 4 "b" 1))
-        $sorted = sortFileGroups @($a, $b) "LineNumber" $false
-        [object]::ReferenceEquals($sorted[0], $b) | Should -Be $true
-        @($b.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "1,7"
-        @($a.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "5,9"
-    }
-
-    It "逆順にもできる" {
-        $a = newTestGroup 1 @((newTestRow 1 "a" 5), (newTestRow 2 "a" 9))
-        $b = newTestGroup 2 @((newTestRow 3 "b" 7), (newTestRow 4 "b" 1))
-        $sorted = sortFileGroups @($a, $b) "LineNumber" $true
-        [object]::ReferenceEquals($sorted[0], $a) | Should -Be $true
-        @($a.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "9,5"
+Describe "sortGroupRows" -Tag Unit {
+    It "ファイルの中の行を並べ替える（降順: <descending>）" -TestCases @(
+        @{ descending = $false; expected = "1,7" }
+        @{ descending = $true; expected = "7,1" }
+    ) {
+        param ($descending, $expected)
+        $group = newTestGroup 1 @((newTestRow 1 "b" 7), (newTestRow 2 "b" 1))
+        sortGroupRows @($group) "LineNumber" $descending
+        @($group.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be $expected
     }
 
     It "「場所」（Location）では、同じ場所の中を行番号の順にする（見つかった順と食い違っていても）" {
         $a = newTestGroup 1 @((newTestRow 0 "a" 10 "売上"), (newTestRow 1 "a" 9 "売上"), (newTestRow 2 "a" 1 "仕入"))
-        $sorted = sortFileGroups @($a) "Location" $false
+        sortGroupRows @($a) "Location" $false
         @($a.Rows | ForEach-Object { "$($_.Location)$($_.LineNumber)" }) -join "," | Should -Be "仕入1,売上9,売上10"
-        $sorted = sortFileGroups @($a) "Location" $true
+        sortGroupRows @($a) "Location" $true
         @($a.Rows | ForEach-Object { "$($_.Location)$($_.LineNumber)" }) -join "," | Should -Be "売上10,売上9,仕入1"
     }
 
     It "同じ値のときは見つかった順" {
         $a = newTestGroup 1 @((newTestRow 2 "x" 1), (newTestRow 1 "x" 1))
-        $b = newTestGroup 2 @((newTestRow 3 "x" 1))
-        $sorted = sortFileGroups @($b, $a) "LineNumber" $false
-        [object]::ReferenceEquals($sorted[0], $a) | Should -Be $true
+        sortGroupRows @($a) "LineNumber" $false
         @($a.Rows | ForEach-Object { $_.Order }) -join "," | Should -Be "1,2"
     }
-}
 
-Describe "sortFileGroups（ヒットが多いファイル）" -Tag Unit {
-    It "上限を超えるファイルの行は並べ替えず（先に並べ替えたヒットの順に作ってある）、ファイルの順は先頭の行の値で決める" {
-        # big は先頭の行が最小（1）になるよう、並べ替えたヒットの順に作ってある行
+    It "上限を超えるファイルの行は並べ替えない（先に並べ替えたヒットの順に作ってある）" {
         $big = newTestGroup 1 @((newTestRow 9 "x" 1), (newTestRow 0 "x" 30), (newTestRow 3 "x" 4))
         $big | Add-Member -NotePropertyName HitCount -NotePropertyValue 5
-        $small = newTestGroup 2 @((newTestRow 5 "y" 20), (newTestRow 6 "y" 10))
-        $sorted = sortFileGroups @($small, $big) "LineNumber" $false 3
+        sortGroupRows @($big) "LineNumber" $false 3
         @($big.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "1,30,4"
-        @($small.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "10,20"
-        [object]::ReferenceEquals($sorted[0], $big) | Should -Be $true
-        [object]::ReferenceEquals($sorted[1], $small) | Should -Be $true
     }
 }
 
-Describe "sortGroupRows・sortGroupOrder（sortFileGroups を 2 つに分けた形）" -Tag Unit {
-    BeforeAll {
-        # 分ける前の sortFileGroups の本体の写し（分けた 2 つが同じ並びを返すかの見本。本体を直しても、ここは直さない）
-        function sortFileGroupsBefore {
-            param ($groups, [string]$property, [bool]$descending, [int]$limit = ${groupRowLimit})
-
-            $byValue = @{ Expression = $property; Descending = $descending }
-            $byOrder = @{ Expression = "Order"; Descending = $false }
-            $rowKeys = if ($property -eq "Location") { @($byValue, @{ Expression = "LineNumber"; Descending = $descending }, $byOrder) } else { @($byValue, $byOrder) }
-            foreach ($group in $groups) {
-                if ($group.HitCount -gt $limit) {
-                    continue
-                }
-                $sorted = @($group.Rows | Sort-Object $rowKeys)
-                $group.Rows.Clear()
-                $group.Rows.AddRange([object[]]$sorted)
-            }
-            $byFirst = @{ Expression = { if ($_.Rows.Count -gt 0) { $_.Rows[0].$property } }; Descending = $descending }
-            $sortedGroups = New-Object 'System.Collections.Generic.List[object]'
-            $sortedGroups.AddRange([object[]]@($groups | Sort-Object $byFirst, $byOrder))
-            return , $sortedGroups
-        }
-
-        function newSortSample {
-            # 大文字・小文字だけが違う値、同じ値、行の無いファイル、上限（3）を超えるファイルを含む見出しの並び
-            $groups = @(
-                (newTestGroup 0 @((newTestRow 0 "abc" 3 "Sheet1"), (newTestRow 1 "ABC" 3 "sheet1"), (newTestRow 2 "Abd" 1 "Sheet1")))
-                (newTestGroup 1 @((newTestRow 3 "abc" 2 "SHEET1"), (newTestRow 4 "abc" 2 "SHEET1")))
-                (newTestGroup 2 @((newTestRow 5 "b" 10 "a"), (newTestRow 6 "B" 9 "A"), (newTestRow 7 "b" 9 "a")))
-                (newTestGroup 3 @())
-                (newTestGroup 4 @((newTestRow 8 "z" 1 "Z"), (newTestRow 9 "a" 50 "a"), (newTestRow 10 "m" 4 "m"), (newTestRow 11 "A" 4 "M")))
-            )
-            foreach ($group in $groups) {
-                $group | Add-Member -NotePropertyName HitCount -NotePropertyValue $group.Rows.Count
-                foreach ($row in $group.Rows) {
-                    $row | Add-Member -NotePropertyName Kind -NotePropertyValue $(if ($row.Order % 2 -eq 0) { "セル" } else { "せる" })
-                }
-            }
-            return , $groups
-        }
-
-        function getSortShape {
-            # 見出しの順と、見出しごとの行の順（Order）を 1 つの文字列にする
-            param ($sorted)
-
-            return (@($sorted | ForEach-Object { "$($_.Order):" + (@($_.Rows | ForEach-Object { $_.Order }) -join ",") }) -join " / ")
-        }
-    }
-
-    It "<Property> の<Label>で、分ける前と同じ並びになる" -TestCases @(
-        @{ Property = "Line"; Descending = $false; Label = "昇順" }
-        @{ Property = "Line"; Descending = $true; Label = "降順" }
-        @{ Property = "LineNumber"; Descending = $false; Label = "昇順" }
-        @{ Property = "LineNumber"; Descending = $true; Label = "降順" }
-        @{ Property = "Location"; Descending = $false; Label = "昇順" }
-        @{ Property = "Location"; Descending = $true; Label = "降順" }
-        @{ Property = "Kind"; Descending = $false; Label = "昇順" }
-        @{ Property = "Kind"; Descending = $true; Label = "降順" }
+Describe "sortGroupOrder" -Tag Unit {
+    It "<name>" -TestCases @(
+        @{ name = "数は数の順"; values = @(10, 9, 100); descending = $false; expected = "1,0,2" }
+        @{ name = "降順でも、同じ値は見つかった順"; values = @(1, 2, 1, 2); descending = $true; expected = "1,3,0,2" }
+        @{ name = "文字は大文字・小文字を区別しない"; values = @("b", "ABC", "abc", "Abd"); descending = $false; expected = "1,2,3,0" }
+        @{ name = "値の無いファイルは昇順で先頭"; values = @("a", $null); descending = $false; expected = "1,0" }
     ) {
-        $before = newSortSample
-        $expected = getSortShape (sortFileGroupsBefore $before $Property $Descending 3)
-        $split = newSortSample
-        sortGroupRows $split $Property $Descending 3
-        getSortShape (sortGroupOrder $split $Property $Descending) | Should -Be $expected
-        $whole = newSortSample
-        getSortShape (sortFileGroups $whole $Property $Descending 3) | Should -Be $expected
+        param ($name, $values, $descending, $expected)
+        $order = 0
+        $groups = @(foreach ($value in $values) { [pscustomobject]@{ Order = $order; SortValue = $value }; $order++ })
+        @((sortGroupOrder $groups $descending) | ForEach-Object { $_.Order }) -join "," | Should -Be $expected
     }
 }
 

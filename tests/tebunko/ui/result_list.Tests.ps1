@@ -637,7 +637,7 @@ Describe "結果全体の行の上限" -Tag Unit {
         "$($g.Rows[833].Location)/$($g.Rows[833].LineNumber)" | Should -Be "B/334"
     }
 
-    It "合計が上限を超えるとき、閉じたままの並べ替えは各ファイル 1 行だけ作る" {
+    It "合計が上限を超えるとき、閉じたままの並べ替えは行を作らない" {
         addFiles
         flushResults
         $ui.ResultGrid.Columns.Add((newSortColumn "LineNumber"))
@@ -645,7 +645,7 @@ Describe "結果全体の行の上限" -Tag Unit {
         applySort "LineNumber" $true
 
         foreach ($g in $script:groupList) {
-            $g.Rows.Count | Should -Be 1
+            $g.Rows.Count | Should -Be 0
             $g.IsExpanded | Should -Be $false
         }
     }
@@ -1508,7 +1508,9 @@ Describe "1 ファイルのヒットが多いとき" -Tag Unit {
 
         $script:big.Rows.Count | Should -Be 1000
         @($script:big.Rows[0..2] | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "1,2,3"
-        @($small.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "10"   # 合計が 5,000 件を超えるので、少ないファイルも先頭の 1 件だけ
+        $small.Rows.Count | Should -Be 0   # 閉じているファイルの行は作らない（要るときに、並べ替えた順で作る）
+        ensureRows $small 1
+        $small.Rows[0].LineNumber | Should -Be 10
         # ファイルの順は先頭の行の値（多: 1、少: 10）
         @($script:groupList | ForEach-Object { $_.Book }) -join "," | Should -Be "多.txt,少.txt"
 
@@ -1882,6 +1884,107 @@ Describe "pumpSearch（検索スレッドのヒットを見出しに取り込む
         $group.HitCount | Should -Be 4
         ensureRows $group
         (@($group.Rows | ForEach-Object { "$($_.LineNumber):$($_.Order)" }) -join ",") | Should -Be "1:0,5:1,6:2,8:3"
+    }
+}
+
+Describe "applySort（行を作らない並べ替え）" -Tag Unit {
+    BeforeAll {
+        $script:defaultTotalRowLimit = ${totalRowLimit}
+
+        function addSortSample {
+            # 1 件だけ・複数の場所・大文字と小文字だけが違う値・同じ値・ファイル名のヒット・種別の違う場所を混ぜる
+            [void](addHit "c.xlsx" "売上" "`tb" 10)
+            [void](addHit "c.xlsx" "売上" "`tA" 9)
+            [void](addHit "c.xlsx" "仕入[図形]" "`tz" 1)
+            [void](addHit "a.docx" "ページ002" "ABC" 3)
+            [void](addHit "b.docx" "ページ002" "abc" 3)
+            [void](addHit "名前.docx" "" "名前.docx" 0)
+            [void](addHit "名前.docx" "ページ001" "m" 5)
+            [void](addHit "だけ.xlsx" "" "だけ.xlsx" 0)
+            [void](addHit "d.xlsx" "sheet1" "`tq" 2)
+            [void](addHit "d.xlsx" "SHEET1" "`tq" 2)
+            [void](addHit "d.xlsx" "Sheet1[コメント]" "`tQ" 1)
+            flushResults
+        }
+
+        function getSortShape {
+            # 見出しの順と、見出しごとのヒットの順（見つかった順の番号）を 1 つの文字列にする
+            foreach ($group in $script:groupList) { ensureRows $group }
+            return (@($script:groupList | ForEach-Object { "$($_.Order):" + (@($_.Rows | ForEach-Object { $_.Order }) -join ",") }) -join " / ")
+        }
+
+        function getExpectedSortShape {
+            # 見本: 全部の行を作り、行の値で Sort-Object する（ファイルの順は、並べ替えた後の先頭の行の値）
+            param ([string]$property, [bool]$descending)
+
+            $value = @{ Expression = $property; Descending = $descending }
+            $keys = if ($property -eq "Location") { @($value, @{ Expression = "LineNumber"; Descending = $descending }, "Order") } else { @($value, "Order") }
+            $files = @(foreach ($group in $script:groupList) {
+                ensureRows $group
+                $rows = @($group.Rows | Sort-Object $keys)
+                [pscustomobject]@{ Order = $group.Order; First = $rows[0].$property; Text = (@($rows | ForEach-Object { $_.Order }) -join ",") }
+            })
+            return (@($files | Sort-Object @{ Expression = "First"; Descending = $descending }, "Order" | ForEach-Object { "$($_.Order):$($_.Text)" }) -join " / ")
+        }
+    }
+
+    AfterEach { $script:totalRowLimit = $script:defaultTotalRowLimit }
+
+    It "<Property>（降順 <Desc>・合計の上限 <Limit>・行を先に作る <Made>）: 全部の行を作って並べるのと同じ順" -TestCases @(
+        foreach ($property in "Location", "Kind", "Line", "LineNumber") {
+            foreach ($desc in $false, $true) {
+                @{ Property = $property; Desc = $desc; Limit = 5000; Made = $false }
+                @{ Property = $property; Desc = $desc; Limit = 5000; Made = $true }
+                @{ Property = $property; Desc = $desc; Limit = 3; Made = $false }
+            }
+        }
+    ) {
+        param ($Property, $Desc, $Limit, $Made)
+        resetResults
+        addSortSample
+        $expected = getExpectedSortShape $Property $Desc
+        resetResults
+        addSortSample
+        $script:totalRowLimit = $Limit
+        if ($Made) { ensureAllRows }
+
+        applySort $Property $Desc
+
+        getSortShape | Should -Be $expected
+    }
+
+    It "閉じているファイルの行は、合計が上限以下でも作らない" {
+        resetResults
+        addSortSample
+        applySort "Location" $true
+        ($script:groupList | ForEach-Object { $_.Rows.Count } | Measure-Object -Sum).Sum | Should -Be 0
+    }
+
+    It "並べ替えたあとに先頭の行だけ作り、別の列で並べ替えても、行が抜けず重ならない" {
+        resetResults
+        addSortSample
+        $expected = getExpectedSortShape "Line" $false
+        resetResults
+        addSortSample
+        applySort "Location" $true
+        foreach ($group in $script:groupList) { ensureRows $group 1 }
+
+        applySort "Line" $false
+
+        getSortShape | Should -Be $expected
+    }
+
+    It "開いているファイルの選んだ行は、並べ替えても選んだまま" {
+        resetResults
+        addSortSample
+        toggleFileGroup $script:groupList[0]
+        $selected = $script:groupList[0].ShownRows[0]
+        $ui.ResultGrid.SelectedItem = $selected
+
+        applySort "Location" $true
+
+        [object]::ReferenceEquals($ui.ResultGrid.SelectedItem, $selected) | Should -BeTrue
+        $script:resultItems.Contains($selected) | Should -BeTrue
     }
 }
 

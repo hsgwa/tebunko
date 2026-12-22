@@ -277,8 +277,17 @@ function getExpandRowLimit {
     return [Math]::Min(${groupRowLimit}, [Math]::Max(1, [int][Math]::Floor($total / $fileCount)))
 }
 
+function testSortableByHit {
+    # 行を作らずに、生のヒットのまま並べ替えられる列か（getSortedHitOrder が並べられる列）
+    param (
+        [string]$property
+    )
+
+    return ($property -eq "Location" -or $property -eq "Kind" -or $property -eq "LineNumber" -or $property -eq "Line")
+}
+
 function testSortByHitOrder {
-    # 並べ替えで、行を作らずに生のヒットを並べ替えるか。ファイルのヒットの数が limit を超えるか、全ファイルのヒットの合計
+    # 並べ替えで、行を作ってあっても捨てて、生のヒットを並べ替えるか。ファイルのヒットの数が limit を超えるか、全ファイルのヒットの合計
     # （totalHits。0 は調べない）が totalRowLimit を超えるなら $true
     param (
         [int]$hitCount,
@@ -287,19 +296,6 @@ function testSortByHitOrder {
     )
 
     return ($hitCount -gt $limit -or $totalHits -gt ${totalRowLimit})
-}
-
-function getSortRowTarget {
-    # 並べ替えの前に、ファイルごとに作る行の数。ヒットが limit 以下なら全件（行を並べ替えるため）、超えるなら 1 件
-    # （生のヒットを先に並べ替えてあるので、ファイルの順を決める先頭の行だけあればよい。getSortedHitOrder・sortFileGroups）。
-    # 全ファイルのヒットの合計（totalHits。0 は調べない）が totalRowLimit を超えるときも 1 件
-    param (
-        [int]$hitCount,
-        [int]$totalHits = 0,
-        [int]$limit = ${groupRowLimit}
-    )
-
-    return $(if (testSortByHitOrder $hitCount $totalHits $limit) { 1 } else { $hitCount })
 }
 
 function getGroupHit {
@@ -385,8 +381,8 @@ function getHitOrderByLine {
 
     $n = 0
     foreach ($run in $runs) { $n += $run.Lines.Count }
-    $keys = New-Object 'string[]' $n
-    $items = New-Object 'int[]' $n
+    $keys = [string[]]::new($n)
+    $items = [int[]]::new($n)
     $i = 0
     foreach ($run in $runs) {
         foreach ($line in $run.Lines) {
@@ -431,9 +427,9 @@ function getHitOrderByNumber {
     $byText = ($property -ne "LineNumber")
     # 場所の名前の順位。鍵は序数の比べ（ソフトハイフンなどだけが違う場所を、別の場所として並べる）
     $ranks = newNameTable
-    $locations = New-Object 'System.Collections.Generic.List[string]'
-    $locationOf = New-Object 'string[]' $n
-    $lineOf = New-Object 'long[]' $n
+    $locations = [System.Collections.Generic.List[string]]::new()
+    $locationOf = [string[]]::new($n)
+    $lineOf = [long[]]::new($n)
     $i = 0
     foreach ($run in $runs) {
         $text = $null
@@ -471,13 +467,13 @@ function sortHitOrderKeys {
     if ($useLine) {
         foreach ($number in $lines) { if ($number -gt $maxLine) { $maxLine = $number } }
     }
-    $sortedNames = @($names | Sort-Object)
+    $sortedNames = @($(if ($names.Count -gt 1) { $names | Sort-Object } else { $names }))   # 場所が 1 つのファイルが多いので、並べる物が無ければパイプラインを通さない
     for ($r = 0; $r -lt $sortedNames.Count; $r++) {
         $ranks[$sortedNames[$r]] = $r
     }
     [long]$span = $maxLine + 1
-    $keys = New-Object 'long[]' $n
-    $items = New-Object 'int[]' $n
+    $keys = [long[]]::new($n)
+    $items = [int[]]::new($n)
     for ($i = 0; $i -lt $n; $i++) {
         [long]$rank = 0
         if ($null -ne $texts[$i]) {
@@ -513,6 +509,11 @@ function getResultItems {
 
     $items = New-Object 'System.Collections.Generic.List[object]'
     foreach ($group in $groups) {
+        if (!$group.IsExpanded) {
+            # 閉じているファイルは見出しだけ（getGroupResultItems と同じ。ファイルの数だけ通るので、呼び出しを省く）
+            if ($group.ShownCount -ne 0) { $items.Add($group) }
+            continue
+        }
         [void](getGroupResultItems $group $items)
     }
     return , $items
@@ -581,25 +582,8 @@ function prepareHitRow {
     $row.SetPlaceDisplay((formatDisplayText (describeHitPlace $row.PlaceText $row.IsExcel $row.IsObjectPlace $row.MatchCell $row.MatchCount $row.LineNumber $row.IsText)))
 }
 
-function sortFileGroups {
-    # 列見出しのクリックでの並べ替え。各ファイルの中の行を property の順に並べ替え（sortGroupRows）、
-    # ファイルの順は、並べ替えた後の先頭の行の順にする（sortGroupOrder）。同じ値のときは見つかった順（Order）。
-    # ヒットが limit を超えるファイルは、全件の行を作らないので、行は並べ替えない（生のヒットを getSortedHitOrder で先に並べ替え、
-    # その順に作ってある）。ファイルの順は、どのファイルも並べ替えた後の先頭の行の値で決める。
-    # 画面の applySort は、処理の記録の区切りを間に置くため、2 つを分けて呼ぶ（並びはこの関数と同じ）
-    param (
-        $groups,
-        [string]$property,
-        [bool]$descending,
-        [int]$limit = ${groupRowLimit}
-    )
-
-    sortGroupRows $groups $property $descending $limit
-    return , (sortGroupOrder $groups $property $descending)
-}
-
 function sortGroupRows {
-    # 各ファイルの中の行を property の順に並べ替える（ヒットが limit を超えるファイルは並べ替えない。sortFileGroups の前半）
+    # 各ファイルの中の行を property の順に並べ替える（ヒットが limit を超えるファイルは並べ替えない）
     param (
         $groups,
         [string]$property,
@@ -623,17 +607,17 @@ function sortGroupRows {
 }
 
 function sortGroupOrder {
-    # ファイルの順を、並べ替えた後の先頭の行の property の順にした新しい一覧を返す。同じ値のときは見つかった順（Order）。sortFileGroups の後半
+    # ファイルの順を、並べ替えた後の先頭のヒットの値（SortValue）の順にした新しい一覧を返す。同じ値のときは見つかった順（Order）
     param (
         $groups,
-        [string]$property,
         [bool]$descending
     )
 
+    # 鍵は項目の名前で渡す（スクリプトブロックより速い）
+    $byValue = @{ Expression = "SortValue"; Descending = $descending }
     $byOrder = @{ Expression = "Order"; Descending = $false }
-    $byFirst = @{ Expression = { if ($_.Rows.Count -gt 0) { $_.Rows[0].$property } }; Descending = $descending }
     $sortedGroups = New-Object 'System.Collections.Generic.List[object]'
-    $sortedGroups.AddRange([object[]]@($groups | Sort-Object $byFirst, $byOrder))
+    $sortedGroups.AddRange([object[]]@($groups | Sort-Object $byValue, $byOrder))
     return , $sortedGroups
 }
 
