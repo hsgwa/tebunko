@@ -1,7 +1,7 @@
 # 毎日 1 回のテスト（GitHub Actions）
 #
 # PR では変えたファイルに対応するテストだけを流す（test.yml）。全部のテスト・カバレッジの下限・Codecov への送信・全体の静的解析と、
-# 画面のスモークテストは、ここで毎日 1 回、main で流す（docs/design/testing/ci.md「nightly.yml」）。
+# 画面のスモークテストと画面のもっさりの場面の計測は、ここで毎日 1 回、main で流す（docs/design/testing/ci.md「nightly.yml」）。
 # 失敗したら Discord に知らせる（リポジトリの Secrets の DISCORD_WEBHOOK_URL。無ければ知らせずに Summary に書く）。
 # 前に成功した実行から main が変わっていない日は流さない（手で動かしたときは必ず流す）。
 name: nightly
@@ -55,6 +55,8 @@ jobs:
       contents: read
       pull-requests: write
 
+  # 画面のスモークテスト（gui-smoke）と、画面のもっさりの場面の計測（gui-perf を 5 本・gui-perf-summary）。
+  # gui-perf は値を残すだけで上限と比べないが、待ち切れ・画面の終了などの機能の失敗は gui の失敗になり、notify が知らせる
   gui:
     needs: check
     if: needs.check.outputs.run == 'true'

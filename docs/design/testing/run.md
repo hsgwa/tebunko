@@ -22,7 +22,7 @@ flowchart LR
 | `tests/tebunko/indexer/` | `indexer_state`・`indexer_decide`・`indexer_plan`・`extract_office`・`index_migrate`・`indexing_session`、起動口の通しのテスト（`indexer`） |
 | `tests/tebunko/search/` | `search_query`・`search_run`・`content_index_search`・`search_service`・`source_map`・2-gram の索引で絞る（`search_gram`・`gram_search`） |
 | `tests/tebunko/ui/` | 画面の判断層（`index\index_*_view`・`indexing_view`・`search\*_view`・`preview_view`・`settings\settings_view`）と、`$ui` を偽物にした画面の部品（`result_list`・`open_source`・`preview`・`index_tree`）・型（`search\result_types`・`search\target_types`・`index\index_types`） |
-| `tests/gui/` | 画面のスモークテスト（`gui_helpers`＝共通の関数、`smoke`・`index`・`search`・`settings`・`leftover`・`leftover_real`＝場面。タグ `Gui`。[画面のスモークテスト](gui-smoke.md)） |
+| `tests/gui/` | 画面のスモークテスト（`gui_helpers`＝共通の関数、`smoke`・`index`・`search`・`settings`・`leftover`・`leftover_real`＝場面。タグ `Gui`。[画面のスモークテスト](gui-smoke.md)）。`sluggish` は画面のもっさりの場面の計測（タグ `GuiPerf`。[画面のもっさりの場面](gui-smoke.md#画面のもっさりの場面)） |
 | `tests/tools/` | 開発用の道具（`run_isolated`・`check_commit_message`・`apply_pr_labels`・`check_signoff`・`check_release_tag`・`check_markdown_links`・`measure_perf`・`run_commit_tests`・`pr_checks_comment`・`git_repo`） |
 | `tests/meta/` | 構成を守るテスト（`structure`・`encoding`・`layers`・`links`・`runner`・`classes`・`test_isolation`）と設計の決まりの検査（`function_size`・`error_messages`・`gui_structure`）と安全性の検査（`safety`・`installer`） |
 | `tests/testdata/` | 手動の結合テスト用のデータ（[結合テスト（手動）](index.md#結合テスト手動)）と、その生成（`make_testdata.ps1`）・個人情報の除去（`scrub_personal`） |
@@ -68,7 +68,7 @@ Pester 5 はテストを「探す段階」と「流す段階」に分けて動�
 | `links` | git で管理している全 `.md` の相対リンク（画像・参照リンクの定義・HTML の `href`/`src` を含む）の先のファイルがあり（大文字・小文字も区別する）、`.md` のアンカーの見出しがある（`tools/check_markdown_links.ps1`。外部の URL は調べない） |
 | `function_size` | `scripts/` の関数・メソッドが 80 行・入れ子 4 段以内か、許可の一覧（理由つき）にあること。許可の一覧の上限を超えて長くしていないこと（[設計の決まりの検査](unit-checks.md#設計の決まりの検査)） |
 | `error_messages` | 利用者に出すエラー・警告の文言（`throw`・`writeIndexerLog` の Yellow・Red・`describeIngestError`）が、設計書の一覧（エラーメッセージ一覧・ログの警告・お知らせ一覧・置き場の安全確認のエラー・画面に出すメッセージの一覧）にあるか、除外の一覧（理由つき）にあること（[設計の決まりの検査](unit-checks.md#設計の決まりの検査)） |
-| `runner` | `tests/run.ps1` が、実行したテストが 0 件なら失敗にすること、`powershell.exe -File` で渡したカンマ区切りのタグを分けて受け取ること、`Gui` を既定では流さず `-Tag Gui` と `-All` では流すこと |
+| `runner` | `tests/run.ps1` が、実行したテストが 0 件なら失敗にすること、`powershell.exe -File` で渡したカンマ区切りのタグを分けて受け取ること、`Gui` を既定では流さず `-Tag Gui` と `-All` では流すこと、`GuiPerf` を既定・`-All`・`-Tag Gui` では流さず `-Tag GuiPerf` でだけ流すこと |
 | `safety` | 危険な処理を使っていない、Office をマクロ無効・読み取り専用で開く、原本を書き換えない、書き込み先が `work` 配下だけ（`%TEMP%` は前の版が残した作業フォルダの片付けだけ。`%LOCALAPPDATA%\tebunko` には書かない）、PSScriptAnalyzer の指摘が 0 件、審査用の資料がそろっている（[単体テスト（検査と道具）](unit-checks.md)、[安全性の要約](../../safety/index.md)） |
 | `test_process_cleanup` | `tests/` の中の `Stop-Process`・`Wait-Process`・`.Kill()`・名前で止める形が、`tests/helpers/process.ps1` の外に無い（例外は `run_isolated` の木ごと止める `taskkill /PID … /T` の 1 件） |
 
@@ -97,13 +97,14 @@ Windows PowerShell 5.1 は、読み込んだスクリプトの解析結果を、
 | `Meta` | 構成を守るテスト・安全性の検査 | 不要（PSScriptAnalyzer があれば静的解析も行う） | する |
 | `Office` | Excel・Word・PowerPoint の COM を実際に動かすもの（`indexer.Tests.ps1` の「利用者のPowerPointが起動している場合」と、`indexer_office.Tests.ps1` の `indexer.ps1` の通し・本文インデックスの全文の比べ、`xlsx_answers.Tests.ps1` の試験ブックと Excel の答えの比べ。ほかは `Mock` で確かめる。`.\tests\run.ps1 -Tag Office -Path tests\tebunko\indexer\indexer_office.Tests.ps1`） | 必要 | しない（`-All` で実行） |
 | `Gui` | 本物の画面（`scripts/tebunko/gui.ps1`）を別のプロセスで開いて UI オートメーションで操作するもの（`tests/gui/`。[画面のスモークテスト](gui-smoke.md)） | 不要（Windows の画面が要る。ランナーの Windows で動く） | しない（`-Tag Gui`・`-All` で実行。CI は `gui.yml`） |
+| `GuiPerf` | 画面のもっさりの場面の計測（`tests/gui/sluggish.Tests.ps1`。[画面のもっさりの場面](gui-smoke.md#画面のもっさりの場面)）。合否の上限は置かず、値を残すだけ | 不要（Windows の画面が要る） | しない（`-All` でも実行しない。CI の `gui.yml` の `gui-perf` が `-Tag GuiPerf` で流す） |
 | `Slow` | 時間のかかるもの（検索・本文インデックスの作成・取り込みの速さの回帰テスト。`tests/tools/perf_*.Tests.ps1`。[`perf-check.yml`](perf-check.md)） | 検索の側は tebunko-perfdata（データを作るスクリプトのリポジトリ）が要る | しない（`-All` または `-Tag Slow` で実行） |
 | `Manual` | 手で確かめるもの（今は該当するテストが無い） | – | しない（`-All` でも実行しない） |
 
 実行は `tests/run.ps1` から行う。
 
 ```
-.\tests\run.ps1              既定（Unit・Io・Meta。Office・Slow・Gui・Manual は外す）
+.\tests\run.ps1              既定（Unit・Io・Meta。Office・Slow・Gui・GuiPerf・Manual は外す）
 .\tests\run.ps1 -Tag Unit    速い確認だけ
 .\tests\run.ps1 -All         Office・Slow・Gui も含める（Office と、tebunko-perfdata が必要。Gui は画面を開くので、操作しないで待つ）
 .\tests\run.ps1 -Tag Slow    Slow だけ（手元で 3〜4 分ずつ。下の「`perf-check.yml`」）
