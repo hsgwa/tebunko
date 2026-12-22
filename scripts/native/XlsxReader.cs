@@ -1,8 +1,8 @@
 ﻿// .xlsx のブックの読み手（抽出の部品。取り込みは native.ps1 の readNativeXlsx を通して呼ぶ）。
 //
-// 作業フォルダにコピーしたブック（ZIP）の workbook.xml・styles.xml・共有文字列・シートを読み、今の取り込みと同じ字
-// （Excel のテキスト保存（SaveAs の xlUnicodeText）を formatTsv で整えたもの）で、シートごとの TSV の中身を返す。セルの書式の再現は XlsxFormat.cs。
-// 頼みの Display を真にすると、画面の表示の字の型（テキスト保存に Local:=True を付けた字）で返す。シートの出し方の規則は同じ。
+// 作業フォルダにコピーしたブック（ZIP）の workbook.xml・styles.xml・共有文字列・シートを読み、取り込みの Excel の道と同じ字
+// （Excel のテキスト保存（SaveAs の xlUnicodeText）に Local:=True を付けて書いたものを formatTsv で整えた、画面の表示の字）で、
+// シートごとの TSV の中身を返す。セルの書式の再現は XlsxFormat.cs。
 // テキスト保存の規則（試験ブックと Excel の答え tests\testdata\xlsx_answers で確かめたもの）:
 //   表示しているワークシートだけを出す（非表示・完全に非表示のシートと、グラフシートは出さない）。非表示の行と列・フィルタで隠れた行・
 //   結合で隠れたセルの値も出す。ゼロを表示しないシートの 0 は空（3 つ目の区切りのある書式は、その区切りで出す）。,・"・タブ・改行を含むセルは " で囲み、中の " は "" にする。
@@ -24,7 +24,7 @@
 //   date-cell                   日付の型のセル（t="d"）
 //   cell-type: <型>             知らない型のセル
 //   unsupported-format: <部品>  確かめていない書式の部品（XlsxFormat.cs。システムの長い日付・時刻の形を直せなかったときの system:F800 などを含む）
-//   locale: <名前>              画面の表示の字の型（頼みの Display）で、PC の地域の設定が日本語（ja-JP）でない
+//   locale: <名前>              PC の地域の設定（頼みの CultureName）が日本語（ja-JP）でない（字の規則は日本語のものだけを持つ）
 //   <例外の型名>: <文言>        そのほかの例外（壊れた XML・数でない値など）
 // 揮発性の関数のセルと、Excel 以外の道具が作ったブック（開くと Excel が全部の数式を計算し直す）は、決まりどおり保存された値で読み、
 // 数と印だけを返す（VolatileCells・ForeignCalc。今の字と違いうる例外として数える）。この印のあるブックも Done = true で返るので、
@@ -67,10 +67,8 @@ namespace Tebunko.Native
         // 空か、直せない形なら、その書式のセルが 1 つでもあるブックは読まない
         public string LongDatePattern;
         public string LongTimePattern;
-        // 画面の表示の字の型で読むか（XlsxFormatRequest.Display と同じ。偽なら今の字の型）
-        public bool Display;
-        // PC の地域の設定の名前（CultureInfo.Name。例 ja-JP）。画面の表示の字の型は日本語の規則だけを持つので、Display のときに
-        // ja-JP でなければ読まない（Reason は locale: <名前>。Excel の Local:=True は地域の設定に従うため、Excel に回して字をそろえる）
+        // PC の地域の設定の名前（CultureInfo.Name。例 ja-JP）。字の規則は日本語のものだけを持つので、ja-JP でなければ読まない
+        // （Reason は locale: <名前>。Excel の Local:=True は地域の設定に従うため、Excel に回して字をそろえる）
         public string CultureName;
     }
 
@@ -98,7 +96,7 @@ namespace Tebunko.Native
 
     public static class XlsxReader
     {
-        // 画面の表示の字の型が規則を持つ地域の設定
+        // 字の規則を持つ地域の設定
         const string JapaneseCulture = "ja-JP";
 
         public static XlsxReadResult Read(XlsxReadRequest request)
@@ -115,7 +113,7 @@ namespace Tebunko.Native
             {
                 throw new ArgumentException("XML の入れ子の上限は 1 以上です: " + request.XmlMaxDepth, "request");
             }
-            if (request.Display && !string.Equals(request.CultureName, JapaneseCulture, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(request.CultureName, JapaneseCulture, StringComparison.OrdinalIgnoreCase))
             {
                 return NotDone("locale: " + (request.CultureName ?? ""));
             }
@@ -141,7 +139,7 @@ namespace Tebunko.Native
                     using (zip)
                     {
                         OfficePackage package = new OfficePackage(zip, request.PartMaxBytes, request.TotalMaxBytes, request.XmlMaxDepth);
-                        return new XlsxBook(package, request.LongDatePattern, request.LongTimePattern, request.Display, request.TextMaxChars).Read();
+                        return new XlsxBook(package, request.LongDatePattern, request.LongTimePattern, request.TextMaxChars).Read();
                     }
                 }
             }
@@ -209,7 +207,6 @@ namespace Tebunko.Native
         readonly OfficePackage package;
         readonly string longDatePattern;
         readonly string longTimePattern;
-        readonly bool display;
         readonly CultureInfo inv = CultureInfo.InvariantCulture;
         readonly XlsxReadResult result = new XlsxReadResult();
         readonly Regex volatileRegex = new Regex(VolatilePattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5));
@@ -226,13 +223,12 @@ namespace Tebunko.Native
         // 読んだシートの TSV の中身の字の数の合計（1 冊の読んだ字の上限 textMax と比べる）
         long textChars;
 
-        public XlsxBook(OfficePackage package, string longDatePattern, string longTimePattern, bool display, long textMax)
+        public XlsxBook(OfficePackage package, string longDatePattern, string longTimePattern, long textMax)
         {
             this.package = package;
             this.longDatePattern = longDatePattern;
             this.longTimePattern = longTimePattern;
             this.textMax = textMax;
-            this.display = display;
         }
 
         public XlsxReadResult Read()
@@ -259,7 +255,7 @@ namespace Tebunko.Native
             ReadStyles(stylesPart);
             XmlElement pr = Child(workbook, "workbookPr");
             bool date1904 = pr != null && IsTrue(pr.GetAttribute("date1904"));
-            format = new XlsxNumberFormat(date1904, XlsxNumberFormat.SystemCode(longDatePattern), XlsxNumberFormat.SystemCode(longTimePattern), display);
+            format = new XlsxNumberFormat(date1904, XlsxNumberFormat.SystemCode(longDatePattern), XlsxNumberFormat.SystemCode(longTimePattern));
             List<string> names = new List<string>();
             List<string> texts = new List<string>();
             XmlElement sheets = Child(workbook, "sheets");
@@ -543,7 +539,7 @@ namespace Tebunko.Native
             throw new OfficeFallbackException("malformed: bool");
         }
 
-        // スタイルの番号の書式コード（組み込みの書式は英語の定義。XlsxNumberFormat.ResolveCode）
+        // スタイルの番号の書式コード（組み込みの書式は日本語の Excel の定義。XlsxNumberFormat.ResolveCode）
         string CodeOf(int style)
         {
             string code;
