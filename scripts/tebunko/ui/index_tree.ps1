@@ -272,14 +272,22 @@ function onIndexTreeChecked {
 }
 
 function setAllIndexChecked {
+    # ツリーの［すべて選択］［すべて解除］。処理の記録（区分 target）の区切りを、印を付ける → 除外を保存する → 検索対象の表示を直す の境目に置き、終わりに書く
     param (
         [bool]$checked
     )
 
+    markTrace "target" "ツリーの全選択: 始め（付ける $([int]$checked)・根の数 $(@($script:indexRoots).Count)）"
     foreach ($node in $script:indexRoots) {
         $node.SetChecked($checked)
     }
-    onIndexTreeChecked
+    markTrace "target" "ツリーの全選択: 印を付け終え"
+    # onIndexTreeChecked と同じ（間に区切りを置くため、2 つを分けて呼ぶ）
+    saveSearchExcludes
+    markTrace "target" "ツリーの全選択: saveSearchExcludes の終わり"
+    updateSearchTarget
+    markTrace "target" "ツリーの全選択: 終わり"
+    writeTrace "target" $workspace.TraceDir
 }
 
 # ツリーのチェックボックスのクリック。チェックは OneWay バインドのため、クリックされたノードの Toggle() で

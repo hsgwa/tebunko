@@ -68,6 +68,7 @@ BeforeAll {
     function getSelectedRows { }
     function getViewRows { }
     function getExportHits { param([bool]$truncated, [string]$filterText, [bool]$sorted) }
+    function writeResultTrace { }
     function newTimer {
         # 画面のタイマーの代わり（開始・停止を受けるだけ。進めるのはテストが pumpExport を呼ぶ）
         param ([int]$milliseconds, [scriptblock]$block)

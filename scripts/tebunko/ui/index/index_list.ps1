@@ -743,6 +743,22 @@ function updateIndexFooter {
     $ui.IndexFooterFiles.Text = $view.Files
 }
 
+function toggleAllIndexRows {
+    # 見出しの全選択: 1 件でも付いていないものがあれば全部付け、全部付いていれば全部外す（一部だけのときは付ける側）。
+    # チェックはその場だけの選びなので、保存しない。処理の記録（区分 target）の区切りを、印を付ける → 表示を直す の境目に置き、終わりに書く
+    $items = @($script:targetItems)
+    $checkedCount = @(getIndexCheckedItems $items).Count
+    $value = ($checkedCount -lt $items.Count)
+    markTrace "target" "一覧の全選択: 始め（付ける $([int]$value)・項目の数 $($items.Count)・付いている数 $checkedCount）"
+    foreach ($item in $items) {
+        $item.SetRowChecked($value)
+    }
+    markTrace "target" "一覧の全選択: 印を付け終え"
+    updateIndexListView
+    markTrace "target" "一覧の全選択: 終わり"
+    writeTrace "target" $workspace.TraceDir
+}
+
 function updateIndexListView {
     $empty = ($script:targetItems.Count -eq 0)
     $ui.IndexGridPlaceholder.Visibility = if ($empty) { "Visible" } else { "Collapsed" }
