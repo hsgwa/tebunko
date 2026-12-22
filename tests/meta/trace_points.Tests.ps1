@@ -46,7 +46,7 @@ ${tracePoints} = @(
 
 # 操作の終わりに、結果の表の記録（区分 result）を書く関数（writeResultTrace を呼ぶ）: File・Function
 ${resultTraceWriters} = @(
-    @{ File = "ui\result_list.ps1"; Function = "sortResults" }
+    @{ File = "ui\result_list.ps1"; Function = "applySort" }
     @{ File = "ui\result_list.ps1"; Function = "toggleFileGroup" }
     @{ File = "ui\result_list.ps1"; Function = "showMoreGroupRows" }
     @{ File = "ui\result_list.ps1"; Function = "setAllFileGroupsExpanded" }

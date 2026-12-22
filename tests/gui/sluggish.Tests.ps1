@@ -102,7 +102,7 @@ BeforeAll {
 
     function invokeGuiPerfDuringSearch {
         # 検索を押し、要約欄に検索中の件数が出たら（流し込みの途中で）、FindTarget が返す部品（列見出し・［すべて開く］）を押す。
-        # 検索を押してから検索の終わり（要約欄の終わりの文）までの止まりを測る。押した区切り（MarkStart）が総数より前だったかも JSON に残す
+        # 検索を押してから検索の終わり（要約欄の終わりの文と、表の作り直しの終わりの記録。要約の文は表より先に出る）までの止まりを測る。押した区切り（MarkStart）が総数より前だったかも JSON に残す
         param ([hashtable]$Scene, [scriptblock]$FindTarget, [string]$MarkStart)
         $S = startGuiPerf $script:tool $Scene.Order
         invokeGuiScene $S {
@@ -118,7 +118,7 @@ BeforeAll {
                     Start-Sleep -Milliseconds 100
                 }
                 $e.Target.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-            } -Done { param ($actionDone) $actionDone -and ((getGuiText $search.Summary) -like $script:doneText) }
+            } -Done { param ($actionDone) $actionDone -and ((getGuiText $search.Summary) -like $script:doneText) -and (getGuiTraceCount $S "result" "検索の終わり: 終わり") -ge 1 }
             closeGui $S
             $rows = @(readTraceRows (Join-Path $S.Tool.Work "trace") "" $S.Process.Id)
             $pressed = @($rows | Where-Object { $_.Name.StartsWith($MarkStart) } | Sort-Object ElapsedMs | Select-Object -First 1)

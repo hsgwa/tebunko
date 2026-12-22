@@ -23,7 +23,12 @@ $ui.ResultGrid.ItemsSource = $script:resultItems
 # 見出しの下の行をこの数より多く出し入れするときは、1 件ずつ入れずに表を作り直す（1 件ずつだと画面の更新が重い）
 ${rebuildThreshold} = 200
 # 絞り込みで見出しを回す仕事（resultTable）の、1 回の OnItem で回す見出しの数。1 件ずつ呼ぶと、呼び出しだけで 1 件 50 マイクロ秒ほどかかる
-$script:resultTableChunkSize = 200
+$script:resultTableChunkSize = 50
+# 見出しを回す仕事の 1 回と次の回の間（ミリ秒）。1 回の予算（60）の間は画面が動かないので、その合間に操作と描画を通す。
+# 長くすると表がそろうのが遅れ、0 に近づけると操作が詰まる
+$script:resultTableIntervalMilliseconds = 20
+# 見出しを回す仕事（resultTable）が終わったら呼ぶ処理（後から来た仕事が前の仕事を引き継ぐときは、前の分も残す。startResultTableWork）
+$script:resultTableDone = New-Object 'System.Collections.Generic.List[scriptblock]'
 
 function clearResults {
     # 新しく検索する前に、結果を空にする（回っている絞り込みの仕事も捨てる）
@@ -95,17 +100,18 @@ function getPlace {
 
 function getRowTraits {
     # 行（HitRow）に入れる判定（ファイルの種類 FileKind・テキストか IsText・セル番地つきの場所か IsCellPrefixed）。
-    # ファイルと場所が同じなら同じなので覚えておく（判定は 1 回 0.5 ミリ秒ほどかかり、同じファイルの行ごとに繰り返すと、1,000 行で 1 秒ほど余計にかかる）
+    # ファイルの種類と場所が同じなら同じなので覚えておく（判定は 1 回 0.5 ミリ秒ほどかかり、行ごと・ファイルごとに繰り返すと、数千行で何秒も余計にかかる）
     param (
         [string]$book,
-        [string]$location
+        [string]$location,
+        [string]$fileKind = (getContentIndexFileKind $book)    # 呼ぶ側が見出しの AppKind を持っていれば渡す
     )
 
-    $key = "$book|$location"
+    $key = "$fileKind|$location"
     $traits = $script:traits[$key]
     if ($null -eq $traits) {
         $traits = @{
-            FileKind = getContentIndexFileKind $book
+            FileKind = $fileKind
             IsText = testTextExtension $book
             IsCellPrefixed = testCellPrefixedPlace $book (splitObjectPlace $location).Kind
         }
@@ -157,6 +163,9 @@ function ensureRows {
         $group.RowRun = 0
     }
     $table = $null
+    $traitsRun = $null   # traits・place を求めたまとまり（同じまとまりの行は、どれも同じ値）
+    $traits = $null
+    $place = $null
     if ($null -ne $order -and ($end - $group.Rows.Count) -gt ${groupRowLimit}) {
         # 全件の行を作るとき（コピーなど）に、行ごとに探さない
         $table = getHitRunIndex $group.Runs
@@ -188,14 +197,18 @@ function ensureRows {
         $indexName = if ($cut -lt 0) { $relDir } else { $relDir.Substring(0, $cut) }
         $row = [HitRow]::Create($indexName, $run.Root, $run.RelPath, $relDir, $run.FileName,
                 $run.Book, $run.Location, $run.LineNumbers[$offset], $run.Lines[$offset], $script:rowWord, $script:rowPattern)
-        $traits = getRowTraits $run.Book $run.Location
+        if (![object]::ReferenceEquals($run, $traitsRun)) {
+            $traitsRun = $run
+            $traits = getRowTraits $run.Book $run.Location $group.AppKind
+            $place = getPlace $run.Book $run.Location $group.AppKind
+        }
         # ファイル名検索の行は、場所を「名前」か「フォルダ名」・種別を「ファイル名」にする（describePlace は通さない）
-        $row.IsFileName = testFileNameHit $run.Location $row.LineNumber
+        $row.IsFileName = ($row.LineNumber -eq 0 -and $row.Location -eq "")   # testFileNameHit と同じ判定
         $described = if ($row.IsFileName) {
             $row.IngestError = [string]$run.IngestError
             $row.IngestFailed = $group.IngestFailed
             @{ Place = (getFileNamePlaceText ([bool]$run.FolderMatch)); Kind = ${fileNameHitKind} }
-        } else { getPlace $run.Book $run.Location $traits.FileKind }
+        } else { $place }
         $row.PlaceText = $described.Place
         $row.Kind = $described.Kind
         $row.IsExcel = ($traits.FileKind -eq "Excel")
@@ -430,8 +443,9 @@ function rebuildResults {
     # 見出しの開閉・絞り込み・並べ替えのあとに、表の中身を作り直す（開いているファイルの行は、ここで作る。上限を超えた分は「続き」の行にする）
     markTrace "result" "rebuildResults: 始め（見出しの数 $($script:groupList.Count)）"
     foreach ($group in $script:groupList) {
-        if (!$group.IsExpanded -and $null -eq $group.MoreRow) {
-            # 閉じていて「続き」の行も無いファイルは、することが無い（ファイルの数だけ通るので、呼び出しを省く）
+        # 「続き」の行が無く、閉じているか、全部の行が作ってあるファイルは、することが無い（ファイルの数だけ通るので、呼び出しを省く）
+        if ($null -eq $group.MoreRow -and (!$group.IsExpanded -or
+                ($group.Rows.Count -ge $group.HitCount -and $group.HitCount -le $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })))) {
             continue
         }
         if ($group.IsExpanded) {
@@ -531,12 +545,12 @@ function activateResultItem {
 }
 
 function setAllFileGroupsExpanded {
-    # ［すべて開く］［すべて折りたたむ］。検索中なら、このあと見つかるファイルも同じにする
+    # ［すべて開く］［すべて折りたたむ］。検索中なら、このあと見つかるファイルも同じにする。
+    # 開閉の印はすぐ付け、行を作って表を差し替えるのは、画面を止めないよう予算ぶんずつ回す（startResultTableWork）
     param (
         [bool]$expanded
     )
 
-    waitResultTable
     markTrace "result" "すべて開く・折りたたむ: 始め（開く $([int]$expanded)・$(getResultTraceCounts)）"
     $script:expandNew = $expanded
     if ($expanded) {
@@ -552,9 +566,10 @@ function setAllFileGroupsExpanded {
         $group.SetExpanded($expanded)
     }
     markTrace "result" "すべて開く・折りたたむ: 上限と開閉を付け終え（1 ファイルの上限 $($script:expandRowLimit)）"
-    rebuildResults
-    markTrace "result" "すべて開く・折りたたむ: 終わり（$(getResultTraceCounts)）"
-    writeResultTrace
+    startResultTableWork -Continue {
+        markTrace "result" "すべて開く・折りたたむ: 終わり（$(getResultTraceCounts)）"
+        writeResultTrace
+    }
 }
 
 function setExpandRowLimits {
@@ -603,21 +618,29 @@ function applyResultFilter {
 }
 
 function startResultTableWork {
-    # 見出しごとに絞り込みを当て（件数・ShownRows・開いているファイルの行と「続き」の行）、そのファイルの表の項目を集める仕事（名前 resultTable）。
-    # 画面のスレッドで一気に回さず、startUiWork で予算ぶんずつ回す（次の文字が来たら、前の分を捨てて最初から）。見出しの表の印もここで直す。
-    # 全部回したら、合うファイルが前と同じでなければ表を 1 回で差し替え、仕事の間に溜まった検索のヒットを反映して（flushResults）、onDone を呼ぶ。
+    # 表の中身を作り直す仕事（名前 resultTable）。見出しごとに、絞り込みを当て（件数・ShownRows・開いているファイルの行と「続き」の行）、
+    # そのファイルの表の項目を集める。絞り込み・並べ替え・［すべて開く］［すべて折りたたむ］が使う。
+    # 画面のスレッドで一気に回さず、startUiWork で予算ぶんずつ回す（次の操作が来たら、前の分を捨てて最初から）。見出しの表の印もここで直す。
+    # 全部回したら、項目が前と同じでなければ表を 1 回で差し替え、仕事の間に溜まった検索のヒットを反映して（flushResults）、onDone を呼ぶ。
     # 仕事の間は、flushResults は表に触らず、表を読む操作は先に回し切る（waitResultTable）
+    #   Continue: 回っている仕事があれば、その onDone も残して、この仕事の終わりに呼ぶ（この仕事が、前の仕事のすることを全部含むとき。
+    #             絞り込みの要約の文などが抜けないように）。付けなければ、前の onDone は捨てる
     param (
-        [scriptblock]$onDone = {}
+        [scriptblock]$onDone = {},
+        [switch]$Continue
     )
 
+    if (!$Continue -or !(testUiWorkRunning "resultTable")) {
+        $script:resultTableDone.Clear()
+    }
+    $script:resultTableDone.Add($onDone)
     $chunks = New-Object 'System.Collections.Generic.List[object]'
     $size = [Math]::Max(1, $script:resultTableChunkSize)
     for ($i = 0; $i -lt $script:groupList.Count; $i += $size) {
         $chunks.Add($script:groupList.GetRange($i, [Math]::Min($size, $script:groupList.Count - $i)))
     }
-    $state = @{ Filter = $script:filterText; Items = (New-Object 'System.Collections.Generic.List[object]'); OnDone = $onDone }
-    startUiWork -Name "resultTable" -Items $chunks.ToArray() -WhenBusy Restart -State $state -OnItem {
+    $state = @{ Filter = $script:filterText; Items = (New-Object 'System.Collections.Generic.List[object]') }
+    startUiWork -Name "resultTable" -Items $chunks.ToArray() -WhenBusy Restart -IntervalMilliseconds $script:resultTableIntervalMilliseconds -State $state -OnItem {
         param ($chunk, $state)
         $filter = $state.Filter
         $items = $state.Items
@@ -646,7 +669,10 @@ function startResultTableWork {
             updateResultPaneHeight $script:resultItems.Count
         }
         flushResults
-        & $state.OnDone
+        # 呼んだ先が次の仕事を始めてもよいよう、写してから呼ぶ
+        $dones = $script:resultTableDone.ToArray()
+        $script:resultTableDone.Clear()
+        foreach ($done in $dones) { & $done }
     }
 }
 
@@ -658,6 +684,18 @@ function addFilteredGroupItems {
         $items
     )
 
+    if ($shown -and $group.IsExpanded -and $null -eq $group.MoreRow -and $group.HitCount -gt 0 -and
+            $group.HitCount -le $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })) {
+        # 全部の行を出すファイル（［すべて開く］の大半）。下と同じことを、関数の呼び出しを省いて行う（ファイルの数だけ通るため）
+        if ($group.Rows.Count -lt $group.HitCount) { ensureRows $group }
+        if ($group.ShownRows.Count -ne $group.Rows.Count) { resetShownRows $group $true }
+        $group.SetCount($group.HitCount)
+        $items.Add($group)
+        $items.AddRange($group.ShownRows)
+        $group.InView = $true
+        $group.DisplayedCount = $group.ShownRows.Count
+        return
+    }
     resetShownRows $group $shown
     updateGroupCount $group $shown
     if ($group.IsExpanded) {
@@ -692,8 +730,21 @@ function testSameResultItems {
     return $true
 }
 
+function invokeAfterResultTable {
+    # 表を作り直す仕事（resultTable）が回っていれば、その終わりに action を呼ぶ。回っていなければ、その場で呼ぶ
+    param (
+        [scriptblock]$action
+    )
+
+    if (testUiWorkRunning "resultTable") {
+        $script:resultTableDone.Add($action)
+    } else {
+        & $action
+    }
+}
+
 function waitResultTable {
-    # 絞り込みの仕事（resultTable）が回っていれば、その場で回し切る（表の状態を読む・変える操作の前に呼ぶ）
+    # 表を作り直す仕事（resultTable）が回っていれば、その場で回し切る（表の状態を読む・変える操作の前に呼ぶ）
     if (testUiWorkRunning "resultTable") {
         completeUiWork "resultTable"
     }
@@ -712,7 +763,6 @@ function sortResults {
     $descending = getNextSortDirection $script:resultSort $property
     $script:resultSort = @{ Property = $property; Descending = $descending }
     applySort $property $descending
-    writeResultTrace
 }
 
 function getRunKind {
@@ -822,8 +872,6 @@ function applySort {
         [bool]$descending
     )
 
-    # 絞り込みの仕事が回っていれば、先に回し切る（仕事の終わりが、始めたときの順の表で上書きしないため。列見出し・検索の終わりの並べ直しの両方から来る）
-    waitResultTable
     $totalHits = 0
     foreach ($group in $script:groupList) {
         $totalHits += $group.HitCount
@@ -845,16 +893,16 @@ function applySort {
         }
     }
     markTrace "result" "並べ替え: resetShownRows の終わり"
-    rebuildResults
-    markTrace "result" "並べ替え: 終わり（$(getResultTraceCounts)）"
+    # 絞り込みなどの仕事が回っていれば、この仕事が引き継ぐ（絞り込みも当てる。前の仕事が、始めたときの順の表で上書きすることは無い）
+    startResultTableWork -Continue {
+        markTrace "result" "並べ替え: 終わり（$(getResultTraceCounts)）"
+        writeResultTrace
+    }
 }
 
 function finishResults {
-    # 検索の終わりに、表の順を整える。検索中に並べ替えていたら、あとから来た行も含めて並べ直す
-    if ($script:expandNew) {
-        # 上限を配り直して表を作り直すことがあるので、絞り込みの仕事が回っていれば先に回し切る（仕事の終わりが、古い上限の表で上書きしないため）
-        waitResultTable
-    }
+    # 検索の終わりに、表の順を整える。検索中に並べ替えていたら、あとから来た行も含めて並べ直す。
+    # 表を作り直す仕事が回っていれば待たずに引き継ぎ、終わりの処理は仕事の終わりに回す（待つと、残り全部が 1 回の止まりになる）
     markTrace "result" "検索の終わり: 始め（$(getResultTraceCounts)）"
     flushResults -SkipPaneHeight
     markTrace "result" "検索の終わり: flushResults の終わり"
@@ -862,12 +910,13 @@ function finishResults {
         applySort $script:resultSort.Property $script:resultSort.Descending
     } elseif ($script:expandNew -and (setExpandRowLimits)) {
         # 検索中に［すべて開く］を押したあとに来たファイルも、合計の上限に収める
-        rebuildResults
-    } else {
-        updateResultPaneHeight $script:resultItems.Count
+        startResultTableWork -Continue
     }
-    markTrace "result" "検索の終わり: 終わり（$(getResultTraceCounts)）"
-    writeResultTrace
+    invokeAfterResultTable {
+        updateResultPaneHeight $script:resultItems.Count
+        markTrace "result" "検索の終わり: 終わり（$(getResultTraceCounts)）"
+        writeResultTrace
+    }
 }
 
 function getCurrentHitRow {

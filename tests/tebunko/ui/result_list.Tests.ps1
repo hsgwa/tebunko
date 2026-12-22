@@ -1059,6 +1059,47 @@ Describe "applyResultFilter（予算ぶんずつ回す）" -Tag Unit {
         }
     }
 
+    It "［すべて開く］は、行を作り終えるまで表を差し替えず、終わると全部の行が出る" {
+        foreach ($i in 1..5) { [void](addHit "f$i.xlsx" "4月" "`t見積" $i) }
+        flushResults
+        $before = $script:resultItems
+        Mock getUiWorkMilliseconds { $script:uiWorkClock += 100; return $script:uiWorkClock }
+        $script:uiWorkClock = 0
+        $script:resultTableChunkSize = 1
+
+        setAllFileGroupsExpanded $true
+
+        testUiWorkRunning "resultTable" | Should -BeTrue
+        [object]::ReferenceEquals($script:resultItems, $before) | Should -BeTrue
+        $script:groupList[4].IsExpanded | Should -BeTrue
+        tickResultTable
+        (getItemNames) -join "," | Should -Be "#f1.xlsx,f1.xlsx:1,#f2.xlsx,f2.xlsx:2,#f3.xlsx,f3.xlsx:3,#f4.xlsx,f4.xlsx:4,#f5.xlsx,f5.xlsx:5"
+    }
+
+    It "絞り込みの途中に<Name>が来ても、絞り込みは当たり、絞り込みの終わりの処理も 1 回呼ぶ" -TestCases @(
+        @{ Name = "並べ替え"; Action = { applySort "LineNumber" $true }; Expected = "#見積3.xlsx,#見積1.xlsx" }
+        @{ Name = "［すべて開く］"; Action = { setAllFileGroupsExpanded $true }; Expected = "#見積1.xlsx,見積1.xlsx:1,#見積3.xlsx,見積3.xlsx:3" }
+    ) {
+        param ($Name, $Action, $Expected)
+        [void](addHit "見積1.xlsx" "4月" "`t見積" 1)
+        [void](addHit "議事録.docx" "ページ001" "見積" 2)
+        [void](addHit "見積3.xlsx" "4月" "`t見積" 3)
+        flushResults
+        $script:filterDoneCalls = 0
+        Mock getUiWorkMilliseconds { $script:uiWorkClock += 100; return $script:uiWorkClock }
+        $script:uiWorkClock = 0
+        $script:resultTableChunkSize = 1
+        $script:filterText = "見積"
+        applyResultFilter "見積" { $script:filterDoneCalls++ }
+        testUiWorkRunning "resultTable" | Should -BeTrue
+
+        & $Action
+        tickResultTable
+
+        (getItemNames) -join "," | Should -Be $Expected
+        $script:filterDoneCalls | Should -Be 1
+    }
+
     It "［すべて開く］の間に、絞り込みの途中で検索が終わっても（並べ替えなし）、終わった表は配り直した上限の表と同じ" {
         [void](addHitRun "f0.xlsx" "A" 1)
         flushResults
