@@ -4524,7 +4524,35 @@
 <li><strong>最後に、画面のスレッドの Dispatcher を止める（<code>InvokeShutdown</code>）。</strong> 止めずに <code>startGui</code> から戻ると、PowerShell が終わるときの片づけで、まれに終了コード 5 で終わることがある。例外で抜けるときは止めない（起動の失敗を知らせる画面が同じ Dispatcher を使うため）。二重起動で早く抜ける道筋（<code>exit</code>）も通らず、この直しの対象にしていない。</li>
 <li><strong>止まった段を後から読めるよう、環境変数 <code>TEBUNKO_CLOSE_TRACE</code> にファイルのパスがあるときだけ、各段の前に段の名前と時刻を 1 行ずつ足して書く</strong>（<code>writeCloseTrace -Path &lt;記録先&gt; -Step &lt;段&gt;</code>。<code>shared/core/close_trace.ps1</code>）。環境変数を読むのは <code>gui_main.ps1</code> の起動時の 1 か所だけで、記録先は引数で渡す。段は、<code>Closing</code> のハンドラの先頭・<code>enterIndexingStopFlow</code> の先頭・<code>finally</code> の各段（<code>indexingSession.Close</code>・<code>searchService.Close</code>・<code>backgroundQueue.Abandon</code>・<code>networkQueue.Abandon</code> など）・<code>InvokeShutdown</code> の前。書けなくても例外は出さない（記録のせいで閉じる処理を止めない）。環境変数が無ければ何も書かず、動きは変わらない。画面のスモークテストは、場面ごとの作業フォルダの <code>close_trace.txt</code> にして起動し、失敗の材料に写す。</li>
 <li>閉じる処理の途中で予期しない例外が起きたら、知らせたうえで、インデックス作成中なら確認を出さずに止める流れに入り、そうでなければそのまま閉じる。</li>
+<li><strong>閉じる状態は、枠の入れ物（<code>ui/shell/app_flags.ps1</code> の <code>$script:appFlags.Close</code>）に 1 つにまとめる。</strong> 中身は、止まるのを待っている（<code>Waiting</code>）・待ち終えた（<code>Ready</code>）・期限（<code>Deadline</code>）・Office を止めた（<code>Killed</code>）と、仕事の終わりを待って閉じる印（<code>AskedDuringIndexJob</code>・<code>AfterIndexJob</code>・<code>Confirming</code>・<code>AfterWorkspaceMove</code>）。<code>closing.ps1</code> は <code>getCloseState</code>・<code>setCloseState</code> で読み書きし、仕事の側は <code>holdCloseForJob</code>・<code>testCloseHeld</code>・<code>takeCloseHold</code> を使う（待ちの下ろし方は判断層の <code>getCloseHoldTake</code>）。値は確認のモーダルの間にも変わるので、要るたびに読む。</li>
+<li><strong>窓を閉じるのは <code>requestWindowClose</code> だけ</strong>（<code>$window.Close()</code> を書くのはこの関数だけ）。呼ぶ所によって、Ready を立てるかと、閉じる時機が違う。この違いを保つ（<code>tests/meta/window_close.Tests.ps1</code> が呼ぶ所とスイッチの組を確かめる）。</li>
 </ul>
+<table>
+<thead>
+<tr>
+<th>呼ぶ所</th>
+<th>書き方</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>closeTimer</code>（止まった・期限を過ぎた）</td>
+<td>先に <code>setCloseState @{ Ready = $true }</code> → 待つ間のダイアログを閉じる → <code>requestWindowClose -Now</code>（その場で閉じる）</td>
+<td>タイマーの中なので、その場で閉じてよい。<code>Ready</code> で <code>Closing</code> を聞かずに通す</td>
+</tr>
+<tr>
+<td><code>Closing</code> の中（確認で［待たずに閉じる］・聞いている間に作成が終わった）</td>
+<td><code>requestWindowClose -Ready</code>（<code>Ready</code> を立てて、画面のスレッドの次の順番で閉じる）</td>
+<td>閉じている途中の窓に、その場で <code>Close</code> を呼べない</td>
+</tr>
+<tr>
+<td>削除・名前の変更の終わり、ワークスペースの移動の終わり</td>
+<td><code>requestWindowClose</code>（<code>Ready</code> を立てず、次の順番で閉じる）</td>
+<td>同じ周期で動く残りの仕事の結果が、閉じた窓に届かないよう次の順番にする。<code>Closing</code> はもう一度ふつうの道（作成中なら確認）を通る</td>
+</tr>
+</tbody>
+</table>
 <h2 id="インデックスの削除名前の変更の途中で閉じるとき">インデックスの削除・名前の変更の途中で閉じるとき<a class="headerlink" href="#インデックスの削除名前の変更の途中で閉じるとき" title="Permanent link">&para;</a></h2>
 <p>削除・名前の変更は裏の列で動く（<a href="../../gui/network/">ネットワークのワークスペース</a>）。途中で閉じると、設定への反映が抜けて、設定とインデックスのフォルダの名前が食い違うため、次のように待つ。</p>
 <ol>
