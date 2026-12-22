@@ -91,7 +91,7 @@ BeforeAll {
         $breakdown = @()
         if ($Scene.Start) { $breakdown = @(getGuiPerfBreakdown $rows $Scene.Start $(if ($Scene.Occurrence) { $Scene.Occurrence } else { 1 })) }
         $record = [ordered]@{ Run = $script:perfRun; Cpu = (getGuiPerfCpu); Order = $Scene.Order; Scene = $Scene.Name; Kind = [string]$Scene.Kind
-            Longest = $Stall.Longest; Total = $Stall.Total; Queries = $Stall.Queries; Breakdown = $breakdown }
+            Longest = $Stall.Longest; Total = $Stall.Total; Queries = $Stall.Queries; LongestAt = $Stall.LongestAt; Pump = $Stall.Pump; Breakdown = $breakdown }
         foreach ($key in $Extra.Keys) { $record[$key] = $Extra[$key] }
         [void][IO.Directory]::CreateDirectory($script:perfOut)
         $path = Join-Path $script:perfOut ("{0}_{1:00}.json" -f $script:perfRun, $Scene.Order)
