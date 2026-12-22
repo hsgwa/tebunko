@@ -4948,7 +4948,7 @@
 <tbody>
 <tr>
 <td>元のファイルを開く（通常・読み取り専用・新規）、フォルダを開く、ログを開く、結果をファイルに出力、失敗したファイルのフォルダを開く</td>
-<td>行き先が外のアプリ（Office・エクスプローラー・メモ帳）。ランナーに Office が無く、手元では利用者の窓と区別しにくい</td>
+<td>行き先が外のアプリ（Office・エクスプローラー・メモ帳）。ランナーに Office が無く、手元では利用者の窓と区別しにくい（<a href="#画面のもっさりの場面">画面のもっさりの場面</a>の 7 は CSV に出力し、開いたメモ帳を PID で止めるが、速さを測るためで、出力の中身は確かめない）</td>
 <td><code>tests/tebunko/ui/open_source.Tests.ps1</code>（<code>Invoke-Item</code>・<code>Start-Process</code> を偽物にして確かめている）。<a href="../gui-tests/#画面の確認">画面の確認</a>の手の確かめ</td>
 </tr>
 <tr>
@@ -4973,7 +4973,7 @@
 </tr>
 <tr>
 <td>右クリックのメニューの項目を押すこと（コピーの内容）</td>
-<td>UI オートメーションではメニューの項目を押せない（行き先は結果の行の選択・プレビューと同じ。メニューの並びは <code>context_menu.Tests.ps1</code>）</td>
+<td>行き先は結果の行の選択・プレビューと同じで、コピーの内容は画面の外（クリップボード）。メニューの並びは <code>context_menu.Tests.ps1</code>。メニューキーで開いたメニューの項目は Invoke パターンで押せる（<a href="#画面のもっさりの場面">画面のもっさりの場面</a>の 18 が押している）が、スモークテストでは確かめない</td>
 <td><code>tests/tebunko/ui/open_source.Tests.ps1</code>（コピーの内容の単体テスト）。リリース前の手の確かめ</td>
 </tr>
 <tr>
@@ -4991,7 +4991,7 @@
 <h2 id="画面のもっさりの場面">画面のもっさりの場面<a class="headerlink" href="#画面のもっさりの場面" title="Permanent link">&para;</a></h2>
 <p>ヒットのあるファイルが多いときなどに画面が長く止まる操作を、本物の画面で測って値を残す（<a href="../../gui/responsiveness/#結果の表の作り直しの要件と方針">結果の表の作り直しの要件と方針</a> の方針 3「測ってから直す」）。スモークテストと同じ仕組み（<code>gui_helpers.ps1</code>）で動かすが、確かめるのは画面遷移ではなく、操作 1 回の止まりと、その内訳である。</p>
 <ul>
-<li>置き場所は <code>tests/gui/sluggish.Tests.ps1</code>、タグは <code>GuiPerf</code> だけ（<code>Gui</code> を付けない。両方付けると <code>-Tag GuiPerf</code> で <code>Gui</code> の除外が勝って 0 件になる。1 回に 30 分ほどかかり、<code>gui-smoke</code> の 30 分にも収まらない）。<code>tests/run.ps1</code> は、既定でも <code>-All</code> でも外す</li>
+<li>置き場所は <code>tests/gui/sluggish.Tests.ps1</code>、タグは <code>GuiPerf</code> だけ（<code>Gui</code> を付けない。両方付けると <code>-Tag GuiPerf</code> で <code>Gui</code> の除外が勝って 0 件になる。CI で 1 回に 10〜17 分かかり、<code>gui-smoke</code>（16〜17 分・上限 30 分）に足すと上限に収まらない）。<code>tests/run.ps1</code> は、既定でも <code>-All</code> でも外す</li>
 <li>流すのは CI の <code>gui.yml</code> のジョブ <code>gui-perf</code>（matrix で 5 本並べる）だけ。毎日の <code>nightly.yml</code> から呼ぶ。直す PR は、そのブランチで <code>gui.yml</code> を手で動かす（入力 <code>perf_only</code> を 1 にすると計測だけ）。速さは手元では測らない</li>
 <li><strong>合否の上限は置かない。</strong> 値を残すだけで、落ちるのは待ち切れ・画面の終了・部品が見つからないなどの機能の失敗だけ。上限は値を見てから、直す子ごとに決める</li>
 <li>1 場面 = 1 回の起動で、検索は 1 回。続けて測るのが自然な組（［すべて開く］→［すべて折りたたむ］、絞り込みの 1 文字 → 空にする）だけ、同じ起動で 2 つ測る</li>
