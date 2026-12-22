@@ -24,12 +24,14 @@ $script:leftoverJobDir = $null  # 上を最後に読み始めたときのワー�
 # TogglePattern（キーボード操作も同様）でも状態が変わったときに出るため、どの操作でも拾える。
 # UI オートメーションの Toggle は IsChecked（表示）を変えるが、TwoWay バインドの先（Checked。PS class の
 # プレーンなプロパティで PropertyChanged を出さない）へは反映されないことがあるため、ここで明示的に合わせる。
-# 行の初期化としての Checked・Unchecked（DataGrid が行の見た目を作る・仮想化）でも出るが、値を合わせるだけで害は無い
+# 行の初期化としての Checked・Unchecked（DataGrid が行の見た目を作る・仮想化）でも出るが、値を合わせるだけで害は無い。
+# 見出しの全選択（toggleAllIndexRows）の間は、見えている行の数だけ出るので何もしない（表示は、全部付け終えてから 1 回だけ直す）
+$script:togglingAllRows = $false
 $onIndexGridToggled = {
     param ($s, $e)
     safe {
         $cb = $e.OriginalSource
-        if ($cb -is [System.Windows.Controls.CheckBox] -and $cb.DataContext -is [FolderItem] -and !$script:loadingTargets) {
+        if ($cb -is [System.Windows.Controls.CheckBox] -and $cb.DataContext -is [FolderItem] -and !$script:loadingTargets -and !$script:togglingAllRows) {
             $cb.DataContext.Checked = [bool]$cb.IsChecked
             updateIndexSelectionView
             updateIndexingButton
@@ -750,8 +752,13 @@ function toggleAllIndexRows {
     $checkedCount = @(getIndexCheckedItems $items).Count
     $value = ($checkedCount -lt $items.Count)
     markTrace "target" "一覧の全選択: 始め（付ける $([int]$value)・項目の数 $($items.Count)・付いている数 $checkedCount）"
-    foreach ($item in $items) {
-        $item.SetRowChecked($value)
+    $script:togglingAllRows = $true
+    try {
+        foreach ($item in $items) {
+            $item.SetRowChecked($value)
+        }
+    } finally {
+        $script:togglingAllRows = $false
     }
     markTrace "target" "一覧の全選択: 印を付け終え"
     updateIndexListView

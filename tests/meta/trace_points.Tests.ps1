@@ -30,7 +30,7 @@ ${tracePoints} = @(
     @{ File = "ui\result_list.ps1"; Function = "writeResultTrace"; Category = "result"; Marks = @(); Writes = $true }
     @{ File = "ui\result_list.ps1"; Function = "setResultItems"; Category = "result"; Marks = @("setResultItems: 始め（項目の数", "setResultItems: 印を付け終え", "setResultItems: ObservableCollection を作り終え", "setResultItems: ItemsSource を入れ終え", "setResultItems: ScrollIntoView の前", "setResultItems: 終わり（ScrollIntoView"); Writes = $false }
     @{ File = "ui\result_list.ps1"; Function = "rebuildResults"; Category = "result"; Marks = @("rebuildResults: 始め（見出しの数", "rebuildResults: 行と続きの行を作り終え", "rebuildResults: getResultItems の終わり（項目の数", "rebuildResults: 終わり"); Writes = $false }
-    @{ File = "ui\result_list.ps1"; Function = "applySort"; Category = "result"; Marks = @("並べ替え: 始め", "並べ替え: 鍵と行を作り終え", "並べ替え: sortGroupRows の終わり", "並べ替え: sortGroupOrder の終わり", "並べ替え: resetShownRows の終わり", "並べ替え: 終わり"); Writes = $false }
+    @{ File = "ui\result_list.ps1"; Function = "applySort"; Category = "result"; Marks = @("並べ替え: 始め", "並べ替え: 鍵と行を作り終え", "並べ替え: sortGroupOrder の終わり", "並べ替え: resetShownRows の終わり", "並べ替え: 終わり"); Writes = $false }
     @{ File = "ui\result_list.ps1"; Function = "toggleFileGroup"; Category = "result"; Marks = @("見出しの開閉: 始め", "見出しの開閉: 行を作り終え（行の数", "見出しの開閉: 終わり（続きの行"); Writes = $false }
     @{ File = "ui\result_list.ps1"; Function = "showMoreGroupRows"; Category = "result"; Marks = @("続きの行: 始め", "続きの行: 行を作り終え", "続きの行: ScrollIntoView の前", "続きの行: 終わり（続きの行"); Writes = $false }
     @{ File = "ui\result_list.ps1"; Function = "setAllFileGroupsExpanded"; Category = "result"; Marks = @("すべて開く・折りたたむ: 始め", "すべて開く・折りたたむ: 上限と開閉を付け終え", "すべて開く・折りたたむ: 終わり"); Writes = $false }
