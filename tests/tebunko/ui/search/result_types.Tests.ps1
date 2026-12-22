@@ -342,6 +342,20 @@ Describe "FileGroup" -Tag Unit {
         $group.ShownCount | Should -Be 3
         @($names) | Should -Be @("IsExpanded", "ShownCount")
     }
+
+    It "場所の表記は、受け手があれば 2 つとも入れてから知らせ、無ければ入れるだけにする" {
+        $group = [FileGroup]::new()
+        $group.SetLocationText("[シート]4月", "")
+        $group.LocationText | Should -Be "[シート]4月"
+        $group.LocationPrefix | Should -Be ""
+
+        $names = watchChanges $group
+        $group.SetLocationText("[シート]4月 ほか 1 か所", "[シート]4月 ほか 1 か所 ・ ")
+
+        $group.LocationText | Should -Be "[シート]4月 ほか 1 か所"
+        $group.LocationPrefix | Should -Be "[シート]4月 ほか 1 か所 ・ "
+        @($names) | Should -Be @("LocationPrefix", "LocationText")
+    }
 }
 
 Describe "HitRow.Create" -Tag Unit {

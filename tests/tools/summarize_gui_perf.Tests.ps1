@@ -94,18 +94,21 @@ Describe "値の範囲の書き方（formatGuiPerfRange）" -Tag Unit {
 }
 
 Describe "Summary の表（getGuiPerfSummary）" -Tag Unit {
-    It "場面を番号の順に、回ごとの最長停止・そろうまでの最小〜最大と回数で並べ、CPU の型ごとの回数を出す" {
+    It "場面を番号の順に、回ごとの最長停止・窓の応答・そろうまでの最小〜最大と回数で並べ、CPU の型ごとの回数を出す" {
         $records = @(
             newRecord "1" 2 "並べ替え" 3.5 12.0 "並べ替え"
             newRecord "1" 1 "検索" 0.4 33.0
             newRecord "2" 1 "検索" 0.6 45.5 "" @() "CPU B"
         )
+        # 窓の応答が無い前の形の記録（1 件目）も、並べて読める
+        $records[1] | Add-Member -NotePropertyName Pump -NotePropertyValue ([pscustomobject]@{ Longest = 0.12 })
+        $records[2] | Add-Member -NotePropertyName Pump -NotePropertyValue ([pscustomobject]@{ Longest = 0.2 })
         $text = getGuiPerfSummary $records
         $text | Should -Match "2 回の最小〜最大"
         $text | Should -Match "CPU A（1 回）・CPU B（1 回）"
         $lines = @($text -split "`n")
-        $first = [array]::IndexOf($lines, "| 1 | 検索 | 0.40〜0.60 | 33.0〜45.5 | 2 |")
-        $second = [array]::IndexOf($lines, "| 2 | 並べ替え | 3.50 | 12.0 | 1 |")
+        $first = [array]::IndexOf($lines, "| 1 | 検索 | 0.40〜0.60 | 0.12〜0.20 | 33.0〜45.5 | 2 |")
+        $second = [array]::IndexOf($lines, "| 2 | 並べ替え | 3.50 | – | 12.0 | 1 |")
         $first | Should -BeGreaterThan 0
         $second | Should -BeGreaterThan $first
     }
@@ -142,7 +145,7 @@ Describe "結果の JSON の読み込みと書き出し" -Tag Io {
         $out = Join-Path $TestDrive "summary.md"
         & "$PSScriptRoot\..\..\tools\perf\summarize_gui_perf.ps1" -Dir $dir -Out $out 3>$null
         $text = [IO.File]::ReadAllText($out)
-        $text | Should -Match ([regex]::Escape("| 1 | 検索 | 0.50 | 30.0 | 1 |"))
+        $text | Should -Match ([regex]::Escape("| 1 | 検索 | 0.50 | – | 30.0 | 1 |"))
         $text | Should -Match ([regex]::Escape("| search 画面: flush の終わり | 2 | 35 | 25 |  |"))
     }
 }

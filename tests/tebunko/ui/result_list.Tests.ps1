@@ -224,6 +224,22 @@ Describe "newFileGroup" -Tag Unit {
         $group.FullPath | Should -Be "C:\共有\営業${rlo}\見積${rlo}slx.xlsx"
     }
 
+    It "アプリの種類は、同じ拡張子の 2 つ目からも、拡張子の大文字と小文字が違っても同じ（<Book>）" -ForEach @(
+        @{ Book = "見積.xlsx"; Kind = "Excel" }
+        @{ Book = "議事録.docx"; Kind = "Word" }
+        @{ Book = "提案.pptx"; Kind = "PowerPoint" }
+        @{ Book = "メモ.txt"; Kind = "テキスト" }
+        @{ Book = "契約書.pdf"; Kind = "PDF" }
+        @{ Book = "2024.12.xlsm"; Kind = "Excel" }
+        @{ Book = "拡張子なし"; Kind = "" }
+        @{ Book = "未対応.zzz"; Kind = "" }
+    ) {
+        (newFileGroup "C:\共有\$Book" "" $Book).AppKind | Should -Be $Kind
+        (newFileGroup "C:\共有\控え_$Book" "" "控え_$Book").AppKind | Should -Be $Kind
+        $upper = $Book.ToUpperInvariant()
+        (newFileGroup "C:\共有\大_$upper" "" "大_$upper").AppKind | Should -Be $Kind
+    }
+
     It "［すべて開く］のあとに見つかったファイルは開いておく" {
         $script:expandNew = $true
         (newFileGroup "C:\共有\見積.xlsx" "" "見積.xlsx").IsExpanded | Should -Be $true
@@ -254,6 +270,26 @@ Describe "getPlace・addFileGroupLocation" -Tag Unit {
         addFileGroupLocation $group "見積.xlsx" "6月"
         $group.LocationText | Should -Be "[シート]4月 ほか 2 か所"
         $group.LocationPrefix | Should -Be "[シート]4月 ほか 2 か所 ・ "
+    }
+
+    It "場所が 1 か所だけの見出しは、種類ごとの表記を出し、件数の前には付けない（<Book> の <Location>）" -ForEach @(
+        @{ Book = "見積.xlsx"; Location = "売上"; Text = "[シート]売上" }
+        @{ Book = "見積.xlsx"; Location = "売上[図形]"; Text = "[シート]売上" }
+        @{ Book = "見積.xlsx"; Location = "売$([char]0x202E)上"; Text = "[シート]売$([char]0xFFFD)上" }
+        @{ Book = "見積.xlsx"; Location = "売`n上"; Text = "[シート]売$([char]0xFFFD)上" }
+        @{ Book = "議事録.docx"; Location = "ページ003"; Text = "3 ページ（目安）" }
+        @{ Book = "議事録.docx"; Location = "脚注"; Text = "脚注" }
+        @{ Book = "提案.pptx"; Location = "スライド002_ノート"; Text = "スライド 2" }
+        @{ Book = "契約書.pdf"; Location = "ページ005"; Text = "5 ページ" }
+        @{ Book = "メモ.txt"; Location = "本文"; Text = "" }
+    ) {
+        # 2 つ目のファイルは、覚えておいた表記を使う
+        foreach ($name in @($Book, "控え_$Book")) {
+            $group = newFileGroup "C:\共有\$name" "" $name
+            addFileGroupLocation $group $name $Location
+            $group.LocationText | Should -Be $Text
+            $group.LocationPrefix | Should -Be ""
+        }
     }
 
     It "見出しの右端の場所は、シート名の向きを変える文字を置き換える" {

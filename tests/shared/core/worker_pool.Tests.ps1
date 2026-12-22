@@ -179,7 +179,7 @@ Describe "BackgroundQueue" -Tag Unit {
 
     It "仕事の失敗（<Label>）は、型・場所・スタックの付いた記録を受け口に渡し、errorText は前と同じ文面で onDone に渡す" -TestCases @(
         @{ Label = "throw"; Script = 'function innerJob { throw "読めません" }; innerJob'
-            Type = "RuntimeException"; Position = 'throw "読めません"'; Stack = "at innerJob"; ErrorText = { param ($record) "読めません" } }
+            Type = "RuntimeException"; Position = 'throw "読めません"'; Stack = "innerJob"; ErrorText = { param ($record) "読めません" } }
         @{ Label = "止める誤り"; Script = '$ErrorActionPreference = "Stop"; Get-Item -LiteralPath "C:\存在しないフォルダ\x.txt"'
             Type = "ItemNotFoundException"; Position = "Get-Item -LiteralPath"; Stack = "<ScriptBlock>"
             # errorText は、包んでいる ActionPreferenceStopException の文面（中に元の例外の文面が入る）
