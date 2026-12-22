@@ -214,6 +214,8 @@ function testPlainFolderName {
 # 画面に出す文字列で置き換える制御文字・向きを変える文字の並び（正規表現の [] の中。C1・DEL・U+061C・U+200E/F・U+202A-202E・U+2066-2069）。
 # C0（\x00-\x1F）は使う側が前に足す。formatDisplayText・testSourceBookName・HitRow の表示が同じ並びを使う
 ${displayControlChars} = '\x7F-\x9F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069'
+# formatDisplayText（keepLineBreaks なし）が置き換える文字が入っているかの判定。件数ぶん回す所が、置き換えの要らない文字列で formatDisplayText を呼ばずに済ませるために使う
+${displayControlRegex} = [regex]::new('[\x00-\x1F' + ${displayControlChars} + ']')
 
 
 function formatDisplayText {

@@ -13,6 +13,7 @@ $script:dirtyGroups = New-Object 'System.Collections.Generic.HashSet[object]'  #
 $script:resultItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
 $script:traits = newNameTable     # 行の種類の判定（ファイルの種類・テキストか・セル番地つきの場所か）を、ファイルと場所ごとに覚えておく
 $script:places = newNameTable     # 場所の表示（describePlace）を、種類（Excel か）と場所ごとに覚えておく
+$script:fileKinds = newNameTable  # ファイルの種類（getContentIndexFileKind）を、拡張子（最後の . から後ろ）ごとに覚えておく
 $script:rowWord = ""             # 表の行の強調に使う検索ワードと正規表現（startSearch が setRowPattern で決める）
 $script:rowPattern = $null
 $script:expandNew = $false       # 検索中に新しく見つかったファイルを開いておくか（［すべて開く］を押したら $true）
@@ -40,6 +41,7 @@ function clearResults {
     $script:dirtyGroups.Clear()
     $script:places = newNameTable
     $script:traits = newNameTable
+    $script:fileKinds = newNameTable
     $script:rowWord = $word
     $script:rowPattern = $pattern
     $script:expandNew = $false
@@ -49,7 +51,8 @@ function clearResults {
 }
 
 function newFileGroup {
-    # 元のファイルの見出し（FileGroup）を作って覚える（key は元のファイルのフルパス）
+    # 元のファイルの見出し（FileGroup）を作って覚える（key は元のファイルのフルパス）。
+    # 見つかったファイルの数だけ通るので、答えが同じになる計算（種類）は覚え、要らない置き換えでは関数を呼ばない
     param (
         [string]$key,
         [string]$relDir,
@@ -62,10 +65,25 @@ function newFileGroup {
     $group.RelDir = $relDir
     $group.FullPath = $key
     # 結果の表に出す値（インデックスから来た文字列の制御文字・向きを変える文字は置き換える。開く・コピーには元の値を使う）
-    $group.BookDisplay = formatDisplayText $book
-    $group.RelDirDisplay = formatDisplayText $relDir
-    $group.FullPathDisplay = formatDisplayText $key
-    $group.AppKind = getContentIndexFileKind $book
+    if (${displayControlRegex}.IsMatch($key + $relDir + $book)) {
+        $group.BookDisplay = formatDisplayText $book
+        $group.RelDirDisplay = formatDisplayText $relDir
+        $group.FullPathDisplay = formatDisplayText $key
+    } else {
+        $group.BookDisplay = $book
+        $group.RelDirDisplay = $relDir
+        $group.FullPathDisplay = $key
+    }
+    # 種類は拡張子だけで決まる（getContentIndexFileKind）ので、拡張子ごとに 1 回だけ求める
+    $dot = $book.LastIndexOf(".")
+    $extension = ""
+    if ($dot -ge 0) { $extension = $book.Substring($dot) }
+    $kind = $script:fileKinds[$extension]
+    if ($null -eq $kind) {
+        $kind = getContentIndexFileKind $book
+        $script:fileKinds[$extension] = $kind
+    }
+    $group.AppKind = $kind
     $group.IsExpanded = $script:expandNew
     if ($script:expandNew) {
         # ［すべて開く］の間は、直前に配った上限を付ける（検索の途中に 1 ファイル groupRowLimit 行まで作らない。検索の終わりに配り直す）
@@ -77,7 +95,7 @@ function newFileGroup {
 }
 
 function getPlace {
-    # 場所の表示（describePlace の @{ Place; Kind }）。同じ種類のファイル・場所なら同じなので覚えておく
+    # 場所の表示（describePlace の @{ Place; Kind } に、Place を画面に出す形にした Display を足したもの）。同じ種類のファイル・場所なら同じなので覚えておく
     param (
         [string]$book,
         [string]$location,
@@ -88,6 +106,7 @@ function getPlace {
     $described = $script:places[$key]
     if ($null -eq $described) {
         $described = describePlace $book $location
+        $described.Display = formatDisplayText $described.Place
         $script:places[$key] = $described
     }
     return $described
@@ -115,17 +134,26 @@ function getRowTraits {
 }
 
 function addFileGroupLocation {
-    # 見出しに、そのファイルで初めてヒットした場所（表の「場所」と同じ表記。describePlace）を足し、右端の表記を作り直す
+    # 見出しに、そのファイルで初めてヒットした場所（表の「場所」と同じ表記。describePlace）を足し、右端の表記を作り直す。
+    # 見つかったファイルの数だけ通るので、場所が 1 つだけの間（ほとんどのファイル）は、覚えておいた表記をそのまま入れる
     param (
         [FileGroup]$group,
         [string]$book,
         [string]$location
     )
 
-    if ($group.AddLabel((getPlace $book $location (getContentIndexFileKind $book)).Place)) {
-        # 場所の表記にはシート名などインデックスの文字列が入るので、表に出す値は制御文字・向きを変える文字を置き換える
-        $group.SetLocationText((formatDisplayText (describeFileLocations $group.GetLocations())), (formatDisplayText (getFileHeaderLocationPrefix $group.GetLocations())))
+    $place = getPlace $book $location $group.AppKind
+    if (!$group.AddLabel($place.Place)) {
+        return
     }
+    $labels = $group.GetLocations()
+    if ($labels.Length -eq 1) {
+        # 1 か所だけなら、要約はその場所の表記・件数の前には付けない（describeFileLocations・getFileHeaderLocationPrefix と同じ）
+        $group.SetLocationText($place.Display, "")
+        return
+    }
+    # 場所の表記にはシート名などインデックスの文字列が入るので、表に出す値は制御文字・向きを変える文字を置き換える
+    $group.SetLocationText((formatDisplayText (describeFileLocations $labels)), (formatDisplayText (getFileHeaderLocationPrefix $labels)))
 }
 
 function testGroupShown {
@@ -134,7 +162,8 @@ function testGroupShown {
         [FileGroup]$group
     )
 
-    return ($script:filterText -eq "" -or (testHitFilter $group.Book $script:filterText))
+    $filter = $script:filterText
+    return ($filter -eq "" -or (testHitFilter $group.Book $filter))
 }
 
 function ensureRows {
@@ -325,11 +354,13 @@ function flushResults {
     if ($script:dirtyGroups.Count -eq 0 -or (testUiWorkRunning "resultTable")) {
         return
     }
+    $filter = $script:filterText
     foreach ($group in $script:dirtyGroups) {
         if ($group.IsExpanded) {
             ensureDisplayRows $group
         }
-        updateGroupCount $group
+        # 見つかったファイルの数だけ通るので、件数は関数を呼ばずにここで直す（updateGroupCount と同じ）
+        $group.SetCount($(if ($filter -eq "" -or (testHitFilter $group.Book $filter)) { $group.HitCount } else { 0 }))
         if ($group.ShownCount -eq 0) {
             continue
         }
