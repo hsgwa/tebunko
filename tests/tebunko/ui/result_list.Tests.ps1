@@ -792,6 +792,31 @@ Describe "setAllFileGroupsExpanded" -Tag Unit {
 Describe "applyResultFilter" -Tag Unit {
     BeforeEach { resetResults }
 
+    It "開いてから閉じたファイル（行を作ってある）も、合わない間は 0 件、外すと作った行のまま戻る" {
+        [void](addHit "見積.xlsx" "4月" "`t見積" 1)
+        [void](addHit "見積.xlsx" "4月" "`t見積" 2)
+        [void](addHit "議事録.docx" "ページ001" "見積の件" 1)
+        flushResults
+        setAllFileGroupsExpanded $true
+        setAllFileGroupsExpanded $false
+        $group = $script:groupList[0]
+        $rows = @($group.Rows)
+
+        $script:filterText = "議事録"
+        applyResultFilter
+        (getItemNames) -join "," | Should -Be "#議事録.docx"
+        $group.ShownRows.Count | Should -Be 0
+        $group.ShownCount | Should -Be 0
+
+        $script:filterText = ""
+        applyResultFilter
+        (getItemNames) -join "," | Should -Be "#見積.xlsx,#議事録.docx"
+        $group.ShownCount | Should -Be 2
+        toggleFileGroup $group
+        $group.ShownRows.Count | Should -Be 2
+        [object]::ReferenceEquals($group.ShownRows[0], $rows[0]) | Should -Be $true
+    }
+
     It "絞り込むとファイル名が合うファイルだけを出し、そのファイルの行は全部残る" {
         $mitsumori = addHit "見積.xlsx" "4月" "`t見積 山田" 1
         [void](addHit "見積.xlsx" "4月" "`t見積 佐藤" 2)

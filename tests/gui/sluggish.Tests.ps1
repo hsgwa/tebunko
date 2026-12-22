@@ -234,11 +234,11 @@ Describe "画面のもっさりの場面: ヒットのあるファイルが多�
             $expandButton = findGui $S.Window -Id "ExpandAllButton"
             $collapseButton = findGui $S.Window -Id "CollapseAllButton"
             setGuiStep $S "［すべて開く］の止まりを測る"
-            $stallOpen = measureGuiPerfInvoke $S $expandButton { (getGuiTraceCount $S "result" "すべて開く・折りたたむ: 終わり") -ge 1 }
+            $stallOpen = measureGuiPerfInvoke $S $expandButton { (getGuiTraceCount $S "result" "表の描画: 手が空いた") -ge 1 }
             # 記録は操作の終わりに書かれているので、閉じる前でも読める（後ろの操作が落ちても、開く分の値は残す）
             [void](saveGuiPerfScene $S $open $stallOpen)
             setGuiStep $S "［すべて折りたたむ］の止まりを測る"
-            $stallClose = measureGuiPerfInvoke $S $collapseButton { (getGuiTraceCount $S "result" "すべて開く・折りたたむ: 終わり") -ge 2 }
+            $stallClose = measureGuiPerfInvoke $S $collapseButton { (getGuiTraceCount $S "result" "表の描画: 手が空いた") -ge 2 }
             closeGui $S
             [void](saveGuiPerfScene $S $close $stallClose)
         }

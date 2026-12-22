@@ -99,7 +99,7 @@ function getPlace {
 }
 
 function getRowTraits {
-    # 行（HitRow）に入れる判定（ファイルの種類 FileKind・テキストか IsText・セル番地つきの場所か IsCellPrefixed）。
+    # 行（HitRow）に入れる判定（ファイルの種類 FileKind・テキストか IsText・セル番地つきの場所か IsCellPrefixed）と、場所の表示 Described（getPlace）。
     # ファイルの種類と場所が同じなら同じなので覚えておく（判定は 1 回 0.5 ミリ秒ほどかかり、行ごと・ファイルごとに繰り返すと、数千行で何秒も余計にかかる）
     param (
         [string]$book,
@@ -114,6 +114,7 @@ function getRowTraits {
             FileKind = $fileKind
             IsText = testTextExtension $book
             IsCellPrefixed = testCellPrefixedPlace $book (splitObjectPlace $location).Kind
+            Described = getPlace $book $location $fileKind
         }
         $script:traits[$key] = $traits
     }
@@ -152,20 +153,20 @@ function ensureRows {
     # 行ごとに通る処理なので、行を作る処理は関数に分けずにここに書く（並べ替えで全件の行を作るときに遅くならないため）
     param (
         [FileGroup]$group,
-        [int]$target = -1
+        [int]$target = -1,
+        $shown = $null    # 絞り込みに合うか（呼ぶ側が判定済みなら渡す。$null なら、ここで testGroupShown で判定する）
     )
 
     $end = $(if ($target -lt 0 -or $target -gt $group.HitCount) { $group.HitCount } else { $target })
-    $shown = testGroupShown $group
+    if ($null -eq $shown) { $shown = testGroupShown $group }
     $order = $group.HitOrder
     if ($group.RowRun -gt 0 -and $group.RunStarts[$group.RowRun] -gt $group.Rows.Count) {
         # 行を作り直すとき（並べ替えで Rows を空にしたなど）は先頭から
         $group.RowRun = 0
     }
     $table = $null
-    $traitsRun = $null   # traits・place を求めたまとまり（同じまとまりの行は、どれも同じ値）
+    $traitsRun = $null   # traits を求めたまとまり（同じまとまりの行は、どれも同じ値）
     $traits = $null
-    $place = $null
     if ($null -ne $order -and ($end - $group.Rows.Count) -gt ${groupRowLimit}) {
         # 全件の行を作るとき（コピーなど）に、行ごとに探さない
         $table = getHitRunIndex $group.Runs
@@ -199,8 +200,9 @@ function ensureRows {
                 $run.Book, $run.Location, $run.LineNumbers[$offset], $run.Lines[$offset], $script:rowWord, $script:rowPattern)
         if (![object]::ReferenceEquals($run, $traitsRun)) {
             $traitsRun = $run
-            $traits = getRowTraits $run.Book $run.Location $group.AppKind
-            $place = getPlace $run.Book $run.Location $group.AppKind
+            # 覚えてあれば関数を呼ばない（鍵は getRowTraits と同じ。1 件ずつのファイルが多いと、呼び出しの時間がファイルの数だけかかる）
+            $traits = $script:traits["$($group.AppKind)|$($run.Location)"]
+            if ($null -eq $traits) { $traits = getRowTraits $run.Book $run.Location $group.AppKind }
         }
         # ファイル名検索の行は、場所を「名前」か「フォルダ名」・種別を「ファイル名」にする（describePlace は通さない）
         $row.IsFileName = ($row.LineNumber -eq 0 -and $row.Location -eq "")   # testFileNameHit と同じ判定
@@ -208,7 +210,7 @@ function ensureRows {
             $row.IngestError = [string]$run.IngestError
             $row.IngestFailed = $group.IngestFailed
             @{ Place = (getFileNamePlaceText ([bool]$run.FolderMatch)); Kind = ${fileNameHitKind} }
-        } else { $place }
+        } else { $traits.Described }
         $row.PlaceText = $described.Place
         $row.Kind = $described.Kind
         $row.IsExcel = ($traits.FileKind -eq "Excel")
@@ -301,6 +303,32 @@ function getFlushTraceCounts {
 function getResultTraceCounts {
     # 処理の記録の名前に入れる件数（見出しの数・表の項目の数）
     return "見出しの数 $($script:groupList.Count)・項目の数 $($script:resultItems.Count)"
+}
+
+function getGcTraceCounts {
+    # 記録の名前に入れる、ごみ集めの回数（世代 0・1・2）。止まりがごみ集めと重なったかを、区切りの間の差で見分ける。区分 result が切りなら空文字
+    if (!(testTrace "result")) {
+        return ""
+    }
+    return "ごみ集め $([GC]::CollectionCount(0))/$([GC]::CollectionCount(1))/$([GC]::CollectionCount(2))"
+}
+
+function traceResultDrawn {
+    # 表を差し替えたあと、WPF が行を並べて描き終えた時刻（配置と描画の後・手が空いた時）を記録する。差し替えの後の止まりが、どこにあるかを見分ける。
+    # 区分 result が切りなら何もしない
+    if (!(testTrace "result")) {
+        return
+    }
+    $dispatcher = $ui.ResultGrid.Dispatcher
+    [void]$dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Loaded, [Action]{
+        safeQuiet { markTrace "result" "表の描画: 並べて描き終え（$(getGcTraceCounts)）" }
+    })
+    [void]$dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::ContextIdle, [Action]{
+        safeQuiet {
+            markTrace "result" "表の描画: 手が空いた（$(getGcTraceCounts)）"
+            writeResultTrace
+        }
+    })
 }
 
 function updateMoreRow {
@@ -567,8 +595,9 @@ function setAllFileGroupsExpanded {
     }
     markTrace "result" "すべて開く・折りたたむ: 上限と開閉を付け終え（1 ファイルの上限 $($script:expandRowLimit)）"
     startResultTableWork -Continue {
-        markTrace "result" "すべて開く・折りたたむ: 終わり（$(getResultTraceCounts)）"
+        markTrace "result" "すべて開く・折りたたむ: 終わり（$(getResultTraceCounts)・$(getGcTraceCounts)）"
         writeResultTrace
+        traceResultDrawn
     }
 }
 
@@ -651,11 +680,13 @@ function startResultTableWork {
             $group.InView = $false
             $group.DisplayedCount = 0
             $group.MoreInView = $false
-            if ($group.Rows.Count -gt 0 -or $group.IsExpanded -or $null -ne $group.MoreRow) {
+            if ($group.IsExpanded -or $null -ne $group.MoreRow) {
                 addFilteredGroupItems $group $shown $items
                 continue
             }
-            # 閉じていて行も「続き」の行も無い見出し（検索した直後はみなこれ）は、件数を直し、合えば見出しを 1 つ足すだけ（getGroupResultItems と同じ）
+            # 閉じていて「続き」の行も無い見出し（検索した直後・［すべて折りたたむ］の大半）は、件数を直し、合えば見出しを 1 つ足すだけ（getGroupResultItems と同じ）。
+            # 絞り込みに合うかが前と変わったファイルだけ、作ってある行の一覧も直す
+            if ($group.ShownRows.Count -ne $(if ($shown) { $group.Rows.Count } else { 0 })) { resetShownRows $group $shown }
             $group.SetCount($(if ($shown) { $group.HitCount } else { 0 }))
             if ($group.ShownCount -gt 0) {
                 $items.Add($group)
@@ -677,7 +708,7 @@ function startResultTableWork {
 }
 
 function addFilteredGroupItems {
-    # 行を作ってある・開いている見出しに絞り込みを当て、そのファイルの表の項目を items に足し、見出しの表の印を直す（startResultTableWork の 1 件）
+    # 開いている・「続き」の行のある見出しに絞り込みを当て、そのファイルの表の項目を items に足し、見出しの表の印を直す（startResultTableWork の 1 件）
     param (
         [FileGroup]$group,
         [bool]$shown,
@@ -687,7 +718,7 @@ function addFilteredGroupItems {
     if ($shown -and $group.IsExpanded -and $null -eq $group.MoreRow -and $group.HitCount -gt 0 -and
             $group.HitCount -le $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })) {
         # 全部の行を出すファイル（［すべて開く］の大半）。下と同じことを、関数の呼び出しを省いて行う（ファイルの数だけ通るため）
-        if ($group.Rows.Count -lt $group.HitCount) { ensureRows $group }
+        if ($group.Rows.Count -lt $group.HitCount) { ensureRows $group -1 $true }
         if ($group.ShownRows.Count -ne $group.Rows.Count) { resetShownRows $group $true }
         $group.SetCount($group.HitCount)
         $items.Add($group)
