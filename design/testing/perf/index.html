@@ -4973,7 +4973,7 @@
 </tr>
 <tr>
 <td><code>search</code></td>
-<td>画面: 送り（<code>startSearch</code>）→ 最初の行（<code>pumpSearch</code>）→ 総数（<code>finishSearch</code>）。司令のスレッド: 受け取り → gram 索引で絞り終え → ファイルの列挙の終わり → <code>searchContentIndex</code> の終わり → 終わり（<code>narrow</code>・<code>cancelled</code>・<code>error</code>・<code>done</code> を名前に付ける）</td>
+<td>画面: 送り（<code>startSearch</code>）→ 取り出し終わり・flush の終わり（<code>afterPumpSearch</code>。<code>pumpSearch</code> の 1 回ごと、表へ反映する見出しがあった回だけ。名前に、反映を待つ見出しの数・ヒットの数を付ける）→ 最初の行（<code>afterPumpSearch</code>）→ 総数（<code>finishSearch</code>）。司令のスレッド: 受け取り → gram 索引で絞り終え → ファイルの列挙の終わり → <code>searchContentIndex</code> の終わり → 終わり（<code>narrow</code>・<code>cancelled</code>・<code>error</code>・<code>done</code> を名前に付ける）</td>
 <td>画面は <code>finishSearch</code>、司令は <code>invokeSearchRequest</code> の終わり</td>
 </tr>
 <tr>
@@ -4996,8 +4996,24 @@
 <td>開始の押下（<code>startIndexing</code>）→ 確認の画面を閉じる（<code>confirmIndexingTargets</code>）→ インデクサのプロセスを起動（<code>continueStartIndexing</code>）→ 最初の進み具合（<code>updateIndexingProgress</code>）→ 終わりを受ける（<code>finishIndexing</code> の始め）→ 一覧・ツリーの読み直しの終わり</td>
 <td><code>finishIndexing</code> の終わり</td>
 </tr>
+<tr>
+<td><code>result</code></td>
+<td>結果の表とコピー。並べ替え（<code>applySort</code>: 始め → 鍵と行を作り終え → <code>sortGroupRows</code> の終わり → <code>sortGroupOrder</code> の終わり → <code>resetShownRows</code> の終わり → 終わり）。表の作り直し（<code>rebuildResults</code>: 始め → 行と続きの行を作り終え → <code>getResultItems</code> の終わり → 終わり）。表の入れ替え（<code>setResultItems</code>: 始め → 印を付け終え → ObservableCollection を作り終え → ItemsSource を入れ終え →〈選び直すときだけ〉ScrollIntoView の前 → 終わり。終わりの名前に ScrollIntoView を呼んだか）。見出しの開閉（<code>toggleFileGroup</code>）・続きの行（<code>showMoreGroupRows</code>）・すべて開く／折りたたむ（<code>setAllFileGroupsExpanded</code>）・検索の終わり（<code>finishResults</code>）・出力の準備（<code>getExportHits</code>）・選んだ行を集める（<code>getSelectedRows</code>）・コピー（<code>copySelectedRows</code>）の始め → 境目 → 終わり</td>
+<td>操作の終わり（<code>sortResults</code>・<code>toggleFileGroup</code>・<code>showMoreGroupRows</code>・<code>setAllFileGroupsExpanded</code>・<code>finishResults</code>・<code>copySelectedRows</code>・<code>startExport</code>）に <code>writeResultTrace</code> で 1 回</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>ツリーの全選択（<code>setAllIndexChecked</code>: 始め → 印を付け終え → <code>saveSearchExcludes</code> の終わり → 終わり）。一覧の見出しの全選択（<code>toggleAllIndexRows</code>: 始め → 印を付け終え → 終わり）</td>
+<td>それぞれの終わり（ツリーは［検索］の画面、一覧はインデックス管理の画面にあり、画面どうしは呼び合わないので、書く所は 2 か所）</td>
+</tr>
+<tr>
+<td><code>export</code></td>
+<td>司令のスレッド: 受け取り（<code>invokeSearchExportTraced</code>。名前に形式）→ 表の分を書き終え（<code>writeSearchExportBody</code>。名前に件数と範囲）→ 終わり（名前に結果と件数）。画面のスレッドの準備（<code>getExportHits</code>）は <code>result</code> に入る</td>
+<td>司令は <code>invokeSearchExportTraced</code> の終わり</td>
+</tr>
 </tbody>
 </table>
+<p>区切りは処理の境目にだけ置き、見出しごと・行ごとのループの中には置かない（区分が切りのときの呼び出しの費用で値がゆがむため）。名前の括弧の中には件数（見出しの数・項目の数・行の数・続きの行の有無・ScrollIntoView の有無）を入れる。集計するときは、括弧の前までを区切りの名前として読む。</p>
 <p>入れ所は <code>tests/meta/trace_points.Tests.ps1</code> が確かめる（関数を移す・名前を変えるときは、その表も直す）。</p>
 <h3 id="起動から最初の検索までの区切りstartup">起動から最初の検索までの区切り（<code>startup</code>）<a class="headerlink" href="#起動から最初の検索までの区切りstartup" title="Permanent link">&para;</a></h3>
 <table>
