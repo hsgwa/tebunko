@@ -142,7 +142,7 @@ BeforeAll {
         }
         if (!$row) { throw "並べ替えのあと、結果の表にヒットの行が無かった" }
         $row.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-        $row.SetFocus()
+        $e.Grid.SetFocus()   # 行（DataGridRow）はフォーカスを受けない。表に移せば、キーは選んだ行に効く
         [void][TebunkoGuiNative]::PostMessage([IntPtr]$e.Handle, 0x0100, [IntPtr]0x5D, [IntPtr]0)
         [void][TebunkoGuiNative]::PostMessage([IntPtr]$e.Handle, 0x0101, [IntPtr]0x5D, [IntPtr]0)
         $menuItem = New-Object Windows.Automation.AndCondition((& $typeOf "MenuItem"), (New-Object Windows.Automation.PropertyCondition($ae::NameProperty, "選んだ行をコピー")))
@@ -309,7 +309,7 @@ Describe "画面のもっさりの場面: ヒットのあるファイルが多�
             $grid = findGui $S.Window -Id "ResultGrid"
             $first = @(getGuiGridRows $grid)[0]
             selectGui $first
-            $first.SetFocus()
+            $grid.SetFocus()   # 行はフォーカスを受けないので、表に移す（Enter は表の PreviewKeyDown が選んだ行に効かせる）
             pressGuiKey $S.Window 0x0D
             waitGui $S "見出しが開く" ${guiDefaultTimeout} { (getGuiTraceCount $S "result" "見出しの開閉: 終わり") -ge 1 } | Out-Null
             $target = @{ Header = (findGui $grid -Name "場所" -Type HeaderItem); Grid = $grid; Pid = $S.Process.Id; Handle = [int]$S.Window.Current.NativeWindowHandle }
@@ -401,7 +401,7 @@ Describe "画面のもっさりの場面: 1 ファイルのヒットが多い" -
             setGuiStep $S "見出し「$File」を選ぶ"
             $row = findGuiResultHeader $S $File
             selectGui $row
-            $row.SetFocus()
+            (findGui $S.Window -Id "ResultGrid").SetFocus()   # 行はフォーカスを受けないので、表に移す
             # 見出しを選ぶとプレビューが先頭の行を読む。その分を開く操作の止まりに混ぜないよう、少し置く
             Start-Sleep -Seconds 2
             setGuiStep $S "見出しを開く（Enter）止まりを測る"

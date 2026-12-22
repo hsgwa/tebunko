@@ -1280,12 +1280,13 @@ function getGuiTraceCount {
     foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter "*_$($S.Process.Id)_*.tsv" -File)) {
         try {
             $stream = New-Object IO.FileStream($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-            try { $text = (New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $stream.Dispose() }
+            # 変数の名前は大文字・小文字を区別しないので、引数の $Text と別の名前にする
+            try { $content = (New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $stream.Dispose() }
         } catch {
             Write-Verbose "処理の記録を読めなかった（次の問い合わせで読み直す）: $($_.Exception.Message)"
             continue
         }
-        foreach ($line in ($text -split "\r?\n")) {
+        foreach ($line in ($content -split "\r?\n")) {
             $cells = $line -split "`t"
             if ($cells.Count -ge 5 -and $cells[2] -eq $Category -and $cells[3].StartsWith($Text)) { $count++ }
         }
