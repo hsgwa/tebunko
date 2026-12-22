@@ -232,7 +232,7 @@ Describe "applyIndexEdit" -Tag Unit {
     It "名前を変えている途中で閉じようとして待っていたなら、反映が終わってから閉じる" {
         $script:closed = 0
         $script:window = newWindowStub
-        $script:closeAfterIndexJob = $true
+        setCloseState @{ AfterIndexJob = $true }
         applyIndexEdit $item @{ Path = $item.Path; Name = "営業部" }
         $script:calls.Clear()
 
@@ -240,13 +240,13 @@ Describe "applyIndexEdit" -Tag Unit {
 
         $script:calls | Should -Contain "saveTargets"
         $script:closed | Should -Be 1
-        $script:closeAfterIndexJob | Should -Be $false
+        (getCloseState).AfterIndexJob | Should -Be $false
     }
 
     It "後始末が例外になっても、待っていた閉じる操作は進める" {
         $script:closed = 0
         $script:window = newWindowStub
-        $script:closeAfterIndexJob = $true
+        setCloseState @{ AfterIndexJob = $true }
         startIndexStoreJob "delete" "営業" "" @() { throw "後始末の失敗" }
 
         { & $script:jobs[0].OnDone @() "" } | Should -Throw "*後始末の失敗*"
@@ -258,35 +258,35 @@ Describe "applyIndexEdit" -Tag Unit {
     It "失敗の結果でも、待っていた閉じる操作は進め、閉じる確認の印は戻す" {
         $script:closed = 0
         $script:window = newWindowStub
-        $script:closeAfterIndexJob = $true
-        $script:closeAskedDuringIndexJob = $true
+        setCloseState @{ AfterIndexJob = $true }
+        setCloseState @{ AskedDuringIndexJob = $true }
         startIndexStoreJob "delete" "営業" "" @() { }
 
         & $script:jobs[0].OnDone @() "届きません"
 
         $script:closed | Should -Be 1
-        $script:closeAskedDuringIndexJob | Should -Be $false
+        (getCloseState).AskedDuringIndexJob | Should -Be $false
     }
 
     It "待たずに閉じるかの確認を出している間に仕事が終わっても、ここでは閉じない（確認から戻ったときに閉じる）" {
         $script:closed = 0
         $script:window = newWindowStub
-        $script:closeAfterIndexJob = $true
-        $script:closeConfirming = $true
+        setCloseState @{ AfterIndexJob = $true }
+        setCloseState @{ Confirming = $true }
         applyIndexEdit $item @{ Path = $item.Path; Name = "営業部" }
 
         & $script:jobs[0].OnDone @() ""
 
         $script:closed | Should -Be 0
-        $script:closeAfterIndexJob | Should -Be $true
-        $script:closeAskedDuringIndexJob | Should -Be $false
-        $script:closeConfirming = $false
+        (getCloseState).AfterIndexJob | Should -Be $true
+        (getCloseState).AskedDuringIndexJob | Should -Be $false
+        setCloseState @{ Confirming = $false }
     }
 
     It "待っていなければ閉じない" {
         $script:closed = 0
         $script:window = newWindowStub
-        $script:closeAfterIndexJob = $false
+        setCloseState @{ AfterIndexJob = $false }
         applyIndexEdit $item @{ Path = $item.Path; Name = "営業部" }
 
         & $script:jobs[0].OnDone @() ""
@@ -404,7 +404,7 @@ Describe "deleteIndex（1 件の削除）" -Tag Unit {
         $script:statuses.Clear()
         $script:jobs.Clear()
         setJobFlag "IndexStore" $false
-        $script:closeAfterIndexJob = $false
+        setCloseState @{ AfterIndexJob = $false }
         $script:workspace = newTestWorkspace @{} "\\fileserver\共有\ws\work"
         $script:item = newItem "営業" "\\fileserver\共有\営業"
         $script:other = newItem "技術" "\\fileserver\共有\技術"
@@ -489,7 +489,7 @@ Describe "deleteIndexes（複数削除）" -Tag Unit {
         $script:statuses.Clear()
         $script:jobs.Clear()
         setJobFlag "IndexStore" $false
-        $script:closeAfterIndexJob = $false
+        setCloseState @{ AfterIndexJob = $false }
         $script:targetItems = New-Object System.Collections.Generic.List[object]
         function testIndexOperable { param($operation) $true }
         function showConfirm { param($title, $heading, $hint, $choices) "delete" }
@@ -517,7 +517,7 @@ Describe "deleteIndexes（複数削除）" -Tag Unit {
         $script:closed = 0
         $script:window = newWindowStub
         deleteIndexes @("営業", "技術")
-        $script:closeAfterIndexJob = $true
+        setCloseState @{ AfterIndexJob = $true }
 
         & $script:jobs[0].OnDone @() ""
 
@@ -532,7 +532,7 @@ Describe "deleteIndexes（複数削除）" -Tag Unit {
         $script:targetItems.Add((newItem "営業" "C:\営業"))
         $script:targetItems.Add((newItem "技術" "C:\技術"))
         deleteIndexes @("営業", "技術")
-        $script:closeAfterIndexJob = $true
+        setCloseState @{ AfterIndexJob = $true }
         $script:calls.Clear()
 
         & $script:jobs[0].OnDone @(@{ Name = "営業"; Ok = $true }, @{ Name = "技術"; Ok = $false }) ""
@@ -541,6 +541,36 @@ Describe "deleteIndexes（複数削除）" -Tag Unit {
         $script:closed | Should -Be 1
         $script:targetItems.Count | Should -Be 1
         $script:statuses[$script:statuses.Count - 1] | Should -Be "1 件のインデックスは削除できませんでした"
+    }
+
+    It "待たずに閉じるかの確認を出している間に削除が終わっても、結果のダイアログを確認の上に出さず、閉じない（確認から戻ったときに決める）" {
+        $script:workspace = newTestWorkspace @{} "C:\Users\test\tebunko_ws\work"
+        $script:closed = 0
+        $script:window = newWindowStub
+        $script:targetItems.Add((newItem "営業" "C:\営業"))
+        deleteIndexes @("営業")
+        setCloseState @{ AskedDuringIndexJob = $true; AfterIndexJob = $true; Confirming = $true }
+        $script:calls.Clear()
+
+        & $script:jobs[0].OnDone @(@{ Name = "営業"; Ok = $true }) ""
+
+        $script:calls | Should -Not -Contain "showBulkIndexResult"
+        $script:closed | Should -Be 0
+        (getCloseState).AfterIndexJob | Should -BeTrue
+        setCloseState @{ AskedDuringIndexJob = $false; AfterIndexJob = $false; Confirming = $false }
+    }
+
+    It "削除の終わりで閉じるときは、Ready を立てずに、次の順番で 1 回だけ閉じる（Closing がふつうの道を通る）" {
+        $script:workspace = newTestWorkspace @{} "C:\Users\test\tebunko_ws\work"
+        $script:closed = 0
+        $script:window = newWindowStub
+        deleteIndexes @("営業")
+        setCloseState @{ AfterIndexJob = $true }
+
+        & $script:jobs[0].OnDone @() ""
+
+        $script:closed | Should -Be 1
+        (getCloseState).Ready | Should -BeFalse
     }
 
     It "届かないときの失敗の知らせは、そのあとに届くツリーの読み直し（接続できない）で消えない（複数削除）" {

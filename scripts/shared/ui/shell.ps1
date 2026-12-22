@@ -53,13 +53,13 @@ function showMessage {
     try {
         return showMessageDialog $message $buttons $icon $default $owner
     } catch {
-        writeErrorLog "メッセージを自前の画面で表示できませんでした" $_
+        writeErrorLog "メッセージを自前の画面で表示できませんでした" $_ -kind 注意
     }
     if ($null -ne $owner) {
         try {
             return [System.Windows.MessageBox]::Show($owner, $message, $script:shellTitle, $buttons, $icon, $default)
         } catch {
-            writeErrorLog "メッセージを親付きで表示できませんでした" $_
+            writeErrorLog "メッセージを親付きで表示できませんでした" $_ -kind 注意
         }
     }
     return [System.Windows.MessageBox]::Show($message, $script:shellTitle, $buttons, $icon, $default)

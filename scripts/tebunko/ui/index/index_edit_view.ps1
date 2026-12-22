@@ -219,6 +219,30 @@ function getJobGates {
     }
 }
 
+function getCloseHoldTake {
+    # 仕事が終わったときに、閉じる待ちをどう下ろすか。@{ Held（いま閉じてよい）; Changes（閉じる状態に書く値） }
+    #   indexStore: 「途中で閉じようとした」はいつも下ろす。確認（待たずに閉じるか）を出している間は閉じず、「終わったら閉じる」を残す
+    #               （確認のモーダルの中で窓を閉じると壊れるため。確認から戻った Closing が決める）。そうでなければ「終わったら閉じる」を読んで下ろす
+    #   workspaceMove: 「移し終わったら閉じる」を読んで下ろす
+    param (
+        [string]$kind,
+        [hashtable]$close   # 閉じる状態の写し（shell\app_flags.ps1 の getCloseState）
+    )
+
+    switch ($kind) {
+        "indexStore" {
+            if ([bool]$close.Confirming) {
+                return @{ Held = $false; Changes = @{ AskedDuringIndexJob = $false } }
+            }
+            return @{ Held = [bool]$close.AfterIndexJob; Changes = @{ AskedDuringIndexJob = $false; AfterIndexJob = $false } }
+        }
+        "workspaceMove" {
+            return @{ Held = [bool]$close.AfterWorkspaceMove; Changes = @{ AfterWorkspaceMove = $false } }
+        }
+    }
+    throw "閉じるのを待つ仕事の種類が不明です: $kind"
+}
+
 function testIndexReadAllowed {
     # インデックス・設定を読む操作（検索を始める・F5 で読み直す・窓を前に出したときの読み直し）をしてよいか。
     # ワークスペースの中身を移している間は、移動元と移動先の両方を移す側が使っているため、キー操作でも始めない
