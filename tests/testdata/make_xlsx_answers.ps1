@@ -6,8 +6,8 @@
 # 作るもの（詳しくは tests\testdata\README.md の「Excel の答え」）:
 #   books\   … 試験ブック。objects.xlsx（図形など）だけ Excel で作り（作成者名・保存先のパス・プリンターの設定は scrub_personal.ps1 が取り除く）、ほかは Excel を使わずに ZIP を直に書く（書式・値・シートの形を思いどおりに置くため）
 #   reroute\ … Excel なしの読み手（scripts\native\XlsxReader.cs）が読まずに Excel に回すブック。回す理由ごとに 1 冊（ZIP を直に書く。答えは作らない）
-#   save\    … 今の製品の経路の字。Excel のテキスト保存（SaveAs の 42 = xlUnicodeText）を formatTsv で整えたもの（ブックごとのフォルダに <シート名>.tsv）
-#   local\   … 画面の表示に切り替えた後の字（索引の正）。テキスト保存に Local:=True を付けたもの（地域の設定の規則で書かれる）を formatTsv で整えたもの
+#   local\   … 索引の字（製品の Excel の道の字。答えの正）。Excel のテキスト保存（SaveAs の 42 = xlUnicodeText）に Local:=True を付けたもの
+#              （地域の設定の規則で書かれる）を formatTsv で整えたもの（ブックごとのフォルダに <シート名>.tsv）
 #   display\ … 画面の表示の字（local\ と差が出たときに理由を確かめる資料）。Range.Text（列は表示してから自動調整）を、テキスト保存と同じ囲みの規則で TSV にし、formatTsv で整えたもの
 # 答えのファイルは、製品が書く TSV と同じ形（BOM 付き UTF-8、行末 CRLF）。空のシート・表示していないシートは書かない。
 # Excel はこのスクリプトが起動したものだけを使い、終わりにその Process を止める（名前では止めない）。Excel を起こす間だけ Office のユーザー名を
@@ -430,7 +430,7 @@ function newFormatCaseBooks {
         @('[=-1]0;0', '-1', '-0.99999999999999989'),
         @('[>=-1]0;0', '-1', '-7'),
         @('[<>0]0;0', '-1'),
-        # 会計の 41〜44 番と同じ字で、- を \ なしで書いた書式（今の字は組み込み）
+        # 会計の 41〜44 番と同じ字で、- を \ なしで書いた書式
         @('_ * #,##0_ ;_ * -#,##0_ ;_ * "-"_ ;_ @_ ', '-1234.5', '1234.5', '0'),
         @('_ "¥"* #,##0_ ;_ "¥"* -#,##0_ ;_ "¥"* "-"_ ;_ @_ ', '-1234.5', '1234.5', '0'),
         @('_ * #,##0.00_ ;_ * -#,##0.00_ ;_ * "-"??_ ;_ @_ ', '-1234.5', '0'),
@@ -713,10 +713,10 @@ try {
         & "$PSScriptRoot\scrub_personal.ps1" -Path $booksDir
     }
     foreach ($book in @(Get-ChildItem -LiteralPath $booksDir -Filter *.xlsx | Sort-Object Name)) {
-        # 答えはブックごとに消して作り直す（save\・local\ にはほかのスクリプトが作るブックの答えも並ぶので、フォルダごとは消さない）
+        # 答えはブックごとに消して作り直す（local\ にはほかのスクリプトが作るブックの答えも並ぶので、フォルダごとは消さない）
         # 名前が空だと $OutDir\<種類>\ そのもの（ほかのブックの答えも全部）を消してしまうので止める
         if ([string]::IsNullOrEmpty($book.BaseName)) { throw "名前の無いブックの答えのフォルダは消せません: $($book.FullName)" }
-        foreach ($kind in @("save", "local", "display")) {
+        foreach ($kind in @("local", "display")) {
             $dir = Join-Path $OutDir "$kind\$($book.BaseName)"
             if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
         }
@@ -724,8 +724,7 @@ try {
         # 元のブックを Excel に開かせたまま保存し直さないよう、写しを開く（SaveAs でブックの名前が変わるため）
         $copy = Join-Path $tmpDir $book.Name
         Copy-Item -LiteralPath $book.FullName -Destination $copy -Force
-        writeSaveAnswers $excel.App $copy (Join-Path $OutDir "save\$($book.BaseName)") $tmpDir
-        writeSaveAnswers $excel.App $copy (Join-Path $OutDir "local\$($book.BaseName)") $tmpDir $true
+        writeLocalAnswers $excel.App $copy (Join-Path $OutDir "local\$($book.BaseName)") $tmpDir
         writeDisplayAnswers $excel.App $copy (Join-Path $OutDir "display\$($book.BaseName)")
         Remove-Item -LiteralPath $copy -Force
     }
