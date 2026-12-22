@@ -230,12 +230,16 @@ Describe "画面のもっさりの場面: ヒットのあるファイルが多�
         $S = startGuiPerf $script:tool $open.Order
         invokeGuiScene $S {
             [void](invokeGuiPerfSearch $S $script:doneText)
+            # 2 つのボタンは開く前に探しておく（9,500 件を開いた後に窓から探すと、表の要素までたどって探せないことがある）
+            $expandButton = findGui $S.Window -Id "ExpandAllButton"
+            $collapseButton = findGui $S.Window -Id "CollapseAllButton"
             setGuiStep $S "［すべて開く］の止まりを測る"
-            $stallOpen = measureGuiPerfInvoke $S (findGui $S.Window -Id "ExpandAllButton") { (getGuiTraceCount $S "result" "すべて開く・折りたたむ: 終わり") -ge 1 }
-            setGuiStep $S "［すべて折りたたむ］の止まりを測る"
-            $stallClose = measureGuiPerfInvoke $S (findGui $S.Window -Id "CollapseAllButton") { (getGuiTraceCount $S "result" "すべて開く・折りたたむ: 終わり") -ge 2 }
-            closeGui $S
+            $stallOpen = measureGuiPerfInvoke $S $expandButton { (getGuiTraceCount $S "result" "すべて開く・折りたたむ: 終わり") -ge 1 }
+            # 記録は操作の終わりに書かれているので、閉じる前でも読める（後ろの操作が落ちても、開く分の値は残す）
             [void](saveGuiPerfScene $S $open $stallOpen)
+            setGuiStep $S "［すべて折りたたむ］の止まりを測る"
+            $stallClose = measureGuiPerfInvoke $S $collapseButton { (getGuiTraceCount $S "result" "すべて開く・折りたたむ: 終わり") -ge 2 }
+            closeGui $S
             [void](saveGuiPerfScene $S $close $stallClose)
         }
     }
