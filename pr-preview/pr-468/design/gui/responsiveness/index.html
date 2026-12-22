@@ -4726,7 +4726,7 @@
 <li><strong>積んだときの検索が今の検索でなければ、何もしない。</strong> 検索が終わった・捨てた（<code>clearSearchView</code>）・次の検索に替わった・窓が閉じた（<code>stopSearchPump</code>）あとに来た回は、次の検索のヒットに触らない。中止（<code>Stop</code>）した検索は同じ検索のままなので、届いている分を移し切って終わる。</li>
 <li><strong>タイマーは止めない。</strong> 移し残りが無く検索が続いている間は、タイマーが次のヒットを取り出す。積んだ回が例外で止まったとき（<code>safeQuiet</code> が知らせる）は積み直さず、次のタイマーの回から続ける。</li>
 </ul>
-<p>見つかったファイルの数だけ通る処理（<code>newFileGroup</code>・<code>addFileGroupLocation</code>・<code>flushResults</code>）は、答えが同じになる計算を覚えて使い回す。ファイルの種類は拡張子ごと、場所の表記（画面に出す形を含む）は種類と場所ごとに 1 回だけ求め、置き換える文字の無い名前では <code>formatDisplayText</code> を呼ばない。見出しの変更の知らせは、受け手（表の行）があるときだけ出す。</p>
+<p>見つかったファイルの数だけ通る処理（<code>newFileGroup</code>・<code>addFileGroupLocation</code>・<code>flushResults</code>）は、答えが同じになる計算を覚えて使い回す。ファイルの種類は拡張子ごと、場所の表記（画面に出す形を含む）は種類と場所ごとに 1 回だけ求め、置き換える文字の無い名前では <code>formatDisplayText</code> を呼ばない。見出しの変更の知らせは、受け手（表の行）があるときだけ出す。［すべて開く］の間に見つかったファイルの行は、<code>pumpSearch</code> の 1 回の時間の中で作る（<code>flushResults</code> でまとめて作ると時間で区切れず、1 回に移したファイルの数だけ止まりが延びる）。</p>
 <h2 id="画面のタイマー">画面のタイマー<a class="headerlink" href="#画面のタイマー" title="Permanent link">&para;</a></h2>
 <p>画面の定期の仕事は、全部 <code>DispatcherTimer</code>（画面のスレッドの Dispatcher。優先度 Background）で動かす。<strong>タイマーは <code>newTimer</code>（<code>shared/ui/shell.ps1</code>）だけで作る</strong>（<code>New-Object System.Windows.Threading.DispatcherTimer</code> を直接書かない。<code>tests/meta/timers.Tests.ps1</code> が確かめる）。優先度や調べの手（下の見張りなど）を 1 か所で入れられるようにするため。</p>
 <table>
@@ -4887,8 +4887,35 @@
 <li>確かめの仕事は優先度 Normal で積む。それより高い優先度の仕事（問い合わせなど）が続く間は動かない。</li>
 </ul>
 <h2 id="結果の表に移す速さ今の数字">結果の表に移す速さ（今の数字）<a class="headerlink" href="#結果の表に移す速さ今の数字" title="Permanent link">&para;</a></h2>
-<p>検索の結果を表に移す画面の分（最後のヒットが受け渡しの <code>Queue</code> に入ってから、総数が描かれるまで）は、ヒットのあるファイルの数に比例する。画面の表の移し方の試作（PoC #369・#374。run 46918755738・47005743211。AMD EPYC 7763・Defender あり・5 回の中央値）で測った今の製品の数字: 1 万件の表で、100 ファイル 1.6 秒・1,000 ファイル 6.4〜6.5 秒・1 万ファイル 48.7〜50.6 秒。3 秒に収まるのは、ヒットのあるファイルがおよそ 300 まで。</p>
-<p>内訳（1 万ファイル × 1 件。画面のスレッドの壁 58 秒）: ヒットを見出しに分ける PowerShell の処理が 21.5 秒（1 見出し約 2.2 ms。うち <code>flushResults</code> 3.1 秒）、何もしていない時間が 35.8 秒（<code>pumpSearch</code> が 60 ms で区切った後、次のタイマーが 100 ms 後に来る）、配置と描画が 0.4 秒（仮想化は効いている）。</p>
+<p>検索の結果を表に移す画面の分（最後のヒットが受け渡しの <code>Queue</code> に入ってから、総数が描かれるまで）は、ヒットのあるファイルの数に比例する。画面の表の移し方の試作（PoC #369・#374。run 46918755738・47005743211。AMD EPYC 7763・Defender あり・5 回の中央値）で測った、<code>pumpSearch</code> をタイマーだけで回し、見出しごとの計算を使い回さない形（元の形）の数字: 1 万件の表で、100 ファイル 1.6 秒・1,000 ファイル 6.4〜6.5 秒・1 万ファイル 48.7〜50.6 秒。3 秒に収まるのは、ヒットのあるファイルがおよそ 300 まで。</p>
+<p>今の形（<a href="#移し残りを続けて移す">移し残りを続けて移す</a>）は、画面のもっさりの場面（gui-perf。DLL なし・9,500 ファイル × 1 件）で、最初のヒットを取り出してから総数が出るまでを、同じ型の CPU で比べた。分ける処理と表への反映の合計:</p>
+<table>
+<thead>
+<tr>
+<th>CPU</th>
+<th style="text-align: right;">元の形（run 50992917832）</th>
+<th style="text-align: right;">今の形（run 51098846676・51103407202）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AMD EPYC 9V45</td>
+<td style="text-align: right;">23.7〜24.2 秒（2 回）</td>
+<td style="text-align: right;">2.9〜3.1 秒（3 回）</td>
+</tr>
+<tr>
+<td>AMD EPYC 9V74</td>
+<td style="text-align: right;">測っていない</td>
+<td style="text-align: right;">4.9〜5.2 秒（4 回）</td>
+</tr>
+<tr>
+<td>AMD EPYC 7763</td>
+<td style="text-align: right;">測っていない</td>
+<td style="text-align: right;">8.3〜10.8 秒（3 回）</td>
+</tr>
+</tbody>
+</table>
+<p>元の形の内訳（1 万ファイル × 1 件。画面のスレッドの壁 58 秒）: ヒットを見出しに分ける PowerShell の処理が 21.5 秒（1 見出し約 2.2 ms。うち <code>flushResults</code> 3.1 秒）、何もしていない時間が 35.8 秒（<code>pumpSearch</code> が 60 ms で区切った後、次のタイマーが 100 ms 後に来る）、配置と描画が 0.4 秒（仮想化は効いている）。</p>
 <p>1 画面分（<a href="../../structure/performance/#g1-検索の-1-回目">性能の目標 の「G1 検索の 1 回目」</a>）は、受け渡しの <code>Queue</code> から最初の行が描かれるまで 181〜225 ms。</p>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
 <p>ここは、メンテナが決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、その小節を消す。</p>
