@@ -4929,7 +4929,7 @@
 <td>string</td>
 <td>インデックスから来た文字列を画面に出すときの表示用の文字列。制御文字（C0・C1）と向きを変える文字（U+202E など。並びは <code>$displayControlChars</code>）を U+FFFD にする。<code>keepLineBreaks</code> ではタブ・改行を残す。コピー・開くには元の値を使う</td>
 <td><a href="../../gui/open-file/">元のファイルを開く</a></td>
-<td>newFileGroup, addFileGroupLocation, openFoundSource ほか結果の表の表示</td>
+<td>newFileGroup, getPlace, addFileGroupLocation, openFoundSource ほか結果の表の表示</td>
 </tr>
 <tr>
 <td><code>testSameName</code> / <code>newNameTable</code></td>
@@ -5205,7 +5205,7 @@
 <td>book</td>
 <td>string</td>
 <td>元のファイル名から種類（<code>Excel</code> / <code>Word</code> / <code>PowerPoint</code> / <code>テキスト</code> / <code>PDF</code>。分からなければ空）</td>
-<td>convertBookToContentIndexBlock, convertPlaceToContentIndexMeta, describePlace, toResultLine, addFileGroupLocation・ensureRows（getPlace に渡す値・ファイルの見出しの <code>AppKind</code>・検索結果の行の <code>IsExcel</code>）, testCellPrefixedPlace, searchContentIndexFiles（長い行を切るかの判定）, readContentIndexLines</td>
+<td>convertBookToContentIndexBlock, convertPlaceToContentIndexMeta, describePlace, toResultLine, newFileGroup（ファイルの見出しの <code>AppKind</code>。拡張子ごとに覚える。addFileGroupLocation が getPlace に渡す）・ensureRows（getPlace に渡す値・検索結果の行の <code>IsExcel</code>）, testCellPrefixedPlace, searchContentIndexFiles（長い行を切るかの判定）, readContentIndexLines</td>
 </tr>
 <tr>
 <td><code>getContentIndexExtension</code> / <code>getContentIndexFileName</code> / <code>readContentIndexFileName</code></td>
