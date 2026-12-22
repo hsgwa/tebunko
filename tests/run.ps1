@@ -1,8 +1,8 @@
 ﻿# テストの実行（Pester 5.9.0）
 #
-#   .\tests\run.ps1              既定（Unit・Io・Meta。Office・Slow・Gui は除く）
+#   .\tests\run.ps1              既定（Unit・Io・Meta。Office・Slow・Gui・GuiPerf は除く）
 #   .\tests\run.ps1 -Tag Unit    速い確認だけ（-Tag に明示したタグは、既定で外すタグでも流す。例 -Tag Gui・-Tag Slow）
-#   .\tests\run.ps1 -All         Office・Slow・Gui も含めて全部（Office と、tebunko-perfdata（性能の回帰テスト）が必要。Gui は画面を開くので、操作しないで待つ）
+#   .\tests\run.ps1 -All         Office・Slow・Gui も含めて全部（Office と、tebunko-perfdata（性能の回帰テスト）が必要。Gui は画面を開くので、操作しないで待つ。GuiPerf は含めない）
 #   .\tests\run.ps1 -Ci          結果の XML とカバレッジ（Cobertura XML）を出し、カバレッジの下限も確かめる
 #   .\tests\run.ps1 -Path .\tests\shared\core   指定したフォルダ・ファイルのテストだけ
 #   .\tests\run.ps1 -ResultFile work\test\results-nodll.xml   結果の XML だけを出す（カバレッジは測らない。CI の「DLL なし」の run）
@@ -39,11 +39,12 @@ $testsDir = $PSScriptRoot
 $rootDir  = Split-Path $testsDir -Parent
 $outDir   = "$rootDir\work\test"
 
-# 既定で外すタグ。Office は COM が要るもの、Slow は時間がかかるもの、Gui は本物の画面を開いて操作するもの、Manual は手で確かめるもの。
+# 既定で外すタグ。Office は COM が要るもの、Slow は時間がかかるもの、Gui は本物の画面を開いて操作するもの、Manual は手で確かめるもの、
+# GuiPerf は画面のもっさりの場面の計測（1 回に 30 分ほど。速さは CI の gui.yml の gui-perf でだけ測る）。Manual と GuiPerf は -All でも外す。
 # Pester 5 は ExcludeTag を Tag より優先するため、-Tag に明示したタグは外すタグから取り除く（-Tag Gui が 0 件にならないように）
-$defaultExclude = @("Office", "Slow", "Manual", "Gui")
+$defaultExclude = @("Office", "Slow", "Manual", "Gui", "GuiPerf")
 if (!$PSBoundParameters.ContainsKey("ExcludeTag")) {
-    $base = if ($All) { @("Manual") } else { $defaultExclude }
+    $base = if ($All) { @("Manual", "GuiPerf") } else { $defaultExclude }
     $ExcludeTag = @($base | Where-Object { $Tag -notcontains $_ })
 }
 

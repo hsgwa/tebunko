@@ -26,7 +26,7 @@ GitHub Actions のワークフローは次のとおり。使うアクション�
 | `codeql.yml` | `analyze`（ほか `pr-comment`） | PR、main への push、毎週 1 回 | ワークフローの静的解析 | ○ |
 | `scorecard.yml` | `analysis` | main への push、ブランチ保護の変更、毎週 1 回 | OpenSSF Scorecard の採点 | – |
 | `release.yml` | `guard`・`test`・`release` | `v` で始まるタグの push、手動（`workflow_dispatch`。タグを打たずに配布物を作る手順だけ試す） | テストのうえ、配布 zip とインストーラーを GitHub Release に載せる | – |
-| `gui.yml` | `gui-smoke`（ほか手動の `gui-repeat`） | `nightly.yml` からの呼び出し、手動 | 本物の画面を windows ランナーで開き、画面遷移（[画面のスモークテスト](gui-smoke.md)）を UI オートメーションで確かめる | – |
+| `gui.yml` | `gui-smoke`・`gui-perf`・`gui-perf-summary`（ほか手動の `gui-repeat`） | `nightly.yml` からの呼び出し、手動 | 本物の画面を windows ランナーで開き、画面遷移（[画面のスモークテスト](gui-smoke.md)）を UI オートメーションで確かめる。画面のもっさりの場面（[画面のもっさりの場面](gui-smoke.md#画面のもっさりの場面)）を 5 回測り、Summary に表を書く | – |
 | `nightly.yml` | `check`・`test`・`gui`・`notify` | 毎日 1 回（日本時間の 3:00）、手動 | main で `test.yml`（全部のテスト）と `gui.yml` を呼び、失敗したら Discord に知らせる | – |
 | `perf.yml` | `perf` | 手動（`workflow_dispatch`） | Office からの取り込み（.docx・.pptx）・本文インデックスの作成・検索の速さとリソースの推移を測る | – |
 | `restricted.yml` | `restricted`（実行機の OS と場面の matrix） | 手動（`workflow_dispatch`） | AppLocker・WDAC の方針を実行機に入れ、C# の部品（DLL）の読み込みと倒れ方、`tebunko.bat` の起動を確かめる | – |
@@ -107,7 +107,7 @@ PR のタイトルの型から、リリースノートの分類（`.github/relea
 
 **`gui.yml`（画面のスモークテスト）**
 
-本物の画面（WPF）を windows ランナーで別のプロセスとして開き、UI オートメーションで、起動・タブ・検索・インデックスの追加から作成・ワークスペースの変更・閉じるまでを動かす（`tests/gui/*.Tests.ps1`、タグ `Gui`。何を動かすかは [画面のスモークテスト](gui-smoke.md)）。ジョブは `gui-smoke` 1 つで、`.\tests\run.ps1 -Tag Gui` を流す。
+本物の画面（WPF）を windows ランナーで別のプロセスとして開き、UI オートメーションで、起動・タブ・検索・インデックスの追加から作成・ワークスペースの変更・閉じるまでを動かす（`tests/gui/*.Tests.ps1`、タグ `Gui`。何を動かすかは [画面のスモークテスト](gui-smoke.md)）。画面遷移を確かめるジョブは `gui-smoke` 1 つで、`.\tests\run.ps1 -Tag Gui` を流す。
 
 - **`test.yml` には入れない。** `test.yml` は `release.yml` から呼ばれ、release は test を待つため、画面のテストが不安定なときにリリースまで止まる。別のワークフローにすれば `test` と並んで動き、`test` の時間も延びない
 - **PR・main への push では動かさない。** 1 回に 12〜16 分かかるため、毎日 1 回 `nightly.yml` から呼ぶ（`workflow_call`）。PR で確かめたいときは、PR のブランチを選んで手で動かす（`workflow_dispatch`。`gui-repeat` も一緒に動くので、`repeat` を小さくする）
@@ -118,6 +118,7 @@ PR のタイトルの型から、リリースノートの分類（`.github/relea
 - 落ちたときの材料（画面の画像・写した先の `gui_error_log.txt`・`indexing_log.txt`・窓の一覧）は、成否にかかわらず成果物 `gui-smoke-results`（`work/test/gui/<場面>/`）として保存する
 - **稀な落ち方の率は `gui-repeat` で測る。** `gui.yml` の `gui-repeat` は、画面を閉じる場面と起動失敗の記録のテスト（入力 `paths` の既定の 4 ファイル）を `repeat` 回（既定 50、上限 50）、5 本の matrix（`shard`）に分けて流す。1 本は `repeat / 5` 回で、`timeout-minutes` は 90。途中で落ちても続け、回ごとに「成功・終了コード 5・閉じない・記録の待ち切れ・そのほか」を数え、集計の job（`gui-repeat-summary`）が Summary に表で書く。落ちた回の材料は成果物 `gui-repeat-<shard>` に残る。手動（`workflow_dispatch`）のときだけ動き、毎日の `gui-smoke` は変えない（手動で呼ぶと `gui-smoke` も一緒に動く）。測っている間に push すると `concurrency` で取り消されるので、push しない
 - **落ちたときの再実行は 1 回まで。** 2 回続けて同じ段階で落ちたら、偶然ではなく直すものとして扱う（画面の文言を変えたときは、探している文言のテストを直す）
+- **画面のもっさりの場面は `gui-perf` で測る。** `.\tests\run.ps1 -Tag GuiPerf`（`tests/gui/sluggish.Tests.ps1`）を、5 本の matrix（`run`）で並べて流す（1 ジョブで 5 回は時間の上限を超えるため）。1 本の `timeout-minutes` は 60。合否の上限は置かず、場面ごとの JSON を成果物 `gui-perf-<回>` に残すだけで、落ちるのは機能の失敗だけ。集計の job（`gui-perf-summary`。ubuntu の `pwsh`）が `tools/perf/summarize_gui_perf.ps1` で、場面ごとの 5 回の最小〜最大と、5 つの操作の内訳の表を Summary に書く。毎日の呼び出しと手動の両方で動く。手動で入力 `perf_only` を 1 にすると、`gui-smoke`・`gui-repeat` を動かさずに計測だけを流す（直す PR は、そのブランチでこれを 1 回流す）
 - **S6 も手元で流す。** 既定のワークスペースは環境変数 `TEBUNKO_DEFAULT_WORKSPACE` で差し替えた場所で画面を起動するため、利用者の既定のワークスペースには触れない
 - ツールは `scripts/` を `$TestDrive` に写して起動し、設定ファイルもワークスペースも写した先に置く。作業ツリーの `setting.config`・`work\index`、`%LOCALAPPDATA%\tebunko`、`Documents\tebunko_ws` が、流す前後で変わらないことも各場面で確かめる
 
@@ -127,7 +128,7 @@ PR のタイトルの型から、リリースノートの分類（`.github/relea
 
 - `check` … 前に成功した `nightly.yml` の実行のコミットと main が同じなら、流さない（Summary に書く）。手動のときは必ず流す
 - `test` … `test.yml` を呼ぶ（全部のテスト・カバレッジの下限・Codecov への送信・全体の静的解析）。`test.yml` の `pr-comment` ジョブが `pull-requests: write` を求めるため、呼ぶ側でも許可する（`release.yml` と同じ）。秘密の値（`CODECOV_TOKEN`）は `secrets: inherit` で渡す
-- `gui` … `gui.yml` を呼ぶ（画面のスモークテスト）。`test` と並んで動く
+- `gui` … `gui.yml` を呼ぶ（画面のスモークテストと、画面のもっさりの場面の計測）。`test` と並んで動く。計測（`gui-perf`）は上限と比べないが、機能の失敗は `gui` の失敗になる
 - `notify` … `test`・`gui` のどちらかが失敗したら、Discord に、どれが失敗したかと実行へのリンクを知らせる。Webhook の URL はリポジトリの Secrets の `DISCORD_WEBHOOK_URL` に置き、式で `run` に埋め込まず環境変数で渡す。無ければ知らせずに Summary に書く
 - 同じ時に 2 つは動かさない（`concurrency`。取り消さずに待つ）
 
