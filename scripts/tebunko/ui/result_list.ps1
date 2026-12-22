@@ -942,9 +942,15 @@ function getExportHits {
     markTrace "result" "出力の準備: 始め（表の順 $([int]($sorted -and !$truncated))・$(getResultTraceCounts)）"
     $parts = New-Object 'System.Collections.Generic.List[object]'
     $byTable = ($sorted -and !$truncated)
-    $groups = $(if ($byTable) { $script:groupList } else { $script:groupList | Sort-Object Order })
+    $groups = $script:groupList
+    if (!$byTable) {
+        # Order は見つかった順の番号（0 から続く。newFileGroup）なので、その位置に置けば並ぶ（Sort-Object はファイルが多いと 0.5 秒を超える）
+        $groups = New-Object 'object[]' $script:groupList.Count
+        foreach ($group in $script:groupList) { $groups[$group.Order] = $group }
+    }
+    $all = ($filterText -eq "")
     foreach ($group in $groups) {
-        if (testHitFilter $group.Book $filterText) {
+        if ($all -or (testHitFilter $group.Book $filterText)) {
             $order = $null
             if ($byTable) {
                 $order = getExportHitOrder $group.HitCount $group.HitOrder $group.Rows
