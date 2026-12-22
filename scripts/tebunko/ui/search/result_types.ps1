@@ -390,6 +390,8 @@ class FileGroup : NotifyBase {
     # 並べ替えているときの、ヒットの並び順（見つかった順の番号。表の行はこの順に作る）。ヒットが上限を超えるファイルだけ
     # （全件の行は作らないので、生のヒットを並べ替えておく）。無ければ見つかった順
     [int[]]$HitOrder
+    # 並べ替えで、ファイルの順を決める値（並べ替えた後の先頭のヒットの値。prepareSortValues が入れ、sortGroupOrder が比べる）
+    [object]$SortValue
     # 見出しの下の行の末尾に出す「続き」の行（残りのヒットがあるとき。無ければ $null）と、それを表に入れているか
     [object]$MoreRow
     [bool]$MoreInView
@@ -414,15 +416,13 @@ class FileGroup : NotifyBase {
         return $this.labels.ToArray()
     }
 
-    [void] SetLocationText([string]$text) {
-        $this.LocationText = $text
-        $this.Raise("LocationText")
-    }
-
+    # 検索中に見つかったファイルごとに通るので、表がまだ見ていない（変更の知らせの受け手が無い）見出しでは、値を入れるだけにする
     [void] SetLocationText([string]$text, [string]$prefix) {
         $this.LocationPrefix = $prefix
+        $this.LocationText = $text
+        if ($null -eq $this.handler) { return }
         $this.Raise("LocationPrefix")
-        $this.SetLocationText($text)
+        $this.Raise("LocationText")
     }
 
     [void] SetExpanded([bool]$value) {
@@ -434,7 +434,7 @@ class FileGroup : NotifyBase {
     [void] SetCount([int]$count) {
         if ($this.ShownCount -eq $count) { return }
         $this.ShownCount = $count
-        $this.Raise("ShownCount")
+        if ($null -ne $this.handler) { $this.Raise("ShownCount") }
     }
 }
 

@@ -138,18 +138,18 @@ function getGuiPerfSceneGroups {
 }
 
 function getGuiPerfSceneTable {
-    # 場面ごとの最長停止・そろうまでの最小〜最大の表
+    # 場面ごとの最長停止・窓の応答（窓のメッセージの待ち。無い記録は「–」）・そろうまでの最小〜最大の表
     param (
         [object[]]$Records
     )
 
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add("| # | 場面 | 最長停止 (秒) | そろうまで (秒) | 回数 |")
-    $lines.Add("|---:|---|---:|---:|---:|")
+    $lines.Add("| # | 場面 | 最長停止 (秒) | 窓の応答 (秒) | そろうまで (秒) | 回数 |")
+    $lines.Add("|---:|---|---:|---:|---:|---:|")
     foreach ($group in @(getGuiPerfSceneGroups $Records)) {
         $items = @($group.Group)
-        $lines.Add(("| {0} | {1} | {2} | {3} | {4} |" -f $group.Name, $items[0].Scene,
-            (formatGuiPerfRange @($items | ForEach-Object { $_.Longest }) 2), (formatGuiPerfRange @($items | ForEach-Object { $_.Total }) 1), $items.Count))
+        $lines.Add(("| {0} | {1} | {2} | {3} | {4} | {5} |" -f $group.Name, $items[0].Scene,
+            (formatGuiPerfRange @($items | ForEach-Object { $_.Longest }) 2), (formatGuiPerfRange @($items | ForEach-Object { if ($_.Pump) { $_.Pump.Longest } }) 2), (formatGuiPerfRange @($items | ForEach-Object { $_.Total }) 1), $items.Count))
     }
     return $lines.ToArray()
 }

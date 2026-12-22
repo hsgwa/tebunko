@@ -32,7 +32,7 @@ BeforeAll {
 
     # 画面の型を使うファイルは読み込まず、必要な関数だけを取り出す（dot-source は、この場の scope で行う）
     foreach ($source in @(
-            @{ File = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Names = @("isIndexing", "isIndexingOrPreparing", "getCurrentIndexJobBlocker", "testIndexInRound", "testIndexExporting", "getIndexRowActionsKey", "setIndexRowActions", "resolveIndexCheckedItems", "updateIndexSelectionView", "updateIndexRowsProgress", "updateIndexListView", "fillTargetItems", "applyIndexStats", "setExportingRows") }
+            @{ File = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Names = @("isIndexing", "isIndexingOrPreparing", "getCurrentIndexJobBlocker", "testIndexInRound", "testIndexExporting", "getIndexRowActionsKey", "setIndexRowActions", "resolveIndexCheckedItems", "updateIndexSelectionView", "updateIndexRowsProgress", "updateIndexListView", "fillTargetItems", "applyIndexStats", "setExportingRows", "toggleAllIndexRows") }
             @{ File = "${scriptsDir}\tebunko\ui\index\index_detail.ps1"; Names = @("updateIndexingButton", "getIndexingRatio", "setIndexDetailEditable", "setIndexTextExtChangeable") }
             @{ File = "${scriptsDir}\tebunko\ui\index\index_store.ps1"; Names = @("addIndexItem") }
         )) {
@@ -377,5 +377,41 @@ Describe "updateIndexListView" -Tag Unit {
 
         Should -Invoke getIndexCheckedItems -Times 1 -Exactly
         Should -Invoke updateIndexDetailPanel -Times 1 -Exactly
+    }
+}
+
+Describe "見出しの全選択（toggleAllIndexRows）" -Tag Unit {
+    BeforeEach {
+        $script:ui = newFakeUi
+        $script:calls.Clear()
+        $script:togglingAllRows = $false
+        $script:indexListEmpty = $false
+        $script:seen = New-Object System.Collections.Generic.List[bool]
+        $script:targetItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
+        foreach ($name in "営業", "技術", "総務") {
+            $row = newFakeRow $name
+            # 付けている間に、行のチェックのイベントが表示を直さないための印（togglingAllRows）が立っているかを控える
+            $row | Add-Member ScriptMethod SetRowChecked { param ($value) $this.Checked = $value; $script:seen.Add($script:togglingAllRows) }
+            $script:targetItems.Add($row)
+        }
+        $workspace = [pscustomobject]@{ TraceDir = "" }
+        Mock updateIndexingButton { }
+    }
+
+    It "一部だけ付いていれば全部付け、全部付いていれば全部外す。表示を直すのは 1 回だけで、終わったら印を下ろす" {
+        $script:targetItems[1].Checked = $true
+
+        toggleAllIndexRows
+
+        @($script:targetItems | Where-Object { $_.Checked }).Count | Should -Be 3
+        $script:seen -join "," | Should -Be "True,True,True"
+        $script:togglingAllRows | Should -Be $false
+        $script:calls -join "," | Should -Be "updateIndexDetailPanel"
+        $ui.SelectAllCheckBox.IsChecked | Should -Be $true
+
+        toggleAllIndexRows
+
+        @($script:targetItems | Where-Object { $_.Checked }).Count | Should -Be 0
+        $ui.SelectAllCheckBox.IsChecked | Should -Be $false
     }
 }

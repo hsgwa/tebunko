@@ -3,7 +3,7 @@
 # 並べ替え・出力・コピーのときに、必要なファイルの分だけ作る（ensureRows）。表（ResultGrid）には見出しと、開いているファイルの行だけを入れる。
 # 検索した直後はすべて閉じているので、検索中の処理はヒットをファイルごとに分けるだけで済み、ヒットが多くても速い。
 # 1 つのファイルの行は、先頭から groupRowLimit 件まで（続きの行で次の分を足す。ヒットが何万件でも固まらない）。
-# 並べる項目・絞り込み・並べ替えの判断は search\result_list_view.ps1（getResultItems・getGroupRowTarget・sortFileGroups）。
+# 並べる項目・絞り込み・並べ替えの判断は search\result_list_view.ps1（getResultItems・getGroupRowTarget・sortGroupOrder）。
 
 $script:hitCount = 0             # すべてのヒットの数
 $script:fileNameHitCount = 0     # そのうち、ファイル名検索のヒットの数（件数の内訳）
@@ -13,6 +13,7 @@ $script:dirtyGroups = New-Object 'System.Collections.Generic.HashSet[object]'  #
 $script:resultItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
 $script:traits = newNameTable     # 行の種類の判定（ファイルの種類・テキストか・セル番地つきの場所か）を、ファイルと場所ごとに覚えておく
 $script:places = newNameTable     # 場所の表示（describePlace）を、種類（Excel か）と場所ごとに覚えておく
+$script:fileKinds = newNameTable  # ファイルの種類（getContentIndexFileKind）を、拡張子（最後の . から後ろ）ごとに覚えておく
 $script:rowWord = ""             # 表の行の強調に使う検索ワードと正規表現（startSearch が setRowPattern で決める）
 $script:rowPattern = $null
 $script:expandNew = $false       # 検索中に新しく見つかったファイルを開いておくか（［すべて開く］を押したら $true）
@@ -40,6 +41,7 @@ function clearResults {
     $script:dirtyGroups.Clear()
     $script:places = newNameTable
     $script:traits = newNameTable
+    $script:fileKinds = newNameTable
     $script:rowWord = $word
     $script:rowPattern = $pattern
     $script:expandNew = $false
@@ -49,7 +51,8 @@ function clearResults {
 }
 
 function newFileGroup {
-    # 元のファイルの見出し（FileGroup）を作って覚える（key は元のファイルのフルパス）
+    # 元のファイルの見出し（FileGroup）を作って覚える（key は元のファイルのフルパス）。
+    # 見つかったファイルの数だけ通るので、答えが同じになる計算（種類）は覚え、要らない置き換えでは関数を呼ばない
     param (
         [string]$key,
         [string]$relDir,
@@ -62,10 +65,25 @@ function newFileGroup {
     $group.RelDir = $relDir
     $group.FullPath = $key
     # 結果の表に出す値（インデックスから来た文字列の制御文字・向きを変える文字は置き換える。開く・コピーには元の値を使う）
-    $group.BookDisplay = formatDisplayText $book
-    $group.RelDirDisplay = formatDisplayText $relDir
-    $group.FullPathDisplay = formatDisplayText $key
-    $group.AppKind = getContentIndexFileKind $book
+    if (${displayControlRegex}.IsMatch($key + $relDir + $book)) {
+        $group.BookDisplay = formatDisplayText $book
+        $group.RelDirDisplay = formatDisplayText $relDir
+        $group.FullPathDisplay = formatDisplayText $key
+    } else {
+        $group.BookDisplay = $book
+        $group.RelDirDisplay = $relDir
+        $group.FullPathDisplay = $key
+    }
+    # 種類は拡張子だけで決まる（getContentIndexFileKind）ので、拡張子ごとに 1 回だけ求める
+    $dot = $book.LastIndexOf(".")
+    $extension = ""
+    if ($dot -ge 0) { $extension = $book.Substring($dot) }
+    $kind = $script:fileKinds[$extension]
+    if ($null -eq $kind) {
+        $kind = getContentIndexFileKind $book
+        $script:fileKinds[$extension] = $kind
+    }
+    $group.AppKind = $kind
     $group.IsExpanded = $script:expandNew
     if ($script:expandNew) {
         # ［すべて開く］の間は、直前に配った上限を付ける（検索の途中に 1 ファイル groupRowLimit 行まで作らない。検索の終わりに配り直す）
@@ -77,7 +95,7 @@ function newFileGroup {
 }
 
 function getPlace {
-    # 場所の表示（describePlace の @{ Place; Kind }）。同じ種類のファイル・場所なら同じなので覚えておく
+    # 場所の表示（describePlace の @{ Place; Kind } に、Place を画面に出す形にした Display を足したもの）。同じ種類のファイル・場所なら同じなので覚えておく
     param (
         [string]$book,
         [string]$location,
@@ -88,6 +106,7 @@ function getPlace {
     $described = $script:places[$key]
     if ($null -eq $described) {
         $described = describePlace $book $location
+        $described.Display = formatDisplayText $described.Place
         $script:places[$key] = $described
     }
     return $described
@@ -115,17 +134,26 @@ function getRowTraits {
 }
 
 function addFileGroupLocation {
-    # 見出しに、そのファイルで初めてヒットした場所（表の「場所」と同じ表記。describePlace）を足し、右端の表記を作り直す
+    # 見出しに、そのファイルで初めてヒットした場所（表の「場所」と同じ表記。describePlace）を足し、右端の表記を作り直す。
+    # 見つかったファイルの数だけ通るので、場所が 1 つだけの間（ほとんどのファイル）は、覚えておいた表記をそのまま入れる
     param (
         [FileGroup]$group,
         [string]$book,
         [string]$location
     )
 
-    if ($group.AddLabel((getPlace $book $location (getContentIndexFileKind $book)).Place)) {
-        # 場所の表記にはシート名などインデックスの文字列が入るので、表に出す値は制御文字・向きを変える文字を置き換える
-        $group.SetLocationText((formatDisplayText (describeFileLocations $group.GetLocations())), (formatDisplayText (getFileHeaderLocationPrefix $group.GetLocations())))
+    $place = getPlace $book $location $group.AppKind
+    if (!$group.AddLabel($place.Place)) {
+        return
     }
+    $labels = $group.GetLocations()
+    if ($labels.Length -eq 1) {
+        # 1 か所だけなら、要約はその場所の表記・件数の前には付けない（describeFileLocations・getFileHeaderLocationPrefix と同じ）
+        $group.SetLocationText($place.Display, "")
+        return
+    }
+    # 場所の表記にはシート名などインデックスの文字列が入るので、表に出す値は制御文字・向きを変える文字を置き換える
+    $group.SetLocationText((formatDisplayText (describeFileLocations $labels)), (formatDisplayText (getFileHeaderLocationPrefix $labels)))
 }
 
 function testGroupShown {
@@ -134,7 +162,8 @@ function testGroupShown {
         [FileGroup]$group
     )
 
-    return ($script:filterText -eq "" -or (testHitFilter $group.Book $script:filterText))
+    $filter = $script:filterText
+    return ($filter -eq "" -or (testHitFilter $group.Book $filter))
 }
 
 function ensureRows {
@@ -325,11 +354,13 @@ function flushResults {
     if ($script:dirtyGroups.Count -eq 0 -or (testUiWorkRunning "resultTable")) {
         return
     }
+    $filter = $script:filterText
     foreach ($group in $script:dirtyGroups) {
         if ($group.IsExpanded) {
             ensureDisplayRows $group
         }
-        updateGroupCount $group
+        # 見つかったファイルの数だけ通るので、件数は関数を呼ばずにここで直す（updateGroupCount と同じ）
+        $group.SetCount($(if ($filter -eq "" -or (testHitFilter $group.Book $filter)) { $group.HitCount } else { 0 }))
         if ($group.ShownCount -eq 0) {
             continue
         }
@@ -430,6 +461,10 @@ function rebuildResults {
     # 見出しの開閉・絞り込み・並べ替えのあとに、表の中身を作り直す（開いているファイルの行は、ここで作る。上限を超えた分は「続き」の行にする）
     markTrace "result" "rebuildResults: 始め（見出しの数 $($script:groupList.Count)）"
     foreach ($group in $script:groupList) {
+        if (!$group.IsExpanded -and $null -eq $group.MoreRow) {
+            # 閉じていて「続き」の行も無いファイルは、することが無い（ファイルの数だけ通るので、呼び出しを省く）
+            continue
+        }
         if ($group.IsExpanded) {
             ensureDisplayRows $group
         }
@@ -711,8 +746,22 @@ function sortResults {
     writeResultTrace
 }
 
+function getRunKind {
+    # まとまり（Runs の 1 つ）の「種別」（セル・図形・本文・ファイル名など。行の Kind と同じ値）
+    param (
+        [FileGroup]$group,
+        $run
+    )
+
+    $location = [string]$run.Location
+    if (testFileNameHit $location $run.LineNumbers[0]) {
+        return ${fileNameHitKind}
+    }
+    return (getPlace $run.Book $location $group.AppKind).Kind
+}
+
 function getKindByLocation {
-    # ファイルのヒットの場所ごとの「種別」（場所 → セル・図形・本文など。行の Kind と同じ値）。種別で並べ替えるときに使う
+    # ファイルのヒットの場所ごとの「種別」（場所 → 種別）。種別で並べ替えるときに使う
     param (
         [FileGroup]$group
     )
@@ -721,18 +770,84 @@ function getKindByLocation {
     foreach ($run in $group.Runs) {
         $location = [string]$run.Location
         if (!$kinds.ContainsKey($location)) {
-            $kinds[$location] = (getPlace $run.Book $location (getRowTraits $run.Book $location).FileKind).Kind
+            $kinds[$location] = getRunKind $group $run
         }
     }
     return $kinds
 }
 
+function prepareSortValues {
+    # 並べ替えの前半。ファイルごとに、中のヒットの順（HitOrder か Rows の順）と、ファイルの順を決める値（SortValue）を決める。
+    # 表の行（HitRow）は作らない（閉じたままのファイルには要らず、1 行ずつでもファイルの数だけ作ると画面が長く止まるため）。
+    # 行が要るのは、開いているファイル（表の作り直しで作る）・行を作ってあるファイル（選んだ行を保つため、その行を並べ替える）・生のヒットでは並べられない列だけ
+    param (
+        [string]$property,
+        [bool]$descending,
+        [int]$totalHits
+    )
+
+    $byHit = testSortableByHit $property
+    $byRows = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($group in $script:groupList) {
+        if ($byHit -and $group.HitCount -eq 1) {
+            # ヒットが 1 件なら並べる物が無い（作ってある行もそのまま使う）。ファイルの数だけ通るので、値は関数に分けずに読む
+            $group.HitOrder = $null
+            $run = $group.Runs[0]
+            $group.SortValue = $(if ($property -eq "Location") { [string]$run.Location }
+                elseif ($property -eq "Line") { [string]$run.Lines[0] }
+                elseif ($property -eq "LineNumber") { [int]$run.LineNumbers[0] }
+                else { getRunKind $group $run })
+            continue
+        }
+        $large = testSortByHitOrder $group.HitCount $totalHits
+        if ($group.HitCount -eq 0 -or (!$large -and (!$byHit -or $group.Rows.Count -gt 0))) {
+            # 残りの行は、今の順（HitOrder）のまま作ってから並べ替える（先に HitOrder を消すと、作った行と番号がずれる）
+            ensureRows $group
+            $group.HitOrder = $null
+            $byRows.Add($group)
+            continue
+        }
+        setGroupHitOrder $group $property $descending
+        if ($large -and ($totalHits -le ${totalRowLimit} -or $group.RowLimit -gt ${groupRowLimit})) {
+            # 「続き」で広げた上限は戻す。合計が上限を超えるときに保つのは、［すべて開く］で付けた小さい上限だけ
+            $group.RowLimit = 0
+        }
+    }
+    sortGroupRows $byRows $property $descending
+    foreach ($group in $byRows) {
+        $group.SortValue = $(if ($group.Rows.Count -gt 0) { $group.Rows[0].$property } else { $null })
+    }
+}
+
+function setGroupHitOrder {
+    # 1 つのファイルの生のヒットを並べ替えて HitOrder に入れ、先頭のヒットの値を SortValue に入れる。作ってある行は捨てる（あとで HitOrder の順に作る）。
+    # 生のヒットでは並べられない列（画面の列には無い）は、見つかった順のまま、先頭の行を 1 件だけ作って値を読む
+    param (
+        [FileGroup]$group,
+        [string]$property,
+        [bool]$descending
+    )
+
+    $kinds = $(if ($property -eq "Kind") { getKindByLocation $group } else { $null })
+    $group.HitOrder = getSortedHitOrder $group.Runs $property $descending $kinds
+    $group.Rows.Clear()
+    $group.RowRun = 0
+    if ($null -eq $group.HitOrder) {
+        ensureRows $group 1
+        $group.SortValue = $group.Rows[0].$property
+        return
+    }
+    $hit = getGroupHit $group.Runs $group.RunStarts $group.HitOrder[0]
+    $group.SortValue = $(if ($property -eq "Location") { [string]$hit.Run.Location }
+        elseif ($property -eq "Line") { [string]$hit.Run.Lines[$hit.Offset] }
+        elseif ($property -eq "LineNumber") { [int]$hit.Run.LineNumbers[$hit.Offset] }
+        else { $kinds[[string]$hit.Run.Location] })
+}
+
 function applySort {
-    # ファイルの中の行とファイルの順を並べ替え、絞り込みを当て直して表を作り直す。
-    # ヒットが groupRowLimit 件以下のファイルは全件の行を作って並べ替える。ヒットが多いファイル（groupRowLimit 件を超える）と、
-    # 全ファイルのヒットの合計が totalRowLimit を超えるときの全ファイルは、行を作らずに生のヒットを並べ替えて（getSortedHitOrder）、
-    # その順に先頭の 1 件だけ作る（続きの分は、開くときと続きを出すときに同じ順で作る）。
-    # 「続き」で広げた上限は戻す。［すべて開く］の間は、ファイルごとの上限を配り直す（setExpandRowLimits）
+    # ファイルの中のヒットとファイルの順を並べ替え、絞り込みを当て直して表を作り直す。閉じているファイルの行は作らない（prepareSortValues）。
+    # ヒットが groupRowLimit 件を超えるファイルと、全ファイルのヒットの合計が totalRowLimit を超えるときのファイルは、「続き」で広げた上限を戻す。
+    # ［すべて開く］の間は、ファイルごとの上限を配り直す（setExpandRowLimits）
     param (
         [string]$property,
         [bool]$descending
@@ -745,33 +860,20 @@ function applySort {
         $totalHits += $group.HitCount
     }
     markTrace "result" "並べ替え: 始め（$property・降順 $([int]$descending)・ヒットの数 $totalHits・$(getResultTraceCounts)）"
-    foreach ($group in $script:groupList) {
-        if (testSortByHitOrder $group.HitCount $totalHits) {
-            $group.HitOrder = getSortedHitOrder $group.Runs $property $descending $(if ($property -eq "Kind") { getKindByLocation $group } else { newNameTable })
-            $group.Rows.Clear()
-            $group.RowRun = 0
-            if ($totalHits -le ${totalRowLimit} -or $group.RowLimit -gt ${groupRowLimit}) {
-                # 「続き」で広げた上限は戻す。合計が上限を超えるときに保つのは、［すべて開く］で付けた小さい上限だけ
-                $group.RowLimit = 0
-            }
-        } else {
-            $group.HitOrder = $null
-        }
-        ensureRows $group (getSortRowTarget $group.HitCount $totalHits)
-    }
+    prepareSortValues $property $descending $totalHits
     if ($script:expandNew) {
         [void](setExpandRowLimits $totalHits)
     }
     markTrace "result" "並べ替え: 鍵と行を作り終え"
-    # 判断は sortFileGroups と同じ（行の並べ替えとファイルの順を分けて呼び、間に区切りを置く）
-    sortGroupRows $script:groupList $property $descending
-    markTrace "result" "並べ替え: sortGroupRows の終わり"
-    $sorted = sortGroupOrder $script:groupList $property $descending
+    $sorted = sortGroupOrder $script:groupList $descending
     markTrace "result" "並べ替え: sortGroupOrder の終わり"
     $script:groupList.Clear()
     $script:groupList.AddRange($sorted)
     foreach ($group in $script:groupList) {
-        resetShownRows $group
+        # 行を作っていないファイルには、作り直す物が無い（resetShownRows と同じ判定。ファイルの数だけ通るので、ここで見て呼び出しを省く）
+        if ($group.Rows.Count -gt 0 -or $group.ShownRows.Count -gt 0) {
+            resetShownRows $group
+        }
     }
     markTrace "result" "並べ替え: resetShownRows の終わり"
     rebuildResults
@@ -840,9 +942,15 @@ function getExportHits {
     markTrace "result" "出力の準備: 始め（表の順 $([int]($sorted -and !$truncated))・$(getResultTraceCounts)）"
     $parts = New-Object 'System.Collections.Generic.List[object]'
     $byTable = ($sorted -and !$truncated)
-    $groups = $(if ($byTable) { $script:groupList } else { $script:groupList | Sort-Object Order })
+    $groups = $script:groupList
+    if (!$byTable) {
+        # Order は見つかった順の番号（0 から続く。newFileGroup）なので、その位置に置けば並ぶ（Sort-Object はファイルが多いと 0.5 秒を超える）
+        $groups = New-Object 'object[]' $script:groupList.Count
+        foreach ($group in $script:groupList) { $groups[$group.Order] = $group }
+    }
+    $all = ($filterText -eq "")
     foreach ($group in $groups) {
-        if (testHitFilter $group.Book $filterText) {
+        if ($all -or (testHitFilter $group.Book $filterText)) {
             $order = $null
             if ($byTable) {
                 $order = getExportHitOrder $group.HitCount $group.HitOrder $group.Rows

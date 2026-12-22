@@ -224,6 +224,22 @@ Describe "newFileGroup" -Tag Unit {
         $group.FullPath | Should -Be "C:\共有\営業${rlo}\見積${rlo}slx.xlsx"
     }
 
+    It "アプリの種類は、同じ拡張子の 2 つ目からも、拡張子の大文字と小文字が違っても同じ（<Book>）" -ForEach @(
+        @{ Book = "見積.xlsx"; Kind = "Excel" }
+        @{ Book = "議事録.docx"; Kind = "Word" }
+        @{ Book = "提案.pptx"; Kind = "PowerPoint" }
+        @{ Book = "メモ.txt"; Kind = "テキスト" }
+        @{ Book = "契約書.pdf"; Kind = "PDF" }
+        @{ Book = "2024.12.xlsm"; Kind = "Excel" }
+        @{ Book = "拡張子なし"; Kind = "" }
+        @{ Book = "未対応.zzz"; Kind = "" }
+    ) {
+        (newFileGroup "C:\共有\$Book" "" $Book).AppKind | Should -Be $Kind
+        (newFileGroup "C:\共有\控え_$Book" "" "控え_$Book").AppKind | Should -Be $Kind
+        $upper = $Book.ToUpperInvariant()
+        (newFileGroup "C:\共有\大_$upper" "" "大_$upper").AppKind | Should -Be $Kind
+    }
+
     It "［すべて開く］のあとに見つかったファイルは開いておく" {
         $script:expandNew = $true
         (newFileGroup "C:\共有\見積.xlsx" "" "見積.xlsx").IsExpanded | Should -Be $true
@@ -254,6 +270,26 @@ Describe "getPlace・addFileGroupLocation" -Tag Unit {
         addFileGroupLocation $group "見積.xlsx" "6月"
         $group.LocationText | Should -Be "[シート]4月 ほか 2 か所"
         $group.LocationPrefix | Should -Be "[シート]4月 ほか 2 か所 ・ "
+    }
+
+    It "場所が 1 か所だけの見出しは、種類ごとの表記を出し、件数の前には付けない（<Book> の <Location>）" -ForEach @(
+        @{ Book = "見積.xlsx"; Location = "売上"; Text = "[シート]売上" }
+        @{ Book = "見積.xlsx"; Location = "売上[図形]"; Text = "[シート]売上" }
+        @{ Book = "見積.xlsx"; Location = "売$([char]0x202E)上"; Text = "[シート]売$([char]0xFFFD)上" }
+        @{ Book = "見積.xlsx"; Location = "売`n上"; Text = "[シート]売$([char]0xFFFD)上" }
+        @{ Book = "議事録.docx"; Location = "ページ003"; Text = "3 ページ（目安）" }
+        @{ Book = "議事録.docx"; Location = "脚注"; Text = "脚注" }
+        @{ Book = "提案.pptx"; Location = "スライド002_ノート"; Text = "スライド 2" }
+        @{ Book = "契約書.pdf"; Location = "ページ005"; Text = "5 ページ" }
+        @{ Book = "メモ.txt"; Location = "本文"; Text = "" }
+    ) {
+        # 2 つ目のファイルは、覚えておいた表記を使う
+        foreach ($name in @($Book, "控え_$Book")) {
+            $group = newFileGroup "C:\共有\$name" "" $name
+            addFileGroupLocation $group $name $Location
+            $group.LocationText | Should -Be $Text
+            $group.LocationPrefix | Should -Be ""
+        }
     }
 
     It "見出しの右端の場所は、シート名の向きを変える文字を置き換える" {
@@ -637,7 +673,7 @@ Describe "結果全体の行の上限" -Tag Unit {
         "$($g.Rows[833].Location)/$($g.Rows[833].LineNumber)" | Should -Be "B/334"
     }
 
-    It "合計が上限を超えるとき、閉じたままの並べ替えは各ファイル 1 行だけ作る" {
+    It "合計が上限を超えるとき、閉じたままの並べ替えは行を作らない" {
         addFiles
         flushResults
         $ui.ResultGrid.Columns.Add((newSortColumn "LineNumber"))
@@ -645,7 +681,7 @@ Describe "結果全体の行の上限" -Tag Unit {
         applySort "LineNumber" $true
 
         foreach ($g in $script:groupList) {
-            $g.Rows.Count | Should -Be 1
+            $g.Rows.Count | Should -Be 0
             $g.IsExpanded | Should -Be $false
         }
     }
@@ -1508,7 +1544,9 @@ Describe "1 ファイルのヒットが多いとき" -Tag Unit {
 
         $script:big.Rows.Count | Should -Be 1000
         @($script:big.Rows[0..2] | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "1,2,3"
-        @($small.Rows | ForEach-Object { $_.LineNumber }) -join "," | Should -Be "10"   # 合計が 5,000 件を超えるので、少ないファイルも先頭の 1 件だけ
+        $small.Rows.Count | Should -Be 0   # 閉じているファイルの行は作らない（要るときに、並べ替えた順で作る）
+        ensureRows $small 1
+        $small.Rows[0].LineNumber | Should -Be 10
         # ファイルの順は先頭の行の値（多: 1、少: 10）
         @($script:groupList | ForEach-Object { $_.Book }) -join "," | Should -Be "多.txt,少.txt"
 
@@ -1882,6 +1920,107 @@ Describe "pumpSearch（検索スレッドのヒットを見出しに取り込む
         $group.HitCount | Should -Be 4
         ensureRows $group
         (@($group.Rows | ForEach-Object { "$($_.LineNumber):$($_.Order)" }) -join ",") | Should -Be "1:0,5:1,6:2,8:3"
+    }
+}
+
+Describe "applySort（行を作らない並べ替え）" -Tag Unit {
+    BeforeAll {
+        $script:defaultTotalRowLimit = ${totalRowLimit}
+
+        function addSortSample {
+            # 1 件だけ・複数の場所・大文字と小文字だけが違う値・同じ値・ファイル名のヒット・種別の違う場所を混ぜる
+            [void](addHit "c.xlsx" "売上" "`tb" 10)
+            [void](addHit "c.xlsx" "売上" "`tA" 9)
+            [void](addHit "c.xlsx" "仕入[図形]" "`tz" 1)
+            [void](addHit "a.docx" "ページ002" "ABC" 3)
+            [void](addHit "b.docx" "ページ002" "abc" 3)
+            [void](addHit "名前.docx" "" "名前.docx" 0)
+            [void](addHit "名前.docx" "ページ001" "m" 5)
+            [void](addHit "だけ.xlsx" "" "だけ.xlsx" 0)
+            [void](addHit "d.xlsx" "sheet1" "`tq" 2)
+            [void](addHit "d.xlsx" "SHEET1" "`tq" 2)
+            [void](addHit "d.xlsx" "Sheet1[コメント]" "`tQ" 1)
+            flushResults
+        }
+
+        function getSortShape {
+            # 見出しの順と、見出しごとのヒットの順（見つかった順の番号）を 1 つの文字列にする
+            foreach ($group in $script:groupList) { ensureRows $group }
+            return (@($script:groupList | ForEach-Object { "$($_.Order):" + (@($_.Rows | ForEach-Object { $_.Order }) -join ",") }) -join " / ")
+        }
+
+        function getExpectedSortShape {
+            # 見本: 全部の行を作り、行の値で Sort-Object する（ファイルの順は、並べ替えた後の先頭の行の値）
+            param ([string]$property, [bool]$descending)
+
+            $value = @{ Expression = $property; Descending = $descending }
+            $keys = if ($property -eq "Location") { @($value, @{ Expression = "LineNumber"; Descending = $descending }, "Order") } else { @($value, "Order") }
+            $files = @(foreach ($group in $script:groupList) {
+                ensureRows $group
+                $rows = @($group.Rows | Sort-Object $keys)
+                [pscustomobject]@{ Order = $group.Order; First = $rows[0].$property; Text = (@($rows | ForEach-Object { $_.Order }) -join ",") }
+            })
+            return (@($files | Sort-Object @{ Expression = "First"; Descending = $descending }, "Order" | ForEach-Object { "$($_.Order):$($_.Text)" }) -join " / ")
+        }
+    }
+
+    AfterEach { $script:totalRowLimit = $script:defaultTotalRowLimit }
+
+    It "<Property>（降順 <Desc>・合計の上限 <Limit>・行を先に作る <Made>）: 全部の行を作って並べるのと同じ順" -TestCases @(
+        foreach ($property in "Location", "Kind", "Line", "LineNumber") {
+            foreach ($desc in $false, $true) {
+                @{ Property = $property; Desc = $desc; Limit = 5000; Made = $false }
+                @{ Property = $property; Desc = $desc; Limit = 5000; Made = $true }
+                @{ Property = $property; Desc = $desc; Limit = 3; Made = $false }
+            }
+        }
+    ) {
+        param ($Property, $Desc, $Limit, $Made)
+        resetResults
+        addSortSample
+        $expected = getExpectedSortShape $Property $Desc
+        resetResults
+        addSortSample
+        $script:totalRowLimit = $Limit
+        if ($Made) { ensureAllRows }
+
+        applySort $Property $Desc
+
+        getSortShape | Should -Be $expected
+    }
+
+    It "閉じているファイルの行は、合計が上限以下でも作らない" {
+        resetResults
+        addSortSample
+        applySort "Location" $true
+        ($script:groupList | ForEach-Object { $_.Rows.Count } | Measure-Object -Sum).Sum | Should -Be 0
+    }
+
+    It "並べ替えたあとに先頭の行だけ作り、別の列で並べ替えても、行が抜けず重ならない" {
+        resetResults
+        addSortSample
+        $expected = getExpectedSortShape "Line" $false
+        resetResults
+        addSortSample
+        applySort "Location" $true
+        foreach ($group in $script:groupList) { ensureRows $group 1 }
+
+        applySort "Line" $false
+
+        getSortShape | Should -Be $expected
+    }
+
+    It "開いているファイルの選んだ行は、並べ替えても選んだまま" {
+        resetResults
+        addSortSample
+        toggleFileGroup $script:groupList[0]
+        $selected = $script:groupList[0].ShownRows[0]
+        $ui.ResultGrid.SelectedItem = $selected
+
+        applySort "Location" $true
+
+        [object]::ReferenceEquals($ui.ResultGrid.SelectedItem, $selected) | Should -BeTrue
+        $script:resultItems.Contains($selected) | Should -BeTrue
     }
 }
 
