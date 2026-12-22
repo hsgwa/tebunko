@@ -40,7 +40,7 @@ $rootDir  = Split-Path $testsDir -Parent
 $outDir   = "$rootDir\work\test"
 
 # 既定で外すタグ。Office は COM が要るもの、Slow は時間がかかるもの、Gui は本物の画面を開いて操作するもの、Manual は手で確かめるもの、
-# GuiPerf は画面のもっさりの場面の計測（1 回に 30 分ほど。速さは CI の gui.yml の gui-perf でだけ測る）。Manual と GuiPerf は -All でも外す。
+# GuiPerf は画面のもっさりの場面の計測（CI で 1 回に 10〜17 分。速さは CI の gui.yml の gui-perf でだけ測る）。Manual と GuiPerf は -All でも外す。
 # Pester 5 は ExcludeTag を Tag より優先するため、-Tag に明示したタグは外すタグから取り除く（-Tag Gui が 0 件にならないように）
 $defaultExclude = @("Office", "Slow", "Manual", "Gui", "GuiPerf")
 if (!$PSBoundParameters.ContainsKey("ExcludeTag")) {
