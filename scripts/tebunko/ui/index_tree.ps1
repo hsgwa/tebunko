@@ -38,7 +38,6 @@ function loadIndexTree {
     $script:indexTreeConnectError = ""
     updateSearchTarget
     $otherState = ${pathStateOther}
-    $logError = ${function:writeErrorLog}
     $applyData = ${function:applyIndexTreeData}   # 終わったときの処理は、関数を変数に取って呼ぶ（クロージャからは関数の名前を引けないため）
     startJob {
         param ($dir, $statusPath, $settingsPath, $paths)
@@ -50,10 +49,7 @@ function loadIndexTree {
             return
         }
         if ($errorText -or !$output -or $output.Count -eq 0) {
-            if ($errorText) {
-                # 画面には「接続できません」と出るため、裏で起きた例外の文は記録に残す（ローカルでも原因が分かるように）
-                & $logError "検索対象のツリーの読み込み" (New-Object System.Management.Automation.ErrorRecord (New-Object System.Exception ([string]$errorText)), "IndexTreeLoad", ([System.Management.Automation.ErrorCategory]::NotSpecified), $null)
-            }
+            # 画面には「接続できません」と出る。裏で起きた例外は、裏の仕事の列が型・場所・スタックつきで記録に残す（startJob）
             & $applyData @{ State = $otherState; Message = [string]$errorText } $expandedPaths
         } else {
             & $applyData $output[0] $expandedPaths
@@ -272,14 +268,22 @@ function onIndexTreeChecked {
 }
 
 function setAllIndexChecked {
+    # ツリーの［すべて選択］［すべて解除］。処理の記録（区分 target）の区切りを、印を付ける → 除外を保存する → 検索対象の表示を直す の境目に置き、終わりに書く
     param (
         [bool]$checked
     )
 
+    markTrace "target" "ツリーの全選択: 始め（付ける $([int]$checked)・根の数 $(@($script:indexRoots).Count)）"
     foreach ($node in $script:indexRoots) {
         $node.SetChecked($checked)
     }
-    onIndexTreeChecked
+    markTrace "target" "ツリーの全選択: 印を付け終え"
+    # onIndexTreeChecked と同じ（間に区切りを置くため、2 つを分けて呼ぶ）
+    saveSearchExcludes
+    markTrace "target" "ツリーの全選択: saveSearchExcludes の終わり"
+    updateSearchTarget
+    markTrace "target" "ツリーの全選択: 終わり"
+    writeTrace "target" $workspace.TraceDir
 }
 
 # ツリーのチェックボックスのクリック。チェックは OneWay バインドのため、クリックされたノードの Toggle() で

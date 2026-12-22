@@ -240,7 +240,7 @@ function refreshIndexingState {
         if ($script:stateAgain) {
             refreshIndexingState
         }
-    } (getWorkspaceJobQueue $script:stateJobPath)
+    } (getWorkspaceJobQueue $script:stateJobPath) -expectedFailure   # インデクサが書いている瞬間・届かない場所では読めない。次の機会に読み直す
 }
 
 function getIndexingRatio {

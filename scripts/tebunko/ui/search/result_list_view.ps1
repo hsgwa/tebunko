@@ -582,10 +582,24 @@ function prepareHitRow {
 }
 
 function sortFileGroups {
-    # 列見出しのクリックでの並べ替え。各ファイルの中の行を property の順に並べ替え、
-    # ファイルの順は、並べ替えた後の先頭の行の順にする。同じ値のときは見つかった順（Order）。
+    # 列見出しのクリックでの並べ替え。各ファイルの中の行を property の順に並べ替え（sortGroupRows）、
+    # ファイルの順は、並べ替えた後の先頭の行の順にする（sortGroupOrder）。同じ値のときは見つかった順（Order）。
     # ヒットが limit を超えるファイルは、全件の行を作らないので、行は並べ替えない（生のヒットを getSortedHitOrder で先に並べ替え、
-    # その順に作ってある）。ファイルの順は、どのファイルも並べ替えた後の先頭の行の値で決める
+    # その順に作ってある）。ファイルの順は、どのファイルも並べ替えた後の先頭の行の値で決める。
+    # 画面の applySort は、処理の記録の区切りを間に置くため、2 つを分けて呼ぶ（並びはこの関数と同じ）
+    param (
+        $groups,
+        [string]$property,
+        [bool]$descending,
+        [int]$limit = ${groupRowLimit}
+    )
+
+    sortGroupRows $groups $property $descending $limit
+    return , (sortGroupOrder $groups $property $descending)
+}
+
+function sortGroupRows {
+    # 各ファイルの中の行を property の順に並べ替える（ヒットが limit を超えるファイルは並べ替えない。sortFileGroups の前半）
     param (
         $groups,
         [string]$property,
@@ -606,6 +620,17 @@ function sortFileGroups {
         $group.Rows.Clear()
         $group.Rows.AddRange([object[]]$sorted)
     }
+}
+
+function sortGroupOrder {
+    # ファイルの順を、並べ替えた後の先頭の行の property の順にした新しい一覧を返す。同じ値のときは見つかった順（Order）。sortFileGroups の後半
+    param (
+        $groups,
+        [string]$property,
+        [bool]$descending
+    )
+
+    $byOrder = @{ Expression = "Order"; Descending = $false }
     $byFirst = @{ Expression = { if ($_.Rows.Count -gt 0) { $_.Rows[0].$property } }; Descending = $descending }
     $sortedGroups = New-Object 'System.Collections.Generic.List[object]'
     $sortedGroups.AddRange([object[]]@($groups | Sort-Object $byFirst, $byOrder))

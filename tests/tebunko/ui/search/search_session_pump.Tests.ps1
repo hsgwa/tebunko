@@ -6,7 +6,7 @@ BeforeAll {
     $tokens = $null
     $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile("${scriptsDir}\tebunko\ui\search\search_session.ps1", [ref]$tokens, [ref]$errors)
-    foreach ($name in @("pumpSearch", "addFileNameRun")) {
+    foreach ($name in @("pumpSearch", "afterPumpSearch", "addFileNameRun")) {
         $definition = $ast.Find({ param ($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }.GetNewClosure(), $true)
         . ([scriptblock]::Create($definition.Extent.Text))
     }
@@ -15,6 +15,7 @@ BeforeAll {
     function showSearchProgress { param ($s) }
     function finishSearch {}
     function markTrace { param ($a, $b) }
+    function getFlushTraceCounts { return "" }
     function addFileGroupLocation { param ($group, $book, $location) }
     function newFileGroup {
         # 元のファイルの見出しの偽物（pumpSearch が使う項目だけ）を作って覚える

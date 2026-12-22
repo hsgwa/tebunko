@@ -216,7 +216,7 @@ function loadTargets {
                     return
                 }
                 & $finish $errorText $checkedNames
-            }.GetNewClosure() (getWorkspaceJobQueue $workspace.Dir)
+            }.GetNewClosure() (getWorkspaceJobQueue $workspace.Dir) -expectedFailure   # 届かない・書けないときは、理由を finishTargetsNaming が出す
         } catch {
             # 裏の仕事を出せなかったときは、印を戻す（残ると、ほかの操作が止まったままになる）
             setJobFlag "Naming" $false
@@ -251,7 +251,7 @@ function refreshLeftoverIndexes {
             return
         }
         $script:leftoverIndexes = if ($errorText) { @() } else { @($output | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Name = [string]$_.Name; Path = [string]$_.Path } }) }
-    } (getWorkspaceJobQueue $dir)
+    } (getWorkspaceJobQueue $dir) -expectedFailure   # 届かないワークスペースでは読めない。控えを空にする
 }
 
 function finishTargetsNaming {
@@ -325,7 +325,7 @@ function updateIndexSourceFile {
         if ($errorText) {
             setStatus (getSourceFolderFileFailedStatus $errorText)
         }
-    } (getWorkspaceJobQueue $dir)
+    } (getWorkspaceJobQueue $dir) -expectedFailure   # 届かない・書けないときは、理由をステータスに出す
 }
 
 function refreshIndexViews {
@@ -741,6 +741,22 @@ function updateIndexFooter {
     $view = getIndexFooterView $script:targetItems.Count $script:indexFileTotal
     $ui.IndexFooterFolders.Text = $view.Folders
     $ui.IndexFooterFiles.Text = $view.Files
+}
+
+function toggleAllIndexRows {
+    # 見出しの全選択: 1 件でも付いていないものがあれば全部付け、全部付いていれば全部外す（一部だけのときは付ける側）。
+    # チェックはその場だけの選びなので、保存しない。処理の記録（区分 target）の区切りを、印を付ける → 表示を直す の境目に置き、終わりに書く
+    $items = @($script:targetItems)
+    $checkedCount = @(getIndexCheckedItems $items).Count
+    $value = ($checkedCount -lt $items.Count)
+    markTrace "target" "一覧の全選択: 始め（付ける $([int]$value)・項目の数 $($items.Count)・付いている数 $checkedCount）"
+    foreach ($item in $items) {
+        $item.SetRowChecked($value)
+    }
+    markTrace "target" "一覧の全選択: 印を付け終え"
+    updateIndexListView
+    markTrace "target" "一覧の全選択: 終わり"
+    writeTrace "target" $workspace.TraceDir
 }
 
 function updateIndexListView {

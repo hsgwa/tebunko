@@ -43,7 +43,7 @@ function startIndexArchiveJob {
         updateIndexingButton
         markTrace "archive" "$($script:archiveJobOperation): 一覧・ツリーの読み直しの終わり"
         writeTrace "archive" $workspace.TraceDir
-    } (getWorkspaceJobQueue (@($workspace.Dir) + @($paths)))
+    } (getWorkspaceJobQueue (@($workspace.Dir) + @($paths))) -expectedFailure   # 書き出せない・取り込めないときは、理由をステータスに出す
 }
 
 function startImportProgress {

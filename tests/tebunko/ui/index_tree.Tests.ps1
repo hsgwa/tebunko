@@ -607,12 +607,12 @@ Describe "ネットワークのワークスペース" -Tag Unit {
         $fake.Statuses[$fake.Statuses.Count - 1] | Should -Be "ワークスペースに接続できません：$($workspace.Dir)"
     }
 
-    It "裏の仕事が失敗したときも、接続できないことを知らせる" {
+    It "裏の仕事が失敗したときも、接続できないことを知らせる（例外の記録は裏の仕事の列が残すので、ここでは書かない）" {
         loadIndexTree
 
         & $fake.Jobs[0].OnDone @() "失敗しました"
 
-        $fake.ErrorLogs | Should -Be @("検索対象のツリーの読み込み : 失敗しました")
+        @($fake.ErrorLogs).Count | Should -Be 0
         $script:indexTreeConnectError | Should -Be $workspace.Dir
         $script:indexTreeLoading | Should -Be $false
     }

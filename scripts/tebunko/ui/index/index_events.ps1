@@ -111,19 +111,8 @@ $ui.IndexGrid.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickE
         }
     }
 })
-# 見出しの全選択: 1 件でも付いていないものがあれば全部付け、全部付いていれば全部外す（一部だけのときは付ける側）。
-# チェックはその場だけの選びなので、保存しない
-$ui.SelectAllCheckBox.Add_Click({
-    safe {
-        $items = @($script:targetItems)
-        $checkedCount = @(getIndexCheckedItems $items).Count
-        $value = ($checkedCount -lt $items.Count)
-        foreach ($item in $items) {
-            $item.SetRowChecked($value)
-        }
-        updateIndexListView
-    }
-})
+# 見出しの全選択（toggleAllIndexRows）
+$ui.SelectAllCheckBox.Add_Click({ safe { toggleAllIndexRows } })
 # 行を右クリックしたら、その行を選んでからメニューを開く（選んでいる別の行にメニューが効かないようにする）。
 # 行の外（列見出し・余白）では開かない
 $ui.IndexGrid.Add_PreviewMouseRightButtonDown({

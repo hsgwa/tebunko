@@ -30,6 +30,27 @@ Describe "テストの実行口" -Tag Meta {
             & powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $runner -Path $guiSample @arguments -Quiet | Out-Null
             $LASTEXITCODE
         }
+
+        # GuiPerf（画面のもっさりの場面の計測）の見本。既定でも -All でも -Tag Gui でも流さず、-Tag GuiPerf でだけ流す
+        $perfSample = "$TestDrive\gui_perf_sample.Tests.ps1"
+        Set-Content -LiteralPath $perfSample -Encoding UTF8 -Value @(
+            'Describe "計測の見本" -Tag GuiPerf {'
+            '    It "通る" { 1 | Should -Be 1 }'
+            '}'
+        )
+        function invokePerfRunner([string[]]$arguments) {
+            & powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $runner -Path $perfSample @arguments -Quiet | Out-Null
+            $LASTEXITCODE
+        }
+    }
+
+    It "GuiPerf のテストは <case>（0 件で失敗なら 1）" -TestCases @(
+        @{ Case = "既定では流さない"; Arguments = @(); Expected = 1 }
+        @{ Case = "-All でも流さない"; Arguments = @("-All"); Expected = 1 }
+        @{ Case = "-Tag Gui では流さない"; Arguments = @("-Tag", "Gui"); Expected = 1 }
+        @{ Case = "-Tag GuiPerf で流す"; Arguments = @("-Tag", "GuiPerf"); Expected = 0 }
+    ) {
+        invokePerfRunner $Arguments | Should -Be $Expected
     }
 
     It "実行したテストが 0 件なら失敗にする" {

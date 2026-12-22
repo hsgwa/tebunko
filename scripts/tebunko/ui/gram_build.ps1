@@ -57,7 +57,8 @@ function postGramBuildJob {
     )
 
     $state = $script:gramBuild
-    $state.Queue.Post($scriptBlock.ToString(), $arguments, ${function:finishGramBuild})
+    # 仕事の例外は、pollBackgroundQueue が型・場所・スタックつきで記録に残す（文脈はこの仕事の名前）
+    $state.Queue.Post($scriptBlock.ToString(), $arguments, ${function:finishGramBuild}, $false, "gram 索引を作る裏の仕事")
     $state.Timer.Start()
 }
 
@@ -86,7 +87,7 @@ function finishGramBuild {
     $result = if ($null -ne $output -and @($output).Count -gt 0) { @($output)[0] } else { $null }
     $lines = getGramBuildErrorLines $result $errorText
     if ($lines.Count -gt 0) {
-        writeErrorLog "gram 索引を作る裏の仕事" $null $lines
+        writeErrorLog "gram 索引を作る裏の仕事" $null $lines -kind 裏の仕事
     }
     if ($null -ne $state.Pending) {
         $reason = [string]$state.Pending

@@ -61,6 +61,35 @@ function getWorkerCount {
     return [Math]::Max(1, [Math]::Min($processors - 1, $max))
 }
 
+function getJobFailureRecord {
+    # 裏のスレッドの仕事が投げた例外の鎖から、記録に残す ErrorRecord（型・文・場所・スタック）を返す。
+    # 場所（ScriptStackTrace）が空でない、最も内側の記録を使う（いちばん外側は、受け取る側の EndInvoke の呼び出しの記録で、場所が仕事の中でない）。
+    # 記録の中の例外が代わりの型（ParentContainsErrorRecordException）なら、持ち主の例外に入れ直す（画面側の registerUnhandledErrorHandler と同じ）。
+    # 場所の付いた記録が無ければ、最も内側の例外から作る（場所とスタックは空）
+    param (
+        [System.Exception]$exception
+    )
+
+    $found = $null
+    $owner = $null
+    $innermost = $exception
+    for ($current = $exception; $null -ne $current; $current = $current.InnerException) {
+        $innermost = $current
+        if ($current -is [System.Management.Automation.IContainsErrorRecord] -and $current.ErrorRecord.ScriptStackTrace) {
+            $found = $current.ErrorRecord
+            $owner = $current
+        }
+    }
+    if ($null -eq $found) {
+        return New-Object System.Management.Automation.ErrorRecord(
+            $innermost, $innermost.GetType().FullName, ([System.Management.Automation.ErrorCategory]::NotSpecified), $null)
+    }
+    if ($found.Exception -is [System.Management.Automation.ParentContainsErrorRecordException]) {
+        return New-Object System.Management.Automation.ErrorRecord($found, $owner)
+    }
+    return $found
+}
+
 class WorkerPool {
     # スレッドの数
     [int]$Size
@@ -166,53 +195,90 @@ class BackgroundQueue {
 
     [void] Post([string]$script, [object[]]$arguments, [scriptblock]$onDone) {
         # 仕事を 1 つ始める（スレッドが空いていなければ、空くのを待ってから始まる）
+        $this.Post($script, $arguments, $onDone, $false, "")
+    }
+
+    [void] Post([string]$script, [object[]]$arguments, [scriptblock]$onDone, [bool]$expectedFailure) {
+        $this.Post($script, $arguments, $onDone, $expectedFailure, "")
+    }
+
+    [void] Post([string]$script, [object[]]$arguments, [scriptblock]$onDone, [bool]$expectedFailure, [string]$source) {
+        # expectedFailure: 失敗は想定内（届かない場所など、失敗を throw で返して onDone が知らせる仕事）。Poll の受け口 onJobFailed に渡さない。
+        # source: 頼んだ所（記録の文脈。startJob が「ファイル名:行」を入れる）
         $job = $this.Pool.Submit($script, $arguments)
         $job.OnDone = $onDone
+        $job.ExpectedFailure = $expectedFailure
+        $job.Source = $source
         $this.Jobs.Add($job)
     }
 
     [int] Poll() {
         # 終わった仕事の onDone を呼び、まだ終わっていない仕事の数を返す。onDone の例外は、そのまま外へ出る
-        return $this.Poll($null)
+        return $this.Poll($null, $null)
     }
 
     [int] Poll([scriptblock]$onDoneFailed) {
+        return $this.Poll($onDoneFailed, $null)
+    }
+
+    [int] Poll([scriptblock]$onDoneFailed, [scriptblock]$onJobFailed) {
         # onDoneFailed { param($errorRecord) } を渡すと、onDone の例外をそこへ渡し、残りの仕事の onDone も続けて呼ぶ
-        # （1 つの仕事の終わりの処理の失敗で、同じ回に終わったほかの仕事を取りこぼさない）
+        # （1 つの仕事の終わりの処理の失敗で、同じ回に終わったほかの仕事を取りこぼさない）。
+        # onJobFailed { param($errorRecord, $source) } を渡すと、仕事が失敗した（例外・止めない誤り）ときに、型・場所・スタックの付いた記録を
+        # onDone より前に渡す（失敗は想定内の印を付けた仕事は渡さない）。受け口が投げても onDone は呼ぶ
         foreach ($job in $this.Jobs.ToArray()) {
             if (!$job.Handle.IsCompleted) {
                 continue
             }
             [void]$this.Jobs.Remove($job)
-            $output = $null
-            $errorText = $null
-            try {
-                if ($job.PowerShell.Streams.Error.Count -gt 0) {
-                    $errorText = $job.PowerShell.Streams.Error[0].ToString()
+            $result = $this.ReceiveJob($job)
+            if ($null -ne $result.Record -and $null -ne $onJobFailed -and !$job.ExpectedFailure) {
+                try {
+                    & $onJobFailed $result.Record ([string]$job.Source)
+                } catch {
+                    Write-Verbose "裏の仕事の失敗を受け口に渡せませんでした（onDone は続けて呼ぶ）: $($_.Exception.Message)"
                 }
-                $output = $this.Pool.Receive($job)
-            } catch {
-                # EndInvoke の呼び出しの例外に包まれているため、仕事が投げた元の例外の文面にする
-                $exception = $_.Exception
-                while ($exception.InnerException) {
-                    $exception = $exception.InnerException
-                }
-                $errorText = $exception.Message
             }
-            if (!$job.OnDone) {
-                continue
-            }
-            if ($null -eq $onDoneFailed) {
-                & $job.OnDone $output $errorText
-                continue
-            }
-            try {
-                & $job.OnDone $output $errorText
-            } catch {
-                & $onDoneFailed $_
-            }
+            $this.CallOnDone($job, $result, $onDoneFailed)
         }
         return $this.Jobs.Count
+    }
+
+    hidden [hashtable] ReceiveJob([hashtable]$job) {
+        # 終わった仕事の出力と失敗を受け取る。ErrorText は onDone に渡す文面、Record は記録に残す ErrorRecord（失敗が無ければどちらも $null）
+        $result = @{ Output = $null; ErrorText = $null; Record = $null }
+        try {
+            if ($job.PowerShell.Streams.Error.Count -gt 0) {
+                # 止めない誤りは、最初の記録をそのまま使う（場所とスタックを持っている）
+                $result.Record = $job.PowerShell.Streams.Error[0]
+                $result.ErrorText = $result.Record.ToString()
+            }
+            $result.Output = $this.Pool.Receive($job)
+        } catch {
+            # EndInvoke の呼び出しの例外に包まれているため、仕事が投げた元の例外の文面にする
+            $exception = $_.Exception
+            while ($exception.InnerException) {
+                $exception = $exception.InnerException
+            }
+            $result.ErrorText = $exception.Message
+            $result.Record = getJobFailureRecord $_.Exception
+        }
+        return $result
+    }
+
+    hidden [void] CallOnDone([hashtable]$job, [hashtable]$result, [scriptblock]$onDoneFailed) {
+        if (!$job.OnDone) {
+            return
+        }
+        if ($null -eq $onDoneFailed) {
+            & $job.OnDone $result.Output $result.ErrorText
+            return
+        }
+        try {
+            & $job.OnDone $result.Output $result.ErrorText
+        } catch {
+            & $onDoneFailed $_
+        }
     }
 
     [void] Close() {

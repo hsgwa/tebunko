@@ -6,6 +6,8 @@
 # 別のワークフローにすれば test と並んで動き、test の時間も延びない。
 # PR・main への push では動かさない。1 回に 12〜16 分かかるため、毎日 1 回 nightly.yml から呼ぶ（workflow_call）。
 # PR で確かめたいときは、PR のブランチを選んで手で動かす（workflow_dispatch。gui-repeat も一緒に動くので repeat を小さくする）。
+# 画面のもっさりの場面の計測（gui-perf。tests\gui\sluggish.Tests.ps1。タグ GuiPerf）も、ここで 5 本並べて流し、gui-perf-summary が Summary に表を書く。
+# 手で計測だけを流すときは、入力 perf_only を 1 にする（gui-smoke・gui-repeat を動かさない）。
 # tests\run.ps1 -Ci は使わない。カバレッジの下限を確かめるが、画面は別のプロセスで動くので計測できず、Gui だけを流すと下限を割るため。
 name: gui
 
@@ -26,6 +28,11 @@ on:
       paths:
         description: "流すテストのファイル（カンマ区切り）"
         default: 'tests\gui\smoke.Tests.ps1,tests\gui\index.Tests.ps1,tests\gui\index_archive.Tests.ps1,tests\tebunko\ui\startup_error.Tests.ps1'
+      perf_only:
+        description: "画面のもっさりの場面の計測（gui-perf）だけを流す（1 で gui-smoke・gui-repeat を動かさない）"
+        type: choice
+        options: ["0", "1"]
+        default: "0"
 
 # 同じブランチに続けて push したときは、古い実行を取り消す
 concurrency:
@@ -37,6 +44,7 @@ permissions:
 
 jobs:
   gui-smoke:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.perf_only != '1' }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -84,7 +92,7 @@ jobs:
   # 1 shard が repeat / 5 回ずつ流す（全体 50 回は約 500 分で上限を超えるため分ける）。
   # 途中で落ちても続け、回ごとの結果と失敗の材料を残す。測っている間は push しない（concurrency で取り消されるため）
   gui-repeat:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.perf_only != '1' }}
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:
@@ -125,7 +133,7 @@ jobs:
   # 5 本の結果を集め、回数と落ちた場面の表を Summary に書く
   gui-repeat-summary:
     needs: [gui-repeat]
-    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.perf_only != '1' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -148,3 +156,66 @@ jobs:
           $lines += "|---|---|---|---|"
           foreach ($r in ($rows | Where-Object { $_.kind -ne '成功' })) { $lines += "| $($r.shard) | $($r.n) | $($r.kind) | $($r.seconds) |" }
           $lines | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding UTF8
+
+  # 画面のもっさりの場面（tests\gui\sluggish.Tests.ps1。タグ GuiPerf）を 5 本並べて流し、操作ごとの止まりと処理の記録の内訳を測る
+  # （docs/design/testing/gui-smoke.md「画面のもっさりの場面」）。1 ジョブで 5 回は時間の上限を超えるため、matrix で分ける。
+  # 合否の上限は置かず、値を JSON に残すだけ（落ちるのは、待ち切れ・画面の終了などの機能の失敗だけ）。各回の JSON と失敗の材料は成果物 gui-perf-<回>
+  gui-perf:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pester の用意
+        shell: powershell
+        env:
+          PESTER_VERSION: 5.9.0
+        run: |
+          if (!(Get-Module Pester -ListAvailable | Where-Object { $_.Version -eq [version]$env:PESTER_VERSION })) {
+            Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -SkipPublisherCheck
+          }
+
+      - name: 画面のもっさりの場面を測る
+        shell: powershell
+        env:
+          TEBUNKO_GUI_PERF_RUN: ${{ matrix.run }}
+        run: .\tests\run.ps1 -Tag GuiPerf
+
+      # 場面ごとの JSON（work\test\gui-perf\）と、失敗したときの画面の画像とエラーの記録（work\test\gui\）
+      - name: 結果の保存
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gui-perf-${{ matrix.run }}
+          path: |
+            work/test/gui-perf/
+            work/test/gui/
+          if-no-files-found: ignore
+
+  # 5 本の JSON を集め、場面ごとの最長停止・そろうまでの最小〜最大と、操作の種類ごとの内訳の表を Summary に書く
+  gui-perf-summary:
+    needs: [gui-perf]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/perf
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gui-perf-*
+          path: gui-perf-results
+
+      - name: 表にまとめる
+        shell: pwsh
+        run: ./tools/perf/summarize_gui_perf.ps1 -Dir gui-perf-results -Out $env:GITHUB_STEP_SUMMARY

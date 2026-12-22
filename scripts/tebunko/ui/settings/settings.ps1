@@ -351,7 +351,7 @@ function startWorkspaceMove {
         } @($mode, $previous, $folder, ${settingsFile}) {
             param ($output, $errorText)
             & $finish $mode $previous $folder $output $errorText
-        }.GetNewClosure() (getWorkspaceJobQueue @($previous, $folder))
+        }.GetNewClosure() (getWorkspaceJobQueue @($previous, $folder)) -expectedFailure   # 届かない・移せないときは、理由を finishWorkspaceMove が出す
     } catch {
         # 始められなかった。印を戻し、ダイアログを閉じて、元の画面に戻す
         setJobFlag "Moving" $false

@@ -502,16 +502,11 @@ function reportUnexpectedError {
 
     if ($quiet) {
         $entry = getRepeatedErrorEntry $record
-        $now = & $script:reportUnexpectedErrorNow
-        if ($null -eq $entry.LastLogged -or ($now - $entry.LastLogged).TotalSeconds -ge 60) {
-            if ($entry.Skipped -gt 0) {
-                $logContext = "${context}（前の記録の後に同じ例外が$($entry.Skipped)回起きました）"
-            }
-            $entry.LastLogged = $now
-            $entry.Skipped = 0
-        } else {
-            $entry.Skipped++
+        $skipped = enterRepeatedErrorLog $entry
+        if ($skipped -lt 0) {
             $repeated = $true
+        } else {
+            $logContext = getRepeatedErrorContext $context $skipped
         }
     }
 
@@ -540,19 +535,74 @@ function reportUnexpectedError {
 }
 
 function getRepeatedErrorEntry {
-    # 同じ例外（型・メッセージ・発生場所が同じ）の抑え方の状態を返す。初めての例外なら作る
+    # 同じ例外（型・メッセージ・発生場所が同じ）の抑え方の状態を返す。初めての例外なら作る。
+    # table は抑え方の状態の表（既定は画面側の -quiet の表。裏の仕事の失敗は別の表を渡す）
     param (
-        [System.Management.Automation.ErrorRecord]$record
+        [System.Management.Automation.ErrorRecord]$record,
+        [System.Collections.Specialized.OrderedDictionary]$table = $script:repeatedErrorTable
     )
 
     $key = "$($record.Exception.GetType().FullName)|$($record.Exception.Message)|$($record.InvocationInfo.PositionMessage)"
-    if (!$script:repeatedErrorTable.Contains($key)) {
-        if ($script:repeatedErrorTable.Count -ge ${maxRepeatedErrorKeys}) {
-            $script:repeatedErrorTable.Remove(@($script:repeatedErrorTable.Keys)[0])
+    if (!$table.Contains($key)) {
+        if ($table.Count -ge ${maxRepeatedErrorKeys}) {
+            $table.Remove(@($table.Keys)[0])
         }
-        $script:repeatedErrorTable[$key] = @{ DialogShown = $false; LastLogged = $null; Skipped = 0 }
+        $table[$key] = @{ DialogShown = $false; LastLogged = $null; Skipped = 0 }
     }
-    return $script:repeatedErrorTable[$key]
+    return $table[$key]
+}
+
+function enterRepeatedErrorLog {
+    # 同じ例外の記録を 60 秒に 1 回までにする（entry は getRepeatedErrorEntry の状態）。
+    # 記録するなら、前の記録の後に飛ばした回数（0 以上）を返す。60 秒たっていなければ飛ばした回数を数え、-1 を返す
+    param (
+        [hashtable]$entry
+    )
+
+    $now = & $script:reportUnexpectedErrorNow
+    if ($null -ne $entry.LastLogged -and ($now - $entry.LastLogged).TotalSeconds -lt 60) {
+        $entry.Skipped++
+        return -1
+    }
+    $skipped = [int]$entry.Skipped
+    $entry.LastLogged = $now
+    $entry.Skipped = 0
+    return $skipped
+}
+
+function getRepeatedErrorContext {
+    # 記録の文脈に、前の記録の後に飛ばした回数を添える（飛ばしていなければそのまま）
+    param (
+        [string]$context,
+        [int]$skipped
+    )
+
+    if ($skipped -gt 0) {
+        return "${context}（前の記録の後に同じ例外が${skipped}回起きました）"
+    }
+    return $context
+}
+
+# 裏の仕事の失敗の抑え方の状態（画面側の -quiet の表とは分けて持つ。裏の記録が、画面側の同じ例外の記録を抑えないため）
+$script:repeatedBackgroundFailureTable = [ordered]@{}
+
+function reportBackgroundFailure {
+    # 裏の仕事（BackgroundQueue の仕事・検索の司令のスレッド）の失敗を、型・場所・スタックつきで記録にだけ残す（種類は [裏の仕事]）。
+    # ステータスもダイアログも出さない（利用者への知らせは、その仕事の終わりの処理が持つ）。同じ例外は 60 秒に 1 回まで。
+    # source は記録の文脈（頼んだ所の「ファイル名:行」・検索の司令など）
+    param (
+        [string]$source,
+        [System.Management.Automation.ErrorRecord]$record
+    )
+
+    if ($null -eq $record) {
+        return
+    }
+    $skipped = enterRepeatedErrorLog (getRepeatedErrorEntry $record $script:repeatedBackgroundFailureTable)
+    if ($skipped -lt 0) {
+        return
+    }
+    writeErrorLog (getRepeatedErrorContext $source $skipped) $record -kind 裏の仕事
 }
 
 function registerUnhandledErrorHandler {
@@ -779,25 +829,33 @@ function ensureNetworkQueue {
 function startJob {
     # scriptBlock を別スレッドで実行し、終わったら画面のスレッドで onDone { param($output, $errorText) } を呼ぶ。
     #   queue: "default"（既定。今までの列）・"network"（届かない共有を調べる専用の列。無ければここで作る）
+    #   expectedFailure: 失敗は想定内（届かない場所など、失敗を throw で返して onDone が知らせる仕事）。失敗を記録に残さない
+    # 仕事の失敗（例外・止めない誤り）は、onDone の前に、型・場所・スタックつきで記録に残す（pollBackgroundQueue）。
+    # 記録の文脈は、scriptBlock を書いた所（ファイル名:行）
     param (
         [scriptblock]$scriptBlock,
         [object[]]$arguments,
         [scriptblock]$onDone,
-        [string]$queue = "default"
+        [string]$queue = "default",
+        [switch]$expectedFailure
     )
 
+    $source = if ($scriptBlock.File) { "$(Split-Path -Leaf $scriptBlock.File):$($scriptBlock.StartPosition.StartLine)" } else { "" }
     $target = if ($queue -eq "network") { ensureNetworkQueue } else { $script:backgroundQueue }
-    $target.Post($scriptBlock.ToString(), $arguments, $onDone)
+    $target.Post($scriptBlock.ToString(), $arguments, $onDone, [bool]$expectedFailure, $source)
     $script:jobTimer.Start()
 }
 
 # 終わった仕事を受け取る間隔。プレビューの読み込みも通るため短くする（両方の列に仕事が無ければ止める）
 function pollBackgroundQueue {
     # 終わった仕事の onDone を呼び、まだ終わっていない仕事の数を返す（タイマーの Tick から呼ぶ）。
-    # onDone は、利用者が始めた操作の続き。失敗は 1 件ずつ、起きるたびに知らせる（Tick の守りの safeQuiet に落とすと、2 回目から黙る）
+    # onDone は、利用者が始めた操作の続き。失敗は 1 件ずつ、起きるたびに知らせる（Tick の守りの safeQuiet に落とすと、2 回目から黙る）。
+    # 仕事そのものの失敗は、onDone の前に記録にだけ残す（reportBackgroundFailure。文脈は頼んだ所。分からなければ「裏の仕事」）
     param ($queue)
 
-    return $queue.Poll({ param ($record) reportUnexpectedError "画面の操作中" $record })
+    return $queue.Poll(
+        { param ($record) reportUnexpectedError "画面の操作中" $record },
+        { param ($record, $source) reportBackgroundFailure $(if ($source) { $source } else { "裏の仕事" }) $record })
 }
 
 $script:jobTimer = newTimer 50 {
