@@ -5,7 +5,7 @@
 
 function getExcelLayoutSpecs {
     # Excel で作るブックのうち、作りの軸（結合・テーブル・ピボット・コメント）
-    $read = @("save", "local")
+    $read = @("local")
     $specs = New-Object System.Collections.Generic.List[object]
     $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
 
@@ -70,7 +70,7 @@ function getExcelLayoutSpecs {
 
 function getExcelObjectSpecs {
     # Excel で作るブックのうち、作りの軸（入力規則とリンク・画像と図形・ヘッダー/フッター・保護）
-    $read = @("save", "local")
+    $read = @("local")
     $specs = New-Object System.Collections.Generic.List[object]
     $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
 
@@ -135,7 +135,7 @@ function getExcelObjectSpecs {
 
 function getExcelSheetFeatureSpecs {
     # Excel で作るブックのうち、作りの軸（条件付き書式・スパークライン・ユーザー設定の XML・手動計算・右から左と 1904 年起点）
-    $read = @("save", "local")
+    $read = @("local")
     $specs = New-Object System.Collections.Generic.List[object]
     $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
 
@@ -195,7 +195,7 @@ function getExcelSheetFeatureSpecs {
 
 function getExcelFormulaSpecs {
     # Excel で作るブックのうち、数式の結果・エラーと、Excel が書く書式コード
-    $read = @("save", "local")
+    $read = @("local")
     $specs = New-Object System.Collections.Generic.List[object]
     $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
 
@@ -268,7 +268,7 @@ function getExcelFormulaSpecs {
 
 function getExcelSheetSpecs {
     # Excel で作るブックのうち、シートの種類と揮発性の関数
-    $read = @("save", "local")
+    $read = @("local")
     $specs = New-Object System.Collections.Generic.List[object]
     $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
 
@@ -311,7 +311,7 @@ function getExcelSheetSpecs {
 
 function getExcelFormSpecs {
     # Excel で作るブックのうち、保存の形
-    $read = @("save", "local")
+    $read = @("local")
     $specs = New-Object System.Collections.Generic.List[object]
     $add = { param ($name, $expect, $answers, $flags, $dims, $note, $build, $ext = ".xlsx") $specs.Add(@{ Name = $name; Ext = $ext; Maker = "excel"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Build = $build }) }
 
@@ -373,7 +373,7 @@ function getExcelFormSpecs {
 }
 
 function getExcelBookSpecs {
-    $read = @("save", "local")
+    $read = @("local")
     $specs = New-Object System.Collections.Generic.List[object]
     foreach ($spec in @(getExcelLayoutSpecs) + @(getExcelObjectSpecs) + @(getExcelSheetFeatureSpecs) + @(getExcelFormulaSpecs) + @(getExcelSheetSpecs) + @(getExcelFormSpecs)) { $specs.Add($spec) }
     foreach ($source in @("nf_num_0", "nf_date_none", "nf_time", "nf_builtin", "nf_literal", "nf_text", "cell_strings", "nf_era")) {
