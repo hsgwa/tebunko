@@ -203,6 +203,34 @@ Describe "移し残りがあるとき、タイマーを待たずに次の 1 回�
         $script:finished | Should -Be 0
     }
 
+    It "開いている見出しの行は、1 回の時間の中で作る（行を作って時間を使い切ったら、次の回に回す）" {
+        function newFileGroup {
+            param ([string]$key, [string]$relDir, [string]$book)
+            $group = [pscustomobject]@{
+                Book = $book; HitCount = 0; IsExpanded = ($book -ne "閉じている.xlsx")
+                Runs = New-Object 'System.Collections.Generic.List[object]'; RunStarts = New-Object 'System.Collections.Generic.List[int]'
+            }
+            $group | Add-Member -MemberType ScriptMethod -Name AddLocation -Value { param ($location) return $true }
+            $script:fileGroups[$key] = $group
+            return $group
+        }
+        $script:rowBooks = New-Object 'System.Collections.Generic.List[string]'
+        function ensureDisplayRows {
+            param ($group)
+            $script:rowBooks.Add("$($group.Book):$($group.HitCount)")
+            [System.Threading.Thread]::Sleep(60)
+        }
+        $script:searchPumpMilliseconds = 50
+        $script:search = newTestSearch @("閉じている.xlsx", "a.xlsx", "b.xlsx")
+
+        pumpSearch
+
+        # 閉じている見出しの行は作らない。a の行を作って時間を使い切ったので、b は次の回
+        @($script:rowBooks) | Should -Be @("a.xlsx:1")
+        $script:search.Shared.Queue.Count | Should -Be 1
+        $script:posted.Count | Should -Be 1
+    }
+
     It "積んである間にタイマーの回が来ても、重ねて積まない" {
         $script:search = newTestSearch @("a.xlsx", "b.xlsx", "c.xlsx", "d.xlsx")
 

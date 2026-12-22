@@ -199,6 +199,8 @@ function pumpSearch {
         }
         [void]$script:dirtyGroups.Add($group)
         $script:hitCount += $rowCount
+        # 開いている見出し（［すべて開く］の間）の行は、この回の時間の中で作る（flushResults でまとめて作ると、時間で区切れず 1 回が長くなる）
+        if ($group.IsExpanded) { ensureDisplayRows $group }
     }
     $budgetUsed = $elapsed.ElapsedMilliseconds -ge ${searchPumpMilliseconds}
     afterPumpSearch $s
