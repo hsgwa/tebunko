@@ -233,10 +233,11 @@ Describe "newFileGroup" -Tag Unit {
 Describe "getPlace・addFileGroupLocation" -Tag Unit {
     BeforeEach { resetResults }
 
-    It "Excel とそれ以外は別の表記にする" {
+    It "同じ場所の名前でも、ファイルの種類ごとに別の表記にする" {
         (getPlace "見積.xlsx" "ページ003" "Excel").Place | Should -Be "[シート]ページ003"
         (getPlace "議事録.docx" "ページ003" "Word").Place | Should -Be "3 ページ（目安）"
-        $script:places.Count | Should -Be 2
+        (getPlace "契約書.pdf" "ページ003" "PDF").Place | Should -Be "3 ページ"
+        $script:places.Count | Should -Be 3
     }
 
     It "場所がソフトハイフンだけ違えば、別の場所として表記を求める（覚えた表記を取り違えない）" {
