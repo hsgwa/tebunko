@@ -4583,6 +4583,12 @@
 </tr>
 </tbody>
 </table>
+<p>CI の PR（<code>-Base</code>。<a href="../ci/">CI</a> の「test.yml」）では、上の表より広く選ぶ。上の表に無いつながりで、PR が通って毎日の nightly で初めて落ちることを防ぐため。コミット前のフックは速さのため上の表だけにする（<code>-Wide</code> を付けると、CI の PR と同じに選んだものを <code>-List</code> で出せる）。</p>
+<ul>
+<li>変えたファイルのパス（<code>/</code> 区切りと <code>\</code> 区切り）か、リポジトリに 1 つしかない（か消した）ファイル名が書いてあるテストを足す（<code>.github/workflows/</code> の設定を読むテスト、<code>tools/perf/</code> の道具を呼ぶテストなど）。区切りの無い名前は、ほかの名前の一部（<code>xlsx_perf.yml</code> の中の <code>perf.yml</code> など）には当てない。</li>
+<li>文書（<code>.md</code>・<code>docs/</code> の中）でないものを変えたら、<code>tests/meta/</code> の全部（リポジトリ全体を調べる決まりの検査）を足す。</li>
+<li>DLL ありの回（<code>-Native</code>）は、C# に切り替えた道具のいつも流すテスト（<code>run_commit_tests.ps1</code> の <code>alwaysNativeTests</code>）に、選んだテスト（全部なら全テスト）のうち DLL の有無で道が変わるもの（DLL を置いたときだけ流す <code>$dllPlaced</code>・道の切り替え <code>setNativeCoreEnabled</code> などが書いてあるもの）を足す。DLL が無いと飛ばすテストは、1 回目（DLL なし）では確かめられないため。</li>
+</ul>
 <p>文字コード（BOM・CRLF・<code>scripts/</code> が CP932 で表せること）は <code>check_commit.ps1 -Staged</code> が確かめるため、<code>meta/encoding</code> はフックでは流さない。<code>meta/encoding</code> はリポジトリ全体を調べるテストで、上の表のとおり変えたファイルからは選ばれないことがある（<code>scripts/</code> の <code>.ps1</code> を変えても選ばない）。選ぶ方に頼ると、<code>scripts/</code> に CP932 で表せない字が入っても PR の CI もフックも止めない穴ができたため、止めるのは変えたファイルを必ず調べる <code>check_commit.ps1</code> にまとめている。</p>
 <h3 id="静的解析">静的解析<a class="headerlink" href="#静的解析" title="Permanent link">&para;</a></h3>
 <p><code>run_commit_tests.ps1</code> は、テストの前に、ステージした <code>scripts/</code>・<code>tools/</code>・<code>tests/</code> の <code>.ps1</code> だけに <code>tools/check_analyzer.ps1 -Path &lt;相対パス&gt;</code> をかける（<code>-ListAnalyzer -Files &lt;パス&gt;</code> で対象だけ出せる）。テストより先に流すのは、<code>scripts/</code>・<code>tools/</code> の設定の解析が 2 GB 近いメモリを使い、テストの後に流すと、テスト（フックのプロセスで流す）が持ったままのメモリと重なるため。どちらかが落ちても両方を流し、テストの終了コードを先に返す。</p>
