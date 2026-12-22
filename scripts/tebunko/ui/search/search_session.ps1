@@ -3,6 +3,7 @@
 # 結果（ヒットした行・ファイルごとの見出し）と表の中身は result_list.ps1
 $script:search = $null
 $script:lastSearch = $null
+$script:postedSearch = $null     # タイマーを待たずに積んである取り込みの 1 回（postSearchPump）の検索。積んでいなければ $null
 $script:sourceFolderMaps = newNameTable  # インデックスのフォルダ → インデックス名とクロール対象フォルダの対応（getSourceLocation のキャッシュ）
 $script:filterText = ""
 # 検索で読んだ本文インデックスのファイルの内容（画面を閉じるまで残し、次の検索では更新の無い本文インデックスのファイルをファイルから読まない）
@@ -164,12 +165,13 @@ function pumpSearch {
             continue
         }
         $relDir = [string]$item.RelDir
-        $fileKey = "$($item.Root)\$relDir\$($item.Book)"
+        $fileKey = [string]$item.Root + "\" + $relDir + "\" + [string]$item.Book
         $group = $null
         if (!$script:fileGroups.TryGetValue($fileKey, [ref]$group)) {
             $group = newFileGroup $fileKey $relDir $item.Book
         }
-        $tail = $(if ($group.Runs.Count -gt 0) { $group.Runs[$group.Runs.Count - 1] } else { $null })
+        $tail = $null
+        if ($group.Runs.Count -gt 0) { $tail = $group.Runs[$group.Runs.Count - 1] }
         if ($single -and $null -ne $tail -and [string]::CompareOrdinal([string]$tail.Location, [string]$item.Location) -eq 0 -and [string]::CompareOrdinal([string]$tail.RelPath, [string]$item.RelPath) -eq 0) {
             # 見出しの Runs の最後のまとまりと同じ本文インデックスのファイル・同じ場所なら、そこに足す（分けたファイルの塊はまたがない）
             $tail.LineNumbers.Add([int]$item.LineNumber)
@@ -190,14 +192,51 @@ function pumpSearch {
         }
         $last = $tail
         $lastGroup = $group
-        $group.HitCount += $rowCount   # 見出しの場所の要約には、ファイル名のヒット（場所が無い）を数えない
-        if ($single -and (testFileNameHit ([string]$item.Location) ([int]$item.LineNumber))) { addFileNameRun $group $tail $item } elseif ($group.AddLocation($item.Location)) {
+        $group.HitCount += $rowCount
+        # 見出しの場所の要約には、ファイル名のヒット（場所が無い）を数えない（判定は testFileNameHit と同じ）
+        if ($single -and [int]$item.LineNumber -eq 0 -and [string]$item.Location -eq "") { addFileNameRun $group $tail $item } elseif ($group.AddLocation($item.Location)) {
             addFileGroupLocation $group $item.Book $item.Location
         }
         [void]$script:dirtyGroups.Add($group)
         $script:hitCount += $rowCount
     }
+    $budgetUsed = $elapsed.ElapsedMilliseconds -ge ${searchPumpMilliseconds}
     afterPumpSearch $s
+    if ($budgetUsed -and !$shared.Queue.IsEmpty) {
+        postSearchPump $s
+    }
+}
+
+function postSearchPump {
+    # 1 回の時間を使い切っても移し残りがあるとき、次のタイマー（searchTimer）を待たずに、次の 1 回を画面のスレッドに積む。
+    # 優先度は Background（画面のタイマーと同じ）なので、利用者の操作と描画が先に動き、ほかのタイマーも回る。
+    # 積むのは 1 つだけ（積んである間にタイマーの回が来ても、重ねて積まない）。タイマーは止めない: 受け渡しの列が空いて次のヒットを待つ間と、
+    # 積んだ回が例外で止まったあとは、タイマーが続きを取り出す
+    param (
+        $s
+    )
+
+    if ($null -ne $script:postedSearch) {
+        return
+    }
+    [void]$window.Dispatcher.BeginInvoke([action]{ safeQuiet { runPostedSearchPump } }, [System.Windows.Threading.DispatcherPriority]::Background)
+    $script:postedSearch = $s
+}
+
+function runPostedSearchPump {
+    # postSearchPump で積んだ 1 回。積んだときの検索がもう今の検索でなければ（終わった・捨てた・次の検索に替わった・画面を閉じた）、何もしない
+    $posted = $script:postedSearch
+    $script:postedSearch = $null
+    if ($null -eq $posted -or ![object]::ReferenceEquals($posted, $script:search)) {
+        return
+    }
+    pumpSearch
+}
+
+function stopSearchPump {
+    # 窓が閉じたあとに、結果の取り込みを残さない（タイマーを止め、積んである回が来ても何もしないようにする）
+    $script:searchTimer.Stop()
+    $script:search = $null
 }
 
 function afterPumpSearch {
@@ -324,6 +363,6 @@ function finishSearch {
     startPendingExport
 }
 
-# 検索結果を表に移す 1 回あたりの時間（ミリ秒）。タイマーの間隔（100 ミリ秒）より短くし、その間も画面が操作できるようにする
+# 検索結果を表に移す 1 回あたりの時間（ミリ秒）。1 回の間は画面が動かないので、短くする（移し残りは postSearchPump が続ける）
 ${searchPumpMilliseconds} = 60
 $script:searchTimer = newTimer 100 { safeQuiet { pumpSearch } }

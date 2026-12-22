@@ -414,15 +414,13 @@ class FileGroup : NotifyBase {
         return $this.labels.ToArray()
     }
 
-    [void] SetLocationText([string]$text) {
-        $this.LocationText = $text
-        $this.Raise("LocationText")
-    }
-
+    # 検索中に見つかったファイルごとに通るので、表がまだ見ていない（変更の知らせの受け手が無い）見出しでは、値を入れるだけにする
     [void] SetLocationText([string]$text, [string]$prefix) {
         $this.LocationPrefix = $prefix
+        $this.LocationText = $text
+        if ($null -eq $this.handler) { return }
         $this.Raise("LocationPrefix")
-        $this.SetLocationText($text)
+        $this.Raise("LocationText")
     }
 
     [void] SetExpanded([bool]$value) {
@@ -434,7 +432,7 @@ class FileGroup : NotifyBase {
     [void] SetCount([int]$count) {
         if ($this.ShownCount -eq $count) { return }
         $this.ShownCount = $count
-        $this.Raise("ShownCount")
+        if ($null -ne $this.handler) { $this.Raise("ShownCount") }
     }
 }
 

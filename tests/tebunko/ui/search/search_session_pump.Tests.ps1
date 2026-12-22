@@ -6,7 +6,8 @@ BeforeAll {
     $tokens = $null
     $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile("${scriptsDir}\tebunko\ui\search\search_session.ps1", [ref]$tokens, [ref]$errors)
-    foreach ($name in @("pumpSearch", "afterPumpSearch", "addFileNameRun")) {
+    Add-Type -AssemblyName WindowsBase
+    foreach ($name in @("pumpSearch", "afterPumpSearch", "addFileNameRun", "postSearchPump", "runPostedSearchPump", "stopSearchPump")) {
         $definition = $ast.Find({ param ($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }.GetNewClosure(), $true)
         . ([scriptblock]::Create($definition.Extent.Text))
     }
@@ -109,5 +110,211 @@ Describe "pumpSearch" -Tag Unit {
         $group.Runs[0].FolderMatch | Should -Be $true
         $group.Runs[0].IngestError | Should -Be "開けません"
         $script:fileNameHitCount | Should -Be 1
+    }
+}
+
+Describe "移し残りがあるとき、タイマーを待たずに次の 1 回を積む" -Tag Unit {
+    BeforeAll {
+        function newFileGroup {
+            # 見出しを作るたびに 1 回の時間を使い切る偽物（1 回に 1 ファイルずつ移る）
+            param ([string]$key, [string]$relDir, [string]$book)
+            [System.Threading.Thread]::Sleep(5)
+            $group = [pscustomobject]@{
+                Book = $book; HitCount = 0
+                Runs = New-Object 'System.Collections.Generic.List[object]'; RunStarts = New-Object 'System.Collections.Generic.List[int]'
+            }
+            $group | Add-Member -MemberType ScriptMethod -Name AddLocation -Value { param ($location) return $true }
+            $script:fileGroups[$key] = $group
+            return $group
+        }
+        function safeQuiet {
+            param ([scriptblock]$block)
+            try { & $block } catch { $script:reported.Add("$_") }
+        }
+        function finishSearch {
+            $script:finished++
+            $script:search = $null
+        }
+        function newTestSearch {
+            # books のファイルに 1 件ずつヒットした検索（照合は終わっている）
+            param ([string[]]$books)
+            $queue = New-Object 'System.Collections.Concurrent.ConcurrentQueue[object]'
+            foreach ($book in $books) { $queue.Enqueue((newTestHit $book "S" 1)) }
+            return @{ Shared = @{ Queue = $queue; Finished = $true; Stop = $false; Total = 0 }; TraceFirstRow = $true }
+        }
+        function runPosted {
+            # 積んである仕事の先頭を 1 つ動かす
+            $action = $script:posted[0]
+            $script:posted.RemoveAt(0)
+            $action.Invoke()
+        }
+    }
+
+    BeforeEach {
+        $script:searchPumpMilliseconds = 1
+        $script:fileGroups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $script:dirtyGroups = New-Object 'System.Collections.Generic.HashSet[object]'
+        $script:hitCount = 0
+        $script:finished = 0
+        $script:reported = New-Object 'System.Collections.Generic.List[string]'
+        $script:postedSearch = $null
+        $script:posted = New-Object 'System.Collections.Generic.List[object]'
+        $script:postedPriorities = New-Object 'System.Collections.Generic.List[string]'
+        $dispatcher = [pscustomobject]@{}
+        $dispatcher | Add-Member ScriptMethod BeginInvoke {
+            param ($action, $priority)
+            $script:posted.Add($action)
+            $script:postedPriorities.Add("$priority")
+        }
+        $script:window = [pscustomobject]@{ Dispatcher = $dispatcher }
+        $script:timerStops = 0
+        $script:searchTimer = [pscustomobject]@{}
+        $script:searchTimer | Add-Member ScriptMethod Stop { $script:timerStops++ }
+    }
+
+    It "残りがある間だけ、優先度 Background で 1 つずつ積み、全部移したら検索の終わりを 1 回だけ呼ぶ" {
+        $script:search = newTestSearch @("a.xlsx", "b.xlsx", "c.xlsx")
+
+        pumpSearch
+        $script:hitCount | Should -Be 1
+        $script:posted.Count | Should -Be 1
+
+        runPosted
+        $script:hitCount | Should -Be 2
+        $script:posted.Count | Should -Be 1
+
+        # 3 回目で空になる。時間は使い切っているが、残りが無いので積まない
+        runPosted
+        $script:hitCount | Should -Be 3
+        $script:posted.Count | Should -Be 0
+        $script:finished | Should -Be 1
+        @($script:postedPriorities) | Should -Be @("Background", "Background")
+    }
+
+    It "検索の途中で列が空になったら積まない（次のヒットはタイマーが取り出す）" {
+        $script:search = newTestSearch @("a.xlsx")
+        $script:search.Shared.Finished = $false
+        $script:searchService = [pscustomobject]@{} | Add-Member ScriptMethod IsRunning { return $true } -PassThru
+
+        pumpSearch
+
+        $script:hitCount | Should -Be 1
+        $script:posted.Count | Should -Be 0
+        $script:finished | Should -Be 0
+    }
+
+    It "積んである間にタイマーの回が来ても、重ねて積まない" {
+        $script:search = newTestSearch @("a.xlsx", "b.xlsx", "c.xlsx", "d.xlsx")
+
+        pumpSearch
+        pumpSearch
+
+        $script:hitCount | Should -Be 2
+        $script:posted.Count | Should -Be 1
+    }
+
+    It "積んだあとに<name>ら、積んであった回は何もしない" -TestCases @(
+        @{ name = "次の検索に替わった"; books = @("x.xlsx", "y.xlsx") }
+        @{ name = "検索が終わった・捨てられた"; books = $null }
+    ) {
+        param ($name, $books)
+        $old = newTestSearch @("a.xlsx", "b.xlsx", "c.xlsx")
+        $script:search = $old
+        pumpSearch
+        $script:hitCount = 0
+        $script:search = $(if ($books) { newTestSearch $books } else { $null })
+
+        runPosted
+
+        $script:hitCount | Should -Be 0
+        $script:finished | Should -Be 0
+        $script:timerStops | Should -Be 0
+        $script:posted.Count | Should -Be 0
+        $old.Shared.Queue.Count | Should -Be 2
+        if ($books) {
+            $script:search.Shared.Queue.Count | Should -Be 2
+            # 次の検索は、自分の回を積める
+            pumpSearch
+            $script:posted.Count | Should -Be 1
+            runPosted
+            $script:hitCount | Should -Be 2
+            $script:finished | Should -Be 1
+        }
+    }
+
+    It "中止した検索は、届いている分を移し切って 1 回だけ終わる（中止する前に積んだ回も同じ検索の続き）" {
+        $script:search = newTestSearch @("a.xlsx", "b.xlsx")
+        pumpSearch
+        $script:search.Shared.Stop = $true
+
+        runPosted
+
+        $script:hitCount | Should -Be 2
+        $script:finished | Should -Be 1
+        $script:posted.Count | Should -Be 0
+    }
+
+    It "積んだ回が例外で止まったら、知らせて積み直さず、次のタイマーの回から続ける" {
+        $script:search = newTestSearch @("a.xlsx", "b.xlsx", "c.xlsx", "d.xlsx")
+        pumpSearch
+        Mock flushResults { throw "表の失敗" }
+
+        runPosted
+
+        @($script:reported) | Should -Be @("表の失敗")
+        $script:posted.Count | Should -Be 0
+
+        Mock flushResults { }
+        pumpSearch
+        $script:posted.Count | Should -Be 1
+    }
+
+    It "窓が閉じたあと（stopSearchPump）は、タイマーを止め、積んであった回も何もしない" {
+        $script:search = newTestSearch @("a.xlsx", "b.xlsx")
+        pumpSearch
+
+        stopSearchPump
+        runPosted
+
+        $script:timerStops | Should -Be 1
+        $script:hitCount | Should -Be 1
+        $script:posted.Count | Should -Be 0
+    }
+
+    It "本物の Dispatcher で続けて積んでも、ほかのタイマーと、先に動くべき仕事（入力の優先度）が間に回る" {
+        $dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
+        $script:window = [pscustomobject]@{ Dispatcher = $dispatcher }
+        $script:search = newTestSearch @(1..100 | ForEach-Object { "$_.xlsx" })
+        $script:frame = New-Object System.Windows.Threading.DispatcherFrame
+        $script:hitsAtTick = New-Object 'System.Collections.Generic.List[int]'
+        $script:hitsAtInput = -1
+        $other = New-Object System.Windows.Threading.DispatcherTimer
+        $other.Interval = [TimeSpan]::FromMilliseconds(20)
+        $other.Add_Tick({
+            $script:hitsAtTick.Add($script:hitCount)
+            if ($script:hitsAtTick.Count -eq 1) {
+                [void]$script:window.Dispatcher.BeginInvoke([action]{ $script:hitsAtInput = $script:hitCount }, [System.Windows.Threading.DispatcherPriority]::Input)
+            }
+            if ($null -eq $script:search) { $script:frame.Continue = $false }
+        })
+        $limit = New-Object System.Windows.Threading.DispatcherTimer
+        $limit.Interval = [TimeSpan]::FromSeconds(60)
+        $limit.Add_Tick({ $script:frame.Continue = $false })
+        $other.Start()
+        $limit.Start()
+        try {
+            pumpSearch
+            [System.Windows.Threading.Dispatcher]::PushFrame($script:frame)
+        } finally {
+            $other.Stop()
+            $limit.Stop()
+        }
+
+        $script:hitCount | Should -Be 100
+        $script:finished | Should -Be 1
+        # 移し終わる前に、ほかのタイマーが来ている
+        $script:hitsAtTick[0] | Should -BeLessThan 100
+        # そのとき積んだ入力の優先度の仕事は、次の回より先に動く
+        $script:hitsAtInput | Should -Be $script:hitsAtTick[0]
     }
 }

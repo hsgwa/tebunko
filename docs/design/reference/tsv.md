@@ -51,7 +51,7 @@
 | `toSafeFileName` | name | string | ファイル名禁止文字を全角に置換 | [インデックス作成](../indexing/index.md) | インデックス名（newIndexName・getTargetFolders）、シート名の照合（画面。元のファイルを開くとき） |
 | `getFolderNameProblemText` | name, allowReserved（既定 `$false`） | string（問題の文。使えれば空） | フォルダ名として使えるか（空・前後の空白・長すぎる・使えない文字・最後の `.`・予約名）。allowReserved が `$true` のときは予約名（`aux.backup` など）を拒まない（既にある実在のフォルダの名前を空にしないため。新しく付ける名前には使わない）。どのツールからも使う | 同上 | testIndexName, testStoredIndexName, newIndexName, getTargetFolders, readStatusFile |
 | `testPlainFolderName` | name | bool | 外へ出ず名前のとおりに作れるフォルダ名か（空・`.`・`..`・長すぎる・使えない文字だけを拒む。予約名・最後の `.` や空白は問わない） | 同上 | readStatusFile（`LegacyFolders` の判定） |
-| `formatDisplayText` | text, keepLineBreaks（スイッチ） | string | インデックスから来た文字列を画面に出すときの表示用の文字列。制御文字（C0・C1）と向きを変える文字（U+202E など。並びは `$displayControlChars`）を U+FFFD にする。`keepLineBreaks` ではタブ・改行を残す。コピー・開くには元の値を使う | [元のファイルを開く](../gui/open-file.md) | newFileGroup, addFileGroupLocation, openFoundSource ほか結果の表の表示 |
+| `formatDisplayText` | text, keepLineBreaks（スイッチ） | string | インデックスから来た文字列を画面に出すときの表示用の文字列。制御文字（C0・C1）と向きを変える文字（U+202E など。並びは `$displayControlChars`）を U+FFFD にする。`keepLineBreaks` ではタブ・改行を残す。コピー・開くには元の値を使う | [元のファイルを開く](../gui/open-file.md) | newFileGroup, getPlace, addFileGroupLocation, openFoundSource ほか結果の表の表示 |
 | `testSameName` / `newNameTable` | a, b / – | bool / Hashtable | 名前（ファイル名・場所の名前）が同じか（OrdinalIgnoreCase） / 名前を鍵にするハッシュテーブル（OrdinalIgnoreCase。`Clone()` でも比べ方は保たれる）。`-eq` と `@{}` はカルチャの比べで、ソフトハイフン・ß と ss・NFC と NFD などだけが違う名前を同じとみなすため、名前の比べにはこちらを使う | [本文インデックスの形式](../index-data/format.md) | readContentIndexLines, getContentIndexSplitChain, getHitOrderByNumber, getKindByLocation |
 | `testSameNameExactly` | a, b | bool | 名前が、大文字と小文字まで含めて同じか（Ordinal）。`-ceq` もカルチャの比べのため、名前の変更で大文字と小文字だけを変えたかを見分けるときはこちらを使う | 同上 | IndexCatalog.RenameIndex, getIndexDetailEditDecision, applyIndexEdit, FolderItem.SetName |
 | `testNameInList` | name, list | bool | 名前が一覧のどれかと同じか（OrdinalIgnoreCase。`-contains`・`-in` の代わり） | 同上 | findDroppedIndexes, testIndexingPlanSelected, testIndexInRound, testSourceReceived |
@@ -106,7 +106,7 @@
 
 | 関数 | 入力 | 出力 | 概要 | 使用元 |
 |---|---|---|---|---|
-| `getContentIndexFileKind` | book | string | 元のファイル名から種類（`Excel` / `Word` / `PowerPoint` / `テキスト` / `PDF`。分からなければ空） | convertBookToContentIndexBlock, convertPlaceToContentIndexMeta, describePlace, toResultLine, addFileGroupLocation・ensureRows（getPlace に渡す値・ファイルの見出しの `AppKind`・検索結果の行の `IsExcel`）, testCellPrefixedPlace, searchContentIndexFiles（長い行を切るかの判定）, readContentIndexLines |
+| `getContentIndexFileKind` | book | string | 元のファイル名から種類（`Excel` / `Word` / `PowerPoint` / `テキスト` / `PDF`。分からなければ空） | convertBookToContentIndexBlock, convertPlaceToContentIndexMeta, describePlace, toResultLine, newFileGroup（ファイルの見出しの `AppKind`。拡張子ごとに覚える。addFileGroupLocation が getPlace に渡す）・ensureRows（getPlace に渡す値・検索結果の行の `IsExcel`）, testCellPrefixedPlace, searchContentIndexFiles（長い行を切るかの判定）, readContentIndexLines |
 | `getContentIndexExtension` / `getContentIndexFileName` / `readContentIndexFileName` | book / extension, part / name | string / `@{Extension; Part}` | 本文インデックスを分ける拡張子（小文字・`.` なし） / 本文インデックスのファイルの名前（`content_index.<拡張子>.<番号>.tsv`） / 名前から拡張子と番号を取り出す | convertFolderToContentIndex, getIndexTsvCounts |
 | `splitContentIndexBooksByExtension` | books | [ordered] 拡張子 → 並び | 元のファイルの並びを拡張子ごとに分ける（各並びの中の順は変えない） | convertFolderToContentIndex |
 | `encodeContentIndexValue` / `decodeContentIndexValue` | value | string | メタ情報の値の制御文字（タブを除く）と `%` を `%XX` にする / 戻す | convertToContentIndexText, readContentIndexPlaces |
