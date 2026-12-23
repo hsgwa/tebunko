@@ -4992,7 +4992,7 @@
 <p>ヒットのあるファイルが多いときなどに画面が長く止まる操作を、本物の画面で測って値を残す（<a href="../../gui/responsiveness/#結果の表の作り直しの要件と方針">結果の表の作り直しの要件と方針</a> の方針 3「測ってから直す」）。スモークテストと同じ仕組み（<code>gui_helpers.ps1</code>）で動かすが、確かめるのは画面遷移ではなく、操作 1 回の止まりと、その内訳である。</p>
 <ul>
 <li>置き場所は <code>tests/gui/sluggish.Tests.ps1</code>、タグは <code>GuiPerf</code> だけ（<code>Gui</code> を付けない。両方付けると <code>-Tag GuiPerf</code> で <code>Gui</code> の除外が勝って 0 件になる。CI で 1 回に 10〜17 分かかり、<code>gui-smoke</code>（16〜17 分・上限 30 分）に足すと上限に収まらない）。<code>tests/run.ps1</code> は、既定でも <code>-All</code> でも外す</li>
-<li>流すのは CI の <code>gui.yml</code> のジョブ <code>gui-perf</code>（matrix で 5 本並べる）だけ。毎日の <code>nightly.yml</code> から呼ぶ。直す PR は、そのブランチで <code>gui.yml</code> を手で動かす（入力 <code>perf_only</code> を 1 にすると計測だけ）。速さは手元では測らない</li>
+<li>流すのは CI の <code>gui.yml</code> のジョブ <code>gui-perf</code>（matrix で 5 本並べる）だけ。毎日の <code>nightly.yml</code> から呼ぶ。直す PR は、そのブランチで <code>gui.yml</code> を手で動かす（入力 <code>perf_only</code> を 1 にすると計測だけ。<code>native</code> も 1 にすると、DLL をビルドして置いた「DLL あり」で測る）。速さは手元では測らない</li>
 <li><strong>合否の上限は置かない。</strong> 値を残すだけで、落ちるのは待ち切れ・画面の終了・部品が見つからないなどの機能の失敗だけ。上限は値を見てから、直す子ごとに決める</li>
 <li>1 場面 = 1 回の起動で、検索は 1 回。続けて測るのが自然な組（［すべて開く］→［すべて折りたたむ］、絞り込みの 1 文字 → 空にする）だけ、同じ起動で 2 つ測る</li>
 <li>止まりは <code>measureGuiActionStall</code>（操作のあと、UI オートメーションの問い合わせが待たされた一番長い時間 = 最長停止。操作から終わりまで = そろうまで）。並べて、窓のメッセージ（<code>WM_NULL</code>）に画面のスレッドが応えるまでの一番長い時間（窓の応答）も別のスレッドで測る。問い合わせはほかの窓や測る側の都合でも待たされるので、最長停止だけが長く窓の応答が短い回は、画面の止まりではない。終わりの見分けは、要約欄を 1 回だけ探して読むか、処理の記録（<code>TEBUNKO_TRACE=search,result,export,target</code>。<a href="../perf/#処理の記録traceと起動から最初の検索までの計測">処理の記録（trace）</a>）に操作の終わりの区切りが書かれたかで行い（<code>getGuiTraceCount</code>）、表の行はたどらない（たどると 1 回の問い合わせが重く、止まっていなくても止まりに見えるため）</li>
@@ -5054,7 +5054,7 @@
 <td style="text-align: right;">3</td>
 <td>ファイルが多い</td>
 <td>［すべて開く］</td>
-<td>記録 <code>すべて開く・折りたたむ: 終わり</code></td>
+<td>記録 <code>表の描画: 手が空いた</code></td>
 <td>すべて開く</td>
 </tr>
 <tr>
