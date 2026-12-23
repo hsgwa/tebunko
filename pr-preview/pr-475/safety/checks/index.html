@@ -5105,6 +5105,10 @@
 </table>
 <ul>
 <li><strong>4104（警告レベル）</strong>: 場面 1 では、起動のたびに画面のプロセスが読み込んだスクリプト 28 件が記録された。画面を開くテストの一式（場面 2・5 を含む）でも、<code>scripts</code> のスクリプトの読み込みで 21 ファイル分が記録された。場面 4（単一 .ps1 版）は、起動から 20 秒で 350 件が警告レベルで記録された。うち 1 件が末尾の <code>[scriptblock]::Create</code> の行（2,277 文字）で、残りは本体のスクリプトの塊の記録である。Windows PowerShell 5.1 が <code>Add-Type</code>・<code>BindingFlags</code>・<code>NonPublic</code> などの語や、スクリプトブロックの生成を含むスクリプトを自動で記録するもので、検知や隔離ではない。<code>-EncodedCommand</code> の形の記録は出なかった。MDE の機械では、この記録を EDR が取り込んで警告にするかを比べる。</li>
+<li><strong>高速化モジュールの DLL を入れた配布物</strong>: GitHub Actions の実行機（Windows Server 2025）で確かめた。リアルタイム保護・振る舞い監視・ダウンロードしたファイルの検査を有効にし、無害な試験の文字列（EICAR）が止められることを先に見てから、下の 3 つの形で、画面の起動（DLL の読み込みまで）とインデックス作成（<code>.docx</code> <code>.pptx</code> <code>.xlsx</code> を DLL で読む）を行った。どれも検知の件数と Defender のイベントは増えず、配布物と入れた後のフォルダのスキャン（<code>MpCmdRun.exe -Scan</code>）も 0 件だった。</li>
+<li>展開したファイルすべてに Mark-of-the-Web を付けた zip 版</li>
+<li>Mark-of-the-Web の無い zip 版</li>
+<li>Mark-of-the-Web を付けたインストーラーで入れたインストーラー版</li>
 <li><strong>結論</strong>: 今の起動のしかたは変えない。検知は出なかった。</li>
 </ul>
 <h3 id="組織が許可するとき">組織が許可するとき<a class="headerlink" href="#組織が許可するとき" title="Permanent link">&para;</a></h3>

@@ -4638,7 +4638,7 @@
 <tr>
 <td><code>tools/check_release_package.ps1</code></td>
 <td>開発用</td>
-<td>公開する前に、配布 zip の中身を検査する。zip のファイルが <code>git ls-files scripts</code> と固定のファイルに過不足なく一致するか・読み込み口から dot-source でたどれる先が存在するか・<code>.ps1</code> の構文と <code>.xaml</code> の XML・カタログ（<code>Test-FileCatalog</code>）・<code>SHA256SUMS.txt</code> と部品表のハッシュ・<code>VERSION.txt</code> のタグ名と SHA を確かめ、通らなかった項目をすべて列挙して止める。<code>release.yml</code> が、インストーラーを作った後・来歴に署名する前に実行する（<a href="../../../safety/">安全性の要約</a> の <a href="../../../safety/scans/#配布物の完全性カタログハッシュ一覧来歴の署名">配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）</a>）</td>
+<td>公開する前に、配布 zip の中身を検査する。zip のファイルが <code>git ls-files scripts</code>・高速化モジュールの DLL・固定のファイルに過不足なく一致するか・DLL が zip のソースからビルドしたものと同じか・インストーラーに入れる <code>scripts\</code> が zip と同じか・読み込み口から dot-source でたどれる先が存在するか・<code>.ps1</code> の構文と <code>.xaml</code> の XML・カタログ（<code>Test-FileCatalog</code>）・<code>SHA256SUMS.txt</code> と部品表のハッシュ・<code>VERSION.txt</code> のタグ名と SHA を確かめ、通らなかった項目をすべて列挙して止める。<code>release.yml</code> が、インストーラーを作った後・来歴に署名する前に実行する（<a href="../../../safety/">安全性の要約</a> の <a href="../../../safety/scans/#配布物の完全性カタログハッシュ一覧来歴の署名">配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）</a>）</td>
 </tr>
 <tr>
 <td><code>tools/check_release_tag.ps1</code></td>
@@ -4648,7 +4648,7 @@
 <tr>
 <td><code>tools/new_installer.ps1</code></td>
 <td>配布用</td>
-<td>インストーラー（<code>tebunko-setup-&lt;バージョン&gt;.exe</code>）を <code>work/release/</code> に作る。起動口 <code>tebunko.exe</code> を Windows 標準の <code>csc.exe</code>（.NET Framework）でビルドし、<code>scripts/</code>・<code>LICENSE</code>・<code>VERSION.txt</code> と並べて Inno Setup 7 の <code>ISCC.exe</code> に渡す。<code>release.yml</code> が実行する。手元で作るときは Inno Setup 7 を入れておく（<code>-Iscc</code> で場所を指定できる）。公式（<code>-Version</code>）は <code>scripts/</code> のうち git で追跡しているものだけを入れる。社内の管理者は、<code>-PackageDir &lt;フォルダ&gt;</code> で、公式の zip を展開して高速化モジュールをビルドしたフォルダから、DLL 入りのインストーラーを作る（git は要らない。版は <code>VERSION.txt</code> から取る。DLL が無い・古いと止まる。<a href="../native/">C# の部品（DLL）</a>・<a href="../../../guide/native/">高速化モジュールの導入</a>）。<code>-StageOnly</code> は並べるところまでで止める（テスト用）</td>
+<td>インストーラー（<code>tebunko-setup-&lt;バージョン&gt;.exe</code>）を <code>work/release/</code> に作る。起動口 <code>tebunko.exe</code> を Windows 標準の <code>csc.exe</code>（.NET Framework）でビルドし、<code>scripts/</code>・<code>LICENSE</code>・<code>VERSION.txt</code> と並べて Inno Setup 7 の <code>ISCC.exe</code> に渡す。<code>release.yml</code> が実行する。手元で作るときは Inno Setup 7 を入れておく（<code>-Iscc</code> で場所を指定できる）。公式（<code>-Version</code>）は <code>scripts/</code> のうち git で追跡しているものと、そのソースからビルドした高速化モジュールの DLL を入れる。社内の管理者は、<code>-PackageDir &lt;フォルダ&gt;</code> で、公式の zip を展開して高速化モジュールを自分でビルドしたフォルダから、その DLL を入れたインストーラーを作る（git は要らない。版は <code>VERSION.txt</code> から取る。DLL が無い・古いと止まる。<a href="../native/">C# の部品（DLL）</a>・<a href="../../../guide/native/">高速化モジュールの導入</a>）。<code>-StageOnly</code> は並べるところまでで止める（テスト用）</td>
 </tr>
 <tr>
 <td><code>tools/install_inno_setup.ps1</code></td>

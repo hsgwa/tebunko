@@ -4410,7 +4410,7 @@
 
 
 <h1 id="供給網サプライチェーンとライセンス">供給網（サプライチェーン）とライセンス<a class="headerlink" href="#供給網サプライチェーンとライセンス" title="Permanent link">&para;</a></h1>
-<p>第三者のコードを使わず、アイコンの形（Lucide）だけを、ライセンス文を添えて同梱する。C# の部品（<code>scripts/native/*.cs</code>）も本リポジトリで書いたソースで、参照するのは .NET Framework の標準のアセンブリ（<code>System</code>・<code>System.Core</code>）だけ。公式の配布物には、そのソースからリリースのときにビルドした DLL を 1 つ含める（<a href="../disclosure/#c-の部品dll">C# の部品（DLL）</a>）。画面のフォントは Windows 標準のもの（Segoe UI・Yu Gothic UI・Meiryo UI）で、同梱しない。実行時の供給網に関する論点は次のように閉じる。部品表の雛形は <a href="https://github.com/hsgwa/tebunko/blob/main/sbom.cdx.json">sbom.cdx.json</a>（CycloneDX 1.6 形式）にある。ファイルごとの一覧とハッシュを入れた部品表は、配布物を作るたびに zip の中身から作り、リリースに <code>sbom.cdx.json</code> として載せる。</p>
+<p>第三者のコードを使わず、アイコンの形（Lucide）だけを、ライセンス文を添えて同梱する。C# の部品（<code>scripts/native/*.cs</code>）も本リポジトリで書いたソースで、参照するのは .NET Framework の標準のアセンブリ（<code>System</code>・<code>System.Core</code>・<code>System.Xml</code>・<code>System.IO.Compression</code>）だけ。公式の配布物には、そのソースからリリースのときにビルドした DLL を 1 つ含める（<a href="../disclosure/#c-の部品dll">C# の部品（DLL）</a>）。画面のフォントは Windows 標準のもの（Segoe UI・Yu Gothic UI・Meiryo UI）で、同梱しない。実行時の供給網に関する論点は次のように閉じる。部品表の雛形は <a href="https://github.com/hsgwa/tebunko/blob/main/sbom.cdx.json">sbom.cdx.json</a>（CycloneDX 1.6 形式）にある。ファイルごとの一覧とハッシュを入れた部品表は、配布物を作るたびに zip の中身から作り、リリースに <code>sbom.cdx.json</code> として載せる。</p>
 <table>
 <thead>
 <tr>

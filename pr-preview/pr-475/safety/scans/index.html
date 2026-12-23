@@ -4626,6 +4626,7 @@
 <ul>
 <li>zip のファイルが、<code>git ls-files scripts</code>・高速化モジュールの DLL（<code>scripts/native/tebunko.core.dll</code>）・固定のファイル（<code>tebunko.bat</code>・<code>README.md</code>・<code>LICENSE</code>・<code>VERSION.txt</code>）に過不足なく一致する。ほかの <code>.dll</code>・<code>.exe</code> が無い</li>
 <li>高速化モジュールの DLL が、zip に入っている C# のソースからビルドしたものと、バイト単位で同じ</li>
+<li>インストーラーに入れる <code>scripts\</code> が、zip の <code>scripts\</code> と過不足なく、バイト単位で同じ</li>
 <li>読み込み口（<code>gui.ps1</code>・<code>indexer.ps1</code>）から dot-source でたどれる先がすべて存在する</li>
 <li><code>.ps1</code> が構文エラーなく解析でき、<code>.xaml</code> が XML として読める</li>
 <li><code>Test-FileCatalog -Path .\scripts, .\tebunko.bat</code> が <code>Valid</code> になる</li>
