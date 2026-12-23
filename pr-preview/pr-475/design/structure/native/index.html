@@ -5018,7 +5018,7 @@
 <li>ハッシュは、禁止の語（<code>tools/script_rules.ps1</code> の WeakHash。SHA256Managed を禁じる）に当たらない方法で求める（今の決まりどおり CryptoServiceProvider）。</li>
 <li>版の印は「古い DLL と組み合わさらない」ための印で、「改ざんされていない」ことの確かめにはならない。文書でそう書かない。</li>
 <li>同じバイト列: この <code>csc.exe</code> には <code>/deterministic</code> が無く、ビルドのたびに変わる値を 3 か所に書く（PE の見出しの日時・モジュールの GUID（MVID）・その GUID を名前に含む型 <code>&lt;PrivateImplementationDetails&gt;{…}</code>）。<code>build.ps1</code> の <code>setNativeFixedIds</code> が、ビルドした後に、日時を固定の値、GUID をソースのハッシュの先頭 16 バイトに書き換える。同じソース・同じ版の <code>csc.exe</code> なら、バイト単位で同じ DLL になる（<code>tests/tebunko/core/native.Tests.ps1</code>）。配った DLL を、ソースからビルドし直して確かめられるようにするため。場所を 1 つに決められないときは、書き換えずに止まる。<code>csc.exe</code> の版が違うときに同じになるとは言えない。</li>
-<li>DLL の名前は固定（<code>tebunko.core.dll</code>）で、置き場は <code>scripts\native\</code>（<code>.gitignore</code> でコミットしない）。tebunko の動作中は DLL がロックされるので、<code>build.ps1</code> は「tebunko を閉じてから実行する」と言って止まる。読み込みを断られた DLL（MOTW 付きなど）も、プロセスが終わるまでロックされる（試作で確かめた）。読み込み中の DLL は上書き・削除できない（ビルドは CS0016 で止まる）が、名前の変更はできる。使っている人がいても入れ替えたいときは、名前を変えてから作る形も取れる（古い名前の片付けが要る）。</li>
+<li>DLL の名前は固定（<code>tebunko.core.dll</code>）で、置き場は <code>scripts\native\</code>（<code>.gitignore</code> でコミットしない）。tebunko の動作中は DLL がロックされるので、<code>build.ps1</code> は「tebunko を閉じてから実行する」と言って止まる。読み込みを断られた DLL（MOTW 付きなど）も、プロセスが終わるまでロックされる（試作で確かめた）。読み込み中の DLL は上書き・削除できない（<code>build.ps1</code> は、始める前に確かめて止まる）が、名前の変更はできる。使っている人がいても入れ替えたいときは、名前を変えてから作る形も取れる（古い名前の片付けが要る）。</li>
 </ul>
 <p><strong>導入（決まったこと）:</strong></p>
 <ul>
