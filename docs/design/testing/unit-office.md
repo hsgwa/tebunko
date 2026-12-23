@@ -56,7 +56,7 @@ Excel・Word・PowerPoint の COM を呼ぶ処理は、Office を使わずに流
 
 ## .xlsx の 2 つの読み手の突き合わせ（影の運転）
 
-C# の部品のブックの読み手（`readNativeXlsx`。取り込みと同じ画面の表示の字の型）が、取り込みの Excel の道（`extractWorkbook`。`Local:=True` を付けた Excel のテキスト保存 → `formatTsv`）と同じ字を出すかを、メンテナの手元のブックで確かめる道具が `tools\compare_xlsx_paths.ps1`。試験ブック（`tests\testdata\xlsx_answers` と、tebunko-perfdata に置く合成の山。[.xlsx の試験ブックの山](xlsx-corpus.md)）に無い書式・ブックの作りを見つけることと、C# が読まずに Excel に回すブックの割合を測ることが目的。製品の動きは変えない。
+C# の部品のブックの読み手（`readNativeXlsx`。取り込みと同じ地域の設定の名前で読む）が、取り込みの Excel の道（`extractWorkbook`。`Local:=True` を付けた Excel のテキスト保存 → `formatTsv`）と同じ字を出すかを、メンテナの手元のブックで確かめる道具が `tools\compare_xlsx_paths.ps1`。試験ブック（`tests\testdata\xlsx_answers` と、tebunko-perfdata に置く合成の山。[.xlsx の試験ブックの山](xlsx-corpus.md)）に無い書式・ブックの作りを見つけることと、C# が読まずに Excel に回すブックの割合を測ることが目的。製品の動きは変えない。
 
 **回し方**（Excel と C# の部品のある Windows で）
 

@@ -450,6 +450,21 @@ function getMsStats {
     }
 }
 
+function getXlsxReadOptions {
+    # 測る tebunko の readNativeXlsx の引数の名前（parameters）から、取り込みと同じ字の型で読むための引数を決める（tools\perf\measure_xlsx_books.ps1）。
+    # 地域の設定の名前（cultureName）を受け取る版は、画面の表示の字の型で読む（字の型を選べる版は -display も付ける）。受け取らない前の版は、
+    # 何も足さず、その版の字の型のまま読む。cultureName: 渡す地域の設定の名前
+    # 返すもの: @{ Display（画面の表示の字の型で読むか）; Options（readNativeXlsx に足す引数の表） }
+    param ([string[]]$parameters, [string]$cultureName)
+    $options = @{}
+    $display = $parameters -contains "cultureName"
+    if ($display) {
+        if ($parameters -contains "display") { $options["display"] = $true }
+        $options["cultureName"] = $cultureName
+    }
+    return @{ Display = $display; Options = $options }
+}
+
 function getXlsxBookReadSummary {
     # .xlsx の C# の読み手で 1 冊ずつ読んだ結果（tools\perf\measure_xlsx_books.ps1 の 1 冊ごとの行）を、標本 1 つの値にまとめる。
     #   rows: @{ XlsxMs; Done; Reason; NeedsObjectReader; ObjectMs; DocxMs; Cells } の並び。ObjectMs は図形などの読み手で読んだ冊だけ、

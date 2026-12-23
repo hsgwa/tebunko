@@ -4,7 +4,8 @@
 # 同じ中身の .docx（<標本>\docx の同じ相対パス）があれば、C# の部品の文書の読み手（readNativeOfficeUnits）でも読み、.xlsx と .docx の時間の比を出す
 # （.docx の取り込みの計測を .xlsx に置き換える見積もりに使う）。
 # 読むのは 1 本のスレッドで、読み手の時間だけ（コピー・置き場への移し・まとめは入らない）。測る前に 1 冊を読んで温める（測った値には入れない）。
-# 読み手に画面の表示の字の型（readNativeXlsx の -display）があれば、取り込みと同じくその型と地域の設定の名前（getXlsxNativeCultureName。無い版は今のカルチャの名前）で読む。
+# 読み手が地域の設定の名前（readNativeXlsx の cultureName）を受け取る版は、取り込みと同じく画面の表示の字の型と地域の設定の名前
+# （getXlsxNativeCultureName。無い版は今のカルチャの名前）で読む（字の型を選べる版は -display を付ける）。受け取らない前の版は、その版の字の型で読む。
 # PC の地域の設定が日本語の既定の形でなければ全部が理由 locale で Excel に回り、測っても意味が無いので止める。字の型と地域の設定の名前は xlsx_books.json に書く。
 #
 #   .\tools\perf\measure_xlsx_books.ps1 -Tool <測る tebunko> -Samples <標本のフォルダ>,... -Out <結果のフォルダ>
@@ -34,14 +35,13 @@ assertTebunkoFunctions @("getNativeCore", "getNativeCoreStatus", "readNativeXlsx
 $objectReader = resolveTebunkoFunction @("readWorkbookObjectUnits", "readXlsxObjectUnits")
 $core = getNativeCore
 if ($null -eq $core) { throw "C# の部品が使えません（$((getNativeCoreStatus).Reason)）。perf.yml の入力 native を 1 にして流してください。" }
-# 取り込みと同じ字の型で読む。画面の表示の字の型の無い版は、今までの字の型で読む
-$xlsxReadOptions = @{}
+# 取り込みと同じ字の型で読む（getXlsxReadOptions。地域の設定の名前を受け取らない前の版は、その版の字の型で読む）。
+# 地域の設定の名前は、判断層の getXlsxNativeCultureName があればその名前、無い版は今のカルチャの名前
 $cultureName = [System.Globalization.CultureInfo]::CurrentCulture.Name
-if ((Get-Command readNativeXlsx).Parameters.ContainsKey("display")) {
-    $xlsxReadOptions["display"] = $true
-    if (Get-Command getXlsxNativeCultureName -ErrorAction SilentlyContinue) { $cultureName = getXlsxNativeCultureName ([System.Globalization.CultureInfo]::CurrentCulture) }
-    $xlsxReadOptions["cultureName"] = $cultureName
-}
+if (Get-Command getXlsxNativeCultureName -ErrorAction SilentlyContinue) { $cultureName = getXlsxNativeCultureName ([System.Globalization.CultureInfo]::CurrentCulture) }
+$readType = getXlsxReadOptions @((Get-Command readNativeXlsx).Parameters.Keys) $cultureName
+$display = $readType.Display
+$xlsxReadOptions = $readType.Options
 
 function measureXlsxBook {
     # 1 冊を読み、getXlsxBookReadSummary の 1 行を返す。docx: 同じ中身の .docx のパス（無ければ空）
@@ -82,7 +82,7 @@ foreach ($dir in $sampleDirs) {
     $rows = New-Object System.Collections.Generic.List[object]
     foreach ($book in $books) { $rows.Add((measureXlsxBook $book (& $docxFor $book))) }
     $summary = getXlsxBookReadSummary $rows.ToArray()
-    if ($xlsxReadOptions["display"] -and $summary.Done -eq 0 -and @($rows | Where-Object { $_.Reason -like "locale:*" }).Count -eq $rows.Count) {
+    if ($display -and $summary.Done -eq 0 -and @($rows | Where-Object { $_.Reason -like "locale:*" }).Count -eq $rows.Count) {
         throw "地域の設定（$cultureName）では、C# の読み手が全部の .xlsx を Excel に回すので測れません。-Culture ja-JP を付けるか、PC の地域の設定を ja-JP にしてください。"
     }
     Write-Information -InformationAction Continue ("  {0:N0} 冊: C# で読めた {1:N0}・Excel に回す {2:N0}・図形などの読み手 {3:N0}・1 冊あたり {4:N2} ms" -f $summary.Books, $summary.Done, $summary.Rerouted, $summary.ObjectReaderBooks, $summary.PerBookMs)
@@ -93,5 +93,5 @@ foreach ($dir in $sampleDirs) {
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Out "xlsx_books.md"), (formatXlsxBookReadMarkdown $summaries.ToArray() $Population), $utf8)
 $json = [ordered]@{ Population = $Population; ObjectReader = $objectReader; Native = [string](getNativeCoreStatus).Reason
-    Display = [bool]$xlsxReadOptions["display"]; Culture = $cultureName; Samples = $summaries.ToArray() }
+    Display = $display; Culture = $cultureName; Samples = $summaries.ToArray() }
 [System.IO.File]::WriteAllText((Join-Path $Out "xlsx_books.json"), ($json | ConvertTo-Json -Depth 5), $utf8)

@@ -1,4 +1,4 @@
-﻿# .xlsx の合成の試験ブックの山（corpus\）と、Excel の答え（save\・local\）と、全部の試験ブックの期待
+﻿# .xlsx の合成の試験ブックの山（corpus\）と、Excel の答え（local\）と、全部の試験ブックの期待
 # （tests\testdata\xlsx_answers\manifest.tsv）を作り直す。仕様の表は xlsx_corpus_spec.ps1、変える軸と値の一覧は
 # docs\design\testing\xlsx-corpus.md。Excel（COM）の入った PC で動かす。
 # 山と答えは tebunko-perfdata の xlsx_answers\ に置き、期待の表は tebunko に置く（期待は読み手と一緒に変わるため）。
@@ -6,7 +6,7 @@
 # tests\testdata\xlsx_corpus.pin をその PR の最後のコミットに上げる（xlsx-corpus.md の「作り直し」）。
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\testdata\make_xlsx_corpus.ps1 -OutDir <tebunko-perfdata>\xlsx_answers
-#     -OutDir <フォルダ> … 山と答えを置くフォルダ（corpus\・save\・local\ の親）。既定はテストが読む山（getXlsxCorpusDir。環境変数
+#     -OutDir <フォルダ> … 山と答えを置くフォルダ（corpus\・local\ の親）。既定はテストが読む山（getXlsxCorpusDir。環境変数
 #                         TEBUNKO_XLSX_CORPUS の xlsx_answers\ か、tools\fetch_xlsx_corpus.ps1 が取ってきた work\xlsx_corpus\xlsx_answers）。
 #                         corpus\ が無いフォルダには書かない（ほかの道具で作ったブックが要るため。取ってきた山か tebunko-perfdata を渡す）
 #     -Only <名前>   … 名前（ワイルドカード可）に合うブックだけを作る・答えを作る（manifest は全部を書き直す）
@@ -405,7 +405,7 @@ function joinField($values) {
 
 function writeCorpusManifest {
     # manifest.tsv（BOM 付き UTF-8・CRLF）。列: book（置き場からの相対パス。corpus/ は合成の山、ほかは tests\testdata\xlsx_answers）・expect（read か reroute: <理由>。理由の末尾の * は前方一致）・
-    # flags（読み手の印: foreign・volatile・cf-numfmt・objects。pclocale は PC の地域の設定で結果が変わるブック）・answers（ある答え: save・local・display）・
+    # flags（読み手の印: foreign・volatile・cf-numfmt・objects。pclocale は PC の地域の設定で結果が変わるブック）・answers（ある答え: local・display）・
     # except（字が違ってよいセル <シート>!<セル>。同じにできない例外）・findmiss（local の字で Range.Find が当たらないセル <シート>!<セル>。* は確かめない）・
     # maker（作り方）・spec（仕様の印）・dims（軸の値の ID）・note（説明）
     param ($rows)
@@ -581,7 +581,7 @@ try {
         foreach ($item in $excelItems) {
             if ((getFreeMemoryMB) -lt $corpusMinFreeMB) { throw "空きメモリが $corpusMinFreeMB MB を切ったので止めます" }
             $base = $item.Spec.Name
-            foreach ($kind in @("save", "local", "display")) {
+            foreach ($kind in @("local", "display")) {
                 $dir = Join-Path $OutDir "$kind\$base"
                 if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
             }
@@ -589,8 +589,7 @@ try {
                 $copy = Join-Path $work "$base$($item.Spec.Ext)"
                 Copy-Item -LiteralPath $item.Path -Destination $copy -Force
                 try {
-                    if (@($item.Spec.Answers) -contains "save") { writeSaveAnswers $excel.App $copy (Join-Path $OutDir "save\$base") $work }
-                    if (@($item.Spec.Answers) -contains "local") { writeSaveAnswers $excel.App $copy (Join-Path $OutDir "local\$base") $work $true }
+                    if (@($item.Spec.Answers) -contains "local") { writeLocalAnswers $excel.App $copy (Join-Path $OutDir "local\$base") $work }
                     if (@($item.Spec.Answers) -contains "display") { writeDisplayAnswers $excel.App $copy (Join-Path $OutDir "display\$base") }
                 } catch {
                     # Excel が開けないブック（仕様の誤り）は、答えを作らずに続ける。manifest は前の印のままにし、終わりに数を出す
@@ -615,7 +614,7 @@ try {
         $answered = @{}
         foreach ($row in $legacyRows) { if ($row.answers -ne "-") { $answered[[System.IO.Path]::GetFileNameWithoutExtension($row.book)] = $true } }
         foreach ($item in $items) { if (@($item.Spec.Answers).Count -gt 0) { $answered[$item.Spec.Name] = $true } }
-        foreach ($kind in @("save", "local", "display")) {
+        foreach ($kind in @("local", "display")) {
             $root = Join-Path $OutDir $kind
             if (-not (Test-Path -LiteralPath $root)) { continue }
             foreach ($dir in @(Get-ChildItem -LiteralPath $root -Directory)) {

@@ -250,15 +250,15 @@ function newMatrixSheetWithHoles {
 }
 
 function newFormatSpec {
-    # 書式 × 値の表のブックの仕様（ZIP を直に書く。期待は read、答えは save と local）
+    # 書式 × 値の表のブックの仕様（ZIP を直に書く。期待は read、答えは local）
     param ([string]$name, [string]$sheet, [string[]]$codes, [string[]]$values, [string[]]$dims, [string]$note, [bool]$date1904 = $false, $exclude = $null, [string]$expect = "read")
-    return @{ Name = $name; Ext = ".xlsx"; Maker = "zip"; Expect = $expect; Answers = @("save", "local"); Dims = $dims; Note = $note
+    return @{ Name = $name; Ext = ".xlsx"; Maker = "zip"; Expect = $expect; Answers = @("local"); Dims = $dims; Note = $note
         Book = (newFormatBook $sheet $codes $values $date1904 $exclude) }
 }
 
 function newSheetSpec {
     # セルを並べたシートのブックの仕様（ZIP を直に書く）。$rows は行ごとの値の並び（newCellXml の書き方。$null は空のセル）
-    param ([string]$name, [hashtable]$book, [string]$expect, [string[]]$dims, [string]$note, [string[]]$answers = @("save", "local"), [string[]]$flags = @())
+    param ([string]$name, [hashtable]$book, [string]$expect, [string[]]$dims, [string]$note, [string[]]$answers = @("local"), [string[]]$flags = @())
     return @{ Name = $name; Ext = ".xlsx"; Maker = "zip"; Expect = $expect; Answers = $answers; Flags = $flags; Dims = $dims; Note = $note; Book = $book }
 }
 
@@ -366,7 +366,7 @@ function getCorpusBuiltinSpecs {
     $override = newFormatBook "上書き" @('0.00', 'yyyy-mm-dd', '"文字"@', '[$-411]ggge"年"', '0.0%', 'h:mm', '#,##0', 'General', '"番号"0') @('0', '1.5', '-1234.5678', '45658.75', 't:abc') $false $null 0
     $override.NumFmts = [ordered]@{ 0 = '0.00'; 14 = 'yyyy-mm-dd'; 49 = '"文字"@'; 27 = '[$-411]ggge"年"'; 9 = '0.0%'; 20 = 'h:mm'; 3 = '#,##0'; 23 = 'General'; 100 = '"番号"0' }
     $override.Xfs = @(0, 14, 49, 27, 9, 20, 3, 23, 100)
-    & $add @{ Name = "nf_builtin_override"; Ext = ".xlsx"; Maker = "zip"; Expect = "read"; Answers = @("save", "local"); Dims = @("nf.builtin.override"); Note = "組み込みの番号（0・3・9・14・20・23・27・49・100）に書式コードも書いたブック"; Book = $override }
+    & $add @{ Name = "nf_builtin_override"; Ext = ".xlsx"; Maker = "zip"; Expect = "read"; Answers = @("local"); Dims = @("nf.builtin.override"); Note = "組み込みの番号（0・3・9・14・20・23・27・49・100）に書式コードも書いたブック"; Book = $override }
     return $specs.ToArray()
 }
 
@@ -528,7 +528,7 @@ function getCorpusFamilySpecs2 {
             @{ Name = "nf_builtin_4144_us"; Codes = [ordered]@{ 41 = '_(* #,##0_);_(* (#,##0);_(* "-"_);_(@_)'; 42 = '_("$"* #,##0_);_("$"* (#,##0);_("$"* "-"_);_(@_)'; 43 = '_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)'; 44 = '_("$"* #,##0.00_);_("$"* (#,##0.00);_("$"* "-"??_);_(@_)' }; Note = "英語の形（\( \) を ( ) に）" })) {
         $acct = newFormatBook "会計" @('builtin:41', 'builtin:42', 'builtin:43', 'builtin:44') $acctValues
         $acct.NumFmts = $style.Codes
-        & $add @{ Name = $style.Name; Ext = ".xlsx"; Maker = "zip"; Expect = "read"; Answers = @("save", "local"); Dims = @("nf.builtin.override.acct"); Note = "組み込みの 41〜44 番に \ の無い書式コードを書いたブック: $($style.Note)"; Book = $acct }
+        & $add @{ Name = $style.Name; Ext = ".xlsx"; Maker = "zip"; Expect = "read"; Answers = @("local"); Dims = @("nf.builtin.override.acct"); Note = "組み込みの 41〜44 番に \ の無い書式コードを書いたブック: $($style.Note)"; Book = $acct }
     }
     # ゼロを表示しないシートで、3 つ以上の区切りのある条件つきの書式
     $zeroCond = newFormatBook "ゼロと条件" @('[>0]"正";[<0]"負";"零"', '[>=1]0;[<=-1]-0;0.0', '[=0]"zero";[<0]-0;0', '[<0]"負";[>100]"大";0', '[>0]0;[<0]-0;"ゼロ"', '[>0]0;[<0]-0;0;@', '[>=100]"多";[<0]"負";"少"', '0;-0;"ゼロ"') @('0', '-0', '1E-20', '0.4', '-0.4', '5', '-5', '150')
@@ -782,9 +782,9 @@ function getCorpusToolSpecs {
     & $add (newSheetSpec "tool_gsheets_like" $gs "read" @("tool.gsheets") "Google スプレッドシートの形（app.xml・calcPr なし・空の描画）" -flags @("foreign", "objects"))
 
     # --- ほかの道具で作ったブック（置いてあるファイル。作り方は xlsx-corpus.md）
-    & $add @{ Name = "tool_openpyxl"; Ext = ".xlsx"; Maker = "fixed"; Expect = "read"; Flags = @("foreign"); Answers = @("save", "local"); Dims = @("tool.openpyxl"); Note = "openpyxl 3.1.5 で作ったブック（値と書式。式は無い）" }
-    & $add @{ Name = "tool_openpyxl_formula"; Ext = ".xlsx"; Maker = "fixed"; Expect = "reroute: no-cached-value"; Answers = @("save", "local"); Dims = @("tool.openpyxl", "cell.formula.nocache"); Note = "openpyxl 3.1.5 の式（保存値を書かない）" }
-    & $add @{ Name = "tool_openpyxl_isodate"; Ext = ".xlsx"; Maker = "fixed"; Expect = "reroute: date-cell"; Answers = @("save", "local"); Dims = @("tool.openpyxl", "cell.datecell"); Note = "openpyxl 3.1.5 の iso_dates（t=""d"" のセル）" }
+    & $add @{ Name = "tool_openpyxl"; Ext = ".xlsx"; Maker = "fixed"; Expect = "read"; Flags = @("foreign"); Answers = @("local"); Dims = @("tool.openpyxl"); Note = "openpyxl 3.1.5 で作ったブック（値と書式。式は無い）" }
+    & $add @{ Name = "tool_openpyxl_formula"; Ext = ".xlsx"; Maker = "fixed"; Expect = "reroute: no-cached-value"; Answers = @("local"); Dims = @("tool.openpyxl", "cell.formula.nocache"); Note = "openpyxl 3.1.5 の式（保存値を書かない）" }
+    & $add @{ Name = "tool_openpyxl_isodate"; Ext = ".xlsx"; Maker = "fixed"; Expect = "reroute: date-cell"; Answers = @("local"); Dims = @("tool.openpyxl", "cell.datecell"); Note = "openpyxl 3.1.5 の iso_dates（t=""d"" のセル）" }
     return $specs.ToArray()
 }
 
