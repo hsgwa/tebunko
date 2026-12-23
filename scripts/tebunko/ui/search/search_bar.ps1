@@ -39,6 +39,29 @@ function getSearchOptionFromUi {
     }
 }
 
+function saveSearchOption {
+    # 検索条件（getSearchOptionFromUi の形）の保存を、裏のスレッドに頼む（saveSettingLater）。
+    # 続けて変えると最後の 1 件だけが書くので、変えた項目だけでなく、すべての項目を渡す
+    param (
+        [hashtable]$option
+    )
+
+    saveSettingLater "searchOption" "writeSearchOption" @($option, ${settingsFile}) ${settingsFile} (getSearchOptionSaveFailedText)
+}
+
+function saveFileKinds {
+    # 選んだ種類の保存を、裏のスレッドに頼む。1 つも選んでいないときは頼まない
+    # （writeFileKinds は空を書かない。頼むと、まだ書いていない前の選択の保存だけが取り消される）
+    param (
+        [object[]]$kinds
+    )
+
+    if (@($kinds).Count -eq 0) {
+        return
+    }
+    saveSettingLater "fileKinds" "writeFileKinds" @(@($kinds), ${settingsFile}) ${settingsFile} (getSearchOptionSaveFailedText)
+}
+
 function setSearchOptionToUi {
     param (
         [hashtable]$option
@@ -217,21 +240,21 @@ $ui.WordBox.Add_PreviewKeyDown({
 $ui.SearchButton.Add_Click({ safe { startSearch } })
 $ui.RegexCheck.Add_Click({
     safe {
-        writeSearchOption @{ UseRegex = [bool]$ui.RegexCheck.IsChecked }
+        saveSearchOption (getSearchOptionFromUi)
         updateWordNotice
     }
 })
-$ui.CaseCheck.Add_Click({ safe { writeSearchOption @{ CaseSensitive = [bool]$ui.CaseCheck.IsChecked } } })
-$ui.ShapeCheck.Add_Click({ safe { writeSearchOption @{ IncludeShapes = [bool]$ui.ShapeCheck.IsChecked }; updateScopeButton } })
-$ui.CommentCheck.Add_Click({ safe { writeSearchOption @{ IncludeComments = [bool]$ui.CommentCheck.IsChecked }; updateScopeButton } })
-$ui.FileNameCheck.Add_Click({ safe { writeSearchOption @{ IncludeFileNames = [bool]$ui.FileNameCheck.IsChecked }; updateScopeButton } })
+$ui.CaseCheck.Add_Click({ safe { saveSearchOption (getSearchOptionFromUi) } })
+$ui.ShapeCheck.Add_Click({ safe { saveSearchOption (getSearchOptionFromUi); updateScopeButton } })
+$ui.CommentCheck.Add_Click({ safe { saveSearchOption (getSearchOptionFromUi); updateScopeButton } })
+$ui.FileNameCheck.Add_Click({ safe { saveSearchOption (getSearchOptionFromUi); updateScopeButton } })
 # 照合の範囲を選べるかは、チェックの変わり方（クリック・UI Automation の切り替え）によらず合わせる
 $ui.FileNameCheck.Add_Checked({ safe { updateScopeButton } })
 $ui.FileNameCheck.Add_Unchecked({ safe { updateScopeButton } })
 # 照合の範囲は、クリック・キーボード・読み上げソフトのどれで選んでも保存する（Click は矢印キーや UI Automation の選択では起きない）
 $script:loadingSearchOption = $false
-$ui.FileNameOnlyRadio.Add_Checked({ safe { if (!$script:loadingSearchOption) { writeSearchOption @{ IncludeFolderNames = $false } } } })
-$ui.FolderNameRadio.Add_Checked({ safe { if (!$script:loadingSearchOption) { writeSearchOption @{ IncludeFolderNames = $true } } } })
+$ui.FileNameOnlyRadio.Add_Checked({ safe { if (!$script:loadingSearchOption) { saveSearchOption (getSearchOptionFromUi) } } })
+$ui.FolderNameRadio.Add_Checked({ safe { if (!$script:loadingSearchOption) { saveSearchOption (getSearchOptionFromUi) } } })
 
 # ［検索の対象 ▼］は、押したらボタンの下にメニューを開く
 $ui.ScopeButton.Add_Click({
@@ -251,7 +274,7 @@ foreach ($kind in ${fileKindNames}) {
             $before = @(${fileKindNames} | Where-Object { ($script:kindChips[$_].IsChecked) -xor ($_ -eq $clicked) })
             $after = @(toggleFileKind $before $clicked)
             setFileKindsToUi $after
-            writeFileKinds $after
+            saveFileKinds $after
             # 吹き出しを出している間は、選び直したらすぐ消す
             if ($ui.SearchKindBalloon.Visibility -eq "Visible") {
                 setSearchKindBalloon (getSearchKindBalloonText $after)

@@ -302,3 +302,8 @@ function getSearchExcludesSaveFailedText {
     # 検索対象のツリーのチェックを設定に保存できなかったときの、ステータスの文
     return "検索対象の選択を保存できませんでした。もう一度チェックを付け外ししてください。"
 }
+
+function getSearchOptionSaveFailedText {
+    # 検索条件のチェックボックス・種類のチップを設定に保存できなかったときの、ステータスの文
+    return "検索条件を保存できませんでした。もう一度選び直してください。"
+}
