@@ -102,7 +102,7 @@ BeforeAll {
 
     function invokeGuiPerfDuringSearch {
         # 検索を押し、要約欄に検索中の件数が出たら（流し込みの途中で）、FindTarget が返す部品（列見出し・［すべて開く］）を押す。
-        # 検索を押してから検索の終わり（要約欄の終わりの文）までの止まりを測る。押した区切り（MarkStart）が総数より前だったかも JSON に残す
+        # 検索を押してから検索の終わり（要約欄の終わりの文と、表の作り直しの終わりの記録。要約の文は表より先に出る）までの止まりを測る。押した区切り（MarkStart）が総数より前だったかも JSON に残す
         param ([hashtable]$Scene, [scriptblock]$FindTarget, [string]$MarkStart)
         $S = startGuiPerf $script:tool $Scene.Order
         invokeGuiScene $S {
@@ -118,7 +118,7 @@ BeforeAll {
                     Start-Sleep -Milliseconds 100
                 }
                 $e.Target.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-            } -Done { param ($actionDone) $actionDone -and ((getGuiText $search.Summary) -like $script:doneText) }
+            } -Done { param ($actionDone) $actionDone -and ((getGuiText $search.Summary) -like $script:doneText) -and (getGuiTraceCount $S "result" "表の描画: 手が空いた（検索の終わり") -ge 1 }
             closeGui $S
             $rows = @(readTraceRows (Join-Path $S.Tool.Work "trace") "" $S.Process.Id)
             $pressed = @($rows | Where-Object { $_.Name.StartsWith($MarkStart) } | Sort-Object ElapsedMs | Select-Object -First 1)
@@ -234,11 +234,11 @@ Describe "画面のもっさりの場面: ヒットのあるファイルが多�
             $expandButton = findGui $S.Window -Id "ExpandAllButton"
             $collapseButton = findGui $S.Window -Id "CollapseAllButton"
             setGuiStep $S "［すべて開く］の止まりを測る"
-            $stallOpen = measureGuiPerfInvoke $S $expandButton { (getGuiTraceCount $S "result" "すべて開く・折りたたむ: 終わり") -ge 1 }
+            $stallOpen = measureGuiPerfInvoke $S $expandButton { (getGuiTraceCount $S "result" "表の描画: 手が空いた（すべて開く") -ge 1 }
             # 記録は操作の終わりに書かれているので、閉じる前でも読める（後ろの操作が落ちても、開く分の値は残す）
             [void](saveGuiPerfScene $S $open $stallOpen)
             setGuiStep $S "［すべて折りたたむ］の止まりを測る"
-            $stallClose = measureGuiPerfInvoke $S $collapseButton { (getGuiTraceCount $S "result" "すべて開く・折りたたむ: 終わり") -ge 2 }
+            $stallClose = measureGuiPerfInvoke $S $collapseButton { (getGuiTraceCount $S "result" "表の描画: 手が空いた（すべて開く") -ge 2 }
             closeGui $S
             [void](saveGuiPerfScene $S $close $stallClose)
         }
