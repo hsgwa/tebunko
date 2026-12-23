@@ -40,7 +40,9 @@ Describe "isScriptBlockedError" -Tag Unit {
         try { & $Action } catch { $err = $_ }
         isScriptBlockedError $err | Should -Be $Expected
     }
+}
 
+Describe "isScriptBlockedError（本物の実行ポリシー）" -Tag Io {
     It "ダウンロードの印が付いたファイルの読み込みを RemoteSigned が止めた、本物の失敗を見分ける" {
         $marked = Join-Path $TestDrive "marked.ps1"
         Set-Content -LiteralPath $marked -Value "'動いた'" -Encoding UTF8
