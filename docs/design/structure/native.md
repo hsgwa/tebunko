@@ -55,12 +55,13 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 **具体的な形:**
 
 - ソース: `scripts/native/*.cs`（配布物に入る）。C# 5 の範囲で書く。
-- ビルド: `scripts/native/build.ps1` が、.NET Framework 4 の `csc.exe`（`RuntimeEnvironment.GetRuntimeDirectory()` の下）を `-noconfig -target:library -optimize+ -warnaserror+ -codepage:65001 -langversion:5` で呼ぶ。参照は .NET Framework の標準のアセンブリ（`System.dll`・`System.Core.dll`・`System.Xml.dll`・`System.IO.Compression.dll`。後の 2 つは Word・PowerPoint の読み手が ZIP と XML を読むため）だけ。版の印を書く一時のソース（`AssemblyMark.cs`）は置き場の `obj\` に作って消す（ソースのフォルダの `*.cs` に混ぜない）。作った後に印を読み直して確かめる。前例は `tools/new_installer.ps1`（同じ `csc.exe` で起動口の exe を作る）。
+- ビルド: `scripts/native/build.ps1` が、.NET Framework 4 の `csc.exe`（`RuntimeEnvironment.GetRuntimeDirectory()` の下）を `-noconfig -target:library -optimize+ -warnaserror+ -codepage:65001 -langversion:5` で呼ぶ。参照は .NET Framework の標準のアセンブリ（`System.dll`・`System.Core.dll`・`System.Xml.dll`・`System.IO.Compression.dll`。後の 2 つは Word・PowerPoint の読み手が ZIP と XML を読むため）だけ。版の印を書く一時のソース（`AssemblyMark.cs`）と、できたばかりの DLL は置き場の `obj\` に作って消す（ソースのフォルダの `*.cs` に混ぜない）。DLL は、印を読み直して確かめてから置き場に写す（失敗したときは、置き場の前の DLL を変えない）。前例は `tools/new_installer.ps1`（同じ `csc.exe` で起動口の exe を作る）。
 - 版の印: `build.ps1` が、ソース全部の SHA-256 を `AssemblyInformationalVersion` として書き込む。ソースは `scripts/native/` の直下の `*.cs` で、名前の序数の順に「名前・0x00・中身・0x00」をつないでハッシュする（`native.ps1` の `getNativeSourceHash`。ビルドと読み込みで同じ関数を使う）。`AssemblyFileVersion` は数字の形（`<口の版>.0.0.0`）で書く（書かないと 0.0.0.0 になる）。`getNativeCore` は `FileVersionInfo` の ProductVersion でこれを読み、今のソースの値と比べる。ProductVersion は DLL を読み込まずに読める（UNC の置き場でも）。
   - 数字の形でない `AssemblyInformationalVersion` を書いても、警告 CS1607 は出ない（出るのは `AssemblyFileVersion` が数字の形でないときだけ。試作で確かめた）。`-warnaserror+` のままビルドできる。
   - ハッシュは、禁止の語（`tools/script_rules.ps1` の WeakHash。SHA256Managed を禁じる）に当たらない方法で求める（今の決まりどおり CryptoServiceProvider）。
   - 版の印は「古い DLL と組み合わさらない」ための印で、「改ざんされていない」ことの確かめにはならない。文書でそう書かない。
-- DLL の名前は固定（`tebunko.core.dll`）で、置き場は `scripts\native\`（`.gitignore` でコミットしない）。tebunko の動作中は DLL がロックされるので、`build.ps1` は「tebunko を閉じてから実行する」と言って止まる。読み込みを断られた DLL（MOTW 付きなど）も、プロセスが終わるまでロックされる（試作で確かめた）。読み込み中の DLL は上書き・削除できない（ビルドは CS0016 で止まる）が、名前の変更はできる。使っている人がいても入れ替えたいときは、名前を変えてから作る形も取れる（古い名前の片付けが要る）。
+- 同じバイト列: この `csc.exe` には `/deterministic` が無く、ビルドのたびに変わる値を 3 か所に書く（PE の見出しの日時・モジュールの GUID（MVID）・その GUID を名前に含む型 `<PrivateImplementationDetails>{…}`）。`build.ps1` の `setNativeFixedIds` が、ビルドした後に、日時を固定の値、GUID をソースのハッシュの先頭 16 バイトに書き換える。同じソース・同じ版の `csc.exe` なら、バイト単位で同じ DLL になる（`tests/tebunko/core/native.Tests.ps1`）。配った DLL を、ソースからビルドし直して確かめられるようにするため。場所を 1 つに決められないときは、書き換えずに止まる。`csc.exe` の版が違うときに同じになるとは言えない。
+- DLL の名前は固定（`tebunko.core.dll`）で、置き場は `scripts\native\`（`.gitignore` でコミットしない）。tebunko の動作中は DLL がロックされるので、`build.ps1` は「tebunko を閉じてから実行する」と言って止まる。読み込みを断られた DLL（MOTW 付きなど）も、プロセスが終わるまでロックされる（試作で確かめた）。読み込み中の DLL は上書き・削除できない（`build.ps1` は、始める前に確かめて止まる）が、名前の変更はできる。使っている人がいても入れ替えたいときは、名前を変えてから作る形も取れる（古い名前の片付けが要る）。
 
 **導入（決まったこと）:**
 
@@ -81,7 +82,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 
 **課題:**
 
-- この `csc.exe` には `/deterministic` が無い。同じソースからバイト単位で同じ DLL はできない。「同じ DLL」はソースのハッシュで代える（[未決](#未決)）。
+- `csc.exe` の版が違うと、同じソースからでも DLL のバイト列が違いうる。tebunko が「今のソースの DLL か」を見るのは、バイト列ではなくソースのハッシュ（版の印）である。
 - C# 5 までなので、新しい書き方が使えない。`Span` も無い。
 - 版を上げるたびにビルドし直す必要がある。し直すまでは PowerShell の経路で動く（DLL が置いてあるのに古いことを、ステータスバーに出す）。
 - 決まりの確かめ: `tests/meta/safety.Tests.ps1` が、コンパイラ（`csc.exe`）を呼ぶのは `scripts/` の中では `build.ps1` だけ（`tools/new_installer.ps1` は配布物の外）、アセンブリを読み込むのは `native.ps1` の `LoadFrom` の 1 か所だけ、C# のソースに禁止の語が無いことを確かめる。`build.ps1` は、起動口からたどれる検査と単一 .ps1 化の決まりの対象の外（管理者が直接動かす台本のため）。公式の zip に `.dll`・`.exe` があると、`tools/check_release_package.ps1` が止める。
@@ -540,6 +541,4 @@ public sealed class MatchRequest {
 
 ### 未決
 
-| 決めること | 選択肢と良し悪し | いつまでに |
-|---|---|---|
-| 「同じ DLL」を、バイト単位の一致ではなくソースのハッシュで代えてよいか | バイト単位で同じにはできない（`csc.exe` に `/deterministic` が無い）。土台はソースのハッシュで代える形で入れた（仮） | 部品を C# に切り替える前 |
+今は無い。
