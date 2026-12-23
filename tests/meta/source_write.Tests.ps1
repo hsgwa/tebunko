@@ -239,8 +239,8 @@ BeforeAll {
         @{ File = "tebunko\search\search_run.ps1"; Owner = "newSearchPrewarmGramInput"; Calls = @("New-Object BinaryWriter"); Reason = "検索の用意で、メモリの中だけの 2-gram 索引の区画を MemoryStream に書く（ファイルには書かない）" }
         @{ File = "tebunko\core\text_ext_counts.ps1"; Owner = "writeTextExtCountsTable"; Calls = @("Delete", "Move", "WriteAllText"); Reason = "拡張子ごとの件数の控え（ワークスペースの store\text_ext_counts.json）を、一時ファイルを経由して置き換える" }
         @{ File = "native\build.ps1"; Owner = "assertNativeDllUnlocked"; Calls = @("FileAccess.ReadWrite", "Open"); Reason = "管理者のビルドの前に、置き場の DLL を tebunko が使っていないか（排他で開けるか）を確かめるだけ。中身は書かない" }
-        @{ File = "native\build.ps1"; Owner = "invokeNativeBuild"; Calls = @("Remove-Item", "WriteAllText"); Reason = "管理者のビルドで、版の印を書く一時のソースを置き場の obj\ に書き、終わったら消す（取り込み対象には触らない）" }
-        @{ File = "native\build.ps1"; Owner = "setNativeFixedIds"; Calls = @("WriteAllBytes"); Reason = "管理者のビルドで、作った DLL のビルドごとに変わる値（日時・モジュールの GUID）を決まった値に書き換える（置き場の DLL だけ。取り込み対象には触らない）" }
+        @{ File = "native\build.ps1"; Owner = "invokeNativeBuild"; Calls = @("Copy", "Remove-Item", "WriteAllText"); Reason = "管理者のビルドで、版の印を書く一時のソースと DLL を置き場の obj\ に作り、確かめた DLL を置き場に写して、一時のものを消す（取り込み対象には触らない）" }
+        @{ File = "native\build.ps1"; Owner = "setNativeFixedIds"; Calls = @("WriteAllBytes"); Reason = "管理者のビルドで、作った DLL のビルドごとに変わる値（日時・モジュールの GUID）を決まった値に書き換える（置き場の obj\ に作った DLL だけ。取り込み対象には触らない）" }
         @{ File = "shared\core\csv_writer.ps1"; Owner = "writeCsvFile"; Calls = @("CopyTo", "FileAccess.Write", "FileMode.Create", "FileStream::new"); Reason = "検索結果を CSV・TSV に書く（利用者が選んだ出力先の隣の一時ファイル）" }
         @{ File = "shared\core\close_trace.ps1"; Owner = "writeCloseTrace"; Calls = @("AppendAllText"); Reason = "閉じる処理の診断記録に追記する（ログの置き場）" }
         @{ File = "shared\core\trace.ps1"; Owner = "writeTrace"; Calls = @("AppendAllText"); Reason = "処理の記録（ワークスペースの trace フォルダ）に追記する（診断用。環境変数 TEBUNKO_TRACE を付けたときだけ。ネットワークの場所には書かない）" }
