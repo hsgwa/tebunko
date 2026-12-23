@@ -5107,7 +5107,7 @@
 <td>left, right</td>
 <td>bool</td>
 <td>2 つの除外の一覧が、件数・順・Path（大文字・小文字を含む）・Subfolders まで同じかを返す。保存を省いてよいかの判定</td>
-<td><code>saveSearchExcludes</code></td>
+<td><code>replaceSearchExcludesUnder</code></td>
 </tr>
 <tr>
 <td><code>readSearchExcludes</code> / <code>writeSearchExcludes</code></td>
@@ -5115,6 +5115,13 @@
 <td><code>@{Path; Subfolders}</code> の配列 / –</td>
 <td>画面の検索対象のツリーでチェックを外したフォルダ（<code>searchExcludes</code>）を読み書きする。無ければ空（すべて検索）</td>
 <td>画面（検索対象のツリー）</td>
+</tr>
+<tr>
+<td><code>replaceSearchExcludesUnder</code></td>
+<td>excludes, roots, path（既定 <code>$settingsFile</code>）</td>
+<td>–</td>
+<td>roots（インデックスのフォルダ）とその下の <code>searchExcludes</code> を excludes に置き換えて保存する。roots に無いフォルダの記録は残す。変わらなければ書かない。読む → 比べる → 書くは <code>invokeSettingsLocked</code> の中で行う</td>
+<td><code>saveSearchExcludes</code>（裏のスレッド）</td>
 </tr>
 <tr>
 <td><code>removeSearchExcludesUnder</code></td>
