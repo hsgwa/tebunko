@@ -4734,7 +4734,7 @@
 <tr>
 <td>5</td>
 <td>C# ソースの実行時コンパイル</td>
-<td>該当 0 件（範囲は <code>scripts/</code>。C# の部品は、管理者が導入のときに 1 回だけ <code>scripts/native/build.ps1</code> で <code>csc.exe</code> を呼んでビルドする。起動・実行中にはコンパイルしない（<a href="#c-の部品dll">C# の部品（DLL）</a>）。計測の道具の <code>tools/perf/cold_cache.ps1</code> は、OS のファイルキャッシュを空にするために <code>Add-Type -TypeDefinition</code> で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。<code>tools/</code> でこれを使うのはこのファイルだけ）</td>
+<td>該当 0 件（範囲は <code>scripts/</code>。C# の部品は、配布物を作るとき（と、管理者が自分でビルドするとき）にだけ、<code>scripts/native/build.ps1</code> で <code>csc.exe</code> を呼んでビルドする。起動・実行中にはコンパイルしない（<a href="#c-の部品dll">C# の部品（DLL）</a>）。計測の道具の <code>tools/perf/cold_cache.ps1</code> は、OS のファイルキャッシュを空にするために <code>Add-Type -TypeDefinition</code> で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。<code>tools/</code> でこれを使うのはこのファイルだけ）</td>
 <td><code>scan 'Add-Type'</code> で出る行がすべて <code>-AssemblyName</code> であること（下表の 3 行）</td>
 </tr>
 <tr>
@@ -4827,7 +4827,7 @@
 </table>
 <p>実行時コンパイル（起動・実行中の <code>csc.exe</code> の起動）を使わないのは設計方針である。画面の型定義などは C# を使わず PowerShell と .NET の直接呼び出しで書いている（<a href="../../design/gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。実行時に一時フォルダへコンパイル結果を書き出す動作が無いため、EDR やアプリケーション制御（AppLocker・WDAC）との衝突も避けられる。<code>tests/meta/safety.Tests.ps1</code> の「実行時にコードをコンパイルしない」が、<code>Add-Type</code> は標準アセンブリの読み込み（<code>-AssemblyName</code>）だけであることを確かめる。</p>
 <h3 id="c-の部品dll">C# の部品（DLL）<a class="headerlink" href="#c-の部品dll" title="Permanent link">&para;</a></h3>
-<p>件数ぶん回る計算だけを C# の DLL（<code>tebunko.core.dll</code>）で速くする（<a href="../../design/structure/native/">C# の部品の設計</a>）。DLL は公式の配布物に含めない。配布物は C# のソース（<code>scripts/native/*.cs</code>）と、そのビルドの台本（<code>scripts/native/build.ps1</code>）を含み、導入する会社の管理者が Windows に入っている .NET Framework 4 の <code>csc.exe</code> で 1 回ビルドして <code>scripts\native\</code> に置く。DLL が無い・使えないときは PowerShell だけで同じ結果を出す。<code>tests/meta/safety.Tests.ps1</code> が次を確かめる。</p>
+<p>件数ぶん回る計算だけを C# の DLL（<code>tebunko.core.dll</code>）で速くする（<a href="../../design/structure/native/">C# の部品の設計</a>）。公式の zip とインストーラーは、C# のソース（<code>scripts/native/*.cs</code>）・そのビルドの台本（<code>scripts/native/build.ps1</code>）と、リリースのときにそのソースから Windows の .NET Framework 4 の <code>csc.exe</code> でビルドした DLL を含む。DLL が無い・使えないときは PowerShell だけで同じ結果を出す。<code>tests/meta/safety.Tests.ps1</code> が次を確かめる。</p>
 <table>
 <thead>
 <tr>
@@ -4850,7 +4850,7 @@
 </tr>
 <tr>
 <td>配布物</td>
-<td>公式の zip に <code>.dll</code>・<code>.exe</code> が無い（<code>tools/check_release_package.ps1</code>）</td>
+<td>公式の zip にある <code>.dll</code>・<code>.exe</code> は <code>scripts/native/tebunko.core.dll</code> だけで、zip のソースからビルドしたものとバイト単位で同じ（<code>tools/check_release_package.ps1</code>）</td>
 </tr>
 </tbody>
 </table>
@@ -5105,6 +5105,10 @@
 </table>
 <ul>
 <li><strong>4104（警告レベル）</strong>: 場面 1 では、起動のたびに画面のプロセスが読み込んだスクリプト 28 件が記録された。画面を開くテストの一式（場面 2・5 を含む）でも、<code>scripts</code> のスクリプトの読み込みで 21 ファイル分が記録された。場面 4（単一 .ps1 版）は、起動から 20 秒で 350 件が警告レベルで記録された。うち 1 件が末尾の <code>[scriptblock]::Create</code> の行（2,277 文字）で、残りは本体のスクリプトの塊の記録である。Windows PowerShell 5.1 が <code>Add-Type</code>・<code>BindingFlags</code>・<code>NonPublic</code> などの語や、スクリプトブロックの生成を含むスクリプトを自動で記録するもので、検知や隔離ではない。<code>-EncodedCommand</code> の形の記録は出なかった。MDE の機械では、この記録を EDR が取り込んで警告にするかを比べる。</li>
+<li><strong>高速化モジュールの DLL を入れた配布物</strong>: GitHub Actions の実行機（Windows Server 2025）で確かめた。リアルタイム保護・振る舞い監視・ダウンロードしたファイルの検査を有効にし、無害な試験の文字列（EICAR）が止められることを先に見てから、下の 3 つの形で、画面の起動（DLL の読み込みまで）とインデックス作成（<code>.docx</code> <code>.pptx</code> <code>.xlsx</code> を DLL で読む）を行った。どれも検知の件数と Defender のイベントは増えず、配布物と入れた後のフォルダのスキャン（<code>MpCmdRun.exe -Scan</code>）も 0 件だった。</li>
+<li>展開したファイルすべてに Mark-of-the-Web を付けた zip 版</li>
+<li>Mark-of-the-Web の無い zip 版</li>
+<li>Mark-of-the-Web を付けたインストーラーで入れたインストーラー版</li>
 <li><strong>結論</strong>: 今の起動のしかたは変えない。検知は出なかった。</li>
 </ul>
 <h3 id="組織が許可するとき">組織が許可するとき<a class="headerlink" href="#組織が許可するとき" title="Permanent link">&para;</a></h3>

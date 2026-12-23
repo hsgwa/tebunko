@@ -5007,8 +5007,8 @@
 </ul>
 <h3 id="ビルドと版の印">ビルドと版の印<a class="headerlink" href="#ビルドと版の印" title="Permanent link">&para;</a></h3>
 <p>中身は、口の版を返す <code>NativeInfo.Contract</code>（11）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>MatchRange.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>。Excel は種類 <code>xlsx</code> で <code>XlsxObjects.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。ブックの読み手が使う。下の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）。</p>
-<p><strong>決定:</strong> ソースは配布物に入れ、導入のときに <code>build.ps1</code> でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
-<p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名した DLL を配らない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
+<p><strong>決定:</strong> ソースと、配布物を作るときにそのソースから <code>build.ps1</code> でビルドした DLL を、公式の zip とインストーラーに入れる。DLL はリポジトリに置かない。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
+<p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名が無いことを隠さない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
 <p><strong>具体的な形:</strong></p>
 <ul>
 <li>ソース: <code>scripts/native/*.cs</code>（配布物に入る）。C# 5 の範囲で書く。</li>
@@ -5022,17 +5022,18 @@
 </ul>
 <p><strong>導入（決まったこと）:</strong></p>
 <ul>
-<li><strong>ビルドするのは社内の管理者。</strong> 1 回ビルドして、DLL を入れた形で社内に配る。利用者は何もしない。</li>
-<li><strong>zip 版:</strong> 管理者が、配布物の中の決まった場所に DLL を置いて配る。<code>getNativeCore</code> はその場所だけを見る。公式の zip・インストーラー・単一 .ps1 版は DLL を含まない（署名した DLL は配らない）。</li>
-<li><strong>インストーラー版:</strong> 管理者が、ビルドして DLL を含めたインストーラーを作る（Inno Setup が要る）。インストーラーは更新のときに前の <code>scripts\</code> を消してから入れる（<a href="../../../safety/disclosure/">開示事項</a>）ので、DLL をインストーラーに含めないと、版を上げるたびに消える。公式のインストーラーで上書きしても DLL が消える（DLL が無い形なので、ステータスバーにも出ない）。手順は <a href="../../../guide/native/">高速化モジュールの導入</a>。</li>
-<li><strong><code>tools/new_installer.ps1 -PackageDir &lt;フォルダ&gt;</code>（git が要らない形）。</strong> 管理者は、公式の zip を展開して <code>build.ps1</code> で DLL をビルドしたフォルダを渡す。<code>new_installer.ps1</code> は、そのフォルダの <code>scripts\</code>（DLL を含む）・<code>LICENSE</code>・<code>VERSION.txt</code> をそのまま入れ、版は <code>VERSION.txt</code> から取る。DLL が無い・版の印がそのフォルダのソースと合わないときは止まる。<code>new_installer.ps1</code> と <code>installer\</code> は、同じタグの「Source code (zip)」（GitHub がリリースに付けるソースの zip）を展開したものを使う。ソースの zip はカタログ・来歴の署名の対象の外なので、配布物の <code>scripts\</code> とソースの <code>scripts\</code> が同じ中身か（改行の決まりの無いテキストだけ、CRLF と LF の違いは見ない。そのファイルの改行が 2 つの zip で違いうるため。行の途中の単独の CR は違いとみなす。ほかはバイト単位で比べる）、DLL のほかに余分なファイルが無いかを比べ、違えば止まる。<code>-OutDir</code> にソースの根を指すと止まる（出力先の <code>installer\</code> を消して作り直すため）。</li>
+<li><strong>公式の zip とインストーラーに DLL を入れる。</strong> 利用者も管理者も、入れるだけで速い経路になる。リポジトリには置かず、配布物を作るたびに、入れるソースからビルドする（<code>release.yml</code>）。署名は無い。そのことを開示し、来歴の署名・ハッシュの一覧と、ソースからビルドし直して比べる方法で確かめられるようにする。</li>
+<li>採らなかった案: DLL を公式の配布物に入れず、使う会社の管理者がビルドする（管理者のいない利用者には、速い経路が届かないため）。</li>
+<li><strong>DLL を認めない環境では、消して配れる。</strong> 消せば DLL の無い経路で動き、ステータスバーにも出ない。自分でビルドした DLL に替えて配ることもできる。</li>
+<li><strong>zip 版:</strong> <code>tools/new_release_package.ps1</code> が、zip に入れるソース（git で追跡しているもの）だけを一時フォルダに写して <code>build.ps1</code> を動かし、できた DLL を <code>scripts/native/</code> に入れる（追跡していない <code>*.cs</code> や、手元に置いた DLL を混ぜない）。DLL はカタログ・ハッシュの一覧・部品表にも載る。公開の前に <code>tools/check_release_package.ps1</code> が、zip にある <code>.dll</code>・<code>.exe</code> がこれだけで、zip のソースからビルドし直したものとバイト単位で同じことを確かめる。<code>getNativeCore</code> は <code>scripts\native\</code> だけを見る。単一 .ps1 版は DLL を含まない。</li>
+<li><strong>インストーラー版:</strong> 公式のインストーラー（<code>tools/new_installer.ps1 -Version</code>。<code>release.yml</code>）は、<code>scripts\</code> のうち git で追跡しているものだけを並べ（手元に置いた DLL を入れない）、並べたソースから DLL をビルドして足す。zip の DLL と同じバイト列になる。更新のときは前の <code>scripts\</code> を消してから入れる（<a href="../../../safety/disclosure/">開示事項</a>）ので、DLL も新しい版のものに替わる。</li>
+<li><strong><code>tools/new_installer.ps1 -PackageDir &lt;フォルダ&gt;</code>（自分でビルドした DLL を入れる形。git が要らない）。</strong> 管理者は、公式の zip を展開して <code>build.ps1</code> で DLL をビルドしたフォルダを渡す。手順は <a href="../../../guide/native/">高速化モジュールの導入</a>。<code>new_installer.ps1</code> は、そのフォルダの <code>scripts\</code>（DLL を含む）・<code>LICENSE</code>・<code>VERSION.txt</code> をそのまま入れ、版は <code>VERSION.txt</code> から取る。DLL が無い・版の印がそのフォルダのソースと合わないときは止まる。<code>new_installer.ps1</code> と <code>installer\</code> は、同じタグの「Source code (zip)」（GitHub がリリースに付けるソースの zip）を展開したものを使う。ソースの zip はカタログ・来歴の署名の対象の外なので、配布物の <code>scripts\</code> とソースの <code>scripts\</code> が同じ中身か（改行の決まりの無いテキストだけ、CRLF と LF の違いは見ない。そのファイルの改行が 2 つの zip で違いうるため。行の途中の単独の CR は違いとみなす。ほかはバイト単位で比べる）、DLL のほかに余分なファイルが無いかを比べ、違えば止まる。<code>-OutDir</code> にソースの根を指すと止まる（出力先の <code>installer\</code> を消して作り直すため）。</li>
 <li>「管理者はタグを clone する」形は採らない。決定は「ビルドの道具は Windows の <code>csc.exe</code> だけ（インストーラーには Inno Setup も）」で、社内の PC に git を入れることを前提にできないため。また、zip 版のためにビルドした同じフォルダから作れるので、1 回のビルドで zip 版とインストーラー版の両方を配れ、<code>VERSION.txt</code>（タグとコミットの SHA）も公式の zip のものがそのまま入る。</li>
-<li>公式のインストーラー（<code>-Version</code> だけ。<code>release.yml</code>）は、<code>scripts\</code> のうち git で追跡しているものだけを入れる（zip と同じ。手元でビルドした DLL を入れない）。</li>
-<li><strong>安全性の説明は「DLL ありを標準」として書き直す。</strong> 今の主張（「.dll を含まない」「実行時にコンパイルしない」「<code>csc.exe</code> を使わない」）は取り下げ、「C# のソースを配布物に含む。管理者がそれを Windows の <code>csc.exe</code> でビルドする。DLL が無ければ PowerShell だけで動く」と書く。起動のたびにはコンパイルしないことは変わらない。</li>
-<li>既定の実行ポリシーの PC では <code>build.ps1</code> を直接動かせない。ビルドするのは管理者なので、手順書で起動の仕方（<code>powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\native\build.ps1</code>。zip は展開する前にブロックを解除する）を示す。ビルドの失敗の文言は、直し方（展開し直す・閉じてから・書き込める場所で）を添える。手順書に、失敗ごとの直し方の表を置く。</li>
+<li><strong>安全性の説明は「DLL ありを標準」として書き直す。</strong> 「C# のソースと、それを Windows の <code>csc.exe</code> でビルドした署名の無い DLL を含む。DLL が無ければ PowerShell だけで動く。起動のたびにはコンパイルしない」と書く。</li>
+<li>既定の実行ポリシーの PC では <code>build.ps1</code> を直接動かせない。自分でビルドするのは管理者なので、手順書で起動の仕方（<code>powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\native\build.ps1</code>。zip は展開する前にブロックを解除する）を示す。ビルドの失敗の文言は、直し方（展開し直す・閉じてから・書き込める場所で）を添える。手順書に、失敗ごとの直し方の表を置く。</li>
 <li><code>build.ps1</code> は、版の印（ソースの SHA-256）に加えて、DLL そのものの SHA-256 を出す。社内で配った DLL が、そのとき作ったものと同じかを確かめるため（カタログの扱いが決まるまでの代わり）。</li>
-<li>カタログ（<code>tebunko.cat</code>）とハッシュの一覧は、ビルドした後の中身と合わなくなる。<code>Test-FileCatalog -Path .\scripts</code> は、カタログに無い DLL がある時点で失敗する。</li>
-<li><strong>決定（2026-12-04）: DLL はカタログの確かめの対象の外にする。</strong> 公式の zip は、ビルドの前に展開したフォルダをカタログで確かめる。DLL は、<code>build.ps1</code> が出す DLL の SHA-256 で確かめる。カタログ・ハッシュの一覧は作り直さない。</li>
+<li>カタログ（<code>tebunko.cat</code>）とハッシュの一覧には、公式の DLL も入る。DLL を消した・自分でビルドした DLL に替えたフォルダは、カタログと合わなくなることがある。</li>
+<li><strong>決定:</strong> 公式の zip は、手を加える前に、展開したフォルダをカタログで確かめる。自分でビルドした DLL は、<code>build.ps1</code> が出す DLL の SHA-256 で確かめる。カタログ・ハッシュの一覧は作り直さない。</li>
 <li>採らなかった案: 管理者がビルドした後にカタログとハッシュの一覧を作り直す（管理者の手順が増え、作り直したカタログは公式のものでなくなるため）。</li>
 <li><strong>共有に置いたとき（決定。2026-12-04）: DLL は写さずに、共有から直接読む。</strong> 読めない置き場（IP アドレスの UNC・MOTW 付きなど）では PowerShell の経路で動き、ステータスバーに出す。制限のある環境・本物の別の PC の共有での確かめの結果で見直す。</li>
 <li>採らなかった案: 中身を手元に写してから読む（<code>Copy-Item</code> では MOTW ごと写るので読めず、中身だけ（<code>ReadAllBytes</code>・<code>WriteAllBytes</code>）を写すと読めるが、MOTW を外して署名の無い DLL を読む形になり、利用者のフォルダに書く先も増えるため）。</li>
@@ -5042,7 +5043,7 @@
 <li><code>csc.exe</code> の版が違うと、同じソースからでも DLL のバイト列が違いうる。tebunko が「今のソースの DLL か」を見るのは、バイト列ではなくソースのハッシュ（版の印）である。</li>
 <li>C# 5 までなので、新しい書き方が使えない。<code>Span</code> も無い。</li>
 <li>版を上げるたびにビルドし直す必要がある。し直すまでは PowerShell の経路で動く（DLL が置いてあるのに古いことを、ステータスバーに出す）。</li>
-<li>決まりの確かめ: <code>tests/meta/safety.Tests.ps1</code> が、コンパイラ（<code>csc.exe</code>）を呼ぶのは <code>scripts/</code> の中では <code>build.ps1</code> だけ（<code>tools/new_installer.ps1</code> は配布物の外）、アセンブリを読み込むのは <code>native.ps1</code> の <code>LoadFrom</code> の 1 か所だけ、C# のソースに禁止の語が無いことを確かめる。<code>build.ps1</code> は、起動口からたどれる検査と単一 .ps1 化の決まりの対象の外（管理者が直接動かす台本のため）。公式の zip に <code>.dll</code>・<code>.exe</code> があると、<code>tools/check_release_package.ps1</code> が止める。</li>
+<li>決まりの確かめ: <code>tests/meta/safety.Tests.ps1</code> が、コンパイラ（<code>csc.exe</code>）を呼ぶのは <code>scripts/</code> の中では <code>build.ps1</code> だけ（<code>tools/new_installer.ps1</code> は配布物の外）、アセンブリを読み込むのは <code>native.ps1</code> の <code>LoadFrom</code> の 1 か所だけ、C# のソースに禁止の語が無いことを確かめる。<code>build.ps1</code> は、起動口からたどれる検査と単一 .ps1 化の決まりの対象の外（管理者が直接動かす台本のため）。公式の zip に、高速化モジュールの DLL のほかの <code>.dll</code>・<code>.exe</code> があると、<code>tools/check_release_package.ps1</code> が止める。</li>
 </ul>
 <h3 id="読み込みと経路の切り替え">読み込みと経路の切り替え<a class="headerlink" href="#読み込みと経路の切り替え" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> 「C# か PowerShell か」の分岐は状態層の関数の中に置く。DLL を使うかは、ランスペース（スレッド）ごとに 1 回だけ決める（<code>scripts/tebunko/core/native.ps1</code> の <code>getNativeCore</code>。結果は <code>$script:</code> に持つ。作業スレッドは決め直さず、司令が決めた結果を受け取る）。判断層は DLL を知らない。</p>
@@ -5056,7 +5057,7 @@
 <li>作業スレッドには <code>getNativeCore</code> の結果を必ず渡す（プールには名前を挙げた関数と変数しか入らない）。司令が <code>exportNativeCoreState</code> で渡す形にし、取り込みのワーカーはスレッドの始めに <code>importNativeCoreState</code> で受け取る（決め直さない。PowerShell の経路に倒す切り替えも一緒に渡る）。<code>tests/meta/safety.Tests.ps1</code> が、取り込みのワーカーに渡していることを確かめる。本文の組み立て（T2）はインデクサの司令のスレッドが自分で <code>getNativeCore</code> を呼ぶので、渡すものは無い。照合のプールには、検索の司令が <code>searchContentIndex</code> で決めた結果を引数で渡す（照合のプールが <code>getNativeCore</code> を読み込まないことは、<code>tests/tebunko/search/native_match.Tests.ps1</code>（タグ <code>Meta</code>）が確かめる）。</li>
 <li>どの経路を通ったかを、ログと perf の結果に出す。インデックス作成のログには、取り込みの始めに 1 行（C# の部品で読むか、使わないときは理由）を書く。perf の取り込みの結果（<code>tools/perf/measure_ingest.ps1</code> の JSON の <code>Native</code>）には理由を出す。本文の組み立て（T2）は、C# が組み立てずに PowerShell の道でやり直したフォルダを、理由つきでインデックス作成のログに 1 行（色なし。<code>高速化モジュールを使わずにまとめました（&lt;フォルダ&gt;）: &lt;理由&gt;</code>。1 回の作成で同じフォルダ・理由は 1 行）出す（<code>publishIndexFolders</code>）。フォルダごとの経路は <code>convertFolderToContentIndex</code> の戻り値の <code>Native</code>（<code>built</code>・<code>fallback</code>・空）と <code>NativeReason</code>。perf の検索の結果（result.json の検索の <code>Native</code>）にも理由を出す。perf の入力 <code>native</code> が 1（<code>both</code> は前の ref にも置く）のときは、置いた DLL を別のプロセスで読み込めること（<code>loaded</code>）を確かめてから測る（読み込めなければ失敗にする）。</li>
 <li><strong>PowerShell の経路に切り替える仕組み</strong>（<code>setNativeCoreEnabled $false</code>）を持つ（テストと調べ物のため）。同じプロセスでは DLL を外せないので、「DLL あり → なし」を試すには、この切り替えで <code>getNativeCore</code> に「使わない」と言わせる。</li>
-<li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・ブロックされている（0x80131515）・方針に止められた（0x800711C7）・読み込めない。ログにも同じ理由を書く）。DLL を置いていない利用者（公式の zip・インストーラー・単一 .ps1 版のまま使う人）には出さない。バージョン情報には、どちらの場合も出す。</li>
+<li><strong>ステータスバーに出すのは、DLL が置いてあるのに使えないときだけ</strong>（理由つき: ビルドが古い・ブロックされている（0x80131515）・方針に止められた（0x800711C7）・読み込めない。ログにも同じ理由を書く）。DLL を置いていないとき（消して配ったとき・単一 .ps1 版）には出さない。バージョン情報には、どちらの場合も出す。</li>
 <li>画面の起動のとき（<code>loadStartupData</code> の終わり）に、裏の仕事で <code>getNativeCoreStatus</code> を 1 回だけ呼んで決める（<code>ui/shell/status_bar.ps1</code> の <code>startNativeStatusCheck</code>。ソースのハッシュと DLL の読み込みを画面のスレッドでしない。ツールのフォルダが共有にあれば、ネットワークを調べる列で行う）。結果は、ステータスバーとバージョン情報の両方へ渡す。出すかと文言は判断層の <code>getNativeStatusView</code>（<code>ui/shell/status_bar_view.ps1</code>）、出す先はステータスバーの右の <code>NativeStatusText</code>（<code>ui/shell/status_bar.ps1</code> の <code>showNativeStatus</code>）。プロセスで 1 回だけ決めるので、出したら閉じるまで出したまま。使えない理由の短い文は、ステータスバーとバージョン情報で同じ関数（<code>getNativeShortReason</code>）から取る。理由ごとの文言は <a href="../../gui/messages/#画面全体">画面に出すメッセージの一覧</a>、利用者と管理者向けの説明は <a href="../../../guide/native/#ステータスバーの知らせ">高速化モジュールの導入</a>。</li>
 <li>出さない理由: 使っている（<code>loaded</code>）・DLL が無い（<code>no-dll</code>）・制限言語モード（<code>language-mode</code>）・単一 .ps1 版（<code>single-script</code>）・PowerShell の道に倒す切り替え（<code>disabled</code>）。</li>
 <li><strong>バージョン情報</strong>の「高速化モジュール：」の行には、いつも出す。使っている（版 = ソースの SHA-256 の先頭 12 文字。<code>getNativeCoreStatus</code> の <code>Mark</code>）・置いていない・使えない（理由つき。制限言語モード・単一 .ps1 版も理由として出す）。ダイアログは、上の裏の仕事の結果（<code>ui/about_dialog.ps1</code> の <code>setAboutNativeStatus</code> で覚えたもの）を文にして出すだけ。文は判断層の <code>getAboutNativeText</code>（<code>ui/about_view.ps1</code>）。</li>
@@ -5657,7 +5658,7 @@
 <ul>
 <li>C# は要所だけに使う。核は PowerShell のまま。</li>
 <li>DLL は Windows だけでビルドできること（Windows に入っている .NET Framework 4 の <code>csc.exe</code>。Visual Studio・.NET SDK・NuGet を使わない）。インストーラーを作るには、Inno Setup も要る。</li>
-<li>署名した DLL は配らない。使う会社の中でソースからビルドする。</li>
+<li>配る DLL に署名は無い。公開のソースからビルドしたものだと、受け取った側で確かめられること。</li>
 <li>起動のたびにはコンパイルしない。</li>
 <li>DLL が無い・使えないときは PowerShell の経路で動き、結果は同じ（速さは違ってよい）。DLL が無い環境の速さは G4（<a href="../performance/#g4-dll-が無い環境">性能の目標</a>）で決める。</li>
 <li>C# の中身を作り直しても、インターフェースを変えずに済むこと。</li>

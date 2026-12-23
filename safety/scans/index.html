@@ -4557,7 +4557,7 @@
 <tr>
 <td><code>tebunko.bat</code>・<code>scripts/</code></td>
 <td>zip の中</td>
-<td>ツール本体</td>
+<td>ツール本体。<code>scripts/native/tebunko.core.dll</code> は、zip に入れる C# のソースから、配布物を作るときにビルドする（<a href="../disclosure/#c-の部品dll">C# の部品（DLL）</a>）</td>
 </tr>
 <tr>
 <td><code>README.md</code></td>
@@ -4621,10 +4621,12 @@
 </tbody>
 </table>
 <p><code>SHA256SUMS.txt</code> は、zip に入る全ファイル（<code>scripts\</code>・<code>tebunko.bat</code>・書き換えた <code>README.md</code>・<code>LICENSE</code>・<code>VERSION.txt</code>。zip に入れたバイト列のハッシュ）と、zip の横に置く <code>sbom.cdx.json</code> の SHA256 を、展開した <code>tebunko\</code> から見たパスでテキストに並べたもので、目視・比較に使える（リリースにも単独で載せている）。手元でカタログとハッシュ一覧を作り直すときは <code>.\tools\new_release_package.ps1 -Version &lt;版&gt;</code>（<code>work\release\</code> に出力）を実行する。</p>
-<p><strong>再現の条件</strong>: 同じコミット・同じ版の名前で、Windows PowerShell 5.1 で <code>.\tools\new_release_package.ps1 -Version &lt;版&gt;</code> を実行すると、zip の中身（<code>SHA256SUMS.txt</code> のハッシュ）・<code>SHA256SUMS.txt</code>・<code>sbom.cdx.json</code> が一致する。zip のファイルの時刻はコミットの時刻に、<code>scripts\</code> の一覧は git で追跡しているものだけにし、並びは序数、<code>README.md</code>・<code>LICENSE</code> の改行は CRLF にそろえる。zip のバイト列そのものは、.NET の版が同じときに一致する（圧縮の結果が版で変わりうるため、第三者は zip ではなく中身のハッシュで比べる）。<code>sbom.cdx.json</code> のバイト列は、JSON の字下げ・エスケープが PowerShell の版で変わるため 5.1 で作ったときに一致する。展開したファイルの時刻は、コミットの時刻の UTC の時計の値になる（日本では 9 時間前に見える。動作には使わない）。<code>tebunko.cat</code>（作った時刻を含む）とインストーラーは対象外。</p>
+<p><strong>再現の条件</strong>: 同じコミット・同じ版の名前で、Windows PowerShell 5.1 で <code>.\tools\new_release_package.ps1 -Version &lt;版&gt;</code> を実行すると、zip の中身（<code>SHA256SUMS.txt</code> のハッシュ）・<code>SHA256SUMS.txt</code>・<code>sbom.cdx.json</code> が一致する。zip のファイルの時刻はコミットの時刻に、<code>scripts\</code> の一覧は git で追跡しているものと、そのソースからビルドした DLL だけにし、並びは序数、<code>README.md</code>・<code>LICENSE</code> の改行は CRLF にそろえる。DLL は、同じ版の <code>csc.exe</code>（.NET Framework 4）でビルドしたときに一致する。版が違って DLL だけが合わないときは、DLL とその行を除いて比べ、DLL は来歴の署名で確かめる。zip のバイト列そのものは、.NET の版が同じときに一致する（圧縮の結果が版で変わりうるため、第三者は zip ではなく中身のハッシュで比べる）。<code>sbom.cdx.json</code> のバイト列は、JSON の字下げ・エスケープが PowerShell の版で変わるため 5.1 で作ったときに一致する。展開したファイルの時刻は、コミットの時刻の UTC の時計の値になる（日本では 9 時間前に見える。動作には使わない）。<code>tebunko.cat</code>（作った時刻を含む）とインストーラーは対象外。</p>
 <p><strong>公開前の検査</strong>: 配布物を作った後、来歴に署名する前に、<code>tools/check_release_package.ps1</code> が zip の中身を確かめる（<code>release.yml</code> の「配布物の中身を検査する」）。通らなかった項目をすべて列挙してから止め、署名も公開もしない。zip を一時フォルダに展開して、次を確かめる。</p>
 <ul>
-<li>zip のファイルが、<code>git ls-files scripts</code> と固定のファイル（<code>tebunko.bat</code>・<code>README.md</code>・<code>LICENSE</code>・<code>VERSION.txt</code>）に過不足なく一致する</li>
+<li>zip のファイルが、<code>git ls-files scripts</code>・高速化モジュールの DLL（<code>scripts/native/tebunko.core.dll</code>）・固定のファイル（<code>tebunko.bat</code>・<code>README.md</code>・<code>LICENSE</code>・<code>VERSION.txt</code>）に過不足なく一致する。ほかの <code>.dll</code>・<code>.exe</code> が無い</li>
+<li>高速化モジュールの DLL が、zip に入っている C# のソースからビルドしたものと、バイト単位で同じ</li>
+<li>インストーラーに入れる <code>scripts\</code> が、zip の <code>scripts\</code> と過不足なく、バイト単位で同じ</li>
 <li>読み込み口（<code>gui.ps1</code>・<code>indexer.ps1</code>）から dot-source でたどれる先がすべて存在する</li>
 <li><code>.ps1</code> が構文エラーなく解析でき、<code>.xaml</code> が XML として読める</li>
 <li><code>Test-FileCatalog -Path .\scripts, .\tebunko.bat</code> が <code>Valid</code> になる</li>
@@ -4812,7 +4814,7 @@
 </tr>
 <tr>
 <td>AppLocker・WDAC との相性</td>
-<td>実行時コンパイル（起動・実行中の <code>csc.exe</code>）を行わないため、一時 DLL の生成でブロックされることがない（<a href="../checks/#検査項目と結果">検査項目と結果</a>）。管理者がビルドした署名の無い DLL（<a href="../disclosure/#c-の部品dll">C# の部品（DLL）</a>）は、方針によっては読み込めない。制限言語モードでは DLL を使わず、PowerShell の道で同じ結果を出す</td>
+<td>実行時コンパイル（起動・実行中の <code>csc.exe</code>）を行わないため、一時 DLL の生成でブロックされることがない（<a href="../checks/#検査項目と結果">検査項目と結果</a>）。署名の無い DLL（<a href="../disclosure/#c-の部品dll">C# の部品（DLL）</a>）は、方針によっては読み込めない。制限言語モードでは DLL を使わず、PowerShell の道で同じ結果を出す</td>
 <td>–</td>
 </tr>
 </tbody>
