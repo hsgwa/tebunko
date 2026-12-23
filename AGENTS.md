@@ -58,7 +58,7 @@
 Claude Code に `.claudeignore` は無い。除外は次の 2 か所で行う。
 
 - **`.gitignore`** … ファイル検索（Glob・Grep）はここを見る。リポジトリに入れないものと、検索でも見せたくないものをここに書く。
-  - `work/`（生成されるインデックス・ログ）、`sample*/`（手元の動作確認用データ）、`.claude/worktrees/`（作業用ツリー。別ツリーの同じコードが検索に二重に出るのを防ぐ）、`setting.config`（利用者ごとの設定）、`scripts/native/*.dll`・`scripts/native/obj/`（管理者がビルドする DLL とその作業用のフォルダ）
+  - `work/`（生成されるインデックス・ログ）、`sample*/`（手元の動作確認用データ）、`.claude/worktrees/`（作業用ツリー。別ツリーの同じコードが検索に二重に出るのを防ぐ）、`setting.config`（利用者ごとの設定）、`scripts/native/*.dll`・`scripts/native/obj/`（ビルドした DLL とその作業用のフォルダ）
 - **`.claude/settings.json` の `permissions`** … ファイルを開くこと自体を止める。`Read(<パターン>)` は gitignore と同じ書き方で、`deny` は読み書きとも不可、`ask` は読む前に確認する。
   - `deny`: `sample*/`（大きいバイナリ）、`.env` / `*.pem` / `id_rsa*`（秘密情報の保険）
   - `ask`: `work/index/`（前の版の生成された大量の TSV）・`work/content_index/`（生成された大量の TSV。調べるときだけ読む）
@@ -125,7 +125,7 @@ git config user.email <ID>+<アカウント名>@users.noreply.github.com
 - 公開の口は、道具ごとに「頼みの入れ物」を 1 つ受け取り「答えの入れ物」を 1 つ返す形にする。口を前と互換の無い形に変えたら、`NativeInfo.Contract` と `scripts/tebunko/core/native.ps1` の `$script:nativeContract` を同じ PR で上げる。
 - DLL を使うかを決めるのは `native.ps1` の `getNativeCore` だけ。C# の型名を書く・アセンブリを読み込む（`LoadFrom`）のはこのファイルだけ。コンパイラ（`csc.exe`）を呼ぶのは `scripts/native/build.ps1` だけで、実行時にはコンパイルしない（`Add-Type -TypeDefinition` を使わない）。
 - C# にした道具は、同じ入力を両方の道に流して同じ結果になることをテストで確かめる。同じプロセスで PowerShell の道を通すときは `setNativeCoreEnabled $false` で切り替える。
-- ビルドした DLL はコミットしない（`.gitignore`）。公式の配布物にも入れない（`tools/check_release_package.ps1` が止める）。手元で「DLL あり」を試すときは `.\scripts\native\build.ps1` を実行してから `.\tests\run.ps1` を流す。CI の `test` は「DLL なし」と「DLL あり」の 2 通りで流す。
+- ビルドした DLL はコミットしない（`.gitignore`）。公式の zip とインストーラーには、配布物を作るときに、入れるソースからビルドして入れる（`tools/new_release_package.ps1`・`tools/new_installer.ps1`）。これ以外の `.dll`・`.exe` が zip にあると、`tools/check_release_package.ps1` が止める。単一 .ps1 版には入れない。手元で「DLL あり」を試すときは `.\scripts\native\build.ps1` を実行してから `.\tests\run.ps1` を流す。CI の `test` は「DLL なし」と「DLL あり」の 2 通りで流す。
 
 ## テストカバレッジの方針
 

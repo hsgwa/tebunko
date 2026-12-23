@@ -49,7 +49,7 @@ start "" conhost.exe "%PS1%" -NoProfile -STA -ExecutionPolicy RemoteSigned -Wind
 - **範囲**: `%~dp0scripts`（`tebunko.bat` があるフォルダの `scripts`）配下のみ。実行するスクリプトはすべてここにある。インデックス（`work`）には触らない。システム全体やユーザーのドキュメントには影響しない。画面（`gui.ps1`）も起動時に同じ `scripts` 配下に対して同じ解除を行う（ショートカットから直接起動したときのため）。
 - **実行ポリシー**: `Bypass` は使わず `RemoteSigned` で起動する。恒久的な設定変更（`Set-ExecutionPolicy`）も行わない。`-ExecutionPolicy` はこのプロセスだけに効く。理由は次の「`RemoteSigned` で起動する理由」を参照。
 - **`conhost.exe` を通す理由**: 既定のターミナルが Windows Terminal の場合でも `-WindowStyle Hidden` で PowerShell の窓を隠すため（[画面の共通仕様](../design/gui/common.md#配布と実行ポリシーmark-of-the-web)）。
-- **C# の部品（DLL）**: 管理者がビルドして置いた `scripts\native\tebunko.core.dll` も、この解除の範囲に入る。EDR からは「Mark-of-the-Web を外して、署名の無い DLL を読み込む」形に見える（下の [C# の部品（DLL）](#c-の部品dll)）。
+- **C# の部品（DLL）**: `scripts\native\tebunko.core.dll` も、この解除の範囲に入る。EDR からは「Mark-of-the-Web を外して、署名の無い DLL を読み込む」形に見える（下の [C# の部品（DLL）](#c-の部品dll)）。
 - **恒久的な解消策**: 配布物のカタログ（[配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）](scans.md#配布物の完全性カタログハッシュ一覧来歴の署名)）にコードサイニング証明書で署名すれば、この `Unblock-File` は不要になり、`AllSigned` でも動作する。
 
 ## 起動に失敗したときの知らせ（`tebunko.bat`）
@@ -162,15 +162,15 @@ Windows のクライアント版（Windows 10 / 11）は、実行ポリシーの
 
 配布物は 2 つある。中身のスクリプト（`scripts/`）は同じで、入れ方と起動口だけが違う。
 
-| 配布物 | 向いている環境 | 実行ファイル |
+| 配布物 | 向いている環境 | 実行ファイル（どちらも、高速化モジュールの DLL `scripts\native\tebunko.core.dll` を含む） |
 |---|---|---|
-| `tebunko-<タグ>.zip` | 実行ファイルを入れたくない・入れられない環境 | 含まない（起動口は `tebunko.bat`） |
+| `tebunko-<タグ>.zip` | .exe を入れたくない・入れられない環境 | .exe は含まない（起動口は `tebunko.bat`） |
 | `tebunko-setup-<タグ>.exe` | 手軽にインストール・アンインストールしたい環境 | インストーラー自身と、入れる `tebunko.exe`・`uninstall\unins000.exe` |
 
 インストーラーは [Inno Setup](https://jrsoftware.org/isinfo.php) 7 で作る（`installer/tebunko.iss`・`tools/new_installer.ps1`）。
 
 - **入れる場所と権限**: 既定は管理者権限なしで `%LOCALAPPDATA%\Programs\tebunko` に入れる。管理者は、最初の画面で「すべてのユーザー」を選ぶと `C:\Program Files\tebunko` に入れられる。
-- **入れるもの**: `tebunko.exe`・`scripts\`（公式のインストーラーは DLL を含まない。社内の管理者が作るインストーラーは、ビルドした `scripts\native\tebunko.core.dll` も含む。[C# の部品（DLL）](#c-の部品dll)）・`LICENSE`・`VERSION.txt`（版とコミットの記録。画面の「バージョン情報」に出す）と、Inno Setup のアンインストーラー（`uninstall\unins000.exe`・`uninstall\unins000.dat`。名前は Inno Setup が決め、変える設定が無いため、tebunko のものと分かるよう `uninstall` フォルダに置く）だけ。スタートメニューにショートカットを作る（デスクトップは選んだときだけ）。
+- **入れるもの**: `tebunko.exe`・`scripts\`（高速化モジュールの DLL `scripts\native\tebunko.core.dll` を含む。[C# の部品（DLL）](#c-の部品dll)）・`LICENSE`・`VERSION.txt`（版とコミットの記録。画面の「バージョン情報」に出す）と、Inno Setup のアンインストーラー（`uninstall\unins000.exe`・`uninstall\unins000.dat`。名前は Inno Setup が決め、変える設定が無いため、tebunko のものと分かるよう `uninstall` フォルダに置く）だけ。スタートメニューにショートカットを作る（デスクトップは選んだときだけ）。
 - **レジストリ**: インストーラーが、Windows の「インストールされているアプリ」に出すためのアンインストールの情報（利用者ごとなら `HKCU`、すべてのユーザーなら `HKLM` の `Software\Microsoft\Windows\CurrentVersion\Uninstall\{E2FA5AC9-5A36-41AF-B5E2-B989E2878D3C}_is1`）を書く。これ以外のレジストリ、PATH、ファイルの関連付け、サービス、自動起動には触らない（`installer.Tests.ps1` が `[Registry]` の節が無いことなどを確かめる）。ツール本体（スクリプト）はレジストリを読み書きしない（[検査項目と結果](checks.md#検査項目と結果)）。
 - **起動口 `tebunko.exe`**: 本リポジトリの `installer/tebunko.cs`（約 100 行）を、リリースのときに Windows 標準の `csc.exe`（.NET Framework）でビルドする。していることは `tebunko.bat` と同じで、Windows の PowerShell 5.1 で `gui.ps1` を `-ExecutionPolicy RemoteSigned` で起動するだけである（[Mark-of-the-Web の解除](#mark-of-the-web-の解除tebunkobat) の「`RemoteSigned` で起動する理由」）。インストーラーが書いたファイルには Mark-of-the-Web が付かないため、`Unblock-File` はしない。窓のアプリとしてビルドし、PowerShell も窓を作らずに起動する（`conhost.exe` は要らない）。PowerShell が 0 以外で終わりエラー出力があれば、その内容をメッセージで出す（実行ポリシーや制限言語モードで `gui.ps1` を読み込めないときに、何も出ずに終わらないようにするため）。エラー出力を受け取るため、画面を閉じるまで `tebunko.exe` のプロセスも残る（窓は無い）。
 - **更新**: 新しい版のインストーラーを実行する。前の版の `scripts\` を消してから入れるため、前の版にだけあったスクリプトは残らない。`setting.config` は残る。
@@ -178,7 +178,7 @@ Windows のクライアント版（Windows 10 / 11）は、実行ポリシーの
 - **アンインストール**: 「設定」→「アプリ」から行う。入れたファイル・ショートカット・アンインストールの情報と、ツールのフォルダの `setting.config`・`startup_error.txt`・`startup_error_previous.txt`・`startup_error_moving.txt`（あれば）を消す。**インデックス（ワークスペース）は消さない。** ワークスペースは利用者が選んだフォルダのこともあり、中身を確かめずに消すのは危ないためである。インデックスには文書の文字がそのまま入っているため（[インデックスが元文書の本文を保持する（情報の集約）](#インデックスが元文書の本文を保持する情報の集約)）、アンインストールの最後に、残っている場所（既定は `%USERPROFILE%\Documents\tebunko_ws`）を知らせる。
 - **無人のインストール**: `/VERYSILENT /CURRENTUSER`（アンインストールは `uninstall\unins000.exe /VERYSILENT`）で、画面を出さずに入れる・消すことができる。
 - **署名**: インストーラーと `tebunko.exe` にはまだコード署名が無い。そのため、ダウンロードしたインストーラーを実行すると SmartScreen の「Windows によって PC が保護されました」が出る（［詳細情報］→［実行］で進める）。改ざんの確認には、ビルドの来歴の署名と SHA256 を使う（[配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）](scans.md#配布物の完全性カタログハッシュ一覧来歴の署名)）。
-- **再現性**: `csc.exe`（.NET Framework）と Inno Setup はビルドの日時を埋め込むため、同じソースからビルドしてもハッシュは一致しない。zip の中身と同じスクリプトが入っていることは、インストールしたフォルダでカタログ（[配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）](scans.md#配布物の完全性カタログハッシュ一覧来歴の署名)）と比べれば分かる。カタログにある `tebunko.bat` はインストーラー版に無いため、`Status` は `ValidationFailed` になる。`tebunko.bat` を除いて違うファイルが無い（次の結果が空になる）ことを確かめる。
+- **再現性**: `tebunko.exe` を作る `csc.exe`（.NET Framework）と Inno Setup はビルドの日時を埋め込むため、同じソースからビルドしても、`tebunko.exe` とインストーラーのハッシュは一致しない。zip の中身と同じスクリプトが入っていることは、インストールしたフォルダでカタログ（[配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）](scans.md#配布物の完全性カタログハッシュ一覧来歴の署名)）と比べれば分かる。カタログにある `tebunko.bat` はインストーラー版に無いため、`Status` は `ValidationFailed` になる。`tebunko.bat` を除いて違うファイルが無い（次の結果が空になる）ことを確かめる。
 
 ```powershell
 $r = Test-FileCatalog -Path .\scripts -CatalogFilePath <ダウンロードした tebunko.cat> -Detailed
@@ -188,16 +188,17 @@ $r = Test-FileCatalog -Path .\scripts -CatalogFilePath <ダウンロードした
 
 ## C# の部品（DLL）
 
-件数ぶん回る計算を速くする DLL（`tebunko.core.dll`）は、公式の配布物に含めない。導入する会社の管理者が、配布物の C# のソース（`scripts/native/*.cs`）を `scripts/native/build.ps1` で Windows に入っている `csc.exe` から 1 回ビルドし、`scripts\native\` に置いて社内に配る。DLL が無ければ PowerShell だけで同じ結果を出す（遅くなるだけ）。
+件数ぶん回る計算を速くする DLL（`tebunko.core.dll`）を、公式の zip とインストーラーに 1 つ含める。リリースのときに、配布物に入れる C# のソース（`scripts/native/*.cs`）だけから、`scripts/native/build.ps1` が Windows に入っている `csc.exe` でビルドする（`.github/workflows/release.yml`）。リポジトリには DLL を置かない。単一 .ps1 版には含めない。DLL が無ければ PowerShell だけで同じ結果を出す（遅くなるだけ）ので、DLL を認めない環境では消して使える。
 
-- **署名が無い**: DLL は使う会社の中でソースからビルドするため、署名されていない。アプリケーション制御や EDR からは「`powershell.exe` が署名の無い DLL を読み込む」形に見える。
-- **読み込む所は 1 か所**: `scripts/tebunko/core/native.ps1` の `LoadFrom` だけ。読み込む前に、DLL の版の情報に書いた版の印（ソースの SHA-256）が今のソースと同じかを読み込まずに確かめる。違えば読み込まない（版を上げた後にビルドし直していない DLL）。版の印は改ざんの確かめではない。
+- **署名が無い**: DLL にはコード署名が無い。アプリケーション制御や EDR からは「`powershell.exe` が署名の無い DLL を読み込む」形に見える。
+- **読み込む所は 1 か所**: `scripts/tebunko/core/native.ps1` の `LoadFrom` だけ。読み込む前に、DLL の版の情報に書いた版の印（ソースの SHA-256）が今のソースと同じかを読み込まずに確かめる。違えば読み込まない（別の版の DLL）。版の印は改ざんの確かめではない。
 - **読み込まれないとき**: Mark-of-the-Web が付いたままの DLL や、IP アドレスで指した共有フォルダ（`\\192.0.2.1\共有` など）に置いた DLL は、.NET が 0x80131515 で読み込みを断る。そのときも PowerShell の道で動く。書き込めない置き場では起動時の `Unblock-File` が効かない。制限言語モードでは DLL を使わない。AppLocker・WDAC の方針の下での読み込み（AppLocker の DLL の規則では止まらず、WDAC では止まって PowerShell の道で動く）と、その理由・確かめた範囲は [制限のある環境](../guide/native.md#制限のある環境applockerwdac) にまとめた。
 - **ロック**: 一度読み込んだ DLL（読み込みを断られた DLL も）は、tebunko を閉じるまで上書き・削除できない。ビルドし直すときは tebunko をすべて閉じる（`build.ps1` は使用中なら止まる）。
-- **カタログとハッシュの一覧**: リリースに載せるカタログ（`tebunko.cat`）とハッシュの一覧は、公式の配布物の中身から作る。管理者が DLL を置くと、`Test-FileCatalog -Path .\scripts` はカタログに無い DLL があるため失敗する。**DLL はカタログの確かめの対象の外とする**（カタログ・ハッシュの一覧は作り直さない）。公式の zip は、ビルドの前に展開したフォルダをカタログで確かめ、DLL は `build.ps1` が出す DLL の SHA-256 で確かめる。
+- **カタログとハッシュの一覧**: DLL も、リリースに載せるカタログ（`tebunko.cat`）・ハッシュの一覧（`SHA256SUMS.txt`）・部品表（`sbom.cdx.json`）に入る。DLL を消した・自分でビルドした DLL に替えたフォルダでは、`Test-FileCatalog -Path .\scripts` が、その DLL の分だけ合わなくなることがある（`-Detailed` で違うファイルが分かる）。カタログ・ハッシュの一覧は作り直さない。
+- **ソースから作ったものかの確かめ**: 公式の zip を展開したフォルダで `scripts/native/build.ps1 -OutDir <別のフォルダ>` を実行し、できた DLL の SHA-256 を `SHA256SUMS.txt` の行と比べる。同じ版の `csc.exe` なら、バイト単位で同じになる。`csc.exe` の版が違うと合わないことがあり、そのときは来歴の署名で確かめる。公開の前には、`tools/check_release_package.ps1` が同じ比べ方で確かめ、違えば公開しない。
 - **共有フォルダに置いたとき**: DLL を手元に写さず、共有から直接読む。読めない置き場（IP アドレスで指した共有・Mark-of-the-Web 付きなど）では PowerShell の道で動き、ステータスバーに知らせを出す。中身だけを手元に写して読む形（Mark-of-the-Web を外して署名の無い DLL を読む形になる）は採らない。
 - **使えないときの知らせ**: DLL が置いてあるのに使えない（ビルドが古い・ブロックされている・読み込めない）ときだけ、画面のステータスバーの右に知らせを出し、理由をワークスペースの `gui_error_log.txt` に書く。DLL を置いていなければ何も出さない。
-- **配り方**: 管理者が DLL を置いたフォルダを zip 版として配るか、`tools/new_installer.ps1 -PackageDir` で DLL 入りのインストーラーを作る。公式のインストーラーには DLL を入れない。手順は [高速化モジュールの導入](../guide/native.md)。
+- **DLL を入れずに配る・自分でビルドして配る**: 社内で配る管理者は、DLL を消すか、自分でビルドした DLL に替えて配れる。手順は [高速化モジュールの導入](../guide/native.md)。
 
 ## 単一 .ps1 版（試験版）
 

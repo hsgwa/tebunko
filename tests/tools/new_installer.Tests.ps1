@@ -1,5 +1,5 @@
 ﻿# インストーラーのステージ（tools\new_installer.ps1 の -StageOnly）のテスト。Inno Setup（ISCC.exe）は使わない（release.yml が作る）。
-# 公式（git で追跡している scripts\ だけを入れる）と、管理者の高速化モジュール入り（-PackageDir。git が要らない）を確かめる
+# 公式（git で追跡している scripts\ と、そこからビルドした高速化モジュールの DLL を入れる）と、管理者が自分でビルドした DLL を入れる形（-PackageDir。git が要らない）を確かめる
 BeforeAll {
     $rootDir = (Resolve-Path "$PSScriptRoot\..\..").Path
     $newInstaller = "$rootDir\tools\new_installer.ps1"
@@ -36,7 +36,7 @@ BeforeAll {
     }
 }
 
-Describe "new_installer.ps1 -PackageDir（高速化モジュール入り）" -Tag Io {
+Describe "new_installer.ps1 -PackageDir（管理者がビルドした DLL を入れる）" -Tag Io {
     It "DLL を置いた配布物の scripts\・LICENSE・VERSION.txt をそのまま並べ、版は VERSION.txt から取る" {
         $package = newPackageDir "ok"
         buildPackageDll $package
@@ -144,17 +144,22 @@ Describe "new_installer.ps1 -Version（公式）" -Tag Io {
         { & $newInstaller -OutDir (Join-Path $TestDrive "out-none") -StageOnly *> $null } | Should -Throw "*-Version*-PackageDir*を指定してください*"
     }
 
-    It "scripts\ は git で追跡しているものだけを並べる（手元でビルドした DLL を入れない）" {
+    It "scripts\ は git で追跡しているものと、そのソースからビルドした高速化モジュールの DLL だけを並べる" {
         $out = Join-Path $TestDrive "out-official"
         & $newInstaller -Version "v9.9.9" -OutDir $out -StageOnly *> $null
         $stage = Join-Path $out "installer\stage"
         $tracked = @(& git -C $rootDir -c core.quotepath=false ls-files scripts | ForEach-Object { $_.Replace("/", "\") })
         $staged = @(Get-ChildItem -LiteralPath (Join-Path $stage "scripts") -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($stage.Length + 1) })
-        [string[]]$expected = $tracked
+        [string[]]$expected = @($tracked) + "scripts\native\tebunko.core.dll"
         [string[]]$actual = $staged
         [System.Array]::Sort($expected, [System.StringComparer]::OrdinalIgnoreCase)
         [System.Array]::Sort($actual, [System.StringComparer]::OrdinalIgnoreCase)
         $actual | Should -Be $expected
         Test-Path -LiteralPath (Join-Path $stage "VERSION.txt") | Should -Be $true
+        # DLL は、zip に入れるものと同じく、ソースから build.ps1 で作ったものとバイト単位で同じ
+        $built = Join-Path $TestDrive "built"
+        & "$rootDir\scripts\native\build.ps1" -OutDir $built *> $null
+        (Get-FileHash -LiteralPath (Join-Path $stage "scripts\native\tebunko.core.dll") -Algorithm SHA256).Hash |
+            Should -Be (Get-FileHash -LiteralPath (Join-Path $built "tebunko.core.dll") -Algorithm SHA256).Hash
     }
 }

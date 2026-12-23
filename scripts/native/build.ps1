@@ -1,5 +1,6 @@
 ﻿# C# の部品（scripts\native\*.cs）を、Windows に入っている .NET Framework の csc.exe で tebunko.core.dll にビルドする。
-# 社内の管理者が、導入のときに 1 回動かす（利用者は何もしない）。tebunko を閉じてから実行する（動作中は DLL がロックされる）。
+# 公式の zip・インストーラーを作るとき（tools\new_release_package.ps1・tools\new_installer.ps1）と、社内の管理者が自分でビルドするときに動かす
+# （利用者は何もしない）。tebunko を閉じてから実行する（動作中は DLL がロックされる）。
 #
 #   powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\native\build.ps1
 #   powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\native\build.ps1 -OutDir <置き場>   （テスト・確かめ用）

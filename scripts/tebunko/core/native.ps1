@@ -1,6 +1,7 @@
 ﻿# C# の部品（tebunko.core.dll）を使うかを決めて読み込む、ただ 1 つの場所（状態層）。
 #
-# DLL は、管理者が scripts\native\build.ps1 でビルドして scripts\native\ に置く（公式の zip・インストーラー・単一 .ps1 版には入っていない）。
+# DLL は、scripts\native\build.ps1 でビルドして scripts\native\ に置く。公式の zip・インストーラーには、配布物を作るときにビルドしたものが入っている
+# （リポジトリと単一 .ps1 版には無い）。
 # 使うかはランスペース（スレッド）ごとに 1 回だけ決め（getNativeCore）、使えないときは $null を返す。
 # 決めた結果は $script: に持つので、作業スレッドは自分で決め直さず、司令が決めた結果を受け取って使う（照合は searchContentIndex が決めて、照合のプールへ引数で渡す）。呼ぶ側は $null なら PowerShell の道で動く（結果は同じ）。
 # C# の型名を書くのはこのファイルだけ。アセンブリを読み込むのも、このファイルの 1 か所（LoadFrom）だけ
@@ -10,7 +11,7 @@
 #   disabled       PowerShell の道に倒す切り替え（setNativeCoreEnabled $false。テストと調べ物のため。読み込んだ DLL は外せないため）
 #   language-mode  制限言語モード（FullLanguage でない）。DLL のメソッドを 1 つも呼ばずに決める（catch に頼らない）
 #   single-script  単一 .ps1 版（DLL を置く場所が無い）
-#   no-dll         DLL が置いていない（ふつうの利用者。画面には出さない）
+#   no-dll         DLL が置いていない（DLL を消して配ったとき・リポジトリのまま動かしたとき。画面には出さない）
 #   no-source      C# のソースが無い（版の印を比べられない）
 #   source-unreadable  C# のソースを読めない（ロック・権限。版の印を比べられない）
 #   stale          DLL の版の印が、今のソースのハッシュと違う（版を上げた後にビルドし直していない）
