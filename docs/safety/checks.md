@@ -29,6 +29,7 @@ function scan { param([string[]]$Pattern)
 | 13 | 壊れたハッシュ（MD5・SHA-1）、FIPS 準拠でないハッシュの実装 | 該当 0 件 | `scan 'MD5','SHA1','RIPEMD','SHA256Managed','SHA384Managed','SHA512Managed','HashAlgorithm\]::Create'` |
 | 14 | 内部の型（`NonPublic`）のリフレクションでの呼び出し | 1 か所のみ（下） | `scan 'NonPublic','Reflection\.BindingFlags'` |
 | 15 | プロセスの強制終了（`.Kill()`） | 3 か所のみ（Office の終了の `quitApp`・制限時間の見張り・画面を閉じるときの `KillOffice`）。どれも、同じ関数の中で、止める前に照合（`isSameOfficeProcess`、または `compareOfficeProcess` の結果が `Same` のときの枝）を通し、控えたときと同じプロセス（名前・起動時刻）だけを止める。制限時間の見張りと `KillOffice` は、さらに、取り込み中に見える窓があった（利用者が使った）PowerPoint を止めない（`quitApp` は Office を終わらせる通常の手順のため、この印を見ない）。12 の `Stop-Process` も同じ | `scan '\.Kill\('`（`tests/meta/safety.Tests.ps1` が、場所と照合を構文で確かめる） |
+| 16 | ダウンロードの印（Mark-of-the-Web）の解除 | 該当 0 件（[Mark-of-the-Web の扱い](disclosure.md#mark-of-the-web-の扱いtebunkobat)） | `scan 'Unblock-File','Zone\.Identifier','-Stream\b'` と `Select-String -Path .\tebunko.bat -Pattern 'Unblock-File'` |
 
 **レジストリの確認コマンド（6）**：.NET の型（`Microsoft.Win32.Registry`）・PowerShell のプロバイダー・COM（`WScript.Shell`）・WMI（`StdRegProv`）・`reg.exe` の書き方も見つける。パターンは `tools/script_rules.ps1` の `Registry` と同じ語の集まり（`|` を使わず、1 語ずつ別の文字列にして並べた）。
 
@@ -194,18 +195,19 @@ PDF は PowerShell だけで読み、外の部品・Office・外部プロセス�
 
 | 場面 | 操作 | 検知の件数（前 → 後） | Defender のイベント（前 → 後） |
 |---|---|---|---|
-| 1 | Mark-of-the-Web を付けた展開済みのフォルダの `tebunko.bat` から起動（画面が開くまで 15 秒待つ） | 0 → 0 | 0 → 0 |
+| 1 | 展開済みのフォルダの `tebunko.bat` から起動（画面が開くまで 15 秒待つ） | 0 → 0 | 0 → 0 |
 | 2 | インデックス作成（`.docx` `.pptx` `.xlsx` のほか、旧形式の `.xls` `.doc` `.ppt` を COM で 5 ファイル。失敗 0 件） | 0 → 0 | 0 → 0 |
 | 3 | 結果からフォルダを開く（`explorer.exe`）、`.ps1` をメモ帳で開く（`notepad.exe`） | 0 → 0 | 0 → 0 |
 | 4 | 単一 .ps1 版の起動とインデックス作成（`[scriptblock]::Create`・`[char]0xNNNN` の組み立てを含む） | 0 → 0 | 0 → 0 |
 | 5 | ［参照…］のフォルダ選択（`NonPublic` のリフレクション）を開く、キャンセルする、フォルダを選ぶ | 0 → 0 | 0 → 0 |
 
+- **場面 1 の記録**: 起動のときに Mark-of-the-Web を外していた版で、印を付けたフォルダから起動して数えた。今は、印が付いたままのフォルダからは起動しない（[Mark-of-the-Web の扱い](disclosure.md#mark-of-the-web-の扱いtebunkobat)）。流し直すときは、zip のプロパティで解除してから展開したフォルダを使う。
 - **4104（警告レベル）**: 場面 1 では、起動のたびに画面のプロセスが読み込んだスクリプト 28 件が記録された。画面を開くテストの一式（場面 2・5 を含む）でも、`scripts` のスクリプトの読み込みで 21 ファイル分が記録された。場面 4（単一 .ps1 版）は、起動から 20 秒で 350 件が警告レベルで記録された。うち 1 件が末尾の `[scriptblock]::Create` の行（2,277 文字）で、残りは本体のスクリプトの塊の記録である。Windows PowerShell 5.1 が `Add-Type`・`BindingFlags`・`NonPublic` などの語や、スクリプトブロックの生成を含むスクリプトを自動で記録するもので、検知や隔離ではない。`-EncodedCommand` の形の記録は出なかった。MDE の機械では、この記録を EDR が取り込んで警告にするかを比べる。
-- **高速化モジュールの DLL を入れた配布物**: GitHub Actions の実行機（Windows Server 2025）で確かめた。リアルタイム保護・振る舞い監視・ダウンロードしたファイルの検査を有効にし、無害な試験の文字列（EICAR）が止められることを先に見てから、下の 3 つの形で、画面の起動（DLL の読み込みまで）とインデックス作成（`.docx` `.pptx` `.xlsx` を DLL で読む）を行った。どれも検知の件数と Defender のイベントは増えず、配布物と入れた後のフォルダのスキャン（`MpCmdRun.exe -Scan`）も 0 件だった。
-  - 展開したファイルすべてに Mark-of-the-Web を付けた zip 版
+- **高速化モジュールの DLL を入れた配布物**: GitHub Actions の実行機（Windows Server 2025）で確かめた。リアルタイム保護・振る舞い監視・ダウンロードしたファイルの検査を有効にし、無害な試験の文字列（EICAR）が止められることを先に見てから、下の 3 つの形で `tebunko.bat`・`tebunko.exe` を起動した。印の無い 2 つの形では、画面の起動（DLL の読み込みまで）とインデックス作成（`.docx` `.pptx` `.xlsx` を DLL で読む）を行った。どれも検知の件数と Defender のイベントは増えず、配布物と入れた後のフォルダのスキャン（`MpCmdRun.exe -Scan`）も 0 件だった。
+  - 展開したファイルすべてに Mark-of-the-Web が付いた zip 版（画面は開かず、案内だけが出る。印は 1 件も外れない）
   - Mark-of-the-Web の無い zip 版
-  - Mark-of-the-Web を付けたインストーラーで入れたインストーラー版
-- **結論**: 今の起動のしかたは変えない。検知は出なかった。
+  - インストーラー版（Mark-of-the-Web を付けたインストーラーで入れたもの。入れたファイルに印は付かない）
+- **結論**: 検知は出なかった。`conhost.exe` から、窓を隠した `powershell.exe` を起動する形は変えない。
 
 ### 組織が許可するとき
 

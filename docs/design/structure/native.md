@@ -122,8 +122,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 | 読み取り専用＋MOTW に `Unblock-File` | — | `Unblock-File` はエラー無しで返るが印が残り、読めない |
 | WDAC（App Control for Business）でフォルダを拒む方針（2026-12-05。GitHub Actions の Windows Server 2025 の実行機。#393 の run 47385632909） | — | 読めない（0x800711C7。CodeIntegrity のイベント 3077・3033 が残る） |
 
-- 起動のときに `scripts\` 全体へ `Unblock-File` をかけている（`gui.ps1`・`tebunko.bat`）。DLL も含まれるので、EDR からは「Mark-of-the-Web を外して、署名の無い DLL を読み込む」形に見える（[開示事項](../../safety/disclosure.md#c-の部品dll)）。
-- 書けない置き場では起動時の `Unblock-File` が黙って効かないので、読み込みの失敗の理由（ブロックされている）をステータスバーとログに出す。
+- tebunko は印を外さない（[Mark-of-the-Web の扱い](../../safety/disclosure.md#mark-of-the-web-の扱いtebunkobat)）。DLL だけに印が付いているときは画面は開き、読み込みの失敗の理由（ブロックされている）をステータスバーとログに出す。
 - 共有に置くと、使っている全員のプロセスが DLL をロックするので、だれかが使っている間は同じ名前でビルドし直せない。
 - 冷えた状態の `LoadFrom` は平均 30 ms（13〜53 ms。2 回目 20 ms）。ARM64 の VM（Defender 以外のウイルス対策）で測った値。
 - x64・Defender ありでも、冷えた `LoadFrom` は約 20 ms（保護なし 20.0 ms・保護あり 20.2 ms・DLL のフォルダを除外 19.8 ms。温まった 2 回目は 8.2〜8.7 ms）で、保護の有無で差は無かった。型を引いてメソッドを 1 回呼ぶまでで約 33 ms、ビルドは約 250 ms（PoC #368。run 46910673433。Xeon 8370C・4 論理コア。EPYC 7763 ではないので時間は参考）。検索の 1 回目の時間には効かない。Defender が `LoadFrom` の時点で検査したか（書き込みの時点で済んでいたか）は見分けられない。

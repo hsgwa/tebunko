@@ -22,7 +22,34 @@ Describe "getStartupErrorMessage" -Tag Unit {
     ) {
         getStartupErrorMessage "壊れた" $File | Should -Be $Expected
     }
+
+    It "実行ポリシーで止まったときは、zip を解除してから展開し直す案内を添える" {
+        $message = getStartupErrorMessage "デジタル署名されていません" "C:\共有\営業部\startup_error.txt" $true
+        $message | Should -Be ("スクリプトの実行が制限されているため、tebunko を起動できませんでした。`nデジタル署名されていません`n`n" +
+            "一部のファイルに、ダウンロードの印が残っています。zip ファイルのプロパティで［ブロックの解除］（Windows 11 では［許可する］）にチェックを入れてから、展開し直してください。" +
+            "`n`n詳しい内容は startup_error.txt に残しています。")
+    }
 }
+
+Describe "isScriptBlockedError" -Tag Unit {
+    It "<case> は <expected>" -ForEach @(
+        @{ Case = "ファイルへの書き込みを断られた失敗"; Expected = $false; Action = { throw (New-Object System.UnauthorizedAccessException "アクセスが拒否されました") } }
+        @{ Case = "ふつうの失敗"; Expected = $false; Action = { throw "壊れた" } }
+        @{ Case = "実行ポリシーが止めた失敗"; Expected = $true; Action = { throw (New-Object System.Management.Automation.ErrorRecord((New-Object System.Management.Automation.PSSecurityException "x"), "UnauthorizedAccess", "SecurityError", $null)) } }
+    ) {
+        try { & $Action } catch { $err = $_ }
+        isScriptBlockedError $err | Should -Be $Expected
+    }
+
+    It "ダウンロードの印が付いたファイルの読み込みを RemoteSigned が止めた、本物の失敗を見分ける" {
+        $marked = Join-Path $TestDrive "marked.ps1"
+        Set-Content -LiteralPath $marked -Value "'動いた'" -Encoding UTF8
+        Set-Content -LiteralPath $marked -Stream "Zone.Identifier" -Value "[ZoneTransfer]`r`nZoneId=3"
+        $command = ". '$scriptsDir\tebunko\ui\startup_error_view.ps1'; try { . '$marked' } catch { isScriptBlockedError `$_ }"
+        (& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -Command $command) | Should -Be "True"
+    }
+}
+
 Describe "getExistingRecordFile" -Tag Unit {
     It "実際に書けたファイルだけを返す" {
         $file = Join-Path $TestDrive "exists.txt"

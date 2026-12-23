@@ -255,6 +255,25 @@ Describe "tebunko.bat の起動失敗の知らせ（scripts\tebunko\startup\）"
         (getLauncherOpenedTarget $tool) | Should -Be (Join-Path $tool.Root "startup_error.txt")
     }
 
+    It "ダウンロードの印（Mark-of-the-Web）が付いたままのファイルでは、印を外さずに止まり、zip を許可してから展開し直す案内を示す" {
+        $tool = newLauncherTool
+        # 起動してしまったらファイルを書く、偽の gui.ps1
+        $started = Join-Path $tool.Temp "gui_started.txt"
+        setFakeGui $tool "Set-Content -LiteralPath '$started' -Value 'started'"
+        Set-Content -LiteralPath $tool.Gui -Stream "Zone.Identifier" -Value "[ZoneTransfer]`r`nZoneId=3"
+        $script = buildLauncherScript $tool
+        $process = invokeLauncher $tool $script -ExecutionPolicy "RemoteSigned"
+
+        $process.ExitCode | Should -Be 0
+        Test-Path -LiteralPath $started | Should -Be $false
+        @(Get-Item -LiteralPath $tool.Gui -Stream "Zone.Identifier" -ErrorAction SilentlyContinue).Count | Should -Be 1
+        $record = (getLauncherRecord $tool) -join "`n"
+        $record | Should -Match "スクリプトの実行が制限されている"
+        $record | Should -Match "展開する前に、zip ファイルのプロパティ"
+        $record | Should -Match "［許可する］"
+        (getLauncherOpenedTarget $tool) | Should -Be (Join-Path $tool.Root "startup_error.txt")
+    }
+
     It "<name>" -TestCases @(
         @{ name = "gui.ps1 が無いと「ファイルが足りない」の文言"; hasGui = $false; guiContent = ""; languageMode = ""; expect = "ファイルが足りない" }
         @{ name = "制限言語モードでも gui.ps1 が無ければ、許可の相談ではなく「ファイルが足りない」の文言"; hasGui = $false; guiContent = ""; languageMode = "ConstrainedLanguage"; expect = "ファイルが足りない" }
@@ -385,16 +404,15 @@ Describe "tebunko.bat の書式（ASCII・CRLF・PowerShell の場所・外部�
     }
 
     It "set ""PSCMD=...""（意味のまとまりごと）を順につなぐと、想定した -Command の中身とちょうど一致する" {
-        # bat の 6 つの rem（準備・印の解除・try で gui.ps1・catch で理由の選び方・記録の中身・
+        # bat の 5 つの rem（準備・try で gui.ps1・catch で理由の選び方・記録の中身・
         # 記録の書き込みと表示）と同じ区切りで書く。ここが変わったら、この期待値も同じ PR で直す
         $step1Prepare = "`$opener='notepad.exe';`$root=`$env:TEBUNKO_ROOT;`$startup=Join-Path `$root 'scripts\tebunko\startup';`$gui=Join-Path `$root 'scripts\tebunko\gui.ps1';"
-        $step2Unblock = "Get-ChildItem -LiteralPath (Join-Path `$root 'scripts') -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue; "
-        $step3TryGui = "try { & ([System.Management.Automation.WildcardPattern]::Escape(`$gui.Replace('``','````'))) } catch { `$err = `$_; "
-        $step4PickReason = "if (-not (Test-Path -LiteralPath `$gui)) { `$reason = Join-Path `$startup 'missing_files.txt' } elseif (`$ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { `$reason = Join-Path `$startup 'constrained_language.txt' } elseif (`$err.FullyQualifiedErrorId -like 'UnauthorizedAccess*') { `$reason = Join-Path `$startup 'execution_policy.txt' } else { `$reason = Join-Path `$startup 'failed.txt' }; `$reasonLines = @(if (Test-Path -LiteralPath `$reason) { Get-Content -LiteralPath `$reason -Encoding UTF8 } else { @('tebunko could not start.') }); "
-        $step5Detail = "`$detailLines = @(('==== {0} startup ====' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')), ('Tool: {0}' -f `$root), ('LanguageMode: {0}' -f `$ExecutionContext.SessionState.LanguageMode), ('PSVersion: {0}' -f `$PSVersionTable.PSVersion), (Get-ExecutionPolicy -List | Out-String), ('{0}' -f `$err.Exception.Message)); `$allLines = `$reasonLines + '' + `$detailLines; "
-        $step6WriteShow = "`$openTarget = `$reason; `$candidate = Join-Path `$root 'startup_error.txt'; try { Set-Content -LiteralPath `$candidate -Value `$allLines -Encoding UTF8 -ErrorAction Stop; `$openTarget = `$candidate } catch { }; & `$opener `$openTarget }"
+        $step2TryGui = "try { & ([System.Management.Automation.WildcardPattern]::Escape(`$gui.Replace('``','````'))) } catch { `$err = `$_; "
+        $step3PickReason = "if (-not (Test-Path -LiteralPath `$gui)) { `$reason = Join-Path `$startup 'missing_files.txt' } elseif (`$ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { `$reason = Join-Path `$startup 'constrained_language.txt' } elseif (`$err.FullyQualifiedErrorId -like 'UnauthorizedAccess*') { `$reason = Join-Path `$startup 'execution_policy.txt' } else { `$reason = Join-Path `$startup 'failed.txt' }; `$reasonLines = @(if (Test-Path -LiteralPath `$reason) { Get-Content -LiteralPath `$reason -Encoding UTF8 } else { @('tebunko could not start.') }); "
+        $step4Detail = "`$detailLines = @(('==== {0} startup ====' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')), ('Tool: {0}' -f `$root), ('LanguageMode: {0}' -f `$ExecutionContext.SessionState.LanguageMode), ('PSVersion: {0}' -f `$PSVersionTable.PSVersion), (Get-ExecutionPolicy -List | Out-String), ('{0}' -f `$err.Exception.Message)); `$allLines = `$reasonLines + '' + `$detailLines; "
+        $step5WriteShow = "`$openTarget = `$reason; `$candidate = Join-Path `$root 'startup_error.txt'; try { Set-Content -LiteralPath `$candidate -Value `$allLines -Encoding UTF8 -ErrorAction Stop; `$openTarget = `$candidate } catch { }; & `$opener `$openTarget }"
 
-        $expected = $step1Prepare + $step2Unblock + $step3TryGui + $step4PickReason + $step5Detail + $step6WriteShow
+        $expected = $step1Prepare + $step2TryGui + $step3PickReason + $step4Detail + $step5WriteShow
         $script:launcherCommand | Should -Be $expected
     }
 }

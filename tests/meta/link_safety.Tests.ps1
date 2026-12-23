@@ -17,7 +17,6 @@ BeforeAll {
 
     # 許した関数: File（scripts からの相対パス。/ 区切り）・Function（関数・メソッドの名前。関数の外は空）・Reason（リンクを辿っても安全な理由）
     ${linkSafetyAllowed} = @(
-        @{ File = "tebunko/gui.ps1"; Function = ""; Reason = "起動時に配布物のフォルダのファイルのブロックを外す（ファイルの属性の書き換え）。配布物のフォルダの中にリンクを置かない前提で、取り込み対象のファイルには届かない" }
         @{ File = "tebunko/core/workspace.ps1"; Function = "getLegacyIndexState"; Reason = "前の版のインデックスがあるかを調べる読み取りだけ。ファイルの有無しか見ない" }
         @{ File = "tebunko/index/content_index_store.ps1"; Function = "findContentIndexFiles"; Reason = "本文インデックスのファイルを探す読み取りだけ（インデックスの置き場の中を探し、取り込み対象のファイルは見ない）" }
         @{ File = "tebunko/index/content_index_store.ps1"; Function = "findIndexFoldersWithBooks"; Reason = "インデックスの置き場の中で、元のファイルごとの TSV のフォルダを探す。結果は本文インデックスのファイルへのまとめ直し（書き込み）に渡るが、書くのは置き場の中のフォルダで、置き場にリンクを置かない前提" }

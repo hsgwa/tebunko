@@ -110,12 +110,12 @@ Describe "失敗の扱い" -Tag Meta {
 
     It "何も残さない catch を増やさない" {
         $catches = @(findGuiSilentCatches (getStructure))
-        $catches.Count | Should -Be 48 -Because (getBaselineReason "catch は、投げ直す・知らせる・理由を値で返す、のどれかにする（Write-Verbose・Write-Debug はどこにも出ない）" $catches)
+        $catches.Count | Should -Be 47 -Because (getBaselineReason "catch は、投げ直す・知らせる・理由を値で返す、のどれかにする（Write-Verbose・Write-Debug はどこにも出ない）" $catches)
     }
 
     It "-ErrorAction SilentlyContinue・Ignore を増やさない" {
         $commands = @(findGuiSilencedErrorActions (getStructure))
-        $commands.Count | Should -Be 8 -Because (getBaselineReason "失敗を黙って捨てる書き方は、理由のある所だけにする" $commands)
+        $commands.Count | Should -Be 5 -Because (getBaselineReason "失敗を黙って捨てる書き方は、理由のある所だけにする" $commands)
     }
 
     It "reportUnexpectedError の外で showErrorDialog を呼ばない" {

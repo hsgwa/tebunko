@@ -88,7 +88,7 @@ function reportStartupFailure {
         closeSplash
     }
     try {
-        [System.Windows.MessageBox]::Show((getStartupErrorMessage $err.Exception.Message $recordFile), ${appTitle}, "OK", "Error") | Out-Null
+        [System.Windows.MessageBox]::Show((getStartupErrorMessage $err.Exception.Message $recordFile (isScriptBlockedError $err)), ${appTitle}, "OK", "Error") | Out-Null
         return 1
     } catch {
         throw $err

@@ -63,6 +63,8 @@ $script:bannedCodePatterns = [ordered]@{
     PrivilegeService     = 'Set-Acl|icacls|schtasks|New-Service|Start-Service|(?<![\w.-])sc\.exe|-Verb\s+RunAs'
     ExecutionPolicySet   = 'Set-ExecutionPolicy'
     ExecutionPolicyBypass = 'ExecutionPolicy\s+Bypass'
+    # ダウンロードの印（Mark-of-the-Web）を外すこと。印は代替ストリームなので、ストリームを名指しするコマンド（-Stream）も止める。印を外すかは利用者が決める（docs/safety/disclosure.md「Mark-of-the-Web の扱い」）
+    MarkOfTheWeb         = 'Unblock-File|Zone\.Identifier|-Stream\b'
     Credential           = 'Get-Credential|ConvertTo-SecureString|PSCredential'
     WeakHash             = 'MD5|SHA1|RIPEMD|SHA(256|384|512)Managed|HashAlgorithm\]::Create'
     Remote               = 'Invoke-Command|New-PSSession|Enter-PSSession|WinRM'
