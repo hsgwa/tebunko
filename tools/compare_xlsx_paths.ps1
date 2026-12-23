@@ -5,7 +5,7 @@
 # 2 つの道:
 #   今の道 … 今の取り込み（extractWorkbook。Excel のテキスト保存（Local を付ける）→ formatTsv）。Excel は自分で 1 本起動し、終わりにそれだけを止める
 #            （office_app.ps1 の getApp・stopAllApps。1 冊の制限時間は取り込みと同じ見張りで止める）
-#   C# の道 … C# の部品のブックの読み手（readNativeXlsx。取り込みと同じ画面の表示の字の型）。C# が読まずに Excel に回すと決めたブックは、今の道で読まずに理由だけを数える
+#   C# の道 … C# の部品のブックの読み手（readNativeXlsx。取り込みと同じ地域の設定の名前で読む）。C# が読まずに Excel に回すと決めたブックは、今の道で読まずに理由だけを数える
 # 両方で読めたブックは、シートごと・セルごとに字を比べる。ブックは作業フォルダ（%TEMP% の下）にコピーしてから読み、元のファイルには触らない。
 #
 # 記録（-Out）に書くのは件数だけ（項目・ブック・セル・ミリ秒の 4 列の TSV）。セルの値・ファイル名・フォルダ名・パス・シート名・
@@ -368,7 +368,7 @@ function invokeShadowBook {
         # 取り込みと同じ上限・地域の設定の名前・決め方（getXlsxNativeReadLimits・getXlsxNativeCultureName・getXlsxNativeRoute）で、C# で読むか Excel に回すかを決める
         $limits = getXlsxNativeReadLimits
         $culture = getXlsxNativeCultureName ([System.Globalization.CultureInfo]::CurrentCulture)
-        $native = readNativeXlsx $core $copyPath $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -display -cultureName $culture -textMaxChars $limits.TextMaxChars
+        $native = readNativeXlsx $core $copyPath $limits.PartMaxBytes $limits.TotalMaxBytes $script:xmlMaxDepth -cultureName $culture -textMaxChars $limits.TextMaxChars
     } catch {
         addShadowCount $counts "C# の道:例外:$($_.Exception.GetBaseException().GetType().Name)"
         return $counts

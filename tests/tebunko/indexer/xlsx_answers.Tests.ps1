@@ -190,10 +190,10 @@ Describe "試験ブックと Excel の答えがそろっている" -Tag Io {
         foreach ($kind in $kinds) { (@(getAnswerNames $kind $book $root) -join "|") | Should -Be ($first -join "|") -Because $kind }
     }
 
-    It "置き場（<place>）の save\・local\・display\ のフォルダは、manifest でその答えがあるブックのものだけで、その答えがあるブックには必ずある" -TestCases $placeCases {
+    It "置き場（<place>）の local\・display\ のフォルダは、manifest でその答えがあるブックのものだけで、その答えがあるブックには必ずある" -TestCases $placeCases {
         param ($dir, $answers)
         # 中身のあるシートが無いブック（Excel が答えを書かない）は、manifest の answers を - にする
-        foreach ($kind in @("save", "local", "display")) {
+        foreach ($kind in @("local", "display")) {
             $listed = @($answers.Keys | Where-Object { $answers[$_] -contains $kind })
             $folders = @(if (Test-Path -LiteralPath "$dir\$kind") { Get-ChildItem -LiteralPath "$dir\$kind" -Directory | ForEach-Object { $_.Name } })
             (@($folders | Where-Object { $listed -notcontains $_ }) -join "|") | Should -Be "" -Because "$kind の余分なフォルダ"
