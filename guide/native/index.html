@@ -4769,7 +4769,7 @@
 版の印（ソースの SHA-256）: &lt;64 文字&gt;
 DLL の SHA-256: &lt;64 文字&gt;
 </code></pre></div>
-<p>同じソースからビルドしても、DLL のバイト列は毎回少し違います（この <code>csc.exe</code> には、同じバイト列を作る指定が無いため）。DLL には、ソースのハッシュを版の印として書き込みます。tebunko は読み込む前にこの印を読み、今のソースと同じときだけ使います。印は「古い DLL と組み合わさらない」ための印で、改ざんの確かめではありません。</p>
+<p>同じソースを同じ版の <code>csc.exe</code> でビルドすると、バイト単位で同じ DLL になります（<code>csc.exe</code> がビルドのたびに変える値を、<code>build.ps1</code> が決まった値に書き換えます）。Windows や .NET Framework の更新で <code>csc.exe</code> の版が違うと、DLL も違うことがあります。DLL には、ソースのハッシュを版の印として書き込みます。tebunko は読み込む前にこの印を読み、今のソースと同じときだけ使います。印は「古い DLL と組み合わさらない」ための印で、改ざんの確かめではありません。</p>
 <p>ビルドしたら、起動して確かめます。起動すると、そのフォルダに設定ファイル（<code>setting.config</code>）などが作られるので、確かめはフォルダの写しで行います（写しを別のフォルダに作り、その <code>tebunko.bat</code> で起動する）。ステータスバーの右に知らせが出なければ、DLL を読み込めています（制限言語モードの PC では、DLL を使わず、知らせも出ません）。はっきり確かめるには、画面左下の［バージョン情報］を開きます。「高速化モジュール：」の行に <code>有効（版 &lt;12 文字&gt;）</code> と出れば使えています。版の 12 文字は、<code>build.ps1</code> が出す版の印（ソースの SHA-256）の先頭と同じです。</p>
 <h2 id="3-zip-版として配る">3. zip 版として配る<a class="headerlink" href="#3-zip-版として配る" title="Permanent link">&para;</a></h2>
 <p>DLL を置いたフォルダ（<code>tebunko.bat</code>・<code>scripts\</code>・<code>README.md</code>・<code>LICENSE</code>・<code>VERSION.txt</code>）を、そのまま社内に配ります。zip にまとめて配るか、共有フォルダに置きます。</p>
@@ -4936,6 +4936,11 @@ DLL の SHA-256: &lt;64 文字&gt;
 <td>ビルドの途中でソースが変わった</td>
 <td>もう一度実行します</td>
 </tr>
+<tr>
+<td><code>作った DLL のモジュールの GUID の場所を決められません</code>・<code>作った DLL の日時の場所を決められません</code></td>
+<td>この PC の <code>csc.exe</code> が、想定と違う形の DLL を作った</td>
+<td>別の Windows の PC でビルドします。それでも出るときは、出力を添えて <a href="https://github.com/hsgwa/tebunko/issues">報告</a> してください</td>
+</tr>
 </tbody>
 </table>
 <h2 id="共有フォルダに置くとき">共有フォルダに置くとき<a class="headerlink" href="#共有フォルダに置くとき" title="Permanent link">&para;</a></h2>
@@ -5020,7 +5025,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 <ul>
 <li><strong>AppLocker では、DLL の許可の規則は要りません（評価されません）。</strong> AppLocker の DLL の規則は、.NET のアセンブリの読み込み（PowerShell の <code>LoadFrom</code>）を見ません。許可の規則（パス・ハッシュ）を入れても、入れずに不許可にしても、DLL のイベントは 1 件も残らず、DLL は読まれます（同じ置き場に置いた Windows の DLL は止まる）。tebunko が回避しているのではなく、AppLocker の DLL の規則の範囲の外です。FullLanguage で許可したスクリプトは任意の .NET のコードを読み込めるので、DLL を使うかどうかは、スクリプトの許可の規則（tebunko のフォルダが FullLanguage で動くか）で決まります。</li>
 <li><strong>DLL を止めたいときは、WDAC を使うか、DLL を置かずに配ります。</strong> AppLocker の DLL の規則では止まりません。</li>
-<li>WDAC で許可の方針（許可した物だけを通す方針）を使うときは、DLL をパスかハッシュの規則で許可します（DLL には署名が無いので、発行元の規則は使えません。ハッシュの規則は、ビルドし直すたびに作り直しが要ります。同じソースからでも DLL のバイト列は毎回違うため）。この形は確かめていません。そのような方針では、許可していないスクリプトを PowerShell が制限言語モードで動かすので、tebunko のスクリプトも許可が要ります。</li>
+<li>WDAC で許可の方針（許可した物だけを通す方針）を使うときは、DLL をパスかハッシュの規則で許可します（DLL には署名が無いので、発行元の規則は使えません。ハッシュの規則は、版を上げたときのように DLL の中身が変わるたびに、作り直しが要ります）。この形は確かめていません。そのような方針では、許可していないスクリプトを PowerShell が制限言語モードで動かすので、tebunko のスクリプトも許可が要ります。</li>
 <li>確かめていないもの: WDAC の許可した物だけを通す方針（実行機そのものを止めるため入れられない）と、WDAC で強制した制限言語モード（すべてを許す方針に足したパスの拒否の規則は、スクリプトには効かなかった）、Windows 10・11 の PC、ドメインのグループポリシーで配った方針、EDR。</li>
 </ul>
 <h2 id="カタログとハッシュの一覧の扱い">カタログとハッシュの一覧の扱い<a class="headerlink" href="#カタログとハッシュの一覧の扱い" title="Permanent link">&para;</a></h2>

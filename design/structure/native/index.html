@@ -5012,12 +5012,13 @@
 <p><strong>具体的な形:</strong></p>
 <ul>
 <li>ソース: <code>scripts/native/*.cs</code>（配布物に入る）。C# 5 の範囲で書く。</li>
-<li>ビルド: <code>scripts/native/build.ps1</code> が、.NET Framework 4 の <code>csc.exe</code>（<code>RuntimeEnvironment.GetRuntimeDirectory()</code> の下）を <code>-noconfig -target:library -optimize+ -warnaserror+ -codepage:65001 -langversion:5</code> で呼ぶ。参照は .NET Framework の標準のアセンブリ（<code>System.dll</code>・<code>System.Core.dll</code>・<code>System.Xml.dll</code>・<code>System.IO.Compression.dll</code>。後の 2 つは Word・PowerPoint の読み手が ZIP と XML を読むため）だけ。版の印を書く一時のソース（<code>AssemblyMark.cs</code>）は置き場の <code>obj\</code> に作って消す（ソースのフォルダの <code>*.cs</code> に混ぜない）。作った後に印を読み直して確かめる。前例は <code>tools/new_installer.ps1</code>（同じ <code>csc.exe</code> で起動口の exe を作る）。</li>
+<li>ビルド: <code>scripts/native/build.ps1</code> が、.NET Framework 4 の <code>csc.exe</code>（<code>RuntimeEnvironment.GetRuntimeDirectory()</code> の下）を <code>-noconfig -target:library -optimize+ -warnaserror+ -codepage:65001 -langversion:5</code> で呼ぶ。参照は .NET Framework の標準のアセンブリ（<code>System.dll</code>・<code>System.Core.dll</code>・<code>System.Xml.dll</code>・<code>System.IO.Compression.dll</code>。後の 2 つは Word・PowerPoint の読み手が ZIP と XML を読むため）だけ。版の印を書く一時のソース（<code>AssemblyMark.cs</code>）と、できたばかりの DLL は置き場の <code>obj\</code> に作って消す（ソースのフォルダの <code>*.cs</code> に混ぜない）。DLL は、印を読み直して確かめてから置き場に写す（失敗したときは、置き場の前の DLL を変えない）。前例は <code>tools/new_installer.ps1</code>（同じ <code>csc.exe</code> で起動口の exe を作る）。</li>
 <li>版の印: <code>build.ps1</code> が、ソース全部の SHA-256 を <code>AssemblyInformationalVersion</code> として書き込む。ソースは <code>scripts/native/</code> の直下の <code>*.cs</code> で、名前の序数の順に「名前・0x00・中身・0x00」をつないでハッシュする（<code>native.ps1</code> の <code>getNativeSourceHash</code>。ビルドと読み込みで同じ関数を使う）。<code>AssemblyFileVersion</code> は数字の形（<code>&lt;口の版&gt;.0.0.0</code>）で書く（書かないと 0.0.0.0 になる）。<code>getNativeCore</code> は <code>FileVersionInfo</code> の ProductVersion でこれを読み、今のソースの値と比べる。ProductVersion は DLL を読み込まずに読める（UNC の置き場でも）。</li>
 <li>数字の形でない <code>AssemblyInformationalVersion</code> を書いても、警告 CS1607 は出ない（出るのは <code>AssemblyFileVersion</code> が数字の形でないときだけ。試作で確かめた）。<code>-warnaserror+</code> のままビルドできる。</li>
 <li>ハッシュは、禁止の語（<code>tools/script_rules.ps1</code> の WeakHash。SHA256Managed を禁じる）に当たらない方法で求める（今の決まりどおり CryptoServiceProvider）。</li>
 <li>版の印は「古い DLL と組み合わさらない」ための印で、「改ざんされていない」ことの確かめにはならない。文書でそう書かない。</li>
-<li>DLL の名前は固定（<code>tebunko.core.dll</code>）で、置き場は <code>scripts\native\</code>（<code>.gitignore</code> でコミットしない）。tebunko の動作中は DLL がロックされるので、<code>build.ps1</code> は「tebunko を閉じてから実行する」と言って止まる。読み込みを断られた DLL（MOTW 付きなど）も、プロセスが終わるまでロックされる（試作で確かめた）。読み込み中の DLL は上書き・削除できない（ビルドは CS0016 で止まる）が、名前の変更はできる。使っている人がいても入れ替えたいときは、名前を変えてから作る形も取れる（古い名前の片付けが要る）。</li>
+<li>同じバイト列: この <code>csc.exe</code> には <code>/deterministic</code> が無く、ビルドのたびに変わる値を 3 か所に書く（PE の見出しの日時・モジュールの GUID（MVID）・その GUID を名前に含む型 <code>&lt;PrivateImplementationDetails&gt;{…}</code>）。<code>build.ps1</code> の <code>setNativeFixedIds</code> が、ビルドした後に、日時を固定の値、GUID をソースのハッシュの先頭 16 バイトに書き換える。同じソース・同じ版の <code>csc.exe</code> なら、バイト単位で同じ DLL になる（<code>tests/tebunko/core/native.Tests.ps1</code>）。配った DLL を、ソースからビルドし直して確かめられるようにするため。場所を 1 つに決められないときは、書き換えずに止まる。<code>csc.exe</code> の版が違うときに同じになるとは言えない。</li>
+<li>DLL の名前は固定（<code>tebunko.core.dll</code>）で、置き場は <code>scripts\native\</code>（<code>.gitignore</code> でコミットしない）。tebunko の動作中は DLL がロックされるので、<code>build.ps1</code> は「tebunko を閉じてから実行する」と言って止まる。読み込みを断られた DLL（MOTW 付きなど）も、プロセスが終わるまでロックされる（試作で確かめた）。読み込み中の DLL は上書き・削除できない（<code>build.ps1</code> は、始める前に確かめて止まる）が、名前の変更はできる。使っている人がいても入れ替えたいときは、名前を変えてから作る形も取れる（古い名前の片付けが要る）。</li>
 </ul>
 <p><strong>導入（決まったこと）:</strong></p>
 <ul>
@@ -5038,7 +5039,7 @@
 </ul>
 <p><strong>課題:</strong></p>
 <ul>
-<li>この <code>csc.exe</code> には <code>/deterministic</code> が無い。同じソースからバイト単位で同じ DLL はできない。「同じ DLL」はソースのハッシュで代える（<a href="#未決">未決</a>）。</li>
+<li><code>csc.exe</code> の版が違うと、同じソースからでも DLL のバイト列が違いうる。tebunko が「今のソースの DLL か」を見るのは、バイト列ではなくソースのハッシュ（版の印）である。</li>
 <li>C# 5 までなので、新しい書き方が使えない。<code>Span</code> も無い。</li>
 <li>版を上げるたびにビルドし直す必要がある。し直すまでは PowerShell の経路で動く（DLL が置いてあるのに古いことを、ステータスバーに出す）。</li>
 <li>決まりの確かめ: <code>tests/meta/safety.Tests.ps1</code> が、コンパイラ（<code>csc.exe</code>）を呼ぶのは <code>scripts/</code> の中では <code>build.ps1</code> だけ（<code>tools/new_installer.ps1</code> は配布物の外）、アセンブリを読み込むのは <code>native.ps1</code> の <code>LoadFrom</code> の 1 か所だけ、C# のソースに禁止の語が無いことを確かめる。<code>build.ps1</code> は、起動口からたどれる検査と単一 .ps1 化の決まりの対象の外（管理者が直接動かす台本のため）。公式の zip に <code>.dll</code>・<code>.exe</code> があると、<code>tools/check_release_package.ps1</code> が止める。</li>
@@ -5962,22 +5963,7 @@
 </tbody>
 </table>
 <h3 id="未決">未決<a class="headerlink" href="#未決" title="Permanent link">&para;</a></h3>
-<table>
-<thead>
-<tr>
-<th>決めること</th>
-<th>選択肢と良し悪し</th>
-<th>いつまでに</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>「同じ DLL」を、バイト単位の一致ではなくソースのハッシュで代えてよいか</td>
-<td>バイト単位で同じにはできない（<code>csc.exe</code> に <code>/deterministic</code> が無い）。土台はソースのハッシュで代える形で入れた（仮）</td>
-<td>部品を C# に切り替える前</td>
-</tr>
-</tbody>
-</table>
+<p>今は無い。</p>
 
 
 
