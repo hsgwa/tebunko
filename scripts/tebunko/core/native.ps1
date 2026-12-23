@@ -223,6 +223,9 @@ function newNativeCore {
         GramQuery = [Tebunko.Native.GramQuery]
         # .xlsx のブックの読み手（scripts\native\XlsxReader.cs。readNativeXlsx。取り込みの readWorkbookWithNative が呼ぶ）
         XlsxReader = [Tebunko.Native.XlsxReader]
+        # 結果の表の見出し分け（scripts\native\ResultGroups.cs。newNativeResultGrouping・groupNativeHits）。FileGroup は、表の見出しの型
+        ResultGrouper = [Tebunko.Native.ResultGrouper]
+        FileGroup = [Tebunko.Native.FileGroup]
     }
 }
 
@@ -358,6 +361,16 @@ function getNativeCore {
     return $script:nativeCoreState.Core
 }
 
+function getDecidedNativeCore {
+    # もう決めてある C# の部品を返す。まだ決めていなければ、決めずに $null を返す。
+    # 画面のスレッドはこれを使う（ソースのハッシュ・DLL の読み込みを画面のスレッドでしない。決めるのは起動時の裏の仕事
+    # （ui/shell/status_bar.ps1 の startNativeStatusCheck）で、結果を importNativeCoreState で受け取る）
+    if ($null -eq $script:nativeCoreState -or $script:nativeCoreDisabled) {
+        return $null
+    }
+    return $script:nativeCoreState.Core
+}
+
 function exportNativeCoreState {
     # 司令が決めた結果を、作業スレッドへ渡す形にする（作業スレッドは importNativeCoreState で受け取り、決め直さない）。まだ決めていなければ、ここで決める
     [void](getNativeCore)
@@ -470,6 +483,44 @@ function readNativeXlsx {
         Done = $result.Done; Reason = [string]$result.Reason; Sheets = $sheets.ToArray(); NeedsObjectReader = $result.NeedsObjectReader
         Cells = $result.Cells; VolatileCells = $result.VolatileCells; ForeignCalc = $result.ForeignCalc; ConditionalNumberFormat = $result.ConditionalNumberFormat
     }
+}
+
+function newNativeResultGrouping {
+    # C# の部品でヒットを見出しに分ける頼み（scripts\native\ResultGroups.cs）を作る。検索ごとに 1 つ作り、groupNativeHits に続けて渡す。
+    #   core  : getNativeCore の結果
+    #   fields: 頼み（ResultGroupRequest）の項目の名前 → 値（Contract・Queue・Limit・ExpandNew・ExpandRowLimit を除く。作るのは呼ぶ側の newResultGrouping）
+    param (
+        $core,
+        [hashtable]$fields
+    )
+
+    $request = New-Object Tebunko.Native.ResultGroupRequest
+    $request.Contract = $core.Contract
+    foreach ($name in $fields.Keys) {
+        $request.$name = $fields[$name]
+    }
+    return @{ Grouper = $core.ResultGrouper; NewGroup = $core.FileGroup; Request = $request }
+}
+
+function groupNativeHits {
+    # 受け渡しの列 queue の先頭から、ヒットを limit 件まで取り出して見出しに足す。C# の答え（ResultGroupAnswer。Taken・NeedsScript・Expanded と、
+    # 覚えに無い拡張子・場所の UnknownKind・UnknownPlace）を返す。呼ぶ側は、覚え（grouping の Request の Kinds・Places）に足してもう一度呼ぶ
+    #   grouping: newNativeResultGrouping の結果。expandNew・expandRowLimit: 新しい見出しを開いておくかと、そのときの行の上限
+    param (
+        [hashtable]$grouping,
+        $queue,
+        [int]$limit,
+        [bool]$expandNew,
+        [int]$expandRowLimit
+    )
+
+    $request = $grouping.Request
+    $request.Queue = $queue
+    $request.Limit = $limit
+    $request.ExpandNew = $expandNew
+    $request.ExpandRowLimit = $expandRowLimit
+    $grouper = $grouping.Grouper
+    return $grouper::Group($request)
 }
 
 function getNativeCoreStatus {

@@ -14,6 +14,7 @@ $script:resultItems = New-Object 'System.Collections.ObjectModel.ObservableColle
 $script:traits = newNameTable     # 行の種類の判定（ファイルの種類・テキストか・セル番地つきの場所か）を、ファイルと場所ごとに覚えておく
 $script:places = newNameTable     # 場所の表示（describePlace）を、ファイルの種類と場所ごとに覚えておく
 $script:fileKinds = newNameTable  # ファイルの種類（getContentIndexFileKind）を、拡張子（最後の . から後ろ）ごとに覚えておく
+$script:resultGrouping = $null   # C# の部品でヒットを見出しに分ける頼み（newResultGrouping。部品を使わない検索では $null）
 $script:rowWord = ""             # 表の行の強調に使う検索ワードと正規表現（startSearch が setRowPattern で決める）
 $script:rowPattern = $null
 $script:expandNew = $false       # 検索中に新しく見つかったファイルを開いておくか（［すべて開く］を押したら $true）
@@ -23,6 +24,8 @@ $ui.ResultGrid.ItemsSource = $script:resultItems
 
 # 見出しの下の行をこの数より多く出し入れするときは、1 件ずつ入れずに表を作り直す（1 件ずつだと画面の更新が重い）
 ${rebuildThreshold} = 200
+# C# の部品に 1 回で頼むヒットの数（1 回の時間を確かめる間隔）
+${resultGroupChunk} = 200
 # 絞り込みで見出しを回す仕事（resultTable）の、1 回の OnItem で回す見出しの数。1 件ずつ呼ぶと、呼び出しだけで 1 件 50 マイクロ秒ほどかかる
 $script:resultTableChunkSize = 200
 
@@ -42,12 +45,82 @@ function clearResults {
     $script:places = newNameTable
     $script:traits = newNameTable
     $script:fileKinds = newNameTable
+    # 見出しの型（PowerShell か C# か）は検索ごとに決める（1 つの検索の中では混ぜない）
+    $script:resultGrouping = newResultGrouping
     $script:rowWord = $word
     $script:rowPattern = $pattern
     $script:expandNew = $false
     $script:expandRowLimit = 0
     $script:resultSort = $null
     setResultItems (New-Object 'System.Collections.Generic.List[object]')
+}
+
+function newResultGrouping {
+    # C# の部品（T7。scripts\native\ResultGroups.cs）でヒットを見出しに分ける頼みを作る。部品が使えない・起動時の裏の仕事がまだ決めていなければ
+    # $null（PowerShell の道で分ける。結果は同じ）
+    $core = getDecidedNativeCore
+    if ($null -eq $core) {
+        return $null
+    }
+    return newNativeResultGrouping $core @{
+        Groups = $script:fileGroups; Order = $script:groupList; Dirty = $script:dirtyGroups
+        DisplayControlPattern = ${displayControlRegex}.ToString(); DisplayReplacement = [string][char]0xFFFD
+        LocationsFormat = ${fileLocationsFormat}; PrefixFormat = ${fileLocationPrefixFormat}
+    }
+}
+
+function groupQueuedHits {
+    # 受け渡しの列 queue のヒットを、C# の部品で見出しに分ける（pumpSearch の 1 回の時間 budget（ミリ秒。elapsed で測る）の中で、resultGroupChunk 件ずつ）。
+    # 列が空になったか時間を使い切ったら $true。部品を使わない検索のときと、部品の受け持たない形が
+    # 列の先頭に来たときは $false（残りは呼ぶ側が PowerShell で分ける）
+    param (
+        $queue,
+        [System.Diagnostics.Stopwatch]$elapsed,
+        [int]$budget
+    )
+
+    if ($null -eq $script:resultGrouping) {
+        return $false
+    }
+    while ($elapsed.ElapsedMilliseconds -lt $budget) {
+        $answer = groupNativeHits $script:resultGrouping $queue ${resultGroupChunk} $script:expandNew $script:expandRowLimit
+        $script:hitCount += $answer.Taken
+        if ($null -ne $answer.Expanded) {
+            # 開いている見出し（［すべて開く］の間）の行は、この回の時間の中で作る（pumpSearch と同じ）
+            ensureDisplayRows $answer.Expanded
+        }
+        if ($answer.NeedsScript) {
+            return $false
+        }
+        if ($null -ne $answer.UnknownKind -or $null -ne $answer.UnknownPlace) {
+            addResultGroupingName $queue $answer
+        } elseif ($answer.Taken -eq 0) {
+            break
+        }
+    }
+    return $true
+}
+
+function addResultGroupingName {
+    # C# の部品の答え answer にある、覚えに無い拡張子の種類・場所の表記を求めて、頼みの覚えに足す。
+    # 求められなければ、その 1 件を列から捨てて例外を出す（残すと、次の回も同じ所で止まり、検索が終わらない）
+    param (
+        $queue,
+        $answer
+    )
+
+    $request = $script:resultGrouping.Request
+    try {
+        if ($null -ne $answer.UnknownKind) {
+            $request.Kinds[$answer.UnknownKind] = getContentIndexFileKind $answer.Book
+        } else {
+            $request.Places[$answer.UnknownPlace] = (getPlace $answer.Book $answer.Location $answer.Kind).Place
+        }
+    } catch {
+        $dropped = $null
+        [void]$queue.TryDequeue([ref]$dropped)
+        throw
+    }
 }
 
 function newFileGroup {
@@ -59,7 +132,7 @@ function newFileGroup {
         [string]$book
     )
 
-    $group = [FileGroup]::new()
+    $group = if ($null -ne $script:resultGrouping) { $script:resultGrouping.NewGroup::new() } else { [FileGroup]::new() }
     $group.Order = $script:groupList.Count
     $group.Book = $book
     $group.RelDir = $relDir
@@ -137,7 +210,7 @@ function addFileGroupLocation {
     # 見出しに、そのファイルで初めてヒットした場所（表の「場所」と同じ表記。describePlace）を足し、右端の表記を作り直す。
     # 見つかったファイルの数だけ通るので、場所が 1 つだけの間（ほとんどのファイル）は、覚えておいた表記をそのまま入れる
     param (
-        [FileGroup]$group,
+        $group,
         [string]$book,
         [string]$location
     )
@@ -159,7 +232,7 @@ function addFileGroupLocation {
 function testGroupShown {
     # ファイルが絞り込み（ファイル名。空なら全部）に合うか。ファイルごとに決まるので、行を作らなくても分かる
     param (
-        [FileGroup]$group
+        $group
     )
 
     $filter = $script:filterText
@@ -174,7 +247,7 @@ function ensureRows {
     # 並べ替えているとき（HitOrder）は、その番号のヒットを getGroupHit で読む（多くの行を作るときは、番号 → まとまりと位置の表 getHitRunIndex を 1 回作る）。
     # 行ごとに通る処理なので、行を作る処理は関数に分けずにここに書く（並べ替えで全件の行を作るときに遅くならないため）
     param (
-        [FileGroup]$group,
+        $group,
         [int]$target = -1
     )
 
@@ -242,7 +315,7 @@ function ensureRows {
 function ensureDisplayRows {
     # ファイルを開いたときに表に出す分（先頭から、そのファイルの行の上限まで）の行を作る
     param (
-        [FileGroup]$group
+        $group
     )
 
     ensureRows $group (getGroupRowTarget $group.HitCount $group.RowLimit)
@@ -253,7 +326,7 @@ function resetShownRows {
     #   shown: 絞り込みに合うか（呼ぶ側が判定済みなら渡す。$null なら、ここで testGroupShown で判定する）
     # 行を作っていないファイル（ShownRows も空）は、一覧を作り直さない
     param (
-        [FileGroup]$group,
+        $group,
         $shown = $null
     )
 
@@ -281,7 +354,7 @@ function updateGroupCount {
     # 見出しの件数。絞り込みに合うファイルはヒットの数（行を作っていなくても分かる）、合わないファイルは 0。
     #   shown: 絞り込みに合うか（呼ぶ側が判定済みなら渡す。$null なら、ここで testGroupShown で判定する）
     param (
-        [FileGroup]$group,
+        $group,
         $shown = $null
     )
 
@@ -323,7 +396,7 @@ function updateMoreRow {
     # 見出しの下の行の末尾の「続き」の行（MoreRow）を、まだ行にしていないヒットに合わせる。
     # 開いていて、残りがあり、絞り込みに合うときだけ置き、そうでなければ（表に入っていれば出して）無くす
     param (
-        [FileGroup]$group
+        $group
     )
 
     $remaining = $group.HitCount - (getGroupRowTarget $group.HitCount $group.RowLimit)
@@ -382,7 +455,7 @@ function flushResults {
 function insertGroupRows {
     # 開いているファイルの、まだ表に入れていない行を、見出しの下（入れ済みの行の後ろ）に入れる
     param (
-        [FileGroup]$group
+        $group
     )
 
     $index = $script:resultItems.IndexOf($group) + 1 + $group.DisplayedCount
@@ -416,7 +489,7 @@ function setResultItems {
             $group.MoreInView = $false
         }
         foreach ($item in $items) {
-            if ($item -is [FileGroup]) {
+            if ($item.IsFileHeader) {
                 $item.InView = $true
                 if ($item.IsExpanded) {
                     $item.DisplayedCount = getGroupDisplayCount $item.ShownRows.Count $item.HitCount $item.RowLimit
@@ -481,7 +554,7 @@ function rebuildResults {
 function toggleFileGroup {
     # 見出しの下の行を閉じる・開く（開くときに、そのファイルの行を作る）
     param (
-        [FileGroup]$group
+        $group
     )
 
     waitResultTable
@@ -518,7 +591,7 @@ function toggleFileGroup {
 function showMoreGroupRows {
     # 「続き」の行を選んだとき、そのファイルの次の分（groupRowLimit 件）の行を作って、見出しの下に足す
     param (
-        [FileGroup]$group
+        $group
     )
 
     waitResultTable
@@ -550,7 +623,7 @@ function activateResultItem {
         $item
     )
 
-    if ($item -is [FileGroup]) {
+    if ($item.IsFileHeader) {
         toggleFileGroup $item
         return $true
     }
@@ -684,7 +757,7 @@ function startResultTableWork {
 function addFilteredGroupItems {
     # 行を作ってある・開いている見出しに絞り込みを当て、そのファイルの表の項目を items に足し、見出しの表の印を直す（startResultTableWork の 1 件）
     param (
-        [FileGroup]$group,
+        $group,
         [bool]$shown,
         $items
     )
@@ -749,7 +822,7 @@ function sortResults {
 function getRunKind {
     # まとまり（Runs の 1 つ）の「種別」（セル・図形・本文・ファイル名など。行の Kind と同じ値）
     param (
-        [FileGroup]$group,
+        $group,
         $run
     )
 
@@ -763,7 +836,7 @@ function getRunKind {
 function getKindByLocation {
     # ファイルのヒットの場所ごとの「種別」（場所 → 種別）。種別で並べ替えるときに使う
     param (
-        [FileGroup]$group
+        $group
     )
 
     $kinds = newNameTable
@@ -823,7 +896,7 @@ function setGroupHitOrder {
     # 1 つのファイルの生のヒットを並べ替えて HitOrder に入れ、先頭のヒットの値を SortValue に入れる。作ってある行は捨てる（あとで HitOrder の順に作る）。
     # 生のヒットでは並べられない列（画面の列には無い）は、見つかった順のまま、先頭の行を 1 件だけ作って値を読む
     param (
-        [FileGroup]$group,
+        $group,
         [string]$property,
         [bool]$descending
     )
@@ -909,7 +982,7 @@ function getCurrentHitRow {
     if ($item -is [MoreRowsItem]) {
         return $null
     }
-    if ($item -is [FileGroup]) {
+    if ($item.IsFileHeader) {
         ensureRows $item 1
         if ($item.ShownRows.Count -gt 0) {
             return $item.ShownRows[0]
@@ -1025,7 +1098,7 @@ $ui.ResultGrid.AddHandler([System.Windows.UIElement]::PreviewMouseUpEvent, [Syst
     while ($element -and !($element -is [System.Windows.Controls.DataGridRow])) {
         $element = [System.Windows.Media.VisualTreeHelper]::GetParent($element)
     }
-    if ($element -and ($element.Item -is [FileGroup] -or $element.Item -is [MoreRowsItem])) {
+    if ($element -and ($element.Item.IsFileHeader -or $element.Item -is [MoreRowsItem])) {
         $script:clickedItem = $element.Item
         [void]$ui.ResultGrid.Dispatcher.BeginInvoke([System.Windows.Threading.DispatcherPriority]::Input, [Action]{
             safe { [void](activateResultItem $script:clickedItem) }

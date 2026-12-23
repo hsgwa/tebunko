@@ -1,6 +1,6 @@
 ﻿# C# の部品（DLL）
 
-扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T7）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は [検索を速くする仕組み](../search/speed.md)、索引は [gram 索引](../index-data/gram-index.md)、出力は [検索結果ファイル](../search/output.md)、結果の表の見出し分けは [画面を固まらせない待たせ方](../gui/responsiveness.md#これからの形検討中)、抽出は [取り込みの並列化](../indexing/parallel.md)・[Excel](../indexing/excel.md)）、スレッドの構成（[プロセスとスレッド](threads.md)）、単一 .ps1 版の扱い（[単一 PowerShell のビルド](single-script.md#制約)）。先に読むページ: [ソースの分け方](source.md)、[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)。
+扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T7）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は [検索を速くする仕組み](../search/speed.md)、索引は [gram 索引](../index-data/gram-index.md)、出力は [検索結果ファイル](../search/output.md)、結果の表の見出し分けは [画面を固まらせない待たせ方](../gui/responsiveness.md#ヒットを見出しに分ける処理は-c-で行う)、抽出は [取り込みの並列化](../indexing/parallel.md)・[Excel](../indexing/excel.md)）、スレッドの構成（[プロセスとスレッド](threads.md)）、単一 .ps1 版の扱い（[単一 PowerShell のビルド](single-script.md#制約)）。先に読むページ: [ソースの分け方](source.md)、[画面の実装](../gui/implementation.md#実行時コンパイルcscexeを使わない)。
 
 | 知りたいこと | 節 |
 |---|---|
@@ -32,7 +32,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 
 - C# が触ってよいもの: 引数で受け取った値、読むだけのファイル、PowerShell が開いて渡した書き手（TextWriter・ストリーム。gram 索引の作成では一時ファイルのストリーム）への書き込み。.xlsx は `<出力先>.new` に書き、本物のファイルへの置き換えと後始末は PowerShell（`invokeSearchExport`）が行う。
 - C# が触らないもの: 取り込み一覧・ジャーナル・ログ・設定・本物のファイルの入れ替え・画面・レジストリ・ネットワーク。
-- 例外（これからの形）: T7 の見出しの型（`FileGroup`）は、画面の表が表示に使う（バインドする）データの型として C# で定義する（2026-12-03）。C# は WPF の部品（`$ui`・`$window`・コントロール）には触らない。WPF のバインドはプロパティしか読まないので、見出しの型は、下の「受け渡しの型の決まり」の公開フィールドだけのクラスの例外として、プロパティと変更の通知（`INotifyPropertyChanged`。今の PowerShell の見出しの型と同じ）を持つ。見出しを開く・閉じるといった画面の状態の変更と、検索中の表の絞り込みを C# にするかは、コードを入れる PR で決める（試作ではどちらも PowerShell のまま）。
+- 例外: T7 の見出しの型（`FileGroup`）は、画面の表が表示に使う（バインドする）データの型として C# で定義する。WPF のバインドはプロパティしか読まないので、下の「受け渡しの型の決まり」の公開フィールドだけのクラスの例外として、プロパティと変更の通知（`INotifyPropertyChanged`。PowerShell の見出しの型と同じ）を持つ。C# は WPF の部品（`$ui`・`$window`・コントロール）には触らない。
 - C# は状態を持たない（静的な変数に書かない）。例外は、呼ぶ側が持つ「開いた索引」のオブジェクト（[gram 索引 の「これからの形」](../index-data/gram-index.md#これからの形検討中)）。
 - C# の中でスレッドを作らない。どの公開メソッドも複数のスレッドから同時に呼べる。1 回の呼び出しで使うメモリに上限を置く（読む量・溜めるヒットの数）。正規表現の時間切れ（今は 5 秒）は、.NET の `Regex` の時間切れで守る。
 
@@ -46,7 +46,7 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 
 ### ビルドと版の印
 
-中身は、口の版を返す `NativeInfo.Contract`（10）、照合 `Matcher.Run`（`Matcher.cs`・`MatchRange.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 `OfficeReader.Read`（`OfficeReader.cs`。Excel は種類 `xlsx` で `XlsxObjects.cs`）、検索結果の出力 `ExportWriter`（`ExportWriter.cs`。[出力（T6）](#出力t6)）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）、.xlsx のセルの書式の再現 `XlsxFormatter.Format`（`XlsxFormat.cs`。ブックの読み手が使う。下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部)）、.xlsx のブックの読み手 `XlsxReader.Read`（`XlsxReader.cs`。下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部)）。
+中身は、口の版を返す `NativeInfo.Contract`（10）、照合 `Matcher.Run`（`Matcher.cs`・`MatchRange.cs`・`ContentPlaces.cs`。[照合（T5）](#照合t5)）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 `OfficeReader.Read`（`OfficeReader.cs`。Excel は種類 `xlsx` で `XlsxObjects.cs`）、検索結果の出力 `ExportWriter`（`ExportWriter.cs`。[出力（T6）](#出力t6)）、本文の組み立て `ContentIndexBuilder.Build`（`ContentIndexBuilder.cs`。下の [本文の組み立て（T2）](#本文の組み立てt2)）、.xlsx のセルの書式の再現 `XlsxFormatter.Format`（`XlsxFormat.cs`。ブックの読み手が使う。下の [.xlsx の書式の再現](#xlsx-の書式の再現t1-抽出の一部)）、.xlsx のブックの読み手 `XlsxReader.Read`（`XlsxReader.cs`。下の [.xlsx のブックの読み手](#xlsx-のブックの読み手t1-抽出の一部)）、結果の表の見出し分け `ResultGrouper.Group`（`ResultGroups.cs`。下の [結果の表の見出し分け（T7）](#結果の表の見出し分けt7)）。
 
 **決定:** ソースは配布物に入れ、導入のときに `build.ps1` でビルドする。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。
 
@@ -146,6 +146,24 @@ C# の部品に切り替えたのは、検索の照合（下の [照合（T5）]
 | C# が組み立てないとき | 新しく入れる元のファイルが 1 つで検索の上限を超える・TSV の合計が上限の半分を超える（塊に分けるかもしれない・入れずに取り込み直しにする）・前の本文インデックスのファイルが検索の上限を超える・版が違う・形が崩れている・同じ番号のファイルが 2 つある・場所の番号が整数にできない・ファイルの番号が整数の上限に届いている・並べ替えの鍵が序数の比べでも同じになる（並べ方の安定さで順が決まる）・メモリで渡す本文の頼みの形が崩れている（並びの長さが違う・元のファイルの番号が範囲の外・名前が空）か同じ名前が 2 つある（PowerShell の道も例外にする）・C# が例外を出した。どれも PowerShell の道でやり直す（例外の文言・取り込み直し・外した上限超えのファイルは、PowerShell の道が作る） |
 | 並べ方 | PowerShell と同じ（`sortByCultureThenOrdinal`）。現在のカルチャ・大文字と小文字を区別しない比べで並べ、それで同じになる鍵（ソフトハイフン・ß と ss・NFC と NFD など）は序数の比べで並べる。元のファイルはフォルダごとに分けてから、中の場所は鍵の順、元のファイルは最初の場所の鍵の順に並べる（`getIndexFolderBooks`）。新しく足す元のファイルは元のファイル名の順（`planContentIndexParts`）、前のファイルにもうある元のファイルは前のファイルの中の順のまま。名前の比べ・名前を鍵にする表は、大文字と小文字だけを区別しない序数の比べ（`testSameName`・`newNameTable` と同じ） |
 | 同じ結果の確かめ | `tests/tebunko/index/content_index_native.Tests.ps1`（DLL のある run だけ）。同じ置き場を 2 つ写して両方の道でまとめ、本文インデックスと TSV のフォルダをバイト単位で、戻り値を項目ごとに比べる（文字列は序数で比べる）。種類ごと・場所の名前ごとの表（全角と半角・かなだけが違う名前、無視される文字で終わる中身を含む）、前の本文インデックスとまぜる・外す・版 3 の入れ替え、組み立てないときの表（版の違い・上限超え・番号の桁あふれ・同じ番号が 2 つ・形の崩れ・番号の上限・序数でも同じになる並べ替えの鍵（同じ元のファイルに、同じ場所に戻る TSV が 2 つ）・読めない TSV）、名前がハイフン・ソフトハイフン・全角半角・かな・アクセント・ß と ss・NFD と NFC だけ違う 2 つの元のファイル（作りたてと、前のファイルへの入れ替え・足す）、地域の設定（en-US・tr-TR・de-DE・sv-SE）、足す・入れ替える・外すを乱数で 8 回続ける表（種 3 つ）、メモリで渡す本文（置き場の TSV を読んでメモリにし、C# と PowerShell の道が同じで、置き場の TSV のときとも同じか。作りたて・前の本文インデックスとまぜる・名前がハイフンだけ違う・上限に近くて組み立てない・同じ名前の前の回の残りのフォルダと場所の無い本文・同じ名前を 2 つ渡すと両方の道で同じ例外・頼みの形が崩れていると組み立てない）。PR の CI は「DLL あり」の 2 回目で、この表とまとめのテスト（`content_index_store.Tests.ps1`）を流す。呼び出しの CI（毎日・リリース）は、既定のテスト全部が「DLL あり」で C# の道を通る |
+
+### 結果の表の見出し分け（T7）
+
+**決定:** 検索の結果を表に移すとき（`pumpSearch`。[画面を固まらせない待たせ方](../gui/responsiveness.md#ヒットを見出しに分ける処理は-c-で行う)）、DLL があれば、照合の部品（T5）が返したヒットを元のファイルの見出しに分ける繰り返しを C# で行う。見出しの型（`FileGroup`）も C# で持つ。
+
+**意図:** ヒットのあるファイルが多い検索で、照合が終わってから表がそろうまでの待ちを短くする。PowerShell では、見出しを 1 つ作るたびにかかる時間が、ファイルの数だけ積み上がる。
+
+**具体的な形:**
+
+| 項目 | 中身 |
+|---|---|
+| 呼ぶ所 | `pumpSearch` → `groupQueuedHits`（画面層。画面のスレッド）→ `groupNativeHits`（`native.ps1`）→ `ResultGrouper.Group`（`ResultGroups.cs`） |
+| 頼み・答え | 頼み `ResultGroupRequest`（受け渡しの列・画面が持つ見出しの一覧・1 回に取り出す数・開いておくか・置き換える文字の正規表現・要約の形・種類と場所の表記の覚え）は検索ごとに 1 つ作って続けて渡す。答え `ResultGroupAnswer` は、取り出した数・受け持たない形が来たか・覚えに無い拡張子か場所・開いている見出しに足したか |
+| 決まりの正本 | ファイルの種類（`getContentIndexFileKind`）と場所の表記（`describePlace`）は PowerShell。覚えに無い拡張子・場所が来たら、C# は取り出さずに答えで返し、PowerShell が求めて覚えに足してからもう一度呼ぶ（C# から呼び返さない）。求められないヒットは、例外を出してその 1 件を捨てる（残すと検索が終わらない）。置き換える文字・要約の形（`fileLocationsFormat`）も頼みで受け取る |
+| 部品を使うかの決め方 | 起動時の裏の仕事（`startNativeStatusCheck`）が決めた結果を、画面のスレッドが `importNativeCoreState` で受け取る。画面は `getDecidedNativeCore` で読むだけで、決めに行かない |
+| 受け持たないもの | 照合の部品のヒット（`Hit`）でないもの（ファイル名検索のヒット・PowerShell の道の照合のヒット）・表への反映（`flushResults`）・行を作る処理・開く/閉じる・並べ替え・絞り込み |
+| 見出しの型が 2 つあること | 見出しを受け取る PowerShell の関数は型を書かない。見出しかは `IsFileHeader` で見分ける。項目とメソッドが同じことをテストで確かめる |
+| 同じ結果の確かめ | `tests/tebunko/ui/search/native_result_groups.Tests.ps1`（DLL のある run だけ）。同じヒットの列を両方の道に流し、見出しの全部の項目・並び・まとまり・表の項目を比べる。製品の検索の結果を C# が全部受け持つことも確かめる。表の操作（開閉・並べ替え・絞り込みなど）は、`result_list.Tests.ps1` を DLL のある run で C# の見出しの型でも流す |
 
 ### 索引の作成（T3）
 
@@ -417,7 +435,7 @@ DLL なしと、G4（[性能の目標](performance.md)）の基準 0a647f62 の�
 | T4 索引の問い合わせ | 絞りの条件 → 候補（ファイルと記録の範囲） | `getGramContentIndexFiles`（入った。上の [索引の問い合わせ（T4）](#索引の問い合わせt4)。候補の記録と道しるべを照合に渡す） | PowerShell が文書まで絞る | 最後は照合を通るので結果は同じ（`gram_query_native.Tests.ps1`） |
 | T5 照合 | 本文・候補・照合の条件 → ヒットの並び | `searchContentIndexFiles` のファイル 1 つ分（入った。[照合（T5）](#照合t5)。候補の行だけを途中から読む道も入った） | 今の実装 | ヒットの並びが同じ（`native_match.Tests.ps1`） |
 | T6 出力 | ヒットの並び → CSV・TSV・.xlsx の行 | `writeSearchExportShown`・`writeSearchExportHitList`（入った。[出力（T6）](#出力t6)） | 今の実装 | 出力したファイルの中身が同じ（CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身。`native_export.Tests.ps1`） |
-| T7 結果の表の見出し分け | ヒットの並び → ファイルごとの見出し（見出しの型 `FileGroup`） | `pumpSearch` の繰り返しと、閉じた見出しの `flushResults`（画面層） | 今の PowerShell の見出しの型と分け方 | 見出しの中身と並びが同じ |
+| T7 結果の表の見出し分け | ヒットの並び → ファイルごとの見出し（見出しの型 `FileGroup`） | `pumpSearch` の繰り返し（画面層。入った。上の [結果の表の見出し分け（T7）](#結果の表の見出し分けt7)） | 今の PowerShell の見出しの型と分け方 | 見出しの中身と並びが同じ（`native_result_groups.Tests.ps1`） |
 
 部品の入出力のファイル:
 
@@ -510,6 +528,7 @@ public sealed class MatchRequest {
 **受け渡しの型の決まり:**
 
 - 使ってよい型: `string`・`int`・`long`・`bool`・それらの配列・`byte[]`・`uint[]`・C# で定義したクラス（公開フィールドだけの単純なクラス）。
+- 例外は、結果の表の見出し分け（T7）の受け渡しの列（`ConcurrentQueue`）・見出しの一覧と、見出しに貯めるまとまり（`hashtable`）。画面・出力・コピーが読む今の形のまま足すため。
 - 使わない型: `hashtable`・`pscustomobject`・スクリプトブロック・PowerShell の `class`・`Regex` のオブジェクト（パターンとオプションで渡し、C# の中で作る。照合のしかたを替えやすくするため）。
 - 呼び出しの単位は「ファイル 1 つ分・作業 1 つ分」。1 行ごとに呼ばない。結果を PowerShell のループで作り直さない。
 - 中止は `int[]` の印（照合の合図（`gate`）の `[0]`）。C# には `gate` だけを渡し、C# の側は、切りのよい所（合図を見る間隔ごと・一定の行ごと）で `Volatile.Read` で読む（無いと、ループの中で読み直さないことがある）。要求の `Stop`（Synchronized の hashtable）は、状態層がファイル 1 件ごとに見る（照合（T5）で入れた形）。

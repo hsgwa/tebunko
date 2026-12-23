@@ -13,6 +13,7 @@ BeforeAll {
     }
 
     function flushResults {}
+    function groupQueuedHits { param ($queue, $elapsed, $budget) return $false }   # C# の部品を使わない（使う道は native_result_groups.Tests.ps1）
     function showSearchProgress { param ($s) }
     function finishSearch {}
     function markTrace { param ($a, $b) }

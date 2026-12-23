@@ -33,8 +33,9 @@ function startNativeStatusCheck {
     # 高速化モジュールを使えるかを、起動時の読み込みの終わりに裏の仕事で決める（ソースのハッシュ・DLL の読み込みを画面のスレッドでしない。
     # ツールのフォルダが共有にあるときは、ネットワークを調べる列で行う）。置いてあるのに使えないときだけ、ステータスバーの右に出して記録に残す。
     # 結果はバージョン情報にも渡す（ui/about_dialog.ps1 の setAboutNativeStatus。決めるのはこの 1 か所だけ）
+    # 決めた結果は画面のスレッドでも使う（結果の表の見出し分け。ui/result_list.ps1 の newResultGrouping）ので、渡す形にして受け取る
     startJob {
-        getNativeCoreStatus
+        @{ Status = getNativeCoreStatus; Core = exportNativeCoreState }
     } @() {
         param ($output, $errorText)
         if ($errorText) {
@@ -44,8 +45,9 @@ function startNativeStatusCheck {
             return
         }
         if ($null -ne $output -and @($output).Count -gt 0) {
-            setAboutNativeStatus $output[0]
-            showNativeStatus $output[0]
+            importNativeCoreState $output[0].Core
+            setAboutNativeStatus $output[0].Status
+            showNativeStatus $output[0].Status
         } else {
             # 結果が返らなかった（決められなかった）。バージョン情報が「確認中…」のまま残らないようにする
             setAboutNativeStatus $null $true

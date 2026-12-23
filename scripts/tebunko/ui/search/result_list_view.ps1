@@ -159,6 +159,11 @@ function getFilteredSummaryText {
     return "一致 $($hits.ToString('N0')) 件中 $($shown.ToString('N0')) 件を表示"
 }
 
+# 見出しの場所の要約（describeFileLocations。{0} = 最初の場所、{1} = 残りの数）と、件数の前に付ける形（getFileHeaderLocationPrefix。{0} = 要約）。
+# C# の部品（scripts\native\ResultGroups.cs）にも、頼みとして渡す
+${fileLocationsFormat} = "{0} ほか {1} か所"
+${fileLocationPrefixFormat} = "{0} ・ "
+
 function describeFileLocations {
     # ファイルの中でヒットした場所（見つかった順・重複なし）を、見出しの右端に出す文字列にする。
     # 1 か所ならその場所、2 か所以上なら「[シート]4月 ほか 2 か所」（場所の表記は describePlace）
@@ -180,7 +185,7 @@ function describeFileLocations {
     if ($count -le 1) {
         return $first
     }
-    return "$first ほか $($count - 1) か所"
+    return [string]::Format([System.Globalization.CultureInfo]::InvariantCulture, ${fileLocationsFormat}, $first, ($count - 1))
 }
 
 function getFileHeaderLocationPrefix {
@@ -197,7 +202,7 @@ function getFileHeaderLocationPrefix {
     if ($count -le 1) {
         return ""
     }
-    return "$(describeFileLocations $labels) ・ "
+    return [string]::Format([System.Globalization.CultureInfo]::InvariantCulture, ${fileLocationPrefixFormat}, (describeFileLocations $labels))
 }
 
 function getPreviewRowHeight {
@@ -655,10 +660,10 @@ function testResultMenuKeepSelection {
         $selectedItems
     )
 
-    if (!$rowSelected -or $item -is [FileGroup]) {
+    if (!$rowSelected -or $item.IsFileHeader) {
         return $false
     }
-    return @($selectedItems | Where-Object { $_ -is [FileGroup] }).Count -eq 0
+    return @($selectedItems | Where-Object { $_.IsFileHeader }).Count -eq 0
 }
 
 function getResultMenuContext {
@@ -667,7 +672,7 @@ function getResultMenuContext {
         $item
     )
 
-    if ($item -is [FileGroup]) {
+    if ($item.IsFileHeader) {
         return @{ Target = "group"; Expanded = [bool]$item.IsExpanded }
     }
     return @{ Target = "row"; Expanded = $false }

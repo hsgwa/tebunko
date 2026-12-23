@@ -355,6 +355,8 @@ class PreviewTable {
 # 検索結果の、元のファイル 1 つ分（結果の表の見出しの行）。検索のヒットは、場所ごとのまとまりのまま Runs に持ち、表の行（HitRow）は
 # 開いたとき・絞り込み・並べ替え・出力のときに初めて作って Rows に入れる。開いているときだけ、見出しの下に表の行として並べる（result_list.ps1）。
 # 文言（AppKind・LocationText）は画面側で判断層（search\result_list_view.ps1）の関数から作って入れる
+# C# の部品（DLL）で見出し分けをする検索では、同じ項目とメソッドを持つ C# の型（scripts\native\ResultGroups.cs の FileGroup）を使う。
+# 見出しを受け取る所は型を書かず、見出しかは IsFileHeader で見分ける。項目・メソッドを変えるときは、両方を直す
 class FileGroup : NotifyBase {
     [bool]$IsFileHeader = $true   # 結果の表で見出しの形にする（search/result_list.xaml の FileHeaderRow）
     [int]$Order                   # 見つかった順（並べ替えで同じ値のときの順）
@@ -442,7 +444,7 @@ class FileGroup : NotifyBase {
 class MoreRowsItem : NotifyBase {
     [bool]$IsMoreRow = $true      # 結果の表で「続き」の行の形にする（search/result_list.xaml の MoreRow）
     [bool]$IsFileHeader = $false
-    [FileGroup]$Group
+    [object]$Group                # 見出し（FileGroup）
     [string]$Text                 # 行に出す文言（getMoreRowsText）
 
     MoreRowsItem() {}   # 既定のコンストラクタを明示する（理由は shared\ui\types.ps1 の NotifyBase）
@@ -504,7 +506,7 @@ class HitRow : NotifyBase {
     [bool]$IsFileHeader     # 常に $false（結果の表で、見出しの行と区別する）
     [bool]$IsMoreRow        # 常に $false（結果の表で、「続き」の行と区別する）
     [int]$Order             # そのファイルの中で見つかった順（並べ替えで同じ値のときの順）
-    [FileGroup]$FileGroup   # 元のファイルの見出し（同じファイルの行で共有する）
+    [object]$FileGroup      # 元のファイルの見出し（同じファイルの行で共有する）
 
     hidden [string]$word
     hidden [regex]$pattern
