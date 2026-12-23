@@ -4,6 +4,7 @@
 #
 # zip の中身（展開すると tebunko\ フォルダになる）。展開したときに、起動するもの（tebunko.bat）と使い方がすぐ分かるものだけにする:
 #   tebunko.bat scripts\                              ツール本体
+#   scripts\native\tebunko.core.dll                  高速化モジュールの DLL。zip に入れる C# のソースから、ここでビルドする（リポジトリには無い）
 #   README.md                                         使い方。相対リンクと画像は、その版の GitHub の URL に書き換える
 #                                                     （docs\ や画像は zip に入れないため。ページ内のリンク #… はそのまま）
 #   LICENSE                                           ライセンス（MIT。写しに許諾表示を含めるため同梱する）
@@ -17,7 +18,8 @@
 #
 # 同じコミット・同じ版の名前で作り直すと、zip の中身・SHA256SUMS.txt・sbom.cdx.json が同じになる（docs\safety\scans.md「再現の条件」）。
 #   ファイルの時刻はコミットの時刻（UTC の時計の値）、ファイルの一覧は git で追跡しているものだけを序数の順、
-#   テキストの改行は CRLF にそろえる。tebunko.cat・インストーラーは時刻を埋め込むため対象外。
+#   テキストの改行は CRLF にそろえる。DLL は、csc.exe の版が同じなら同じになる（scripts\native\build.ps1）。
+#   tebunko.cat・インストーラーは時刻を埋め込むため対象外。
 #
 # 公開する配布物は、変更の無い作業ツリーで作る（zip の中身は作業ツリーから読むため、追跡しているファイルに差分があれば警告する）。
 # work\・setting.config は利用者ごとに作られるため入れない。docs\・tests\ も配布しない。
@@ -79,6 +81,27 @@ $hasBom = $licenseRaw.Length -ge 3 -and $licenseRaw[0] -eq 0xEF -and $licenseRaw
 $licenseText = ConvertTo-Crlf ([System.Text.Encoding]::UTF8.GetString($licenseRaw, $(if ($hasBom) { 3 } else { 0 }), $licenseRaw.Length - $(if ($hasBom) { 3 } else { 0 })))
 $licenseBytes = (New-Object System.Text.UTF8Encoding($hasBom)).GetPreamble() + (New-Object System.Text.UTF8Encoding($false)).GetBytes($licenseText)
 
+# 高速化モジュールの DLL をビルドして、バイト列を返す。zip に入れるのと同じ、git で追跡している C# のソースだけから作る
+# （追跡していない *.cs や、手元の scripts\native\ に置いた DLL を混ぜない）
+function buildNativeDll([string[]]$Tracked) {
+    $stageDir = Join-Path ([System.IO.Path]::GetTempPath()) ("tebunko-native-" + [Guid]::NewGuid().ToString("N"))
+    try {
+        foreach ($file in $Tracked) {
+            # build.ps1 が読み込むのは native.ps1 だけ
+            if (!$file.StartsWith("scripts/native/") -and $file -ne "scripts/tebunko/core/native.ps1") { continue }
+            $target = Join-Path $stageDir $file.Replace("/", "\")
+            [System.IO.Directory]::CreateDirectory((Split-Path $target -Parent)) | Out-Null
+            [System.IO.File]::Copy((Join-Path $rootDir $file), $target)
+        }
+        & ([WildcardPattern]::Escape((Join-Path $stageDir "scripts\native\build.ps1").Replace('`', '``'))) | Out-Null
+        , [System.IO.File]::ReadAllBytes((Join-Path $stageDir $nativeDllPath.Replace("/", "\")))
+    } finally {
+        if (Test-Path -LiteralPath $stageDir) {
+            Remove-Item -LiteralPath $stageDir -Recurse -Force
+        }
+    }
+}
+
 # zip に入れるファイル（zip 内のパス → 入れるバイト列）。scripts\ は git で追跡しているものだけ
 # （手元の追跡していないファイルを入れない）。並びは序数（機械の言語設定に依らない）
 $paths = New-Object System.Collections.Generic.List[string]
@@ -88,7 +111,9 @@ foreach ($file in @(& git -C $rootDir -c core.quotepath=false ls-files scripts))
 if ($LASTEXITCODE -ne 0 -or $paths.Count -eq 0) {
     throw "scripts のファイルの一覧を取得できませんでした（git ls-files scripts）。"
 }
-foreach ($name in @("tebunko.bat", "README.md", "LICENSE", "VERSION.txt")) {
+$nativeDllPath = "scripts/native/tebunko.core.dll"
+$nativeDllBytes = buildNativeDll $paths.ToArray()
+foreach ($name in @($nativeDllPath, "tebunko.bat", "README.md", "LICENSE", "VERSION.txt")) {
     $paths.Add($name)
 }
 $sorted = $paths.ToArray()
@@ -101,6 +126,8 @@ foreach ($name in $sorted) {
         $entries[$name] = [byte[]]$licenseBytes
     } elseif ($name -eq "VERSION.txt") {
         $entries[$name] = [byte[]]$versionBytes
+    } elseif ($name -eq $nativeDllPath) {
+        $entries[$name] = [byte[]]$nativeDllBytes
     } else {
         $entries[$name] = [System.IO.File]::ReadAllBytes((Join-Path $rootDir $name))
     }

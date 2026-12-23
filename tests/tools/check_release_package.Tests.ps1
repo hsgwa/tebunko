@@ -31,6 +31,8 @@ BeforeAll {
             $dest = Join-Path $TestDrive $destName
             # --no-hardlinks: $TestDrive が別のドライブのとき、既定のハードリンクは失敗する（CI のランナーで実際に起きた）
             & git clone -q --no-hardlinks --local $rootDir $dest
+            # clone に入るのはコミット済みのものだけ。コミットの前にも、手元で直した道具で確かめられるように、tools\ の道具を写す
+            Copy-Item -Path "$rootDir\tools\*.ps1" -Destination (Join-Path $dest "tools") -Force
             return $dest
         } finally {
             foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
@@ -78,7 +80,10 @@ Describe "check_release_package.ps1" -Tag Io {
         @{ Name = "ファイルが 1 つ無い"; Entry = "tebunko/scripts/tebunko/lib.ps1"; Mutate = { $null }; Expected = "zip に無いファイル: tebunko/scripts/tebunko/lib.ps1" }
         @{ Name = "アイコンの形のライセンスの文面（Lucide）が無い"; Entry = "tebunko/scripts/shared/licenses/LICENSE-Lucide.txt"; Mutate = { $null }; Expected = "同梱のライセンスの文面が zip に無い: scripts/shared/licenses/LICENSE-Lucide.txt" }
         @{ Name = "余分なファイルがある"; Entry = "tebunko/scripts/extra.ps1"; Mutate = { [byte[]][char[]]"# extra" }; Expected = "zip に余分なファイル: tebunko/scripts/extra.ps1" }
-        @{ Name = "ビルドした DLL が入っている"; Entry = "tebunko/scripts/native/tebunko.core.dll"; Mutate = { [byte[]][char[]]"MZ" }; Expected = "zip に実行できるバイナリが入っています（DLL は管理者がビルドします）: tebunko/scripts/native/tebunko.core.dll" }
+        @{ Name = "高速化モジュールの DLL が無い"; Entry = "tebunko/scripts/native/tebunko.core.dll"; Mutate = { $null }; Expected = "zip に無いファイル: tebunko/scripts/native/tebunko.core.dll" }
+        @{ Name = "高速化モジュールの DLL が 1 バイト書き換わっている"; Entry = "tebunko/scripts/native/tebunko.core.dll"; Mutate = { param($b) $c = [byte[]]$b.Clone(); $c[$c.Length - 1] = $c[$c.Length - 1] -bxor 1; $c }; Expected = "高速化モジュールの DLL が、zip の C# のソースからビルドしたものと一致しません" }
+        @{ Name = "高速化モジュールのほかの DLL が入っている"; Entry = "tebunko/scripts/native/other.dll"; Mutate = { [byte[]][char[]]"MZ" }; Expected = "zip に、高速化モジュールのほかの実行できるバイナリが入っています: tebunko/scripts/native/other.dll" }
+        @{ Name = "exe が入っている"; Entry = "tebunko/tebunko.exe"; Mutate = { [byte[]][char[]]"MZ" }; Expected = "zip に、高速化モジュールのほかの実行できるバイナリが入っています: tebunko/tebunko.exe" }
         @{ Name = "1 バイト書き換わっている"; Entry = "tebunko/tebunko.bat"; Mutate = { param($b) $c = [byte[]]$b.Clone(); $c[$c.Length - 1] = $c[$c.Length - 1] -bxor 1; $c }; Expected = "SHA256SUMS.txt のハッシュと一致しません: tebunko.bat" }
         @{ Name = "1 バイト書き換わっていて、カタログとも合わない"; Entry = "tebunko/scripts/tebunko/lib.ps1"; Mutate = { param($b) $c = [byte[]]$b.Clone(); $c[$c.Length - 1] = $c[$c.Length - 1] -bxor 1; $c }; Expected = "カタログの検証に失敗しました" }
         @{ Name = "構文エラーがある"; Entry = "tebunko/scripts/tebunko/core/paths.ps1"; Mutate = { param($b) [byte[]]($b + [System.Text.Encoding]::UTF8.GetBytes("`r`nif (`r`n")) }; Expected = "構文エラー: scripts\tebunko\core\paths.ps1" }
@@ -138,10 +143,11 @@ Describe "check_release_package.ps1" -Tag Io {
 }
 
 Describe "new_release_files.ps1 のカタログ" -Tag Io {
-    It "追跡していないファイルが scripts\ にあっても、カタログは zip の中身と一致する（検査が通る）" {
+    It "追跡していないファイルが scripts\ にあっても、カタログと DLL は zip の中身と一致する（検査が通る）" {
         # 本物の作業ツリーを汚さないよう、clone した先に追跡していないファイルを置く
         $cloneDir = newIsolatedClone "clone-untracked"
         Set-Content -LiteralPath (Join-Path $cloneDir "scripts\untracked_for_test.ps1") -Value "# untracked"
+        Set-Content -LiteralPath (Join-Path $cloneDir "scripts\native\UntrackedForTest.cs") -Value "class UntrackedForTest {}"
         $dir = Join-Path $TestDrive "untracked"
         & "$cloneDir\tools\new_release_package.ps1" -Version $version -OutDir $dir 3>$null | Out-Null
         $result = invokeCheck (Join-Path $dir "tebunko-$version.zip") $dir

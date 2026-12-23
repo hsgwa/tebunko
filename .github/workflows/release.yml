@@ -6,6 +6,7 @@
 #   git push origin v1.0.0
 #
 # zip の中身はツール本体（tebunko.bat・scripts\）と README.md・LICENSE・VERSION.txt（版とコミットの記録）だけにする。
+# scripts\ には、入れる C# のソースから csc.exe でビルドした高速化モジュールの DLL（scripts\native\tebunko.core.dll）を 1 つ足す（インストーラーも同じ）。
 # zip と並べて、インストーラー（tebunko-setup-<タグ>.exe。Inno Setup で作る。tools\new_installer.ps1）も載せる（docs\safety\disclosure.md「インストーラー版」）。
 # 改ざんの確認用のカタログ（tebunko.cat）・ハッシュ一覧（SHA256SUMS.txt）と部品表（sbom.cdx.json）は、zip と並べてリリースに載せる（docs\safety\scans.md「配布物の完全性（カタログ・ハッシュ一覧・来歴の署名）」）。
 # SECURITY は zip に入れず、README とリリースの説明からリンクする。
@@ -88,7 +89,7 @@ jobs:
         shell: powershell
         run: .\tools\new_installer.ps1 -Version $env:GITHUB_REF_NAME -Iscc (Join-Path $env:RUNNER_TEMP "inno\ISCC.exe")
 
-      # 公開する前に、zip の中身（ファイルの過不足・読み込みの先・構文・カタログ・ハッシュ一覧・部品表・VERSION.txt）を確かめる。通らなければここで止め、署名も公開もしない
+      # 公開する前に、zip の中身（ファイルの過不足・読み込みの先・構文・カタログ・ハッシュ一覧・部品表・VERSION.txt・高速化モジュールの DLL）を確かめる。通らなければここで止め、署名も公開もしない
       - name: 配布物の中身を検査する
         shell: powershell
         run: .\tools\check_release_package.ps1 -ZipPath work\release\tebunko-$env:GITHUB_REF_NAME.zip -OutDir work\release -Version $env:GITHUB_REF_NAME
@@ -172,8 +173,10 @@ jobs:
             "使い方: [README]($repo/README.md)"
             ""
             "- インストールして使う: ``tebunko-setup-$env:GITHUB_REF_NAME.exe``（管理者権限は要りません。署名が無いため、Windows の警告が出たら［詳細情報］→［実行］）"
-            "- 展開して使う（実行ファイルを含みません）: ``tebunko-$env:GITHUB_REF_NAME.zip``"
+            "- 展開して使う（.exe を含みません）: ``tebunko-$env:GITHUB_REF_NAME.zip``"
             "- 展開せずに 1 本のファイルで使う（試験版）: ``tebunko-$env:GITHUB_REF_NAME.ps1``（試験版。詳細は README・[設計書]($repo/docs/design/structure/single-script.md)）"
+            ""
+            "zip とインストーラーは、速くするための署名の無い DLL（``scripts\native\tebunko.core.dll``）を 1 つ含みます。公開しているソースからビルドしたもので、消しても動きます（[高速化モジュールの導入]($repo/docs/guide/native.md)）"
             ""
             "安全性・脆弱性の連絡先: [SECURITY]($repo/.github/SECURITY.ja.md)"
             ""

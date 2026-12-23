@@ -2,11 +2,12 @@
 #
 #   .\tools\new_installer.ps1 -Version v1.0.0                       公式のインストーラー。work\release\ に tebunko-setup-v1.0.0.exe を作る
 #   .\tools\new_installer.ps1 -Version v1.0.0 -Iscc <ISCC.exe のパス>
-#   .\tools\new_installer.ps1 -PackageDir <DLL を置いた配布物のフォルダ>  社内の管理者が、高速化モジュール入りのインストーラーを作る
+#   .\tools\new_installer.ps1 -PackageDir <配布物のフォルダ>          社内の管理者が、自分でビルドした高速化モジュールを入れたインストーラーを作る
 #
 # 2 つの作り方:
-#   公式（-Version だけ）: git のチェックアウトで動かす。scripts\ は git で追跡しているものだけを入れ（zip と同じ。手元でビルドした
-#     DLL などは入れない）、VERSION.txt は git の SHA から作る（tools\new_version_text.ps1）。
+#   公式（-Version だけ）: git のチェックアウトで動かす。scripts\ は git で追跡しているものだけを入れ（zip と同じ。手元に置いた
+#     DLL などは入れない）、並べたソースから高速化モジュールの DLL をビルドして足す（zip の DLL と同じバイト列になる）。
+#     VERSION.txt は git の SHA から作る（tools\new_version_text.ps1）。
 #   管理者（-PackageDir）: git は要らない。公式の zip を展開して scripts\native\build.ps1 で DLL をビルドしたフォルダを渡すと、
 #     その scripts\（DLL を含む）・LICENSE・VERSION.txt をそのまま入れる。DLL が無い・今のソースと版の印が合わないときは止める。
 #     このスクリプトと installer\ は、同じタグの「Source code (zip)」を展開したものを使う（docs\guide\native.md「インストーラー版を作る」）。
@@ -167,7 +168,7 @@ function assertPackageMatchesSource {
 }
 
 function copyTrackedScripts {
-    # scripts\ のうち git で追跡しているものだけを stageDir\scripts\ に写す（zip と同じ。手元でビルドした DLL などを入れない）
+    # scripts\ のうち git で追跡しているものだけを stageDir\scripts\ に写す（zip と同じ。手元に置いた DLL などを入れない）
     param (
         [string]$stageDir
     )
@@ -239,7 +240,7 @@ if ($PackageDir) {
     assertPackageMatchesSource $PackageDir
 } else {
     if (!$Version) {
-        throw "-Version（公式のインストーラー）か -PackageDir（高速化モジュール入りのインストーラー）を指定してください。"
+        throw "-Version（公式のインストーラー）か -PackageDir（自分でビルドした高速化モジュールを入れるインストーラー）を指定してください。"
     }
     if ($Version -notmatch '^[A-Za-z0-9._-]+$') {
         throw "バージョンに使えない文字が含まれています: $Version"
@@ -285,6 +286,8 @@ if ($PackageDir) {
     Copy-Item -LiteralPath (Join-Path $PackageDir "LICENSE") -Destination $stageDir
 } else {
     copyTrackedScripts $stageDir
+    # 高速化モジュールの DLL を、並べたソースからビルドして、同じ scripts\native\ に置く
+    & ([WildcardPattern]::Escape((Join-Path $stageDir "scripts\native\build.ps1").Replace('`', '``'))) | Out-Null
     Copy-Item -LiteralPath (Join-Path $rootDir "LICENSE") -Destination $stageDir
 }
 [System.IO.File]::WriteAllBytes((Join-Path $stageDir "VERSION.txt"), $versionBytes)

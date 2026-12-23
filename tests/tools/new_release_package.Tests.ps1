@@ -57,11 +57,18 @@ Describe "new_release_package.ps1" -Tag Io {
         Test-Path -LiteralPath (Join-Path $extractDir "tebunko\LICENSE") | Should -Be $true
     }
 
-    It "zip のエントリーが、git で追跡している scripts\ と固定のファイルに過不足なく一致し、序数の順に並ぶ" {
-        $expected = @(@(& git -C $rootDir ls-files scripts) + @("tebunko.bat", "README.md", "LICENSE", "VERSION.txt") | ForEach-Object { "tebunko/$_" })
+    It "zip のエントリーが、git で追跡している scripts\・高速化モジュールの DLL・固定のファイルに過不足なく一致し、序数の順に並ぶ" {
+        $expected = @(@(& git -C $rootDir ls-files scripts) + @("scripts/native/tebunko.core.dll", "tebunko.bat", "README.md", "LICENSE", "VERSION.txt") | ForEach-Object { "tebunko/$_" })
         $expectedSorted = [string[]]$expected
         [Array]::Sort($expectedSorted, [StringComparer]::Ordinal)
         @($zipEntries | ForEach-Object { $_.FullName }) | Should -Be $expectedSorted
+    }
+
+    It "高速化モジュールの DLL が入っていて、版の印が zip の C# のソースと合う" {
+        . "$rootDir\scripts\tebunko\core\native.ps1"
+        $nativeDir = Join-Path $extractDir "tebunko\scripts\native"
+        readNativeMark (Join-Path $nativeDir "tebunko.core.dll") | Should -Be (getNativeSourceHash $nativeDir)
+        getNativeSourceHash $nativeDir | Should -Match '^[0-9a-f]{64}$'
     }
 
     It "全エントリーの時刻が、コミットの時刻の UTC の時計の値（2 秒以内。手元の時差に依らない）になっている" {

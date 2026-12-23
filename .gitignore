@@ -12,7 +12,7 @@ startup_error_moving.txt
 # 自動生成（インデックス・途中状態・検索結果）と、取ってきた合成の .xlsx の試験ブックの山（work/xlsx_corpus。tools/fetch_xlsx_corpus.ps1）
 work/
 
-# 管理者が scripts/native/build.ps1 でビルドする DLL と、ビルドの作業用のフォルダ（公式の配布物には入れない）
+# scripts/native/build.ps1 でビルドする DLL と、ビルドの作業用のフォルダ（公式の配布物に入れる DLL は、配布物を作るときにビルドする）
 scripts/native/*.dll
 scripts/native/obj/
 

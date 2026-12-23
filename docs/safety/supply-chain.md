@@ -1,6 +1,6 @@
 ﻿# 供給網（サプライチェーン）とライセンス
 
-第三者のコードを使わず、アイコンの形（Lucide）だけを、ライセンス文を添えて同梱する。C# の部品（`scripts/native/*.cs`）も本リポジトリで書いたソースで、参照するのは .NET Framework の標準のアセンブリ（`System`・`System.Core`）だけ。ビルドした DLL は公式の配布物に含めない（[C# の部品（DLL）](disclosure.md#c-の部品dll)）。画面のフォントは Windows 標準のもの（Segoe UI・Yu Gothic UI・Meiryo UI）で、同梱しない。実行時の供給網に関する論点は次のように閉じる。部品表の雛形は [sbom.cdx.json](../../sbom.cdx.json)（CycloneDX 1.6 形式）にある。ファイルごとの一覧とハッシュを入れた部品表は、配布物を作るたびに zip の中身から作り、リリースに `sbom.cdx.json` として載せる。
+第三者のコードを使わず、アイコンの形（Lucide）だけを、ライセンス文を添えて同梱する。C# の部品（`scripts/native/*.cs`）も本リポジトリで書いたソースで、参照するのは .NET Framework の標準のアセンブリ（`System`・`System.Core`）だけ。公式の配布物には、そのソースからリリースのときにビルドした DLL を 1 つ含める（[C# の部品（DLL）](disclosure.md#c-の部品dll)）。画面のフォントは Windows 標準のもの（Segoe UI・Yu Gothic UI・Meiryo UI）で、同梱しない。実行時の供給網に関する論点は次のように閉じる。部品表の雛形は [sbom.cdx.json](../../sbom.cdx.json)（CycloneDX 1.6 形式）にある。ファイルごとの一覧とハッシュを入れた部品表は、配布物を作るたびに zip の中身から作り、リリースに `sbom.cdx.json` として載せる。
 
 | 論点 | 本ツールの状況 |
 |---|---|

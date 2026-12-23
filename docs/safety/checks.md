@@ -18,7 +18,7 @@ function scan { param([string[]]$Pattern)
 | 2 | 難読化されたコマンド（Base64・`-EncodedCommand`） | 該当 0 件 | `scan 'FromBase64String','EncodedCommand'` |
 | 3 | ネットワーク通信 | 該当 0 件 | `scan 'Invoke-WebRequest','Invoke-RestMethod','WebClient','HttpClient','Net\.Sockets','Start-BitsTransfer','DownloadFile','DownloadString','System\.Net\.'` |
 | 4 | Windows API の直接呼び出し（P/Invoke） | 該当 0 件 | `scan 'DllImport','GetDelegateForFunctionPointer'` |
-| 5 | C# ソースの実行時コンパイル | 該当 0 件（範囲は `scripts/`。C# の部品は、管理者が導入のときに 1 回だけ `scripts/native/build.ps1` で `csc.exe` を呼んでビルドする。起動・実行中にはコンパイルしない（[C# の部品（DLL）](#c-の部品dll)）。計測の道具の `tools/perf/cold_cache.ps1` は、OS のファイルキャッシュを空にするために `Add-Type -TypeDefinition` で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。`tools/` でこれを使うのはこのファイルだけ） | `scan 'Add-Type'` で出る行がすべて `-AssemblyName` であること（下表の 3 行） |
+| 5 | C# ソースの実行時コンパイル | 該当 0 件（範囲は `scripts/`。C# の部品は、配布物を作るとき（と、管理者が自分でビルドするとき）にだけ、`scripts/native/build.ps1` で `csc.exe` を呼んでビルドする。起動・実行中にはコンパイルしない（[C# の部品（DLL）](#c-の部品dll)）。計測の道具の `tools/perf/cold_cache.ps1` は、OS のファイルキャッシュを空にするために `Add-Type -TypeDefinition` で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。`tools/` でこれを使うのはこのファイルだけ） | `scan 'Add-Type'` で出る行がすべて `-AssemblyName` であること（下表の 3 行） |
 | 6 | レジストリの読み書き | 該当 0 件 | 表の下の「レジストリの確認コマンド」 |
 | 7 | 権限・サービス・自動起動の変更 | 該当 0 件 | `scan 'Set-Acl','icacls','schtasks','New-Service','Start-Service','(?<![\w.-])sc\.exe','RunAs'`（`csc.exe` には当てない） |
 | 8 | 実行ポリシーの恒久変更・`Bypass` | 該当 0 件 | `scan 'Set-ExecutionPolicy','ExecutionPolicy\s+Bypass'` と `Select-String -Path .\tebunko.bat -Pattern 'Bypass','Set-ExecutionPolicy'` |
@@ -49,14 +49,14 @@ scan 'HKLM','HKCU','HKEY_','HKCR','\bHKU\b','HKCC','Set-ItemProperty','New-ItemP
 
 ### C# の部品（DLL）
 
-件数ぶん回る計算だけを C# の DLL（`tebunko.core.dll`）で速くする（[C# の部品の設計](../design/structure/native.md)）。DLL は公式の配布物に含めない。配布物は C# のソース（`scripts/native/*.cs`）と、そのビルドの台本（`scripts/native/build.ps1`）を含み、導入する会社の管理者が Windows に入っている .NET Framework 4 の `csc.exe` で 1 回ビルドして `scripts\native\` に置く。DLL が無い・使えないときは PowerShell だけで同じ結果を出す。`tests/meta/safety.Tests.ps1` が次を確かめる。
+件数ぶん回る計算だけを C# の DLL（`tebunko.core.dll`）で速くする（[C# の部品の設計](../design/structure/native.md)）。公式の zip とインストーラーは、C# のソース（`scripts/native/*.cs`）・そのビルドの台本（`scripts/native/build.ps1`）と、リリースのときにそのソースから Windows の .NET Framework 4 の `csc.exe` でビルドした DLL を含む。DLL が無い・使えないときは PowerShell だけで同じ結果を出す。`tests/meta/safety.Tests.ps1` が次を確かめる。
 
 | 検査 | 確かめること |
 |---|---|
 | コンパイラを呼ぶ所 | `csc`・`vbc`・`jsc`・`msbuild`・`ilasm`・`CSharpCodeProvider`・`CodeDom` などが出てくるのは `scripts/native/build.ps1` だけ |
 | アセンブリを読み込む所 | ファイルから読み込むのは `scripts/tebunko/core/native.ps1` の `[System.Reflection.Assembly]::LoadFrom` の 1 か所だけ。バイト列・`AppDomain` の `Load`・`CreateInstanceFrom`・`Add-Type -Path` では読み込まない（読めないときに読み直さない）。`Import-Module` は使わない。C# の部品の型名（`Tebunko.Native`）を書くのも `native.ps1` だけ |
 | C# のソース | `using` は許したもの（`System`・`System.Collections.Generic`・`System.Globalization`・`System.IO`・`System.IO.Compression`・`System.Linq`・`System.Text`・`System.Text.RegularExpressions`・`System.Xml`。`System.Xml` は Word・PowerPoint の読み手が XML を読むため。DTD は禁じ、外の資源は読まない）だけで、型は必ずそこを通して書く（完全修飾名 `System.`・`Microsoft.` と `global::` を使わない）。上の表の禁止の語と、`extern`・`unsafe`・プロセス・`Activator`・`AppDomain`・`dynamic`・並列（`Parallel`・`AsParallel`）・`FileSystemWatcher`・リフレクション（`GetMethod`・`Invoke`・`.Assembly` など）・識別子の `\u` エスケープ・`Marshal`・`Environment`・スレッド・静的な状態（フィールド・自動プロパティ・`static readonly` のコレクション）が無い。XML は、DTD を処理する・外の資源を読む書き方（`XmlTextReader`・`XmlUrlResolver`・`LoadXml`・`DtdProcessing.Parse`/`Ignore`・`XmlSchema`）を使わず、`XmlReaderSettings` は必ず DTD を禁じ外の資源を読まない形で作り、`XmlDocument` を作るのは 1 か所（`OfficeXml.Load`）だけ。コメントと文字列の中身は除いて調べる |
-| 配布物 | 公式の zip に `.dll`・`.exe` が無い（`tools/check_release_package.ps1`） |
+| 配布物 | 公式の zip にある `.dll`・`.exe` は `scripts/native/tebunko.core.dll` だけで、zip のソースからビルドしたものとバイト単位で同じ（`tools/check_release_package.ps1`） |
 
 - 読み込む前に、DLL の版の情報（`ProductVersion`）に書いた版の印（ソースの SHA-256）を読み、今のソースと同じときだけ読み込む。古い DLL と新しいスクリプトを組み合わせないための印で、DLL が改ざんされていないことの確かめではない。
 - 制限言語モードでは、DLL のメソッドを 1 つも呼ばずに PowerShell の道にする（言語モードを手で切り替えたときと、AppLocker のスクリプトの規則で強制したときに確かめた。`.github/workflows/restricted.yml`）。AppLocker・WDAC の方針の下での DLL の読み込み（AppLocker の DLL の規則では止まらず、WDAC では止まって PowerShell の道で動く）と、その理由・確かめた範囲は [制限のある環境](../guide/native.md#制限のある環境applockerwdac) にまとめた。

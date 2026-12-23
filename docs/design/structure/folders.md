@@ -26,8 +26,8 @@ flowchart LR
 | `setting.config` | 設定 | 画面が保存する設定（JSON。無ければ既定値で動き、画面で設定を保存したときに作成する。git 管理外。[設定ファイル（setting.config）](settings-file.md)）。ツールのフォルダに書き込めないときは既定のワークスペースの直下に置く（[データの置き場所](data.md)）。起動に失敗したときの記録 `startup_error.txt` も、ツールのフォルダの直下にだけ書く（git 管理外） |
 | `work/` | 自動生成 | インデックス・状態ファイル・ログ（[どの処理がどのファイルを読み書きするか](io-files.md)）。git 管理外。削除すると全件取り込み直しになる。置き場所は画面で変えられる（[データの置き場所](data.md)） |
 | `scripts/native/*.cs` | 配布用 | C# の部品のソース（C# 5 の範囲。[C# の部品（DLL）](native.md)）。配布物に入れる |
-| `scripts/native/build.ps1` | 配布用 | 管理者が導入のときに動かし、Windows の `csc.exe` で `scripts/native/tebunko.core.dll` をビルドし、ソースのハッシュを版の印として書き込む。tebunko の動作中は「閉じてから実行する」と言って止まる |
-| `scripts/native/tebunko.core.dll` | 管理者が置く | 管理者がビルドして置く。公式の zip・インストーラー・単一 .ps1 版は含まない。git 管理外。無ければ PowerShell だけで動く |
+| `scripts/native/build.ps1` | 配布用 | 配布物を作る道具（`tools/new_release_package.ps1`・`tools/new_installer.ps1`）と、自分でビルドする管理者が動かし、Windows の `csc.exe` で `scripts/native/tebunko.core.dll` をビルドし、ソースのハッシュを版の印として書き込む。tebunko の動作中は「閉じてから実行する」と言って止まる |
+| `scripts/native/tebunko.core.dll` | 配布物を作るときにビルド | 公式の zip・インストーラーに入れる。単一 .ps1 版は含まない。git 管理外。無ければ PowerShell だけで動く |
 | `scripts/tebunko/core/native.ps1` | 配布用 | DLL を使うかを決めて読み込む 1 か所（`getNativeCore`） |
 
 ## ドキュメント・配布物
