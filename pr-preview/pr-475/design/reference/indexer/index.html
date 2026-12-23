@@ -5542,7 +5542,7 @@
 <td><code>getXlsxNativeCultureName</code></td>
 <td>culture（PC の地域の設定。取り込みは今のカルチャ）</td>
 <td>string</td>
-<td>C# の部品のブックの読み手（画面の表示の字の型）に渡す地域の設定の名前。日本語（<code>ja-JP</code>）の既定の形なら <code>ja-JP</code>、ほかの地域ならその名前、<code>ja-JP</code> でも利用者が日付・時刻・数・通貨の形（短い日付・区切り・午前と午後・暦・通貨記号・負の数の形など。長い日付・時刻は除く）を変えていれば <code>ja-JP:custom</code>（C# は <code>ja-JP</code> でない名前を理由 <code>locale</code> で Excel に回す）</td>
+<td>C# の部品のブックの読み手（<code>readNativeXlsx</code>）に渡す地域の設定の名前。日本語（<code>ja-JP</code>）の既定の形なら <code>ja-JP</code>、ほかの地域ならその名前、<code>ja-JP</code> でも利用者が日付・時刻・数・通貨の形（短い日付・区切り・午前と午後・暦・通貨記号・負の数の形など。長い日付・時刻は除く）を変えていれば <code>ja-JP:custom</code>（C# は <code>ja-JP</code> でない名前を理由 <code>locale</code> で Excel に回す）</td>
 <td><a href="../../indexing/excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a></td>
 <td><code>readWorkbookWithNative</code>・影の運転の道具（<code>compare_xlsx_paths.ps1</code>）・perf の読み手の計測（<code>measure_xlsx_books.ps1</code>）</td>
 </tr>
