@@ -249,10 +249,11 @@ Describe "newFileGroup" -Tag Unit {
 Describe "getPlace・addFileGroupLocation" -Tag Unit {
     BeforeEach { resetResults }
 
-    It "Excel とそれ以外は別の表記にする" {
+    It "同じ場所の名前でも、ファイルの種類ごとに別の表記にする" {
         (getPlace "見積.xlsx" "ページ003" "Excel").Place | Should -Be "[シート]ページ003"
         (getPlace "議事録.docx" "ページ003" "Word").Place | Should -Be "3 ページ（目安）"
-        $script:places.Count | Should -Be 2
+        (getPlace "契約書.pdf" "ページ003" "PDF").Place | Should -Be "3 ページ"
+        $script:places.Count | Should -Be 3
     }
 
     It "場所がソフトハイフンだけ違えば、別の場所として表記を求める（覚えた表記を取り違えない）" {
@@ -828,6 +829,31 @@ Describe "setAllFileGroupsExpanded" -Tag Unit {
 Describe "applyResultFilter" -Tag Unit {
     BeforeEach { resetResults }
 
+    It "開いてから閉じたファイル（行を作ってある）も、合わない間は 0 件、外すと作った行のまま戻る" {
+        [void](addHit "見積.xlsx" "4月" "`t見積" 1)
+        [void](addHit "見積.xlsx" "4月" "`t見積" 2)
+        [void](addHit "議事録.docx" "ページ001" "見積の件" 1)
+        flushResults
+        setAllFileGroupsExpanded $true
+        setAllFileGroupsExpanded $false
+        $group = $script:groupList[0]
+        $rows = @($group.Rows)
+
+        $script:filterText = "議事録"
+        applyResultFilter
+        (getItemNames) -join "," | Should -Be "#議事録.docx"
+        $group.ShownRows.Count | Should -Be 0
+        $group.ShownCount | Should -Be 0
+
+        $script:filterText = ""
+        applyResultFilter
+        (getItemNames) -join "," | Should -Be "#見積.xlsx,#議事録.docx"
+        $group.ShownCount | Should -Be 2
+        toggleFileGroup $group
+        $group.ShownRows.Count | Should -Be 2
+        [object]::ReferenceEquals($group.ShownRows[0], $rows[0]) | Should -Be $true
+    }
+
     It "絞り込むとファイル名が合うファイルだけを出し、そのファイルの行は全部残る" {
         $mitsumori = addHit "見積.xlsx" "4月" "`t見積 山田" 1
         [void](addHit "見積.xlsx" "4月" "`t見積 佐藤" 2)
@@ -1093,6 +1119,47 @@ Describe "applyResultFilter（予算ぶんずつ回す）" -Tag Unit {
         for ($i = 0; $i -lt $whole.Count; $i++) {
             [object]::ReferenceEquals($script:resultItems[$i], $whole[$i]) | Should -BeTrue
         }
+    }
+
+    It "［すべて開く］は、行を作り終えるまで表を差し替えず、終わると全部の行が出る" {
+        foreach ($i in 1..5) { [void](addHit "f$i.xlsx" "4月" "`t見積" $i) }
+        flushResults
+        $before = $script:resultItems
+        Mock getUiWorkMilliseconds { $script:uiWorkClock += 100; return $script:uiWorkClock }
+        $script:uiWorkClock = 0
+        $script:resultTableChunkSize = 1
+
+        setAllFileGroupsExpanded $true
+
+        testUiWorkRunning "resultTable" | Should -BeTrue
+        [object]::ReferenceEquals($script:resultItems, $before) | Should -BeTrue
+        $script:groupList[4].IsExpanded | Should -BeTrue
+        tickResultTable
+        (getItemNames) -join "," | Should -Be "#f1.xlsx,f1.xlsx:1,#f2.xlsx,f2.xlsx:2,#f3.xlsx,f3.xlsx:3,#f4.xlsx,f4.xlsx:4,#f5.xlsx,f5.xlsx:5"
+    }
+
+    It "絞り込みの途中に<Name>が来ても、絞り込みは当たり、絞り込みの終わりの処理も 1 回呼ぶ" -TestCases @(
+        @{ Name = "並べ替え"; Action = { applySort "LineNumber" $true }; Expected = "#見積3.xlsx,#見積1.xlsx" }
+        @{ Name = "［すべて開く］"; Action = { setAllFileGroupsExpanded $true }; Expected = "#見積1.xlsx,見積1.xlsx:1,#見積3.xlsx,見積3.xlsx:3" }
+    ) {
+        param ($Name, $Action, $Expected)
+        [void](addHit "見積1.xlsx" "4月" "`t見積" 1)
+        [void](addHit "議事録.docx" "ページ001" "見積" 2)
+        [void](addHit "見積3.xlsx" "4月" "`t見積" 3)
+        flushResults
+        $script:filterDoneCalls = 0
+        Mock getUiWorkMilliseconds { $script:uiWorkClock += 100; return $script:uiWorkClock }
+        $script:uiWorkClock = 0
+        $script:resultTableChunkSize = 1
+        $script:filterText = "見積"
+        applyResultFilter "見積" { $script:filterDoneCalls++ }
+        testUiWorkRunning "resultTable" | Should -BeTrue
+
+        & $Action
+        tickResultTable
+
+        (getItemNames) -join "," | Should -Be $Expected
+        $script:filterDoneCalls | Should -Be 1
     }
 
     It "［すべて開く］の間に、絞り込みの途中で検索が終わっても（並べ替えなし）、終わった表は配り直した上限の表と同じ" {
