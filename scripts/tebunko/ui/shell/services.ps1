@@ -30,3 +30,6 @@
     # 画面をまたぐ仕事の旗の入れ物。画面のファイル（screens.ps1）が旗を読み書きする前に作る
     . ([WildcardPattern]::Escape("$TebunkoDir\ui\shell\app_flags.ps1".Replace('`', '``')))
     initAppFlagsState
+    # 設定の保存を裏のスレッドで行う部品
+    . ([WildcardPattern]::Escape("$TebunkoDir\ui\shell\setting_saver.ps1".Replace('`', '``')))
+    initSettingSaverState

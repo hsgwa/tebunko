@@ -4,6 +4,8 @@ BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\load.ps1"
     . "${scriptsDir}\tebunko\ui\shell\app_flags.ps1"
     initAppFlagsState   # 仕事の旗の入れ物（どれも下りた状態）
+    . "${scriptsDir}\tebunko\ui\shell\setting_saver.ps1"
+    initSettingSaverState
 
     $script:calls = New-Object System.Collections.Generic.List[string]
     $script:statuses = New-Object System.Collections.Generic.List[string]

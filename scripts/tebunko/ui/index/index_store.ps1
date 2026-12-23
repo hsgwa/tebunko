@@ -227,8 +227,7 @@ function changeIndexFolder {
 
 function startIndexStoreJob {
     # インデックス（work\index\<名前>）と取り込み一覧の記録の削除・名前の変更を別スレッドで行う。
-    # 数万フォルダの削除は数十秒かかることがあり、共有フォルダでは改名にも時間がかかる・届かないことがある。
-    # 画面のスレッドで行うと「応答なし」になるため。
+    # 数万フォルダの削除は数十秒かかることがあり、共有フォルダでは改名にも時間がかかる・届かないことがある（画面のスレッドで行うと「応答なし」になる）。
     # 終わるまでインデックスの操作・インデックス作成の開始・ワークスペースの変更はできないようにし、何をしているかをステータスに出す
     param (
         [string]$kind,        # "delete"（削除）か "rename"（名前の変更。元のフォルダの記録の書き直しまで行う）
@@ -238,6 +237,7 @@ function startIndexStoreJob {
         [scriptblock]$onDone  # 終わった後に画面のスレッドで行うこと（$script:indexJobName で名前を参照できる）
     )
 
+    completeSettingSaves   # 消した・名前を変えたインデックスの記録を、後から書き戻さないようにする
     setJobFlag "IndexStore" $true
     $script:indexJobName = $name
     $script:indexJobOnDone = $onDone
@@ -334,6 +334,7 @@ function deleteIndexes {
         return
     }
 
+    completeSettingSaves   # 消したインデックスの記録を、後から書き戻さないようにする
     setJobFlag "IndexStore" $true
     $script:indexJobName = ""
     $script:indexJobOnDone = $null
