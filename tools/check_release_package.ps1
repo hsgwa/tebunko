@@ -17,6 +17,7 @@
 #   5. SHA256SUMS.txt・sbom.cdx.json のハッシュが、展開したファイルと一致する
 #   6. VERSION.txt が、タグ名と HEAD のコミットの SHA になっている
 #   7. 高速化モジュールの DLL が、zip に入っている C# のソースからビルドしたものと、バイト単位で同じ（zip を作った PC で確かめる。csc.exe の版が違うと合わないことがある）
+#   8. -InstallerStageDir を付けたとき: インストーラーに入れる scripts\ が、zip の scripts\ と過不足なく、バイト単位で同じ
 param (
     [Parameter(Mandatory = $true)]
     [string]$ZipPath,
@@ -24,6 +25,8 @@ param (
     [string]$OutDir,
     [Parameter(Mandatory = $true)]
     [string]$Version,
+    # インストーラーに入れるファイルを並べたフォルダ（tools\new_installer.ps1 が作る installer\stage。渡したときだけ確かめる）
+    [string]$InstallerStageDir,
     # 読み込み口（zip の tebunko\ から見たパス）
     [string[]]$EntryScripts = @("scripts/tebunko/gui.ps1", "scripts/tebunko/indexer.ps1")
 )
@@ -221,6 +224,24 @@ try {
             }
         } catch {
             $failures.Add("高速化モジュールの DLL を、zip の C# のソースからビルドして確かめられません: $($_.Exception.Message)")
+        }
+    }
+
+    # --- 8. インストーラーに入れるファイル ---
+    if ($InstallerStageDir) {
+        $hashes = @{}
+        foreach ($side in @(@{ Name = "zip"; Dir = $pkgDir }, @{ Name = "installer"; Dir = $InstallerStageDir })) {
+            $scriptsRoot = [System.IO.Path]::GetFullPath((Join-Path $side.Dir "scripts"))
+            $table = @{}
+            if ([System.IO.Directory]::Exists($scriptsRoot)) {
+                foreach ($file in [System.IO.Directory]::GetFiles($scriptsRoot, "*", [System.IO.SearchOption]::AllDirectories)) {
+                    $table["scripts" + $file.Substring($scriptsRoot.Length).Replace("\", "/")] = Get-Sha256Hex ([System.IO.File]::ReadAllBytes($file))
+                }
+            }
+            $hashes[$side.Name] = $table
+        }
+        foreach ($name in @(@($hashes.zip.Keys) + @($hashes.installer.Keys) | Sort-Object -Unique)) {
+            if ($hashes.zip[$name] -ne $hashes.installer[$name]) { $failures.Add("インストーラーに入れるファイルが、zip のものと一致しません: $name") }
         }
     }
 } finally {

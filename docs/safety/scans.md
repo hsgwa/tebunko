@@ -37,6 +37,7 @@ Test-FileCatalog -Path .\scripts, .\tebunko.bat -CatalogFilePath <ダウンロ�
 
 - zip のファイルが、`git ls-files scripts`・高速化モジュールの DLL（`scripts/native/tebunko.core.dll`）・固定のファイル（`tebunko.bat`・`README.md`・`LICENSE`・`VERSION.txt`）に過不足なく一致する。ほかの `.dll`・`.exe` が無い
 - 高速化モジュールの DLL が、zip に入っている C# のソースからビルドしたものと、バイト単位で同じ
+- インストーラーに入れる `scripts\` が、zip の `scripts\` と過不足なく、バイト単位で同じ
 - 読み込み口（`gui.ps1`・`indexer.ps1`）から dot-source でたどれる先がすべて存在する
 - `.ps1` が構文エラーなく解析でき、`.xaml` が XML として読める
 - `Test-FileCatalog -Path .\scripts, .\tebunko.bat` が `Valid` になる

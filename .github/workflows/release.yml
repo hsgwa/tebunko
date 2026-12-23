@@ -89,10 +89,10 @@ jobs:
         shell: powershell
         run: .\tools\new_installer.ps1 -Version $env:GITHUB_REF_NAME -Iscc (Join-Path $env:RUNNER_TEMP "inno\ISCC.exe")
 
-      # 公開する前に、zip の中身（ファイルの過不足・読み込みの先・構文・カタログ・ハッシュ一覧・部品表・VERSION.txt・高速化モジュールの DLL）を確かめる。通らなければここで止め、署名も公開もしない
+      # 公開する前に、zip の中身（ファイルの過不足・読み込みの先・構文・カタログ・ハッシュ一覧・部品表・VERSION.txt・高速化モジュールの DLL・インストーラーに入れるファイル）を確かめる。通らなければここで止め、署名も公開もしない
       - name: 配布物の中身を検査する
         shell: powershell
-        run: .\tools\check_release_package.ps1 -ZipPath work\release\tebunko-$env:GITHUB_REF_NAME.zip -OutDir work\release -Version $env:GITHUB_REF_NAME
+        run: .\tools\check_release_package.ps1 -ZipPath work\release\tebunko-$env:GITHUB_REF_NAME.zip -OutDir work\release -Version $env:GITHUB_REF_NAME -InstallerStageDir work\release\installer\stage
 
       # 展開せずに動く試験版（1 本の .ps1）を作る。構文エラー・読み込み口からたどれる先・禁止パターンなどの検査は
       # ツール自身が行い（tools\new_single_script.ps1）、通らなければここで止まる。zip・インストーラーの中身は変えない
@@ -169,6 +169,7 @@ jobs:
           $setupHash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash
           $singleHash = (Get-FileHash -LiteralPath $single -Algorithm SHA256).Hash
           $repo = "https://github.com/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_REF_NAME"
+          $cscVersion = (Get-Item -LiteralPath "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe").VersionInfo.FileVersion
           $notes = @(
             "使い方: [README]($repo/README.md)"
             ""
@@ -176,7 +177,8 @@ jobs:
             "- 展開して使う（.exe を含みません）: ``tebunko-$env:GITHUB_REF_NAME.zip``"
             "- 展開せずに 1 本のファイルで使う（試験版）: ``tebunko-$env:GITHUB_REF_NAME.ps1``（試験版。詳細は README・[設計書]($repo/docs/design/structure/single-script.md)）"
             ""
-            "zip とインストーラーは、速くするための署名の無い DLL（``scripts\native\tebunko.core.dll``）を 1 つ含みます。公開しているソースからビルドしたもので、消しても動きます（[高速化モジュールの導入]($repo/docs/guide/native.md)）"
+            # 受け取った側がビルドし直して合わないときに、csc.exe の版の違いかを見分けられるように書く
+            "zip とインストーラーは、速くするための署名の無い DLL（``scripts\native\tebunko.core.dll``）を 1 つ含みます。公開しているソースから ``csc.exe`` $cscVersion でビルドしたもので、消しても動きます（[高速化モジュールの導入]($repo/docs/guide/native.md)）"
             ""
             "安全性・脆弱性の連絡先: [SECURITY]($repo/.github/SECURITY.ja.md)"
             ""

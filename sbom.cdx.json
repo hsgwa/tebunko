@@ -41,15 +41,15 @@
       },
       {
         "name": "tebunko:prerequisite",
-        "value": "C# の部品（任意）を使うときだけ、.NET Framework 4 の csc.exe（OS 同梱）。導入する会社の管理者が scripts/native/build.ps1 でビルドする"
+        "value": "C# の部品の DLL をビルドするときだけ、.NET Framework 4 の csc.exe（OS 同梱）。配布物を作るとき（と、管理者が自分でビルドするとき）に scripts/native/build.ps1 が使う。ツールの実行中には使わない"
       },
       {
         "name": "tebunko:note",
-        "value": "ツール本体に第三者ライブラリ・パッケージマネージャー（NuGet・npm・PyPI）由来のコードを含まない。同梱する第三者の部品は、アイコンの形 Lucide（ISC ライセンス。Feather 由来の一部は MIT）の 1 つで、実行されるコードではなく、ライセンス文を scripts/shared/licenses/ に添えている。したがって第三者のコードに由来する既知脆弱性（CVE）は発生しない。zip 版は実行可能バイナリ（.exe / .dll）も含まない。"
+        "value": "ツール本体に第三者ライブラリ・パッケージマネージャー（NuGet・npm・PyPI）由来のコードを含まない。同梱する第三者の部品は、アイコンの形 Lucide（ISC ライセンス。Feather 由来の一部は MIT）の 1 つで、実行されるコードではなく、ライセンス文を scripts/shared/licenses/ に添えている。したがって第三者のコードに由来する既知脆弱性（CVE）は発生しない。zip 版に入る実行可能バイナリは、本リポジトリの C# のソースからビルドした scripts/native/tebunko.core.dll の 1 つだけで、.exe は含まない。"
       },
       {
         "name": "tebunko:note",
-        "value": "配布物は C# の部品のソース（scripts/native/*.cs）とビルドの台本（scripts/native/build.ps1）を含み、components にファイルとして載る。ソースは本リポジトリで書いたもので、第三者のコードを含まない。DLL（scripts/native/tebunko.core.dll）は、配布物を作るときに、このソースから Windows に入っている csc.exe でビルドしたもので、これも components に載る。参照するのは .NET Framework の標準アセンブリ（System・System.Core）だけ。管理者が自分でビルドした DLL に替えて配るときは、ハッシュが変わることがある。"
+        "value": "配布物は C# の部品のソース（scripts/native/*.cs）とビルドの台本（scripts/native/build.ps1）を含み、components にファイルとして載る。ソースは本リポジトリで書いたもので、第三者のコードを含まない。DLL（scripts/native/tebunko.core.dll）は、配布物を作るときに、このソースから Windows に入っている csc.exe でビルドしたもので、これも components に載る。参照するのは .NET Framework の標準アセンブリ（System・System.Core・System.Xml・System.IO.Compression）だけ。管理者が自分でビルドした DLL に替えて配るときは、ハッシュが変わることがある。"
       },
       {
         "name": "tebunko:note",
