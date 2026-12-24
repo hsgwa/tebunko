@@ -15,14 +15,14 @@ BeforeAll {
 Describe "readXlsxManifest" -Tag Unit {
     It "行ごとに、期待・理由・並びの欄を分けて返す（- は空の並び）" {
         $dir = writeManifest @(
-            "books/a.xlsx`tread`tforeign,objects`tsave,local`tS!B1`t-`tlegacy`t-`tnf.x,val.y`t説明",
+            "books/a.xlsx`tread`tforeign,objects`tlocal,display`tS!B1`t-`tlegacy`t-`tnf.x,val.y`t説明",
             "reroute/b.xlsx`treroute: FormatException: *`t-`t-`t-`t*`tlegacy`t-`t-`t-")
         $rows = readXlsxManifest $dir
         $rows.Count | Should -Be 2
         $rows[0].Name | Should -Be "a"
         $rows[0].Expect | Should -Be "read"
         ($rows[0].Flags -join "|") | Should -Be "foreign|objects"
-        ($rows[0].Answers -join "|") | Should -Be "save|local"
+        ($rows[0].Answers -join "|") | Should -Be "local|display"
         ($rows[0].Except -join "|") | Should -Be "S!B1"
         @($rows[0].FindMiss).Count | Should -Be 0
         ($rows[0].Dims -join "|") | Should -Be "nf.x|val.y"
@@ -33,8 +33,8 @@ Describe "readXlsxManifest" -Tag Unit {
 
     It "corpus/ の行の置き場は合成の山のフォルダ、ほかの行は manifest のフォルダ（合成の山の既定は getXlsxCorpusDir）" {
         $dir = writeManifest @(
-            "books/a.xlsx`tread`t-`tsave`t-`t-`tlegacy`t-`t-`t-",
-            "corpus/c.xlsx`tread`t-`tsave,local`t-`t-`tzip`tx`tval.y`t-")
+            "books/a.xlsx`tread`t-`tlocal`t-`t-`tlegacy`t-`t-`t-",
+            "corpus/c.xlsx`tread`t-`tlocal`t-`t-`tzip`tx`tval.y`t-")
         $corpusDir = Join-Path $TestDrive "perfdata\xlsx_answers"
         $rows = readXlsxManifest $dir $corpusDir
         @($rows | ForEach-Object { "$($_.Name):$($_.Corpus):$($_.Root)" }) | Should -Be @("a:False:$dir", "c:True:$corpusDir")

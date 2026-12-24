@@ -94,7 +94,7 @@ Describe "fetch_xlsx_corpus.ps1 で山を取ってくる" -Tag Io {
         $script:lfBytes = [byte[]]$utf8.GetBytes("a`nb`n")
         $script:first = commitSource @{
             "xlsx_answers/corpus/a.xlsx" = [byte[]](80, 75, 5, 6)
-            "xlsx_answers/save/a/S.tsv" = $crlfBytes
+            "xlsx_answers/local/b/S.tsv" = $crlfBytes
             "xlsx_answers/local/a/S.tsv" = $lfBytes
             "README.md" = $utf8.GetBytes("readme`n")
             "tools/new_books.ps1" = $utf8.GetBytes("# tool`n")
@@ -113,7 +113,7 @@ Describe "fetch_xlsx_corpus.ps1 で山を取ってくる" -Tag Io {
         syncXlsxCorpus $dest $source $first $root 1 | Should -BeTrue
         getXlsxCorpusHead $dest | Should -Be $first
         @(Get-ChildItem -LiteralPath $dest | ForEach-Object { $_.Name }) | Should -Be @("xlsx_answers")
-        [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $dest "xlsx_answers\save\a\S.tsv"))) | Should -Be ([Convert]::ToBase64String($crlfBytes))
+        [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $dest "xlsx_answers\local\b\S.tsv"))) | Should -Be ([Convert]::ToBase64String($crlfBytes))
         [Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $dest "xlsx_answers\local\a\S.tsv"))) | Should -Be ([Convert]::ToBase64String($lfBytes))
         ((git -C $dest config --get core.autocrlf) -join "") | Should -Be "false"
     }
@@ -132,7 +132,7 @@ Describe "fetch_xlsx_corpus.ps1 で山を取ってくる" -Tag Io {
     It "取ってきたファイルを変えてあれば、上書きせずに止める" {
         $dest = Join-Path $root "work\changed"
         [void](syncXlsxCorpus $dest $source $first $root 1)
-        [System.IO.File]::WriteAllText((Join-Path $dest "xlsx_answers\save\a\S.tsv"), "changed")
+        [System.IO.File]::WriteAllText((Join-Path $dest "xlsx_answers\local\b\S.tsv"), "changed")
         { syncXlsxCorpus $dest $source $second $root 1 } | Should -Throw "*変わっているので、上書きしません*"
         getXlsxCorpusHead $dest | Should -Be $first
     }

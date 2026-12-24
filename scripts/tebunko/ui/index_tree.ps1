@@ -18,6 +18,7 @@ function loadIndexTree {
     # 保存したチェックなしのフォルダと、読み込み前の展開の状態は戻す。
     # インデックスの数に比例する仕事（フォルダの列挙・1 件ごとの有無の確認）なので、ローカルでもネットワークでも画面のスレッドで読まず、
     # 裏の列（getWorkspaceJobQueue）で読んでから反映する。読む間のツリーは空で、「読み込み中」を出す
+    completeSettingSaves   # 付け外したばかりのチェックが、読み直しで戻らないようにする
     $expanded = New-Object 'System.Collections.Generic.List[string]'
     foreach ($node in $script:indexRoots) {
         $node.AddExpanded($expanded)
@@ -245,21 +246,17 @@ function describeSearchTargets {
 }
 
 function saveSearchExcludes {
-    # チェックなしのフォルダを設定に保存する。見つからないインデックスのフォルダ（ネットワークのドライブが切れているなど）の記録は残す
+    # チェックなしのフォルダを設定に保存する。見つからないインデックスのフォルダ（ネットワークのドライブが切れているなど）の記録は残す。
+    # 今のチェックを写し取るだけで、読み書きは裏のスレッドで行う（saveSettingLater）
     $excludes = New-Object 'System.Collections.Generic.List[SearchExclude]'
     foreach ($node in $script:indexRoots) {
         $node.AddExcludes($excludes)
     }
-    $roots = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $roots = New-Object 'System.Collections.Generic.List[string]'
     foreach ($node in $script:indexRoots) {
-        if ($node.Exists) { [void]$roots.Add($node.FullPath().TrimEnd("\")) }
+        if ($node.Exists) { $roots.Add($node.FullPath()) }
     }
-    $current = @(readSearchExcludes)
-    $kept = @($current | Where-Object { $null -eq (findFolderOrAncestor $_.Path $roots) })
-    $next = @($kept) + @($excludes.ToArray())
-    if (-not (testSameSearchExcludes $next $current)) {
-        writeSearchExcludes $next
-    }
+    saveSettingLater "searchExcludes" "replaceSearchExcludesUnder" @($excludes.ToArray(), $roots.ToArray(), ${settingsFile}) ${settingsFile} (getSearchExcludesSaveFailedText)
 }
 
 function onIndexTreeChecked {

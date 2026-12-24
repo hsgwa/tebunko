@@ -1,22 +1,17 @@
-﻿# C# の部品の .xlsx のセルの書式の再現（scripts\native\XlsxFormat.cs）が、今の取り込みの字（Excel のテキスト保存 → formatTsv）と
-# 同じ字を作ることを、試験ブックと Excel の答え（tests\testdata\xlsx_answers の books\ と save\）で確かめる。
+﻿# C# の部品の .xlsx のセルの書式の再現（scripts\native\XlsxFormat.cs）が、取り込みの Excel の道の字（Excel のテキスト保存に Local:=True を
+# 付けた字 → formatTsv。画面の表示の字）と同じ字を作ることを、試験ブックと Excel の答え（tests\testdata\xlsx_answers の books\ と local\）で確かめる。
 # 書式の規則の正本は C# にだけある（docs/design/structure/native.md「形式と定数の正本」の例外）。DLL が無いときの代わりは Excel なので、
 # 2 つの道の字が同じことは、この表で守る。
 #   matrix_number・matrix_number_1904 … 書式の総当たり（組み込み 55・ユーザー定義 147）× 数値 24（1900 年起点と 1904 年起点）
 #   matrix_text … 同じ書式 × 文字 5
 #   precision … 丸めの境目の値 × 書式 9
-# 入力（生の値・numFmtId・formatCode・1904 年起点か）は試験ブックの ZIP から読み、答えは save\ の同じ位置のセルを使う。
-# 画面の表示の字の型（頼みの Display）は、同じ試験ブックで local\（テキスト保存に Local:=True を付けた字）と比べる。
+# 入力（生の値・numFmtId・formatCode・1904 年起点か）は試験ブックの ZIP から読み、答えは local\ の同じ位置のセルを使う。
 # 置き場（scripts\native）に DLL を置いた run（CI の「DLL あり」・手元でビルドしたとき）だけ流れる。
 BeforeDiscovery {
     $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\..\scripts\native\tebunko.core.dll")
     $bookCases = @(@("matrix_number", "matrix_number_1904", "matrix_text", "precision") | ForEach-Object { @{ book = $_ } })
-    # 字の型（save = 今の字の型で作って save\ と比べる。local = 画面の表示の字の型で作って local\ と比べる）と試験ブックの組
-    $kindCases = @(foreach ($kind in @("save", "local")) {
-            foreach ($case in $bookCases) { @{ book = $case.book; kind = $kind } }
-        })
     $cultureCases = @(foreach ($culture in @("en-US", "tr-TR", "de-DE")) {
-            foreach ($case in $kindCases) { @{ book = $case.book; kind = $case.kind; culture = $culture } }
+            foreach ($case in $bookCases) { @{ book = $case.book; culture = $culture } }
         })
 }
 
@@ -28,7 +23,7 @@ BeforeAll {
     $script:longDateCode = 'yyyy"年"m"月"d"日"'
     $script:longTimeCode = 'h:mm:ss'
 
-    # 今の字と同じにならない（Excel に回す）と決めている書式と値。C# は字を作らず、読めない（unsupported-format: と部品の名前）を返す。
+    # Excel の道の字と同じにならない（Excel に回す）と決めている書式と値。C# は字を作らず、読めない（unsupported-format: と部品の名前）を返す。
     # 書式コード → @{ Part = 部品の名前; Values = 読めない値（空なら、その書式のすべての数値） }。
     # 読めないを返してよいのは、ここに挙げたセルだけ。挙げたセルでも、字を作ったら答えと比べる（日付にできない値の # など）
     $script:outOfRange = @{
@@ -88,9 +83,9 @@ BeforeAll {
         return @{ Date1904 = $date1904; Cells = $cells.ToArray() }
     }
 
-    # 答え（<字の型>\<ブック>\ の 1 つだけの TSV。save\ か local\）を、行ごとのセルの並びにする
-    function script:readAnswerRows([string]$book, [string]$kind) {
-        $files = @(Get-ChildItem -LiteralPath (Join-Path $answersDir "$kind\$book") -Filter *.tsv)
+    # 答え（local\<ブック>\ の 1 つだけの TSV）を、行ごとのセルの並びにする
+    function script:readAnswerRows([string]$book) {
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $answersDir "local\$book") -Filter *.tsv)
         $files.Count | Should -Be 1
         $text = [System.IO.File]::ReadAllText($files[0].FullName, [System.Text.Encoding]::UTF8)
         return , @($text -split "`r`n" | ForEach-Object { , ($_ -split "`t") })
@@ -105,10 +100,9 @@ BeforeAll {
     # 試験ブックの全セルを C# の書式の再現に通し、答えと比べる。
     # @{ Count（セルの数）; Matched（答えと同じ字の数）; Mismatches（違った「位置: 書式 / 値 → 答え／C#」の並び）;
     #    Expected（範囲の外と決めたセルで、決めた理由で読めないにした数）; Unexpected（範囲の外と決めたもの以外の「読めない」の並び） }
-    # $kind は字の型（save = 今の字の型。local = 画面の表示の字の型）。同じ名前の答えと比べる
-    function script:compareBook([string]$book, [string]$kind = "save") {
+    function script:compareBook([string]$book) {
         $data = readBookCells $book
-        $rows = readAnswerRows $book $kind
+        $rows = readAnswerRows $book
         $core = $script:core
         $request = New-Object ($core.XlsxFormatter.Assembly.GetType("Tebunko.Native.XlsxFormatRequest"))
         $request.Contract = $core.Contract
@@ -119,7 +113,6 @@ BeforeAll {
         $request.IsText = [bool[]]@($data.Cells | ForEach-Object { $_.IsText })
         $request.FormatIds = [int[]]@($data.Cells | ForEach-Object { $_.Id })
         $request.FormatCodes = [string[]]@($data.Cells | ForEach-Object { $_.Code })
-        $request.Display = $kind -eq "local"
         $formatter = $core.XlsxFormatter
         $result = $formatter::Format($request)
 
@@ -145,7 +138,7 @@ BeforeAll {
     }
 }
 
-Describe "C# の書式の再現が、今の取り込みの字（試験ブックと Excel の答え）と同じ字を作る（DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
+Describe "C# の書式の再現が、取り込みの Excel の道の字（試験ブックと Excel の答え）と同じ字を作る（DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
     BeforeAll {
         $script:savedState = $script:nativeCoreState
         $script:savedDisabled = $script:nativeCoreDisabled
@@ -163,10 +156,10 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         $script:core.XlsxFormatter | Should -Not -BeNullOrEmpty
     }
 
-    It "試験ブック <book>（<kind>）: 全部のセルが答えと同じ字で、読めないのは範囲の外と決めたものだけ" -TestCases $kindCases {
-        param ($book, $kind)
-        $summary = compareBook $book $kind
-        $script:summaries["$book|$kind"] = $summary
+    It "試験ブック <book>: 全部のセルが答えと同じ字で、読めないのは範囲の外と決めたものだけ" -TestCases $bookCases {
+        param ($book)
+        $summary = compareBook $book
+        $script:summaries[$book] = $summary
         $summary.Count | Should -BeGreaterThan 0
         ($summary.Mismatches | Select-Object -First 20) -join "`n" | Should -Be "" -Because "$($summary.Mismatches.Count) 件違う"
         ($summary.Unexpected | Select-Object -First 20) -join "`n" | Should -Be "" -Because "$($summary.Unexpected.Count) 件"
@@ -176,12 +169,8 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
     It "範囲の外と決めた書式と値は、試験ブックにあって読めないを返す（読む範囲が黙って広がらない）" {
         $counts = @{}
         foreach ($book in @("matrix_number", "matrix_number_1904", "matrix_text", "precision")) {
-            foreach ($kind in @("save", "local")) {
-                if (!$script:summaries.ContainsKey("$book|$kind")) { $script:summaries["$book|$kind"] = compareBook $book $kind }
-            }
-            # 範囲の外は、字の型によらない
-            $script:summaries["$book|local"].Expected | Should -Be $script:summaries["$book|save"].Expected -Because $book
-            $counts[$book] = $script:summaries["$book|save"].Expected
+            if (!$script:summaries.ContainsKey($book)) { $script:summaries[$book] = compareBook $book }
+            $counts[$book] = $script:summaries[$book].Expected
         }
         # [DBNum1]・[DBNum2] の日付の 4 書式は、日付にできる値だけ（1900 年起点は負の 4 値と 9999 年を超える 3 値が # になるので 17 値、
         # 1904 年起点は負の値も日付になるので 21 値）。?/4 は分子が 10 万以上になる 5 値。丸めの境目は # ?/? の 1E+100 だけ
@@ -191,13 +180,13 @@ Describe "C# の書式の再現が、今の取り込みの字（試験ブック�
         $counts["precision"] | Should -Be 1
     }
 
-    It "地域の設定が <culture> でも、試験ブック <book>（<kind>）の字は同じ" -TestCases $cultureCases {
-        param ($book, $kind, $culture)
+    It "地域の設定が <culture> でも、試験ブック <book> の字は同じ" -TestCases $cultureCases {
+        param ($book, $culture)
         $thread = [System.Threading.Thread]::CurrentThread
         $saved = $thread.CurrentCulture
         try {
             $thread.CurrentCulture = [System.Globalization.CultureInfo]::new($culture)
-            $summary = compareBook $book $kind
+            $summary = compareBook $book
         } finally {
             $thread.CurrentCulture = $saved
         }

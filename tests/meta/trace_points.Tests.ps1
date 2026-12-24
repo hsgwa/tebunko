@@ -34,6 +34,7 @@ ${tracePoints} = @(
     @{ File = "ui\result_list.ps1"; Function = "toggleFileGroup"; Category = "result"; Marks = @("見出しの開閉: 始め", "見出しの開閉: 行を作り終え（行の数", "見出しの開閉: 終わり（続きの行"); Writes = $false }
     @{ File = "ui\result_list.ps1"; Function = "showMoreGroupRows"; Category = "result"; Marks = @("続きの行: 始め", "続きの行: 行を作り終え", "続きの行: ScrollIntoView の前", "続きの行: 終わり（続きの行"); Writes = $false }
     @{ File = "ui\result_list.ps1"; Function = "setAllFileGroupsExpanded"; Category = "result"; Marks = @("すべて開く・折りたたむ: 始め", "すべて開く・折りたたむ: 上限と開閉を付け終え", "すべて開く・折りたたむ: 終わり"); Writes = $false }
+    @{ File = "ui\result_list.ps1"; Function = "traceResultDrawn"; Category = "result"; Marks = @("表の描画: 並べて描き終え", "表の描画: 手が空いた"); Writes = $false }
     @{ File = "ui\result_list.ps1"; Function = "finishResults"; Category = "result"; Marks = @("検索の終わり: 始め", "検索の終わり: flushResults の終わり", "検索の終わり: 終わり"); Writes = $false }
     @{ File = "ui\result_list.ps1"; Function = "getExportHits"; Category = "result"; Marks = @("出力の準備: 始め", "出力の準備: 終わり（ファイルの数"); Writes = $false }
     @{ File = "ui\result_list.ps1"; Function = "getSelectedRows"; Category = "result"; Marks = @("選んだ行を集める: 始め", "選んだ行を集める: 終わり（行の数"); Writes = $false }
@@ -46,7 +47,7 @@ ${tracePoints} = @(
 
 # 操作の終わりに、結果の表の記録（区分 result）を書く関数（writeResultTrace を呼ぶ）: File・Function
 ${resultTraceWriters} = @(
-    @{ File = "ui\result_list.ps1"; Function = "sortResults" }
+    @{ File = "ui\result_list.ps1"; Function = "applySort" }
     @{ File = "ui\result_list.ps1"; Function = "toggleFileGroup" }
     @{ File = "ui\result_list.ps1"; Function = "showMoreGroupRows" }
     @{ File = "ui\result_list.ps1"; Function = "setAllFileGroupsExpanded" }

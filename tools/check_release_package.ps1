@@ -7,14 +7,17 @@
 # 通らなかった項目はすべて列挙してから、終了コード 1 で終わる。
 #
 # 確かめること:
-#   1. zip のエントリーが、git ls-files scripts と固定のファイル（tebunko.bat・README.md・LICENSE・VERSION.txt）に過不足なく一致する
+#   1. zip のエントリーが、git ls-files scripts と、高速化モジュールの DLL（scripts/native/tebunko.core.dll）と、
+#      固定のファイル（tebunko.bat・README.md・LICENSE・VERSION.txt）に過不足なく一致する
 #      （アイコンの形のライセンスの文面 scripts/shared/licenses/ の LICENSE-*.txt が入っていることも確かめる）。
-#      実行できるバイナリ（.dll・.exe）が入っていない（C# の部品はソースだけを配り、DLL は導入する会社の管理者がビルドする）
+#      実行できるバイナリ（.dll・.exe）は、高速化モジュールの DLL のほかに入っていない
 #   2. 読み込み口（scripts\tebunko\gui.ps1・indexer.ps1）から dot-source でたどれる先がすべて存在する
 #   3. .ps1 が構文エラーなく解析でき、.xaml が XML として読める
 #   4. Test-FileCatalog -Path .\scripts, .\tebunko.bat が Valid になる
 #   5. SHA256SUMS.txt・sbom.cdx.json のハッシュが、展開したファイルと一致する
 #   6. VERSION.txt が、タグ名と HEAD のコミットの SHA になっている
+#   7. 高速化モジュールの DLL が、zip に入っている C# のソースからビルドしたものと、バイト単位で同じ（zip を作った PC で確かめる。csc.exe の版が違うと合わないことがある）
+#   8. -InstallerStageDir を付けたとき: インストーラーに入れる scripts\ が、zip の scripts\ と過不足なく、バイト単位で同じ
 param (
     [Parameter(Mandatory = $true)]
     [string]$ZipPath,
@@ -22,6 +25,8 @@ param (
     [string]$OutDir,
     [Parameter(Mandatory = $true)]
     [string]$Version,
+    # インストーラーに入れるファイルを並べたフォルダ（tools\new_installer.ps1 が作る installer\stage。渡したときだけ確かめる）
+    [string]$InstallerStageDir,
     # 読み込み口（zip の tebunko\ から見たパス）
     [string[]]$EntryScripts = @("scripts/tebunko/gui.ps1", "scripts/tebunko/indexer.ps1")
 )
@@ -32,6 +37,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $rootDir = Split-Path $PSScriptRoot -Parent
 $failures = New-Object System.Collections.Generic.List[string]
+# zip に入れてよい、ただ 1 つの実行できるバイナリ
+$nativeDllPath = "scripts/native/tebunko.core.dll"
 
 # 読み込み口からのたどり方は tools\script_rules.ps1 と共有する（tests\meta\layers.Tests.ps1・
 # tests\meta\safety.Tests.ps1・tools\new_single_script.ps1 も同じ場所を読む）
@@ -67,13 +74,13 @@ try {
     if ($LASTEXITCODE -ne 0 -or $tracked.Count -eq 0) {
         throw "scripts のファイルの一覧を取得できませんでした（git ls-files scripts）。"
     }
-    $expected = @(@($tracked) + @("tebunko.bat", "README.md", "LICENSE", "VERSION.txt") | ForEach-Object { "tebunko/$_" })
+    $expected = @(@($tracked) + @($nativeDllPath, "tebunko.bat", "README.md", "LICENSE", "VERSION.txt") | ForEach-Object { "tebunko/$_" })
     foreach ($name in $expected) {
         if ($actual -cnotcontains $name) { $failures.Add("zip に無いファイル: $name") }
     }
     foreach ($name in $actual) {
         if ($expected -cnotcontains $name) { $failures.Add("zip に余分なファイル: $name") }
-        if ($name -match '(?i)\.(dll|exe)$') { $failures.Add("zip に実行できるバイナリが入っています（DLL は管理者がビルドします）: $name") }
+        if ($name -match '(?i)\.(dll|exe)$' -and $name -cne "tebunko/$nativeDllPath") { $failures.Add("zip に、高速化モジュールのほかの実行できるバイナリが入っています: $name") }
     }
     # アイコンの形のライセンスの文面（ISC・MIT とも、再配布するときにライセンスの文面を添える）は、git の追跡から外れていても必ず入っている
     # 入っているべき文面は、リポジトリの scripts/shared/licenses/ の LICENSE-*.txt から作る（足せば、そのまま検査に入る）
@@ -202,6 +209,39 @@ try {
         $actualBytes = [System.IO.File]::ReadAllBytes($versionPath)
         if ([System.Convert]::ToBase64String($actualBytes) -ne [System.Convert]::ToBase64String($expectedBytes)) {
             $failures.Add("VERSION.txt がタグ名とコミットの SHA になっていません（期待: $Version と $sha）")
+        }
+    }
+
+    # --- 7. 高速化モジュールの DLL ---
+    $packagedDll = Join-Path $pkgDir $nativeDllPath.Replace("/", "\")
+    if (Test-Path -LiteralPath $packagedDll) {
+        $rebuildDir = Join-Path $extractDir "rebuild"
+        try {
+            & ([WildcardPattern]::Escape((Join-Path $pkgDir "scripts\native\build.ps1").Replace('`', '``'))) -OutDir $rebuildDir | Out-Null
+            $rebuilt = Get-Sha256Hex ([System.IO.File]::ReadAllBytes((Join-Path $rebuildDir "tebunko.core.dll")))
+            if ((Get-Sha256Hex ([System.IO.File]::ReadAllBytes($packagedDll))) -ne $rebuilt) {
+                $failures.Add("高速化モジュールの DLL が、zip の C# のソースからビルドしたものと一致しません: $nativeDllPath")
+            }
+        } catch {
+            $failures.Add("高速化モジュールの DLL を、zip の C# のソースからビルドして確かめられません: $($_.Exception.Message)")
+        }
+    }
+
+    # --- 8. インストーラーに入れるファイル ---
+    if ($InstallerStageDir) {
+        $hashes = @{}
+        foreach ($side in @(@{ Name = "zip"; Dir = $pkgDir }, @{ Name = "installer"; Dir = $InstallerStageDir })) {
+            $scriptsRoot = [System.IO.Path]::GetFullPath((Join-Path $side.Dir "scripts"))
+            $table = @{}
+            if ([System.IO.Directory]::Exists($scriptsRoot)) {
+                foreach ($file in [System.IO.Directory]::GetFiles($scriptsRoot, "*", [System.IO.SearchOption]::AllDirectories)) {
+                    $table["scripts" + $file.Substring($scriptsRoot.Length).Replace("\", "/")] = Get-Sha256Hex ([System.IO.File]::ReadAllBytes($file))
+                }
+            }
+            $hashes[$side.Name] = $table
+        }
+        foreach ($name in @(@($hashes.zip.Keys) + @($hashes.installer.Keys) | Sort-Object -Unique)) {
+            if ($hashes.zip[$name] -ne $hashes.installer[$name]) { $failures.Add("インストーラーに入れるファイルが、zip のものと一致しません: $name") }
         }
     }
 } finally {

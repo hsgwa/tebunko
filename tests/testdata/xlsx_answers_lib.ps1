@@ -1,8 +1,8 @@
-﻿# Excel の答え（tests\testdata\xlsx_answers\ と、tebunko-perfdata に置く合成の山の save\・local\・display\）を作る道具。答えを作るスクリプト（make_xlsx_answers.ps1・make_xlsx_corpus.ps1）が dot-source する。
+﻿# Excel の答え（tests\testdata\xlsx_answers\ と、tebunko-perfdata に置く合成の山の local\・display\）を作る道具。答えを作るスクリプト（make_xlsx_answers.ps1・make_xlsx_corpus.ps1）が dot-source する。
 # Excel はここの startExcel で自分で起こしたものだけを使い、stopExcel でその Process を止める（名前では止めない）。
-#   save\    … 今の製品の経路の字。Excel のテキスト保存（SaveAs の 42 = xlUnicodeText）を formatTsv で整えたもの
-#   local\   … 画面の表示に切り替えた後の字。テキスト保存に Local:=True を付けたもの（地域の設定の規則で書かれる）を formatTsv で整えたもの
-#   display\ … 画面の表示の字。Range.Text（列は表示してから自動調整）を、テキスト保存と同じ囲みの規則で TSV にし、formatTsv で整えたもの
+#   local\   … 索引の字（製品の Excel の道の字）。Excel のテキスト保存（SaveAs の 42 = xlUnicodeText）に Local:=True を付けたもの
+#              （地域の設定の規則で書かれる）を formatTsv で整えたもの
+#   display\ … 画面の表示の字（local\ と差が出たときに理由を確かめる資料）。Range.Text（列は表示してから自動調整）を、テキスト保存と同じ囲みの規則で TSV にし、formatTsv で整えたもの
 # 答えのファイルは、製品が書く TSV と同じ形（BOM 付き UTF-8、行末 CRLF）。空のシート・表示していないシートは書かない。
 # ファイル名は、シート名を製品のインデックスのファイル名と同じ決まり（encodeIndexPlace。ファイル名に使えない文字と _・% を %XX）で
 # 符号化して .tsv を付けたもの（"a_b" は "a%5Fb.tsv"）。符号化する文字の無いシート名は、そのままの名前になる。
@@ -81,10 +81,10 @@ function openBook {
     return $app.Workbooks.Open($path, 0, $true, [Type]::Missing, "dummy", "dummy", $true)
 }
 
-function writeSaveAnswers {
-    # 今の製品の経路: 表示しているシートごとに SaveAs(42) し、使用範囲の左上を formatTsv に渡して A1 からの位置に戻す。
-    # $local を付けると SaveAs の Local（10 番目の引数）を True にする（local\ の答え。日付・通貨などが地域の設定の規則で書かれる）
-    param ($app, [string]$bookPath, [string]$outDir, [string]$tmpDir, [bool]$local = $false)
+function writeLocalAnswers {
+    # 製品の Excel の道（local\ の答え）: 表示しているシートごとに SaveAs(42) を Local（10 番目の引数）を True にして行い
+    # （日付・通貨などが地域の設定の規則で書かれる）、使用範囲の左上を formatTsv に渡して A1 からの位置に戻す
+    param ($app, [string]$bookPath, [string]$outDir, [string]$tmpDir)
 
     $sheets = New-Object System.Collections.Generic.List[object]
     $wb = openBook $app $bookPath
@@ -100,12 +100,8 @@ function writeSaveAnswers {
                 $sheetName = $ws.Name
                 $tmpPath = Join-Path $tmpDir ("sheet{0}.tmp" -f $ws.Index)
                 [void]$ws.Activate()
-                if ($local) {
-                    $missing = [Type]::Missing
-                    [void]$ws.SaveAs($tmpPath, 42, $missing, $missing, $missing, $missing, $missing, $missing, $missing, $true)
-                } else {
-                    [void]$ws.SaveAs($tmpPath, 42)
-                }
+                $missing = [Type]::Missing
+                [void]$ws.SaveAs($tmpPath, 42, $missing, $missing, $missing, $missing, $missing, $missing, $missing, $true)
                 $sheets.Add(@($sheetName, $tmpPath, $first[0], $first[1]))
             } finally {
                 releaseCom $ws

@@ -249,6 +249,59 @@ if ($state.Core) {
         Test-Path -LiteralPath (Join-Path $script:buildDir "obj") | Should -Be $false
     }
 
+    It "同じソースから 2 回ビルドすると、バイト単位で同じ DLL になる" {
+        # ビルドの日時は秒の単位で入るので、1 秒以上空けて、偶然そろうことを避ける
+        Start-Sleep -Milliseconds 1100
+        $again = Join-Path $TestDrive "build-again"
+        & "${scriptsDir}\native\build.ps1" -OutDir $again *> $null
+        (Get-FileHash -LiteralPath (Join-Path $again "tebunko.core.dll") -Algorithm SHA256).Hash |
+            Should -Be (Get-FileHash -LiteralPath $script:builtDll -Algorithm SHA256).Hash
+    }
+
+    It "モジュールの GUID の場所を決められないときは、失敗にして、置き場の前の DLL を変えない" {
+        # 配列の初期値が無いソースからは、GUID を名前に含む型ができない
+        $root = Join-Path $TestDrive "no-guid"
+        [void][System.IO.Directory]::CreateDirectory("$root\scripts\native")
+        [void][System.IO.Directory]::CreateDirectory("$root\scripts\tebunko\core")
+        [System.IO.File]::Copy("${scriptsDir}\native\build.ps1", "$root\scripts\native\build.ps1")
+        [System.IO.File]::Copy("${scriptsDir}\tebunko\core\native.ps1", "$root\scripts\tebunko\core\native.ps1")
+        [System.IO.File]::WriteAllText("$root\scripts\native\Tiny.cs", "namespace Tebunko.Native { public static class Tiny { public const int Contract = 1; } }")
+        $out = Join-Path $root "out"
+        [void][System.IO.Directory]::CreateDirectory($out)
+        [System.IO.File]::WriteAllText("$out\tebunko.core.dll", "前の DLL")
+
+        { & "$root\scripts\native\build.ps1" -OutDir $out *> $null } | Should -Throw "*GUID の場所を決められません（名前に GUID を含む型が 0 件）*"
+        [System.IO.File]::ReadAllText("$out\tebunko.core.dll") | Should -Be "前の DLL"
+        Test-Path -LiteralPath "$out\obj" | Should -Be $false
+    }
+
+    It "DLL の決まった値への書き換えは、<label> なら、書き換えずに例外にする" -TestCases @(
+        @{ label = "GUID を名前に含む型が 2 つ"; names = 2; values = 1; pe = $true; message = "*名前に GUID を含む型が 2 件*" }
+        @{ label = "GUID の値が見つからない"; names = 1; values = 0; pe = $true; message = "*GUID の値が 1 か所に決まらない*" }
+        @{ label = "GUID の値が 2 か所にある"; names = 1; values = 2; pe = $true; message = "*GUID の値が 1 か所に決まらない*" }
+        @{ label = "PE の見出しが無い"; names = 1; values = 1; pe = $false; message = "*PE の見出しがありません*" }
+    ) {
+        param ($label, $names, $values, $pe, $message)
+        # build.ps1 はビルドまで動くので、関数の定義だけを取り出す
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile("${scriptsDir}\native\build.ps1", [ref]$null, [ref]$null)
+        $function = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "setNativeFixedIds" }, $true)
+        . ([scriptblock]::Create($function.Extent.Text))
+
+        $id = [Guid]"01234567-89ab-cdef-0123-456789abcdef"
+        $bytes = New-Object System.Collections.Generic.List[byte]
+        $bytes.AddRange([byte[]](New-Object byte[] 0x3C))
+        $bytes.AddRange([BitConverter]::GetBytes([int]0x40))
+        $bytes.AddRange([System.Text.Encoding]::ASCII.GetBytes($(if ($pe) { "PE`0`0" } else { "XX`0`0" })))
+        $bytes.AddRange([byte[]](New-Object byte[] 8))
+        for ($i = 0; $i -lt $names; $i++) { $bytes.AddRange([System.Text.Encoding]::ASCII.GetBytes("<PrivateImplementationDetails>" + $id.ToString("B").ToUpperInvariant() + "`0")) }
+        for ($i = 0; $i -lt $values; $i++) { $bytes.AddRange($id.ToByteArray()); $bytes.Add(0) }
+        $file = Join-Path $TestDrive "ids.dll"
+        [System.IO.File]::WriteAllBytes($file, $bytes.ToArray())
+
+        { setNativeFixedIds $file ("ab" * 32) } | Should -Throw $message
+        [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($file)) | Should -Be ([Convert]::ToBase64String($bytes.ToArray()))
+    }
+
     It "今のソースと同じ印の DLL は読み込み、照合の口を呼べる（中身の無い頼みは断る）" {
         $lines = invokeProbe $script:builtDll
         $lines[0] | Should -Be "loaded"

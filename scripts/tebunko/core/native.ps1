@@ -1,6 +1,7 @@
 ﻿# C# の部品（tebunko.core.dll）を使うかを決めて読み込む、ただ 1 つの場所（状態層）。
 #
-# DLL は、管理者が scripts\native\build.ps1 でビルドして scripts\native\ に置く（公式の zip・インストーラー・単一 .ps1 版には入っていない）。
+# DLL は、scripts\native\build.ps1 でビルドして scripts\native\ に置く。公式の zip・インストーラーには、配布物を作るときにビルドしたものが入っている
+# （リポジトリと単一 .ps1 版には無い）。
 # 使うかはランスペース（スレッド）ごとに 1 回だけ決め（getNativeCore）、使えないときは $null を返す。
 # 決めた結果は $script: に持つので、作業スレッドは自分で決め直さず、司令が決めた結果を受け取って使う（照合は searchContentIndex が決めて、照合のプールへ引数で渡す）。呼ぶ側は $null なら PowerShell の道で動く（結果は同じ）。
 # C# の型名を書くのはこのファイルだけ。アセンブリを読み込むのも、このファイルの 1 か所（LoadFrom）だけ
@@ -10,7 +11,7 @@
 #   disabled       PowerShell の道に倒す切り替え（setNativeCoreEnabled $false。テストと調べ物のため。読み込んだ DLL は外せないため）
 #   language-mode  制限言語モード（FullLanguage でない）。DLL のメソッドを 1 つも呼ばずに決める（catch に頼らない）
 #   single-script  単一 .ps1 版（DLL を置く場所が無い）
-#   no-dll         DLL が置いていない（ふつうの利用者。画面には出さない）
+#   no-dll         DLL が置いていない（DLL を消して配ったとき・リポジトリのまま動かしたとき。画面には出さない）
 #   no-source      C# のソースが無い（版の印を比べられない）
 #   source-unreadable  C# のソースを読めない（ロック・権限。版の印を比べられない）
 #   stale          DLL の版の印が、今のソースのハッシュと違う（版を上げた後にビルドし直していない）
@@ -25,7 +26,7 @@
 # 版の印は「古い DLL と組み合わさらない」ための印で、DLL が改ざんされていないことの確かめではない。
 
 # 口の版（scripts\native\NativeInfo.cs の Contract と同じ値にする）
-$script:nativeContract = 10
+$script:nativeContract = 11
 # DLL の名前（固定。scripts\native\build.ps1 もこの名前で作る）
 $script:nativeDllName = "tebunko.core.dll"
 
@@ -435,21 +436,20 @@ function readNativeOfficeUnits {
 }
 
 function readNativeXlsx {
-    # C# の部品で .xlsx・.xlsm のブックを読み、取り込みの Excel の道（Excel のテキスト保存 → formatTsv）と同じ字のシートの TSV の中身を返す
-    # （scripts\native\XlsxReader.cs。ファイルは書かない）。取り込み（extract_office.ps1 の readWorkbookWithNative）と影の運転の道具（tools\compare_xlsx_paths.ps1）が呼ぶ。
+    # C# の部品で .xlsx・.xlsm のブックを読み、取り込みの Excel の道（Excel のテキスト保存に Local:=True を付けた字 → formatTsv。画面の表示の字）と
+    # 同じ字のシートの TSV の中身を返す（scripts\native\XlsxReader.cs。ファイルは書かない）。取り込み（extract_office.ps1 の readWorkbookWithNative）と
+    # 影の運転の道具（tools\compare_xlsx_paths.ps1）が呼ぶ。
     #   core: getNativeCore の結果。partMaxBytes・totalMaxBytes: 読む量の上限、xmlMaxDepth: XML の入れ子の上限（どれも office_reader.ps1 の値を渡す）
     #   textMaxChars: 1 冊の読んだ字（シートの TSV の中身の字の数の合計）の上限。超えたら Reason は size: text。0 以下は上限なし（取り込みは getXlsxNativeReadLimits の値）
     #   dateFormat: システムの長い日付（[$-F800]）・時刻（[$-F400]）の形の元（既定は今のカルチャ = PC の地域の設定）。.NET の形のまま渡し、
     #               Excel の書式コードへの直しは C# が行う（書式の規則は C# にだけ置く。docs/design/structure/native.md）
-    #   display: 画面の表示の字の型（Excel のテキスト保存に Local:=True を付けた字）で読む。取り込み（readWorkbookWithNative）は付ける。
-    #            付けないと今までの字の型（Local を付けないテキスト保存の字。英語（米国）の規則）で読む
-    #   cultureName: PC の地域の設定の名前（既定は今のカルチャ）。display のときに ja-JP でなければ読まない（Reason は locale: <名前>。
-    #               中立の ja・ja-JP_ で始まる並べ替えの違う名前も回す）。製品は cultureName と dateFormat を同じカルチャから作る
-    #               （どちらも既定のまま渡す。テストだけが別々に渡す）
+    #   cultureName: PC の地域の設定の名前（既定は今のカルチャの名前）。ja-JP でなければ読まない（Reason は locale: <名前>。
+    #               中立の ja・ja-JP_ で始まる並べ替えの違う名前も回す）。取り込みは、利用者が日付・数などの形を変えた PC も回すよう、
+    #               判断層の getXlsxNativeCultureName の名前を渡す（dateFormat は既定のまま。テストだけが別のカルチャを渡す）
     # 返すもの: @{ Done; Reason; Sheets（@{ Name; Text } の並び。空のシートは入らない）; NeedsObjectReader; Cells; VolatileCells; ForeignCalc;
-    # ConditionalNumberFormat }。Done が $false のとき（今の字と同じになると確かめていないブック）は Reason に理由が入り、呼ぶ側はそのブックを Excel に回す。
+    # ConditionalNumberFormat }。Done が $false のとき（Excel の道の字と同じになると確かめていないブック）は Reason に理由が入り、呼ぶ側はそのブックを Excel に回す。
     # 揮発性の関数のセル（VolatileCells）・Excel 以外の道具が作ったブック（ForeignCalc）は、保存された値で読んで Done が $true で返る
-    # （今の字と違いうる例外）。呼ぶ側は Done だけで決めず、必ずこの印を見て扱いを決める（数える・Excel に回すかを決める）
+    # （Excel の道の字と違いうる例外）。呼ぶ側は Done だけで決めず、必ずこの印を見て扱いを決める（数える・Excel に回すかを決める）
     param (
         $core,
         [string]$path,
@@ -457,13 +457,11 @@ function readNativeXlsx {
         [long]$totalMaxBytes,
         [int]$xmlMaxDepth,
         [System.Globalization.DateTimeFormatInfo]$dateFormat = [System.Globalization.CultureInfo]::CurrentCulture.DateTimeFormat,
-        [switch]$display,
         [string]$cultureName = [System.Globalization.CultureInfo]::CurrentCulture.Name,
         [long]$textMaxChars = 0
     )
 
     $request = New-Object Tebunko.Native.XlsxReadRequest
-    $request.Display = [bool]$display
     $request.CultureName = $cultureName
     $request.Contract = $core.Contract
     $request.Path = $path

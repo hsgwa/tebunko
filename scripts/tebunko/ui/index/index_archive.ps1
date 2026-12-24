@@ -17,6 +17,7 @@ function startIndexArchiveJob {
 
     markTrace "archive" "${operation}: 始め"
     $script:archiveTraceProgress = $false
+    completeSettingSaves   # インポートが書き換える設定を、後から書き戻さないようにする
     setJobFlag "Archive" $true
     $script:archiveJobOperation = $operation
     $script:archiveJobOnSuccess = $onSuccess

@@ -57,6 +57,7 @@ Describe "カバレッジの計測の対象（画面層だけを分母から外�
         @{ file = "tebunko\ui\shell\nav_view.ps1" }
         @{ file = "tebunko\ui\shell\nav.ps1" }
         @{ file = "tebunko\ui\shell\status_bar.ps1" }
+        @{ file = "tebunko\ui\shell\setting_saver.ps1" }
         @{ file = "tebunko\ui\shell\status_bar_view.ps1" }
         @{ file = "tebunko\ui\native_view.ps1" }
         @{ file = "tebunko\ui\shell\notice_banner_view.ps1" }
@@ -628,7 +629,7 @@ Describe "単一 .ps1 化の決まり（AST。docs/design/structure/single-scrip
             return $true
         }
 
-        # scripts\native\build.ps1（管理者が DLL をビルドする台本）は、単一 .ps1 版に入らないので対象の外
+        # scripts\native\build.ps1（DLL をビルドする台本）は、単一 .ps1 版に入らないので対象の外
         $allScriptFiles = @(Get-ChildItem -LiteralPath $singleScriptsDir -Recurse -Filter "*.ps1" | Where-Object { $_.FullName -ne (Join-Path $singleScriptsDir "native\build.ps1") })
         $parsedAsts = @{}
         foreach ($f in $allScriptFiles) {

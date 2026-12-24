@@ -1,16 +1,17 @@
-﻿# C# の部品の .xlsx のブックの読み手（scripts\native\XlsxReader.cs）が、試験ブックを今の取り込みの字（Excel のテキスト保存 → formatTsv）と
-# 同じ字で読むか、Excel に回すと判定する（字の不一致 0）ことを、試験ブックと Excel の答え（tests\testdata\xlsx_answers）で確かめる。
+﻿# C# の部品の .xlsx のブックの読み手（scripts\native\XlsxReader.cs）が、試験ブックを取り込みの Excel の道の字（Excel のテキスト保存に
+# Local:=True を付けた字 → formatTsv。画面の表示の字）と同じ字で読むか、Excel に回すと判定する（字の不一致 0）ことを、
+# 試験ブックと Excel の答え（tests\testdata\xlsx_answers）で確かめる。
 # どの試験ブックをどう確かめるかは、期待の表 tests\testdata\xlsx_answers\manifest.tsv から取る（冊数・理由をここに書き写さない）。
 # 合成の試験ブックの山（corpus/。tebunko-perfdata に置く）は、tools\fetch_xlsx_corpus.ps1 で取ってきたものを読む。無ければ、手元では
 # corpus/ のブックを飛ばし（知らせを 1 行出す）、CI では「山を取ってある」の It が失敗する（tests\helpers\xlsx_manifest.ps1 の assertXlsxCorpus）。
-#   答えのあるブック … 期待が read なら、読んだシートが save\（今の字の型）・local\（画面の表示の字の型。-display）と 1 文字も違わない
+#   答えのあるブック … 期待が read なら、読んだシートが local\ と 1 文字も違わない
 #                      （manifest の except のセルだけは違ってよく、違うままであることも確かめる）。読み手の印（flags）も manifest と同じ。
 #                      期待が reroute: <理由> なら、決めた理由で回る。
 #                      書式の総当たりと丸めの境目のブック（books\ の matrix_number など）は、範囲の外の書式（Excel に回す）をわざと含むので、
 #                      そのセルを外した写しでも読み、残りが答えと同じことも確かめる
 #   答えの無いブック … 決めた理由で回る（reroute\ のブックなど）か、読んで印を付ける（揮発性の関数）
 # 置き場（scripts\native）に DLL を置いた run（CI の「DLL あり」・手元でビルドしたとき）だけ流れる。
-# Office タグは、tests\testdata\office\Excel のブックを今の製品の経路（extractWorkbook）と C# の読み手の両方で読んで比べる（Excel の入った機械で
+# Office タグは、tests\testdata\office\Excel のブックを製品の Excel の道（extractWorkbook）と C# の読み手の両方で読んで比べる（Excel の入った機械で
 # `.\tests\run.ps1 -Tag Office -Path tests\tebunko\core\native_xlsx.Tests.ps1`）。
 BeforeDiscovery {
     $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\..\scripts\native\tebunko.core.dll")
@@ -18,11 +19,9 @@ BeforeDiscovery {
     . (Join-Path $PSScriptRoot "..\..\helpers\xlsx_manifest.ps1")
     # 合成の試験ブックの山が無ければ、corpus/ の行を除く（無いことは「山を取ってある」の It が知らせる）
     $manifest = @(selectXlsxRows (readXlsxManifest $answersDir) (getXlsxCorpusState))
-    # 字の型（save = 今の字の型で読んで save\ と比べる。local = 画面の表示の字の型で読んで local\ と比べる）と、その答えのある試験ブックの組
-    $kindCases = @(foreach ($kind in @("save", "local")) {
-            foreach ($row in @($manifest | Where-Object { $_.Answers -contains $kind -and $_.Flags -notcontains "pclocale" })) {
-                @{ book = $row.Name; path = $row.Book; root = $row.Root; kind = $kind; expect = $row.Expect; reason = $row.Reason; flags = $row.Flags; except = $row.Except }
-            }
+    # 答え（local\）のある試験ブック
+    $answerCases = @(foreach ($row in @($manifest | Where-Object { $_.Answers -contains "local" -and $_.Flags -notcontains "pclocale" })) {
+            @{ book = $row.Name; path = $row.Book; root = $row.Root; expect = $row.Expect; reason = $row.Reason; flags = $row.Flags; except = $row.Except }
         })
     # 答えの無い試験ブックと、返す理由（* はその後に例外の文言が続く）。読むもの（揮発性の関数など）は印だけを確かめる
     $rerouteCases = @(foreach ($row in @($manifest | Where-Object { $_.Answers.Count -eq 0 -and $_.Flags -notcontains "pclocale" })) {
@@ -63,19 +62,18 @@ BeforeAll {
         return (getNativeCore)
     }
 
-    # $kind は字の型（save = 今の字の型。local = 画面の表示の字の型。地域の設定は答えを作った PC と同じ ja-JP として渡す）。
-    # $textMax は 1 冊の読んだ字の上限（0 は上限なし）
-    function script:readBook([string]$path, $dateFormat = $script:answerDateFormat, [long]$partMax = $script:zipPartMaxBytes, [long]$totalMax = $script:zipTotalMaxBytes, [string]$kind = "save", [long]$textMax = 0) {
-        return readNativeXlsx (getNativeCore) $path $partMax $totalMax $script:xmlMaxDepth $dateFormat -display:($kind -eq "local") -cultureName "ja-JP" -textMaxChars $textMax
+    # 地域の設定の名前は、答えを作った PC と同じ ja-JP として渡す。$textMax は 1 冊の読んだ字の上限（0 は上限なし）
+    function script:readBook([string]$path, $dateFormat = $script:answerDateFormat, [long]$partMax = $script:zipPartMaxBytes, [long]$totalMax = $script:zipTotalMaxBytes, [long]$textMax = 0) {
+        return readNativeXlsx (getNativeCore) $path $partMax $totalMax $script:xmlMaxDepth $dateFormat -cultureName "ja-JP" -textMaxChars $textMax
     }
 
-    # 答え（<置き場>\<字の型>\<ブック>\<シート名>.tsv。save\ か local\）の中身を、シート名 → 中身（末尾の CRLF を除く）で返す。
+    # 答え（<置き場>\local\<ブック>\<シート名>.tsv）の中身を、シート名 → 中身（末尾の CRLF を除く）で返す。
     # 置き場の既定は tests\testdata\xlsx_answers（合成の山のブックは manifest の Root を渡す）。
     # ファイル名はシート名を製品のインデックスのファイル名と同じく符号化したもの（tests\testdata\xlsx_answers_lib.ps1）。
     # 中身のあるシートが 1 つも無いブックは、答えのフォルダが無い
-    function script:readAnswers([string]$book, [string]$kind = "save", [string]$root = $script:answersDir) {
+    function script:readAnswers([string]$book, [string]$root = $script:answersDir) {
         $answers = @{}
-        $dir = Join-Path $root "$kind\$book"
+        $dir = Join-Path $root "local\$book"
         if (!(Test-Path -LiteralPath $dir)) { return $answers }
         foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter *.tsv)) {
             $answers[(decodeIndexPlace $file.BaseName)] = ([System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8)) -replace "`r`n$", ""
@@ -199,7 +197,7 @@ BeforeAll {
     }
 }
 
-Describe "C# のブックの読み手が、試験ブックを今の取り込みの字で読むか、Excel に回す（DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
+Describe "C# のブックの読み手が、試験ブックを取り込みの Excel の道の字で読むか、Excel に回す（DLL あり）" -Tag Io -Skip:(!$dllPlaced) {
     BeforeAll {
         $script:savedState = $script:nativeCoreState
         $script:savedDisabled = $script:nativeCoreDisabled
@@ -219,9 +217,9 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         assertXlsxCorpus
     }
 
-    It "試験ブック <book>（<kind>）: 答えと同じ字で読むか、決めた理由で Excel に回す" -TestCases $kindCases {
-        param ($book, $path, $root, $kind, $expect, $reason, $flags, $except)
-        $result = readBook (Join-Path $root $path) -kind $kind
+    It "試験ブック <book>: 答えと同じ字で読むか、決めた理由で Excel に回す" -TestCases $answerCases {
+        param ($book, $path, $root, $expect, $reason, $flags, $except)
+        $result = readBook (Join-Path $root $path)
         if ($expect -eq "reroute") {
             $result.Done | Should -BeFalse
             testXlsxReason $result.Reason $reason | Should -BeTrue -Because "理由「$($result.Reason)」が manifest の「$reason」に合う"
@@ -232,7 +230,7 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         # 読み手の印（Excel 以外の道具のブック・揮発性の関数・表示形式を変える条件付き書式・図形などの読み手が要る）は manifest と同じ
         $actualFlags = @(if ($result.ForeignCalc) { "foreign" }; if ($result.VolatileCells -gt 0) { "volatile" }; if ($result.ConditionalNumberFormat) { "cf-numfmt" }; if ($result.NeedsObjectReader) { "objects" })
         ($actualFlags -join ",") | Should -Be ((@("foreign", "volatile", "cf-numfmt", "objects") | Where-Object { $flags -contains $_ }) -join ",")
-        $answers = readAnswers $book $kind $root
+        $answers = readAnswers $book $root
         # 同じにできないと決めたセル（Excel 以外の道具のブックの、わざと違う保存値など）は除いて比べ、違うままであることも確かめる
         $texts = @{}
         foreach ($sheet in $result.Sheets) { $texts[$sheet.Name] = $sheet.Text }
@@ -253,18 +251,16 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         $result.Sheets[0].Text | Should -BeExactly "2`t5`t違う文字"
     }
 
-    It "試験ブック <book>（<kind>）: 範囲の外と決めたセルを外した写しは、全部のセルが答えと同じ字" -TestCases @(
-        foreach ($kind in @("save", "local")) {
-            foreach ($book in @("matrix_number", "matrix_number_1904", "precision")) { @{ book = $book; kind = $kind } }
-        }
+    It "試験ブック <book>: 範囲の外と決めたセルを外した写しは、全部のセルが答えと同じ字" -TestCases @(
+        @{ book = "matrix_number" }, @{ book = "matrix_number_1904" }, @{ book = "precision" }
     ) {
-        param ($book, $kind)
+        param ($book)
         $copy = newInRangeCopy $book
         $copy.Removed.Count | Should -BeGreaterThan 0
-        $result = readBook $copy.Path -kind $kind
+        $result = readBook $copy.Path
         $result.Reason | Should -Be ""
         $result.Sheets.Count | Should -Be 1
-        $answers = readAnswers $book $kind
+        $answers = readAnswers $book
         $name = $result.Sheets[0].Name
         $answers.ContainsKey($name) | Should -BeTrue
         # 外したセルは答えの側も空にして比べる（このブックの答えには、囲みの中のタブが無い）
@@ -279,21 +275,22 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         getXlsxFirstDifference ($expected -join "`r`n") $result.Sheets[0].Text | Should -Be ""
     }
 
-    It "画面の表示の字の型は、地域の設定が <culture> なら読まずに「locale: <culture>」を返す（今の字の型は読む）" -TestCases @(
+    It "地域の設定が <culture> なら読まずに「locale: <culture>」を返す（ja-JP は大文字と小文字を区別せずに読む）" -TestCases @(
         @{ culture = "en-US" }
         @{ culture = "zh-CN" }
         @{ culture = "ja" }
         @{ culture = "ja-JP_radstr" }
+        @{ culture = "ja-JP:custom" }
         @{ culture = "" }
     ) {
         param ($culture)
         $path = Join-Path $answersDir "books\matrix_text.xlsx"
-        $result = readNativeXlsx (getNativeCore) $path $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth $script:answerDateFormat -display -cultureName $culture
+        $result = readNativeXlsx (getNativeCore) $path $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth $script:answerDateFormat -cultureName $culture
         $result.Done | Should -BeFalse
         $result.Reason | Should -Be "locale: $culture"
         $result.Sheets.Count | Should -Be 0
-        $saved = readNativeXlsx (getNativeCore) $path $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth $script:answerDateFormat -cultureName $culture
-        $saved.Done | Should -BeTrue
+        $japanese = readNativeXlsx (getNativeCore) $path $script:zipPartMaxBytes $script:zipTotalMaxBytes $script:xmlMaxDepth $script:answerDateFormat -cultureName "JA-jp"
+        $japanese.Done | Should -BeTrue
     }
 
     It "答えの無い試験ブック <book>: 読まずに「<reason>」を返すか、読んで印を付ける" -TestCases $rerouteCases {
@@ -310,10 +307,10 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         ($actualFlags -join ",") | Should -Be ((@("foreign", "volatile", "cf-numfmt", "objects") | Where-Object { $flags -contains $_ }) -join ",")
     }
 
-    It "試験ブックのファイル（答えのフォルダ save\・local\・display\ のほかのフォルダのファイル）と manifest の行は、置き場（<place>）ごとに 1 対 1（manifest に無いブックを置かない）" -TestCases $placeCases {
+    It "試験ブックのファイル（答えのフォルダ local\・display\ のほかのフォルダのファイル）と manifest の行は、置き場（<place>）ごとに 1 対 1（manifest に無いブックを置かない）" -TestCases $placeCases {
         param ($dir, $books)
         $listed = @($books | Sort-Object)
-        $present = @(foreach ($folder in @(Get-ChildItem -LiteralPath $dir -Directory | Where-Object { @("save", "local", "display") -notcontains $_.Name })) {
+        $present = @(foreach ($folder in @(Get-ChildItem -LiteralPath $dir -Directory | Where-Object { @("local", "display") -notcontains $_.Name })) {
                 Get-ChildItem -LiteralPath $folder.FullName -File | ForEach-Object { "$($folder.Name)/$($_.Name)" }
             }) | Sort-Object
         (@($present | Where-Object { $listed -notcontains $_ }) -join ", ") | Should -Be ""
@@ -402,10 +399,11 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
         $thread = [System.Threading.Thread]::CurrentThread
         $saved = $thread.CurrentCulture
         try {
+            # 地域の設定の名前は ja-JP のまま渡し、長い日付・時刻の形だけが今のカルチャから来ることを確かめる
             $thread.CurrentCulture = [System.Globalization.CultureInfo]::new("ja-JP")
-            $result = readNativeXlsx (getNativeCore) (Join-Path $answersDir "reroute\system_date.xlsx") $zipPartMaxBytes $zipTotalMaxBytes $xmlMaxDepth
+            $result = readNativeXlsx (getNativeCore) (Join-Path $answersDir "reroute\system_date.xlsx") $zipPartMaxBytes $zipTotalMaxBytes $xmlMaxDepth -cultureName "ja-JP"
             $thread.CurrentCulture = [System.Globalization.CultureInfo]::new("en-US")
-            $english = readNativeXlsx (getNativeCore) (Join-Path $answersDir "reroute\system_date.xlsx") $zipPartMaxBytes $zipTotalMaxBytes $xmlMaxDepth
+            $english = readNativeXlsx (getNativeCore) (Join-Path $answersDir "reroute\system_date.xlsx") $zipPartMaxBytes $zipTotalMaxBytes $xmlMaxDepth -cultureName "ja-JP"
         } finally {
             $thread.CurrentCulture = $saved
         }
@@ -595,6 +593,7 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
                     $request.PartMaxBytes = $partMax
                     $request.TotalMaxBytes = $totalMax
                     $request.XmlMaxDepth = $depth
+                    $request.CultureName = "ja-JP"
                     $r = $reader::Read($request)
                     $text = $(if ($r.SheetTexts.Length -gt 0) { $r.SheetTexts[0] } else { "" })
                     @{ Reason = $r.Reason; Lines = @($text -split "`r`n").Count; Last = @($text -split "`r`n")[-1] }
@@ -678,6 +677,7 @@ Describe "C# のブックの読み手が、試験ブックを今の取り込み�
                                 $request.XmlMaxDepth = $depth
                                 $request.LongDatePattern = "yyyy'年'M'月'd'日'"
                                 $request.LongTimePattern = "H:mm:ss"
+                                $request.CultureName = "ja-JP"
                                 $r = $reader::Read($request)
                                 $sheets = for ($i = 0; $i -lt $r.SheetNames.Length; $i++) { $r.SheetNames[$i] + "=" + $r.SheetTexts[$i] }
                                 "$($r.Done)|$($r.Reason)|$(@($sheets) -join '|')"

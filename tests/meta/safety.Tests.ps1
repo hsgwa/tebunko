@@ -538,7 +538,7 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         ($addType.Count -gt 0) | Should -Be $true
     }
 
-    It "コンパイラ（csc.exe など）を呼ぶのは、管理者が DLL をビルドする scripts\native\build.ps1 だけ（起動のたびにはコンパイルしない）" {
+    It "コンパイラ（csc.exe など）を呼ぶのは、DLL をビルドする scripts\native\build.ps1 だけ（起動のたびにはコンパイルしない）" {
         # 実行時コンパイル（Add-Type -TypeDefinition）は上の検査で止める。ここでは、コンパイラ・アセンブリを作る道具を名前で呼ぶ所を 1 ファイルに限る
         $pattern = '(?i)\b(csc|vbc|jsc|msbuild|ilasm)(\.exe)?\b|CSharpCodeProvider|VBCodeProvider|CodeDom|CompileAssemblyFrom|Microsoft\.CSharp|Microsoft\.VisualBasic'
         # エディタに使わせないプログラムの名前の一覧（text_open_view.ps1 の ${textEditorDenyNames}。msbuild などを拒むために名前を並べる）は、呼ぶ所ではないので外す

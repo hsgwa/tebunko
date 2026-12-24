@@ -176,8 +176,8 @@ ${xlsxCultureNumberParts} = @("CurrencySymbol", "CurrencyDecimalSeparator", "Cur
     "PercentSymbol", "DigitSubstitution")
 
 function getXlsxNativeCultureName {
-    # C# の部品のブックの読み手（readNativeXlsx -display）に渡す地域の設定の名前を、PC の地域の設定（culture。取り込みは今のカルチャ）から決める。
-    # C# の画面の表示の字の型は、日本語（ja-JP）の既定の形だけを持つ。ja-JP でも、利用者が Windows で日付・時刻・数・通貨の形（短い日付・区切り・
+    # C# の部品のブックの読み手（readNativeXlsx）に渡す地域の設定の名前を、PC の地域の設定（culture。取り込みは今のカルチャ）から決める。
+    # C# の字の規則は、日本語（ja-JP）の既定の形だけを持つ。ja-JP でも、利用者が Windows で日付・時刻・数・通貨の形（短い日付・区切り・
     # 午前と午後・暦・通貨記号・負の数の形など）を変えていれば、Excel の道の字がその形になりうるので、"ja-JP:custom" を返して C# に読ませない
     # （C# は ja-JP でない名前を、理由 locale: <名前> で Excel に回す）。変えたかは、利用者の上書きの無い ja-JP の形と比べて見分ける
     param (

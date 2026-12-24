@@ -1,5 +1,5 @@
 ﻿# .xlsx の C# の読み手を本物のブックの標本で測る道具（tools\perf\measure_xlsx_books.ps1）と、そのまとめ（ingest_common.ps1 の
-# getMsStats・getXlsxBookReadSummary・formatXlsxBookReadMarkdown）のテスト
+# getMsStats・getXlsxReadOptions・getXlsxBookReadSummary・formatXlsxBookReadMarkdown）のテスト
 BeforeDiscovery {
     $dllPlaced = Test-Path -LiteralPath (Join-Path $PSScriptRoot "..\..\scripts\native\tebunko.core.dll")
 }
@@ -29,6 +29,20 @@ Describe "getMsStats（ms の統計）" -Tag Unit {
 
     It "値が無ければ null" {
         getMsStats @() | Should -BeNullOrEmpty
+    }
+}
+
+Describe "getXlsxReadOptions（測る版の readNativeXlsx に合わせて、取り込みと同じ字の型で読む引数を決める）" -Tag Unit {
+    It "<label>" -TestCases @(
+        @{ label = "地域の設定の名前だけを受け取る版は、画面の表示の字の型で読み、名前を渡す"; parameters = @("core", "path", "dateFormat", "cultureName", "textMaxChars"); display = $true; keys = "cultureName" }
+        @{ label = "字の型を選べる版は、-display も付ける"; parameters = @("core", "path", "dateFormat", "display", "cultureName"); display = $true; keys = "cultureName|display" }
+        @{ label = "地域の設定の名前を受け取らない前の版は、何も足さない"; parameters = @("core", "path", "dateFormat"); display = $false; keys = "" }
+    ) {
+        param ($parameters, $display, $keys)
+        $r = getXlsxReadOptions $parameters "ja-JP"
+        $r.Display | Should -Be $display
+        (@($r.Options.Keys | Sort-Object) -join "|") | Should -Be $keys
+        if ($display) { $r.Options["cultureName"] | Should -Be "ja-JP" }
     }
 }
 

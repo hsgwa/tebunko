@@ -4,7 +4,7 @@
 
 ## ねらい
 
-読み手は、`Local:=True` を付けた Excel のテキスト保存の字（画面の表示の字の型。取り込みの字。答えは `local/`）と、`Local` を付けない字（前の字の型。答えは `save/`）をまねる。どちらも Excel（日本語の Excel 16）が出した字を正とし、読み手が同じ字を作れないブックは、理由を付けて Excel に回す。試験ブックの山は、この 2 つのことを Excel の答えで確かめるための入力で、読み手の品質の保証になる。
+読み手は、`Local:=True` を付けた Excel のテキスト保存の字（画面の表示の字。取り込みの字。答えは `local/`）をまねる。Excel（日本語の Excel 16）が出した字を正とし、読み手が同じ字を作れないブックは、理由を付けて Excel に回す。試験ブックの山は、このことを Excel の答えで確かめるための入力で、読み手の品質の保証になる。
 
 - 書式 × 値の組は、読み手が読む見込みのものを表のブック（`nf_*`）にまとめる。1 つでも読めない組があるとブック全部が Excel に回るので、回す見込みの組は理由ごとの小さいブック（`rr_*`・`nf_locale_*`）に分ける。
 - 食い違いが見つかった書式の族は、族ごとに 1 冊にする。読み手を直すか Excel に回すかが族ごとに決まり、ほかのブックの期待が動かない。
@@ -20,7 +20,7 @@ flowchart LR
     gen --> corpus["tebunko-perfdata の corpus/<br>（合成のブック）"]
     gen --> manifest["manifest.tsv<br>（全部のブックの期待）"]
     corpus --> excel["Excel（COM）"]
-    excel --> answers["tebunko-perfdata の save/・local/<br>（Excel の答え）"]
+    excel --> answers["tebunko-perfdata の local/<br>（Excel の答え）"]
     pin["xlsx_corpus.pin<br>（コミットの固定）"] --> fetch["fetch_xlsx_corpus.ps1"]
     corpus --> fetch
     answers --> fetch
@@ -32,11 +32,11 @@ flowchart LR
 | 場所 | 中身 |
 |---|---|
 | tebunko の `tests/testdata/xlsx_answers/books/`・`reroute/` | 前からある試験ブック（`make_xlsx_answers.ps1` が作る。期待の表の行は手で書く） |
-| tebunko の `tests/testdata/xlsx_answers/save/<ブック>/`・`local/<ブック>/`・`display/<ブック>/` | 前からある試験ブックの Excel の答え |
+| tebunko の `tests/testdata/xlsx_answers/local/<ブック>/`・`display/<ブック>/` | 前からある試験ブックの Excel の答え（`display/` は `local/` と差が出たときに理由を確かめる資料） |
 | tebunko の `tests/testdata/xlsx_answers/manifest.tsv` | 全部の試験ブックの期待の表（下の「期待の表」） |
 | tebunko の `tests/testdata/xlsx_corpus.pin` | 合成の山を置いた tebunko-perfdata のコミット（40 桁。`repository <URL>` と `commit <コミット>` の 2 行） |
 | tebunko-perfdata の `xlsx_answers/corpus/` | 合成の試験ブック（`make_xlsx_corpus.ps1` が作る。ZIP を直に書くもの・Excel で作るもの・ほかの道具で作ったもの） |
-| tebunko-perfdata の `xlsx_answers/save/<ブック>/`・`local/<ブック>/` | 合成の試験ブックの Excel の答え（シートごとの TSV。ファイル名はシート名を製品のインデックスのファイル名と同じ決まりで符号化したもの。中身のあるシートが無いブックはフォルダも無い） |
+| tebunko-perfdata の `xlsx_answers/local/<ブック>/` | 合成の試験ブックの Excel の答え（シートごとの TSV。ファイル名はシート名を製品のインデックスのファイル名と同じ決まりで符号化したもの。中身のあるシートが無いブックはフォルダも無い） |
 | tebunko の `work/xlsx_corpus/` | 取ってきた tebunko-perfdata（`xlsx_answers/` だけ。git の管理外） |
 | `tests/testdata/make_xlsx_corpus.ps1` | 合成の試験ブックと、その答え・期待の表の行を作る |
 | `tests/testdata/xlsx_corpus_spec.ps1`・`xlsx_corpus_excel_spec.ps1` | 仕様の表（値の並び・書式の文法・ブックの定義。Excel で作るブックの手順） |
@@ -73,7 +73,7 @@ Excel の入った PC で、tebunko-perfdata の作業ツリーに書き、2 つ
 
 作る道具（`make_xlsx_corpus.ps1`）の決まり:
 
-- `-OutDir` は山と答えを置くフォルダ（`corpus/`・`save/`・`local/` の親）。既定はテストが読む山（`TEBUNKO_XLSX_CORPUS` の `xlsx_answers/` か `work/xlsx_corpus/xlsx_answers/`）。`corpus/` の無いフォルダには書かない（ほかの道具で作ったブックは作れず、途中までの山ができるため）。
+- `-OutDir` は山と答えを置くフォルダ（`corpus/`・`local/` の親）。既定はテストが読む山（`TEBUNKO_XLSX_CORPUS` の `xlsx_answers/` か `work/xlsx_corpus/xlsx_answers/`）。`corpus/` の無いフォルダには書かない（ほかの道具で作ったブックは作れず、途中までの山ができるため）。
 - ブックごとに「仕様の印」（ZIP を直に書くブックは書くバイト列、Excel で作るブックは作る手順の文、ほかの道具のブックはファイル）の SHA-256 を `manifest.tsv` に書く。前と印が同じブックは作り直さない（バイナリの差分を出さない）。印が変わったブックだけ、答えも作り直す。
 - `-Only <名前>`（ワイルドカード・`,` で複数）は名前に合うブックだけ、`-Force` は印が同じでも作り直す、`-NoExcel` は ZIP を直に書くブックと期待の表だけ、`-ManifestOnly` は期待の表だけを書き直す。作り終えていないブック（Excel を使わなかったなど）は、期待の表の印を前のまま（無ければ `pending`）にし、次に作り直す。
 - ZIP を直に書くブックは、時刻を固定し、乱数は種を決めたもの（同じ仕様なら同じバイト列）。`docProps\core.xml` を書かないので、作成者名は入らない。
@@ -136,7 +136,7 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 | `book` | 置き場からの相対パス（`corpus/` で始まるものは tebunko-perfdata の `xlsx_answers/`、ほかは tebunko の `tests/testdata/xlsx_answers/`） |
 | `expect` | `read`（C# の読み手が読み、答えと同じ字）か `reroute: <理由>`（読まずに Excel に回す。末尾の `*` は前方一致） |
 | `flags` | 読み手の印（`foreign` = Excel 以外の道具のブック・`volatile` = 揮発性の関数・`cf-numfmt` = 表示形式を変える条件付き書式・`objects` = 図形などの読み手が要る）。`pclocale` は PC の地域の設定で結果が変わるブック（テストの冊数に入れない） |
-| `answers` | ある答え（`save`・`local`・`display`） |
+| `answers` | ある答え（`local`・`display`） |
 | `except` | 同じにできないと決めたセル（`<シート>!<セル>`）。テストは除いて比べ、違うままであることも確かめる |
 | `findmiss` | `local` の字で Excel の検索（`Range.Find`）をしても当たらないと分かっているセル。`*` はブック全部を確かめない（`Local:=True` のテキスト保存と画面の表示が、暦（ヒジュラ暦・仏暦）やタイ語の名前でわざと違うブック） |
 | `maker` | 作り方（`legacy`・`zip`・`excel`・`roundtrip`・`fixed`） |
@@ -146,7 +146,7 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 
 使うテスト:
 
-- `tests/tebunko/core/native_xlsx.Tests.ps1` … 答えのあるブックを前の字の型と画面の表示の字の型で読み、`save/`・`local/` と比べる。期待・理由・印を確かめる。ファイルと表の行が置き場ごとに 1 対 1 であることも確かめる。
+- `tests/tebunko/core/native_xlsx.Tests.ps1` … 答えのあるブックを読み、`local/` と比べる。期待・理由・印を確かめる。ファイルと表の行が置き場ごとに 1 対 1 であることも確かめる。
 - `tests/tebunko/indexer/extract_office.Tests.ps1` … 取り込みの道（`ingestWorkbook`。Office を持たないワーカー）で、`read` で `local` の答えのあるブックを全部取り込み、書いたシートの TSV が `local/` とバイト単位で同じ（`except` のセルは除く）。`reroute` のブックは何も書かずに Excel の持ち主に回り、ログの理由が `expect` と同じ（DLL のある run だけ）。
 - `tests/tebunko/indexer/xlsx_answers.Tests.ps1` … 答えがそろっていること・個人の情報が残っていないこと（`Io`）。製品の Excel の道で読んで `local/` と同じ字・`local/` の字で `Range.Find` が当たること（`Office`）。`Range.Find` はブックごとに Excel を起こし直すので、既定では前からある試験ブックと、合成のブックは軸の群（`dims` の先頭の語）ごとに `manifest.tsv` の順で最初の 1 冊だけを確かめる。全部（約 2 時間）は環境変数 `TEBUNKO_XLSX_FIND_ALL=1` を付けて流す。
 - `tests/tools/compare_xlsx_paths.Tests.ps1` … 影の運転の道具の冊数・Excel に回す理由の数を、表から数えたものと比べる。
@@ -282,7 +282,7 @@ BOM 付き UTF-8・CRLF の TSV。1 行が 1 冊（前からある試験ブッ�
 
 | もの | 理由 |
 |---|---|
-| 日本語（ja-JP）以外の地域の設定・Excel の表示の言語 | 答えはメンテナの PC（日本語の Excel 16）で作る。地域の設定を変えられないので、ほかの設定の字は確かめられない（読み手は画面の表示の字の型で、ja-JP でなければ Excel に回す） |
+| 日本語（ja-JP）以外の地域の設定・Excel の表示の言語 | 答えはメンテナの PC（日本語の Excel 16）で作る。地域の設定を変えられないので、ほかの設定の字は確かめられない（読み手は地域の設定が ja-JP でなければ Excel に回す） |
 | `.xlsb`・`.xls`・`.ods`・テンプレート（`.xltx`） | 読み手の範囲の外（影の運転の道具も `.xlsx`・`.xlsm` だけを数える） |
 | `XFD1048576` までのセルの答え | 答えが 100 万行になり大きすぎる。上限ちょうどの位置は読み手のテストが ZIP を作って確かめる |
 | Windows の予約名（`CON` など）のシート名 | 答えのファイルを置けない |

@@ -49,7 +49,7 @@
 #   gh workflow run perf.yml -f ref=<ref> -f base_ref=<前の ref> -f scale=0.04 -f count=1 -f books=500 -f defender=1 -f native=compare -f rounds=6
 # C# の部品（入力 native が 1 のとき）は、計測対象のコード（ref）の置き場に scripts/native/build.ps1 で DLL をビルドして置き、「DLL あり」で測る（前の ref には置かない）。
 # native が both のときは、前の ref（base_ref）にも同じ手順で DLL を置く（どちらも DLL ありの、C# の部品どうしの比べ）。
-# 読み込めることを確かめてから測る（読み込めなければ失敗にする）。既定 0 は DLL を置かない（公式の配布物と同じ「DLL なし」）。
+# 読み込めることを確かめてから測る（読み込めなければ失敗にする）。既定 0 は DLL を置かない（DLL を使えない環境と同じ「DLL なし」。公式の配布物は「DLL あり」）。
 #   gh workflow run perf.yml -f ref=<ref> -f base_ref=main -f scale=1 -f count=3 -f rounds=4 -f defender=1 -f native=1
 # 取り込み（入力 ingest・books）の読み取りのスレッドの数は入力 threads（既定 2。製品の既定は「コア数 - 1」で、実行機の 4 コアなら 3）。
 # .xlsx の C# の読み手（入力 xlsx_books が 1 のとき。native が 1 か both）は、books の標本ごとに同じフォルダの .xlsx も作り、
@@ -177,7 +177,7 @@ on:
         options: ["0", "10", "30"]
         default: "0"
       native:
-        description: C# の部品（DLL）。0（既定）は置かない＝公式の配布物と同じ「DLL なし」。1 は測る ref の scripts\native\build.ps1 でビルドして置いてから測る（base_ref があるときも ref だけに置くので、前と後の比べは「前（DLL なし）と後（DLL あり）」になる）。both は base_ref にも同じ手順で DLL を置き（どちらも「DLL あり」の、C# の部品どうしの比べ）、読み込めなければ失敗にする。compare は books の標本を、base_ref（DLL なし）・ref の DLL なし・ref の DLL ありの 3 つで、同じジョブの中で rounds 組交互に取り込んで比べる（base_ref と books が要る。検索は測らない）。build.ps1 が無い ref では失敗にする
+        description: C# の部品（DLL）。0（既定）は置かない＝DLL を使えない環境と同じ「DLL なし」（公式の配布物は「DLL あり」）。1 は測る ref の scripts\native\build.ps1 でビルドして置いてから測る（base_ref があるときも ref だけに置くので、前と後の比べは「前（DLL なし）と後（DLL あり）」になる）。both は base_ref にも同じ手順で DLL を置き（どちらも「DLL あり」の、C# の部品どうしの比べ）、読み込めなければ失敗にする。compare は books の標本を、base_ref（DLL なし）・ref の DLL なし・ref の DLL ありの 3 つで、同じジョブの中で rounds 組交互に取り込んで比べる（base_ref と books が要る。検索は測らない）。build.ps1 が無い ref では失敗にする
         type: choice
         options: ["0", "1", "both", "compare"]
         default: "0"

@@ -8,7 +8,7 @@ GitHub Release の配布 zip（`tebunko-<タグ>.zip`）は、`v` で始まる�
 
 | ファイル | 置き場所 | 内容 |
 |---|---|---|
-| `tebunko.bat`・`scripts/` | zip の中 | ツール本体 |
+| `tebunko.bat`・`scripts/` | zip の中 | ツール本体。`scripts/native/tebunko.core.dll` は、zip に入れる C# のソースから、配布物を作るときにビルドする（[C# の部品（DLL）](disclosure.md#c-の部品dll)） |
 | `README.md` | zip の中 | 使い方。相対リンクと画像は、その版の GitHub の URL に書き換えて入れる（`docs/` や画像は zip に入れないため） |
 | `LICENSE` | zip の中 | ライセンス（MIT。写しに許諾表示を含めるため同梱する） |
 | `VERSION.txt` | zip の中 | 版とコミットの記録（タグ名とコミットの SHA の2行。`tools/new_version_text.ps1` が作る。画面の「バージョン情報」に出す） |
@@ -31,11 +31,13 @@ Test-FileCatalog -Path .\scripts, .\tebunko.bat -CatalogFilePath <ダウンロ�
 
 `SHA256SUMS.txt` は、zip に入る全ファイル（`scripts\`・`tebunko.bat`・書き換えた `README.md`・`LICENSE`・`VERSION.txt`。zip に入れたバイト列のハッシュ）と、zip の横に置く `sbom.cdx.json` の SHA256 を、展開した `tebunko\` から見たパスでテキストに並べたもので、目視・比較に使える（リリースにも単独で載せている）。手元でカタログとハッシュ一覧を作り直すときは `.\tools\new_release_package.ps1 -Version <版>`（`work\release\` に出力）を実行する。
 
-**再現の条件**: 同じコミット・同じ版の名前で、Windows PowerShell 5.1 で `.\tools\new_release_package.ps1 -Version <版>` を実行すると、zip の中身（`SHA256SUMS.txt` のハッシュ）・`SHA256SUMS.txt`・`sbom.cdx.json` が一致する。zip のファイルの時刻はコミットの時刻に、`scripts\` の一覧は git で追跡しているものだけにし、並びは序数、`README.md`・`LICENSE` の改行は CRLF にそろえる。zip のバイト列そのものは、.NET の版が同じときに一致する（圧縮の結果が版で変わりうるため、第三者は zip ではなく中身のハッシュで比べる）。`sbom.cdx.json` のバイト列は、JSON の字下げ・エスケープが PowerShell の版で変わるため 5.1 で作ったときに一致する。展開したファイルの時刻は、コミットの時刻の UTC の時計の値になる（日本では 9 時間前に見える。動作には使わない）。`tebunko.cat`（作った時刻を含む）とインストーラーは対象外。
+**再現の条件**: 同じコミット・同じ版の名前で、Windows PowerShell 5.1 で `.\tools\new_release_package.ps1 -Version <版>` を実行すると、zip の中身（`SHA256SUMS.txt` のハッシュ）・`SHA256SUMS.txt`・`sbom.cdx.json` が一致する。zip のファイルの時刻はコミットの時刻に、`scripts\` の一覧は git で追跡しているものと、そのソースからビルドした DLL だけにし、並びは序数、`README.md`・`LICENSE` の改行は CRLF にそろえる。DLL は、同じ版の `csc.exe`（.NET Framework 4）でビルドしたときに一致する。版が違って DLL だけが合わないときは、DLL とその行を除いて比べ、DLL は来歴の署名で確かめる。zip のバイト列そのものは、.NET の版が同じときに一致する（圧縮の結果が版で変わりうるため、第三者は zip ではなく中身のハッシュで比べる）。`sbom.cdx.json` のバイト列は、JSON の字下げ・エスケープが PowerShell の版で変わるため 5.1 で作ったときに一致する。展開したファイルの時刻は、コミットの時刻の UTC の時計の値になる（日本では 9 時間前に見える。動作には使わない）。`tebunko.cat`（作った時刻を含む）とインストーラーは対象外。
 
 **公開前の検査**: 配布物を作った後、来歴に署名する前に、`tools/check_release_package.ps1` が zip の中身を確かめる（`release.yml` の「配布物の中身を検査する」）。通らなかった項目をすべて列挙してから止め、署名も公開もしない。zip を一時フォルダに展開して、次を確かめる。
 
-- zip のファイルが、`git ls-files scripts` と固定のファイル（`tebunko.bat`・`README.md`・`LICENSE`・`VERSION.txt`）に過不足なく一致する
+- zip のファイルが、`git ls-files scripts`・高速化モジュールの DLL（`scripts/native/tebunko.core.dll`）・固定のファイル（`tebunko.bat`・`README.md`・`LICENSE`・`VERSION.txt`）に過不足なく一致する。ほかの `.dll`・`.exe` が無い
+- 高速化モジュールの DLL が、zip に入っている C# のソースからビルドしたものと、バイト単位で同じ
+- インストーラーに入れる `scripts\` が、zip の `scripts\` と過不足なく、バイト単位で同じ
 - 読み込み口（`gui.ps1`・`indexer.ps1`）から dot-source でたどれる先がすべて存在する
 - `.ps1` が構文エラーなく解析でき、`.xaml` が XML として読める
 - `Test-FileCatalog -Path .\scripts, .\tebunko.bat` が `Valid` になる
@@ -141,7 +143,7 @@ Get-MpComputerStatus | Select-Object AMProductVersion, AntivirusSignatureVersion
 |---|---|---|
 | 制限言語モード（Constrained Language Mode）で使えない書き方 | **指摘 0 件**（`TypeNotFound` を除く） | `Invoke-ScriptAnalyzer -Path .\scripts -Recurse -IncludeRule PSUseConstrainedLanguageMode` |
 | Windows PowerShell 5.1 の構文互換 | **指摘 0 件**（`TypeNotFound` を除く） | `Invoke-ScriptAnalyzer -Path .\scripts -Recurse -IncludeRule PSUseCompatibleSyntax -Settings @{ Rules = @{ PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('5.1') } } }` |
-| AppLocker・WDAC との相性 | 実行時コンパイル（起動・実行中の `csc.exe`）を行わないため、一時 DLL の生成でブロックされることがない（[検査項目と結果](checks.md#検査項目と結果)）。管理者がビルドした署名の無い DLL（[C# の部品（DLL）](disclosure.md#c-の部品dll)）は、方針によっては読み込めない。制限言語モードでは DLL を使わず、PowerShell の道で同じ結果を出す | – |
+| AppLocker・WDAC との相性 | 実行時コンパイル（起動・実行中の `csc.exe`）を行わないため、一時 DLL の生成でブロックされることがない（[検査項目と結果](checks.md#検査項目と結果)）。署名の無い DLL（[C# の部品（DLL）](disclosure.md#c-の部品dll)）は、方針によっては読み込めない。制限言語モードでは DLL を使わず、PowerShell の道で同じ結果を出す | – |
 
 ただし実際に制限言語モードを強制した環境では、COM オブジェクトの生成が制限されるため、**実動確認は別に必要**である（本ツールは Excel の COM を使う）。
 

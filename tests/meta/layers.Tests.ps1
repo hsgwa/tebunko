@@ -68,7 +68,7 @@ Describe "読み込み漏れ" -Tag Meta {
         $entries = @("${scriptsDir}\tebunko\gui.ps1", "${scriptsDir}\tebunko\indexer.ps1")
         $seen = getReachableFiles $entries "${scriptsDir}\tebunko"
         $all = @(Get-ChildItem "${scriptsDir}" -Recurse -Filter "*.ps1" | ForEach-Object { $_.FullName })
-        # scripts\native\build.ps1 は、管理者が DLL をビルドするときに直接動かす台本で、起動口からは読み込まない
+        # scripts\native\build.ps1 は、DLL をビルドするとき（配布物を作るとき・管理者が作り直すとき）に直接動かす台本で、起動口からは読み込まない
         $standalone = @("${scriptsDir}\native\build.ps1")
         $missing = @($all | Where-Object { !$seen.Contains($_) -and $standalone -notcontains $_ } | ForEach-Object { Split-Path $_ -Leaf })
         ($missing -join ", ") | Should -Be ""
