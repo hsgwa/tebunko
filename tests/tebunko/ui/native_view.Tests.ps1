@@ -9,8 +9,8 @@ Describe "getNativeShortReason" -Tag Unit {
         @{ reason = "disabled"; expected = "切り替えで無効" }
         @{ reason = "language-mode"; expected = "制限言語モード" }
         @{ reason = "single-script"; expected = "単一 .ps1 版では使用不可" }
-        @{ reason = "stale"; expected = "再ビルドが必要" }
-        @{ reason = "contract"; expected = "再ビルドが必要" }
+        @{ reason = "stale"; expected = "版の不一致" }
+        @{ reason = "contract"; expected = "版の不一致" }
         @{ reason = "blocked"; expected = "Windows がブロック" }
         @{ reason = "policy-blocked"; expected = "Windows がブロック" }
         @{ reason = "load-failed"; expected = "読み込みエラー" }
@@ -34,8 +34,8 @@ Describe "getAboutNativeText" -Tag Unit {
         @{ case = "PowerShell の道に倒す切り替え"; used = $false; reason = "disabled"; mark = ""; expected = "無効（切り替えで無効）" }
         @{ case = "制限言語モード"; used = $false; reason = "language-mode"; mark = ""; expected = "無効（制限言語モード）" }
         @{ case = "単一 .ps1 版"; used = $false; reason = "single-script"; mark = ""; expected = "無効（単一 .ps1 版では使用不可）" }
-        @{ case = "版の印が違う"; used = $false; reason = "stale"; mark = ""; expected = "無効（再ビルドが必要）" }
-        @{ case = "口の版が違う"; used = $false; reason = "contract"; mark = ""; expected = "無効（再ビルドが必要）" }
+        @{ case = "版の印が違う"; used = $false; reason = "stale"; mark = ""; expected = "無効（版の不一致）" }
+        @{ case = "口の版が違う"; used = $false; reason = "contract"; mark = ""; expected = "無効（版の不一致）" }
         @{ case = "ブロックされている"; used = $false; reason = "blocked"; mark = ""; expected = "無効（Windows がブロック）" }
         @{ case = "アプリケーション制御の方針で止められた"; used = $false; reason = "policy-blocked"; mark = ""; expected = "無効（Windows がブロック）" }
         @{ case = "そのほかの読み込みの失敗"; used = $false; reason = "load-failed"; mark = ""; expected = "無効（読み込みエラー）" }
