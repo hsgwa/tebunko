@@ -811,29 +811,32 @@ function startResultTableWork {
         $filter = $state.Filter
         $items = $state.Items
         $comparison = [System.StringComparison]::CurrentCultureIgnoreCase
-        prepareExpandedGroups $chunk $filter
+        $prepared = $false
         foreach ($group in $chunk) {
             # 見出しの数だけ通るので、判定は関数に分けずに書く（testHitFilter と同じ判定。関数の呼び出しだけで 1 件 20 マイクロ秒ほどかかる）
             $shown = ($filter -eq "" -or ("" + $group.Book).IndexOf($filter, $comparison) -ge 0)
             $group.InView = $false
             $group.DisplayedCount = 0
             $group.MoreInView = $false
+            $expanded = ($group.IsExpanded -or $null -ne $group.MoreRow)
+            if ($expanded -and !$prepared) {
+                # 開いている見出しがあるまとまりだけ、行と「続き」の行をまとめて用意する（閉じた見出しだけなら、余分に回さない）
+                prepareExpandedGroups $chunk $filter
+                $prepared = $true
+            }
+            # 閉じていて「続き」の行も無い見出し（検索した直後・［すべて折りたたむ］の大半）は、件数を直し、合えば見出しを 1 つ足すだけ（getGroupResultItems と同じ）。
             # 絞り込みに合うかが前と変わったファイルだけ、作ってある行の一覧も直す
             if ($group.ShownRows.Count -ne $(if ($shown) { $group.Rows.Count } else { 0 })) { resetShownRows $group $shown }
             $group.SetCount($(if ($shown) { $group.HitCount } else { 0 }))
-            if ($group.ShownCount -le 0) { continue }
-            # 表に並べる項目は getGroupResultItems と同じ（見出し・開いていれば行と「続き」の行）
-            $items.Add($group)
-            $group.InView = $true
-            if (!$group.IsExpanded) { continue }
-            $limit = $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })
-            if ($group.ShownRows.Count -le $limit) {
-                $items.AddRange($group.ShownRows)
-                $group.DisplayedCount = $group.ShownRows.Count
-            } else {
-                $items.AddRange($group.ShownRows.GetRange(0, $limit))
-                $group.DisplayedCount = $limit
+            if ($group.ShownCount -gt 0) {
+                $items.Add($group)
+                $group.InView = $true
             }
+            if (!$expanded -or !$group.IsExpanded -or $group.ShownCount -le 0) { continue }
+            # 開いている見出しの行（上限まで）と「続き」の行を足す（getGroupResultItems と同じ）
+            $limit = $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })
+            $group.DisplayedCount = [Math]::Min($group.ShownRows.Count, $limit)
+            if ($group.ShownRows.Count -gt $limit) { $items.AddRange($group.ShownRows.GetRange(0, $limit)) } else { $items.AddRange($group.ShownRows) }
             if ($null -ne $group.MoreRow) {
                 $items.Add($group.MoreRow)
                 $group.MoreInView = $true
