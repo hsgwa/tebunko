@@ -931,6 +931,8 @@ function sortResults {
     }
     $descending = getNextSortDirection $script:resultSort $property
     $script:resultSort = @{ Property = $property; Descending = $descending }
+    # 印は押したらすぐ付ける（行の順が前と同じなら表は差し替えず、setResultItems からは付かない）
+    showSortMark
     applySort $property $descending
 }
 
