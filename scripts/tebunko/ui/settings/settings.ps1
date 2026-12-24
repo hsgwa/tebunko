@@ -319,6 +319,7 @@ function startWorkspaceMove {
     )
 
     markTrace "workspace" "移動の始め ($mode)"
+    completeSettingSaves   # 前のワークスペースの記録を、移した後から書き戻さないようにする
     setJobFlag "Moving" $true
     [void](takeCloseHold "workspaceMove")   # 前の移動の「移し終わったら閉じる」を持ち越さない
     # 検索の司令の検索・書き出し・用意の空の検索を止める（本文インデックス・gram 索引のファイルを読んでいると、移せないため）。

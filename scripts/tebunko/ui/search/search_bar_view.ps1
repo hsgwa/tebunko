@@ -297,3 +297,8 @@ function getConditionFlow {
     }
     return @{ Lines = @($lines.ToArray()); SpacerWidth = $spacer; LineStarts = $starts }
 }
+
+function getSearchExcludesSaveFailedText {
+    # 検索対象のツリーのチェックを設定に保存できなかったときの、ステータスの文
+    return "検索対象の選択を保存できませんでした。もう一度チェックを付け外ししてください。"
+}

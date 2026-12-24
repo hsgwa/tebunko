@@ -120,6 +120,29 @@ function writeSearchExcludes {
     })) $path
 }
 
+function replaceSearchExcludesUnder {
+    # roots（インデックスのフォルダ）とその下の記録を excludes（@{ Path; Subfolders } の配列）に置き換えて保存する。
+    # roots に無いフォルダ（ネットワークのドライブが切れているなど）の記録は残す。変わらなければ設定ファイルは書き換えない
+    param (
+        [object[]]$excludes,
+        [string[]]$roots,
+        [string]$path = ${settingsFile}
+    )
+
+    $rootSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($root in @($roots)) {
+        if ($root) { [void]$rootSet.Add($root.TrimEnd("\")) }
+    }
+    invokeSettingsLocked -path $path -action {
+        $current = @(readSearchExcludes $path)
+        $kept = @($current | Where-Object { $null -eq (findFolderOrAncestor $_.Path $rootSet) })
+        $next = @($kept) + @($excludes | Where-Object { $_ })
+        if (-not (testSameSearchExcludes $next $current)) {
+            writeSearchExcludes $next $path
+        }
+    }
+}
+
 function removeSearchExcludesUnder {
     # 検索対象ツリーでチェックを外した記録のうち、folder（インデックスのフォルダ）とその下のものを消す（比較は testFolderOrUnder）。
     # 記録は利便性のための一時的な情報のため、消せなくても例外にしない（インデックスの改名・削除は止めない）。

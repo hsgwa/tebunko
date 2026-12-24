@@ -49,6 +49,12 @@ BeforeAll {
     function startJob {
         # 裏の列には出さず、依頼を取っておく（テストが onDone を呼んで、終わったことにする）
         param ([scriptblock]$scriptBlock, [object[]]$arguments, [scriptblock]$onDone, [string]$queue = "default")
+        if ($scriptBlock.ToString().Contains("invokeSettingsLocked")) {
+            # 設定の保存（saveSettingLater）は、その場で流して終わったことにする
+            & $scriptBlock @arguments
+            & $onDone @() ""
+            return
+        }
         $fake.Jobs.Add(@{ ScriptBlock = $scriptBlock; Arguments = $arguments; OnDone = $onDone; Queue = $queue })
     }
 
@@ -59,6 +65,8 @@ BeforeAll {
         $fake.ErrorLogs.Add("report : $($record.Exception.Message)")
     }
 
+    . "${scriptsDir}\tebunko\ui\shell\setting_saver.ps1"
+    initSettingSaverState
     . "${scriptsDir}\tebunko\ui\index_tree.ps1"
 
     function loadIndexTreeNow {
@@ -389,6 +397,18 @@ Describe "saveSearchExcludes・setAllIndexChecked" -Tag Io {
         saveSearchExcludes
 
         Should -Invoke writeSearchExcludes -Times 0 -Exactly
+    }
+
+    It "保存が終わる前にツリーを読み直しても、付け外したチェックは戻らない" {
+        Mock startJob {} -ParameterFilter { $scriptBlock.ToString().Contains("invokeSettingsLocked") }
+        (getRoot "総務部").SetChecked($false)
+        onIndexTreeChecked
+        @(readSearchExcludes $settingsFile).Count | Should -Be 0
+
+        loadIndexTreeNow
+
+        (getRoot "総務部").IsChecked | Should -Be $false
+        @(readSearchExcludes $settingsFile).Count | Should -Be 1
     }
 
     It "すべて外す・すべてチェックする" {

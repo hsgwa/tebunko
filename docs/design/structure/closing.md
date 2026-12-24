@@ -22,6 +22,7 @@ sequenceDiagram
     G->>S: 検索を取り消す
     G->>G: 設定ファイル・取り込み一覧の見張りを閉じる（closeFileWatches）
     G->>G: 窓が閉じたら（Add_Closed）、gram 索引を作る裏の仕事に止める印を立て、待たずに Abandon（closeGramBuild）
+    G->>G: 続けて、頼んだ設定の保存を書き切る（completeSettingSaves）
     G->>G: closeTimer・インデックス作成のタイマーを止める
     G->>I: IndexingSession.Close
     G->>S: 検索の司令（照合のプール）を閉じる

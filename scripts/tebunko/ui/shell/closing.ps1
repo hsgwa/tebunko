@@ -176,8 +176,9 @@
     # 閉じると決まったあとに、画面のスレッドの分割（startUiWork）のタイマーと、タイマーの見張り（startTimerHeartbeat）・検索の結果の取り込み（searchTimer と積んである回）を残さない。
     # Add_Closing に置かないのは、閉じるのを取りやめたとき（$e.Cancel = $true）に反映だけが止まるのを避けるため
     # gram 索引を作る裏の仕事も、ここで止めて待たずに片付ける（書きかけの区画は、次に作るときに消える）
+    # 頼んだ設定の保存も、ここで書き切る（このあと裏の列は、終わっていない仕事を待たずに片付けるため。Closing は、待ってから閉じ直すときに途中で抜ける）
     $window.Add_Closed({
         try { closeGramBuild } catch { Write-Debug "$_" }
         try { stopAllUiWork; stopSearchPump } catch { Write-Debug "$_" }
-        try { stopTimerHeartbeat } catch { Write-Debug "$_" }
+        try { stopTimerHeartbeat; completeSettingSaves } catch { Write-Debug "$_" }
     })
