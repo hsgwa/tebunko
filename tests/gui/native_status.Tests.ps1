@@ -37,7 +37,7 @@ Describe "S14 高速化モジュールの知らせ" -Tag Gui {
                 $e = findGui $S.Window -Id "NativeStatusText"
                 if (testGuiVisible $e) { $e }
             }
-            (getGuiText $notice) | Should -Be "高速化モジュール: 無効（再ビルドが必要）"
+            (getGuiText $notice) | Should -Be "高速化モジュール: 無効（版の不一致）"
             $log = waitGui $S "gui_error_log.txt の記録" ${guiDefaultTimeout} {
                 $path = Join-Path $tool.Work "gui_error_log.txt"
                 if (Test-Path -LiteralPath $path) {
@@ -50,7 +50,7 @@ Describe "S14 高速化モジュールの知らせ" -Tag Gui {
             setGuiStep $S "「バージョン情報」の DLL の行"
             clickGui $S $S.Window "AboutLink" "バージョン情報"
             $about = waitGuiWindow $S "「バージョン情報」のダイアログ" -Id "VersionText"
-            (getGuiText (findGui $about -Id "NativeText")) | Should -Be "無効（再ビルドが必要）"
+            (getGuiText (findGui $about -Id "NativeText")) | Should -Be "無効（版の不一致）"
             clickGui $S $about "CloseButton" "［OK］"
             waitGuiWindowClosed $S $about "「バージョン情報」"
             closeGui $S
