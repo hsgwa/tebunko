@@ -20,25 +20,43 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             setGuiStep $S "起動時のタブ（インデックスが無い）"
             getGuiSelectedTab $S | Should -Be "IndexTab"
 
-            # ［検索］の［インデックス管理へ］で［インデックス管理］へ（#26）
-            setGuiStep $S "［検索］の［インデックス管理へ］"
-            selectGuiTab $S "SearchTab" "GoIndexTabButton"
-            clickGui $S $S.Window "GoIndexTabButton" "［インデックス管理へ］"
+            # 上のボタンと表は出さず、空の画面だけを出す
+            waitGui $S "空の画面が出る" ${guiDefaultTimeout} { testGuiVisible (findGui $S.Window -Id "IndexAddFolderButton") } | Out-Null
+            foreach ($id in @("NewIndexButton", "IndexingButton", "IndexGrid")) { testGuiVisible (findGui $S.Window -Id $id) | Should -BeFalse -Because "$id は使えないので隠す" }
+
+            # ［検索］も同じ空の画面で、検索欄を出さない。［＋ フォルダを追加］で［インデックス管理］へ移り、フォルダ選びが開く。キャンセルすると何も加わらない（#26・#11）
+            setGuiStep $S "［検索］の［＋ フォルダを追加］（キャンセル）"
+            selectGuiTab $S "SearchTab"
+            waitGui $S "検索の空の画面が出る" ${guiDefaultTimeout} { testGuiVisible (findGui $S.Window -Id "SearchAddFolderButton") } | Out-Null
+            testGuiVisible (findGui $S.Window -Id "WordBox") | Should -BeFalse
+            clickGui $S $S.Window "SearchAddFolderButton" "［＋ フォルダを追加］"
+            useGuiFolderPicker $S
             waitGui $S "［インデックス管理］が選ばれる" ${guiDefaultTimeout} { (getGuiSelectedTab $S) -eq "IndexTab" } | Out-Null
+            @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")).Count | Should -Be 0
 
             # 頭: 見出しと説明の文は無く、ⓘ も無い
             setGuiStep $S "頭に見出し・説明・ⓘ が無い"
             @(getGuiTexts $S.Window) | Should -Not -Contain "検索するフォルダとインデックスを管理します。ファイルを変更したら［すべて更新］でインデックスを最新にします。"
             findGui $S.Window -Id "IndexScreenInfo" | Should -BeNullOrEmpty
 
-            # 追加: フォルダ選びをキャンセルすると何も加わらない（#11）
-            setGuiStep $S "［＋ フォルダを追加］→ OS のフォルダ選択（キャンセル）"
-            clickGui $S $S.Window "NewIndexButton" "［＋ フォルダを追加］"
-            useGuiFolderPicker $S
-            @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")).Count | Should -Be 0
+            # 追加: フォルダを選ぶと、フォルダ名のインデックスが一覧に加わる（追加のダイアログは無い）
+            setGuiStep $S "［＋ フォルダを追加］→ OS のフォルダ選択（フォルダを選ぶ）"
+            clickGui $S $S.Window "IndexAddFolderButton" "［＋ フォルダを追加］"
+            useGuiFolderPicker $S $script:source
+            $detailTitle = { getGuiText (findGui $S.Window -Id "IndexDetailTitle") }
+            $row = waitGui $S "一覧に加わる" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")) | Select-Object -First 1 }
+            (getGuiRowTexts $row) | Should -Contain "営業"
+
+            # 登録はあるが作成していないとき、［検索］は［インデックス管理を開く］だけを出す
+            setGuiStep $S "［検索］の［インデックス管理を開く］"
+            selectGuiTab $S "SearchTab"
+            waitGui $S "作成していない旨が出る" ${guiDefaultTimeout} { testGuiVisible (findGui $S.Window -Id "GoIndexTabButton") } | Out-Null
+            testGuiVisible (findGui $S.Window -Id "SearchAddFolderButton") | Should -BeFalse
+            clickGui $S $S.Window "GoIndexTabButton" "［インデックス管理を開く］"
+            waitGui $S "［インデックス管理］が選ばれる" ${guiDefaultTimeout} { (getGuiSelectedTab $S) -eq "IndexTab" } | Out-Null
 
             # 一覧の表は右の領域の横いっぱいに広がる（仕切りと同じ左右の端）。
-            # 窓を最小の幅（1024）にしても、頭の 3 つのボタンと説明は右で切れない。説明が出るのは、まだフォルダが無い今だけ（追加すると説明は消える）なので、ここで測る（ナビを最大に広げた幅は、ドラッグでしか作れないので、単体では見られない）
+            # 窓を最小の幅（1024）にしても、頭の 3 つのボタンは右で切れない（ナビを最大に広げた幅は、ドラッグでしか作れないので、単体では見られない）
             setGuiStep $S "一覧の横幅と頭のボタン（最小の幅）"
             resizeGuiWindow $S 1024 600
             [math]::Round($S.Window.Current.BoundingRectangle.Width) | Should -BeGreaterThan 1000
@@ -57,18 +75,7 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             foreach ($b in $buttons) { $b.Right | Should -BeLessOrEqual $area.Right -Because "頭のボタンが右で切れない" }
             $buttons[1].Left | Should -BeGreaterThan $buttons[0].Right -Because "頭のボタンが重ならない"
             $buttons[2].Left | Should -BeGreaterThan $buttons[1].Right -Because "頭のボタンが重ならない"
-            $hintRect = & $edge "IndexingHint"
-            $hintRect.Width | Should -BeGreaterThan 0 -Because "説明が出ている状態で測る（空だと矩形が空になり、比べても何も確かめられない）"
-            $hintRect.Right | Should -BeLessOrEqual $area.Right -Because "説明が右で切れない"
             resizeGuiWindow $S 1280 800
-
-            # 追加: フォルダを選ぶと、フォルダ名のインデックスが一覧に加わる（追加のダイアログは無い）
-            setGuiStep $S "［＋ フォルダを追加］→ OS のフォルダ選択（フォルダを選ぶ）"
-            clickGui $S $S.Window "NewIndexButton" "［＋ フォルダを追加］"
-            useGuiFolderPicker $S $script:source
-            $detailTitle = { getGuiText (findGui $S.Window -Id "IndexDetailTitle") }
-            $row = waitGui $S "一覧に加わる" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")) | Select-Object -First 1 }
-            (getGuiRowTexts $row) | Should -Contain "営業"
 
             # 行を選ぶと、詳細の見出しが変わる（#14）
             setGuiStep $S "行を選ぶ"

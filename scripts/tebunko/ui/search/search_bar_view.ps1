@@ -116,6 +116,30 @@ function getTargetCountText {
     return "検索対象 $checked / $total"
 }
 
+function getSearchEmptyState {
+    # 検索の画面に出す空の画面の種類。NoFolder = フォルダの登録が無い、NoIndex = 登録はあるがインデックスが無い、空 = 出さない（検索できる）。
+    # 接続できない・まだ数えていないときは、「無い」とは違うため出さない。
+    # 読み直している間は、いま出しているものを変えない（F5 で検索バーが一瞬出て消えるのを防ぐ。起動のときは出していないので、出ないまま）
+    param (
+        [int]$folderCount,         # 登録したフォルダの数
+        $searchableCount,          # 検索できる本文インデックスのファイルの数（まだ数えていなければ $null）
+        [bool]$loading,            # 登録か検索対象のツリーを読んでいる最中か
+        [string]$connectErrorDir,  # ワークスペースに接続できなかったときのワークスペース（できたなら空）
+        [string]$current = ""      # いま出している種類
+    )
+
+    if ($connectErrorDir -or $null -eq $searchableCount -or $searchableCount -gt 0) {
+        return ""
+    }
+    if ($loading) {
+        return $current
+    }
+    if ($folderCount -eq 0) {
+        return "NoFolder"
+    }
+    return "NoIndex"
+}
+
 function getWorkspaceUnreachableText {
     # ワークスペースに接続できないときの知らせ（ステータスと、検索対象の欄の文言に使う）
     param (

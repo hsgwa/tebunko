@@ -21,8 +21,7 @@ function selectScreen {
     $script:currentScreen = $name
     $ui.ContentHost.Content = $script:screenContents[$name]
     $ui.ContentHost.Margin = getScreenMargin $name
-    # 左の欄の検索対象のツリーは、検索の画面のときだけ出す
-    $ui.NavPaneHost.Visibility = if ($name -eq "SearchTab") { "Visible" } else { "Collapsed" }
+    updateNavPane
     # 登録のフォルダ数・ファイルの合計は、インデックス管理の画面のときだけ、窓の下のステータスバーに出す
     $ui.IndexFooterFolders.Visibility = if ($name -eq "IndexTab") { "Visible" } else { "Collapsed" }
     $ui.IndexFooterFiles.Visibility = $ui.IndexFooterFolders.Visibility
@@ -41,6 +40,11 @@ function selectScreen {
     }
 }
 
+function updateNavPane {
+    # 左の欄の検索対象のツリーは、検索の画面のときだけ出す。検索できるものが無く、空の画面を出している間は隠す（empty_state.ps1）
+    $ui.NavPaneHost.Visibility = if ($script:currentScreen -eq "SearchTab" -and !(testSearchEmptyShown)) { "Visible" } else { "Collapsed" }
+}
+
 # キー操作の振り分け（getShortcutAction が決めた動作を実行する）。キーを受けたら $true（呼び出し側が Handled にする）、
 # 何もしなければ $false を返す。窓の PreviewKeyDown から呼ぶ
 function invokeShortcutAction {
@@ -51,6 +55,7 @@ function invokeShortcutAction {
     switch ($action.Action) {
         "FocusSearchWord" {
             selectScreen $action.Screen
+            if (testSearchEmptyShown) { return $true }   # 検索バーを隠しているので、画面を切り替えるだけにする
             # 切り替えた直後は、検索の画面がまだ表示の木に入っていないことがあるため、配置を済ませてからフォーカスする
             $ui.ContentHost.UpdateLayout()
             $ui.WordBox.Focus() | Out-Null
@@ -59,6 +64,7 @@ function invokeShortcutAction {
         }
         "FocusFilter" {
             selectScreen $action.Screen
+            if (testSearchEmptyShown) { return $true }
             $ui.ContentHost.UpdateLayout()
             $ui.FilterBox.Focus() | Out-Null
             return $true

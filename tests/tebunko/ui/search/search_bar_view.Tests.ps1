@@ -229,3 +229,24 @@ Describe "getConditionFlow（検索条件の行の折り返し）" -Tag Unit {
         $flow.SpacerWidth | Should -Be 0
     }
 }
+
+Describe "getSearchEmptyState" -Tag Unit {
+    It "登録と検索できるものの有無で、空の画面の種類を決める（<Case>）" -TestCases @(
+        @{ Case = "登録も検索できるものも無い"; Folders = 0; Searchable = 0; Loading = $false; ConnectError = ""; Expected = "NoFolder" }
+        @{ Case = "登録はあるが検索できるものが無い"; Folders = 1; Searchable = 0; Loading = $false; ConnectError = ""; Expected = "NoIndex" }
+        @{ Case = "登録は無いが検索できるものがある"; Folders = 0; Searchable = 3; Loading = $false; ConnectError = ""; Expected = "" }
+        @{ Case = "登録も検索できるものもある"; Folders = 1; Searchable = 3; Loading = $false; ConnectError = ""; Expected = "" }
+        @{ Case = "まだ数えていない"; Folders = 0; Searchable = $null; Loading = $false; ConnectError = ""; Expected = "" }
+        @{ Case = "読み込み中"; Folders = 0; Searchable = 0; Loading = $true; ConnectError = ""; Expected = "" }
+        @{ Case = "接続できない"; Folders = 0; Searchable = 0; Loading = $false; ConnectError = "\\server\共有"; Expected = "" }
+    ) {
+        param ($Folders, $Searchable, $Loading, $ConnectError, $Expected)
+        getSearchEmptyState $Folders $Searchable $Loading $ConnectError | Should -Be $Expected
+    }
+
+    It "読み直している間は、いま出しているものを変えない。数え直しの前と、接続できないときは消す" {
+        getSearchEmptyState 0 0 $true "" "NoFolder" | Should -Be "NoFolder"
+        getSearchEmptyState 0 $null $true "" "NoFolder" | Should -Be ""
+        getSearchEmptyState 0 0 $true "\\server\共有" "NoFolder" | Should -Be ""
+    }
+}

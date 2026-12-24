@@ -93,7 +93,7 @@ stateDiagram-v2
 
 | ID | 状態 | 遷移 |
 |---|---|---|
-| `search-tab/no-index` | インデックスが無い（［インデックスを作成する］） | 26 |
+| `search-tab/no-index` | インデックスが無い（［＋ フォルダを追加］） | 26 |
 | `search-tab/initial` | 起動した直後（語を入れる前） | 2 |
 | `search-tab/results` | 結果あり（ファイルごとの見出し・行を選んだプレビュー） | 23 |
 | `search-tab/no-results` | 結果が 0 件 | 23 |

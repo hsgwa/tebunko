@@ -180,7 +180,7 @@ function updateSearchButton {
 }
 
 function updateSearchTarget {
-    # 左の欄の見出し（選んだ数 / 全部の数）、インデックスが無いときの結果欄の案内。
+    # 左の欄の見出し（選んだ数 / 全部の数）と、検索できるものが無いときの空の画面。
     # 検索対象の詳しい中身（先頭の数件・本文インデックスのファイルの数・最終更新）は、見出しのツールチップに出す
     $targets = @(getSearchTargets)
     $summary = $script:indexSummary
@@ -190,10 +190,7 @@ function updateSearchTarget {
     $targetsText = if ($targets.Count -gt 0) { describeSearchTargets $targets } else { "" }
     $ui.TargetCountText.ToolTip = getSearchTargetText ([bool]$script:indexTreeLoading) ([string]$script:indexTreeConnectError) `
         $total $targets.Count (isAllIndexChecked) $targetsText $summary ([int]$script:indexTreeOldCount)
-    # インデックスが無いときは、結果の表の代わりに空の状態（［インデックス管理を開く］）を出す。
-    # 読み込み中・接続できないときは、「インデックスが無い」とは違うため出さない
-    $noIndex = [bool]($summary -and $summary["Count"] -eq 0 -and !$script:indexTreeLoading -and !$script:indexTreeConnectError)
-    $ui.ResultEmptyState.Visibility = if ($noIndex) { "Visible" } else { "Collapsed" }
+    updateEmptyState
     updateConditionFlow
     updateSearchButton
 }

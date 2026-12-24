@@ -34,6 +34,7 @@ BeforeAll {
     function refreshIndexingState { $global:navLog.Add("refreshIndexingState") }
     function refreshIndexSummary { $global:navLog.Add("refreshIndexSummary") }
     function loadIndexTree { $global:navLog.Add("loadIndexTree") }
+    function testSearchEmptyShown { return [bool]$script:searchEmptyShown }
     function cancelSearch { $global:navLog.Add("cancelSearch") }
 
     $global:navLog = New-Object System.Collections.Generic.List[string]
@@ -45,6 +46,7 @@ BeforeAll {
         $script:ui = newFakeUi
         $script:currentScreen = $null
         $script:startupLoaded = $true
+        $script:searchEmptyShown = $false
         $script:search = $null
         $script:screenContents = @{ SearchTab = "search"; IndexTab = "index"; SettingsTab = "settings" }
     }
@@ -64,6 +66,15 @@ Describe "selectScreen" -Tag Unit {
         $script:ui.NavPaneHost.Visibility | Should -Be "Collapsed"
     }
 
+
+    It "検索の画面でも、空の画面を出している間は、検索対象のツリーを隠す" {
+        $script:searchEmptyShown = $true
+        selectScreen "SearchTab"
+        $script:ui.NavPaneHost.Visibility | Should -Be "Collapsed"
+        $script:searchEmptyShown = $false
+        updateNavPane
+        $script:ui.NavPaneHost.Visibility | Should -Be "Visible"
+    }
 
     It "登録の件数（IndexFooterFolders・IndexFooterFiles）は、インデックス管理の画面のときだけステータスバーに出す" {
         selectScreen "IndexTab"
@@ -139,6 +150,16 @@ Describe "invokeShortcutAction" -Tag Unit {
     It "FocusFilter は、画面を切り替え、配置を済ませてから、絞り込みの欄にフォーカスする" {
         (invokeShortcutAction @{ Action = "FocusFilter"; Screen = "SearchTab" }) | Should -Be $true
         @($global:navLog) | Should -Be @("selectScreen SearchTab", "UpdateLayout", "FilterBox.Focus")
+    }
+
+    It "空の画面のときは、隠した欄にフォーカスを移さない（<Action>）" -TestCases @(
+        @{ Action = "FocusSearchWord" }
+        @{ Action = "FocusFilter" }
+    ) {
+        param ($Action)
+        $script:searchEmptyShown = $true
+        invokeShortcutAction @{ Action = $Action; Screen = "SearchTab" } | Should -BeTrue
+        @($global:navLog) | Should -Be @("selectScreen SearchTab")
     }
 
     It "SwitchScreen は、画面を切り替えるだけ" {
