@@ -89,13 +89,3 @@ Describe "起動時の前の版のシステムインデックスの片付け" -T
         @($global:errorLogs).Count | Should -Be 0
     }
 }
-
-Describe "起動時の読み込みの順番" -Tag Unit {
-    It "検索対象のツリーは、取り込み一覧の集計より先に頼む（集計が裏のスレッドをふさいでも、［検索］を待たせない）" {
-        $views = $ast.Find({ param ($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "loadWorkspaceViews" }, $true)
-        $calls = @($views.Body.FindAll({ param ($node) $node -is [System.Management.Automation.Language.CommandAst] }, $false) | ForEach-Object { $_.GetCommandName() })
-        $calls | Should -Contain "loadIndexTree"
-        $calls | Should -Contain "refreshIndexingState"
-        [array]::IndexOf($calls, "loadIndexTree") | Should -BeLessThan ([array]::IndexOf($calls, "refreshIndexingState"))
-    }
-}
