@@ -249,82 +249,105 @@ function testGroupShown {
 function ensureRows {
     # ファイルのヒットのうち、まだ表の行（HitRow）にしていないものを、先頭から target 件目まで行にする（既定は全部。
     # 絞り込みに合うものは ShownRows にも入れる）。行を作るのは重い（1 万行で 1 秒を超える）ので、画面に出す分だけを渡す。
+    # ファイルは何件でもまとめて渡せる。多くのファイルの行を作るときは、1 件ずつ呼ばずにまとめて渡す（関数の呼び出しは、行を 1 行作るより重い）。
     # 並べ替えていないときは、まとまりを RowRun から順にたどる。まとまりの中の位置は、作った行の数 - RunStarts[RowRun] で毎回求め、
     # RowRun は次の行が先のまとまりにあるときだけ進める（検索中に最後のまとまりへ行が足されても、抜かさず、範囲の外も読まない）。
-    # 並べ替えているとき（HitOrder）は、その番号のヒットを getGroupHit で読む（多くの行を作るときは、番号 → まとまりと位置の表 getHitRunIndex を 1 回作る）。
+    # 並べ替えているとき（HitOrder）は、その番号のヒットを読む（getOrderedRowHits）。
     # 行ごとに通る処理なので、行を作る処理は関数に分けずにここに書く（並べ替えで全件の行を作るときに遅くならないため）
     param (
-        $group,
+        $groups,
         [int]$target = -1,
-        $shown = $null    # 絞り込みに合うか（呼ぶ側が判定済みなら渡す。$null なら、ここで testGroupShown で判定する）
+        $shown = $null,    # 絞り込みに合うか（渡したファイルのどれも同じとき、呼ぶ側が判定済みなら渡す。$null なら、ここで testGroupShown で判定する）
+        [switch]$Display   # target の代わりに、ファイルごとの行の上限（getGroupRowTarget と同じ）まで作る
     )
 
-    $end = $(if ($target -lt 0 -or $target -gt $group.HitCount) { $group.HitCount } else { $target })
-    if ($null -eq $shown) { $shown = testGroupShown $group }
-    $order = $group.HitOrder
-    if ($group.RowRun -gt 0 -and $group.RunStarts[$group.RowRun] -gt $group.Rows.Count) {
-        # 行を作り直すとき（並べ替えで Rows を空にしたなど）は先頭から
-        $group.RowRun = 0
-    }
-    $table = $null
-    $traitsRun = $null   # traits を求めたまとまり（同じまとまりの行は、どれも同じ値）
-    $traits = $null
-    if ($null -ne $order -and ($end - $group.Rows.Count) -gt ${groupRowLimit}) {
-        # 全件の行を作るとき（コピーなど）に、行ごとに探さない
-        $table = getHitRunIndex $group.Runs
-    }
-    for ($i = $group.Rows.Count; $i -lt $end; $i++) {
-        $hitIndex = $i
-        if ($null -ne $order) {
-            if ($i -lt $order.Length) { $hitIndex = $order[$i] }
-            if ($null -ne $table) {
-                $run = $group.Runs[$table.RunOf[$hitIndex]]
-                $offset = $table.OffsetOf[$hitIndex]
+    foreach ($group in $groups) {
+        $end = $(if ($target -lt 0 -or $target -gt $group.HitCount) { $group.HitCount } else { $target })
+        if ($Display) { $end = [Math]::Min($group.HitCount, $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })) }
+        if ($group.Rows.Count -ge $end) { continue }
+        $groupShown = $(if ($null -ne $shown) { $shown } else { testGroupShown $group })
+        if ($group.RowRun -gt 0 -and $group.RunStarts[$group.RowRun] -gt $group.Rows.Count) {
+            # 行を作り直すとき（並べ替えで Rows を空にしたなど）は先頭から
+            $group.RowRun = 0
+        }
+        $traitsRun = $null   # traits を求めたまとまり（同じまとまりの行は、どれも同じ値）
+        $traits = $null
+        $first = $group.Rows.Count
+        $hits = $(if ($null -ne $group.HitOrder) { getOrderedRowHits $group $end } else { $null })
+        for ($i = $first; $i -lt $end; $i++) {
+            $hitIndex = $i
+            if ($null -ne $hits) {
+                $hitIndex = $hits.Index[$i - $first]
+                $run = $hits.Run[$i - $first]
+                $offset = $hits.Offset[$i - $first]
             } else {
-                $found = getGroupHit $group.Runs $group.RunStarts $hitIndex
-                $run = $found.Run
-                $offset = $found.Offset
-            }
-        } else {
-            $run = $group.Runs[$group.RowRun]
-            $offset = $i - $group.RunStarts[$group.RowRun]
-            while ($offset -ge $run.Lines.Count) {
-                $group.RowRun++
                 $run = $group.Runs[$group.RowRun]
                 $offset = $i - $group.RunStarts[$group.RowRun]
+                while ($offset -ge $run.Lines.Count) {
+                    $group.RowRun++
+                    $run = $group.Runs[$group.RowRun]
+                    $offset = $i - $group.RunStarts[$group.RowRun]
+                }
             }
-        }
-        # インデックスのフォルダ（work\index）からの相対パスの先頭がインデックス名（splitIndexRelPath と同じ）
-        $relDir = [string]$run.RelDir
-        $cut = $relDir.IndexOf("\")
-        $indexName = if ($cut -lt 0) { $relDir } else { $relDir.Substring(0, $cut) }
-        $row = [HitRow]::Create($indexName, $run.Root, $run.RelPath, $relDir, $run.FileName,
-                $run.Book, $run.Location, $run.LineNumbers[$offset], $run.Lines[$offset], $script:rowWord, $script:rowPattern)
-        if (![object]::ReferenceEquals($run, $traitsRun)) {
-            $traitsRun = $run
-            # 覚えてあれば関数を呼ばない（鍵は getRowTraits と同じ。1 件ずつのファイルが多いと、呼び出しの時間がファイルの数だけかかる）
-            $traits = $script:traits["$($group.AppKind)|$($run.Location)"]
-            if ($null -eq $traits) { $traits = getRowTraits $run.Book $run.Location $group.AppKind }
-        }
-        # ファイル名検索の行は、場所を「名前」か「フォルダ名」・種別を「ファイル名」にする（describePlace は通さない）
-        $row.IsFileName = ($row.LineNumber -eq 0 -and $row.Location -eq "")   # testFileNameHit と同じ判定
-        $described = if ($row.IsFileName) {
-            $row.IngestError = [string]$run.IngestError
-            $row.IngestFailed = $group.IngestFailed
-            @{ Place = (getFileNamePlaceText ([bool]$run.FolderMatch)); Kind = ${fileNameHitKind} }
-        } else { $traits.Described }
-        $row.PlaceText = $described.Place
-        $row.Kind = $described.Kind
-        $row.IsExcel = ($traits.FileKind -eq "Excel")
-        $row.IsText = $traits.IsText
-        $row.IsCellPrefixed = $traits.IsCellPrefixed
-        $row.Order = $hitIndex
-        $row.FileGroup = $group
-        $group.Rows.Add($row)
-        if ($shown) {
-            $group.ShownRows.Add($row)
+            # インデックスのフォルダ（work\index）からの相対パスの先頭がインデックス名（splitIndexRelPath と同じ）
+            $relDir = [string]$run.RelDir
+            $cut = $relDir.IndexOf("\")
+            $indexName = if ($cut -lt 0) { $relDir } else { $relDir.Substring(0, $cut) }
+            $row = [HitRow]::Create($indexName, $run.Root, $run.RelPath, $relDir, $run.FileName,
+                    $run.Book, $run.Location, $run.LineNumbers[$offset], $run.Lines[$offset], $script:rowWord, $script:rowPattern)
+            if (![object]::ReferenceEquals($run, $traitsRun)) {
+                $traitsRun = $run
+                # 覚えてあれば関数を呼ばない（鍵は getRowTraits と同じ。1 件ずつのファイルが多いと、呼び出しの時間がファイルの数だけかかる）
+                $traits = $script:traits["$($group.AppKind)|$($run.Location)"]
+                if ($null -eq $traits) { $traits = getRowTraits $run.Book $run.Location $group.AppKind }
+            }
+            # ファイル名検索の行は、場所を「名前」か「フォルダ名」・種別を「ファイル名」にする（describePlace は通さない）
+            $row.IsFileName = ($row.LineNumber -eq 0 -and $row.Location -eq "")   # testFileNameHit と同じ判定
+            $described = if ($row.IsFileName) {
+                $row.IngestError = [string]$run.IngestError
+                $row.IngestFailed = $group.IngestFailed
+                @{ Place = (getFileNamePlaceText ([bool]$run.FolderMatch)); Kind = ${fileNameHitKind} }
+            } else { $traits.Described }
+            $row.PlaceText = $described.Place
+            $row.Kind = $described.Kind
+            $row.IsExcel = ($traits.FileKind -eq "Excel")
+            $row.IsText = $traits.IsText
+            $row.IsCellPrefixed = $traits.IsCellPrefixed
+            $row.Order = $hitIndex
+            $row.FileGroup = $group
+            $group.Rows.Add($row)
+            if ($groupShown) { $group.ShownRows.Add($row) }
         }
     }
+}
+
+function getOrderedRowHits {
+    # 並べ替えているファイル（HitOrder）で、次に行にする分（作った行の数から end の手前まで）のヒットを、並べ替えた順に返す。
+    # @{ Index = 番号の一覧; Run = まとまりの一覧; Offset = まとまりの中の位置の一覧 }（どれも同じ長さ）
+    param (
+        $group,
+        [int]$end
+    )
+
+    $first = $group.Rows.Count
+    $order = $group.HitOrder
+    $count = [Math]::Max(0, $end - $first)
+    $hits = @{ Index = (New-Object int[] $count); Run = (New-Object object[] $count); Offset = (New-Object int[] $count) }
+    # 全件の行を作るとき（コピーなど）は、番号 → まとまりと位置の表を 1 回作り、行ごとに探さない
+    $table = $(if ($count -gt ${groupRowLimit}) { getHitRunIndex $group.Runs } else { $null })
+    for ($i = 0; $i -lt $count; $i++) {
+        $hitIndex = $(if ($first + $i -lt $order.Length) { $order[$first + $i] } else { $first + $i })
+        $hits.Index[$i] = $hitIndex
+        if ($null -ne $table) {
+            $hits.Run[$i] = $group.Runs[$table.RunOf[$hitIndex]]
+            $hits.Offset[$i] = $table.OffsetOf[$hitIndex]
+        } else {
+            $found = getGroupHit $group.Runs $group.RunStarts $hitIndex
+            $hits.Run[$i] = $found.Run
+            $hits.Offset[$i] = $found.Offset
+        }
+    }
+    return $hits
 }
 
 function ensureDisplayRows {
@@ -333,7 +356,7 @@ function ensureDisplayRows {
         $group
     )
 
-    ensureRows $group (getGroupRowTarget $group.HitCount $group.RowLimit)
+    ensureRows $group -Display
 }
 
 function resetShownRows {
@@ -360,9 +383,7 @@ function resetShownRows {
 
 function ensureAllRows {
     # すべてのファイルのヒットを、全部表の行にする（重い。出力からは使わない。getViewRows が使う）
-    foreach ($group in $script:groupList) {
-        ensureRows $group
-    }
+    ensureRows $script:groupList
 }
 
 function updateGroupCount {
@@ -442,24 +463,29 @@ function traceResultDrawn {
 
 function updateMoreRow {
     # 見出しの下の行の末尾の「続き」の行（MoreRow）を、まだ行にしていないヒットに合わせる。
-    # 開いていて、残りがあり、絞り込みに合うときだけ置き、そうでなければ（表に入っていれば出して）無くす
+    # 開いていて、残りがあり、絞り込みに合うときだけ置き、そうでなければ（表に入っていれば出して）無くす。
+    # ファイルは何件でもまとめて渡せる（多くのファイルを直すときは、1 件ずつ呼ばずにまとめて渡す）
     param (
-        $group
+        $groups
     )
 
-    $remaining = $group.HitCount - (getGroupRowTarget $group.HitCount $group.RowLimit)
-    if ($group.IsExpanded -and $remaining -gt 0 -and $group.ShownCount -gt 0) {
-        if ($null -eq $group.MoreRow) {
-            $group.MoreRow = [MoreRowsItem]::new()
-            $group.MoreRow.Group = $group
+    $texts = @{}   # 残りの数 → 文言（同じ数のファイルが多いので、求めた文を使い回す）
+    foreach ($group in $groups) {
+        $remaining = $group.HitCount - $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })
+        if ($group.IsExpanded -and $remaining -gt 0 -and $group.ShownCount -gt 0) {
+            if ($null -eq $group.MoreRow) {
+                $group.MoreRow = [MoreRowsItem]::new()
+                $group.MoreRow.Group = $group
+            }
+            if (!$texts.ContainsKey($remaining)) { $texts[$remaining] = getMoreRowsText $remaining }
+            $group.MoreRow.SetText($texts[$remaining])
+        } elseif ($null -ne $group.MoreRow) {
+            if ($group.MoreInView) {
+                [void]$script:resultItems.Remove($group.MoreRow)
+                $group.MoreInView = $false
+            }
+            $group.MoreRow = $null
         }
-        $group.MoreRow.SetText((getMoreRowsText $remaining))
-    } elseif ($null -ne $group.MoreRow) {
-        if ($group.MoreInView) {
-            [void]$script:resultItems.Remove($group.MoreRow)
-            $group.MoreInView = $false
-        }
-        $group.MoreRow = $null
     }
 }
 
@@ -785,23 +811,32 @@ function startResultTableWork {
         $filter = $state.Filter
         $items = $state.Items
         $comparison = [System.StringComparison]::CurrentCultureIgnoreCase
+        prepareExpandedGroups $chunk $filter
         foreach ($group in $chunk) {
             # 見出しの数だけ通るので、判定は関数に分けずに書く（testHitFilter と同じ判定。関数の呼び出しだけで 1 件 20 マイクロ秒ほどかかる）
             $shown = ($filter -eq "" -or ("" + $group.Book).IndexOf($filter, $comparison) -ge 0)
             $group.InView = $false
             $group.DisplayedCount = 0
             $group.MoreInView = $false
-            if ($group.IsExpanded -or $null -ne $group.MoreRow) {
-                addFilteredGroupItems $group $shown $items
-                continue
-            }
-            # 閉じていて「続き」の行も無い見出し（検索した直後・［すべて折りたたむ］の大半）は、件数を直し、合えば見出しを 1 つ足すだけ（getGroupResultItems と同じ）。
             # 絞り込みに合うかが前と変わったファイルだけ、作ってある行の一覧も直す
             if ($group.ShownRows.Count -ne $(if ($shown) { $group.Rows.Count } else { 0 })) { resetShownRows $group $shown }
             $group.SetCount($(if ($shown) { $group.HitCount } else { 0 }))
-            if ($group.ShownCount -gt 0) {
-                $items.Add($group)
-                $group.InView = $true
+            if ($group.ShownCount -le 0) { continue }
+            # 表に並べる項目は getGroupResultItems と同じ（見出し・開いていれば行と「続き」の行）
+            $items.Add($group)
+            $group.InView = $true
+            if (!$group.IsExpanded) { continue }
+            $limit = $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })
+            if ($group.ShownRows.Count -le $limit) {
+                $items.AddRange($group.ShownRows)
+                $group.DisplayedCount = $group.ShownRows.Count
+            } else {
+                $items.AddRange($group.ShownRows.GetRange(0, $limit))
+                $group.DisplayedCount = $limit
+            }
+            if ($null -ne $group.MoreRow) {
+                $items.Add($group.MoreRow)
+                $group.MoreInView = $true
             }
         }
     } -OnDone {
@@ -818,41 +853,30 @@ function startResultTableWork {
     }
 }
 
-function addFilteredGroupItems {
-    # 開いている・「続き」の行のある見出しに絞り込みを当て、そのファイルの表の項目を items に足し、見出しの表の印を直す（startResultTableWork の 1 件）
+function prepareExpandedGroups {
+    # 見出しの一覧 groups のうち、開いているものに、表に出す行と「続き」の行を用意する（startResultTableWork の 1 回分）。
+    # 関数の呼び出しは行を 1 行作るより重いので、ファイルごとに呼ばず、要るファイルを集めてまとめて 1 回で作る。
+    # 絞り込みに合わないファイルの行は作らない（合うようになったときに、この仕事がもう一度回って作る）
     param (
-        $group,
-        [bool]$shown,
-        $items
+        $groups,
+        [string]$filter
     )
 
-    if ($shown -and $group.IsExpanded -and $null -eq $group.MoreRow -and $group.HitCount -gt 0 -and
-            $group.HitCount -le $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })) {
-        # 全部の行を出すファイル（［すべて開く］の大半）。下と同じことを、関数の呼び出しを省いて行う（ファイルの数だけ通るため）
-        if ($group.Rows.Count -lt $group.HitCount) { ensureRows $group -1 $true }
-        if ($group.ShownRows.Count -ne $group.Rows.Count) { resetShownRows $group $true }
-        $group.SetCount($group.HitCount)
-        $items.Add($group)
-        $items.AddRange($group.ShownRows)
-        $group.InView = $true
-        $group.DisplayedCount = $group.ShownRows.Count
-        return
+    $comparison = [System.StringComparison]::CurrentCultureIgnoreCase
+    $needRows = New-Object 'System.Collections.Generic.List[object]'
+    $needMore = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($group in $groups) {
+        if (!$group.IsExpanded -and $null -eq $group.MoreRow) { continue }
+        $shown = ($filter -eq "" -or ("" + $group.Book).IndexOf($filter, $comparison) -ge 0)
+        # 「続き」の行を無くすときに、これから差し替える表から 1 件ずつ取り除かせない
+        $group.MoreInView = $false
+        $group.SetCount($(if ($shown) { $group.HitCount } else { 0 }))
+        $limit = $(if ($group.RowLimit -gt 0) { $group.RowLimit } else { ${groupRowLimit} })
+        if ($shown -and $group.IsExpanded -and $group.Rows.Count -lt [Math]::Min($group.HitCount, $limit)) { $needRows.Add($group) }
+        if ($group.HitCount -gt $limit -or $null -ne $group.MoreRow) { $needMore.Add($group) }
     }
-    resetShownRows $group $shown
-    updateGroupCount $group $shown
-    if ($group.IsExpanded) {
-        ensureDisplayRows $group
-    }
-    updateMoreRow $group
-    if ($group.ShownCount -eq 0) {
-        return
-    }
-    [void](getGroupResultItems $group $items)
-    $group.InView = $true
-    if ($group.IsExpanded) {
-        $group.DisplayedCount = getGroupDisplayCount $group.ShownRows.Count $group.HitCount $group.RowLimit
-        $group.MoreInView = ($null -ne $group.MoreRow)
-    }
+    if ($needRows.Count -gt 0) { ensureRows $needRows -Display -shown $true }
+    if ($needMore.Count -gt 0) { updateMoreRow $needMore }
 }
 
 function testSameResultItems {
