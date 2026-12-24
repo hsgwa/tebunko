@@ -18,7 +18,7 @@ function scan { param([string[]]$Pattern)
 | 2 | 難読化されたコマンド（Base64・`-EncodedCommand`） | 該当 0 件 | `scan 'FromBase64String','EncodedCommand'` |
 | 3 | ネットワーク通信 | 該当 0 件 | `scan 'Invoke-WebRequest','Invoke-RestMethod','WebClient','HttpClient','Net\.Sockets','Start-BitsTransfer','DownloadFile','DownloadString','System\.Net\.'` |
 | 4 | Windows API の直接呼び出し（P/Invoke） | 該当 0 件 | `scan 'DllImport','GetDelegateForFunctionPointer'` |
-| 5 | C# ソースの実行時コンパイル | 該当 0 件（範囲は `scripts/`。C# の部品は、配布物を作るとき（と、管理者が自分でビルドするとき）にだけ、`scripts/native/build.ps1` で `csc.exe` を呼んでビルドする。起動・実行中にはコンパイルしない（[C# の部品（DLL）](#c-の部品dll)）。計測の道具の `tools/perf/cold_cache.ps1` は、OS のファイルキャッシュを空にするために `Add-Type -TypeDefinition` で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。`tools/` でこれを使うのはこのファイルだけ） | `scan 'Add-Type'` で出る行がすべて `-AssemblyName` であること（下表の 3 行） |
+| 5 | C# ソースの実行時コンパイル | 該当 0 件（範囲は `scripts/`。C# の部品は、配布物を作るとき（と、管理者が自分でビルドするとき）にだけ、`scripts/native/build.ps1` で `csc.exe` を呼んでビルドする。起動・実行中にはコンパイルしない（[C# の部品（DLL）](#c-の部品dll)）。計測の道具の `tools/perf/cold_cache.ps1` は、OS のファイルキャッシュを空にするために `Add-Type -TypeDefinition` で Windows の API を呼ぶが、CI の実行機でだけ使い、配布物には入らない。`tools/` でこれを使うのはこのファイルだけ） | `scan 'Add-Type'` で出る行がすべて `-AssemblyName` であること（下表の 6 行） |
 | 6 | レジストリの読み書き | 該当 0 件 | 表の下の「レジストリの確認コマンド」 |
 | 7 | 権限・サービス・自動起動の変更 | 該当 0 件 | `scan 'Set-Acl','icacls','schtasks','New-Service','Start-Service','(?<![\w.-])sc\.exe','RunAs'`（`csc.exe` には当てない） |
 | 8 | 実行ポリシーの恒久変更・`Bypass` | 該当 0 件 | `scan 'Set-ExecutionPolicy','ExecutionPolicy\s+Bypass'` と `Select-String -Path .\tebunko.bat -Pattern 'Bypass','Set-ExecutionPolicy'` |
@@ -39,24 +39,27 @@ scan 'HKLM','HKCU','HKEY_','HKCR','\bHKU\b','HKCC','Set-ItemProperty','New-ItemP
 
 クロール対象が共有フォルダにある場合のファイルの読み取りは、Windows のファイル共有（SMB）を通る。これは OS のファイル API によるもので、本ツールが通信処理を持つわけではない。
 
-`Add-Type` は 3 か所あるが、いずれも Windows 標準アセンブリの読み込み（`-AssemblyName`）であり、コードのコンパイルではない。
+`Add-Type` は 4 つのファイルに 6 行あるが、いずれも Windows 標準アセンブリの読み込み（`-AssemblyName`）であり、コードのコンパイルではない。
 
 | 場所 | 読み込むアセンブリ | 用途 |
 |---|---|---|
-| `tebunko/gui.ps1:8` | `PresentationFramework` / `PresentationCore` / `WindowsBase` / `System.Windows.Forms` | 画面（WPF）の表示、フォルダ選択（WinForms） |
-| `shared/office/office_reader.ps1:15-16` | `System.IO.Compression` / `System.IO.Compression.FileSystem` | `.xlsx` / `.docx` / `.pptx`（ZIP）の読み取り |
+| `tebunko/gui.ps1`（1 行） | `PresentationFramework` / `PresentationCore` / `WindowsBase` / `System.Windows.Forms` | 画面（WPF）の表示、フォルダ選択（WinForms） |
+| `shared/office/office_reader.ps1`（2 行） | `System.IO.Compression` / `System.IO.Compression.FileSystem` | `.xlsx` / `.docx` / `.pptx`（ZIP）の読み取り |
+| `shared/office/xlsx_writer.ps1`（1 行） | `System.IO.Compression` | 検索結果の Excel ブック（ZIP）の書き出し |
+| `tebunko/index/index_archive.ps1`（2 行） | `System.IO.Compression` / `System.IO.Compression.FileSystem` | インデックスのエクスポート・インポート（zip） |
 
-実行時コンパイル（起動・実行中の `csc.exe` の起動）を使わないのは設計方針である。画面の型定義などは C# を使わず PowerShell と .NET の直接呼び出しで書いている（[画面の実装](../design/gui/implementation.md#実行時コンパイルcscexeを使わない)）。実行時に一時フォルダへコンパイル結果を書き出す動作が無いため、EDR やアプリケーション制御（AppLocker・WDAC）との衝突も避けられる。`tests/meta/safety.Tests.ps1` の「実行時にコードをコンパイルしない」が、`Add-Type` は標準アセンブリの読み込み（`-AssemblyName`）だけであることを確かめる。
+実行時コンパイル（起動・実行中の `csc.exe` の起動）を使わないのは設計方針である。画面の型定義などは、PowerShell のクラスと .NET の直接呼び出しで書いている（C# にあるのは、ビルド済みの DLL の中の、検索結果の見出しの型 1 つだけで、DLL が無いときは PowerShell のクラスを使う。[画面の実装](../design/gui/implementation.md#実行時コンパイルcscexeを使わない)）。実行時に一時フォルダへコンパイル結果を書き出す動作が無いため、EDR やアプリケーション制御（AppLocker・WDAC）との衝突も避けられる。`tests/meta/safety.Tests.ps1` の「実行時にコードをコンパイルしない」が、`Add-Type` は標準アセンブリの読み込み（`-AssemblyName`）だけであることを確かめる。
 
 ### C# の部品（DLL）
 
-件数ぶん回る計算だけを C# の DLL（`tebunko.core.dll`）で速くする（[C# の部品の設計](../design/structure/native.md)）。公式の zip とインストーラーは、C# のソース（`scripts/native/*.cs`）・そのビルドの台本（`scripts/native/build.ps1`）と、リリースのときにそのソースから Windows の .NET Framework 4 の `csc.exe` でビルドした DLL を含む。DLL が無い・使えないときは PowerShell だけで同じ結果を出す。`tests/meta/safety.Tests.ps1` が次を確かめる。
+件数ぶん回る計算だけを C# の DLL（`tebunko.core.dll`）で速くする（[C# の部品の設計](../design/structure/native.md)）。受け持つのは、検索の照合・索引での絞り込み・結果の見出し分け・全件の出力と、インデックスの作成での Office ファイル（`.docx`・`.pptx`・`.xlsx`・`.xlsm`）の読み取り・本文インデックスと索引の組み立てである。読むのは PowerShell が渡したファイル（作業フォルダのコピーと、ワークスペースのインデックス）だけで、ファイルを作る・消すことはせず、書くのは PowerShell が開いて渡した書き手だけ。通信・レジストリ・プロセスの起動・Windows API の呼び出しはしない。公式の zip とインストーラーは、C# のソース（`scripts/native/*.cs`）・そのビルドの台本（`scripts/native/build.ps1`）と、リリースのときにそのソースから Windows の .NET Framework 4 の `csc.exe` でビルドした DLL を含む。DLL が無い・使えないときは PowerShell だけで同じ結果を出す。`tests/meta/safety.Tests.ps1` が次を確かめる。
 
 | 検査 | 確かめること |
 |---|---|
 | コンパイラを呼ぶ所 | `csc`・`vbc`・`jsc`・`msbuild`・`ilasm`・`CSharpCodeProvider`・`CodeDom` などが出てくるのは `scripts/native/build.ps1` だけ |
 | アセンブリを読み込む所 | ファイルから読み込むのは `scripts/tebunko/core/native.ps1` の `[System.Reflection.Assembly]::LoadFrom` の 1 か所だけ。バイト列・`AppDomain` の `Load`・`CreateInstanceFrom`・`Add-Type -Path` では読み込まない（読めないときに読み直さない）。`Import-Module` は使わない。C# の部品の型名（`Tebunko.Native`）を書くのも `native.ps1` だけ |
-| C# のソース | `using` は許したもの（`System`・`System.Collections.Generic`・`System.Globalization`・`System.IO`・`System.IO.Compression`・`System.Linq`・`System.Text`・`System.Text.RegularExpressions`・`System.Xml`。`System.Xml` は Word・PowerPoint の読み手が XML を読むため。DTD は禁じ、外の資源は読まない）だけで、型は必ずそこを通して書く（完全修飾名 `System.`・`Microsoft.` と `global::` を使わない）。上の表の禁止の語と、`extern`・`unsafe`・プロセス・`Activator`・`AppDomain`・`dynamic`・並列（`Parallel`・`AsParallel`）・`FileSystemWatcher`・リフレクション（`GetMethod`・`Invoke`・`.Assembly` など）・識別子の `\u` エスケープ・`Marshal`・`Environment`・スレッド・静的な状態（フィールド・自動プロパティ・`static readonly` のコレクション）が無い。XML は、DTD を処理する・外の資源を読む書き方（`XmlTextReader`・`XmlUrlResolver`・`LoadXml`・`DtdProcessing.Parse`/`Ignore`・`XmlSchema`）を使わず、`XmlReaderSettings` は必ず DTD を禁じ外の資源を読まない形で作り、`XmlDocument` を作るのは 1 か所（`OfficeXml.Load`）だけ。コメントと文字列の中身は除いて調べる |
+| C# のソース | `using` は許したもの（`System`・`System.Collections`・`System.Collections.Concurrent`・`System.Collections.Generic`・`System.ComponentModel`・`System.Globalization`・`System.IO`・`System.IO.Compression`・`System.Linq`・`System.Text`・`System.Text.RegularExpressions`・`System.Threading`・`System.Xml` の 13 個。`System.Xml` は Office ファイルの読み手が XML を読むため（DTD は禁じ、外の資源は読まない）、`System.Collections.Concurrent` と `System.ComponentModel` は検索結果の見出しを画面に渡すため、`System.Threading` は `Volatile` のためで、ほかのスレッドの型と `lock` は止める）だけで、型は必ずそこを通して書く（完全修飾名 `System.`・`Microsoft.` と `global::` を使わない）。上の表の禁止の語と、`extern`・`unsafe`・プロセス・`Activator`・`AppDomain`・`dynamic`・並列（`Parallel`・`AsParallel`）・`FileSystemWatcher`・リフレクション（`GetMethod`・`Invoke`・`.Assembly` など）・識別子の `\u` エスケープ・`Marshal`・`Environment`・スレッド・静的な状態（フィールド・自動プロパティ・`static readonly` のコレクション）が無い。XML は、DTD を処理する・外の資源を読む書き方（`XmlTextReader`・`XmlUrlResolver`・`LoadXml`・`DtdProcessing.Parse`/`Ignore`・`XmlSchema`）を使わず、`XmlReaderSettings` は必ず DTD を禁じ外の資源を読まない形で作り、`XmlDocument` を作るのは 1 か所（`OfficeXml.Load`）だけ。コメントと文字列の中身は除いて調べる |
+| C# のソースの書き込み | ファイルを作る・書く・消す・移す呼び出しが無い（書くのは、PowerShell が開いて渡した書き手だけ） |
 | 配布物 | 公式の zip にある `.dll`・`.exe` は `scripts/native/tebunko.core.dll` だけで、zip のソースからビルドしたものとバイト単位で同じ（`tools/check_release_package.ps1`） |
 
 - 読み込む前に、DLL の版の情報（`ProductVersion`）に書いた版の印（ソースの SHA-256）を読み、今のソースと同じときだけ読み込む。古い DLL と新しいスクリプトを組み合わせないための印で、DLL が改ざんされていないことの確かめではない。
@@ -76,29 +79,30 @@ scan 'HKLM','HKCU','HKEY_','HKCR','\bHKU\b','HKCC','Set-ItemProperty','New-ItemP
 
 ## Office ファイルを開くときの設定
 
-インデックス作成のために Excel・Word・PowerPoint を COM で操作するが、アプリを起動したときに次の設定を行う（`shared/office/office_app.ps1:79-96`）。`tests/meta/safety.Tests.ps1` の「Office ファイルを安全に開くこと」がこれを確かめる。**利用者の PowerPoint には接続しない**（1 つのセッションに 1 つのプロセスしか持てず、接続すると下の設定を利用者のアプリまで書き換えてしまうため）。起動する前に自分のセッションに `POWERPNT` が無いかを確かめ、あれば設定を行わずに例外にする（[Office アプリ（Excel・Word・PowerPoint）の管理](../design/indexing/office-apps.md#office-アプリexcelwordpowerpointの管理)「PowerPoint」）。
+インデックス作成のために Excel・Word・PowerPoint を COM で操作するが、アプリを起動したときに次の設定を行う（`shared/office/office_app.ps1` の `getApp`）。`tests/meta/safety.Tests.ps1` の「Office ファイルを安全に開くこと」がこれを確かめる。**利用者の PowerPoint には接続しない**（1 つのセッションに 1 つのプロセスしか持てず、接続すると下の設定を利用者のアプリまで書き換えてしまうため）。起動する前に自分のセッションに `POWERPNT` が無いかを確かめ、あれば設定を行わずに例外にする（[Office アプリ（Excel・Word・PowerPoint）の管理](../design/indexing/office-apps.md#office-アプリexcelwordpowerpointの管理)「PowerPoint」）。
 
 | 設定 | 値 | 意味 |
 |---|---|---|
-| `AutomationSecurity` | `3`（`msoAutomationSecurityForceDisable`） | **マクロを強制的に無効にする**。マクロ有効ファイル（`.xlsm` / `.docm` / `.pptm`）でもマクロは実行されない（Excel・Word・PowerPoint とも） |
+| `AutomationSecurity` | `3`（`msoAutomationSecurityForceDisable`） | **マクロを強制的に無効にする**。マクロ有効ファイル（`.xlsm` / `.docm` / `.pptm`）でもマクロは実行されない（Excel・Word・PowerPoint とも）。利用者のファイルが入ったアプリを利用者に渡すとき（`restoreHandedOverApp`）だけ、起動した直後の値（`1`。Office をプログラムから起動したときの既定）に戻す |
 | `AutomationSecurity`（検索結果から元の Excel ファイルを開くとき） | `2`（`msoAutomationSecurityByUI`） | 利用者の Excel のマクロの設定（セキュリティセンター）に従う。設定を緩める値（`1`）にはしない。開いた後は元の値に戻す（`tebunko/ui/open_source.ps1` の `openInExcel`）。上の `3` はインデクサ（取り込み）の設定で、利用者が編集する用途の「開く」とは分けている |
 | `EnableEvents` | `$false` | `Workbook_Open` などのイベントマクロを発火させない（Excel） |
 | `AskToUpdateLinks` | `$false`、`Workbooks.Open` の `UpdateLinks` = `0` | **外部リンクを更新しない**。他ブックや外部データソースへのアクセスが発生しない（Excel） |
 | `Visible` | `$false` | 画面に出さずに処理する（Excel・Word。PowerPoint はアプリを隠せないため、`Open` の `WithWindow` = False でウィンドウ無しで開く）。例外は、利用者のファイルが入った Excel・Word を利用者に渡すときだけ `$true` にする（`restoreHandedOverApp`。`handOverApp` と `retryKeptApps` が呼ぶ） |
 | `DisplayAlerts` | 無効 | ダイアログで処理が止まらないようにする |
-| `Open` の `ReadOnly` | 真 | 読み取り専用で開く（`tebunko/indexer/extract_office.ps1:122`（Excel）・`202`（Word）・`228`（PowerPoint）） |
+| `Open` の `ReadOnly` | 真 | 読み取り専用で開く（`tebunko/indexer/extract_office.ps1` の `extractWorkbook`（Excel）・`extractWithWord`（Word）・`extractWithPowerPoint`（PowerPoint）） |
 
 `Workbooks.Open` / `Workbooks.Add` / `Documents.Open` / `Presentations.Open` を呼ぶファイルは、`AutomationSecurity` を `2` にしていることを `tests/meta/safety.Tests.ps1` が確かめる（インデクサの `office_app.ps1` と `extract_office.ps1` は上の `3`）。もらったインデックスのマクロを持てる形式の開き方は [もらったインデックスのマクロを持てる形式](../design/gui/open-file.md#もらったインデックスのマクロを持てる形式) にある。
 
-パスワード付きファイルは、開くときに固定文字列 `"dummy"` をパスワードとして渡す（同じ 3 行）。これはパスワードを破るための処理ではなく、**パスワード入力ダイアログを出さずに確実に失敗させる**ための指定である。パスワード付きファイルは取り込まれず、`work\store\ingest_status.tsv` に失敗として記録される。本ツールがパスワードを入力・保存・送信することはない。
+パスワード付きファイルは、開くときに固定文字列 `"dummy"` をパスワードとして渡す（同じ 3 つの関数）。これはパスワードを破るための処理ではなく、**パスワード入力ダイアログを出さずに確実に失敗させる**ための指定である。パスワード付きファイルは取り込まれず、`work\store\ingest_status.tsv` に失敗として記録される。本ツールがパスワードを入力・保存・送信することはない。
 
-Excel は、セルの値をテキストに書き出すために、すべてのブックを上の設定で開く。Word・PowerPoint で開くのは、ZIP 形式でない旧形式（`.doc` / `.ppt`）などを新形式に変換するときだけである。新形式（`.xlsx` / `.docx` / `.pptx`）の図形・コメント・本文・SmartArt・グラフの文字は、Office を使わずに ZIP の中の XML を直接読む（`shared/office/office_reader.ps1`）。いずれも作業フォルダのコピーを読む（[取り込み対象のファイルは書き換えない](file-access.md#取り込み対象のファイルは書き換えない)）。
+Excel のブックは、C# の部品（DLL）があれば、`.xlsx`・`.xlsm` のセルを C# の部品が ZIP の中の XML から読む。C# の部品で読めると確かめていない作りのブック・上限を超えるブック・旧形式（`.xls`・`.xlsb`）と、DLL が無いときのすべてのブックは、セルの値をテキストに書き出すために、上の設定で Excel で開く。Word・PowerPoint で開くのは、ZIP 形式でない旧形式（`.doc` / `.ppt`）などを新形式に変換するときだけである。新形式（`.xlsx` / `.docx` / `.pptx`）の図形・コメント・本文・SmartArt・グラフの文字は、Office を使わずに ZIP の中の XML を直接読む（C# の部品か、`shared/office/office_reader.ps1`）。いずれも作業フォルダのコピーを読む（[取り込み対象のファイルは書き換えない](file-access.md#取り込み対象のファイルは書き換えない)）。
 
 ### 細工した Office ファイルから身を守ること
 
 ZIP（`.xlsx` / `.docx` / `.pptx`）を直接読む処理は、細工したファイルで時間・メモリを使い切らせる攻撃（ZIP 爆弾・DTD の実体参照を入れ子にして膨張させる攻撃 等）を想定し、次のことを行う。`tests/meta/safety.Tests.ps1` の「細工したOfficeファイル（.docx・.pptx・.xlsx）から身を守ること」がこれを確かめる。
 
 - **ZIP の部品のサイズの上限**: ZIP 内の 1 部品を読む `readZipEntry`（`shared/office/office_reader.ps1`）が ZIP の中身を読み、展開後の大きさに**部品 1 つにつき 100MB**・**1 ファイルで読む合計 300MB** の上限を設ける。超えたら、部品名・大きさ・部品ごとか合計かの区別を出さない簡潔な文言（`ファイルサイズが大きすぎるため更新できません。`。画面・取り込み一覧向け。区別を出すと悪用のヒントになるため）の `ZipSizeLimitException` で例外にする。原因を調べられるよう、部品名・大きさ・部品ごとか合計かは `work/indexing_log.txt` にだけ書く（`writeZipSizeLimitLog`。`tebunko/indexer/indexer_state.ps1`）。ZIP のヘッダー（中央ディレクトリ）が実際より小さい大きさを偽って書いてあるものも、読む量を `Length + 1` バイトまでに絞り、`Length` を超えて読めたら例外にすることで検知する（大きな配列は作らず、小さな入れ物を使い回して読む）。**例外が 1 つある**: シートのヘッダー・フッターを読む `readXlsxSheetHeaderFooter` は、シートの部品が大きい（`sheetData`）ため、文字列にせず流れ（`XmlReader`）で読む。`readZipEntry` は通らないので、代わりに別の上限（1000MB。`$script:zipSheetStreamMaxBytes`。流れ読みはメモリを使わず、かかるのは時間だけなので、部品の上限より大きくしてある）を、**1 ファイルの流れ読みが実際に読んだ合計**（`$script:zipSheetStreamReadBytes`。`readXlsxObjectUnits` が呼ぶたびに 0 から数え直す）に設ける。展開後の大きさの申告（中央ディレクトリ）が残り（上限 − 既に読んだ合計）を超える部品は開かない。申告を偽ったもの（実際は大きいのに小さく申告）は、`XmlReader` に渡す流れを、読んだバイト数を数えて残りを超えたら止める包み（`LimitedReadStream`）にして、読む途中に打ち切る。読み終えたら読んだ量を合計に足す。`workbook.xml` の複数の `<sheet>` が同じシートの部品を指すときは、流れ読みを最初の 1 回だけにして結果を使い回す（同じ部品を何度も読ませて長引かせられないようにする）。この合計は `readZipEntry` の合計（300MB）には数えない。超えたときは、そのシートのヘッダー・フッターだけを読めなかった扱いにし（セルの値・図形・コメントは出す）、理由（流れ読みの上限）をインデックス作成のログに書く。検索結果を .xlsx に書き出す `shared/office/xlsx_writer.ps1` の `entry.Open()` は書き込み専用（読まない）なので、この検査の対象から外している。この例外が増えないよう、`entry.Open()`・`ReadToEnd`・`ExtractToFile`・`ExtractToDirectory`・`Expand-Archive`・`CopyTo` を使う場所は `tests/meta/safety.Tests.ps1` が機械的に確かめる。上限の値は `setting.config` に出しておらず、変えるには `shared/office/office_reader.ps1` の `$script:zipPartMaxBytes`・`$script:zipTotalMaxBytes`・`$script:zipSheetStreamMaxBytes` を直す（[既知の問題](../design/indexing/known-issues.md#共通)）。
+- **C# の部品で読むときの上限**: Word・PowerPoint と、Excel の図形・コメントは、上と同じ上限（部品 100MB・合計 300MB・入れ子 256 段）を PowerShell が渡し、C# の部品がその中で読む。Excel のセルは、部品 32MB・1 冊の合計 96MB・読んだ字 1,600 万字（`extract_office.ps1` の `getXlsxNativeReadLimits`）を超えたら C# の部品では読まず、Excel で開く。
 - **埋め込んだファイルの読み取り**: Word・PowerPoint に埋め込んだ Office のファイルは、`readZipEntryBytes`（`office_reader.ps1`）が中身を読む。申告の大きさ（`Length`）の分だけの配列を、部品の上限（100MB）と合計の上限（300MB）を確かめたあとに作り、`Length` を超えて読めたら例外にする。埋め込んだファイルを開いた先の部品（Excel のシートを含む）も、同じ `readZipEntry`・`readZipEntryBytes` で読み、部品ごと・合計の上限に数える（埋め込みのシートには、親の Excel のシートのような流れ読みの緩い上限は使わない）。シートの XML を読む `MaxCharactersInDocument` は部品の上限（100MB）にする。さらに、共有文字列を多数のセルが参照すると小さな埋め込みから巨大な行ができるため、埋め込みから出す行の文字数を、親の 1 ファイルの全埋め込みで合計して数え（`addEmbeddedOutputChars`）、上限（`embeddedOutputMaxChars`、32M 文字）を超えたらその埋め込みを読まない（`ZipSizeLimitException` の `LimitKind` が `Output`）。さらに中に埋め込んだものは読まない（深さは 1 段まで）。
 - **DTD（`<!DOCTYPE>`）の処理を禁止**: `XmlDocument` を作るところ（`LoadXml` を直接呼ばず、すべて `newXmlDocument` を通す）は `XmlReaderSettings.DtdProcessing` を `Prohibit` にし、DTD 宣言を含む XML を例外にする。
 - **XML の入れ子の上限と、再帰しない読み方**: 要素の入れ子を細工した XML で、スタックオーバーフロー（プロセスごと落ちる）や、入れ子の深さの 2 乗の時間を起こさせる攻撃を防ぐ。Word・PowerPoint の読み手（C# と PowerShell）と Excel の図形・コメントの読み手は、要素の入れ子が 256 段（`$script:xmlMaxDepth`）を超える部品があれば `Officeファイルの中身の入れ子が深すぎるため読めません。` の例外にし、要素の文字は `InnerText`・`OuterXml`（入れ子の深さだけ再帰する）を使わずに流して読む（[入れ子の深い XML](../design/indexing/office-apps.md#入れ子の深い-xml)）。
@@ -141,7 +145,7 @@ PDF は PowerShell だけで読み、外の部品・Office・外部プロセス�
 
 | 関数 | 使う API | 用途 |
 |---|---|---|
-| `applyFailedFileState`（`tebunko/ui/index/index_detail.ps1`。フォルダを開く 1 か所。ファイルを選んで見せるときは `showInExplorer` を使う）・`applyIndexSourceFolderState`（`tebunko/ui/index/index_list.ps1`）・`showInExplorer`（`tebunko/ui/open_source.ps1`。元のファイルの場所と、出力した検索結果のファイルを、エクスプローラーで選んで見せる） | `Start-Process`（`explorer.exe`） | 一覧・検索結果から元のファイルの場所を開く（利用者の操作時のみ）。フォルダと確かめたものだけを渡す（ファイルをフォルダとして渡すと、そのファイルが既定のアプリで実行されるため） |
+| `applyFailedFileState`（`tebunko/ui/index/index_detail.ps1`。フォルダを開く 1 か所。ファイルを選んで見せるときは `showInExplorer` を使う）・`applyIndexSourceFolderState`・`applyIndexLocationState`（`tebunko/ui/index/index_list.ps1`。後のものはインデックスの保存先を開く）・`showInExplorer`（`tebunko/ui/open_source.ps1`。元のファイルの場所と、出力した検索結果のファイルを、エクスプローラーで選んで見せる） | `Start-Process`（`explorer.exe`） | 一覧・検索結果から元のファイルの場所とインデックスの保存先を開く（利用者の操作時のみ）。フォルダと確かめたものだけを渡す（ファイルをフォルダとして渡すと、そのファイルが既定のアプリで実行されるため） |
 | `openAboutLink`（`tebunko/ui/about_dialog.ps1`） | `Start-Process`（`explorer.exe`。アドレスを 1 つ渡す） | 「バージョン情報」の GitHub・リリースのリンク。開くのは `getAboutLinks` に載せた 2 つのアドレス（`https://github.com/hsgwa/tebunko` と、その `/releases`）と一字一句同じものだけ（`testAboutLinkUrl`）。利用者がリンクを押したときのみ |
 | `openWithEditor`（`tebunko/ui/open_source.ps1`） | `Start-Process`（`getTextEditorChoice` が選んだプログラム。既定は固定のパス `%SystemRoot%\System32\notepad.exe`） | 検索結果から、既定のアプリで開くと実行・登録になる拡張子（`$textNotepadExtensions`）と、設定でエディタにした拡張子のテキストファイルを開く（利用者の操作時のみ）。エディタを差し替えられるのは、利用者が自分の設定ファイル `setting.config` の `textEditorPath` に書いたときだけ（下の「エディタの差し替え」） |
 | `openWithShell`（`tebunko/ui/open_source.ps1`） | `ProcessStartInfo`・`UseShellExecute`・`Process::Start`・`Invoke-Item` | 元のファイルを既定のアプリで開く。先頭で `testSourceBookName` により名前を確かめ、通らなければ何も起動しない |
@@ -172,7 +176,7 @@ PDF は PowerShell だけで読み、外の部品・Office・外部プロセス�
 
 起動するプロセスは、この表のほかに次の 2 つがある。どちらも利用者の操作や取り込みに伴うものである。
 
-- **Office（`EXCEL.EXE`・`WINWORD.EXE`・`POWERPNT.EXE`）**: 旧形式（`.xls` `.doc` `.ppt`）やパスワード付きのファイルを COM で開くときだけ起動する。画面のプロセスが COM で頼み、Windows（DCOM）が起動するため、プロセスの親は `powershell.exe` ではなく `svchost.exe`（DcomLaunch）になる（[Office ファイルを開くときの設定](#office-ファイルを開くときの設定)）。`Start-Process` は使わない。
+- **Office（`EXCEL.EXE`・`WINWORD.EXE`・`POWERPNT.EXE`）**: インデックスの作成で、Office が要るファイルを COM で開くとき（C# の部品で読まない Excel のブック、旧形式の `.doc`・`.ppt`、中身が旧形式のファイルなど）と、検索結果から Excel のファイルを開くときに起動する。画面のプロセスが COM で頼み、Windows（DCOM）が起動するため、プロセスの親は `powershell.exe` ではなく `svchost.exe`（DcomLaunch）になる（[Office ファイルを開くときの設定](#office-ファイルを開くときの設定)）。`Start-Process` は使わない。
 - **`conhost.exe` と `powershell.exe`**: `tebunko.bat` が 1 回だけ起動する（[起動口](disclosure.md#起動に失敗したときの知らせtebunkobat)）。`-Command` に渡す文字列は `tebunko.bat` の中に固定で書いた内容だけで、利用者の入力や外からの値を混ぜない（ツールのフォルダだけを環境変数で渡し、コードとして解釈しない）。`-EncodedCommand`・`-ExecutionPolicy Bypass`・`Invoke-Expression` の形は使わない。
 
 ## ウイルス対策ソフト・EDR での確かめ

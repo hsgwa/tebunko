@@ -75,7 +75,7 @@ clone したら、準備のスクリプトを 1 回実行します。Pester と 
 以後、コミットのたびに次の検査が動きます。引っかかったときは `--no-verify` で飛ばさず、内容を直してください。
 
 - 個人情報（実名・メールアドレス・利用者名を含むパスなど）と、スクリプトの文字コードの検査（`tools\check_commit.ps1 -Staged`）
-- 変更したファイルに対応するテスト（`tools\run_commit_tests.ps1`。たとえば `scripts\<パス>.ps1` なら `tests\<パス>.Tests.ps1`。どのテストに効くか分からない変更のときは速いテストを全部流します。全テストは CI が流します）
+- 変更したファイルに対応するテスト（`tools\run_commit_tests.ps1`。たとえば `scripts\<パス>.ps1` なら `tests\<パス>.Tests.ps1`。どのテストに効くか分からない変更のときは速いテストを全部流します。PR の CI は変更に対応するテストを、毎日の CI は全テストを流します）
 - コミットメッセージの 1 行目の形（`tools\check_commit_message.ps1`。上の「コミットと Pull Request のタイトル」）
 - `Signed-off-by` が付いていること（`tools\check_signoff.ps1`。上の「Signed-off-by」）
 
@@ -100,8 +100,8 @@ clone したら、準備のスクリプトを 1 回実行します。Pester と 
 
 - **スクリプト・XAML は BOM 付き UTF-8・CRLF** で保存します（Windows PowerShell 5.1 の前提）。
 - **`scripts/shared/` は個々のツールを知らない**ようにします。ツール同士も互いを読み込みません。
-- **判断層**（`*_view.ps1`・`index_name.ps1`・`source_name.ps1`・`search_query.ps1`・`text.ps1`）は画面（WPF）に触れません。画面に出す文言や可否の判定はここに置き、テストを書きます。
-- 足したファイルは、読み込み口（`shared/shared.ps1`・`tebunko/lib.ps1`・`gui.ps1`・`indexer.ps1`）から読み込みます。
+- **判断層**（`*_view.ps1`・`index_name.ps1`・`source_name.ps1`・`content_index_format.ps1`・`search_query.ps1`・`search_gram.ps1`・`gram_index.ps1`・`indexer_decide.ps1`・`text.ps1`）は画面（WPF）に触れません。画面に出す文言や可否の判定はここに置き、テストを書きます。
+- 足したファイルは、読み込み口（`shared/shared.ps1`・`tebunko/lib.ps1`・`gui.ps1`・`indexer.ps1`・`tebunko/indexer/indexer_lib.ps1`）から読み込みます。
 - **ネットワーク通信・動的なコード実行・レジストリの変更・第三者のライブラリは使いません。** 利用者が導入を審査するときの前提です（[docs/safety/index.md](../docs/safety/index.md)）。
 
 ソースの構成は [docs/design/index.md](../docs/design/index.md) にあります。
