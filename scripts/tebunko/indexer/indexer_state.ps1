@@ -399,7 +399,9 @@ function getIndexingState {
     $state.Total = $status.Rows.Count
     $state.IndexStats = getIndexStats $status.Rows
     # 状態ごとの件数は、インデックス名ごとの集計を足す（行をもう一度回さない。readStatusFile の行は、どれもインデックス名を持つ）
-    foreach ($stat in $state.IndexStats.Values) {
+    # .Values と書くと、Values という名前のインデックスがあるとき、その 1 件の集計が返る。列挙子で回す
+    foreach ($entry in $state.IndexStats.GetEnumerator()) {
+        $stat = $entry.Value
         $state.Failed += $stat.Failed
         $state.Pending += $stat.Pending
         $state.Done += $stat.Done
