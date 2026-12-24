@@ -790,6 +790,35 @@ Describe "危険な処理を使っていないこと（docs/safety/checks.md「�
         ($bat -match 'ExecutionPolicy RemoteSigned') | Should -Be $true
     }
 
+    It "ダウンロードの印（Mark-of-the-Web）を、scripts・起動用の bat・起動口の exe のどれも外さない" {
+        (findPattern $code $script:bannedCodePatterns.MarkOfTheWeb) | Should -Be ""
+        [System.IO.File]::ReadAllText($launcher) | Should -Not -Match $script:bannedCodePatterns.MarkOfTheWeb
+        [System.IO.File]::ReadAllText("$rootDir\installer\tebunko.cs") | Should -Not -Match $script:bannedCodePatterns.MarkOfTheWeb
+    }
+
+    It "ダウンロードの印の検査は <label> を見つける" -TestCases @(
+        @{ label = "Unblock-File"; line = "Get-ChildItem `$dir -Recurse | Unblock-File" }
+        @{ label = "ストリームの名前"; line = "Remove-Item -LiteralPath `"`${file}:Zone.Identifier`"" }
+        @{ label = "すべてのストリームの削除"; line = "Remove-Item -LiteralPath `$file -Stream *" }
+        @{ label = "ストリームの中身を空にする"; line = "Clear-Content -LiteralPath `$file -Stream `$name" }
+    ) {
+        param ($label, $line)
+        $file = Join-Path $TestDrive "motw_hit.ps1"
+        [System.IO.File]::WriteAllText($file, $line + "`r`n", (New-Object System.Text.UTF8Encoding($true)))
+        (findPattern (getCodeLines @($file)) $script:bannedCodePatterns.MarkOfTheWeb) | Should -Not -Be ""
+    }
+
+    It "ダウンロードの印の検査は <label> を見つけない" -TestCases @(
+        @{ label = "コメント行"; line = "# Unblock-File は使わない" }
+        @{ label = "ストリームの変数と型"; line = "`$zipStream = New-Object System.IO.MemoryStream" }
+        @{ label = "-Stream で始まる別の名前"; line = "writeRows -StreamWriter `$writer" }
+    ) {
+        param ($label, $line)
+        $file = Join-Path $TestDrive "motw_miss.ps1"
+        [System.IO.File]::WriteAllText($file, $line + "`r`n", (New-Object System.Text.UTF8Encoding($true)))
+        (findPattern (getCodeLines @($file)) $script:bannedCodePatterns.MarkOfTheWeb) | Should -Be ""
+    }
+
     It "資格情報を入力要求・保存しない" {
         (findPattern $code $script:bannedCodePatterns.Credential) | Should -Be ""
     }

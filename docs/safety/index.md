@@ -17,7 +17,7 @@
 | 管理者権限・常駐 | **不要・しない**。昇格要求・サービス登録・タスクスケジューラ登録・自動起動の登録を行わない。画面を閉じれば終了する。インストーラー版も既定は管理者権限なしで入れる | `safety.Tests.ps1`・`installer.Tests.ps1` | [検査項目と結果](checks.md#検査項目と結果) |
 | レジストリ | **読み書きしない**。インストーラー版では、インストーラーがアンインストールの情報（`HKCU` または `HKLM` の `...\Uninstall`）だけを書き、アンインストールで消す | `safety.Tests.ps1`・`installer.Tests.ps1` | [検査項目と結果](checks.md#検査項目と結果)・[インストーラー版](disclosure.md#インストーラー版) |
 | Windows Search | **使わない**。問い合わせも、索引の対象から外す属性の書き込みもしない。検索は自前の索引（`store\gram\`。[gram 索引](../design/index-data/gram-index.md)）で候補を絞る。索引を作るスレッドの優先度を下げる（BelowNormal。プロセス全体の優先度は変えない） | `safety.Tests.ps1`「Windows Search を使わない（OleDb・CommandText・NotContentIndexed がどこにも無い）」 | [検査項目と結果](checks.md#検査項目と結果) |
-| 実行ポリシー | `Bypass` を使わず `RemoteSigned` で起動する。恒久的な変更（`Set-ExecutionPolicy`）をしない | `safety.Tests.ps1` | [Mark-of-the-Web の解除](disclosure.md#mark-of-the-web-の解除tebunkobat) |
+| 実行ポリシー | `Bypass` を使わず `RemoteSigned` で起動する。恒久的な変更（`Set-ExecutionPolicy`）をしない。ダウンロードの印（Mark-of-the-Web）も外さない | `safety.Tests.ps1` | [Mark-of-the-Web の扱い](disclosure.md#mark-of-the-web-の扱いtebunkobat) |
 | 取り込み対象のファイル | **読み取りのみ**。原本を開かず、作業フォルダへコピーしたものを読む | `safety.Tests.ps1`・`source_write.Tests.ps1`・`source_unchanged.Tests.ps1` | [取り込み対象のファイルは書き換えない](file-access.md#取り込み対象のファイルは書き換えない) |
 | マクロ | **実行させない**。Office のマクロを強制無効にしてから開く。検索結果から開くときは、もらったインデックスのマクロを持てる形式を読み取り専用で開き、Excel の `AutomationSecurity` は `2`（Excel の設定に従う）にする | `safety.Tests.ps1` | [Office ファイルを開くときの設定](checks.md#office-ファイルを開くときの設定) |
 | 細工した Office ファイル | ZIP（`.xlsx` / `.docx` / `.pptx`）を直接読む処理は、部品 1 つ 100MB・1 ファイル合計 300MB のサイズの上限（ヘッダーを偽ったものも検知。Word・PowerPoint に埋め込んだ Office のファイルを読むときも同じ上限の中で読み、入れ子は読まない）と、DTD（`<!DOCTYPE>`）の処理の禁止で、時間・メモリを使い切らせる細工から身を守る | `safety.Tests.ps1` | [細工した Office ファイルから身を守ること](checks.md#細工した-office-ファイルから身を守ること) |
@@ -30,7 +30,7 @@
 
 第三者が作ったツールでの検査結果は [第三者のツールによる検査結果](scans.md)のとおり。PSScriptAnalyzer（Microsoft）の安全性にかかわるルールは**指摘 0 件**、Microsoft Defender のスキャンは**検出 0 件**である。
 
-利用者の明示操作により影響が出る機能と、ツールの性質上避けられない情報リスクは [開示事項](disclosure.md)で開示している（前回残った Office の終了、Mark-of-the-Web の解除、**インデックスが元文書の本文を保持すること**、一時コピー、Excel が前面に出ること、**透過暗号化の製品が平文で見せたファイルの本文が平文でインデックスに入ること**、もらったインデックスの元のフォルダ）。
+利用者の明示操作により影響が出る機能と、ツールの性質上避けられない情報リスクは [開示事項](disclosure.md)で開示している（前回残った Office の終了、Mark-of-the-Web の扱い、**インデックスが元文書の本文を保持すること**、一時コピー、Excel が前面に出ること、**透過暗号化の製品が平文で見せたファイルの本文が平文でインデックスに入ること**、もらったインデックスの元のフォルダ）。
 
 ## 安全性のページ
 

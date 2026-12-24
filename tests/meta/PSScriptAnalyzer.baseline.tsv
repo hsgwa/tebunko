@@ -16,7 +16,6 @@ scripts/tebunko/core/open_copy.ps1	PSAvoidUsingEmptyCatchBlock	2
 scripts/tebunko/core/search_excludes.ps1	PSAvoidUsingEmptyCatchBlock	1
 scripts/tebunko/core/settings.ps1	PSAvoidUsingEmptyCatchBlock	1
 scripts/tebunko/core/workspace_mover.ps1	PSAvoidUsingEmptyCatchBlock	1
-scripts/tebunko/gui.ps1	PSAvoidUsingEmptyCatchBlock	1
 scripts/tebunko/index/gram_index_store.ps1	PSAvoidUsingEmptyCatchBlock	1
 scripts/tebunko/index/index_archive.ps1	PSAvoidUsingEmptyCatchBlock	4
 scripts/tebunko/index/index_format_store.ps1	PSAvoidUsingEmptyCatchBlock	1

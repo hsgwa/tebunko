@@ -63,7 +63,7 @@ flowchart LR
 
 | 変数 | 中身 | 使う所 |
 |---|---|---|
-| `${bundledScriptPath}` | 実行中の `.ps1` 自身のパス（頭の `${tebunkoPath}`。`$PSCommandPath` の値） | `shared/core/paths.ps1`（根フォルダ）、`tebunko/gui.ps1`（単一 .ps1 かどうかの見分け） |
+| `${bundledScriptPath}` | 実行中の `.ps1` 自身のパス（頭の `${tebunkoPath}`。`$PSCommandPath` の値） | `shared/core/paths.ps1`（根フォルダ）、`tebunko/core/parts.ps1`（別スレッドに渡す） |
 | `${bundledVersion}` | `@{ Tag; Sha }`。`-Version` と `git rev-parse HEAD` から、`VERSION.txt` と同じ決め方で作る | `shared/core/version.ps1` の `readVersionFile` |
 | `${bundledXaml}` | 画面定義（XAML）の文字列。キーは `scripts` 内の元のパス | `shared/ui/app_host.ps1`、`tebunko/ui/splash.ps1` |
 | `${bundledParts}` | 別スレッドが読む部品（`lib`・`indexerLib`）の文字列 | `tebunko/core/parts.ps1` の `getPartLoad` |
@@ -160,13 +160,13 @@ flowchart TB
 | 画面定義 | `scripts` 内の XAML ファイル | `${bundledXaml}`。テーマ（`theme.xaml`）も同じ所から引く |
 | 別スレッドの部品 | 実在するファイルを dot-source する | 部品の文字列を関数（`importTebunkoPart`）として登録して呼ぶ |
 | アイコン | `xaml/app_icon.xaml`（ベクターの絵） | `${bundledXaml}`。窓・スプラッシュ・バージョン情報に出る |
-| 起動口 | `tebunko.bat`（印の解除・実行ポリシーの指定・窓を隠す） | 無い。ファイルを直接実行する |
+| 起動口 | `tebunko.bat`（実行ポリシーの指定・窓を隠す） | 無い。ファイルを直接実行する |
 | 起動の失敗の知らせ | `reportStartupFailure` | 同じ。外側の受け皿が無いため、画面が開く前の失敗は PowerShell の窓にも出る |
 
 - 設定は、起動した版のフォルダごとに別になる。zip 版と単一 .ps1 版を別のフォルダに置くと、設定は共有されない。
 - 作業フォルダ（既定は `%USERPROFILE%\Documents\tebunko_ws`）は、設定の `workspaceFolder` が空なら、別のフォルダに置いた zip 版と単一 .ps1 版で同じ場所を使う。インデックスも共有される。取り込みは作業フォルダごとに 1 つずつしか動かない。
 - 窓の多重起動の判定の鍵（`getFolderKey`）は、`.ps1` のあるフォルダから作る。同じフォルダに zip 版を並べて置くと、後から起動した方は画面を作らずに終わる（起動画面は一瞬出る。どちらを先に起動しても同じ）。別のフォルダなら、両方が起動できる。
-- 単一 .ps1 版は、自分自身の印（Zone.Identifier）を消さない。動き始めたあとに消しても起動には効かず、EDR からは防御の回避に見えるため。
+- 自分自身の印（Zone.Identifier）は、zip 版と同じく消さない（[Mark-of-the-Web の扱い](../../safety/disclosure.md#mark-of-the-web-の扱いtebunkobat)）。
 - 実行ポリシーも指定しない。右クリック［PowerShell で実行］、または呼び出した側の指定のまま動く。
 - zip 版・インストーラー版との間で、設定とインデックスを自動で引き継ぐことはしない。移すには、［エクスポート…］と［インポート…］を使う。
 

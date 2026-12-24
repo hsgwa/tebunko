@@ -36,7 +36,7 @@ Nothing else is needed: no administrator rights, no change to the PowerShell exe
 
 ## Quick start
 
-1. Download the zip (`tebunko-<version>.zip`) or the installer (`tebunko-setup-<version>.exe`) from [Releases](https://github.com/hsgwa/tebunko/releases/latest). For the zip, open its properties and check "Unblock" before extracting, then double-click `tebunko.bat`. For the installer, start tebunko from the Start menu. Details are in the Japanese [README](README.md).
+1. Download the zip (`tebunko-<version>.zip`) or the installer (`tebunko-setup-<version>.exe`) from [Releases](https://github.com/hsgwa/tebunko/releases/latest). For the zip, open its properties and check "Unblock" before extracting (tebunko does not start if you skip this step), then double-click `tebunko.bat`. For the installer, start tebunko from the Start menu. Details are in the Japanese [README](README.md).
 2. **Register folders and build the index.** On the index management tab, add the folder you want to search, tick its row and start the update. A confirmation dialog appears first. Progress and remaining time are shown on screen.
 
    <img src="docs/images/screens/index-tab/start-confirm.png" alt="The confirmation dialog shown before the index update starts" width="640">

@@ -1,4 +1,4 @@
-﻿# 画面（WPF）の本体。gui.ps1（起動口）が、起動中の表示・Add-Type・Unblock-File・部品の読み込みを終えた後に呼ぶ。
+﻿# 画面（WPF）の本体。gui.ps1（起動口）が、起動中の表示・Add-Type・部品の読み込みを終えた後に呼ぶ。
 #
 # ui\ 配下のファイルは $PSScriptRoot を使わない（ここは tebunko\ui\ に置くため、$PSScriptRoot は ui\ を指してしまう）。
 # tebunko\ のパスが要るときは、呼び出し元（gui.ps1）から渡された $TebunkoDir を使う。

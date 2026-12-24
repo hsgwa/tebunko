@@ -46,9 +46,6 @@ BeforeAll {
     # 許可の一覧: File（ファイル名）・Function（囲む関数・クラスのメソッド名。トップレベルは ""）・
     # Call（見つかった呼び出しの表記）・Count（同じ関数の同じ呼び出しの数。書かなければ 1）・Reason（理由）。行番号ではなく名前で引く
     ${uiIoAllowed} = @(
-        # ---- gui.ps1（トップレベル） ----
-        @{ File = "gui.ps1"; Function = ""; Call = "Get-ChildItem"; Reason = "Mark-of-the-Web を消す（ツールのフォルダの中。Unblock-File）" }
-
         # ---- tebunko/ui/splash.ps1・startup_error.ps1（起動口から読み込む部品） ----
         @{ File = "splash.ps1"; Function = "getSplashXamlText"; Call = "[System.IO.File]"; Reason = "起動中の表示（起動時に読む splash.xaml と app_icon.xaml。ツールのフォルダの中）" }
         @{ File = "startup_error.ps1"; Function = "writeStartupErrorFile"; Call = "Add-Content"; Reason = "起動そのものに失敗したときに、ツールのフォルダの startup_error.txt へ書く（窓が無い・応答なしにならない起動の失敗時だけ）" }

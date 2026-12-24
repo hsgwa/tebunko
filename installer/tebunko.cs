@@ -4,7 +4,6 @@
 // していることは tebunko.bat と同じで、同じフォルダの scripts\tebunko\gui.ps1 を、このプロセスだけの実行ポリシー RemoteSigned で起動する。
 // bat との違い:
 //   ・窓のアプリ（/target:winexe）で、PowerShell も窓を作らずに起動する（CreateNoWindow）。bat のように conhost.exe を通す必要が無い
-//   ・Mark-of-the-Web は消さない。インストーラーが書いたファイルには付かないため
 //   ・PowerShell が 0 以外で終わり、エラー出力があれば、その内容をメッセージで出す（実行ポリシー・制限言語モードで
 //     gui.ps1 が読み込めないときは、gui.ps1 の trap に届かず何も出ないため）
 //
