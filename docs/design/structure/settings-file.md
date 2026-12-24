@@ -43,8 +43,8 @@
 | `useRegex` | true / false | false | ［正規表現を使う］の状態 | `readSearchOption` / `writeSearchOption` |
 | `caseSensitive` | true / false | false | ［大文字と小文字を区別］の状態（[検索](../search/index.md#検索条件サクラエディタの-grep-にならう)） | `readSearchOption` / `writeSearchOption` |
 | `fileKinds` | 文字列の配列 | 空 | 検索する種類のチップ（`excel` `word` `powerpoint` `text` `pdf`）。空・無い・知らない値だけならすべて。PDF を足す前の版の設定のうち、キーが無い・空のものは PDF も含むすべてになり、一部の種類だけを保存していた場合は PDF が選ばれていない状態から始まる（形は変えない）。前の版の `fileFilter`（対象ファイルの指定）は読まず、書き直しのときに消える | `readFileKinds` / `writeFileKinds` |
-| `includeShapes` | true / false | true | ［図形も検索］の状態。オフなら図形の場所（`<元の場所>[図形]`）と埋め込みの場所（`<元の場所>[埋め込みN]`）を検索しない（同上） | `readSearchOption` / `writeSearchOption` |
-| `includeComments` | true / false | true | ［コメントも検索］の状態。オフならコメントの場所（`<元の場所>[コメント]`）を検索しない（同上） | `readSearchOption` / `writeSearchOption` |
+| `includeShapes` | true / false | true | ［検索の対象］のメニューの［図形］の状態。オフなら図形の場所（`<元の場所>[図形]`）と埋め込みの場所（`<元の場所>[埋め込みN]`）を検索しない（同上） | `readSearchOption` / `writeSearchOption` |
+| `includeComments` | true / false | true | ［検索の対象］のメニューの［コメント］の状態。オフならコメントの場所（`<元の場所>[コメント]`）を検索しない（同上） | `readSearchOption` / `writeSearchOption` |
 | `includeFileNames` | true / false | false | ［検索の対象 ▾］の［ファイル名］の状態。オンなら、取り込み一覧で `済`・`失敗` のファイルの名前も検索する（[検索 の「ファイル名検索」](../search/index.md#ファイル名検索)）。キーが無い前の版の設定ファイルは false として読む | `readSearchOption` / `writeSearchOption` |
 | `includeFolderNames` | true / false | false | ［検索の対象 ▾］の［ファイル名］の下の照合の範囲。false は［名前だけ］（ファイルの名前だけを照合する）、true は［フォルダ名も含む］（インデックス名の下からの相対パスを照合する）（同上）。キーが無い前の版の設定ファイルは false として読む | `readSearchOption` / `writeSearchOption` |
 | `openMode` | `normal` / `readOnly` / `new` | `normal` | ［開き方］の状態。検索結果の元のファイルを、通常（編集する）・読み取り専用・新規（元のファイルを基にした無題の文書。占有しない）のどれで開くか（[元のファイルを開く](../gui/open-file.md)）。知らない値は `normal` とする | `readOpenMode` / `writeOpenMode` |

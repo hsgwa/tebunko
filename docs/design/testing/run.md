@@ -131,6 +131,8 @@ Pester 5 は除外（`ExcludeTag`）をタグ（`Tag`）より優先するため
 
 `-Tag`・`-ExcludeTag` はカンマ区切りの文字列でも受け取る。`powershell.exe -File` で呼ぶと `-Tag Unit,Meta` は配列にならず 1 つの文字列で渡るため（pre-commit フックがこの呼び方）。
 
+`run.ps1` は、C# の部品の DLL が置いてあればそれを使い、無ければ PowerShell の道で流れる。同じプロセスでは DLL を外せないので、DLL を置いたまま PowerShell の道を通すテストは、`getNativeCore` に「使わない」と言わせる切り替え（`setNativeCoreEnabled $false`）を使う（[C# の部品（DLL）](../structure/native.md#読み込みと経路の切り替え)）。CI は「DLL なし」と「DLL あり」の 2 通りで流し、カバレッジは「DLL あり」で測る（[CI](ci.md)）。
+
 **カバレッジ**
 
 - 対象は `scripts/` の `.ps1` のうち、画面層の `gui.ps1`・`gui_main.ps1`・`shell.ps1`・`app_host.ps1`・`splash.ps1`・`*_tab.ps1`・`*_dialog.ps1`、画面ごとのフォルダ（`tebunko/ui/search/`・`tebunko/ui/index/`・`tebunko/ui/settings/`）の中で同じ名前のテスト（`tests/tebunko/ui/search/<名前>.Tests.ps1` など）が無い画面層のファイルと、`startGui` の入口の部品（`tebunko/ui/shell/` の `regions`・`screens`・`services`・`settings_recovery`・`window_events`・`closing`・`startup`・`activate_watch` の 8 ファイル。名前で除く）を除いたもの。`ui/` の下でも、判断や状態をテストしているファイル（`result_list.ps1`・`preview.ps1`・`*_view.ps1`・`ui/shell/nav.ps1` など）は対象に残す（`tests/helpers/coverage_targets.ps1` の `getCoverageTargets`。`tests/run.ps1` が使う）。除いたものは自動テストの対象外で、手で確かめる。画面層のファイルを足したら、この条件から外れているか（分母に入っていないか）を確かめる。
@@ -139,10 +141,3 @@ Pester 5 は除外（`ExcludeTag`）をタグ（`Tag`）より優先するため
 - 全体の目標値は決めない。判断層は 95% 以上を保ち、数字を上げるためだけのテスト（結果を確かめないもの）は書かない（AGENTS.md「テストカバレッジの方針」）。
 - カバレッジはブレークポイントを使わない計測（Pester の Profiler。`CodeCoverage.UseBreakpoints = $false`）で取る。ブレークポイントを使う計測より速い。
 - `-Ci` はカバレッジを Cobertura 形式の XML（`work\test\coverage.xml`）にも書き出す。Pester が書き出す XML には利用者名を含む絶対パスが入るため使わず、`tests/run.ps1` が結果（コマンド単位）から行単位に組み立てる。1 行に実行されたコマンドが 1 つでもあれば、その行は通ったものとする。そのため、行単位の値（Codecov の表示）はコマンド単位の値と少し違う。ファイル名はリポジトリからの相対パスで書き、利用者名を含む絶対パスは入れない。
-
-## これからの形（検討中）
-
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「タグと実行」のカバレッジの下限の見方が変わる。
-
-- `.\tests\run.ps1` は、C# の部品の DLL がある環境ではそれを使い、無い環境では PowerShell の経路で流れる。同じプロセスでは DLL を外せないので、「DLL あり → なし」を手元で試すときは、`getNativeCore` に「使わない」と言わせる切り替えを使う（[C# の部品（DLL）](../structure/native.md#読み込みと経路の切り替え)）。CI は 2 通りで流す（[CI の「これからの形」](ci.md#これからの形検討中)）。
-- カバレッジの下限（`tests/coverage.baseline`）は 2 つの run を合わせた数で見る（合わせ方は [CI の「これからの形」](ci.md#これからの形検討中) の未決）。
