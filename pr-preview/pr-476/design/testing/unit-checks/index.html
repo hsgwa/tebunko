@@ -4524,7 +4524,7 @@
 </tr>
 <tr>
 <td>許す処理の限定</td>
-<td><code>Add-Type</code> は <code>-AssemblyName</code> だけ、<code>Start-Process</code> は <code>explorer.exe</code> だけ、<code>Stop-Process</code> は <code>shared/office/office_process.ps1</code> の 1 か所だけ。コンパイラ（<code>csc.exe</code>）を呼ぶのは <code>scripts/native/build.ps1</code> だけ（管理者が導入のときに使う）、アセンブリを読み込む（<code>LoadFrom</code>）のと、C# の部品の型名（<code>Tebunko.Native</code>）を書くのは <code>scripts/tebunko/core/native.ps1</code> だけ。<code>Import-Module</code> は使わない（<a href="../../structure/native/#ビルドと版の印">C# の部品（DLL）</a>）。<code>build.ps1</code> は起動口から読み込まないので、「すべての .ps1 が起動口からたどれる」検査と単一 .ps1 化の決まりの対象の外</td>
+<td><code>Add-Type</code> は <code>-AssemblyName</code> だけ、<code>Start-Process</code> は <code>explorer.exe</code> だけ、<code>Stop-Process</code> は <code>shared/office/office_process.ps1</code> の 1 か所だけ。コンパイラ（<code>csc.exe</code>）を呼ぶのは <code>scripts/native/build.ps1</code> だけ（配布物を作るときと、管理者が自分でビルドするときに使う）、アセンブリを読み込む（<code>LoadFrom</code>）のと、C# の部品の型名（<code>Tebunko.Native</code>）を書くのは <code>scripts/tebunko/core/native.ps1</code> だけ。<code>Import-Module</code> は使わない（<a href="../../structure/native/#ビルドと版の印">C# の部品（DLL）</a>）。<code>build.ps1</code> は起動口から読み込まないので、「すべての .ps1 が起動口からたどれる」検査と単一 .ps1 化の決まりの対象の外</td>
 </tr>
 <tr>
 <td>Office の開き方</td>

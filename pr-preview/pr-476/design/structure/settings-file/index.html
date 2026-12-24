@@ -1869,6 +1869,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="画面での読み書き">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#裏での保存" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        裏での保存
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4474,6 +4491,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="画面での読み書き">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#裏での保存" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        裏での保存
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -4733,6 +4767,17 @@
 </tr>
 </tbody>
 </table>
+<h3 id="裏での保存">裏での保存<a class="headerlink" href="#裏での保存" title="Permanent link">&para;</a></h3>
+<p>設定ファイルの読み書きは、ほかの処理の排他（<code>invokeSettingsLocked</code>。5 秒まで待つ）・ディスク・ウイルス対策ソフトで待たされることがある。画面のスレッドで行うと、その間は画面が止まる。そこで、検索対象のツリーのチェックは、裏のスレッドで保存する（<code>ui/shell/setting_saver.ps1</code>）。ほかの項目は、画面のスレッドで保存する。</p>
+<ul>
+<li><strong>頼む</strong>（<code>saveSettingLater</code>）: 画面のスレッドは、書く値を写し取って裏の列に渡すだけにする。今の設定を読む・比べる・書くは、裏のスレッドが排他の中で続けて行う（<code>replaceSearchExcludesUnder</code>）。</li>
+<li><strong>順番</strong>: 裏の列はスレッドが複数あり、頼んだ順に始まるとは限らない。保存の名前ごとに番号を進め、裏の仕事は排他を取った後に自分の番号が最後かを確かめ、最後でなければ書かない。続けて付け外したときは、最後の 1 件だけが残る。</li>
+<li><strong>書き切る</strong>（<code>completeSettingSaves</code>）: 終わっていない保存を、その場で書く。番号を進めるので、後から始まった裏の仕事は書かない。残りが無ければ何もしない。次の前に呼ぶ。</li>
+<li>検索対象のツリーの読み直し（<code>loadIndexTree</code>）。付け外したチェックが戻らないようにする。</li>
+<li>インデックスの名前の変更・削除、エクスポート・インポート、ワークスペースの移動。これらが書き換えた設定を、古い値で書き戻さないようにする。</li>
+<li>窓が閉じた後（<code>Add_Closed</code>）。裏の列は、終わっていない仕事を待たずに片付けるため（<a href="../closing/#閉じるときの順番">閉じるときの順番</a>）。</li>
+<li><strong>失敗</strong>: 保存できなければ、ステータスに知らせ、エラーの記録に残す。書き切りの失敗は、続きの操作も閉じる処理も止めない。</li>
+</ul>
 <h2 id="前の版との互換">前の版との互換<a class="headerlink" href="#前の版との互換" title="Permanent link">&para;</a></h2>
 <p>前の版が作った <code>setting.config</code> を、新しい版がそのまま読めることを、見本（golden）で確かめる（テストは <code>tests/tebunko/core/settings_compat</code>。<a href="../../testing/unit-index/">単体テスト（インデックスと検索）</a> にも一覧がある）。見本は <code>tests/testdata/compat/settings/&lt;見本の名前&gt;/</code>（<code>setting.config</code>・<code>expected.json</code>。作り方は <a href="https://github.com/hsgwa/tebunko/blob/main/tests/testdata/README.md">tests/testdata/README.md</a> の「前の版のファイル（<code>compat\</code>）」）に置く。</p>
 <p><strong>固定するもの</strong>: 上の「形式」の表にあるキーの名前・型・既定値と、<code>getTargetFolders</code>・<code>readIndexSources</code>・<code>readSearchExcludes</code>・<code>readSearchOption</code>・<code>readOpenMode</code>・<code>readCloudFiles</code>・<code>getWorkDir</code> が返す値の形（<code>expected.json</code> の <code>functions</code>）。<strong>固定しないもの</strong>: JSON のキーの並び順・空白、画面に出さない内部の実装。</p>
