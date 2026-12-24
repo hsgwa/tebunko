@@ -36,7 +36,7 @@ function startSearch {
     }
 
     $option = getSearchOptionFromUi
-    writeSearchOption $option
+    saveSearchOption $option
     $useRegex = $option.UseRegex
     # 一致箇所の強調にも、検索と同じ正規表現を使う
     $searchRegex = newSearchRegex $word (!$useRegex) $option.CaseSensitive
