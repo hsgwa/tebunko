@@ -4653,7 +4653,7 @@
 </tr>
 <tr>
 <td>起動方法</td>
-<td><code>tebunko.bat</code> をダブルクリック。<code>conhost.exe</code> を通して <code>-ExecutionPolicy RemoteSigned -WindowStyle Hidden</code> で画面を開く（<code>Bypass</code> は使わない。PowerShell の窓は残らない）。zip 展開で付く Mark-of-the-Web は、同じ PowerShell が画面のスクリプトを実行する前に消す（<code>Unblock-File</code>）ため、RemoteSigned のままスクリプトを実行できる。PowerShell の起動は 1 回だけ。インデクサは画面のプロセスの中のスレッドで動く（別の <code>powershell.exe</code> は起動しない）。詳細は <a href="gui/common/#配布と実行ポリシーmark-of-the-web">画面の共通仕様</a></td>
+<td><code>tebunko.bat</code> をダブルクリック。<code>conhost.exe</code> を通して <code>-ExecutionPolicy RemoteSigned -WindowStyle Hidden</code> で画面を開く（<code>Bypass</code> は使わない。PowerShell の窓は残らない）。Mark-of-the-Web は外さない。zip は、利用者が展開する前に解除する（付いたままなら、理由をメモ帳で示して終わる）。PowerShell の起動は 1 回だけ。インデクサは画面のプロセスの中のスレッドで動く（別の <code>powershell.exe</code> は起動しない）。詳細は <a href="gui/common/#配布と実行ポリシーmark-of-the-web">画面の共通仕様</a></td>
 </tr>
 <tr>
 <td>スクリプトの文字コード</td>

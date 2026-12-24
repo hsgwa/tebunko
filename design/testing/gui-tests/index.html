@@ -4758,9 +4758,9 @@
 <td>最小化からの復帰は◎。別アプリが前面のときのフォーカス奪取は OS の制限で不確実（要手動）。2 つ目が終わり 1 つ目が残ることは自動（S1）</td>
 </tr>
 <tr>
-<td>zip 展開直後（Mark-of-the-Web 付き）から <code>tebunko.bat</code> で起動でき、印が消えること（<code>Bypass</code> なし・<code>RemoteSigned</code>）</td>
+<td>解除せずに展開した zip（Mark-of-the-Web 付き）の <code>tebunko.bat</code> では画面が開かず、zip を解除してから展開し直す案内がメモ帳に出ること（<code>RemoteSigned</code>）</td>
 <td><a href="../../gui/common/#配布と実行ポリシーmark-of-the-web">配布と実行ポリシー（Mark-of-the-Web）</a></td>
-<td>◎（テスト用のコピー全ファイルに MOTW を付け、<code>RemoteSigned</code> でブロックされること→<code>tebunko.bat</code> 実行で <code>scripts</code> 配下の MOTW 0 件→<code>RemoteSigned</code> で画面が開く（ウィンドウ表題 <code>tebunko</code>）ことを確認）</td>
+<td>自動（<code>tests/meta/launcher.Tests.ps1</code>。印を付けた <code>gui.ps1</code> が動かず、印が残り、案内のファイルが開かれる）</td>
 </tr>
 <tr>
 <td><code>tebunko.bat</code> で起動したとき、PowerShell の窓が残らないこと（既定のターミナルが Windows Terminal でも）</td>

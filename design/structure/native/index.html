@@ -5057,7 +5057,7 @@
 <li>カタログ（<code>tebunko.cat</code>）とハッシュの一覧には、公式の DLL も入る。DLL を消した・自分でビルドした DLL に替えたフォルダは、カタログと合わなくなることがある。</li>
 <li><strong>決定:</strong> 公式の zip は、手を加える前に、展開したフォルダをカタログで確かめる。自分でビルドした DLL は、<code>build.ps1</code> が出す DLL の SHA-256 で確かめる。カタログ・ハッシュの一覧は作り直さない。</li>
 <li>採らなかった案: 管理者がビルドした後にカタログとハッシュの一覧を作り直す（管理者の手順が増え、作り直したカタログは公式のものでなくなるため）。</li>
-<li><strong>共有に置いたとき（決定。2026-12-04）: DLL は写さずに、共有から直接読む。</strong> 読めない置き場（IP アドレスの UNC・MOTW 付きなど）では PowerShell の経路で動き、ステータスバーに出す。制限のある環境・本物の別の PC の共有での確かめの結果で見直す。</li>
+<li><strong>共有に置いたとき（決定。2026-12-04）: DLL は写さずに、共有から直接読む。</strong> DLL だけが読めないとき（DLL に MOTW が付いているなど）は PowerShell の経路で動き、ステータスバーに出す。IP アドレスの UNC では、スクリプトも <code>RemoteSigned</code> が止めるので、起動しない（<code>UnauthorizedAccess</code>。<code>\\127.0.0.1\</code> の共有で確かめた）。制限のある環境・本物の別の PC の共有での確かめの結果で見直す。</li>
 <li>採らなかった案: 中身を手元に写してから読む（<code>Copy-Item</code> では MOTW ごと写るので読めず、中身だけ（<code>ReadAllBytes</code>・<code>WriteAllBytes</code>）を写すと読めるが、MOTW を外して署名の無い DLL を読む形になり、利用者のフォルダに書く先も増えるため）。</li>
 </ul>
 <p><strong>課題:</strong></p>
@@ -5142,8 +5142,7 @@
 </tbody>
 </table>
 <ul>
-<li>起動のときに <code>scripts\</code> 全体へ <code>Unblock-File</code> をかけている（<code>gui.ps1</code>・<code>tebunko.bat</code>）。DLL も含まれるので、EDR からは「Mark-of-the-Web を外して、署名の無い DLL を読み込む」形に見える（<a href="../../../safety/disclosure/#c-の部品dll">開示事項</a>）。</li>
-<li>書けない置き場では起動時の <code>Unblock-File</code> が黙って効かないので、読み込みの失敗の理由（ブロックされている）をステータスバーとログに出す。</li>
+<li>tebunko は印を外さない（<a href="../../../safety/disclosure/#mark-of-the-web-の扱いtebunkobat">Mark-of-the-Web の扱い</a>）。DLL だけに印が付いているときは画面は開き、読み込みの失敗の理由（ブロックされている）をステータスバーとログに出す。</li>
 <li>共有に置くと、使っている全員のプロセスが DLL をロックするので、だれかが使っている間は同じ名前でビルドし直せない。</li>
 <li>冷えた状態の <code>LoadFrom</code> は平均 30 ms（13〜53 ms。2 回目 20 ms）。ARM64 の VM（Defender 以外のウイルス対策）で測った値。</li>
 <li>x64・Defender ありでも、冷えた <code>LoadFrom</code> は約 20 ms（保護なし 20.0 ms・保護あり 20.2 ms・DLL のフォルダを除外 19.8 ms。温まった 2 回目は 8.2〜8.7 ms）で、保護の有無で差は無かった。型を引いてメソッドを 1 回呼ぶまでで約 33 ms、ビルドは約 250 ms（PoC #368。run 46910673433。Xeon 8370C・4 論理コア。EPYC 7763 ではないので時間は参考）。検索の 1 回目の時間には効かない。Defender が <code>LoadFrom</code> の時点で検査したか（書き込みの時点で済んでいたか）は見分けられない。</li>
