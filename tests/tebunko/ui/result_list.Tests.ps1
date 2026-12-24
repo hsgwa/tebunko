@@ -55,6 +55,8 @@ BeforeAll {
     . "$PSScriptRoot\..\..\helpers\ui_work.ps1"
 
     . "${scriptsDir}\tebunko\ui\result_list.ps1"
+    # 画面では、起動時の裏の仕事が決めた結果を受け取る。DLL を置いた run では、ここで決めておき、このファイルのテストを C# の見出しの型で流す
+    [void](getNativeCore)
 
     # ---- テストの準備 ----
 
@@ -147,7 +149,7 @@ BeforeAll {
     function getItemNames {
         # 表に並んでいる項目を、見出しは「#ファイル名」、行は「ファイル名:行番号」で返す
         return @($script:resultItems | ForEach-Object {
-            if ($_ -is [FileGroup]) { "#$($_.Book)" } else { "$($_.Book):$($_.LineNumber)" }
+            if ($_.IsFileHeader) { "#$($_.Book)" } else { "$($_.Book):$($_.LineNumber)" }
         })
     }
 

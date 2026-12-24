@@ -22,6 +22,8 @@
 #     2 つの読み手が同じ結果を出す表（tests/tebunko/core/native_xlsx_objects）も
 #   - .xlsx の書式の再現（scripts/native/XlsxFormat.cs）は、試験ブックと Excel の答えの表（tests/tebunko/core/native_xlsx_format）と
 #     ブックの読み手の表（tests/tebunko/core/native_xlsx）も。ブックの読み手（scripts/native/XlsxReader.cs）は native_xlsx も
+#   - 結果の表の見出し分け（scripts/native/ResultGroups.cs・scripts/tebunko/ui/result_list.ps1・ui/search/の result_types・search_session）は、
+#     2 つの道が同じ見出しを作る表（tests/tebunko/ui/search/native_result_groups）も
 #   - tests/gui/（本物の画面を開くテスト。タグ Gui）は選ばない。毎日の CI（nightly.yml から呼ぶ gui.yml）と手元の -Tag Gui で流す
 #   - tests/ の *.Tests.ps1 はそのテスト自身
 #   - tools/<名前>.ps1 は tests/tools/<名前>.Tests.ps1（無ければ流さない）。check_markdown_links.ps1 は links も
@@ -110,6 +112,10 @@ function selectCommitTests([string[]]$files, [string]$root) {
         # .xlsx のブックの読み手も C# だけにある。変えたら、試験ブックと Excel の答え・Excel に回す理由の表（native_xlsx）を流す
         if ($file -match '(?i)^scripts/native/XlsxReader\.cs$') {
             & $add "tests/tebunko/core/native_xlsx.Tests.ps1"
+        }
+        # 結果の表の見出し分けは C# と PowerShell の 2 つ。どちらを変えても、同じ見出しを作ることの表（native_result_groups）を流す
+        if ($file -match '(?i)^scripts/(native/ResultGroups\.cs|tebunko/ui/(result_list|search/(result_types|search_session))\.ps1)$') {
+            & $add "tests/tebunko/ui/search/native_result_groups.Tests.ps1"
         }
         if ($file -match '(?i)^scripts/native/[^/]+\.(cs|ps1)$') {
             & $add "tests/tebunko/core/native.Tests.ps1"
@@ -236,7 +242,8 @@ $script:alwaysNativeTests = @(
     "tests/tebunko/core/native_xlsx_objects.Tests.ps1", "tests/tebunko/indexer/extract_office.Tests.ps1",
     "tests/tebunko/index/content_index_native.Tests.ps1", "tests/tebunko/index/content_index_store.Tests.ps1",
     "tests/tebunko/index/gram_native.Tests.ps1", "tests/tebunko/index/gram_index_store.Tests.ps1", "tests/tebunko/index/gram_build.Tests.ps1",
-    "tests/tebunko/search", "tests/tebunko/core/native_xlsx_format.Tests.ps1", "tests/tebunko/core/native_xlsx.Tests.ps1"
+    "tests/tebunko/search", "tests/tebunko/core/native_xlsx_format.Tests.ps1", "tests/tebunko/core/native_xlsx.Tests.ps1",
+    "tests/tebunko/ui/search/native_result_groups.Tests.ps1", "tests/tebunko/ui/result_list.Tests.ps1"
 )
 
 # DLL ありの回に流すテスト。いつも流すテストに、選んだテスト（全部なら全テスト）のうち DLL の有無で道が変わるもの

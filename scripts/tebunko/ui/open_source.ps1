@@ -1128,7 +1128,7 @@ $ui.ResultGrid.Add_MouseDoubleClick({
     # 行の上でのダブルクリックだけを対象にする（列見出し・スクロールバーは除く）。
     # 見出しの行は、クリックで閉じる・開く（result_list.ps1）ので、ダブルクリックでは開かない
     $row = getDataGridRowAt $e.OriginalSource
-    if ($row -and !($row.Item -is [FileGroup])) {
+    if ($row -and !$row.Item.IsFileHeader) {
         safe { openSource }
     }
 })
@@ -1195,7 +1195,7 @@ $ui.OpenFolderButton.Add_Click({ safe { openSourceFolder } })
 
 $ui.MenuToggleGroup.Add_Click({
     safe {
-        if ($ui.ResultGrid.SelectedItem -is [FileGroup]) {
+        if ($ui.ResultGrid.SelectedItem.IsFileHeader) {
             toggleFileGroup $ui.ResultGrid.SelectedItem
         }
     }

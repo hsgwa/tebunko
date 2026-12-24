@@ -149,7 +149,9 @@ function pumpSearch {
     # 1 回に移す量は件数ではなく時間で区切る（件数で区切ると、ヒットが多いときに画面が 0.5 秒以上止まる）
     $elapsed = [System.Diagnostics.Stopwatch]::StartNew()
     # 名前は序数で比べる（-ceq はソフトハイフンなどだけが違う別の名前を同じとみなす。ヒットごとに通るので関数を呼ばない）
-    while ($elapsed.ElapsedMilliseconds -lt ${searchPumpMilliseconds} -and $shared.Queue.TryDequeue([ref]$item)) {
+    # C# の部品が使えれば、そちらで分ける。部品の受け持たない形（ファイル名検索のヒットなど）が来たら、この回の残りはここで分ける
+    $useScript = !(groupQueuedHits $shared.Queue $elapsed ${searchPumpMilliseconds})
+    while ($useScript -and $elapsed.ElapsedMilliseconds -lt ${searchPumpMilliseconds} -and $shared.Queue.TryDequeue([ref]$item)) {
         # ヒットは元のファイルの見出しに、場所ごとのまとまり（Runs）のまま貯めるだけにする。表の行（HitRow）は開いたときなどに作り（ensureRows）、
         # 表への反映は、この 1 回の最後に flushResults でまとめて行う。ヒットごとに通る処理なので、
         # 関数は初めてのファイル・場所のときだけ呼ぶ（呼ぶと、そのぶん結果を表に移すのが遅くなる）

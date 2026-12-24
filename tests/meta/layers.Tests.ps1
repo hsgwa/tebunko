@@ -218,7 +218,7 @@ Describe "依存の向き（ファイル単位）" -Tag Meta {
             newAllowances "tebunko/index/index_archive.ps1" "tebunko/indexer/indexer_state.ps1" @("enterIndexerLock", "exitIndexerLock") "インデックス作成の鍵を取る・放す関数（エクスポート・インポートもインデックス作成と同じ鍵を取る）を index へ移すと消える"
             newAllowances "tebunko/index/index_catalog.ps1" "tebunko/indexer/indexer_state.ps1" @("[StatusLedger]") "取り込み一覧の台帳のクラス StatusLedger を index へ移すと消える（台帳は index が使う）"
             # 判断層 → 画面層（クラス）
-            newAllowances "tebunko/ui/search/result_list_view.ps1" "tebunko/ui/search/result_types.ps1" @("[FileGroup]", "[HitRow]") "結果の行のクラス FileGroup・HitRow を、画面に触らない判断層のファイルへ移すと消える"
+            newAllowances "tebunko/ui/search/result_list_view.ps1" "tebunko/ui/search/result_types.ps1" @("[HitRow]") "結果の行のクラス HitRow を、画面に触らない判断層のファイルへ移すと消える"
             # 判断層 → 判断層でない状態層。今ある分。境界は layer_boundary.Tests.ps1 で受け渡しを確かめ、移すと消えるものは判断層のファイルへ移すと消える
             $moved = "ファイル・COM に触らない値・関数が状態層のファイルにある。判断層のファイルへ移すと消える"
             newAllowances "tebunko/index/content_index_format.ps1" "shared/core/pdf_file.ps1" @("testPdfExtension") $moved "移すと消える"

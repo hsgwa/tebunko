@@ -385,7 +385,9 @@ BeforeAll {
         )
 
         # System.Xml は、Word・PowerPoint の文書の読み手（OfficeReader.cs）が XML を読むため（XmlReader・XmlDocument。DTD は禁じ、外の資源は読まない）
-        $allowedUsing = @("System", "System.Collections.Generic", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions", "System.Threading", "System.Xml")
+        # System.Collections・System.Collections.Concurrent・System.ComponentModel は、結果の表の見出し分け（ResultGroups.cs）が、ヒットのまとまり（Hashtable）と
+        # 受け渡しの列（ConcurrentQueue）を読み、見出しの変更を知らせる（INotifyPropertyChanged）ため。BackgroundWorker は下の Dynamic で止める
+        $allowedUsing = @("System", "System.Collections", "System.Collections.Concurrent", "System.Collections.Generic", "System.ComponentModel", "System.Globalization", "System.IO", "System.IO.Compression", "System.Linq", "System.Text", "System.Text.RegularExpressions", "System.Threading", "System.Xml")
         $problems = New-Object System.Collections.Generic.List[string]
         $lines = @(getCSharpCodeLines $source)
         $body = New-Object System.Collections.Generic.List[string]
@@ -408,7 +410,7 @@ BeforeAll {
         $banned = [ordered]@{
             Qualified = '\b(System|Microsoft)\.[A-Z]|\bglobal::'
             Unsafe = '\b(extern|unsafe|stackalloc)\b|\bfixed\s*\('
-            Dynamic = '\b(Activator|AppDomain|dynamic|Parallel|ParallelEnumerable|AsParallel|Process|Marshal|Environment|ThreadPool|ThreadStatic|Thread|Task|FileSystemWatcher)\b'
+            Dynamic = '\b(Activator|BackgroundWorker|AppDomain|dynamic|Parallel|ParallelEnumerable|AsParallel|Process|Marshal|Environment|ThreadPool|ThreadStatic|Thread|Task|FileSystemWatcher)\b'
             Threading = $script:threadingTypePattern
             Reflection = '\.(GetMethod|GetConstructor|InvokeMember|Invoke|DynamicInvoke)\s*\(|\.Assembly\b'
             UnicodeEscape = '\\u[0-9A-Fa-f]{4}'
