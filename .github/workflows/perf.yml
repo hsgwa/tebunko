@@ -399,7 +399,7 @@ jobs:
           foreach ($f in $results) { Copy-Item -LiteralPath $f -Destination $result }
 
       - name: 計測する
-        if: ${{ inputs.base_ref == '' }}
+        if: ${{ true }}
         shell: powershell
         env:
           INGEST: ${{ inputs.ingest }}
@@ -441,6 +441,16 @@ jobs:
           $share = @{}
           if ($env:SHARE -eq "1") { $share.ShareIndex = Join-Path ([System.IO.File]::ReadAllText((Join-Path $env:RUNNER_TEMP "perf_share_root.txt")).Trim()) "store\content\perfdata" }
           & .\tool\tools\measure_perf.ps1 @office @xlsx @export @typing @wordNames @cold @share -Index (Join-Path $work "store\content\perfdata") -Work $work -Tool target -Words perfdata\words.tsv -Count ([int]$env:COUNT) -Label "$env:REF ($short) scale $env:SCALE" -RunId $env:RUN_ID -Ref $env:REF -Sha $sha -Scale $env:SCALE -DataSeconds $data -PerfdataSha ([System.IO.File]::ReadAllText((Join-Path $work "perfdata_sha.txt"))) -Out (Join-Path $work "result")
+
+      - name: startup probe
+        shell: powershell
+        env:
+          SCALE: ${{ inputs.scale }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $work = Join-Path $env:RUNNER_TEMP "perf"
+          $rows = [int](54000 * [double]::Parse($env:SCALE, [System.Globalization.CultureInfo]::InvariantCulture))
+          & .\tool\tools\perf\probe_startup.ps1 -Work $work -Out (Join-Path $work "result") -Rows $rows
 
       - name: 冷えた 1 回目の検索の内訳を測る（入力 cold_parts が 1 のとき）
         # the pack and the gram index made by the step above; one process per word and per way of measuring (tools/perf/measure_cold_parts.ps1)
@@ -560,7 +570,7 @@ jobs:
           }
 
       - name: 前と後を比べて測る
-        if: ${{ (inputs.base_ref != '' && inputs.native != 'compare') || inputs.scattered == '1' }}
+        if: ${{ false }}
         shell: powershell
         env:
           BASE_REF: ${{ inputs.base_ref }}
@@ -628,7 +638,7 @@ jobs:
           }
           $books = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "perf\result") -Directory -Filter "books-*" -ErrorAction SilentlyContinue | Sort-Object { $d = 0; [void][int]::TryParse($_.Name.Split("-")[1], [ref]$d); if ($d -gt 0) { $d } else { [int]::MaxValue } } | ForEach-Object { "$($_.Name)\summary.md" })
           $xlsxBig = @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP "perf\result") -Directory -Filter "xlsx-big-*" -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "$($_.Name)\summary.md" })
-          foreach ($name in @(@("compare.md", "hit_objects.md", "books.md", "xlsx_books.md", "gram_steps.md", "cold_parts.md") + $books + @("xlsx_big.md") + $xlsxBig)) {
+          foreach ($name in @(@("compare.md", "hit_objects.md", "books.md", "xlsx_books.md", "gram_steps.md", "cold_parts.md", "startup.md") + $books + @("xlsx_big.md") + $xlsxBig)) {
             $part = Join-Path $env:RUNNER_TEMP "perf\result\$name"
             if (Test-Path -LiteralPath $part) {
               [System.IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "`n" + [System.IO.File]::ReadAllText($part, [System.Text.Encoding]::UTF8), (New-Object System.Text.UTF8Encoding($false)))
