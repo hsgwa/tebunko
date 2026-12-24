@@ -32,6 +32,10 @@ $part = {
         $sw.Restart(); [void](getIndexSummary @($ws.IndexDir)); "getIndexSummary #$n`t$($sw.ElapsedMilliseconds)"
     }
 }
+foreach ($way in "now", "shared", "shared", "now", "now", "shared") {
+    $lines.Add("## window: $way")
+    foreach ($l in @(& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\tool\tools\perf\probe_window.ps1 -Root "$PWD\target" -Way $way)) { $lines.Add("- $l") }
+}
 foreach ($side in "base", "target") {
     $lines.Add("## parts: $side")
     $f = Join-Path $env:RUNNER_TEMP "parts.ps1"

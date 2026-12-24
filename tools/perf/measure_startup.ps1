@@ -31,6 +31,11 @@ function getStartupTraceDefs {
         @{ Key = "01 PowerShell の起動"; Label = "PowerShell の起動（プロセスの開始 → gui.ps1）"; Previous = $null; Kind = "mark" }
         @{ Key = "stepSplash 5"; Label = "WPF の読み込みと起動中の表示"; Previous = "01 PowerShell の起動"; Kind = "mark" }
         @{ Key = "stepSplash 50"; Label = "shared・settings・lib の読み込み"; Previous = "stepSplash 5"; Kind = "mark" }
+        @{ Key = "stepSplash 55"; Label = "step 55"; Previous = "stepSplash 50"; Kind = "mark" }
+        @{ Key = "stepSplash 70"; Label = "step 70"; Previous = "stepSplash 55"; Kind = "mark" }
+        @{ Key = "stepSplash 80"; Label = "step 80"; Previous = "stepSplash 70"; Kind = "mark" }
+        @{ Key = "stepSplash 90"; Label = "step 90"; Previous = "stepSplash 80"; Kind = "mark" }
+        @{ Key = "stepSplash 95"; Label = "step 95"; Previous = "stepSplash 90"; Kind = "mark" }
         @{ Key = "04 画面の組み立て（Loaded）"; Label = "多重起動の判定・ワークスペース・XAML と部品の読み込み（→ Loaded）"; Previous = "stepSplash 50"; Kind = "mark" }
         @{ Key = "05 窓が出る（ContentRendered）"; Label = "窓が出る（Loaded → ContentRendered）"; Previous = "04 画面の組み立て（Loaded）"; Kind = "mark" }
         @{ Key = "06 起動時の読み込み（画面のスレッドの分）"; Label = "起動時の読み込み（画面のスレッドの分）"; Previous = "05 窓が出る（ContentRendered）"; Kind = "mark" }
