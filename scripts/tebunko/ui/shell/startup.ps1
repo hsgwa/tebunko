@@ -28,8 +28,9 @@
         # 見張りは読み込みより先に作る（読んでから作るまでの間の変更を取りこぼさない）
         resetFileWatches
         loadTargets
-        refreshIndexingState
+        # ツリーは、取り込み一覧の集計（refreshIndexingState。行の数に比例する）より先に頼む。［検索］はツリーが入るまで押せない
         loadIndexTree
+        refreshIndexingState
         # 検索対象のツリーの読み込みを始めたので、［検索］の可否（読み込み中は検索できない）を決め直す
         updateSearchButton
         refreshIndexSummary

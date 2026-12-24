@@ -47,6 +47,32 @@ function toStatusLine {
         [string]$row.TSV数, [string]$row.取り込み日時, $errorText, [string]$row.抽出版))
 }
 
+function readStatusLinesShared {
+    # 取り込み一覧の行を、ファイルの順に返す。FoldersOnly なら、見出し行より前の行（クロール対象フォルダの行）だけを読む。
+    # インデックス作成中に画面などから読んでも、インデクサの追記・置き換えを妨げないよう共有を許して開く
+    param (
+        [string]$path,
+        [bool]$foldersOnly
+    )
+
+    $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
+    $stream = New-Object System.IO.FileStream($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
+    $reader = New-Object System.IO.StreamReader($stream, ${utf8Bom})
+    try {
+        if (!$foldersOnly) {
+            return , ($reader.ReadToEnd() -split "\r?\n")
+        }
+        $header = ${statusColumns} -join "`t"
+        $lines = New-Object System.Collections.Generic.List[string]
+        while ($null -ne ($line = $reader.ReadLine()) -and $line -ne $header) {
+            $lines.Add($line)
+        }
+        return , $lines.ToArray()
+    } finally {
+        $reader.Dispose()
+    }
+}
+
 function readStatusFile {
     # 取り込み一覧を読み込み、@{ Folders; Rows; Rejected; LegacyFolders } を返す。ファイルが無ければ空。
     #   Folders : クロール対象フォルダ @{ Path; Name（インデックス名） } の配列
@@ -57,8 +83,10 @@ function readStatusFile {
     #             （読み飛ばした行は、次に取り込み一覧を書き直すときに消える）
     # 既にある名前は、予約名（aux.backup など）でもそのまま読む（空にしたり読み飛ばしたりすると、別の名前のフォルダになり取り込み直しになる）。
     # インデックス作成中は1件ごとに行を追記するため、同じ相対パスの行は後の行を優先する。列数の合わない行（書き込み途中で中断した行など）は無視する
+    # -FoldersOnly は、フォルダの行だけが要るときに付ける。フォルダの行は先頭にあるため、見出し行で読むのをやめ、Rows は空で返す（数万行でも時間がかからない）
     param (
-        [string]$path = $workspace.StatusFile
+        [string]$path = $workspace.StatusFile,
+        [switch]$FoldersOnly
     )
 
     $rows = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -70,16 +98,7 @@ function readStatusFile {
         return $result
     }
 
-    # インデックス作成中に画面などから読んでも、インデクサの追記・置き換えを妨げないよう共有を許して開く
-    $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
-    $stream = New-Object System.IO.FileStream($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
-    $reader = New-Object System.IO.StreamReader($stream, ${utf8Bom})
-    try {
-        $lines = $reader.ReadToEnd() -split "\r?\n"
-    } finally {
-        $reader.Dispose()
-    }
-
+    $lines = readStatusLinesShared $path ([bool]$FoldersOnly)
     $columnCount = ${statusColumns}.Count
     # 共有のワークスペースでは他の人が書き換えられるため、名前・相対パスが使えない行（.. で外へ出るものなど）は読み飛ばす。
     # 行の確かめは testIndexRelPath（名前だけの行は通さない）と同じ決めを、数万行を読むためその場で書く（下の行の組み立てと同じ理由）。
