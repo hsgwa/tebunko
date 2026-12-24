@@ -113,6 +113,15 @@ Describe "readStatusFile / writeStatusFile" -Tag Io {
         (readStatusFile "$TestDrive\none_status_folders.tsv" -FoldersOnly).Folders.Count | Should -Be 0
     }
 
+    It "-FoldersOnly は、見出し行の無い一覧・空のファイルでも、付けないときと同じフォルダを返す" {
+        $path = "$TestDrive\status_folders_no_header.tsv"
+        [System.IO.File]::WriteAllText($path, "${statusFolderKey}`tC:\data`t営業", $utf8Bom)
+        @((readStatusFile $path -FoldersOnly).Folders | ForEach-Object { $_.Name }) | Should -Be @("営業")
+        @((readStatusFile $path).Folders | ForEach-Object { $_.Name }) | Should -Be @("営業")
+        [System.IO.File]::WriteAllText($path, "", $utf8Bom)
+        (readStatusFile $path -FoldersOnly).Folders.Count | Should -Be 0
+    }
+
     It "書き直すと既存のファイルを置き換え、一時ファイルは残らない" {
         $path = "$TestDrive\status_replace.tsv"
         writeStatusFile @([pscustomobject]@{ Path = "C:\old"; Name = "old" }) @(newStatusRow "old\a.xlsx") $path
