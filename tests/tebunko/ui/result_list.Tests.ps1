@@ -1308,6 +1308,22 @@ Describe "sortResults・applySort" -Tag Unit {
         (getItemNames) -join "," | Should -Be "#a.docx,#b.docx,#c.docx"
     }
 
+    It "並べ替えても行の順が変わらないときも、列の印を付ける" {
+        [void](addHit "a.docx" "ページ001" "見積" 1)
+        [void](addHit "b.docx" "ページ001" "見積" 1)
+        flushResults
+        $column = newSortColumn "Book"
+        $ui.ResultGrid.Columns.Add($column)
+        # 1 回作り直して、表の中身と作り直した結果を同じにしておく（以後は表を差し替えない）
+        rebuildResults
+        Mock setResultItems { }
+
+        sortResults $column
+        Should -Invoke setResultItems -Exactly -Times 0
+        (getItemNames) -join "," | Should -Be "#a.docx,#b.docx"
+        $column.SortDirection | Should -Be ([System.ComponentModel.ListSortDirection]::Ascending)
+    }
+
     It "表の作り直しで列の印が消えても、並べ替えの状態が残り、印を付け直し、次のクリックで逆順になる" {
         [void](addHit "b.docx" "ページ001" "見積" 1)
         [void](addHit "a.docx" "ページ001" "見積" 1)
