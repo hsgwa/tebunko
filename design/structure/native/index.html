@@ -2024,6 +2024,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#結果の表の見出し分けt7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        結果の表の見出し分け（T7）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#索引の作成t3" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4705,6 +4716,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#結果の表の見出し分けt7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        結果の表の見出し分け（T7）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#索引の作成t3" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4940,7 +4962,7 @@
 
 
 <h1 id="c-の部品dll">C# の部品（DLL）<a class="headerlink" href="#c-の部品dll" title="Permanent link">&para;</a></h1>
-<p>扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T7）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は <a href="../../search/speed/">検索を速くする仕組み</a>、索引は <a href="../../index-data/gram-index/">gram 索引</a>、出力は <a href="../../search/output/">検索結果ファイル</a>、結果の表の見出し分けは <a href="../../gui/responsiveness/#これからの形検討中">画面を固まらせない待たせ方</a>、抽出は <a href="../../indexing/parallel/">取り込みの並列化</a>・<a href="../../indexing/excel/">Excel</a>）、スレッドの構成（<a href="../threads/">プロセスとスレッド</a>）、単一 .ps1 版の扱い（<a href="../single-script/#制約">単一 PowerShell のビルド</a>）。先に読むページ: <a href="../source/">ソースの分け方</a>、<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>。</p>
+<p>扱うこと: 件数ぶん回る計算を C# の DLL で速くするときの決まり。C# に置くもの・置かないもの、計算の部品（T1〜T7）と部品の間のインターフェース、ビルド・版の印・読み込み・DLL が無いときの経路の切り替え、2 つの実装が同じ結果を出すことの確かめ方。扱わないこと: 各部品が呼ばれる処理そのもの（照合は <a href="../../search/speed/">検索を速くする仕組み</a>、索引は <a href="../../index-data/gram-index/">gram 索引</a>、出力は <a href="../../search/output/">検索結果ファイル</a>、結果の表の見出し分けは <a href="../../gui/responsiveness/#ヒットを見出しに分ける処理は-c-で行う">画面を固まらせない待たせ方</a>、抽出は <a href="../../indexing/parallel/">取り込みの並列化</a>・<a href="../../indexing/excel/">Excel</a>）、スレッドの構成（<a href="../threads/">プロセスとスレッド</a>）、単一 .ps1 版の扱い（<a href="../single-script/#制約">単一 PowerShell のビルド</a>）。先に読むページ: <a href="../source/">ソースの分け方</a>、<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>。</p>
 <table>
 <thead>
 <tr>
@@ -4994,7 +5016,7 @@
 <ul>
 <li>C# が触ってよいもの: 引数で受け取った値、読むだけのファイル、PowerShell が開いて渡した書き手（TextWriter・ストリーム。gram 索引の作成では一時ファイルのストリーム）への書き込み。.xlsx は <code>&lt;出力先&gt;.new</code> に書き、本物のファイルへの置き換えと後始末は PowerShell（<code>invokeSearchExport</code>）が行う。</li>
 <li>C# が触らないもの: 取り込み一覧・ジャーナル・ログ・設定・本物のファイルの入れ替え・画面・レジストリ・ネットワーク。</li>
-<li>例外（これからの形）: T7 の見出しの型（<code>FileGroup</code>）は、画面の表が表示に使う（バインドする）データの型として C# で定義する（2026-12-03）。C# は WPF の部品（<code>$ui</code>・<code>$window</code>・コントロール）には触らない。WPF のバインドはプロパティしか読まないので、見出しの型は、下の「受け渡しの型の決まり」の公開フィールドだけのクラスの例外として、プロパティと変更の通知（<code>INotifyPropertyChanged</code>。今の PowerShell の見出しの型と同じ）を持つ。見出しを開く・閉じるといった画面の状態の変更と、検索中の表の絞り込みを C# にするかは、コードを入れる PR で決める（試作ではどちらも PowerShell のまま）。</li>
+<li>例外: T7 の見出しの型（<code>FileGroup</code>）は、画面の表が表示に使う（バインドする）データの型として C# で定義する。WPF のバインドはプロパティしか読まないので、下の「受け渡しの型の決まり」の公開フィールドだけのクラスの例外として、プロパティと変更の通知（<code>INotifyPropertyChanged</code>。PowerShell の見出しの型と同じ）を持つ。C# は WPF の部品（<code>$ui</code>・<code>$window</code>・コントロール）には触らない。</li>
 <li>C# は状態を持たない（静的な変数に書かない）。例外は、呼ぶ側が持つ「開いた索引」のオブジェクト（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
 <li>C# の中でスレッドを作らない。どの公開メソッドも複数のスレッドから同時に呼べる。1 回の呼び出しで使うメモリに上限を置く（読む量・溜めるヒットの数）。正規表現の時間切れ（今は 5 秒）は、.NET の <code>Regex</code> の時間切れで守る。</li>
 </ul>
@@ -5006,7 +5028,7 @@
 <li>アプリケーション制御や EDR から見ると「powershell.exe が署名の無い DLL を読み込む」形になる。</li>
 </ul>
 <h3 id="ビルドと版の印">ビルドと版の印<a class="headerlink" href="#ビルドと版の印" title="Permanent link">&para;</a></h3>
-<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（11）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>MatchRange.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>。Excel は種類 <code>xlsx</code> で <code>XlsxObjects.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。ブックの読み手が使う。下の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）。</p>
+<p>中身は、口の版を返す <code>NativeInfo.Contract</code>（11）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>MatchRange.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>。Excel は種類 <code>xlsx</code> で <code>XlsxObjects.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。ブックの読み手が使う。下の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）、結果の表の見出し分け <code>ResultGrouper.Group</code>（<code>ResultGroups.cs</code>。下の <a href="#結果の表の見出し分けt7">結果の表の見出し分け（T7）</a>）。</p>
 <p><strong>決定:</strong> ソースと、配布物を作るときにそのソースから <code>build.ps1</code> でビルドした DLL を、公式の zip とインストーラーに入れる。DLL はリポジトリに置かない。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
 <p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名が無いことを隠さない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
 <p><strong>具体的な形:</strong></p>
@@ -5168,6 +5190,48 @@
 <tr>
 <td>同じ結果の確かめ</td>
 <td><code>tests/tebunko/index/content_index_native.Tests.ps1</code>（DLL のある run だけ）。同じ置き場を 2 つ写して両方の道でまとめ、本文インデックスと TSV のフォルダをバイト単位で、戻り値を項目ごとに比べる（文字列は序数で比べる）。種類ごと・場所の名前ごとの表（全角と半角・かなだけが違う名前、無視される文字で終わる中身を含む）、前の本文インデックスとまぜる・外す・版 3 の入れ替え、組み立てないときの表（版の違い・上限超え・番号の桁あふれ・同じ番号が 2 つ・形の崩れ・番号の上限・序数でも同じになる並べ替えの鍵（同じ元のファイルに、同じ場所に戻る TSV が 2 つ）・読めない TSV）、名前がハイフン・ソフトハイフン・全角半角・かな・アクセント・ß と ss・NFD と NFC だけ違う 2 つの元のファイル（作りたてと、前のファイルへの入れ替え・足す）、地域の設定（en-US・tr-TR・de-DE・sv-SE）、足す・入れ替える・外すを乱数で 8 回続ける表（種 3 つ）、メモリで渡す本文（置き場の TSV を読んでメモリにし、C# と PowerShell の道が同じで、置き場の TSV のときとも同じか。作りたて・前の本文インデックスとまぜる・名前がハイフンだけ違う・上限に近くて組み立てない・同じ名前の前の回の残りのフォルダと場所の無い本文・同じ名前を 2 つ渡すと両方の道で同じ例外・頼みの形が崩れていると組み立てない）。PR の CI は「DLL あり」の 2 回目で、この表とまとめのテスト（<code>content_index_store.Tests.ps1</code>）を流す。呼び出しの CI（毎日・リリース）は、既定のテスト全部が「DLL あり」で C# の道を通る</td>
+</tr>
+</tbody>
+</table>
+<h3 id="結果の表の見出し分けt7">結果の表の見出し分け（T7）<a class="headerlink" href="#結果の表の見出し分けt7" title="Permanent link">&para;</a></h3>
+<p><strong>決定:</strong> 検索の結果を表に移すとき（<code>pumpSearch</code>。<a href="../../gui/responsiveness/#ヒットを見出しに分ける処理は-c-で行う">画面を固まらせない待たせ方</a>）、DLL があれば、照合の部品（T5）が返したヒットを元のファイルの見出しに分ける繰り返しを C# で行う。見出しの型（<code>FileGroup</code>）も C# で持つ。</p>
+<p><strong>意図:</strong> ヒットのあるファイルが多い検索で、照合が終わってから表がそろうまでの待ちを短くする。PowerShell では、見出しを 1 つ作るたびにかかる時間が、ファイルの数だけ積み上がる。</p>
+<p><strong>具体的な形:</strong></p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>中身</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>呼ぶ所</td>
+<td><code>pumpSearch</code> → <code>groupQueuedHits</code>（画面層。画面のスレッド）→ <code>groupNativeHits</code>（<code>native.ps1</code>）→ <code>ResultGrouper.Group</code>（<code>ResultGroups.cs</code>）</td>
+</tr>
+<tr>
+<td>頼み・答え</td>
+<td>頼み <code>ResultGroupRequest</code>（受け渡しの列・画面が持つ見出しの一覧・1 回に取り出す数・開いておくか・置き換える文字の正規表現・要約の形・種類と場所の表記の覚え）は検索ごとに 1 つ作って続けて渡す。答え <code>ResultGroupAnswer</code> は、取り出した数・受け持たない形が来たか・覚えに無い拡張子か場所・開いている見出しに足したか</td>
+</tr>
+<tr>
+<td>決まりの正本</td>
+<td>ファイルの種類（<code>getContentIndexFileKind</code>）と場所の表記（<code>describePlace</code>）は PowerShell。覚えに無い拡張子・場所が来たら、C# は取り出さずに答えで返し、PowerShell が求めて覚えに足してからもう一度呼ぶ（C# から呼び返さない）。求められないヒットは、例外を出してその 1 件を捨てる（残すと検索が終わらない）。置き換える文字・要約の形（<code>fileLocationsFormat</code>）も頼みで受け取る</td>
+</tr>
+<tr>
+<td>部品を使うかの決め方</td>
+<td>起動時の裏の仕事（<code>startNativeStatusCheck</code>）が決めた結果を、画面のスレッドが <code>importNativeCoreState</code> で受け取る。画面は <code>getDecidedNativeCore</code> で読むだけで、決めに行かない</td>
+</tr>
+<tr>
+<td>受け持たないもの</td>
+<td>照合の部品のヒット（<code>Hit</code>）でないもの（ファイル名検索のヒット・PowerShell の道の照合のヒット）・表への反映（<code>flushResults</code>）・行を作る処理・開く/閉じる・並べ替え・絞り込み</td>
+</tr>
+<tr>
+<td>見出しの型が 2 つあること</td>
+<td>見出しを受け取る PowerShell の関数は型を書かない。見出しかは <code>IsFileHeader</code> で見分ける。項目とメソッドが同じことをテストで確かめる</td>
+</tr>
+<tr>
+<td>同じ結果の確かめ</td>
+<td><code>tests/tebunko/ui/search/native_result_groups.Tests.ps1</code>（DLL のある run だけ）。同じヒットの列を両方の道に流し、見出しの全部の項目・並び・まとまり・表の項目を比べる。製品の検索の結果を C# が全部受け持つことも確かめる。表の操作（開閉・並べ替え・絞り込みなど）は、<code>result_list.Tests.ps1</code> を DLL のある run で C# の見出しの型でも流す</td>
 </tr>
 </tbody>
 </table>
@@ -5764,9 +5828,9 @@
 <tr>
 <td>T7 結果の表の見出し分け</td>
 <td>ヒットの並び → ファイルごとの見出し（見出しの型 <code>FileGroup</code>）</td>
-<td><code>pumpSearch</code> の繰り返しと、閉じた見出しの <code>flushResults</code>（画面層）</td>
+<td><code>pumpSearch</code> の繰り返し（画面層。入った。上の <a href="#結果の表の見出し分けt7">結果の表の見出し分け（T7）</a>）</td>
 <td>今の PowerShell の見出しの型と分け方</td>
-<td>見出しの中身と並びが同じ</td>
+<td>見出しの中身と並びが同じ（<code>native_result_groups.Tests.ps1</code>）</td>
 </tr>
 </tbody>
 </table>
@@ -5913,6 +5977,7 @@
 <p><strong>受け渡しの型の決まり:</strong></p>
 <ul>
 <li>使ってよい型: <code>string</code>・<code>int</code>・<code>long</code>・<code>bool</code>・それらの配列・<code>byte[]</code>・<code>uint[]</code>・C# で定義したクラス（公開フィールドだけの単純なクラス）。</li>
+<li>例外は、結果の表の見出し分け（T7）の受け渡しの列（<code>ConcurrentQueue</code>）・見出しの一覧と、見出しに貯めるまとまり（<code>hashtable</code>）。画面・出力・コピーが読む今の形のまま足すため。</li>
 <li>使わない型: <code>hashtable</code>・<code>pscustomobject</code>・スクリプトブロック・PowerShell の <code>class</code>・<code>Regex</code> のオブジェクト（パターンとオプションで渡し、C# の中で作る。照合のしかたを替えやすくするため）。</li>
 <li>呼び出しの単位は「ファイル 1 つ分・作業 1 つ分」。1 行ごとに呼ばない。結果を PowerShell のループで作り直さない。</li>
 <li>中止は <code>int[]</code> の印（照合の合図（<code>gate</code>）の <code>[0]</code>）。C# には <code>gate</code> だけを渡し、C# の側は、切りのよい所（合図を見る間隔ごと・一定の行ごと）で <code>Volatile.Read</code> で読む（無いと、ループの中で読み直さないことがある）。要求の <code>Stop</code>（Synchronized の hashtable）は、状態層がファイル 1 件ごとに見る（照合（T5）で入れた形）。</li>
