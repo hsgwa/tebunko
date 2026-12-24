@@ -4897,7 +4897,7 @@
 </ul>
 <h2 id="結果の表に移す速さ今の数字">結果の表に移す速さ（今の数字）<a class="headerlink" href="#結果の表に移す速さ今の数字" title="Permanent link">&para;</a></h2>
 <p>検索の結果を表に移す画面の分（最後のヒットが受け渡しの <code>Queue</code> に入ってから、総数が描かれるまで）は、ヒットのあるファイルの数に比例する。画面の表の移し方の試作（PoC #369・#374。run 46918755738・47005743211。AMD EPYC 7763・Defender あり・5 回の中央値）で測った、<code>pumpSearch</code> をタイマーだけで回し、見出しごとの計算を使い回さない形（元の形）の数字: 1 万件の表で、100 ファイル 1.6 秒・1,000 ファイル 6.4〜6.5 秒・1 万ファイル 48.7〜50.6 秒。3 秒に収まるのは、ヒットのあるファイルがおよそ 300 まで。</p>
-<p>今の形（<a href="#移し残りを続けて移す">移し残りを続けて移す</a>）は、画面のもっさりの場面（gui-perf。DLL なし・9,500 ファイル × 1 件）で、最初のヒットを取り出してから総数が出るまでを、同じ型の CPU で比べた。分ける処理と表への反映の合計:</p>
+<p>PowerShell の道（DLL なし。<a href="#移し残りを続けて移す">移し残りを続けて移す</a>）は、画面のもっさりの場面（gui-perf。DLL なし・9,500 ファイル × 1 件）で、最初のヒットを取り出してから総数が出るまでを、同じ型の CPU で比べた。分ける処理と表への反映の合計:</p>
 <table>
 <thead>
 <tr>
@@ -4924,6 +4924,44 @@
 </tr>
 </tbody>
 </table>
+<p>DLL があるとき（<a href="#ヒットを見出しに分ける処理は-c-で行う">ヒットを見出しに分ける処理は C# で行う</a>）を、分ける処理だけを PowerShell にした形と比べる。どちらも DLL ありの gui-perf・9,500 ファイル × 1 件で、照合は C#:</p>
+<table>
+<thead>
+<tr>
+<th>CPU</th>
+<th>測ったもの</th>
+<th style="text-align: right;">分けるのが PowerShell（run 51477701986）</th>
+<th style="text-align: right;">分けるのも C#（run 51476083852・51477706221）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AMD EPYC 7763</td>
+<td>分ける処理と表への反映</td>
+<td style="text-align: right;">6.1・7.1 秒</td>
+<td style="text-align: right;">0.25〜0.49 秒（5 回）</td>
+</tr>
+<tr>
+<td>AMD EPYC 7763</td>
+<td>検索の全体</td>
+<td style="text-align: right;">14.0・16.1 秒</td>
+<td style="text-align: right;">7.9〜8.5 秒（5 回）</td>
+</tr>
+<tr>
+<td>AMD EPYC 9V45</td>
+<td>分ける処理と表への反映</td>
+<td style="text-align: right;">1.8・2.1 秒</td>
+<td style="text-align: right;">0.13・0.17 秒</td>
+</tr>
+<tr>
+<td>AMD EPYC 9V45</td>
+<td>検索の全体</td>
+<td style="text-align: right;">4.9・5.2 秒</td>
+<td style="text-align: right;">3.3・3.7 秒</td>
+</tr>
+</tbody>
+</table>
+<p>分けるのも C# の形で残る時間は、ほとんどが gram 索引の絞り（EPYC 7763 で 6.4〜6.7 秒。この計測のデータはインデックスが 500 個ある）。</p>
 <p>元の形の内訳（1 万ファイル × 1 件。画面のスレッドの壁 58 秒）: ヒットを見出しに分ける PowerShell の処理が 21.5 秒（1 見出し約 2.2 ms。うち <code>flushResults</code> 3.1 秒）、何もしていない時間が 35.8 秒（<code>pumpSearch</code> が 60 ms で区切った後、次のタイマーが 100 ms 後に来る）、配置と描画が 0.4 秒（仮想化は効いている）。</p>
 <p>1 画面分（<a href="../../structure/performance/#g1-検索の-1-回目">性能の目標 の「G1 検索の 1 回目」</a>）は、受け渡しの <code>Queue</code> から最初の行が描かれるまで 181〜225 ms。</p>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
