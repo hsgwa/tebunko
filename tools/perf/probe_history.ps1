@@ -1,7 +1,11 @@
 ﻿# temporary probe: startup marks for a series of commits on one machine, all commits alternated in each round
-param ([string]$Work, [string]$Out, [int]$Rows = 5400, [int]$Count = 4, [int]$Step = 4)
+param ([string]$Work, [string]$Out, [int]$Rows = 5400, [int]$Count = 4, [int]$Step = 5)
 $ErrorActionPreference = "Stop"
+# dot-sourcing the script below resets $Out, $Count and other parameters of the same name
+$resultDir = $Out; $rounds = $Count
 . "$PSScriptRoot\measure_startup.ps1"
+if (-not $resultDir) { throw "-Out is empty." }
+[void][IO.Directory]::CreateDirectory($resultDir)
 $utf8 = New-Object System.Text.UTF8Encoding($true)
 $plain = New-Object System.Text.UTF8Encoding($false)
 . "$PWD\target\scripts\shared\core\paths.ps1"
@@ -39,7 +43,7 @@ foreach ($p in $points) {
     $files = @(Get-ChildItem -LiteralPath "$($p.Dir)\scripts" -Recurse -Filter *.ps1)
     $p.Kb = [int](($files | Measure-Object Length -Sum).Sum / 1KB)
 }
-for ($r = 0; $r -le $Count; $r++) {
+for ($r = 0; $r -le $rounds; $r++) {
     $order = @($points.ToArray()); if ($r % 2) { [array]::Reverse($order) }
     foreach ($p in $order) {
         $run = invokeStartupMeasure $p.Dir "zzqxzzqx" (Join-Path $Work "trace") "$temp\default_workspace" 60
@@ -59,6 +63,5 @@ foreach ($p in $points) {
     }
     $lines.Add("| $($p.Name) | $($p.Title) | $($p.Kb) | $($cells -join ' | ') | $(@($p.Runs | Where-Object { -not $_.Failed }).Count) |")
 }
-[void][IO.Directory]::CreateDirectory($Out)
-[IO.File]::WriteAllLines((Join-Path $Out "startup.md"), $lines, $utf8)
+[IO.File]::WriteAllLines((Join-Path $resultDir "startup.md"), $lines, $utf8)
 $lines.ToArray()
