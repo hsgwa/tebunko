@@ -91,8 +91,8 @@ function updateIndexingConfirmTotal {
     $d.Ctrl.CloudRememberCheck.IsEnabled = $view.Include
 }
 function initIndexingConfirmLocation {
-    # 確認のダイアログに、インデックスの保存先と注意（共有のときは警告も）を出し、［フォルダを開く］をつなぐ。タブと同じ文言（getIndexLocationView）。
-    # ［フォルダを開く］の結果の文言は、ダイアログの中に出す（モーダルの間は本体のステータスバーが見えにくいため）
+    # 確認のダイアログに、インデックスの保存先と注意（共有のときは警告も）を出し、［保存先を開く］をつなぐ。タブと同じ文言（getIndexLocationView）。
+    # ［保存先を開く］の結果の文言は、ダイアログの中に出す（モーダルの間は本体のステータスバーが見えにくいため）
     param (
         $ctrl  # ダイアログの部品（IndexLocation… と OpenIndexLocationButton）
     )
@@ -758,6 +758,7 @@ function getIndexingScanText {
 $script:indexingTimer = newTimer 1000 { safeQuiet { updateIndexingProgress } }
 
 $ui.IndexFilesButton.Add_Click({ safe { openIndexFilesDialog } })
+$ui.ShowFailedFilesLink.Add_Click({ safe { openIndexFilesDialog } })   # 失敗があるときだけ出るので、いつも「失敗のみ」で開く
 $ui.IndexingButton.Add_Click({ safe { startIndexing } })
 $ui.IndexingStopButton.Add_Click({ safe { stopIndexing } })
 $ui.IndexingResumeButton.Add_Click({ safe { startIndexing } })

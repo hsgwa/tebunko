@@ -56,10 +56,10 @@ Describe "getIndexDetailRowPlan" -Tag Unit {
 Describe "getIndexDetailView（インデックスの詳細）" -Tag Unit {
     BeforeAll {
         function newDetailItem {
-            param ($name = "営業", $enabled = $true, $fileCount = "1,234", $last = "09/30 10:00", $folderStatus = "フォルダがあります", $failed = 2, $pending = 3)
+            param ($name = "営業", $enabled = $true, $fileCount = "1,234", $folderStatus = "フォルダがあります", $failed = 2, $pending = 3)
             return @{
                 Name = $name; Path = "C:\共有\営業部"; Enabled = $enabled; FolderStatus = $folderStatus
-                IndexText = "最新"; IndexLevel = "Ok"; IndexSub = ""; FileCountText = $fileCount; LastIngestedText = $last; FailedCount = $failed; PendingCount = $pending
+                IndexText = "最新"; IndexLevel = "Ok"; IndexSub = ""; FileCountText = $fileCount; FailedCount = $failed; PendingCount = $pending
             }
         }
     }
@@ -103,10 +103,27 @@ Describe "getIndexDetailView（インデックスの詳細）" -Tag Unit {
         $view.Badge.Level | Should -Be $badgeLevel
         $view.Error | Should -Be $error
         if ($error) {
-            $view.ErrorHint | Should -Be "フォルダが移動・削除されたか、ネットワークにつながっていない可能性があります。`nフォルダパスの［変更…］でフォルダを選び直してください。"
+            $view.ErrorHint | Should -Be "フォルダが移動・削除されたか、ネットワークにつながっていない可能性があります。`nパスの［変更…］でフォルダを選び直してください。"
         } else {
             $view.ErrorHint | Should -Be ""
         }
+    }
+
+    It "最新のときだけ、インデックスの箱を隠す（<text>・元のフォルダが無い: <missing>）" -TestCases @(
+        @{ text = "最新"; level = "Ok"; missing = $false; expected = $false }
+        @{ text = "最新"; level = "Ok"; missing = $true; expected = $true }
+        @{ text = "要更新"; level = "Wait"; missing = $false; expected = $true }
+        @{ text = "警告"; level = "Warn"; missing = $false; expected = $true }
+        @{ text = "未作成"; level = "None"; missing = $false; expected = $true }
+        @{ text = "新しい版"; level = "Ng"; missing = $false; expected = $true }
+        @{ text = "更新中"; level = "Run"; missing = $false; expected = $true }
+    ) {
+        param ($text, $level, $missing, $expected)
+        $item = newDetailItem
+        $item.IndexText = $text
+        $item.IndexLevel = $level
+        $item.FolderMissing = $missing
+        (getIndexDetailView @($item)).ShowState | Should -Be $expected
     }
 
     It "フォルダの状態の文の色: <name> は <brush>" -TestCases @(
@@ -208,30 +225,44 @@ Describe "getIndexDetailView（インデックスの詳細）" -Tag Unit {
         $view.Path | Should -Be "C:\共有\営業部"
         $view.Badge.Text | Should -Be "最新"
         $view.Badge.Level | Should -Be "Ok"
-        $view.Updated | Should -Be "最終更新 09/30 10:00"
-        $view.Count | Should -Be "1,234 ファイル"
-        ($view.Rows | ForEach-Object { $_.Label }) -join "," | Should -Be "対象ファイル数,最終更新,うち失敗,うち未取り込み"
-        $view.Rows[0].Value | Should -Be "1,234 ファイル"
-        $view.Rows[2].Value | Should -Be "2 件"
-        $view.Rows[3].Value | Should -Be "3 件"
+        ($view.Rows | ForEach-Object { $_.Label }) -join "," | Should -Be "対象,失敗,未取り込み"
+        $view.Rows[0].Value | Should -Be "1,234"
+        $view.Rows[1].Value | Should -Be "2"
+        $view.Rows[2].Value | Should -Be "3"
     }
 
-    It "<label>: 出せない値は空にするか、言い換える" -TestCases @(
-        @{ label = "まだ更新していない（件数）"; args1 = @{ fileCount = "－"; last = "" }; field = "count"; expected = "まだ更新していません" }
-        @{ label = "まだ更新していない（日時）"; args1 = @{ fileCount = "－"; last = "" }; field = "updated"; expected = "" }
+    It "箱に、一覧の状態の理由を出す: <label>" -TestCases @(
+        @{ label = "失敗がある"; stat = @{ Total = 2000; Done = 500; Pending = 0; Failed = 1500 }; text = "警告"; reason = "1,500 件のファイルを読み取れませんでした。"; link = $true }
+        @{ label = "途中で止まった（失敗もある）"; stat = @{ Total = 2000; Done = 749; Pending = 1250; Failed = 1 }; text = "要更新"; reason = "1,250 件をまだ読み取っていません。［更新］で続けられます。"; link = $false }
+        @{ label = "設定が変わった（残りもある）"; stat = @{ Total = 10; Done = 8; Pending = 2; Failed = 0 }; subfolders = $true; text = "要更新"; reason = "設定が変わりました。［更新］で反映します。"; link = $false }
+        @{ label = "未作成"; stat = $null; text = "未作成"; reason = "まだ更新していません"; link = $false }
+        @{ label = "最新"; stat = @{ Total = 10; Done = 10; Pending = 0; Failed = 0 }; text = "最新"; reason = ""; link = $false }
+        @{ label = "更新中（前回の失敗がある）"; stat = @{ Total = 10; Done = 9; Pending = 0; Failed = 1 }; indexing = $true; text = "更新中"; reason = ""; link = $false }
+        @{ label = "エクスポート中"; stat = @{ Total = 10; Done = 9; Pending = 0; Failed = 1 }; exporting = $true; text = "エクスポート中"; reason = ""; link = $false }
+        @{ label = "古い形式（［すべて更新］の対象外の案内は付けない）"; stat = $null; enabled = $false; state = "Old"; text = "古い形式"; reason = "古い形式です。作り直してください"; link = $false }
+        @{ label = "作り直し中"; stat = $null; state = "Rebuilding"; text = "作り直し中"; reason = "作り直しの途中です。［更新］で続きを作ってください"; link = $false }
+        @{ label = "新しい版"; stat = $null; state = "Newer"; text = "新しい版"; reason = "新しい版の tebunko で作られています"; link = $false }
+        @{ label = "元のフォルダが無い（失敗もある）"; stat = @{ Total = 10; Done = 9; Pending = 0; Failed = 1 }; missing = $true; text = "エラー"; reason = ""; link = $false }
     ) {
-        param ($label, $args1, $field, $expected)
-        $view = getIndexDetailView @(newDetailItem @args1)
-        $actual = switch ($field) {
-            "count" { $view.Count }
-            "updated" { $view.Updated }
+        param ($stat, $text, $reason, $link, $subfolders = $false, $indexing = $false, $exporting = $false, $enabled = $true, $state = "", $missing = $false)
+        $format = switch ($state) {
+            "Old" { @{ State = ${indexStateOld}; Message = ${indexRebuildMessage} } }
+            "Rebuilding" { @{ State = ${indexStateRebuilding}; Message = ${indexRebuildingMessage} } }
+            "Newer" { @{ State = ${indexStateNewer}; Message = ${indexNewerMessage} } }
         }
-        $actual | Should -Be $expected
+        # 一覧の行の文言（getIndexRowView）をそのまま渡し、状態の名前がずれたら気付けるようにする
+        $row = getIndexRowView $stat $indexing $enabled -1.0 $true $exporting $format $subfolders
+        $item = newDetailItem -failed $(if ($stat) { $stat.Failed } else { 0 }) -pending $(if ($stat) { $stat.Pending } else { 0 })
+        $item.IndexText = $row.Text; $item.IndexLevel = $row.Level; $item.IndexSub = $row.Sub; $item.IndexToolTip = $row.ToolTip
+        $item.FolderMissing = $missing
+        $view = getIndexDetailView @($item)
+        $view.Badge.Text | Should -Be $text
+        $view.Reason | Should -Be $reason
+        $view.ShowFailed | Should -Be $link
     }
 
     It "<label>: 行の鍵（RowsKey）" -TestCases @(
         @{ label = "値が変わると変わる"; changed = @{ fileCount = "99" } }
-        @{ label = "日時が変わると変わる"; changed = @{ last = "" } }
         @{ label = "フォルダの状態が変わると変わる"; changed = @{ folderStatus = "" } }
         @{ label = "失敗の件数が変わると変わる"; changed = @{ failed = 5 } }
         @{ label = "未取り込みの件数が変わると変わる"; changed = @{ pending = 9 } }
@@ -256,15 +287,15 @@ Describe "getIndexDetailView（取り込む拡張子の行）" -Tag Unit {
 
     It "<name>" -TestCases @(
         @{ name = "既定（全部取り込む・控え無し）"; excludes = @(); ingested = @(); entry = $null; editable = $true
-           summary = "すべて取り込み"; caption = ""; stale = $false; enabled = $true; source = "none" }
+           summary = "すべて"; caption = ""; stale = $false; enabled = $true; source = "none" }
         @{ name = "前回の控えあり"; excludes = @(); ingested = @(); entry = @{ Time = "2024/10/14 15:30"; Counts = @{ ".txt" = 3 } }; editable = $true
-           summary = "すべて取り込み"; caption = ""; stale = $false; enabled = $true; source = "previous" }
+           summary = "すべて"; caption = ""; stale = $false; enabled = $true; source = "previous" }
         @{ name = "外して、前回は全部取り込んだ（キー無し）→ 差あり"; excludes = @(".log"); ingested = $null; entry = $null; editable = $true
            summary = "対象外あり"; caption = ""; stale = $true; enabled = $true; source = "none" }
         @{ name = "前回と同じ外し方なら差なし"; excludes = @(".log"); ingested = @(".LOG"); entry = $null; editable = $true
            summary = "対象外あり"; caption = ""; stale = $false; enabled = $true; source = "none" }
         @{ name = "更新中は［変更…］を押せない"; excludes = @(); ingested = @(); entry = $null; editable = $false
-           summary = "すべて取り込み"; caption = ""; stale = $false; enabled = $false; source = "none" }
+           summary = "すべて"; caption = ""; stale = $false; enabled = $false; source = "none" }
     ) {
         param ($name, $excludes, $ingested, $entry, $editable, $summary, $caption, $stale, $enabled, $source)
         $item = @{ Name = "営業"; Path = "C:\共有\営業部"; TextExcludes = $excludes; TextExcludesIngested = $ingested; TextCountsEntry = $entry; TextExtEditable = $editable }
@@ -277,7 +308,7 @@ Describe "getIndexDetailView（取り込む拡張子の行）" -Tag Unit {
     }
 }
 
-Describe "getIndexDetailEditDecision（詳細の名前・フォルダパスの欄の確定）" -Tag Unit {
+Describe "getIndexDetailEditDecision（詳細の名前・パスの欄の確定）" -Tag Unit {
     BeforeAll {
         $script:items = @((newItem "売上" "C:\data\売上"), (newItem "見積" "C:\data\見積"))
         $script:item = $script:items[0]
@@ -361,16 +392,15 @@ Describe "getIndexFilesDialogTitle / getIndexFilesLoadingText（ファイルの�
     }
 }
 
-Describe "getIndexDetailInfoRows（インデックス情報の行）" -Tag Unit {
-    It "<label>" -TestCases @(
-        @{ label = "取り込んだ件数があれば、失敗・未取り込みの行も出す"; has = $true; labels = "対象ファイル数,最終更新,うち失敗,うち未取り込み" }
-        @{ label = "まだ取り込んでいなければ、2 行だけ"; has = $false; labels = "対象ファイル数,最終更新" }
+Describe "getIndexDetailInfoRows（ファイルの欄の行）" -Tag Unit {
+    It "ファイルの欄は、対象・失敗・未取り込みだけを出す（<label>）" -TestCases @(
+        @{ label = "取り込んだ件数がある"; has = $true; expected = "対象=1,234/失敗=1/未取り込み=1,000" }
+        @{ label = "まだ取り込んでいなければ、対象だけ"; has = $false; expected = "対象=－" }
     ) {
-        param ($label, $has, $labels)
-        $item = @{ FileCountText = "10"; LastIngestedText = ""; FailedCount = 1; PendingCount = 0 }
+        param ($label, $has, $expected)
+        $item = @{ FileCountText = "1,234"; LastIngestedText = "09/30 10:00"; FailedCount = 1; PendingCount = 1000 }
         $rows = getIndexDetailInfoRows $item $has
-        ($rows | ForEach-Object { $_.Label }) -join "," | Should -Be $labels
-        $rows[1].Value | Should -Be "－"
+        ($rows | ForEach-Object { "$($_.Label)=$($_.Value)" }) -join "/" | Should -Be $expected
     }
 }
 

@@ -75,16 +75,16 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             selectGui $row
             waitGui $S "詳細の見出し（営業）" ${guiDefaultTimeout} { (& $detailTitle) -eq "営業 - 詳細" } | Out-Null
 
-            # 窓を低くしても、詳細を縦にスクロールして、一番下の「インデックス」の箱の件数まで届く（使えない理由と手順の出し分けは、判断層の単体テストで確かめる）
+            # 窓を低くしても、詳細を縦にスクロールして、一番下の「インデックス」の箱の文まで届く（使えない理由と手順の出し分けは、判断層の単体テストで確かめる）
             setGuiStep $S "詳細のスクロール"
             resizeGuiWindow $S 1024 600
             [math]::Round($S.Window.Current.BoundingRectangle.Width) | Should -BeGreaterThan 1000
             [math]::Round($S.Window.Current.BoundingRectangle.Width) | Should -BeLessThan 1100
-            $countText = waitGuiById $S $S.Window "IndexDetailCount"
+            $reasonText = waitGuiById $S $S.Window "IndexDetailReason"
             $scrollItem = $null
-            if ($countText.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scrollItem)) { $scrollItem.ScrollIntoView() }
-            waitGui $S "件数までスクロールで届く" ${guiDefaultTimeout} {
-                $rect = (findGui $S.Window -Id "IndexDetailCount").Current.BoundingRectangle
+            if ($reasonText.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scrollItem)) { $scrollItem.ScrollIntoView() }
+            waitGui $S "箱の文までスクロールで届く" ${guiDefaultTimeout} {
+                $rect = (findGui $S.Window -Id "IndexDetailReason").Current.BoundingRectangle
                 $rect.Bottom -le $S.Window.Current.BoundingRectangle.Bottom
             } | Out-Null
             resizeGuiWindow $S 1280 800
@@ -107,24 +107,24 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             $row = @(getGuiGridRows (findGui $S.Window -Id "IndexGrid"))[0]
             selectGui $row
 
-            # 詳細のフォルダパスの［変更…］: キャンセルすると変わらず、別のフォルダを選ぶとその場で変わる（欄に入力して確定したときと同じ道）
-            setGuiStep $S "詳細のフォルダパスの［変更…］→ OS のフォルダ選択（キャンセル）"
+            # 詳細のパスの［変更…］: キャンセルすると変わらず、別のフォルダを選ぶとその場で変わる（欄に入力して確定したときと同じ道）
+            setGuiStep $S "詳細のパスの［変更…］→ OS のフォルダ選択（キャンセル）"
             $pathText = { getGuiValue (findGui $S.Window -Id "IndexDetailPath") }
             (findGui $S.Window -Id "IndexDetailPathButton").Current.IsEnabled | Should -BeTrue
             & $pathText | Should -Be $script:source
             clickGui $S $S.Window "IndexDetailPathButton" "詳細の［変更…］"
             useGuiFolderPicker $S
             & $pathText | Should -Be $script:source
-            setGuiStep $S "詳細のフォルダパスの［変更…］→ OS のフォルダ選択（別のフォルダ）"
+            setGuiStep $S "詳細のパスの［変更…］→ OS のフォルダ選択（別のフォルダ）"
             $moved = Join-Path (Split-Path -Parent $script:source) "移動先"
             New-Item -ItemType Directory -Path $moved -Force | Out-Null
             clickGui $S $S.Window "IndexDetailPathButton" "詳細の［変更…］"
             useGuiFolderPicker $S $moved
-            waitGui $S "フォルダパスが変わる" ${guiDefaultTimeout} { (& $pathText) -eq $moved } | Out-Null
-            setGuiStep $S "詳細のフォルダパスの［変更…］→ 元のフォルダへ戻す"
+            waitGui $S "パスが変わる" ${guiDefaultTimeout} { (& $pathText) -eq $moved } | Out-Null
+            setGuiStep $S "詳細のパスの［変更…］→ 元のフォルダへ戻す"
             clickGui $S $S.Window "IndexDetailPathButton" "詳細の［変更…］"
             useGuiFolderPicker $S $script:source
-            waitGui $S "フォルダパスが元に戻る" ${guiDefaultTimeout} { (& $pathText) -eq $script:source } | Out-Null
+            waitGui $S "パスが元に戻る" ${guiDefaultTimeout} { (& $pathText) -eq $script:source } | Out-Null
 
             (findGui $S.Window -Id "IndexDetailPathButton").Current.Name | Should -Be "フォルダの場所を変える"
             # チェックは、保存しないその場の選び。初めは付いておらず、付けても設定は書き換わず、［すべて更新］の可否も変わらない（#16）
@@ -149,7 +149,7 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             setGuiStep $S "［すべて更新］→ 確認で［キャンセル］"
             clickGui $S $S.Window "IndexingButton" "［すべて更新］"
             $confirm = waitGuiWindow $S "取り込みの確認のダイアログ" -Id "StartButton" -Timeout ${guiIndexTimeout}
-            # 確認のダイアログと［インデックス管理］に、インデックスの保存先（ワークスペース）が出る。ローカルなので共有の警告は出ない（［フォルダを開く］は押さない）
+            # 確認のダイアログと［インデックス管理］に、インデックスの保存先（ワークスペース）が出る。ローカルなので共有の警告は出ない（［保存先を開く］は押さない）
             $confirmTexts = @(getGuiTexts $confirm) -join "`n"
             $confirmTexts | Should -BeLike "*インデックスの保存先*$($script:tool.Work)*"
             $confirmTexts | Should -Not -BeLike "*共有フォルダを選択しています*"
@@ -177,13 +177,14 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             setGuiStep $S "取り込みの完了・失敗したファイルの一覧"
             waitGui $S "取り込みの完了（集約ファイルができ、失敗 1 件が出る）" ${guiIndexTimeout} {
                 (getGuiText (findGui $S.Window -Id "IndexFooterFiles")) -like "合計: [1-9]*" -and
-                    ((getGuiTexts $S.Window) -join "`n") -like "*うち失敗*1 件*" -and
+                    ((getGuiTexts $S.Window) -join "`n") -match "(?m)^失敗\r?\n1\r?$" -and
                     (findGui $S.Window -Id "IndexingButton").Current.IsEnabled
             } | Out-Null
             $S.Timing["取り込み"] = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
-            # 失敗があれば、入口は［ファイルの一覧］だけで、それが「失敗のみ」で開く（失敗の入口の行は無い）
-            findGui $S.Window -Id "ShowFailedFilesButton" | Should -BeNullOrEmpty
-            clickGui $S $S.Window "IndexFilesButton" "詳細の［ファイルの一覧］（失敗あり）"
+            # 詳細の「インデックス」の箱に理由が出て、［失敗したファイルを見る］が「失敗のみ」で開く。［すべて更新］の下には何も出さない
+            getGuiText (findGui $S.Window -Id "IndexDetailReason") | Should -Be "1 件のファイルを読み取れませんでした。"
+            testGuiVisible (findGui $S.Window -Id "IndexingHint") | Should -BeFalse
+            clickGui $S $S.Window "ShowFailedFilesLink" "箱の［失敗したファイルを見る］"
             $filesDialog = waitGuiWindow $S "取り込んだファイルの一覧のダイアログ（失敗のみ）" -Id "IndexFilesGrid"
             waitGui $S "失敗のみの一覧が出る" ${guiDefaultTimeout} {
                 (getGuiText (findGui $filesDialog -Id "IndexFilesHeading")) -like "ファイル * 件*" -and
@@ -196,6 +197,8 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             $failedCells = @(getGuiRowTexts $failedOnly[0])
             $failedCells.Count | Should -BeGreaterOrEqual 4
             $failedCells[$failedCells.Count - 1] | Should -Not -BeNullOrEmpty -Because "失敗の行に原因の文がある"
+            $cellTexts = @(findAllGui $failedOnly[0] -Type Text)
+            $cellTexts[$cellTexts.Count - 1].Current.BoundingRectangle.Height | Should -BeGreaterThan ($cellTexts[0].Current.BoundingRectangle.Height * 1.8) -Because "長い原因は「…」で切らず、折り返して 2 行以上になる（1 行のファイル名と比べる）"
             (getGuiTexts $filesDialog) | Should -Contain "原因"
             testGuiVisible (findGui $filesDialog -Id "IndexFilesEmptyText") | Should -BeFalse
             clickGui $S $filesDialog "IndexFilesCloseButton" "［閉じる］"
@@ -212,10 +215,10 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
 
             # ［ファイルの一覧］: 取り込んだファイルが並び、失敗したものが分かる。［閉じる］で閉じる
             setGuiStep $S "［ファイルの一覧］"
-            # 入口は右の列「インデックス情報」の見出しの右端（見本どおり。窓の右半分にあり、情報の欄に「うち失敗」「うち未取り込み」が出る）
+            # 入口は右の列「ファイル」の見出しの右端（窓の右半分にあり、その下に「失敗」「未取り込み」の件数が出る）
             $winRect = $S.Window.Current.BoundingRectangle
             (findGui $S.Window -Id "IndexFilesButton").Current.BoundingRectangle.Left | Should -BeGreaterThan ($winRect.Left + $winRect.Width / 2)
-            (getGuiTexts $S.Window) -join "`n" | Should -BeLike "*うち失敗*うち未取り込み*"
+            (getGuiTexts $S.Window) -join "`n" | Should -BeLike "*`n対象`n*`n失敗`n1`n未取り込み`n*"
             clickGui $S $S.Window "IndexFilesButton" "詳細の［ファイルの一覧］"
             # 別窓のダイアログ（詳細欄の下に開いて、スクロールしないと見えない形ではない）。題は「<インデックス名> のファイル」
             $filesDialog = waitGuiWindow $S "取り込んだファイルの一覧のダイアログ" -Id "IndexFilesGrid"
@@ -354,7 +357,7 @@ Describe "S2 詳細の『サブフォルダを含める』" -Tag Gui {
     }
 }
 
-Describe "S2 詳細の『取り込み対象の拡張子』" -Tag Gui {
+Describe "S2 詳細の『対象の拡張子』" -Tag Gui {
     BeforeAll {
         $script:envBefore = getGuiEnvSnapshot
         $script:tool = newGuiTool $TestDrive
@@ -377,32 +380,34 @@ Describe "S2 詳細の『取り込み対象の拡張子』" -Tag Gui {
             $rowTexts = { (getGuiRowTexts @(getGuiGridRows (findGui $S.Window -Id "IndexGrid"))[0]) -join " " }
             (& $rowTexts) | Should -Not -BeLike "*要更新*"
 
-            setGuiStep $S "行を選ぶ（詳細の『取り込み対象の拡張子』は全部取り込む）"
+            setGuiStep $S "行を選ぶ（詳細の『対象の拡張子』は全部取り込む）"
             selectGui @(getGuiGridRows (findGui $S.Window -Id "IndexGrid"))[0]
             waitGui $S "詳細の見出し（営業）" ${guiDefaultTimeout} { (getGuiText (findGui $S.Window -Id "IndexDetailTitle")) -eq "営業 - 詳細" } | Out-Null
-            (getGuiText (findGui $S.Window -Id "IndexDetailTextExtSummary")) | Should -Be "すべて取り込み"
+            (getGuiText (findGui $S.Window -Id "IndexDetailTextExtSummary")) | Should -Be "すべて"
+            testGuiVisible (findGui $S.Window -Id "IndexDetailBadgeText") | Should -BeFalse -Because "最新の行では「インデックス」の箱を出さない"
             $change = findGui $S.Window -Id "ChangeIndexTextExtensionsButton"
             $change.Current.IsEnabled | Should -BeTrue
 
             setGuiStep $S "［変更…］で .log を外す → 設定に indexExtensionExcludes・［要更新］"
             invokeGui $S $change "［変更…］" -NoWait
-            $dialog = waitGuiWindow $S "取り込み対象の拡張子のダイアログ" -Id "TextExtOkButton"
+            $dialog = waitGuiWindow $S "対象の拡張子のダイアログ" -Id "TextExtOkButton"
             toggleGui (findGui $dialog -Name ".log" -Type CheckBox)
             invokeGui $S (findGui $dialog -Id "TextExtOkButton") "［OK］"
             waitGui $S "設定に .log が書かれる" ${guiDefaultTimeout} { @((readGuiConfig $script:tool).indexExtensionExcludes."営業") -contains ".log" } | Out-Null
             waitGui $S "一覧の行に［要更新］が出る" ${guiDefaultTimeout} { (& $rowTexts) -like "*要更新*" } | Out-Null
             (getGuiText (findGui $S.Window -Id "IndexDetailTextExtSummary")) | Should -Be "対象外あり"
+            waitGui $S "要更新になると「インデックス」の箱が出る" ${guiDefaultTimeout} { $badge = findGui $S.Window -Id "IndexDetailBadgeText"; (testGuiVisible $badge) -and (getGuiText $badge) -eq "要更新" } | Out-Null
 
             setGuiStep $S "もう一度開いて .log を戻す → 設定から消え、［要更新］が外れる"
             invokeGui $S (findGui $S.Window -Id "ChangeIndexTextExtensionsButton") "［変更…］" -NoWait
-            $dialog = waitGuiWindow $S "取り込み対象の拡張子のダイアログ" -Id "TextExtOkButton"
+            $dialog = waitGuiWindow $S "対象の拡張子のダイアログ" -Id "TextExtOkButton"
             toggleGui (findGui $dialog -Name ".log" -Type CheckBox)
             invokeGui $S (findGui $dialog -Id "TextExtOkButton") "［OK］"
             waitGui $S "設定から .log が消える" ${guiDefaultTimeout} { @((readGuiConfig $script:tool).indexExtensionExcludes."営業") -notcontains ".log" } | Out-Null
             waitGui $S "［要更新］が消える" ${guiDefaultTimeout} { (& $rowTexts) -notlike "*要更新*" } | Out-Null
             setGuiStep $S "［変更…］で見出し『Excel』を押す → .xlsx などが全部外れる"
             invokeGui $S (findGui $S.Window -Id "ChangeIndexTextExtensionsButton") "［変更…］" -NoWait
-            $dialog = waitGuiWindow $S "取り込み対象の拡張子のダイアログ" -Id "TextExtOkButton"
+            $dialog = waitGuiWindow $S "対象の拡張子のダイアログ" -Id "TextExtOkButton"
             $heading = findGui $dialog -Id "TextExtGroup_Excel" -Type CheckBox
             getGuiToggleState $heading | Should -Be "On"
             toggleGui $heading
@@ -415,7 +420,7 @@ Describe "S2 詳細の『取り込み対象の拡張子』" -Tag Gui {
 
             setGuiStep $S "もう一度開いて .xlsx だけ戻す → 見出しは一部。見出しを押すと全部戻り、設定から消える"
             invokeGui $S (findGui $S.Window -Id "ChangeIndexTextExtensionsButton") "［変更…］" -NoWait
-            $dialog = waitGuiWindow $S "取り込み対象の拡張子のダイアログ" -Id "TextExtOkButton"
+            $dialog = waitGuiWindow $S "対象の拡張子のダイアログ" -Id "TextExtOkButton"
             toggleGui (findGui $dialog -Name ".xlsx" -Type CheckBox)
             waitGui $S "見出しが一部になる" ${guiDefaultTimeout} { (getGuiToggleState (findGui $dialog -Id "TextExtGroup_Excel" -Type CheckBox)) -eq "Indeterminate" } | Out-Null
             toggleGui (findGui $dialog -Id "TextExtGroup_Excel" -Type CheckBox)
@@ -467,7 +472,7 @@ Describe "S3 作成中の操作" -Tag Gui {
             selectGui $row
             waitGui $S "詳細に進み具合の棒が出る" ${guiDefaultTimeout} { findGui $S.Window -Id "IndexingProgressBar" } | Out-Null
             (findGui $S.Window -Id "IndexDetailSubfolders").Current.IsEnabled | Should -BeFalse -Because "更新中は『サブフォルダを含める』が押せない"
-            (findGui $S.Window -Id "ChangeIndexTextExtensionsButton").Current.IsEnabled | Should -BeFalse -Because "更新中は『取り込み対象の拡張子』の［変更…］が押せない"
+            (findGui $S.Window -Id "ChangeIndexTextExtensionsButton").Current.IsEnabled | Should -BeFalse -Because "更新中は『対象の拡張子』の［変更…］が押せない"
             waitGui $S "行に［中止］が出る" ${guiDefaultTimeout} { findGui $row -Id "IndexRowStopButton" } | Out-Null
 
             # ［エクスポート…］［削除…］［インポート…］は［アクション ▾］のメニューの中。開いて、押せないことを確かめてから Esc で閉じる
@@ -521,7 +526,7 @@ Describe "S3 作成中の操作" -Tag Gui {
             $b.Current.Name | Should -Be "すべて更新"
 
             # 取り込みが止まると、また押せる（#20）
-            setGuiStep $S "止まった後の［＋ フォルダを追加］・詳細の名前とフォルダパスの欄・［削除］"
+            setGuiStep $S "止まった後の［＋ フォルダを追加］・詳細の名前とパスの欄・［削除］"
             (findGui $S.Window -Id "NewIndexButton").Current.IsEnabled | Should -BeTrue
             closeGui $S
         }

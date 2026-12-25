@@ -45,7 +45,7 @@ $script:indexListEmpty = $null  # 前回の updateIndexListView で一覧が空�
 $script:indexDetailRowRestore = $null  # 空で畳む前の詳細の行の高さ（境目で変えた高さも含む）
 $script:savedTargets = $null  # 最後に読み込み・保存したインデックス一覧（getTargetsKey）。ほかでの変更の検出に使う
 $script:settingsStamp = $null  # 最後に読み込み・保存したときの設定ファイルの更新の印（getFileStamp）。窓の前面復帰で、変わったときだけ読み直すのに使う
-$script:detailEditItem = $null   # 詳細の名前・フォルダパスの欄で直している行（updateIndexDetailPanel が置く）
+$script:detailEditItem = $null   # 詳細の名前・パスの欄で直している行（updateIndexDetailPanel が置く）
 $script:indexingSession = $null  # 実行中のインデックス作成（IndexingSession。終わって片づけたら $null）
 $script:indexingOnlyNames = @()  # 今の回が選んだものだけのときの、インデックス名（空なら全部）
 $script:indexingStart = $null
@@ -611,7 +611,7 @@ function openIndexSourceFolder {
     }.GetNewClosure() (getWorkspaceJobQueue $path)
 }
 
-$script:indexLocationRequest = [ref]0  # 保存先の［フォルダを開く］の確かめの依頼の番号（openIndexSourceFolder と同じ理由で [ref] のまま閉じ込める）
+$script:indexLocationRequest = [ref]0  # ［保存先を開く］の確かめの依頼の番号（openIndexSourceFolder と同じ理由で [ref] のまま閉じ込める）
 
 function updateIndexLocationView {
     # ［インデックス管理］の保存先の行（ワークスペースのフォルダ。共有のときは警告も）を、今のワークスペースに合わせる。
@@ -647,7 +647,7 @@ function applyIndexLocationState {
 }
 
 function openIndexLocation {
-    # 保存先（ワークスペースのフォルダ）をエクスプローラーで開く。タブと確認のダイアログの［フォルダを開く］の共通の入口。
+    # 保存先（ワークスペースのフォルダ）をエクスプローラーで開く。タブと確認のダイアログの［保存先を開く］の共通の入口。
     # 無い・つながらない・開けないときの文言は showMessage（文字を受け取る処理）に渡す。
     # ネットワークにあれば裏のスレッドで確かめ、画面のスレッドは待たない
     param (

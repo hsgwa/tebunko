@@ -123,7 +123,7 @@ Describe "詳細の部品の可否と状態" -Tag Unit {
         resetDetailEdit
     }
 
-    It "setIndexDetailEditable は、名前・フォルダパスの欄とサブフォルダの可否と状態を同じ値にする（<enabled>）" -TestCases @(
+    It "setIndexDetailEditable は、名前・パスの欄とサブフォルダの可否と状態を同じ値にする（<enabled>）" -TestCases @(
         @{ enabled = $false }
         @{ enabled = $true }
     ) {
