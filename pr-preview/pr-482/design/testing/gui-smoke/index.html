@@ -4590,7 +4590,7 @@
 <td>S14 高速化モジュールの知らせ</td>
 <td><code>native_status</code></td>
 <td>DLL を置いていない写し と、<code>build.ps1</code> でビルドした後に C# のソースを 1 行書き足した（版の印が違う）写し</td>
-<td>DLL なし: 起動 → 読み込みが終わっても、ステータスバーの右の知らせ（<code>NativeStatusText</code>）が見えない → 閉じる。DLL が古い: 起動 → 知らせ <code>高速化モジュール: 無効（再ビルドが必要）</code> が見える → <code>gui_error_log.txt</code> に理由（<code>stale</code>）が書かれる → 「バージョン情報」の高速化モジュールの行に <code>無効（再ビルドが必要）</code> → 閉じる</td>
+<td>DLL なし: 起動 → 読み込みが終わっても、ステータスバーの右の知らせ（<code>NativeStatusText</code>）が見えない → 閉じる。DLL が古い: 起動 → 知らせ <code>高速化モジュール: 無効（版の不一致）</code> が見える → <code>gui_error_log.txt</code> に理由（<code>stale</code>）が書かれる → 「バージョン情報」の高速化モジュールの行に <code>無効（版の不一致）</code> → 閉じる</td>
 </tr>
 </tbody>
 </table>

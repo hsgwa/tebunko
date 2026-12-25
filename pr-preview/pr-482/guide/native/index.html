@@ -4845,7 +4845,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 <ul>
 <li><strong>zip 版</strong>: 新しい zip を別のフォルダに展開し、ビルドし直して配ります（<a href="../update-uninstall/#zip-版">更新とアンインストール</a>）。前の版の DLL を新しいフォルダに写しても、版の印が合わないので使われません。</li>
 <li><strong>インストーラー版</strong>: 新しい版でインストーラーを作り直して配ります。</li>
-<li>前の版の DLL を新しい版のフォルダに置くと、DLL が古いので、ステータスバーに「高速化モジュール: 無効（再ビルドが必要）」と出ます（PowerShell だけで動きます）。</li>
+<li>前の版の DLL を新しい版のフォルダに置くと、DLL が古いので、ステータスバーに「高速化モジュール: 無効（版の不一致）」と出ます（PowerShell だけで動きます）。</li>
 </ul>
 <h2 id="配った-dll-を確かめる">配った DLL を確かめる<a class="headerlink" href="#配った-dll-を確かめる" title="Permanent link">&para;</a></h2>
 <p>社内に配った DLL が、管理者がビルドしたものと同じかは、ビルドのときに控えた <code>DLL の SHA-256</code> と比べて確かめます。たとえば、インストーラー版で入れた PC（既定のインストール先）では次のようにします。</p>
@@ -4864,9 +4864,9 @@ DLL の SHA-256: &lt;64 文字&gt;
 </thead>
 <tbody>
 <tr>
-<td><code>再ビルドが必要</code></td>
+<td><code>版の不一致</code></td>
 <td>DLL が、今のソースと別の版（<code>stale</code>。別の版の DLL を置いた・新しい版を前のフォルダに重ねて展開した）。DLL の口の版がツールと合わない（<code>contract</code>）</td>
-<td>tebunko をすべて閉じて、公式の配布物を新しいフォルダに展開し直します。自分でビルドしているなら、<code>build.ps1</code> でビルドし直します</td>
+<td>tebunko をすべて閉じて、公式の zip は新しいフォルダに展開し直し、インストーラーは実行し直します。自分でビルドしているなら、<code>build.ps1</code> でビルドし直します</td>
 </tr>
 <tr>
 <td><code>Windows がブロック</code></td>
@@ -4876,7 +4876,7 @@ DLL の SHA-256: &lt;64 文字&gt;
 <tr>
 <td><code>読み込みエラー</code></td>
 <td>そのほかの理由で読み込めない（<code>load-failed</code>）。DLL が壊れている、<code>\\localhost\共有</code> に置いている、など</td>
-<td>配布物を展開し直すか、ビルドし直します。直らなければ、記録の「詳細」を添えて報告してください</td>
+<td>上の <code>版の不一致</code> と同じように、入れ直すかビルドし直します。直らなければ、記録の「詳細」を添えて報告してください</td>
 </tr>
 <tr>
 <td><code>ソースファイルなし</code></td>
