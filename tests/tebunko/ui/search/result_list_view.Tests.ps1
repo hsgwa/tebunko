@@ -582,15 +582,16 @@ Describe "getNoHitText" -Tag Unit {
     }
 }
 
-Describe "getNextSortDirection・testSortStateActive" -Tag Unit {
+Describe "getNextSortState・testSortStateActive" -Tag Unit {
     It "<name>" -TestCases @(
-        @{ name = "並べ替えていないとき、どの項目も昇順"; state = $null; property = "Book"; descending = $false }
-        @{ name = "同じ項目の昇順の次は降順"; state = @{ Property = "Book"; Descending = $false }; property = "Book"; descending = $true }
-        @{ name = "同じ項目の降順の次は昇順"; state = @{ Property = "Book"; Descending = $true }; property = "Book"; descending = $false }
-        @{ name = "別の項目は、今が降順でも昇順"; state = @{ Property = "Book"; Descending = $true }; property = "Line"; descending = $false }
-        @{ name = "別の項目は、今が昇順でも昇順"; state = @{ Property = "Book"; Descending = $false }; property = "Line"; descending = $false }
+        @{ name = "並べ替えていないとき、どの項目も昇順"; state = $null; property = "Book"; expected = "Book:False" }
+        @{ name = "同じ項目の昇順の次は降順"; state = @{ Property = "Book"; Descending = $false }; property = "Book"; expected = "Book:True" }
+        @{ name = "同じ項目の降順の次は、並べ替えない"; state = @{ Property = "Book"; Descending = $true }; property = "Book"; expected = "" }
+        @{ name = "別の項目は、今が降順でも昇順"; state = @{ Property = "Book"; Descending = $true }; property = "Line"; expected = "Line:False" }
+        @{ name = "別の項目は、今が昇順でも昇順"; state = @{ Property = "Book"; Descending = $false }; property = "Line"; expected = "Line:False" }
     ) {
-        getNextSortDirection $state $property | Should -Be $descending
+        $next = getNextSortState $state $property
+        $(if ($null -eq $next) { "" } else { "$($next.Property):$($next.Descending)" }) | Should -Be $expected
     }
 
     It "<name>" -TestCases @(
