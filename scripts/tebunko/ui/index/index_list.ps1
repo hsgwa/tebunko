@@ -11,10 +11,6 @@ function getTargetsKey {
 
 $script:targetItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
 $ui.IndexGrid.ItemsSource = $script:targetItems
-# 1 件も無いときの［＋ フォルダを追加］。名前の一覧（shell\regions.ps1）に足さず、読み込んだ中身から取る（件数の帯は窓の下のステータスバーにある）
-foreach ($footerName in @("IndexEmptyAddButton")) {
-    $ui[$footerName] = $ui.IndexListHost.Content.FindName($footerName)
-}
 $script:loadingTargets = $false
 $script:targetsLoadRequest = @{ Value = 0 }  # 一覧の読み込みの依頼番号（新しい依頼が出たら、前の依頼の結果は捨てる）
 $script:leftoverIndexes = @()  # ワークスペースに残っているインデックスの「名前と前回のフォルダの組」（getWorkspaceIndexFolders）。名前を付ける入口が使う
@@ -766,10 +762,22 @@ function toggleAllIndexRows {
     writeTrace "target" $workspace.TraceDir
 }
 
+function getIndexCounts {
+    # 登録したフォルダの数と、検索できる本文インデックスのファイルの数（まだ数えていなければ $null）。枠の updateEmptyState が使う
+    return @{
+        Folders = $script:targetItems.Count
+        Searchable = if ($script:indexSummary) { [int]$script:indexSummary["Count"] } else { $null }
+    }
+}
+
 function updateIndexListView {
     $empty = ($script:targetItems.Count -eq 0)
-    $ui.IndexGridPlaceholder.Visibility = if ($empty) { "Visible" } else { "Collapsed" }
-    # 1 件も無いときは、詳細と境目を出さず、案内を画面の中央に出す
+    # 1 件も無いときは、頭の行・表・境目・詳細を出さず、空の画面だけを出す。
+    # インデックス名を割り当てている間は、登録があっても一覧が一時的に空になるので、空の画面は出さない
+    $showEmpty = $empty -and !(testJobFlag "Naming")
+    $ui.IndexGridPlaceholder.Visibility = if ($showEmpty) { "Visible" } else { "Collapsed" }
+    $ui.IndexListHeader.Visibility = if ($showEmpty) { "Collapsed" } else { "Visible" }
+    $ui.IndexListTable.Visibility = $ui.IndexListHeader.Visibility
     $ui.IndexDetailHost.Visibility = if ($empty) { "Collapsed" } else { "Visible" }
     $ui.IndexSplitter.Visibility = if ($empty) { "Collapsed" } else { "Visible" }
     # 詳細の行の高さは、空かどうかが変わったときだけ動かす（選択を変えるたびに入れ直すと、境目で変えた高さが戻る）。
@@ -792,6 +800,7 @@ function updateIndexListView {
     updateIndexSelectionView $checkedItems
     updateIndexingButton $checkedItems
     updateIndexDetailPanel $checkedItems
+    updateEmptyState
 }
 
 function testIndexOperable {

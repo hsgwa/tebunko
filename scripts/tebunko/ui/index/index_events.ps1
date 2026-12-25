@@ -6,7 +6,6 @@ $ui.StatusColumnHeader.ToolTip = (getIndexStatusHelpText) -join "`n"
 $script:indexingBannerTimer = newTimer 8000 { safeQuiet { closeIndexingBanner } }
 $ui.IndexingBannerClose.Add_Click({ safe { closeIndexingBanner } })
 $ui.NewIndexButton.Add_Click({ safe { newIndex } })
-$ui.IndexEmptyAddButton.Add_Click({ safe { newIndex } })
 # 詳細の名前・フォルダパスの欄: Enter か欄から出たときに確定、Esc で取り消す（確かめと反映は commitIndexDetailEdit）
 foreach ($editBox in @($ui.IndexDetailName, $ui.IndexDetailPath)) {
     $editBox.Add_KeyDown({
@@ -140,12 +139,7 @@ $ui.IndexGrid.Add_KeyDown({
     }
 })
 $ui.IndexGrid.Add_PreviewDragOver({ onFolderDragOver @args })
-$ui.IndexGrid.Add_PreviewDrop({
-    param ($sender, $e)
-    safe {
-        foreach ($folder in (getDroppedFolders $e)) {
-            addIndexForFolder $folder
-        }
-    }
-    $e.Handled = $true
-})
+# 1 件も無いときは表を隠しているので、空の画面でもフォルダのドロップを受ける
+$ui.IndexGridPlaceholder.Add_PreviewDragOver({ param ($sender, $e) safe { onFolderDragOver $sender $e } })
+$ui.IndexGridPlaceholder.Add_PreviewDrop({ param ($sender, $e) safe { addDroppedFolders $e } })
+$ui.IndexGrid.Add_PreviewDrop({ param ($sender, $e) safe { addDroppedFolders $e } })

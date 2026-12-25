@@ -48,7 +48,7 @@ Describe "状態（`$script:）は、持ち主のファイルだけが触る" -T
         $refs = @(findGuiNonOwnerStateRefs (getStructure))
         $byName = @($refs | Group-Object { $_.Name } | ForEach-Object { "$($_.Name)=$(($_.Group | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum)" })
         $total = ($refs | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
-        $total | Should -Be 212 -Because (getBaselineReason "状態は、作ったファイル（持ち主）の関数を通して読み書きする" $byName)
+        $total | Should -Be 209 -Because (getBaselineReason "状態は、作ったファイル（持ち主）の関数を通して読み書きする" $byName)
     }
 
     It "持ち主のファイルが 2 つ以上ある状態が無い" {
@@ -105,7 +105,7 @@ Describe "失敗の扱い" -Tag Meta {
 
     It "守りの外にも文があるハンドラを増やさない" {
         $handlers = @(findGuiPartlyGuardedHandlers (getStructure))
-        $handlers.Count | Should -Be 23 -Because (getBaselineReason "ハンドラの本体は、全部の文を safe の中に書く" $handlers)
+        $handlers.Count | Should -Be 22 -Because (getBaselineReason "ハンドラの本体は、全部の文を safe の中に書く" $handlers)
     }
 
     It "何も残さない catch を増やさない" {

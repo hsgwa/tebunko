@@ -29,15 +29,15 @@ Describe "S9 ナビの画面の切り替えと F5" -Tag Gui {
             # 起動時の読み込み（取り込み一覧）が終わるまで待つ。終わる前に取り込み一覧を書くと、
             # 起動時の読み込みがそれを読んでしまい、ナビの切り替えでの読み直しと区別できなくなる
             setGuiStep $S "［インデックス管理］で起動時の読み込みの終わりを待つ"
-            selectGuiTab $S "IndexTab" "IndexingButton"
+            selectGuiTab $S "IndexTab" "IndexAddFolderButton"
             waitGui $S "起動時の読み込みが終わる（取り込みの状態に残りが無い）" ${guiDefaultTimeout} { (getGuiIndexingBannerText $S) -notlike "*残り*" } | Out-Null
 
             setGuiStep $S "［検索］へ移る"
-            selectGuiTab $S "SearchTab" "GoIndexTabButton"
+            selectGuiTab $S "SearchTab" "SearchAddFolderButton"
 
             setGuiStep $S "取り込み一覧を書き、［インデックス管理］へ戻る"
             & $writeStatus 1
-            selectGuiTab $S "IndexTab" "IndexingButton"
+            selectGuiTab $S "IndexTab" "IndexAddFolderButton"
             waitGui $S "状態が読み直される（残り 1 件）" ${guiDefaultTimeout} { (getGuiIndexingBannerText $S) -like "*残り 1 件*" } | Out-Null
 
             setGuiStep $S "取り込み一覧を書き換えて F5"
