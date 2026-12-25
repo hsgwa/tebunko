@@ -98,6 +98,22 @@ Describe "getIndexingState" -Tag Io {
         $state.IndexStats["data"].Pending | Should -Be 1
     }
 
+    It "インデックスが 2 つ以上あれば、件数は全部の合計（名前が Values のインデックスがあっても同じ）" {
+        $path = "$TestDrive\status_state_sum.tsv"
+        writeStatusFile @([pscustomobject]@{ Path = "C:\values"; Name = "Values" }, [pscustomobject]@{ Path = "C:\data"; Name = "data" }) @(
+            (newStatusRow "Values\a.xlsx" "2025/01/10 12:34:56" "1" $stateDone "1" "2026/09/19 10:00:00"),
+            (newStatusRow "data\b.xlsx" "2025/01/10 12:34:56" "1" $stateDone "1" "2026/09/19 10:00:00"),
+            (newStatusRow "data\c.xlsx" "2025/01/10 12:34:56" "1" $stateFailed "" "2026/09/19 10:00:00" "原因"),
+            (newStatusRow "data\d.xlsx" "2025/01/10 12:34:56" "1" $stateNew)
+        ) $path
+
+        $state = getIndexingState -path $path
+        $state.Total | Should -Be 4
+        $state.Done | Should -Be 2
+        $state.Failed | Should -Be 1
+        $state.Pending | Should -Be 1
+    }
+
     It "取り込み一覧が無ければ件数は 0" {
         $state = getIndexingState -path "$TestDrive\none.tsv"
         $state.Exists | Should -Be $false

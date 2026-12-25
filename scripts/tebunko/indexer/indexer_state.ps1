@@ -398,20 +398,22 @@ function getIndexingState {
     $state.Folders = $status.Folders.ToArray()
     $state.Total = $status.Rows.Count
     $state.IndexStats = getIndexStats $status.Rows
+    # 状態ごとの件数は、インデックス名ごとの集計を足す（行をもう一度回さない。readStatusFile の行は、どれもインデックス名を持つ）
+    # .Values と書くと、Values という名前のインデックスがあるとき、その 1 件の集計が返る。列挙子で回す
+    foreach ($entry in $state.IndexStats.GetEnumerator()) {
+        $stat = $entry.Value
+        $state.Failed += $stat.Failed
+        $state.Pending += $stat.Pending
+        $state.Done += $stat.Done
+    }
     # since を指定しないとき（画面の集計）は、行ごとの日時の解析（数万行では数秒かかる）を省く
-    $countSince = ($since -ne [datetime]::MaxValue)
-    $sinceSecond = if ($countSince) { $since.AddTicks(-($since.Ticks % [timespan]::TicksPerSecond)) } else { $since }
+    if ($since -eq [datetime]::MaxValue) {
+        return $state
+    }
+    $sinceSecond = $since.AddTicks(-($since.Ticks % [timespan]::TicksPerSecond))
     foreach ($row in $status.Rows.Values) {
-        if (testStatusRowFailed $row) {
-            $state.Failed++
-        } elseif ($row.状態 -eq ${stateNew}) {
-            $state.Pending++
-        } elseif ($row.状態 -eq ${stateDone}) {
-            $state.Done++
-        }
-
         $ingested = [datetime]::MinValue
-        if ($countSince -and $row.取り込み日時 -and [datetime]::TryParseExact($row.取り込み日時, "yyyy/MM/dd HH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$ingested) -and $ingested -ge $sinceSecond) {
+        if ($row.取り込み日時 -and [datetime]::TryParseExact($row.取り込み日時, "yyyy/MM/dd HH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$ingested) -and $ingested -ge $sinceSecond) {
             $state.IngestedSince++
         }
     }
