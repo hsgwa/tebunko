@@ -37,7 +37,7 @@ flowchart LR
 | 対象 | 主な確認内容 |
 |---|---|
 | 禁止する処理 | 動的なコード実行（`Invoke-Expression` 等）・難読化（Base64）・ネットワーク通信・P/Invoke・実行時コンパイル・レジストリ・権限やサービスの変更・`Set-ExecutionPolicy` と `Bypass`・ダウンロードの印（Mark-of-the-Web）の解除・資格情報・リモート実行が 0 件。C# の部品のソース（`scripts/native/*.cs`）は、許した `using` だけを使い（完全修飾名と `global::` を使わない）、同じ禁止の語と、`extern`・`unsafe`・プロセス・リフレクション・並列・スレッド・静的な状態が無いこと（コメントと文字列の中身を除いて調べる） |
-| 許す処理の限定 | `Add-Type` は `-AssemblyName` だけ、`Start-Process` は `explorer.exe` だけ、`Stop-Process` は `shared/office/office_process.ps1` の 1 か所だけ。コンパイラ（`csc.exe`）を呼ぶのは `scripts/native/build.ps1` だけ（配布物を作るときと、管理者が自分でビルドするときに使う）、アセンブリを読み込む（`LoadFrom`）のと、C# の部品の型名（`Tebunko.Native`）を書くのは `scripts/tebunko/core/native.ps1` だけ。`Import-Module` は使わない（[C# の部品（DLL）](../structure/native.md#ビルドと版の印)）。`build.ps1` は起動口から読み込まないので、「すべての .ps1 が起動口からたどれる」検査と単一 .ps1 化の決まりの対象の外 |
+| 許す処理の限定 | `Add-Type` は `-AssemblyName` だけ、`Start-Process` は `explorer.exe` だけ、`Stop-Process` は `shared/office/office_process.ps1` の 1 か所だけ。コンパイラ（`csc.exe`）を呼ぶのは `scripts/native/build.ps1` だけ（配布物を作るときと、管理者が自分でビルドするときに使う）、アセンブリを読み込む（`LoadFrom`）のと、C# の部品の型名（`Tebunko.Native`）を書くのは `scripts/tebunko/core/native.ps1` だけ。取り込みの作業スレッドは、C# の部品を使うかを決め直さず、司令から受け取る。`Import-Module` は使わない（[C# の部品（DLL）](../structure/native.md#ビルドと版の印)）。`build.ps1` は起動口から読み込まないので、「すべての .ps1 が起動口からたどれる」検査と単一 .ps1 化の決まりの対象の外 |
 | Office の開き方 | マクロ無効（`AutomationSecurity = 3`）・`EnableEvents = $false`・外部リンクを更新しない・インデクサでは不可視・Excel / Word / PowerPoint いずれも読み取り専用で開く |
 | 原本の保護 | `SaveAs` の保存先は作業フォルダのパスだけ、原本を読むのは `copyFileShared`（`FileAccess::Read`）だけ。書く API は下の許可リスト（`source_write.Tests.ps1`）が守る |
 | 書き込み先 | `$workspace`（`Workspace` の `IndexDir`・`TmpRoot`・`PublishDir`）・`${settingsFile}` の定義が `work` 配下・`setting.config`（ツールのフォルダか既定のワークスペースの直下）だけ、起動に失敗したときの記録の置き場所がツールのフォルダの `startup_error.txt` だけ、スクリプトに `%LOCALAPPDATA%` を指す書き方が無い、ドライブ直下やシステムフォルダを直接指す書き込み先が無い、異常終了で残った作業フォルダを次回起動時に回収する（`removeStaleTmpDirs`） |
@@ -85,9 +85,3 @@ PSScriptAnalyzer は Windows PowerShell 5.1 に標準では入っていないた
 | 起動口 `tebunko.exe`（`tebunko.cs`） | Windows 標準の `csc.exe` で警告なしにビルドできる、起動するのは Windows の PowerShell 5.1 だけで `-ExecutionPolicy RemoteSigned`（`Bypass` を使わない）、P/Invoke とレジストリを使わない、ミューテックスの名前がインストーラーの `AppMutex` と同じ |
 | インストーラー（`tebunko.iss`） | 既定は管理者権限なし、`[Registry]` を使わず PATH・関連付けも変えない、入れるのは `tebunko.exe`・`LICENSE`・`scripts\` だけ、更新では前の版の `scripts\` を消してから入れる、インストール後に起動するのは `tebunko.exe` だけ |
 | 文字コード | 2 つとも BOM 付き UTF-8・CRLF（Inno Setup は BOM の無いスクリプトを ANSI として読む） |
-
-## これからの形（検討中）
-
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。コンパイラ・アセンブリの読み込み・C# のソースの検査は、上の「禁止する処理」「許す処理の限定」に移した。部品を C# に切り替えるときに、次を足す（[C# の部品（DLL）](../structure/native.md#ビルドと版の印)）。
-
-- 作業スレッドに `getNativeCore` の結果を必ず渡していることを `tests/meta/` で確かめる。
