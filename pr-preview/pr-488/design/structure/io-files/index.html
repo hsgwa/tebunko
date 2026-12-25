@@ -1998,17 +1998,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4786,17 +4775,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4861,6 +4839,11 @@
 <td><code>scripts/tebunko/startup/*.txt</code></td>
 <td>読む</td>
 <td>起動に失敗したときに示す理由の文章（<code>tebunko.bat</code>。Notepad で開く）</td>
+</tr>
+<tr>
+<td><code>scripts/native/tebunko.core.dll</code></td>
+<td>読む</td>
+<td>C# の部品（高速化モジュール）。公式の zip とインストーラーに入っている（単一 <code>.ps1</code> 版と開発中には無い）。<code>native.ps1</code> が読み込み、tebunko の動作中はロックされる。書くのは <code>scripts/native/build.ps1</code>（配布物を作るときと、管理者が自分でビルドするとき）だけ（<a href="../native/#ビルドと版の印">C# の部品（DLL）</a>）</td>
 </tr>
 <tr>
 <td><code>VERSION.txt</code></td>
@@ -5349,7 +5332,7 @@
 </tr>
 <tr>
 <td><code>store\gram\&lt;インデックス名&gt;\</code></td>
-<td>元のファイルの数に比例</td>
+<td>元のファイルの数に比例。DLL があるとき（行まで絞る区画）は試作で本文インデックスの約 40%、無いとき（ファイルまで絞る区画）は約 4%（<a href="../../index-data/gram-index/#大きさを減らす">gram 索引 の「大きさを減らす」</a>）</td>
 <td>区画（<code>c&lt;10 桁&gt;.seg</code>）と目録 <code>toc.tsv</code>。作り直せる</td>
 </tr>
 <tr>
@@ -5633,13 +5616,7 @@
 </tbody>
 </table>
 <p>各設定の意味は、使用する処理の設計書に記載する（クロール対象フォルダ → <a href="../../indexing/">インデックス作成</a>、検索対象インデックス → <a href="../../search/">検索</a>、画面での扱い → <a href="../settings-file/#画面での読み書き">設定ファイル（setting.config）</a>）。</p>
-<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「増え方と片付け」の区画の行（大きさ）が変わり、ツールのフォルダの行に DLL が加わる（区画の名前 <code>c&lt;10 桁&gt;.seg</code> は上の表に入った）。</p>
-<ul>
-<li>区画の大きさは「本文インデックスを超えない」線の中で、今（本文の約 4%）より 1 桁大きくなる（行まで絞る形は、試作で本文の 40%。scale 1 で 474 MB。<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
-<li>ツールのフォルダ: <code>scripts/native/build.ps1</code> が <code>tebunko.core.dll</code> を書く（配布物を作るときと、管理者が自分でビルドするとき）。<code>native.ps1</code> がそれを読む（読み込み中はロックされる）。</li>
-<li>C# の部品が読み書きするファイルは <a href="../native/">C# の部品（DLL）</a> の「部品の入出力のファイル」。C# は、PowerShell が渡した一時のパスに書くだけで、本物のファイルの入れ替えは PowerShell が行う（一時の名前 <code>.tmp</code>・<code>.new</code> に書いてから置き換える。今と同じ）。</li>
-</ul>
+<p>C# の部品が読み書きするファイルは <a href="../native/#層と部品">C# の部品（DLL） の「層と部品」</a> の表にある。C# は、PowerShell が開いて渡した書き手に書くだけで、本物のファイルの入れ替えは PowerShell が行う。</p>
 
 
 

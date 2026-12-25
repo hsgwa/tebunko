@@ -4740,7 +4740,7 @@
 </tr>
 <tr>
 <td><code>readStatusFile</code></td>
-<td>path（既定 <code>$workspace.StatusFile</code>）</td>
+<td>path（既定 <code>$workspace.StatusFile</code>）, -FoldersOnly（見出し行で読むのをやめ、フォルダの行だけを返す）</td>
 <td><code>@{Folders; Rows; Rejected; LegacyFolders}</code></td>
 <td>取り込み一覧を読む。名前・相対パスが使えない行（<code>testStoredIndexName</code>・<code>testIndexRelPath</code> と同じ決め。予約名は通す。名前だけの行は使えない。数万行を読むため 1 行ごとの関数呼び出しはせず、その場で確かめる）は読み飛ばし、数を Rejected で返す。最後が <code>.</code> や空白の名前など、今の決まりに合わないが外へ出ない前の版のクロール対象フォルダは LegacyFolders に分ける（設定から外れたインデックスとして確認に出す）。Folders はクロール対象フォルダ <code>@{Path; Name}</code>（Name = インデックス名）、Rows は相対パス（<code>インデックス名\フォルダからの相対パス</code>。大文字・小文字を区別しない）→ 行。同じ相対パスは後の行を優先し、列数の合わない行は無視。インデックス作成中に読んでも書き込みを妨げない共有モードで開く。無ければ空</td>
 <td><a href="../../indexing/ingest-list/">取り込み一覧</a></td>
