@@ -118,7 +118,7 @@ stateDiagram-v2
 
 名前の右の札「直下のみ」は読み取りだけ。合計の下の 1 行は、直下だけに変えたフォルダで、サブフォルダ側のインデックスを外す件数（0 件のときは出さない）。
 
-### index-tab/text-extensions（詳細の「取り込む拡張子」の［変更…］で開いたダイアログ。遷移 3）
+### index-tab/text-extensions（詳細の「対象の拡張子」の［変更…］で開いたダイアログ。遷移 3）
 
 ![対象の拡張子のダイアログ](../../../images/screens/index-tab/text-extensions.png)
 

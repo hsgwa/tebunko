@@ -381,6 +381,7 @@ Describe "S2 詳細の『対象の拡張子』" -Tag Gui {
             selectGui @(getGuiGridRows (findGui $S.Window -Id "IndexGrid"))[0]
             waitGui $S "詳細の見出し（営業）" ${guiDefaultTimeout} { (getGuiText (findGui $S.Window -Id "IndexDetailTitle")) -eq "営業 - 詳細" } | Out-Null
             (getGuiText (findGui $S.Window -Id "IndexDetailTextExtSummary")) | Should -Be "すべて"
+            testGuiVisible (findGui $S.Window -Id "IndexDetailBadgeText") | Should -BeFalse -Because "最新の行では「インデックス」の箱を出さない"
             $change = findGui $S.Window -Id "ChangeIndexTextExtensionsButton"
             $change.Current.IsEnabled | Should -BeTrue
 
@@ -392,6 +393,7 @@ Describe "S2 詳細の『対象の拡張子』" -Tag Gui {
             waitGui $S "設定に .log が書かれる" ${guiDefaultTimeout} { @((readGuiConfig $script:tool).indexExtensionExcludes."営業") -contains ".log" } | Out-Null
             waitGui $S "一覧の行に［要更新］が出る" ${guiDefaultTimeout} { (& $rowTexts) -like "*要更新*" } | Out-Null
             (getGuiText (findGui $S.Window -Id "IndexDetailTextExtSummary")) | Should -Be "対象外あり"
+            waitGui $S "要更新になると「インデックス」の箱が出る" ${guiDefaultTimeout} { $badge = findGui $S.Window -Id "IndexDetailBadgeText"; (testGuiVisible $badge) -and (getGuiText $badge) -eq "要更新" } | Out-Null
 
             setGuiStep $S "もう一度開いて .log を戻す → 設定から消え、［要更新］が外れる"
             invokeGui $S (findGui $S.Window -Id "ChangeIndexTextExtensionsButton") "［変更…］" -NoWait
