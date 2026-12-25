@@ -96,7 +96,7 @@ function getWorkspaceIndexFolders {
 
     $folders = New-Object System.Collections.Generic.List[object]
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($folder in (readStatusFile $ws.StatusFile).Folders.ToArray()) {
+    foreach ($folder in (readStatusFile $ws.StatusFile -FoldersOnly).Folders.ToArray()) {
         if ($folder.Name) {
             $folders.Add([pscustomobject]@{ Name = [string]$folder.Name; Path = [string]$folder.Path })
             [void]$seen.Add([string]$folder.Name)

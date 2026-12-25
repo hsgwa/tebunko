@@ -798,6 +798,71 @@ Describe "結果全体の行の上限" -Tag Unit {
     }
 }
 
+Describe "startResultTableWork（開いているファイルの行をまとめて作る）" -Tag Unit {
+    BeforeEach {
+        resetResults
+    }
+
+    It "開いた・閉じた・絞り込みに合わない・上限を超えるファイルが混ざっても、getResultItems と同じ並びになる（並べ替え: <Sorted>）" -TestCases @(
+        @{ Sorted = $false }
+        @{ Sorted = $true }
+    ) {
+        [void](addHitRun "a1.xlsx" "S" 3)
+        [void](addHitRun "b1.xlsx" "S" 2)
+        [void](addHitRun "a2.xlsx" "S" 5)
+        [void](addHitRun "a2.xlsx" "T" 4)
+        [void](addHitRun "a3.xlsx" "S" 1)
+        flushResults
+        if ($Sorted) { applySort "LineNumber" $true }
+        setAllFileGroupsExpanded $true
+        $byName = @{}
+        foreach ($g in $script:groupList) { $byName[$g.Book] = $g }
+        $byName["a3.xlsx"].SetExpanded($false)
+        $byName["a2.xlsx"].RowLimit = 6
+        $script:filterText = "a"
+
+        applyResultFilter $script:filterText
+        completeUiWork "resultTable"
+
+        $expected = getResultItems $script:groupList
+        $script:resultItems.Count | Should -Be $expected.Count
+        for ($i = 0; $i -lt $expected.Count; $i++) { [object]::ReferenceEquals($script:resultItems[$i], $expected[$i]) | Should -Be $true }
+        $byName["a1.xlsx"].DisplayedCount | Should -Be 3
+        $byName["a2.xlsx"].DisplayedCount | Should -Be 6
+        $byName["a2.xlsx"].MoreInView | Should -Be $true
+        $byName["a2.xlsx"].MoreRow.Text | Should -Be "続きの 3 件を表示（残り 3 件）"
+        $byName["a3.xlsx"].DisplayedCount | Should -Be 0
+        $byName["b1.xlsx"].InView | Should -Be $false
+
+        # 絞り込みを消すと、合わなかったファイルの行も出る
+        $script:filterText = ""
+        applyResultFilter ""
+        completeUiWork "resultTable"
+        $byName["b1.xlsx"].DisplayedCount | Should -Be 2
+        $script:resultItems.Contains($byName["b1.xlsx"].ShownRows[1]) | Should -Be $true
+    }
+
+    It "行を作る関数は、ファイルごとでなく、まとまり（resultTableChunkSize）ごとに 1 回だけ呼ぶ" {
+        $files = $script:resultTableChunkSize * 2 + 1
+        foreach ($i in 1..$files) { [void](addHitRun "f$i.xlsx" "S" 2) }
+        flushResults
+        foreach ($g in $script:groupList) { $g.RowLimit = 1 }   # 「続き」の行も要る形
+        # この It の中だけ、本物を呼んで回数を数える関数に置き換える
+        $calls = @{ Rows = 0; More = 0 }
+        $realRows = ${function:ensureRows}
+        $realMore = ${function:updateMoreRow}
+        function ensureRows { $calls.Rows++; & $realRows @args }
+        function updateMoreRow { $calls.More++; & $realMore @args }
+
+        setAllFileGroupsExpanded $true
+        completeUiWork "resultTable"
+
+        $script:resultItems.Count | Should -Be ($files * 3)
+        $calls.Rows | Should -Be 3
+        $calls.More | Should -Be 3
+    }
+}
+
 Describe "setAllFileGroupsExpanded" -Tag Unit {
     BeforeEach { resetResults }
 

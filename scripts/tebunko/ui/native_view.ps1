@@ -16,8 +16,8 @@ function getNativeShortReason {
         "disabled" { return "切り替えで無効" }
         "language-mode" { return "制限言語モード" }
         "single-script" { return "単一 .ps1 版では使用不可" }
-        "stale" { return "再ビルドが必要" }
-        "contract" { return "再ビルドが必要" }
+        "stale" { return "版の不一致" }
+        "contract" { return "版の不一致" }
         "blocked" { return "Windows がブロック" }
         "policy-blocked" { return "Windows がブロック" }
         "load-failed" { return "読み込みエラー" }
@@ -34,17 +34,18 @@ function getNativeCauseText {
         [string]$reason
     )
 
-    $rebuild = "管理者が scripts\native\build.ps1 で再ビルドすると有効になります。"
+    # DLL は公式の zip・インストーラーに入っているので、直し方は配布物の入れ直しを先に書く。ビルドし直すのは、自分でビルドした DLL を置いた人だけ
+    $reinstall = "tebunko をすべて閉じてから、zip を新しいフォルダに展開し直すか、インストーラーを実行し直してください。自分でビルドした DLL の場合は、scripts\native\build.ps1 でビルドし直してください。"
     switch ($reason) {
-        "stale" { return "tebunko の更新後に、高速化モジュールが再ビルドされていません。$rebuild" }
-        "contract" { return "高速化モジュールの版が、この tebunko と一致しません。$rebuild" }
+        "stale" { return "高速化モジュールが、この tebunko と別の版のものです。前の版のファイルが残っている可能性があります。$reinstall" }
+        "contract" { return "高速化モジュールの版が、この tebunko と一致しません。$reinstall" }
         "blocked" {
             return "Windows が高速化モジュールの読み込みをブロックしました（0x80131515）。インターネットから取得した印（Mark-of-the-Web）が付いているか、IP アドレスで指定した共有フォルダに置かれている可能性があります。"
         }
         "policy-blocked" {
             return "Windows の WDAC（App Control for Business）の方針が、高速化モジュールの読み込みをブロックしました（0x800711C7）。使うには、方針で scripts\native のフォルダか DLL を許可する必要があります。"
         }
-        "load-failed" { return "高速化モジュールを読み込めませんでした。ファイルの破損、または別の環境向けのビルドの可能性があります。$rebuild" }
+        "load-failed" { return "高速化モジュールを読み込めませんでした。ファイルの破損、または別の環境向けのビルドの可能性があります。$reinstall" }
         "no-source" { return "高速化モジュールの版の確認に使う C# のソースファイル（scripts\native\*.cs）が見つかりません。配布物を展開し直してください。" }
         "source-unreadable" { return "高速化モジュールの版の確認に使う C# のソースファイル（scripts\native\*.cs）を読み取れません（権限・ロック）。" }
     }
@@ -58,7 +59,7 @@ function getNativeFallbackText {
 
 function getNativeContactText {
     # ツールチップの終わりに出す、連絡先の文
-    return "管理者に連絡してください。"
+    return "社内で配布された tebunko の場合は、管理者に連絡してください。"
 }
 
 function getNativeStatusBarText {

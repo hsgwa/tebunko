@@ -61,11 +61,11 @@ Describe "getNativeStatusView" -Tag Unit {
     }
 
     It "理由ごとの短い文（<reason>）" -TestCases @(
-        @{ reason = "stale"; short = "再ビルドが必要"; cause = "*更新後に*再ビルドされていません*build.ps1*"; detailShown = $false }
-        @{ reason = "contract"; short = "再ビルドが必要"; cause = "*版が、この tebunko と一致しません*"; detailShown = $false }
+        @{ reason = "stale"; short = "版の不一致"; cause = "*この tebunko と別の版*tebunko をすべて閉じてから、zip を新しいフォルダに展開し直すか、インストーラーを実行し直してください*build.ps1 でビルドし直してください。"; detailShown = $false }
+        @{ reason = "contract"; short = "版の不一致"; cause = "*版が、この tebunko と一致しません*tebunko をすべて閉じてから、zip を新しいフォルダに展開し直すか、インストーラーを実行し直してください*build.ps1 でビルドし直してください。"; detailShown = $false }
         @{ reason = "blocked"; short = "Windows がブロック"; cause = "*ブロックしました（0x80131515）*Mark-of-the-Web*IP アドレス*"; detailShown = $true }
         @{ reason = "policy-blocked"; short = "Windows がブロック"; cause = "*WDAC（App Control for Business）*ブロックしました（0x800711C7）*許可*"; detailShown = $true }
-        @{ reason = "load-failed"; short = "読み込みエラー"; cause = "*読み込めませんでした*"; detailShown = $true }
+        @{ reason = "load-failed"; short = "読み込みエラー"; cause = "*読み込めませんでした*tebunko をすべて閉じてから、zip を新しいフォルダに展開し直すか、インストーラーを実行し直してください*build.ps1 でビルドし直してください。"; detailShown = $true }
         @{ reason = "no-source"; short = "ソースファイルなし"; cause = "*scripts\native\*.cs*見つかりません*"; detailShown = $false }
         @{ reason = "source-unreadable"; short = "ソースファイル読み取り不可"; cause = "*読み取れません（権限・ロック）*"; detailShown = $true }
     ) {
@@ -75,7 +75,7 @@ Describe "getNativeStatusView" -Tag Unit {
         $lines = @($view.ToolTip -split "`n")
         $lines[0] | Should -BeLike $cause
         $lines[1] | Should -Be "現在は PowerShell のみで動作しています（検索結果は同じで、速度が低下します）。"
-        $lines[2] | Should -Be "管理者に連絡してください。"
+        $lines[2] | Should -Be "社内で配布された tebunko の場合は、管理者に連絡してください。"
         # 例外の文は読み込み・ソースの読み取りの失敗のときだけツールチップに出し、記録にはいつも書く
         if ($detailShown) {
             $lines[3] | Should -Be "詳細: 例外の文"
