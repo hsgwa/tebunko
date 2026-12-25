@@ -2901,34 +2901,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="これからの形（検討中）">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#本文インデックスの形は変えない" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        本文インデックスの形は変えない
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4903,34 +4875,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="これからの形（検討中）">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#本文インデックスの形は変えない" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        本文インデックスの形は変えない
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -5279,7 +5223,7 @@ B2→確定版
 <li><strong>目録・zip の版は上げない</strong>（<code>indexFormatVersion</code> と zip の <code>formatVersion</code> は 2 のまま。下の「目録の版の規則」）。</li>
 </ul>
 <h3 id="図形コメントの場所excelwordpowerpoint-で共通の決まり">図形・コメントの場所（Excel・Word・PowerPoint で共通の決まり）<a class="headerlink" href="#図形コメントの場所excelwordpowerpoint-で共通の決まり" title="Permanent link">&para;</a></h3>
-<p>本文（セル・段落）以外の文字は、<strong><code>&lt;元の場所&gt;[&lt;種類&gt;]</code></strong> という場所（TSV）に分けて出力する。種類ごとに、検索に含めるかを画面で選べる（［図形も検索］［コメントも検索］。<a href="../../search/">検索</a> の検索仕様）。</p>
+<p>本文（セル・段落）以外の文字は、<strong><code>&lt;元の場所&gt;[&lt;種類&gt;]</code></strong> という場所（TSV）に分けて出力する。種類ごとに、検索に含めるかを画面で選べる（［検索の対象］のメニューの［図形］［コメント］。<a href="../../search/">検索</a> の検索仕様）。</p>
 <table>
 <thead>
 <tr>
@@ -5317,11 +5261,11 @@ B2→確定版
 </tbody>
 </table>
 <ul>
-<li>PowerPoint のテキストボックス・図形を本文のままにする理由は <a href="../../indexing/powerpoint/#powerpoint-のテキスト読み取りと-tsv-の場所readpptxunits">PowerPoint のテキスト読み取りと TSV の場所</a>。Word の本文のテキストボックスは Excel とそろえて図形にするため、［図形も検索］をオフにすると検索されない。</li>
+<li>PowerPoint のテキストボックス・図形を本文のままにする理由は <a href="../../indexing/powerpoint/#powerpoint-のテキスト読み取りと-tsv-の場所readpptxunits">PowerPoint のテキスト読み取りと TSV の場所</a>。Word の本文のテキストボックスは Excel とそろえて図形にするため、［図形］をオフにすると検索されない。</li>
 <li>Excel の新しい種類のグラフ（じょうご・ツリーマップ・滝など。<code>cx:chart</code>）とグラフの中のテキストボックス（<code>c:userShapes</code>）、Excel の中に埋め込んだファイルは読まない（PowerPoint のスライドマスター・レイアウト・ノートマスターは、プレースホルダー以外の文字を読む。<a href="../../indexing/powerpoint/">PowerPoint のテキスト読み取り</a>）（<a href="../../indexing/excel/">Excel の図形・コメントの読み取り</a>）。</li>
 <li><strong>重ならない理由</strong>: Excel のシート名には <code>[</code> <code>]</code> を使えない。Word・PowerPoint の場所（<code>ページNNN</code> <code>スライドNNN</code> <code>ヘッダー・フッター</code> 等）には <code>[</code> が付かない。このため、ふつうの場所と図形・コメント・ヘッダー・フッターの場所は必ず見分けられる（Word・PowerPoint の <code>ヘッダー・フッター</code> は <code>[</code> <code>]</code> で囲まない場所の名前で、Excel の種類 <code>[ヘッダー・フッター]</code> とは別。集約ファイルでは Excel が <code>シート=売上</code> <code>対象=ヘッダー・フッター</code>、Word・PowerPoint が <code>部分=ヘッダー・フッター</code> <code>対象=本文</code>）。PowerPoint の <code>スライドマスター</code> <code>ノートマスター</code> も同じく <code>部分=スライドマスター</code> <code>部分=ノートマスター</code>。<code>ノートマスター</code> の <code>対象</code> は本文のまま（画面の種別だけがノート。スライドのノートは <code>対象=ノート</code>）。</li>
 <li><strong>定義の場所</strong>: 種類の名前は <code>index_name.ps1</code> の <code>$placeKindShape</code> / <code>$placeKindComment</code> / <code>$placeKindHeaderFooter</code> / <code>$placeKindEmbed</code> と <code>objectPlacePattern</code>（分けるのは <code>splitObjectPlace</code>）。検索から外す場所（<code>newPlaceExclude</code>）と画面の図形・コメントの判定（<code>HitRow.ObjectPlaceRegex</code>）の正規表現は、<code>newObjectPlaceKindPattern</code> が表（<code>placeKindFileNames</code>）から組み立てる。手で名前を書いて残るのは、書き出す側（<code>office_reader.ps1</code>。変数を使えない）で、そろっていることをテスト（<code>index_name.Tests.ps1</code>）で確かめる。種類を足すときは、<code>index_name.ps1</code>（<code>placeKindFileNames</code> にも足す）と書き出す側をそろえ、行の先頭がセル番地の種類なら <code>testCellPrefixedPlace</code>（<code>content_index_format.ps1</code>）も直す。</li>
-<li><strong>埋め込みの場所</strong>: ほかの種類と違い、<code>[埋め込み&lt;N&gt;]</code> と番号（先頭が 0 でない数字）が付く。番号の無い <code>[埋め込み]</code> や <code>[埋め込み01]</code> はふつうの場所として扱う。TSV のファイル名は <code>&lt;元の場所&gt;[embed&lt;N&gt;]</code>（例 <code>page_003[embed2].tsv</code>）。集約ファイルのメタ情報は <code>対象=埋め込み</code> と <code>埋め込み=&lt;N&gt;</code>。検索の［図形も検索］をオフにすると、埋め込みも検索されない（選択肢は増やさない）。読み取りの決まり（深さ・数の数え方・読めなかったときの扱い）は <a href="../../indexing/word/#埋め込みの読み取りreadembeddedobjectlines">Word</a>。</li>
+<li><strong>埋め込みの場所</strong>: ほかの種類と違い、<code>[埋め込み&lt;N&gt;]</code> と番号（先頭が 0 でない数字）が付く。番号の無い <code>[埋め込み]</code> や <code>[埋め込み01]</code> はふつうの場所として扱う。TSV のファイル名は <code>&lt;元の場所&gt;[embed&lt;N&gt;]</code>（例 <code>page_003[embed2].tsv</code>）。集約ファイルのメタ情報は <code>対象=埋め込み</code> と <code>埋め込み=&lt;N&gt;</code>。検索の［図形］をオフにすると、埋め込みも検索されない（選択肢は増やさない）。読み取りの決まり（深さ・数の数え方・読めなかったときの扱い）は <a href="../../indexing/word/#埋め込みの読み取りreadembeddedobjectlines">Word</a>。</li>
 <li><strong>1 行の形</strong>: Excel の図形・コメントは <code>&lt;セル番地&gt;&lt;TAB&gt;&lt;文字&gt;</code>（検索結果の「場所」に出すセル番地と、開くときに選ぶセルに使う）。Excel のヘッダー・フッターは文字だけ（セル番地が無いため、検索結果の「場所」はシート名だけで、開くときもセルは選ばない。行の先頭がセル番地かは、行を作るときに <code>testCellPrefixedPlace</code>（<code>content_index_format.ps1</code>）で判定して <code>HitRow.IsCellPrefixed</code> に入れる。判定が正しいことは、<code>testCellPrefixedPlace</code> の表のテストで確かめる）。Word・PowerPoint は図形・コメント 1 つを 1 行（文字だけ。段落はスペースでつなぐ）にする。元の場所（ページ・スライド）は場所の名前で分かる。1 つの図形・コメントは必ず 1 行で、検索は区切りのタブ（最初のタブ）より後の文字だけに一致する（セル番地には一致しない。<code>readContentIndexPlaces</code> の <code>CellPrefixed</code>）。</li>
 <li><strong>読み取る内容を増やしたとき</strong>: <code>indexer_decide.ps1</code> の <code>$extractVersions</code> で、その形式（拡張子）の抽出版を上げる。前の抽出版で取り込んだファイルは、更新が無くても次のインデックス作成で取り込み直す（<a href="../../indexing/ingest-list/">取り込み一覧</a>）。今は <code>.xlsx</code> <code>.xlsm</code> <code>.docx</code> <code>.docm</code> <code>.doc</code> が 4、<code>.pptx</code> <code>.pptm</code> <code>.ppt</code> が 5、<code>.pdf</code> を含むほかは 1。</li>
 </ul>
@@ -5442,7 +5386,7 @@ content_index/&lt;相対フォルダ&gt;/content_index.&lt;拡張子&gt;.&lt;番
 <li><strong>前の版が作った検索用のファイルの片付け（展開の後・設定に登録する前）</strong>: <code>removeOldSystemIndex</code> で <code>system_index\</code> と <code>system_index_state.tsv</code> を消す。壊れた zip・展開の途中（大きさ・SHA-256・本文インデックスの確かめ）で断る zip では消さないよう、zip の確かめと展開がすべて済んでから行う。消せなくても取り込みは続ける（次のインデックス作成でもう一度消す）。前の前の版の <code>index\</code> には触らない。</li>
 <li><strong>設定に登録する</strong>（<code>registerImportedIndexInSettings</code>）: <code>targetFolders</code> に <code>{ name, path, enabled }</code> を足す（上書きなら既存の項目を書き換え、並びは変えない）。<code>enabled</code> は元のフォルダがあれば <code>true</code>。同じ名前の <code>indexSources</code> は消す。<strong><code>targetFolders</code> に入れる理由</strong>は、取り込み一覧の行を持ち込むので、次のインデックス作成で差分だけを取り込め、確認の <code>削除予定</code>（<a href="../../indexing/ingest-list/">取り込み一覧</a>）に出ないため。</li>
 <li><strong><code>store\content\&lt;名前&gt;\</code> を入れ替える</strong>（<code>swapInImportedIndexDir</code>。上書きなら今のフォルダを <code>previous\</code> へ退避してから）。作ったばかり・書いたばかりのフォルダはウイルス対策ソフトに一時的に掴まれることがあるため、<code>removeDirectoryRetry</code> と同じ <code>moveDirectoryRetry</code>（<code>shared/core/fs.ps1</code>）で少し待って数回試す。移すのは <code>moveDirectoryUnder</code> を通し、元（<code>publish\&lt;PID&gt;\import\</code>）と先（<code>store\content\</code>）の両方が、置き場の下で途中にリンクが無いことを確かめる。</li>
-<li><strong>取り込み一覧を書き直す</strong>（<code>rewriteStatusForImport</code>）: <code>readStatusFile</code> で読み、そのインデックスの前の <code>クロール対象フォルダ</code> の行とデータ行を除いて、新しい <code>クロール対象フォルダ</code> の行とデータ行を足し、インデクサと同じ <code>writeStatusFile</code> で書く。<code>クロール対象フォルダ</code> の行は見出しの行の前、見出しの行は必ずある形になる（<code>getIndexNameMap</code> は見出しの行で読むのをやめるため、行が見出しの後ろにあると名前を見つけられず、［設定］の［あるインデックスを使う］で一覧から落ちて確認の <code>削除予定</code> に出る）。空のワークスペースでも、ほかのインデックスがあるワークスペースでも同じ。</li>
+<li><strong>取り込み一覧を書き直す</strong>（<code>rewriteStatusForImport</code>）: <code>readStatusFile</code> で読み、そのインデックスの前の <code>クロール対象フォルダ</code> の行とデータ行を除いて、新しい <code>クロール対象フォルダ</code> の行とデータ行を足し、インデクサと同じ <code>writeStatusFile</code> で書く。<code>クロール対象フォルダ</code> の行は見出しの行の前、見出しの行は必ずある形になる（<code>getIndexNameMap</code> は見出しの行で読むのをやめるため、行が見出しの後ろにあると名前を見つけられず、［設定］の［そのフォルダのインデックスを使う］で一覧から落ちて確認の <code>削除予定</code> に出る）。空のワークスペースでも、ほかのインデックスがあるワークスペースでも同じ。</li>
 <li>2-gram の索引は、インポートの中では作らない。インポートが終わった後に、画面の裏の仕事が作る（下の「2-gram の索引を作る時機」）。</li>
 <li>作業フォルダを消す。</li>
 </ol>
@@ -5501,7 +5445,7 @@ content_index/&lt;相対フォルダ&gt;/content_index.&lt;拡張子&gt;.&lt;番
 <p><strong>取り込み一覧の列を足すときも <code>!</code> が要る</strong>: <code>readStatusFile</code> は列の数が見出しと違う行を読み捨てる（<a href="../../indexing/ingest-list/">取り込み一覧</a>）。列を足すと、前の版が書いた行（列数が足りない）を新しい版が読めなくなるため、列を足す変更も「見本を変える」と同じ扱いにし、<code>!</code> を付ける。</p>
 <h2 id="採らなかった案">採らなかった案<a class="headerlink" href="#採らなかった案" title="Permanent link">&para;</a></h2>
 <h3 id="本文インデックスを塊で縮める">本文インデックスを塊で縮める<a class="headerlink" href="#本文インデックスを塊で縮める" title="Permanent link">&para;</a></h3>
-<p><strong>採らない（メンテナの決定。2026-12-01）。</strong></p>
+<p><strong>採らない（メンテナの決定）。</strong></p>
 <p><strong>理由:</strong> 形を変えると、元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの。<code>indexSources</code>）が、取り込み直せず検索できなくなる。手元に元のファイルが無いので、前の形を片付けて取り込み直す手段が無い。</p>
 <p><strong>考えた中身（記録）:</strong></p>
 <ul>
@@ -5510,7 +5454,7 @@ content_index/&lt;相対フォルダ&gt;/content_index.&lt;拡張子&gt;.&lt;番
 <li>形を変えるには、新しい置き場（例 <code>store\content4\</code>）・新しい取り込み一覧・版 4 以上・目録（<code>format.tsv</code>）の版を上げる・前の形の検出と片付け（今の <code>removeOldIndexOf</code> は古い置き場 1 つの作りなので 2 世代に広げる）・zip の <code>formatVersion</code> を上げる・この文書の約束と互換の見本の書き直し、が要った。</li>
 <li>大きさで決めている所（64 MB の線・16 MB の作業の分け方・前の本文の大きさの確かめ）を元の長さに替える、信用しない zip を戻すときの解凍爆弾の対策、温まった検索で戻す計算がかかる、も要った。</li>
 </ul>
-<p><strong>代わりに:</strong> 大きさの削減は索引の側だけで行う（<a href="../gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。1 回目の読む量は、候補の行だけを本文の途中から読むことで減らす（<a href="../../search/speed/#候補の行だけを読むdll-があるとき">検索を速くする仕組み の「候補の行だけを読む」</a>）。</p>
+<p><strong>代わりに:</strong> 大きさの削減は索引の側だけで行う（<a href="../gram-index/#大きさを減らす">gram 索引 の「大きさを減らす」</a>）。1 回目の読む量は、候補の行だけを本文の途中から読むことで減らす（<a href="../../search/speed/#候補の行だけを読むdll-があるとき">検索を速くする仕組み の「候補の行だけを読む」</a>）。</p>
 <h3 id="そのほか">そのほか<a class="headerlink" href="#そのほか" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -5530,41 +5474,6 @@ content_index/&lt;相対フォルダ&gt;/content_index.&lt;拡張子&gt;.&lt;番
 </tr>
 </tbody>
 </table>
-<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。2-gram の索引の形を変えた分（前の版の形は読まずに作り直す・見本）は、上の「前の版との互換」に入った。</p>
-<h3 id="本文インデックスの形は変えない">本文インデックスの形は変えない<a class="headerlink" href="#本文インデックスの形は変えない" title="Permanent link">&para;</a></h3>
-<p><strong>決定（2026-12-01）:</strong> 本文インデックスの形は変えない。変えるのは 2-gram の索引（gram 索引）だけ（<a href="../gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</p>
-<p><strong>理由:</strong> 元のフォルダに届かないインデックス（zip で取り込んだもの・検索だけのもの）を、取り込み直さずに使い続けられるようにするため。本文を縮める案は採らなかった（<a href="#採らなかった案">採らなかった案</a>）。</p>
-<table>
-<thead>
-<tr>
-<th>ファイル</th>
-<th>変えるか</th>
-<th>互換の扱い</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>取り込み一覧・ジャーナル・置き場・本文インデックス</td>
-<td>変えない</td>
-<td>前の版のワークスペースと、前の版のエクスポートの zip は、そのまま使える。今の互換の見本（<code>v1</code>・<code>v2+store</code>・<code>v2+split</code> など）と、この文書の約束（前の版をそのまま読む）は、そのまま守る</td>
-</tr>
-<tr>
-<td>索引の目録と区画</td>
-<td>変えた（今の形）</td>
-<td>上の「前の版との互換」の 2-gram の索引の項</td>
-</tr>
-<tr>
-<td>検索結果のファイル（CSV・TSV・.xlsx）</td>
-<td>変えない</td>
-<td>C# の部品の有無で中身が同じ（<a href="../../structure/native/">C# の部品（DLL）</a>）</td>
-</tr>
-</tbody>
-</table>
-<ul>
-<li>前の版のワークスペースは、そのまま使える（2-gram の索引は上の「前の版との互換」のとおり裏で作り直される）。取り込み直しの案内は要らない。</li>
-<li>取り込み直しが要るのは、Excel のブックのセルの字を画面の表示にした版（抽出版 5。前の版で取り込んだ <code>.xlsx</code>・<code>.xlsm</code>・<code>.xls</code>・<code>.xlsb</code> を取り込み直す）だけ（<a href="../../indexing/target-decision/#取り込み対象の決定createtargetlist">取り込み対象の決定</a> の「前の抽出版で取り込んだファイル」）。</li>
-</ul>
 
 
 

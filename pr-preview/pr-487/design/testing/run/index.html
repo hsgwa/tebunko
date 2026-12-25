@@ -3843,17 +3843,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4488,17 +4477,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -4798,6 +4776,7 @@
 <p>本文インデックスの形式の版を上げる、取り出しの中身を変えるなど、期待値が変わるのが正しい変更のときは、環境変数 <code>TEBUNKO_UPDATE_SNAPSHOT=1</code> を付けて流すと、比べずに期待値を書き直す。Office が要る形式（<code>office/</code>）は Office の入った機械で <code>-Tag Office</code> を付けて流す。書き直した差分を PR に載せ、変わった行が意図どおりかを確かめる。書き直したときは、書き直したファイルを <code>Write-Warning</code> に出す。CI（環境変数 <code>CI</code> が <code>true</code>）で <code>TEBUNKO_UPDATE_SNAPSHOT=1</code> が立っていたら、書き直さずに例外にする（期待値を黙って上書きして通らないように）。</p>
 <p>Pester 5 は除外（<code>ExcludeTag</code>）をタグ（<code>Tag</code>）より優先するため、<code>-Tag</code> に明示したタグは既定の除外から取り除く（<code>-Tag Slow</code>・<code>-Tag Gui</code> が 0 件にならない）。<code>-ExcludeTag</code> を渡すと既定の除外が丸ごと置き換わる（<code>-Tag Slow -ExcludeTag Manual</code> は今までどおり動く）。</p>
 <p><code>-Tag</code>・<code>-ExcludeTag</code> はカンマ区切りの文字列でも受け取る。<code>powershell.exe -File</code> で呼ぶと <code>-Tag Unit,Meta</code> は配列にならず 1 つの文字列で渡るため（pre-commit フックがこの呼び方）。</p>
+<p><code>run.ps1</code> は、C# の部品の DLL が置いてあればそれを使い、無ければ PowerShell の道で流れる。同じプロセスでは DLL を外せないので、DLL を置いたまま PowerShell の道を通すテストは、<code>getNativeCore</code> に「使わない」と言わせる切り替え（<code>setNativeCoreEnabled $false</code>）を使う（<a href="../../structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）。CI は「DLL なし」と「DLL あり」の 2 通りで流し、カバレッジは「DLL あり」で測る（<a href="../ci/">CI</a>）。</p>
 <p><strong>カバレッジ</strong></p>
 <ul>
 <li>対象は <code>scripts/</code> の <code>.ps1</code> のうち、画面層の <code>gui.ps1</code>・<code>gui_main.ps1</code>・<code>shell.ps1</code>・<code>app_host.ps1</code>・<code>splash.ps1</code>・<code>*_tab.ps1</code>・<code>*_dialog.ps1</code>、画面ごとのフォルダ（<code>tebunko/ui/search/</code>・<code>tebunko/ui/index/</code>・<code>tebunko/ui/settings/</code>）の中で同じ名前のテスト（<code>tests/tebunko/ui/search/&lt;名前&gt;.Tests.ps1</code> など）が無い画面層のファイルと、<code>startGui</code> の入口の部品（<code>tebunko/ui/shell/</code> の <code>regions</code>・<code>screens</code>・<code>services</code>・<code>settings_recovery</code>・<code>window_events</code>・<code>closing</code>・<code>startup</code>・<code>activate_watch</code> の 8 ファイル。名前で除く）を除いたもの。<code>ui/</code> の下でも、判断や状態をテストしているファイル（<code>result_list.ps1</code>・<code>preview.ps1</code>・<code>*_view.ps1</code>・<code>ui/shell/nav.ps1</code> など）は対象に残す（<code>tests/helpers/coverage_targets.ps1</code> の <code>getCoverageTargets</code>。<code>tests/run.ps1</code> が使う）。除いたものは自動テストの対象外で、手で確かめる。画面層のファイルを足したら、この条件から外れているか（分母に入っていないか）を確かめる。</li>
@@ -4806,12 +4785,6 @@
 <li>全体の目標値は決めない。判断層は 95% 以上を保ち、数字を上げるためだけのテスト（結果を確かめないもの）は書かない（AGENTS.md「テストカバレッジの方針」）。</li>
 <li>カバレッジはブレークポイントを使わない計測（Pester の Profiler。<code>CodeCoverage.UseBreakpoints = $false</code>）で取る。ブレークポイントを使う計測より速い。</li>
 <li><code>-Ci</code> はカバレッジを Cobertura 形式の XML（<code>work\test\coverage.xml</code>）にも書き出す。Pester が書き出す XML には利用者名を含む絶対パスが入るため使わず、<code>tests/run.ps1</code> が結果（コマンド単位）から行単位に組み立てる。1 行に実行されたコマンドが 1 つでもあれば、その行は通ったものとする。そのため、行単位の値（Codecov の表示）はコマンド単位の値と少し違う。ファイル名はリポジトリからの相対パスで書き、利用者名を含む絶対パスは入れない。</li>
-</ul>
-<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の「タグと実行」のカバレッジの下限の見方が変わる。</p>
-<ul>
-<li><code>.\tests\run.ps1</code> は、C# の部品の DLL がある環境ではそれを使い、無い環境では PowerShell の経路で流れる。同じプロセスでは DLL を外せないので、「DLL あり → なし」を手元で試すときは、<code>getNativeCore</code> に「使わない」と言わせる切り替えを使う（<a href="../../structure/native/#読み込みと経路の切り替え">C# の部品（DLL）</a>）。CI は 2 通りで流す（<a href="../ci/#これからの形検討中">CI の「これからの形」</a>）。</li>
-<li>カバレッジの下限（<code>tests/coverage.baseline</code>）は 2 つの run を合わせた数で見る（合わせ方は <a href="../ci/#これからの形検討中">CI の「これからの形」</a> の未決）。</li>
 </ul>
 
 
