@@ -3,7 +3,7 @@
 # 詳細の左右の部品。名前の一覧（shell\regions.ps1）に足さず、読み込んだ中身から取る
 foreach ($detailName in @(
         "IndexDetailBody", "IndexDetailName", "IndexDetailPath", "IndexDetailPathButton", "IndexDetailSubfolders", "IndexDetailTextExtSummary", "ChangeIndexTextExtensionsButton", "IndexDetailTextExtStaleBadge", "IndexDetailTextExtStaleBadgeText", "IndexDetailTextExtCaption", "IndexDetailEditError", "IndexDetailFolderStatus", "IndexDetailFolderIcon",
-        "IndexDetailStateCard", "IndexDetailBadge", "IndexDetailBadgeText", "IndexDetailBadgeSub", "IndexErrorText", "IndexErrorHintText", "IndexDetailUpdated", "IndexDetailCount",
+        "IndexDetailStateCard", "IndexDetailBadge", "IndexDetailBadgeText", "IndexDetailBadgeSub", "IndexErrorText", "IndexErrorHintText", "IndexDetailReason", "ShowFailedFilesLink",
         "IndexingDetailPanel", "IndexingProgressBar", "IndexingCountText", "IndexingFileText", "MultiSelectHintText",
         "IndexFilesButton")) {
     $ui[$detailName] = $ui.IndexDetailHost.Content.FindName($detailName)
@@ -137,7 +137,6 @@ function updateIndexingButton {
         }
     }
 
-    $state = $script:indexingState
     if ((getCurrentJobGates).OtherJobRunning) {
         # インデックスの削除・名前の変更中・エクスポート・インポート中（別スレッド）・ワークスペースを確かめている間は、インデックス作成もインデックスの操作も始めない
         $ready = $false
@@ -150,7 +149,7 @@ function updateIndexingButton {
         $ui.IndexingButton.IsEnabled = $ready
     }
 
-    # ボタンの下の一言は、押せないときの理由と、前回の失敗があるときだけ出す。押すと何が起きるかは、ボタンのツールヒントに書く
+    # ボタンの下の一言は、押せないときの理由だけを出す（前回の失敗は、一覧の「警告」と詳細の「インデックス」の箱で知らせる）。押すと何が起きるかは、ボタンのツールヒントに書く
     $ui.IndexingButton.ToolTip = if (isIndexing) {
         "更新中も検索できます。やめるときは［中止］を押してください（次に［すべて更新］を押すと続きから再開します）。"
     } else {
@@ -159,8 +158,6 @@ function updateIndexingButton {
     $hint = ""
     if (!$ready -and !(isIndexing)) {
         $hint = if ($script:targetItems.Count -eq 0) { "フォルダを追加すると更新できます" } else { "更新できるインデックスがありません（行の［更新］で更新できます）。" }
-    } elseif ($state -and $state.Failed -gt 0 -and !(isIndexing)) {
-        $hint = "前回うまく更新できなかったファイルがあります（詳細の［ファイルの一覧］を「失敗のみ」で開くと確かめられます）。"
     }
     $ui.IndexingHint.Text = $hint
     $ui.IndexingHint.Visibility = if ($hint) { "Visible" } else { "Collapsed" }
@@ -516,8 +513,8 @@ function updateIndexDetailPanel {
         $selected = @(@{
             Name = $item.Name; Path = $item.Path; Enabled = $item.Enabled; Subfolders = $item.Subfolders; FolderStatus = $item.StatusText
             FolderMissing = ($item.StatusChecked -and !$item.FolderExists); FolderChecked = [bool]$item.StatusChecked
-            IndexText = $item.IndexText; IndexLevel = $item.IndexLevel; IndexSub = $item.IndexSub; FileCountText = $item.FileCountText
-            LastIngestedText = $item.LastIngestedText; FailedCount = $item.FailedCount; PendingCount = $item.PendingCount
+            IndexText = $item.IndexText; IndexLevel = $item.IndexLevel; IndexSub = $item.IndexSub; IndexToolTip = $item.IndexToolTip; FileCountText = $item.FileCountText
+            FailedCount = $item.FailedCount; PendingCount = $item.PendingCount
         } + (getIndexTextExtItemValues $item.Name))
     }
     $multiCount = getIndexDetailMultiCount $checkedItems.Count
@@ -527,7 +524,7 @@ function updateIndexDetailPanel {
     $ui.IndexDetailBody.Visibility = if ($view.Selected) { "Visible" } else { "Collapsed" }
     $ui.MultiSelectHintText.Text = $view.Hint
     $ui.MultiSelectHintText.Visibility = if ($view.Hint) { "Visible" } else { "Collapsed" }
-    # 更新中の行では、最終更新・件数の代わりに進み具合（棒・件数と残り時間・ファイル名）を出す
+    # 更新中の行では、状態の理由の代わりに進み具合（棒・件数と残り時間・ファイル名）を出す
     $ui.IndexingDetailPanel.Visibility = if ($view.Run.Shown) { "Visible" } else { "Collapsed" }
     $ui.IndexingProgressBar.Value = $view.Run.Value
     $ui.IndexingCountText.Text = $view.Run.CountText
@@ -562,10 +559,9 @@ function updateIndexDetailPanel {
     $ui.IndexErrorText.Visibility = if ($view.Error) { "Visible" } else { "Collapsed" }
     $ui.IndexErrorHintText.Text = $view.ErrorHint
     $ui.IndexErrorHintText.Visibility = if ($view.ErrorHint) { "Visible" } else { "Collapsed" }
-    $ui.IndexDetailUpdated.Text = if ($view.Run.Shown) { "" } else { $view.Updated }
-    $ui.IndexDetailCount.Text = if ($view.Run.Shown) { "" } else { $view.Count }
-    $ui.IndexDetailUpdated.Visibility = if ($ui.IndexDetailUpdated.Text) { "Visible" } else { "Collapsed" }
-    $ui.IndexDetailCount.Visibility = if ($ui.IndexDetailCount.Text) { "Visible" } else { "Collapsed" }
+    $ui.IndexDetailReason.Text = $view.Reason
+    $ui.IndexDetailReason.Visibility = if ($view.Reason) { "Visible" } else { "Collapsed" }
+    $ui.ShowFailedFilesLink.Visibility = if ($view.ShowFailed) { "Visible" } else { "Collapsed" }
     if ($script:detailRowsKey -ne $view.RowsKey -or $null -eq $ui.IndexDetailRows.ItemsSource) {
         $script:detailRowsKey = $view.RowsKey
         $rows = New-Object 'System.Collections.ObjectModel.ObservableCollection[DetailRow]'

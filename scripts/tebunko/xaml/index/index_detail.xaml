@@ -131,8 +131,10 @@
                     <TextBlock x:Name="IndexingCountText" Style="{StaticResource Meta}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                     <TextBlock x:Name="IndexingFileText" Style="{StaticResource Micro}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                   </StackPanel>
-                  <TextBlock x:Name="IndexDetailUpdated" Style="{StaticResource Meta}" Margin="0,6,0,0" />
-                  <TextBlock x:Name="IndexDetailCount" Style="{StaticResource Meta}" Margin="0,2,0,0" />
+                  <!-- その状態の理由の 1 文（getIndexDetailReason）と、警告のときだけ、失敗したファイルの一覧（失敗のみ）を開くリンク -->
+                  <TextBlock x:Name="IndexDetailReason" Style="{StaticResource Meta}" Foreground="{StaticResource Ink.Body}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                  <Button x:Name="ShowFailedFilesLink" Style="{StaticResource Link}" Content="失敗したファイルを見る" FontSize="11" HorizontalAlignment="Left" Margin="-2,3,0,0" Visibility="Collapsed"
+                          AutomationProperties.AutomationId="ShowFailedFilesLink" AutomationProperties.Name="失敗したファイルを見る" />
                 </StackPanel>
               </Border>
             </StackPanel>

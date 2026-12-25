@@ -758,6 +758,7 @@ function getIndexingScanText {
 $script:indexingTimer = newTimer 1000 { safeQuiet { updateIndexingProgress } }
 
 $ui.IndexFilesButton.Add_Click({ safe { openIndexFilesDialog } })
+$ui.ShowFailedFilesLink.Add_Click({ safe { openIndexFilesDialog } })   # 失敗があるときだけ出るので、いつも「失敗のみ」で開く
 $ui.IndexingButton.Add_Click({ safe { startIndexing } })
 $ui.IndexingStopButton.Add_Click({ safe { stopIndexing } })
 $ui.IndexingResumeButton.Add_Click({ safe { startIndexing } })

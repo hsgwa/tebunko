@@ -75,16 +75,16 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             selectGui $row
             waitGui $S "詳細の見出し（営業）" ${guiDefaultTimeout} { (& $detailTitle) -eq "営業 - 詳細" } | Out-Null
 
-            # 窓を低くしても、詳細を縦にスクロールして、一番下の「インデックス」の箱の件数まで届く（使えない理由と手順の出し分けは、判断層の単体テストで確かめる）
+            # 窓を低くしても、詳細を縦にスクロールして、一番下の「インデックス」の箱の文まで届く（使えない理由と手順の出し分けは、判断層の単体テストで確かめる）
             setGuiStep $S "詳細のスクロール"
             resizeGuiWindow $S 1024 600
             [math]::Round($S.Window.Current.BoundingRectangle.Width) | Should -BeGreaterThan 1000
             [math]::Round($S.Window.Current.BoundingRectangle.Width) | Should -BeLessThan 1100
-            $countText = waitGuiById $S $S.Window "IndexDetailCount"
+            $reasonText = waitGuiById $S $S.Window "IndexDetailReason"
             $scrollItem = $null
-            if ($countText.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scrollItem)) { $scrollItem.ScrollIntoView() }
-            waitGui $S "件数までスクロールで届く" ${guiDefaultTimeout} {
-                $rect = (findGui $S.Window -Id "IndexDetailCount").Current.BoundingRectangle
+            if ($reasonText.TryGetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scrollItem)) { $scrollItem.ScrollIntoView() }
+            waitGui $S "箱の文までスクロールで届く" ${guiDefaultTimeout} {
+                $rect = (findGui $S.Window -Id "IndexDetailReason").Current.BoundingRectangle
                 $rect.Bottom -le $S.Window.Current.BoundingRectangle.Bottom
             } | Out-Null
             resizeGuiWindow $S 1280 800
@@ -181,9 +181,10 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
                     (findGui $S.Window -Id "IndexingButton").Current.IsEnabled
             } | Out-Null
             $S.Timing["取り込み"] = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
-            # 失敗があれば、入口は［ファイルの一覧］だけで、それが「失敗のみ」で開く（失敗の入口の行は無い）
-            findGui $S.Window -Id "ShowFailedFilesButton" | Should -BeNullOrEmpty
-            clickGui $S $S.Window "IndexFilesButton" "詳細の［ファイルの一覧］（失敗あり）"
+            # 詳細の「インデックス」の箱に理由が出て、［失敗したファイルを見る］が「失敗のみ」で開く。［すべて更新］の下には何も出さない
+            getGuiText (findGui $S.Window -Id "IndexDetailReason") | Should -Be "1 件のファイルを読み取れませんでした。"
+            testGuiVisible (findGui $S.Window -Id "IndexingHint") | Should -BeFalse
+            clickGui $S $S.Window "ShowFailedFilesLink" "箱の［失敗したファイルを見る］"
             $filesDialog = waitGuiWindow $S "取り込んだファイルの一覧のダイアログ（失敗のみ）" -Id "IndexFilesGrid"
             waitGui $S "失敗のみの一覧が出る" ${guiDefaultTimeout} {
                 (getGuiText (findGui $filesDialog -Id "IndexFilesHeading")) -like "ファイル * 件*" -and
@@ -196,6 +197,8 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             $failedCells = @(getGuiRowTexts $failedOnly[0])
             $failedCells.Count | Should -BeGreaterOrEqual 4
             $failedCells[$failedCells.Count - 1] | Should -Not -BeNullOrEmpty -Because "失敗の行に原因の文がある"
+            $cellTexts = @(findAllGui $failedOnly[0] -Type Text)
+            $cellTexts[$cellTexts.Count - 1].Current.BoundingRectangle.Height | Should -BeGreaterThan ($cellTexts[0].Current.BoundingRectangle.Height * 1.8) -Because "長い原因は「…」で切らず、折り返して 2 行以上になる（1 行のファイル名と比べる）"
             (getGuiTexts $filesDialog) | Should -Contain "原因"
             testGuiVisible (findGui $filesDialog -Id "IndexFilesEmptyText") | Should -BeFalse
             clickGui $S $filesDialog "IndexFilesCloseButton" "［閉じる］"
