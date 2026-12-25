@@ -626,18 +626,21 @@ function sortGroupOrder {
     return , $sortedGroups
 }
 
-function getNextSortDirection {
-    # 列見出しをクリックしたときに並べる向き（降順なら $true）。今の並べ替えの状態（項目名と向き。無ければ $null）と同じ項目なら逆の向き、
-    # 違う項目・並べ替えていないときは昇順
+function getNextSortState {
+    # 列見出しをクリックしたあとの並べ替えの状態（@{ Property; Descending }。並べ替えないなら $null）。
+    # 同じ列を続けてクリックすると、昇順 → 降順 → 元の順（$null）と回る。違う列・並べ替えていないときは昇順から始める
     param (
         $state,
         [string]$property
     )
 
-    if (!(testSortStateActive $state)) {
-        return $false
+    if (!(testSortStateActive $state) -or $state.Property -ne $property) {
+        return @{ Property = $property; Descending = $false }
     }
-    return $state.Property -eq $property -and !$state.Descending
+    if ($state.Descending) {
+        return $null
+    }
+    return @{ Property = $property; Descending = $true }
 }
 
 function testSortStateActive {
