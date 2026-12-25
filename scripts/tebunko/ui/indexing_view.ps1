@@ -36,7 +36,7 @@ function newPlanViewRows {
             $row.TotalText = "－"
             $row.StatusText = "フォルダなし"
             $row.Level = "Ng"
-            $row.DetailText = "元のフォルダが見つかりません（詳細のフォルダパスで場所を変えられます）"
+            $row.DetailText = "元のフォルダが見つかりません（詳細の「パス」で場所を変えられます）"
         } else {
             $row.TotalText = "{0:#,0}" -f $item.ファイル数
             # 0 件の内訳は出さない（ふだんは「新規」「更新あり」だけになる）
@@ -363,7 +363,7 @@ function getIndexingTextExcludeRemovalCount {
 }
 
 function getIndexingTextExtSummary {
-    # 確認の表の「取り込み対象の拡張子」の行の要約。何も外していなければ「すべて取り込み」、外していれば「対象外あり」
+    # 確認の表の「対象の拡張子」の行の要約。何も外していなければ「すべて」、外していれば「対象外あり」
     # （件数は言わない。件数は表の「対象ファイル数」の列で見える。getIndexTextExtensionBriefSummary）
     param (
         [object[]]$excluded = @()
@@ -398,7 +398,7 @@ function getIndexingTextExtGuide {
     if ($anyExcluded -or -not $anyRow) {
         return ""
     }
-    return "各インデックスの［変更…］で、取り込み対象の拡張子を選べます。拡張子ごとの件数は、いま数えた結果です。"
+    return "各インデックスの［変更…］で、対象の拡張子を選べます。拡張子ごとの件数は、いま数えた結果です。"
 }
 
 function testIndexingTextExcludesChanged {

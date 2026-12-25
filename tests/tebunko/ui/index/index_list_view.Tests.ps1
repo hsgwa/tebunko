@@ -133,7 +133,7 @@ Describe "getIndexTabButtonsEnabled" -Tag Unit {
         $result = getIndexTabButtonsEnabled $blocker $hasSelection
         $result.New | Should -Be $new
         $result.Edit | Should -Be $edit
-        # 詳細のフォルダパスの［変更…］は、詳細の名前・フォルダパスの欄と同じ決まり
+        # 詳細のパスの［変更…］は、詳細の名前・パスの欄と同じ決まり
         $result.ChangeFolder | Should -Be $edit
         $result.Remove | Should -Be $remove
         $result.Export | Should -Be $export
@@ -185,8 +185,8 @@ Describe "getIndexRowView（サブフォルダの設定の差）" -Tag Unit {
 
 Describe "getIndexRowView（取り込む拡張子の設定の差）" -Tag Unit {
     It "<label>" -TestCases @(
-        @{ label = "拡張子の差だけでも要更新。ToolTip は拡張子の文"; stat = @{ Total = 10; Done = 10; Pending = 0; Failed = 0 }; sub = $false; ext = $true; text = "要更新"; tip = "*取り込み対象の拡張子の設定が、前回取り込んだときと違います*" }
-        @{ label = "どちらの差もあれば両方の文"; stat = @{ Total = 10; Done = 10; Pending = 0; Failed = 0 }; sub = $true; ext = $true; text = "要更新"; tip = "*サブフォルダを含めるかと取り込み対象の拡張子の設定*" }
+        @{ label = "拡張子の差だけでも要更新。ToolTip は拡張子の文"; stat = @{ Total = 10; Done = 10; Pending = 0; Failed = 0 }; sub = $false; ext = $true; text = "要更新"; tip = "*対象の拡張子の設定が、前回取り込んだときと違います*" }
+        @{ label = "どちらの差もあれば両方の文"; stat = @{ Total = 10; Done = 10; Pending = 0; Failed = 0 }; sub = $true; ext = $true; text = "要更新"; tip = "*サブフォルダを含めるかと対象の拡張子の設定*" }
         @{ label = "サブフォルダの差だけは今までの文"; stat = @{ Total = 10; Done = 10; Pending = 0; Failed = 0 }; sub = $true; ext = $false; text = "要更新"; tip = "*サブフォルダを含めるかの設定が、前回取り込んだときと違います*" }
         @{ label = "差が無ければ最新"; stat = @{ Total = 10; Done = 10; Pending = 0; Failed = 0 }; sub = $false; ext = $false; text = "最新"; tip = "更新済み*" }
         @{ label = "まだ作っていない行は未作成のまま"; stat = $null; sub = $false; ext = $true; text = "未作成"; tip = "まだ更新していません*" }
@@ -252,7 +252,7 @@ Describe "getIndexActionsEnabled（［アクション ▾］のメニューの�
         $result.Export | Should -Be $export
         $result.Import | Should -Be $import
         $result.Delete | Should -Be $delete
-        $result.ContainsKey("Edit") | Should -BeFalse -Because "編集のダイアログは無い（名前とフォルダパスは詳細の欄で直す）"
+        $result.ContainsKey("Edit") | Should -BeFalse -Because "編集のダイアログは無い（名前とパスは詳細の欄で直す）"
     }
 }
 

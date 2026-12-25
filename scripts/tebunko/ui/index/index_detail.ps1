@@ -3,14 +3,14 @@
 # 詳細の左右の部品。名前の一覧（shell\regions.ps1）に足さず、読み込んだ中身から取る
 foreach ($detailName in @(
         "IndexDetailBody", "IndexDetailName", "IndexDetailPath", "IndexDetailPathButton", "IndexDetailSubfolders", "IndexDetailTextExtSummary", "ChangeIndexTextExtensionsButton", "IndexDetailTextExtStaleBadge", "IndexDetailTextExtStaleBadgeText", "IndexDetailTextExtCaption", "IndexDetailEditError", "IndexDetailFolderStatus", "IndexDetailFolderIcon",
-        "IndexDetailBadge", "IndexDetailBadgeText", "IndexDetailBadgeSub", "IndexErrorText", "IndexErrorHintText", "IndexDetailUpdated", "IndexDetailCount",
+        "IndexDetailStateCard", "IndexDetailBadge", "IndexDetailBadgeText", "IndexDetailBadgeSub", "IndexErrorText", "IndexErrorHintText", "IndexDetailUpdated", "IndexDetailCount",
         "IndexingDetailPanel", "IndexingProgressBar", "IndexingCountText", "IndexingFileText", "MultiSelectHintText",
         "IndexFilesButton")) {
     $ui[$detailName] = $ui.IndexDetailHost.Content.FindName($detailName)
 }
 # 詳細の「取り込む拡張子」の［変更…］（拡張子を選ぶダイアログを開き、［OK］で選びが変わっていればその場で設定に書く）
 $ui.ChangeIndexTextExtensionsButton.Add_Click({ safe { changeIndexTextExtensions } })
-# 読み取り中のファイルは、「…」で切れているときだけ全文をツールチップで見せる（名前とフォルダパスは入力欄で、欄の中で読める）
+# 読み取り中のファイルは、「…」で切れているときだけ全文をツールチップで見せる（名前とパスは入力欄で、欄の中で読める）
 addTrimmedToolTip $ui.IndexingFileText
 
 function setIndexBadge {
@@ -172,7 +172,7 @@ function updateIndexingButton {
     $buttons = getIndexTabButtonsEnabled $blocker $selected
     $ui.NewIndexButton.IsEnabled = $buttons.New
     $ui.IndexDetailPathButton.IsEnabled = $buttons.ChangeFolder
-    # 名前とフォルダパスの欄・サブフォルダ・取り込む拡張子の［変更…］は、動いている処理が無く、1 件選んでいるときだけ直せる（更新中・ほかの処理の間は押せない）
+    # 名前とパスの欄・サブフォルダ・取り込む拡張子の［変更…］は、動いている処理が無く、1 件選んでいるときだけ直せる（更新中・ほかの処理の間は押せない）
     setIndexDetailEditable $buttons.Edit
     setIndexTextExtChangeable $buttons.Edit
     # 行の右クリックのメニュー（対象は押した行。可否は getIndexRowMenuEnabled）
@@ -381,12 +381,12 @@ $script:indexingView = $null  # 詳細の「インデックス」の箱に出す
 
 # 詳細の部品に最後に当てた可否（XAML の初めの値はどれも押せる）。確定・変更の守りは、部品の IsEnabled でなくこれを読む
 # （IsEnabled は親の可否で変わる実効値のため。docs/design/gui/implementation.md「画面層の決まり」）。
-# 名前・フォルダパスの欄とサブフォルダは同じ値、取り込む拡張子の［変更…］は別に持つ（setIndexDetailTextExt が違う値を当てる）
+# 名前・パスの欄とサブフォルダは同じ値、取り込む拡張子の［変更…］は別に持つ（setIndexDetailTextExt が違う値を当てる）
 $script:indexDetailEditable = $true
 $script:indexTextExtChangeable = $true
 
 function setIndexDetailEditable {
-    # 名前・フォルダパスの欄と『サブフォルダを含める』の可否を、部品と状態の両方に当てる
+    # 名前・パスの欄と『サブフォルダを含める』の可否を、部品と状態の両方に当てる
     param (
         [bool]$enabled
     )
@@ -398,7 +398,7 @@ function setIndexDetailEditable {
 }
 
 function testIndexDetailEditable {
-    # 名前・フォルダパスの欄とサブフォルダに、最後に「押せる」を当てたか（commitIndexDetailEdit・changeIndexSubfolders の守り）
+    # 名前・パスの欄とサブフォルダに、最後に「押せる」を当てたか（commitIndexDetailEdit・changeIndexSubfolders の守り）
     return $script:indexDetailEditable
 }
 
@@ -413,7 +413,7 @@ function setIndexTextExtChangeable {
 }
 
 function getIndexTargetItem {
-    # 詳細に出している行（名前・フォルダパスの欄と［変更…］、右クリックの［削除］［エクスポート…］の対象・可否もこの行。判定は getIndexDetailItem。［アクション ▼］は別で、可否・対象は getIndexActionsEnabled と、チェックの行が決める）
+    # 詳細に出している行（名前・パスの欄と［変更…］、右クリックの［削除］［エクスポート…］の対象・可否もこの行。判定は getIndexDetailItem。［アクション ▼］は別で、可否・対象は getIndexActionsEnabled と、チェックの行が決める）
     return getIndexDetailItem $ui.IndexGrid.SelectedItem @(getIndexCheckedItems @($script:targetItems))
 }
 
@@ -532,7 +532,7 @@ function updateIndexDetailPanel {
     $ui.IndexingProgressBar.Value = $view.Run.Value
     $ui.IndexingCountText.Text = $view.Run.CountText
     $ui.IndexingFileText.Text = $view.Run.FileText
-    # 名前・フォルダパスの欄は、直している最中（同じ行で、欄に入力の途中）なら、定期の更新で入力を消さない
+    # 名前・パスの欄は、直している最中（同じ行で、欄に入力の途中）なら、定期の更新で入力を消さない
     $editing = ($null -ne $item -and [object]::ReferenceEquals($item, $script:detailEditItem) -and
         ($ui.IndexDetailName.IsFocused -or $ui.IndexDetailPath.IsFocused))
     if (!$editing) {
@@ -555,6 +555,7 @@ function updateIndexDetailPanel {
     } else {
         $ui.IndexDetailFolderIcon.Visibility = "Collapsed"
     }
+    $ui.IndexDetailStateCard.Visibility = if ($view.ShowState) { "Visible" } else { "Collapsed" }
     setIndexBadge $ui.IndexDetailBadge $ui.IndexDetailBadgeText $view.Badge.Text $view.Badge.Level
     $ui.IndexDetailBadgeSub.Text = if ($view.Selected) { [string]$view.Badge.Sub } else { "" }
     $ui.IndexErrorText.Text = $view.Error

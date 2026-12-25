@@ -107,8 +107,8 @@ function getIndexNamingFailedStatus {
 
 function getIndexTabButtonsEnabled {
     # 排他（getIndexJobBlocker の結果）と、一覧で選んでいる行の有無から、［インデックス管理］の各ボタンの可否を返す。
-    #   New/Edit/Remove/ChangeFolder: ［＋ フォルダを追加］・詳細の名前とフォルダパスの欄（Edit。欄で直接直す）・［削除］・フォルダパスの［変更…］（Edit と同じ）/ Export/Import: ［エクスポート…］［インポート…］
-    # 名前とフォルダパスの欄・［削除］［エクスポート…］は、1 件選んでいるときだけ有効
+    #   New/Edit/Remove/ChangeFolder: ［＋ フォルダを追加］・詳細の名前とパスの欄（Edit。欄で直接直す）・［削除］・パスの［変更…］（Edit と同じ）/ Export/Import: ［エクスポート…］［インポート…］
+    # 名前とパスの欄・［削除］［エクスポート…］は、1 件選んでいるときだけ有効
     # （［すべて更新］は updateIndexingButton が、［設定］の［変更…］は押したときに testWorkspaceChangeable が、
     # 同じ getIndexJobBlocker の結果で止める）
     param (
@@ -331,11 +331,11 @@ function getIndexRowView {
     }
     if ($subfoldersPending -or $textExcludesPending) {
         $reason = if ($subfoldersPending -and $textExcludesPending) {
-            "サブフォルダを含めるかと取り込み対象の拡張子の設定が、前回取り込んだときと違います。次の更新で反映します（直下だけにしたときのサブフォルダのファイルと、対象外にした拡張子のファイルは、インデックスから外します）。"
+            "サブフォルダを含めるかと対象の拡張子の設定が、前回取り込んだときと違います。次の更新で反映します（直下だけにしたときのサブフォルダのファイルと、対象外にした拡張子のファイルは、インデックスから外します）。"
         } elseif ($subfoldersPending) {
             "サブフォルダを含めるかの設定が、前回取り込んだときと違います。次の更新で反映します（直下だけにしたときは、サブフォルダにあったファイルをインデックスから外します）。"
         } else {
-            "取り込み対象の拡張子の設定が、前回取り込んだときと違います。次の更新で反映します（対象外にした拡張子のファイルは、インデックスから外します）。"
+            "対象の拡張子の設定が、前回取り込んだときと違います。次の更新で反映します（対象外にした拡張子のファイルは、インデックスから外します）。"
         }
         return @{ Text = "要更新"; Sub = ""; Level = "Wait"; ToolTip = addIndexRowNotice $reason $notice }
     }
@@ -394,7 +394,7 @@ function getIndexLocationView {
 }
 
 function getIndexLocationOpenStatus {
-    # ［フォルダを開く］（保存先）で、場所を確かめた結果の文言。kind は getIndexSourceFolderKind の値のうち Missing / Unreachable / Other
+    # ［保存先を開く］で、場所を確かめた結果の文言。kind は getIndexSourceFolderKind の値のうち Missing / Unreachable / Other
     param (
         [string]$kind,
         [string]$path,

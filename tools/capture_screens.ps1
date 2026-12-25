@@ -340,13 +340,13 @@ function captureFailedScene {
         waitGui $S "詳細の案内の 1 文が出る" ${guiDefaultTimeout} { (getGuiText (findGui $S.Window -Id "MultiSelectHintText")) -eq "一覧で 1 件選ぶと、ここに詳細を表示します。" } | Out-Null
         captureGuiState -S $S -Id "index-tab/unselected" -Ids $Ids -OutDir $OutDir `
             -UserName $UserName -ComputerName $ComputerName -UserProfile $UserProfile -Sizes $Sizes
-        # 詳細（［ファイルの一覧］・情報の表の「うち失敗」）は、選んだインデックスのものが出るため、行を選んでおく
+        # 詳細（［ファイルの一覧］・「ファイル」の表の「失敗」）は、選んだインデックスのものが出るため、行を選んでおく
         selectGui @(getGuiGridRows (findGui $S.Window -Id "IndexGrid"))[0]
         setGuiStep $S "取り込みの完了（失敗あり）"
         startGuiIndexing $S
         waitGui $S "取り込みの完了・失敗 1 件" ${guiIndexTimeout} {
             (getGuiText (findGui $S.Window -Id "IndexFooterFiles")) -like "合計: [1-9]*" -and
-                ((getGuiTexts $S.Window) -join "`n") -like "*うち失敗*1 件*" -and
+                ((getGuiTexts $S.Window) -join "`n") -match "(?m)^失敗\r?\n1\r?$" -and
                 (findGui $S.Window -Id "IndexingButton").Current.IsEnabled
         } | Out-Null
         captureGuiState -S $S -Id "index-tab/failed" -Ids $Ids -OutDir $OutDir `
@@ -466,7 +466,7 @@ function captureTopOnlyScene {
 }
 
 function captureTextExtensionsScene {
-    # index-tab/text-extensions（詳細の「取り込み対象の拡張子」の［変更…］で開いたダイアログ。前回の更新で数えた件数と、日時つきの注）と、
+    # index-tab/text-extensions（詳細の「対象の拡張子」の［変更…］で開いたダイアログ。前回の更新で数えた件数と、日時つきの注）と、
     # index-tab/confirm-text-extensions（更新の確認の［変更…］で開いたダイアログ。いま数えた件数の注）。
     # 見出しの 3 状態が写るよう、Excel・PDF・テキストは全部、Word は .docm だけ外し（一部）、PowerPoint は 3 つとも外す（全部外し）
     param ($Ids, $Root, $OutDir, $UserName, $ComputerName, $UserProfile, $Sizes)
@@ -498,21 +498,21 @@ function captureTextExtensionsScene {
             setGuiStep $S "対象外を設定に書く（Word は .docm だけ・PowerPoint は 3 つとも）"
             writeIndexTextExcludes "営業" @(".docm", ".pptx", ".pptm", ".ppt") $tool.Config
 
-            setGuiStep $S "行を選び、詳細の「取り込み対象の拡張子」の［変更…］"
+            setGuiStep $S "行を選び、詳細の「対象の拡張子」の［変更…］"
             selectGui @(getGuiGridRows (findGui $S.Window -Id "IndexGrid"))[0]
             waitGui $S "詳細が出る" ${guiDefaultTimeout} { findGui $S.Window -Id "ChangeIndexTextExtensionsButton" } | Out-Null
-            clickGui $S $S.Window "ChangeIndexTextExtensionsButton" "取り込み対象の拡張子の［変更…］"
-            $dialog = waitGuiWindow $S "取り込み対象の拡張子のダイアログ" -Id "TextExtOkButton"
+            clickGui $S $S.Window "ChangeIndexTextExtensionsButton" "対象の拡張子の［変更…］"
+            $dialog = waitGuiWindow $S "対象の拡張子のダイアログ" -Id "TextExtOkButton"
             captureGuiState -S $S -Id "index-tab/text-extensions" -Ids $Ids -OutDir $OutDir `
                 -UserName $UserName -ComputerName $ComputerName -UserProfile $UserProfile -Sizes $Sizes -Extra @($dialog)
             clickGui $S $dialog "TextExtCancelButton" "ダイアログの［キャンセル］"
-            waitGuiWindowClosed $S $dialog "取り込み対象の拡張子のダイアログ"
+            waitGuiWindowClosed $S $dialog "対象の拡張子のダイアログ"
 
             setGuiStep $S "［すべて更新］→ 確認の［変更…］"
             clickGui $S $S.Window "IndexingButton" "［すべて更新］"
             $confirm = waitGuiWindow $S "取り込みの確認" -Id "StartButton" -Timeout ${guiIndexTimeout}
             clickGui $S $confirm "ChangeIndexTextExtensionsButton" "確認の拡張子の［変更…］"
-            $dialog = waitGuiWindow $S "取り込み対象の拡張子のダイアログ" -Id "TextExtOkButton"
+            $dialog = waitGuiWindow $S "対象の拡張子のダイアログ" -Id "TextExtOkButton"
             captureGuiState -S $S -Id "index-tab/confirm-text-extensions" -Ids $Ids -OutDir $OutDir `
                 -UserName $UserName -ComputerName $ComputerName -UserProfile $UserProfile -Sizes $Sizes -Primary $confirm -Extra @($dialog)
             clickGui $S $dialog "TextExtCancelButton" "ダイアログの［キャンセル］"

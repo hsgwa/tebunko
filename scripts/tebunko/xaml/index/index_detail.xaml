@@ -47,7 +47,7 @@
           <!-- 2 件以上を選んだとき（見出しは「N 件を選択中」）と、何も選んでいないときの案内 -->
           <TextBlock x:Name="MultiSelectHintText" Style="{StaticResource Meta}" Visibility="Collapsed" />
 
-          <!-- 1 つ選んだときの左右 2 列（左は基本設定・インデックスの状態、右はインデックス情報の表）。何も選んでいないときは出さない -->
+          <!-- 1 つ選んだときの左右 2 列（左は基本設定・インデックスの状態、右はファイルの表）。何も選んでいないときは出さない -->
           <Grid x:Name="IndexDetailBody" Visibility="Collapsed">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
@@ -73,14 +73,14 @@
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Label}" Text="フォルダパス" VerticalAlignment="Center" />
+                <TextBlock Style="{StaticResource Label}" Text="パス" VerticalAlignment="Center" />
                 <TextBox x:Name="IndexDetailPath" Grid.Column="1" AutomationProperties.AutomationId="IndexDetailPath" AutomationProperties.Name="元のフォルダのパス" />
                 <!-- フォルダの場所をその場で変える［変更…］（設定画面のワークスペースの［変更…］と同じ形）。欄の右に置く。押すとフォルダを選ぶ画面を出し、選んだ場所を欄に入れて、欄に入力したときと同じ道（changeIndexFolder → commitIndexDetailEdit）で変える -->
                 <Button x:Name="IndexDetailPathButton" Grid.Column="2" Content="変更…" MinWidth="64" Margin="8,0,0,0"
                         AutomationProperties.AutomationId="IndexDetailPathButton" AutomationProperties.Name="フォルダの場所を変える"
                         ToolTip="元のフォルダの場所を変えます（インデックスはそのまま使います）" />
               </Grid>
-              <!-- 名前・フォルダパスを確定できなかったときの理由（commitIndexDetailEdit） -->
+              <!-- 名前・パスを確定できなかったときの理由（commitIndexDetailEdit） -->
               <TextBlock x:Name="IndexDetailEditError" Style="{StaticResource ErrorText}" Margin="98,4,0,0" TextWrapping="Wrap" Visibility="Collapsed" />
               <!-- 文字と左のアイコンの色は updateIndexDetailPanel が getIndexDetailView の FolderBrush で当て、アイコンの形は FolderIcon（Icon.Check・Icon.Close）で替える -->
               <StackPanel Orientation="Horizontal" Margin="98,4,0,0">
@@ -98,12 +98,12 @@
                   <ColumnDefinition Width="98" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Label}" VerticalAlignment="Top" Margin="0,5,0,0"><Run Text="取り込み対象の" /><LineBreak /><Run Text="拡張子" /></TextBlock>
+                <TextBlock Style="{StaticResource Label}" Text="対象の拡張子" VerticalAlignment="Top" Margin="0,5,0,0" />
                 <StackPanel Grid.Column="1">
                   <StackPanel Orientation="Horizontal">
                     <TextBlock x:Name="IndexDetailTextExtSummary" VerticalAlignment="Center" AutomationProperties.AutomationId="IndexDetailTextExtSummary" />
                     <Button x:Name="ChangeIndexTextExtensionsButton" Content="変更…" MinWidth="64" Margin="12,0,0,0"
-                            AutomationProperties.AutomationId="ChangeIndexTextExtensionsButton" AutomationProperties.Name="取り込み対象の拡張子を変える" />
+                            AutomationProperties.AutomationId="ChangeIndexTextExtensionsButton" AutomationProperties.Name="対象の拡張子を変える" />
                     <Border x:Name="IndexDetailTextExtStaleBadge" Style="{StaticResource StatusBadge}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"
                             AutomationProperties.AutomationId="IndexDetailTextExtStaleBadge">
                       <TextBlock x:Name="IndexDetailTextExtStaleBadgeText" FontSize="11" FontWeight="SemiBold" />
@@ -112,7 +112,8 @@
                   <TextBlock x:Name="IndexDetailTextExtCaption" Style="{StaticResource Meta}" FontSize="11" Margin="0,2,0,0" AutomationProperties.AutomationId="IndexDetailTextExtCaption" />
                 </StackPanel>
               </Grid>
-              <Border Style="{StaticResource InfoCard}" Margin="0,10,0,0">
+              <!-- インデックスの状態の箱。一覧で「最新」と分かるときは出さない（getIndexDetailView の ShowState） -->
+              <Border x:Name="IndexDetailStateCard" Style="{StaticResource InfoCard}" Margin="0,10,0,0">
                 <StackPanel>
                   <StackPanel Orientation="Horizontal">
                     <TextBlock Style="{StaticResource Label.Strong}" Text="インデックス" VerticalAlignment="Center" />
@@ -142,17 +143,12 @@
                 <Button x:Name="IndexFilesButton" DockPanel.Dock="Right" Style="{StaticResource Button.Small}" Content="ファイルの一覧"
                         AutomationProperties.AutomationId="IndexFilesButton" AutomationProperties.Name="取り込んだファイルの一覧を開く"
                         ToolTip="このインデックスに取り込んだファイルを一覧で見ます" />
-                <TextBlock Style="{StaticResource Label.Strong}" Text="インデックス情報" VerticalAlignment="Center" />
+                <TextBlock Style="{StaticResource Label.Strong}" Text="ファイル" VerticalAlignment="Center" />
               </DockPanel>
-              <!-- 項目と値の表（見出しの行つき）。値は右に寄せ、1 行で、あふれたら「…」 -->
+              <!-- 項目と件数の表。値は右に寄せ、1 行で、あふれたら「…」 -->
               <Border BorderBrush="{StaticResource Border.Normal}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
-                <StackPanel>
-                  <Border Background="{StaticResource Bg.Window}" Padding="10,5">
-                    <DockPanel>
-                      <TextBlock DockPanel.Dock="Right" Style="{StaticResource Label.Strong}" Text="値" />
-                      <TextBlock Style="{StaticResource Label.Strong}" Text="項目" />
-                    </DockPanel>
-                  </Border>
+                <!-- 1 行目の上の線を、枠の線に重ねて隠す -->
+                <StackPanel Margin="0,-1,0,0">
                   <ItemsControl x:Name="IndexDetailRows">
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>

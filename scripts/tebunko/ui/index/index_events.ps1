@@ -7,7 +7,7 @@ $script:indexingBannerTimer = newTimer 8000 { safeQuiet { closeIndexingBanner } 
 $ui.IndexingBannerClose.Add_Click({ safe { closeIndexingBanner } })
 $ui.NewIndexButton.Add_Click({ safe { newIndex } })
 $ui.IndexEmptyAddButton.Add_Click({ safe { newIndex } })
-# 詳細の名前・フォルダパスの欄: Enter か欄から出たときに確定、Esc で取り消す（確かめと反映は commitIndexDetailEdit）
+# 詳細の名前・パスの欄: Enter か欄から出たときに確定、Esc で取り消す（確かめと反映は commitIndexDetailEdit）
 foreach ($editBox in @($ui.IndexDetailName, $ui.IndexDetailPath)) {
     $editBox.Add_KeyDown({
         param ($sender, $e)

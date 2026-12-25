@@ -68,7 +68,7 @@ function addIndexForFolder {
 }
 
 function applyIndexEdit {
-    # 編集の結果（@{ Path; Name }）を行に反映して保存する。詳細欄の名前・フォルダパスの確定（commitIndexDetailEdit）が使う。
+    # 編集の結果（@{ Path; Name }）を行に反映して保存する。詳細欄の名前・パスの確定（commitIndexDetailEdit）が使う。
     # 変わったところが無ければ何もしない。
     # 名前を変えるときは、インデックスのフォルダ（work\index\<名前>）と取り込み一覧の記録の改名を別スレッドで行い、
     # 終わってから行に反映する（ワークスペースが共有フォルダにあると改名に時間がかかる・届かないことがあるため）
@@ -131,7 +131,7 @@ function completeIndexEdit {
 }
 
 function setIndexDetailEditError {
-    # 詳細欄の名前・フォルダパスの欄の下に、直してほしい内容を出す（空なら隠す）
+    # 詳細欄の名前・パスの欄の下に、直してほしい内容を出す（空なら隠す）
     param (
         [string]$message
     )
@@ -141,7 +141,7 @@ function setIndexDetailEditError {
 }
 
 function restoreIndexDetailEdit {
-    # 詳細欄の名前・フォルダパスの欄を、行の今の値に戻す（Esc）
+    # 詳細欄の名前・パスの欄を、行の今の値に戻す（Esc）
     $item = $script:detailEditItem
     if ($null -eq $item) {
         return
@@ -152,7 +152,7 @@ function restoreIndexDetailEdit {
 }
 
 function commitIndexDetailEdit {
-    # 詳細欄の名前・フォルダパスの欄の確定（Enter か、欄から出たとき）。変わっていなければ何もしない。
+    # 詳細欄の名前・パスの欄の確定（Enter か、欄から出たとき）。変わっていなければ何もしない。
     # 確かめ（getIndexDetailEditDecision）に通れば、改名・元のフォルダの変更の道（applyIndexEdit）で反映する。
     # 通らないときは、欄の下に理由を出す。欄に残った文字は、Enter のときだけそのままにして直せるようにし、欄から出たときは行の値に戻す
     param (
@@ -208,7 +208,7 @@ function changeIndexSubfolders {
 }
 
 function changeIndexFolder {
-    # 詳細のフォルダパスの［変更…］。フォルダを選ぶ画面を出し、選んだ場所をフォルダパスの欄に入れて、欄に直接入力したときと同じ確かめ・同じ反映で変える。
+    # 詳細のパスの［変更…］。フォルダを選ぶ画面を出し、選んだ場所をパスの欄に入れて、欄に直接入力したときと同じ確かめ・同じ反映で変える。
     # 取り消したとき・同じフォルダを選んだときは何も変えない
     $item = getIndexTargetItem
     if ($null -eq $item -or !(testIndexOperable "編集")) {
