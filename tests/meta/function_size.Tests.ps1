@@ -64,7 +64,7 @@ BeforeAll {
         @{ Name = "pdf_file.ps1:readPdfToUnicode"; Lines = 74; Depth = 7; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "pdf_file.ps1:readPdfXrefSection"; Lines = 136; Depth = 5; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "shell.ps1:showConfirm"; Lines = 88; Depth = 3; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
-        @{ Name = "status_file.ps1:readStatusFile"; Lines = 103; Depth = 4; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
+        @{ Name = "status_file.ps1:readStatusFile"; Lines = 96; Depth = 4; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
         @{ Name = "version.ps1:readDevVersion"; Lines = 107; Depth = 5; Reason = "今ある長い・深い関数。分けるのは、この関数を触る refactor で行う" }
     )
 

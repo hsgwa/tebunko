@@ -94,6 +94,34 @@ Describe "readStatusFile / writeStatusFile" -Tag Io {
         $status.Rows["data\a.xlsx"].状態 | Should -Be $stateDone
     }
 
+    It "-FoldersOnly は、付けないときと同じフォルダを返し、行は読まない" {
+        $path = "$TestDrive\status_folders_only.tsv"
+        $folders = @(
+            [pscustomobject]@{ Path = "C:\data"; Name = "営業" },
+            [pscustomobject]@{ Path = "C:\bad"; Name = ".." },
+            [pscustomobject]@{ Path = "C:\old"; Name = "旧営業." }
+        )
+        writeStatusFile $folders @(newStatusRow "営業\見積.xlsx" "2025/01/10 12:34:56" "1" $stateDone "1") $path
+
+        $all = readStatusFile $path
+        $head = readStatusFile $path -FoldersOnly
+        @($head.Folders | ForEach-Object { "$($_.Name)|$($_.Path)" }) | Should -Be @("営業|C:\data")
+        @($all.Folders | ForEach-Object { "$($_.Name)|$($_.Path)" }) | Should -Be @("営業|C:\data")
+        @($head.LegacyFolders | ForEach-Object { $_.Name }) | Should -Be @($all.LegacyFolders | ForEach-Object { $_.Name })
+        $all.Rows.Count | Should -Be 1
+        $head.Rows.Count | Should -Be 0
+        (readStatusFile "$TestDrive\none_status_folders.tsv" -FoldersOnly).Folders.Count | Should -Be 0
+    }
+
+    It "-FoldersOnly は、見出し行の無い一覧・空のファイルでも、付けないときと同じフォルダを返す" {
+        $path = "$TestDrive\status_folders_no_header.tsv"
+        [System.IO.File]::WriteAllText($path, "${statusFolderKey}`tC:\data`t営業", $utf8Bom)
+        @((readStatusFile $path -FoldersOnly).Folders | ForEach-Object { $_.Name }) | Should -Be @("営業")
+        @((readStatusFile $path).Folders | ForEach-Object { $_.Name }) | Should -Be @("営業")
+        [System.IO.File]::WriteAllText($path, "", $utf8Bom)
+        (readStatusFile $path -FoldersOnly).Folders.Count | Should -Be 0
+    }
+
     It "書き直すと既存のファイルを置き換え、一時ファイルは残らない" {
         $path = "$TestDrive\status_replace.tsv"
         writeStatusFile @([pscustomobject]@{ Path = "C:\old"; Name = "old" }) @(newStatusRow "old\a.xlsx") $path

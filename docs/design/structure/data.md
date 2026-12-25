@@ -21,7 +21,7 @@ tebunko が読み書きするファイルとフォルダの一覧（置き場ご
 | `work/tmp/<PC の鍵>/<PID>/` | 取り込みの作業領域（下の説明） |
 | `work/indexing_log.txt` | インデクサの表示内容の記録（実行ごとに新しく書く。先頭に版と環境の見出し）。前回の分は `work/indexing_log_previous.txt` |
 | `work/gui_error_log.txt` | 画面で起きた予期しないエラーの記録（追記。1 MB 以上で `work/gui_error_log_previous.txt` へ移す） |
-| `work/search_results.txt` | 前の版が［結果をファイルに出力］で書き出した検索結果（今の版は書かない。消さない） |
+| `work/search_results.txt` | 前の版が書き出した検索結果（今の版は書かない。消さない） |
 | `work/indexing.lock` | インデックス作成の鍵のファイル（空。インデックス作成・エクスポート・インポートの間だけあり、閉じると消える。ほかのセッション・PC との重なりを防ぐ） |
 | `work/gram.lock` | gram 索引の鍵のファイル（空。gram 索引を書く間だけあり、閉じると消える。インデックス作成の回の終わりと画面の裏の仕事が、同じ索引を同時に書かないため。[プロセスとスレッド の「スレッドの一覧」](threads.md#スレッドの一覧)） |
 | `work/test/`・`work/release/`・`work/site/`・`work/cache/` | 開発用の出力（テスト結果とカバレッジ・配布物・設計書のサイト・サイトを作るときのキャッシュ） |
@@ -56,7 +56,7 @@ flowchart TD
 - 既定の場所はドキュメントにする。既定の場所にほかのファイルが置いてあると、インデックスのファイルと混ざるため使わせない。ただし設定ファイル（`setting.config`・保存途中の `setting.config.tmp`・壊れた設定の退避 `setting.config.broken-<日時>[-<番号>]`。`testSettingsFileName`）は、ツールのフォルダに書けないときにここへ置くので、ワークスペースの中身として数えない（移す・消す対象にもならない。`Workspace.Entries` に入らない）（`testDefaultWorkspace`・`getWorkspaceBlockMessage`。起動時・インデックス作成の開始・［既定に戻す］・インデクサで確かめ、`「…」は空のフォルダではありません。…` と出す）。無い・空・前から使っているワークスペース（`store`・前の版の `content_index`・前の前の版の `index`・`ingest_status.tsv` のどれかがある）なら使える。以前の既定（設定ファイルと同じフォルダの `work`）からは移さない（使い続けるときは［設定］の［変更…］で選ぶ）。
 - `$workspace.Dir` のフォルダを画面では**ワークスペース**と呼ぶ。［設定］で表示し、［変更…］で空のフォルダに変えられる（[［設定］タブ](../gui/settings-tab.md)）。
 - `work/` の中身（インデックス・取り込み一覧・ログ・取り込みの出力）はまとめて動く。取り込みの出力（`work/publish/<PID>`）はインデックスとフォルダごと入れ替えるため、インデックスと同じ `work` の中に置く。
-- 置き場所を変えると、今の `work/` の中身（tebunko が作るファイル・フォルダだけ。`Workspace.Entries`）を新しい場所へ移す（`WorkspaceMover.MoveEntries`）。新しい場所に同じ名前があれば移さずに止める。フォルダは、ほかの処理が一時的に掴んでいても、待ちながら数回試して移す。数回試しても途中で移せなければ移した分を戻し、戻せなかった項目は名前と場所を伝える。検索対象のツリーでチェックを外したフォルダ（`searchExcludes`）も、移した先のインデックスに付け替える（`moveSearchExcludes`）。ただし新しい場所にすでにインデックスなどがあるとき（ほかの人が共有したワークスペースなど）は、それを使う（今の中身は移さず、インデックスの一覧をそのワークスペースの取り込み一覧に合わせる）か、消して最初からやり直す（消してから今の中身を移す）かを利用者が選ぶ（[［設定］タブ](../gui/settings-tab.md)）。
+- 置き場所を変えると、今の `work/` の中身（tebunko が作るファイル・フォルダだけ。`Workspace.Entries`）を新しい場所へ移す（`WorkspaceMover.MoveEntries`）。新しい場所に同じ名前があれば移さずに止める。フォルダは、ほかの処理が一時的に掴んでいても、待ちながら数回試して移す。数回試しても途中で移せなければ移した分を戻し、戻せなかった項目は名前と場所を伝える。検索対象のツリーでチェックを外したフォルダ（`searchExcludes`）も、移した先のインデックスに付け替える（`moveSearchExcludes`）。ただし新しい場所にすでにインデックスなどがあるとき（ほかの人が共有したワークスペースなど）は、それを使う（今の中身は移さず、インデックスの一覧をそのワークスペースの取り込み一覧に合わせる）か、今のインデックスを移動する（新しい場所にあるものを消してから、今の中身を移す）かを利用者が選ぶ（[［設定］タブ](../gui/settings-tab.md)）。
 - 同じ `work` を複数の PC・利用者から同時に使うことは考えない（取り込み一覧・インデックスが食い違う）。同じ PC の中では、インデックス作成の二重起動の鍵を `$workspace.Dir` から作るため、別のツールのフォルダから同じ `work` を指しても二重には動かない。
 - `$rootDir` が書き込めるかは読み込むたびに調べる。書き込めない場所から書き込める場所に戻すと、設定は `$rootDir` 直下のものに戻る。
 
@@ -141,9 +141,4 @@ flowchart LR
 | `GuiErrorLogFile` | `<Dir>\gui_error_log.txt`（画面で起きた予期しないエラーの記録。追記。共通基盤の `writeErrorLog` は、画面が `setGuiErrorLogSource` で登録する `getToolGuiErrorLogFile` からこの場所を得る） |
 | `GuiErrorLogPreviousFile` | `<Dir>\gui_error_log_previous.txt`（`gui_error_log.txt` が 1 MB 以上になったときに移した前の分） |
 
-## これからの形（検討中）
-
-ここは、メンテナが 2026-11-30〜12-01 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。2-gram の索引の目録の版と区画の名前（`c<10 桁>.seg`）は、上の `work/store/gram/` の行に入った（[gram 索引 の「区画の形」](../index-data/gram-index.md#区画の形)）。
-
-- 2-gram の索引のほかの `work/` の中身（`store/format.tsv`・`store/ingest_status.tsv`・`store/journal/ingest.tsv`・`store/pending_remove.tsv`・`store/content/`・`publish/`・`tmp/`）は変えない（[インデックスのファイルの形 の「これからの形」](../index-data/format.md#これからの形検討中)）。
-- C# の部品の DLL（`tebunko.core.dll`）はツールのフォルダ（配布物の中）に置き、`work/` には置かない（[C# の部品（DLL）](native.md)）。
+C# の部品の DLL（`tebunko.core.dll`）はツールのフォルダに置き、`work/` には置かない（[C# の部品（DLL）](native.md)）。
