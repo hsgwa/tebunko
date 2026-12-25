@@ -4427,23 +4427,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="これからの形（検討中）">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#決めたこと" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        決めたこと
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -4591,7 +4574,7 @@
 </tr>
 <tr>
 <td>図形・コメント</td>
-<td>既定は検索する。画面の［図形も検索］［コメントも検索］（<code>setting.config</code> の <code>includeShapes</code> / <code>includeComments</code>）をオフにすると、場所が <code>&lt;元の場所&gt;[図形]</code>（と <code>&lt;元の場所&gt;[埋め込みN]</code>。埋め込みは図形と一緒に切り替える）/ <code>&lt;元の場所&gt;[コメント]</code>（本文インデックスのメタ情報 <code>対象=図形</code> / <code>対象=コメント</code>）の中を検索しない（<code>newPlaceExclude</code>。Excel・Word・PowerPoint で共通の決まり。<a href="../index-data/format/#配置命名規則">インデックスのファイルの形</a>「図形・コメントの場所」）</td>
+<td>既定は検索する。画面の［検索の対象］のメニューの［図形］［コメント］（<code>setting.config</code> の <code>includeShapes</code> / <code>includeComments</code>）をオフにすると、場所が <code>&lt;元の場所&gt;[図形]</code>（と <code>&lt;元の場所&gt;[埋め込みN]</code>。埋め込みは図形と一緒に切り替える）/ <code>&lt;元の場所&gt;[コメント]</code>（本文インデックスのメタ情報 <code>対象=図形</code> / <code>対象=コメント</code>）の中を検索しない（<code>newPlaceExclude</code>。Excel・Word・PowerPoint で共通の決まり。<a href="../index-data/format/#配置命名規則">インデックスのファイルの形</a>「図形・コメントの場所」）</td>
 </tr>
 <tr>
 <td>Excel の図形・コメントの行</td>
@@ -4774,26 +4757,11 @@
 </tbody>
 </table>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、決めたがまだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。総数を候補の行だけで数える形は、上の「上限を超えた分の数え上げと書き溜め」に入った。</p>
-<h3 id="決めたこと">決めたこと<a class="headerlink" href="#決めたこと" title="Permanent link">&para;</a></h3>
-<table>
-<thead>
-<tr>
-<th>項目</th>
-<th>決定</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>あいまい検索</td>
-<td>作らない</td>
-</tr>
-<tr>
-<td>ファイル名の索引</td>
-<td>今は索引なし（全部を照合）。遅ければ gram 索引に「ファイル名」の欄を足す（<a href="../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。部品とインターフェースの数は変わらない（<a href="../structure/native/">C# の部品（DLL）</a>）。照合の決まりは上の「<a href="#ファイル名検索">ファイル名検索</a>」</td>
-</tr>
-</tbody>
-</table>
+<p>ここは、決めたがまだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。</p>
+<ul>
+<li><strong>ファイル名の索引:</strong> ファイル名検索は、索引を使わずに全部を照合している。遅ければ、gram 索引に「ファイル名」の欄を足す（<a href="../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。C# の部品とインターフェースの数は変わらない（<a href="../structure/native/">C# の部品（DLL）</a>）。照合の決まりは上の「<a href="#ファイル名検索">ファイル名検索</a>」。</li>
+</ul>
+<p>あいまい検索は作らない。</p>
 
 
 

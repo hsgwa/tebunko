@@ -4586,7 +4586,7 @@
 </tr>
 <tr>
 <td>21</td>
-<td>取り込みは取り込みのワーカーで並べて行い、Excel・Word・PowerPoint を同時に 1 つずつ動かすため、メモリを多く使う（同じ種類の Office を複数は起動しない）。Office を使わずに読むスレッド（既定はコア数 − 1、最大 4）もメモリを使う。メモリの少ない PC でメモリが足りなくなるときは、<code>setting.config</code> の <code>ingestThreads</code> を減らす（<a href="../../structure/settings-file/#形式">形式</a>）</td>
+<td>取り込みは取り込みのワーカーで並べて行い、Excel・Word・PowerPoint を同時に 1 つずつ動かすため、メモリを多く使う（同じ種類の Office を複数は起動しない）。Office を使わずに読むスレッド（既定はコア数 − 1。1〜8）もメモリを使う。メモリの少ない PC でメモリが足りなくなるときは、<code>setting.config</code> の <code>ingestThreads</code> を減らす（<a href="../../structure/settings-file/#形式">形式</a>）</td>
 <td>○</td>
 </tr>
 <tr>

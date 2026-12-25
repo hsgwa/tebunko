@@ -2128,26 +2128,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#採らなかった案" class="md-nav__link">
+  <a href="#部品の分け方とインターフェース" class="md-nav__link">
     <span class="md-ellipsis">
       
-        採らなかった案
+        部品の分け方とインターフェース
       
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="これからの形（検討中）">
+    <nav class="md-nav" aria-label="部品の分け方とインターフェース">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -2233,19 +2222,19 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#未決" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#採らなかった案" class="md-nav__link">
     <span class="md-ellipsis">
       
-        未決
+        採らなかった案
       
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -4820,26 +4809,15 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#採らなかった案" class="md-nav__link">
+  <a href="#部品の分け方とインターフェース" class="md-nav__link">
     <span class="md-ellipsis">
       
-        採らなかった案
+        部品の分け方とインターフェース
       
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#これからの形検討中" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        これからの形（検討中）
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="これからの形（検討中）">
+    <nav class="md-nav" aria-label="部品の分け方とインターフェース">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -4925,19 +4903,19 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#未決" class="md-nav__link">
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#採らなかった案" class="md-nav__link">
     <span class="md-ellipsis">
       
-        未決
+        採らなかった案
       
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -4995,15 +4973,11 @@
 <td>2 つの実装の確かめ方</td>
 <td><a href="#2-つの実装が同じ結果を出すことの確かめ方">2 つの実装が同じ結果を出すことの確かめ方</a></td>
 </tr>
-<tr>
-<td>決まっていないこと</td>
-<td><a href="#未決">未決</a></td>
-</tr>
 </tbody>
 </table>
 <h2 id="今の形">今の形<a class="headerlink" href="#今の形" title="Permanent link">&para;</a></h2>
-<p>C# の部品に切り替えたのは、検索の照合（下の <a href="#照合t5">照合（T5）</a>）と、インデックス作成の Word・PowerPoint の文書の読み手（T1 抽出のうち .docx・.pptx。下の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a>）と、Excel のブックの図形・コメント・ヘッダー/フッターの読み手（T1 抽出のうち .xlsx のセル以外。下の <a href="#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部">Excel の図形・コメント・ヘッダー/フッターの読み手</a>）と、.xlsx・.xlsm のセルの読み手（T1 抽出のうち .xlsx のセル。下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>・<a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>。読めると確かめた範囲の外のブックは Excel に回す）と、本文の組み立て（T2。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）と、gram 索引の作成（T3。下の <a href="#索引の作成t3">索引の作成（T3）</a>）と、検索結果の出力（T6。下の <a href="#出力t6">出力（T6）</a>）だけ（どれも DLL があるときだけ）。画面の処理は、まだ C# を使わない。本文インデックスの読み取りは PowerShell から .NET を直接呼び、画面の型は PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、ほかにインストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）で使う。</p>
-<p>遅さの元は、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）である（<a href="../../search/speed/">検索を速くする仕組み</a>・<a href="../../indexing/parallel/">取り込みの並列化</a>）。これを部品ごとに C# にするための土台（C# に置くものの決まり・ビルドと版の印・読み込みと経路の切り替え）と、照合（T5）・出力（T6）などの部品が入っている。</p>
+<p>C# の部品は 7 つ（T1〜T7。一覧は <a href="#層と部品">層と部品</a>）で、DLL があるときだけ使う。DLL が無い・使えないときは PowerShell の道（.xlsx のセルは Excel）で動き、結果は同じ。読めると確かめた範囲の外の .xlsx は、DLL があっても Excel に回す（<a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）。画面の型は、結果の表の見出し（<code>FileGroup</code>。<a href="#結果の表の見出し分けt7">結果の表の見出し分け（T7）</a>）のほかは PowerShell class で書く（<a href="../../gui/implementation/#実行時コンパイルcscexeを使わない">画面の実装</a>）。C# は、ほかにインストーラー版の起動口 <code>tebunko.exe</code>（<code>installer/tebunko.cs</code>。リリースのときに <code>tools/new_installer.ps1</code> がビルドする）で使う。</p>
+<p>C# にするのは、遅さの元が、件数ぶん回る PowerShell のループ（関数の呼び出し 1 回・オブジェクトの作成 1 個が重い）だからである（<a href="../../search/speed/">検索を速くする仕組み</a>・<a href="../../indexing/parallel/">取り込みの並列化</a>）。</p>
 <h3 id="c-に置くもの">C# に置くもの<a class="headerlink" href="#c-に置くもの" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> C# に置くのは、入力と出力が素の値で閉じる計算だけ。DLL は PowerShell のプロセスの中に読み込み、静的メソッドとして呼ぶ。</p>
 <p><strong>意図:</strong></p>
@@ -5017,20 +4991,20 @@
 <li>C# が触ってよいもの: 引数で受け取った値、読むだけのファイル、PowerShell が開いて渡した書き手（TextWriter・ストリーム。gram 索引の作成では一時ファイルのストリーム）への書き込み。.xlsx は <code>&lt;出力先&gt;.new</code> に書き、本物のファイルへの置き換えと後始末は PowerShell（<code>invokeSearchExport</code>）が行う。</li>
 <li>C# が触らないもの: 取り込み一覧・ジャーナル・ログ・設定・本物のファイルの入れ替え・画面・レジストリ・ネットワーク。</li>
 <li>例外: T7 の見出しの型（<code>FileGroup</code>）は、画面の表が表示に使う（バインドする）データの型として C# で定義する。WPF のバインドはプロパティしか読まないので、下の「受け渡しの型の決まり」の公開フィールドだけのクラスの例外として、プロパティと変更の通知（<code>INotifyPropertyChanged</code>。PowerShell の見出しの型と同じ）を持つ。C# は WPF の部品（<code>$ui</code>・<code>$window</code>・コントロール）には触らない。</li>
-<li>C# は状態を持たない（静的な変数に書かない）。例外は、呼ぶ側が持つ「開いた索引」のオブジェクト（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）。</li>
+<li>C# は状態を持たない（静的な変数に書かない）。開いた索引の読んだ中身は、検索の司令（PowerShell）が持ち続ける（<a href="../../index-data/gram-index/#使う条件と順序">gram 索引 の「使う条件と順序」</a>）。</li>
 <li>C# の中でスレッドを作らない。どの公開メソッドも複数のスレッドから同時に呼べる。1 回の呼び出しで使うメモリに上限を置く（読む量・溜めるヒットの数）。正規表現の時間切れ（今は 5 秒）は、.NET の <code>Regex</code> の時間切れで守る。</li>
 </ul>
 <p><strong>良い点:</strong> 呼び出しの重さがほぼ無い。中止・時間切れ・進み具合は、今の PowerShell の仕組みのまま使える。テストは「入力と出力の表」で書ける。</p>
 <p><strong>課題:</strong></p>
 <ul>
-<li>C# がスタックオーバーフローやメモリ不足で落ちると、画面ごと落ちる。対策は上限と中止（<a href="../threads/#これからの形検討中">プロセスとスレッド の「これからの形」</a>）。</li>
+<li>C# がスタックオーバーフローやメモリ不足で落ちると、画面ごと落ちる。対策は上限と中止（<a href="../threads/#抽出と索引の作成も同じプロセスの中">プロセスとスレッド の「抽出と索引の作成も同じプロセスの中」</a>）。</li>
 <li>一度読み込んだ DLL は、プロセスが終わるまで外せない。プロセスの途中で DLL を入れても、起動し直すまで使われない。</li>
 <li>アプリケーション制御や EDR から見ると「powershell.exe が署名の無い DLL を読み込む」形になる。</li>
 </ul>
 <h3 id="ビルドと版の印">ビルドと版の印<a class="headerlink" href="#ビルドと版の印" title="Permanent link">&para;</a></h3>
 <p>中身は、口の版を返す <code>NativeInfo.Contract</code>（11）、照合 <code>Matcher.Run</code>（<code>Matcher.cs</code>・<code>MatchRange.cs</code>・<code>ContentPlaces.cs</code>。<a href="#照合t5">照合（T5）</a>）、Word・PowerPoint の読み手と Excel の図形・コメント・ヘッダー/フッターの読み手 <code>OfficeReader.Read</code>（<code>OfficeReader.cs</code>。Excel は種類 <code>xlsx</code> で <code>XlsxObjects.cs</code>）、検索結果の出力 <code>ExportWriter</code>（<code>ExportWriter.cs</code>。<a href="#出力t6">出力（T6）</a>）、本文の組み立て <code>ContentIndexBuilder.Build</code>（<code>ContentIndexBuilder.cs</code>。下の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）、.xlsx のセルの書式の再現 <code>XlsxFormatter.Format</code>（<code>XlsxFormat.cs</code>。ブックの読み手が使う。下の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>）、.xlsx のブックの読み手 <code>XlsxReader.Read</code>（<code>XlsxReader.cs</code>。下の <a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）、結果の表の見出し分け <code>ResultGrouper.Group</code>（<code>ResultGroups.cs</code>。下の <a href="#結果の表の見出し分けt7">結果の表の見出し分け（T7）</a>）。</p>
 <p><strong>決定:</strong> ソースと、配布物を作るときにそのソースから <code>build.ps1</code> でビルドした DLL を、公式の zip とインストーラーに入れる。DLL はリポジトリに置かない。DLL には、ソースのハッシュを版の情報として書き込む。読み込む前にその印を読み、今のソースと同じときだけ読み込む。</p>
-<p><strong>意図:</strong> 下の「これからの形」の <a href="#前提">前提</a>（Windows だけでビルドする・署名が無いことを隠さない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
+<p><strong>意図:</strong> 下の <a href="#前提">前提</a>（Windows だけでビルドする・署名が無いことを隠さない・起動のたびにはコンパイルしない）を満たす。版を上げた後に、古い DLL と新しいスクリプトが組み合わさると、2 つの経路の結果が食い違うことがある。読み込んだ後では外せないので、読み込む前に確かめる。</p>
 <p><strong>具体的な形:</strong></p>
 <ul>
 <li>ソース: <code>scripts/native/*.cs</code>（配布物に入る）。C# 5 の範囲で書く。</li>
@@ -5057,7 +5031,7 @@
 <li>カタログ（<code>tebunko.cat</code>）とハッシュの一覧には、公式の DLL も入る。DLL を消した・自分でビルドした DLL に替えたフォルダは、カタログと合わなくなることがある。</li>
 <li><strong>決定:</strong> 公式の zip は、手を加える前に、展開したフォルダをカタログで確かめる。自分でビルドした DLL は、<code>build.ps1</code> が出す DLL の SHA-256 で確かめる。カタログ・ハッシュの一覧は作り直さない。</li>
 <li>採らなかった案: 管理者がビルドした後にカタログとハッシュの一覧を作り直す（管理者の手順が増え、作り直したカタログは公式のものでなくなるため）。</li>
-<li><strong>共有に置いたとき（決定。2026-12-04）: DLL は写さずに、共有から直接読む。</strong> DLL だけが読めないとき（DLL に MOTW が付いているなど）は PowerShell の経路で動き、ステータスバーに出す。IP アドレスの UNC では、スクリプトも <code>RemoteSigned</code> が止めるので、起動しない（<code>UnauthorizedAccess</code>。<code>\\127.0.0.1\</code> の共有で確かめた）。制限のある環境・本物の別の PC の共有での確かめの結果で見直す。</li>
+<li><strong>共有に置いたとき（決定）: DLL は写さずに、共有から直接読む。</strong> DLL だけが読めないとき（DLL に MOTW が付いているなど）は PowerShell の経路で動き、ステータスバーに出す。IP アドレスの UNC では、スクリプトも <code>RemoteSigned</code> が止めるので、起動しない（<code>UnauthorizedAccess</code>。<code>\\127.0.0.1\</code> の共有で確かめた）。制限のある環境・本物の別の PC の共有での確かめの結果で見直す。</li>
 <li>採らなかった案: 中身を手元に写してから読む（<code>Copy-Item</code> では MOTW ごと写るので読めず、中身だけ（<code>ReadAllBytes</code>・<code>WriteAllBytes</code>）を写すと読めるが、MOTW を外して署名の無い DLL を読む形になり、利用者のフォルダに書く先も増えるため）。</li>
 </ul>
 <p><strong>課題:</strong></p>
@@ -5152,7 +5126,7 @@
 </ul>
 <h3 id="本文の組み立てt2">本文の組み立て（T2）<a class="headerlink" href="#本文の組み立てt2" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> インデックス作成の司令が、置き場のフォルダ 1 つを本文インデックスにまとめるとき（<code>convertFolderToContentIndex</code>。<a href="../../index-data/publish/#本文インデックスへの書き出しpublishindexfolders">入れ替えと書き出し</a>）、DLL があれば中身の組み立てを C# の部品（<code>scripts/native/ContentIndexBuilder.cs</code>）で行う。読むのは置き場の TSV・頼みでメモリで渡された本文・前の本文インデックスのファイルだけで、C# はファイルを書かない・消さない。書く・消す（一時ファイルからの置き換え・元のファイルが無くなったファイルの削除・TSV のフォルダの削除・リンクの確かめ）は、DLL の有無にかかわらず PowerShell（<code>saveBuiltContentIndex</code>）が行う。</p>
-<p><strong>意図:</strong> まとめは司令の 1 本の線に乗る（<a href="../../indexing/parallel/#インデックスを一から作る目標から出る2-つの線">取り込みの並列化 の「これからの形」</a>）。PowerShell では、場所 1 つごとの関数の呼び出し（メタ情報の行・名前の符号化）と並べ替えが重い。</p>
+<p><strong>意図:</strong> まとめは司令の 1 本の線に乗る（<a href="../../indexing/parallel/#インデックスを一から作る目標から出る2-つの線">取り込みの並列化 の「インデックスを一から作る目標から出る、2 つの線」</a>）。PowerShell では、場所 1 つごとの関数の呼び出し（メタ情報の行・名前の符号化）と並べ替えが重い。</p>
 <p><strong>具体的な形:</strong></p>
 <table>
 <thead>
@@ -5264,7 +5238,7 @@
 </tr>
 <tr>
 <td>メモリ</td>
-<td>記録の番号の並びは作業ごとに一時ファイルへ書き、区画を書くときに 2-gram の順に読みながら記録の一覧の塊を 1 つずつ書く。区画 1 つ分の記録の一覧をメモリに持たない（作るときのメモリのピークは 800 MB 以下にする。メンテナの決定 2026-12-05。perf の <code>gram_peak_working_set_mb</code>）</td>
+<td>記録の番号の並びは作業ごとに一時ファイルへ書き、区画を書くときに 2-gram の順に読みながら記録の一覧の塊を 1 つずつ書く。区画 1 つ分の記録の一覧をメモリに持たない（作るときのメモリのピークは 800 MB 以下にする。perf の <code>gram_peak_working_set_mb</code>）</td>
 </tr>
 <tr>
 <td>C# が例外を出したとき</td>
@@ -5692,31 +5666,7 @@
 <li>EPYC 7763 での後だけの値（run 47434932929。cc24eb3。Defender あり・形式ごとに 3 回の中央値）: CSV 10,479 ms・TSV 10,465 ms・.xlsx 13,032 ms。G2（CSV・TSV を 10 秒以内）には約 0.5 秒届いていない。照合し直したヒットを <code>-as</code> で変えていた版（run 47420253819）は CSV 10,841 ms・TSV 10,855 ms・.xlsx 13,544 ms だった。試作（PoC #365）の 8.7 秒との差は、まだ切り分けていない。</li>
 <li>1 行の書き方を軽くし（上の「1 行の書き方」）、出力のための照合し直しでヒットを包まないようにした版の、前と後の比べ（run 47517483557。EPYC 7763・<code>native</code> both・scale 1・Defender あり・同じジョブの中で前と後を交互に 4 組。値は組ごとの中央値の中央値。書いた件数は前と同じ 1,008,765 件）: CSV 10,504 ms → 9,588 ms（0.913）・TSV 10,573 ms → 9,526 ms（0.901）・.xlsx 13,137 ms → 12,122 ms（0.923）。G2（CSV・TSV を 10 秒以内）に届いた。</li>
 </ul>
-<h2 id="採らなかった案">採らなかった案<a class="headerlink" href="#採らなかった案" title="Permanent link">&para;</a></h2>
-<table>
-<thead>
-<tr>
-<th>案</th>
-<th>採らない理由</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>DLL の名前にソースのハッシュを入れる（例 <code>tebunko.core.&lt;ハッシュ&gt;.dll</code>）</td>
-<td>中身のハッシュをファイル名に入れる形は、Web の配信物（キャッシュを切り替えるため）やビルドのキャッシュではよく使うが、DLL ではあまり使わない。DLL で一般的なのは、版の情報をファイルの中に持つ形と、版ごとにフォルダを分ける形。名前に入れる目的だった「読み込む前に確かめる」は版の情報で足り、「動作中でもビルドできる」は「閉じてからビルドする」で足りる（インストーラーでも普通の形）。名前に入れると古い DLL が溜まり、片付けの仕組みが要る</td>
-</tr>
-<tr>
-<td>C# を形式と定数の正本にする</td>
-<td>DLL が無いときも PowerShell が同じ定数で動くよう、PowerShell を正本にすると決めた</td>
-</tr>
-<tr>
-<td>今の関数（<code>searchContentIndexFiles</code> など）の引数を、そのまま C# のメソッドの引数にする</td>
-<td>今の引数は、今の作り（正規表現 2 つ・<code>lines</code>/<code>filter</code>/<code>scan</code>）を写したもので、当たり方を足すと引数が増え、全部の呼び出しを直すことになる</td>
-</tr>
-</tbody>
-</table>
-<h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここから下は、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。部品ごとに試作（PoC #362〜#374）で数字を確かめた。コードに入れる PR で本文へ移し、この見出しを外す。C# に置くもの・ビルドと版の印・読み込みと経路の切り替えは、土台として上の「今の形」に移した。部品のうち T1 抽出の .docx・.pptx は上の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a> に、T2（本文の組み立て）は上の <a href="#本文の組み立てt2">本文の組み立て（T2）</a> に、照合（T5）とヒットの型は上の <a href="#照合t5">照合（T5）</a> に、T3（索引の作成）は上の <a href="#索引の作成t3">索引の作成（T3）</a> に、T6（出力）は上の <a href="#出力t6">出力（T6）</a> に移した。ほかの部品を C# にするのは、これから。</p>
+<h2 id="部品の分け方とインターフェース">部品の分け方とインターフェース<a class="headerlink" href="#部品の分け方とインターフェース" title="Permanent link">&para;</a></h2>
 <h3 id="前提">前提<a class="headerlink" href="#前提" title="Permanent link">&para;</a></h3>
 <ul>
 <li>C# は要所だけに使う。核は PowerShell のまま。</li>
@@ -5776,60 +5726,60 @@
 </thead>
 <tbody>
 <tr>
-<td>T1 抽出（.docx・.pptx・図形など）</td>
-<td>元のファイル 1 つ → 場所ごとの行（TSV）</td>
+<td>T1 抽出（.docx・.pptx・.xlsx の図形など）</td>
+<td>元のファイル 1 つ → 場所ごとの行</td>
 <td><code>ingestFile</code> の中</td>
-<td>今の PowerShell の読み手</td>
-<td>TSV がバイト単位で同じ。.docx・.pptx と .xlsx の図形・コメント・ヘッダー/フッターは C# の読み手に切り替えた（上の <a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a>・<a href="#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部">Excel の図形・コメント・ヘッダー/フッターの読み手</a>）</td>
+<td>PowerShell の読み手</td>
+<td>場所ごとの行が同じ（<a href="#wordpowerpoint-の読み手t1-抽出の一部">Word・PowerPoint の読み手</a>・<a href="#excel-の図形コメントヘッダーフッターの読み手t1-抽出の一部">Excel の図形・コメント・ヘッダー/フッターの読み手</a>）</td>
 </tr>
 <tr>
 <td>T1 抽出（.xlsx のセル）</td>
-<td>元のファイル 1 つ → TSV、または「Excel に回す」</td>
-<td><code>ingestWorkbook</code>（<code>extractWorkbook</code> の手前。入った。<a href="../../indexing/excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a>）</td>
+<td>元のファイル 1 つ → 場所ごとの行、または「Excel に回す」</td>
+<td><code>ingestWorkbook</code>（<code>extractWorkbook</code> の手前。<a href="../../indexing/excel/#excel-の取り込みの入口ingestworkbook">Excel の取り込みの入口</a>）</td>
 <td>Excel（COM）。形式と定数の正本の例外（下）</td>
-<td>試験ブックと Excel の答え（<a href="../../indexing/excel/#字の食い違い">Excel の「字の食い違い」</a>。上の <a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>・<a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）</td>
+<td>試験ブックと Excel の答え（<a href="../../indexing/excel/#字の食い違い">Excel の「字の食い違い」</a>・<a href="#xlsx-の書式の再現t1-抽出の一部">.xlsx の書式の再現</a>・<a href="#xlsx-のブックの読み手t1-抽出の一部">.xlsx のブックの読み手</a>）</td>
 </tr>
 <tr>
 <td>T2 本文の組み立て</td>
 <td>場所ごとの行・前の本文 → 本文インデックスのファイルの中身</td>
 <td><code>convertFolderToContentIndex</code></td>
-<td>今の実装</td>
-<td>本文インデックスがバイト単位で同じ（入った。上の <a href="#本文の組み立てt2">本文の組み立て（T2）</a>）</td>
+<td>PowerShell の実装</td>
+<td>本文インデックスがバイト単位で同じ（<a href="#本文の組み立てt2">本文の組み立て（T2）</a>）</td>
 </tr>
 <tr>
 <td>T3 索引の作成</td>
-<td>本文インデックスの並び → 索引の区画</td>
-<td><code>updateGramIndexOf</code>（入った。上の <a href="#索引の作成t3">索引の作成（T3）</a>。記録の表と場所の表も作る）</td>
+<td>本文インデックスの並び → 索引の区画（記録の表と場所の表も）</td>
+<td><code>updateGramIndexOf</code></td>
 <td>PowerShell が「文書まで」の区画を作る</td>
-<td>文書の一覧が同じ</td>
+<td>文書の一覧が同じ（<a href="#索引の作成t3">索引の作成（T3）</a>）</td>
 </tr>
 <tr>
 <td>T4 索引の問い合わせ</td>
-<td>絞りの条件 → 候補（ファイルと記録の範囲）</td>
-<td><code>getGramContentIndexFiles</code>（入った。上の <a href="#索引の問い合わせt4">索引の問い合わせ（T4）</a>。候補の記録と道しるべを照合に渡す）</td>
+<td>絞りの条件 → 候補（ファイルと、候補の記録と道しるべ）</td>
+<td><code>getGramContentIndexFiles</code></td>
 <td>PowerShell が文書まで絞る</td>
-<td>最後は照合を通るので結果は同じ（<code>gram_query_native.Tests.ps1</code>）</td>
+<td>最後は照合を通るので結果は同じ（<a href="#索引の問い合わせt4">索引の問い合わせ（T4）</a>。<code>gram_query_native.Tests.ps1</code>）</td>
 </tr>
 <tr>
 <td>T5 照合</td>
 <td>本文・候補・照合の条件 → ヒットの並び</td>
-<td><code>searchContentIndexFiles</code> のファイル 1 つ分（入った。<a href="#照合t5">照合（T5）</a>。候補の行だけを途中から読む道も入った）</td>
-<td>今の実装</td>
-<td>ヒットの並びが同じ（<code>native_match.Tests.ps1</code>）</td>
+<td><code>searchContentIndexFiles</code> のファイル 1 つ分</td>
+<td>PowerShell の実装（候補の行だけを途中から読む道は無い）</td>
+<td>ヒットの並びが同じ（<a href="#照合t5">照合（T5）</a>。<code>native_match.Tests.ps1</code>）</td>
 </tr>
 <tr>
 <td>T6 出力</td>
 <td>ヒットの並び → CSV・TSV・.xlsx の行</td>
-<td><code>writeSearchExportShown</code>・<code>writeSearchExportHitList</code>（入った。<a href="#出力t6">出力（T6）</a>）</td>
-<td>今の実装</td>
-<td>出力したファイルの中身が同じ（CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身。<code>native_export.Tests.ps1</code>）</td>
+<td><code>writeSearchExportShown</code>・<code>writeSearchExportHitList</code></td>
+<td>PowerShell の実装</td>
+<td>出力したファイルの中身が同じ（<a href="#出力t6">出力（T6）</a>。CSV・TSV はバイト単位。.xlsx は ZIP を開いた後の中身。<code>native_export.Tests.ps1</code>）</td>
 </tr>
 <tr>
 <td>T7 結果の表の見出し分け</td>
 <td>ヒットの並び → ファイルごとの見出し（見出しの型 <code>FileGroup</code>）</td>
-<td><code>pumpSearch</code> の繰り返し（画面層。入った。上の <a href="#結果の表の見出し分けt7">結果の表の見出し分け（T7）</a>）</td>
-<td>今の PowerShell の見出しの型と分け方</td>
-<td>見出しの中身と並びが同じ（<code>native_result_groups.Tests.ps1</code>）</td>
+<td><code>pumpSearch</code> の繰り返し（画面層）</td>
+<td>PowerShell の見出しの型と分け方</td>
+<td>見出しの中身と並びが同じ（<a href="#結果の表の見出し分けt7">結果の表の見出し分け（T7）</a>。<code>native_result_groups.Tests.ps1</code>）</td>
 </tr>
 </tbody>
 </table>
@@ -5846,17 +5796,17 @@
 <tr>
 <td>T1 抽出</td>
 <td>元のファイルのコピー</td>
-<td>作業のフォルダの TSV（今と同じ形）</td>
+<td>無し（場所ごとの行を返す）</td>
 </tr>
 <tr>
 <td>T2 本文の組み立て</td>
 <td>置き場の TSV・前の本文インデックス</td>
-<td>無し（中身を返す。書くのは PowerShell。入った）</td>
+<td>無し（中身を返す。書くのは PowerShell）</td>
 </tr>
 <tr>
 <td>T3 索引の作成</td>
 <td>本文インデックス</td>
-<td>渡された一時のパスの区画</td>
+<td>渡されたストリーム（区画と、記録の番号の並びの一時ファイル）</td>
 </tr>
 <tr>
 <td>T4 索引の問い合わせ</td>
@@ -5865,7 +5815,7 @@
 </tr>
 <tr>
 <td>T5 照合</td>
-<td>本文インデックス</td>
+<td>本文インデックス（候補の行だけを読むとき。ほかは PowerShell が読んで渡す）</td>
 <td>無し</td>
 </tr>
 <tr>
@@ -5895,7 +5845,7 @@
     end</code></pre>
 <ul>
 <li>矢印の間の受け渡し（何を渡すか）が「インターフェース」になる（<a href="#インターフェース">インターフェース</a>）。</li>
-<li>司令（状態層）が部品を順に呼ぶ。部品は司令を知らない。どのスレッドが呼ぶかは <a href="../threads/#これからの形検討中">プロセスとスレッド の「これからの形」</a>。</li>
+<li>司令（状態層）が部品を順に呼ぶ。部品は司令を知らない。どのスレッドが呼ぶかは <a href="../threads/#c-の部品を呼ぶスレッド">プロセスとスレッド の「C# の部品を呼ぶスレッド」</a>。</li>
 </ul>
 <h3 id="形式と定数の正本">形式と定数の正本<a class="headerlink" href="#形式と定数の正本" title="Permanent link">&para;</a></h3>
 <p><strong>決定:</strong> 本文インデックスと索引の形の定数は、今の判断層を正本のままにする。C# は定数を自分で持たず、引数で受け取る。</p>
@@ -5922,12 +5872,12 @@
 <tr>
 <td>記録</td>
 <td>欄・文書・記録の番号・文字</td>
-<td>「何を検索の単位にするか」だけを表す（<a href="../../index-data/gram-index/#これからの形検討中">gram 索引 の「これからの形」</a>）</td>
+<td>「何を検索の単位にするか」だけを表す（<a href="../../index-data/gram-index/#索引の単位は記録">gram 索引 の「索引の単位は記録」</a>）</td>
 </tr>
 <tr>
 <td>絞りの条件</td>
 <td>欄・文字のそろえ方の名前・2-gram の集まりと「いくつ当たれば候補か」の並び</td>
-<td>語の当たり方を、索引の言葉だけで表す（<a href="../../index-data/gram-index/#絞りの条件">gram 索引 の「絞りの条件」</a>。PowerShell の側は入っている）</td>
+<td>語の当たり方を、索引の言葉だけで表す（<a href="../../index-data/gram-index/#絞りの条件">gram 索引 の「絞りの条件」</a>）</td>
 </tr>
 <tr>
 <td>候補</td>
@@ -5937,7 +5887,7 @@
 <tr>
 <td>照合の条件</td>
 <td>照合のしかた・パターン・文字のそろえ方・上限</td>
-<td>検索の約束そのもの（<a href="../../search/speed/#これからの形検討中">検索を速くする仕組み の「これからの形」</a>）</td>
+<td>検索の約束そのもの（<a href="#照合t5">照合（T5）</a>）</td>
 </tr>
 <tr>
 <td>ヒット</td>
@@ -5958,14 +5908,14 @@
 <div class="highlight"><pre><span></span><code><span class="k">public</span><span class="w"> </span><span class="k">static</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">Matcher</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="k">static</span><span class="w"> </span><span class="n">MatchResult</span><span class="w"> </span><span class="nf">Run</span><span class="p">(</span><span class="n">MatchRequest</span><span class="w"> </span><span class="n">request</span><span class="p">);</span>
 <span class="p">}</span>
-<span class="k">public</span><span class="w"> </span><span class="k">sealed</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">MatchRequest</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">Contract</span><span class="p">;</span><span class="w">            </span><span class="c1">// インターフェースの版</span>
-<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="n">Text</span><span class="p">;</span><span class="w">             </span><span class="c1">// 本文インデックスのファイル 1 つ分の中身（読むのは PowerShell）</span>
-<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">MatchSpec</span><span class="w"> </span><span class="n">Spec</span><span class="p">;</span><span class="w">          </span><span class="c1">// 照合の条件</span>
-<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">ContentRules</span><span class="w"> </span><span class="n">Rules</span><span class="p">;</span><span class="w">      </span><span class="c1">// 規則の定数（正本は PowerShell）</span>
-<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">Max</span><span class="p">;</span><span class="w">                 </span><span class="c1">// 上限（と、前のファイルまでのヒットの数・件数）</span>
-<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">int</span><span class="p">[]</span><span class="w"> </span><span class="n">Gate</span><span class="p">;</span><span class="w">              </span><span class="c1">// 件数の合図（[0] が止める印）</span>
-<span class="w">    </span><span class="c1">// 候補（Candidates）は、行まで絞る索引を入れるときに足す</span>
+<span class="k">public</span><span class="w"> </span><span class="k">sealed</span><span class="w"> </span><span class="k">class</span><span class="w"> </span><span class="nc">MatchRequest</span><span class="w"> </span><span class="p">{</span><span class="w">   </span><span class="c1">// 主な項目だけ</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">Contract</span><span class="p">;</span><span class="w">             </span><span class="c1">// インターフェースの版</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">string</span><span class="w"> </span><span class="n">Text</span><span class="p">;</span><span class="w">              </span><span class="c1">// 本文インデックスのファイル 1 つ分の中身（読むのは PowerShell）</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">MatchSpec</span><span class="w"> </span><span class="n">Spec</span><span class="p">;</span><span class="w">           </span><span class="c1">// 照合の条件</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">ContentRules</span><span class="w"> </span><span class="n">Rules</span><span class="p">;</span><span class="w">       </span><span class="c1">// 規則の定数（正本は PowerShell）</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">Max</span><span class="p">;</span><span class="w">                  </span><span class="c1">// 上限（と、前のファイルまでのヒットの数・件数）</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="kt">int</span><span class="p">[]</span><span class="w"> </span><span class="n">Gate</span><span class="p">;</span><span class="w">               </span><span class="c1">// 件数の合図（[0] が止める印）</span>
+<span class="w">    </span><span class="k">public</span><span class="w"> </span><span class="n">RecordRange</span><span class="w"> </span><span class="n">Range</span><span class="p">;</span><span class="w">        </span><span class="c1">// 候補の行だけを読む道しるべ（渡すときは Text の代わりに Path・Ticks・Size）</span>
 <span class="p">}</span>
 </code></pre></div>
 <p><strong>意図:</strong></p>
@@ -5991,7 +5941,7 @@
 <p><strong>決定:</strong> 2 つの実装が同じことは、表のテストと 2 通りの CI で守る。</p>
 <ul>
 <li>2 つの実装がある部品は、同じ入力の表を両方に流し、出力が同じことを確かめる。比べるのは中身（索引の一覧の塊を縮めるなら戻した後。縮めたバイト列は .NET の版で変わることがある）。</li>
-<li>CI は「DLL あり」と「DLL なし」の 2 通りで既定のテストを流す。カバレッジの数え方は <a href="../../testing/ci/#これからの形検討中">CI の「これからの形」</a>。</li>
+<li>CI は「DLL あり」と「DLL なし」の 2 通りで既定のテストを流す。カバレッジは「DLL あり」の回で測る（<a href="../../testing/ci/">CI</a>）。</li>
 <li>C# の単体テストの枠組みは足さない（NuGet が要るため）。Pester から DLL を呼ぶ。</li>
 <li>C# にする部品は、perf で数字を出してから入れる。数字が出ない部品は C# にしない。</li>
 </ul>
@@ -6027,8 +5977,29 @@
 </tr>
 </tbody>
 </table>
-<h3 id="未決">未決<a class="headerlink" href="#未決" title="Permanent link">&para;</a></h3>
-<p>今は無い。</p>
+<h2 id="採らなかった案">採らなかった案<a class="headerlink" href="#採らなかった案" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>案</th>
+<th>採らない理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DLL の名前にソースのハッシュを入れる（例 <code>tebunko.core.&lt;ハッシュ&gt;.dll</code>）</td>
+<td>中身のハッシュをファイル名に入れる形は、Web の配信物（キャッシュを切り替えるため）やビルドのキャッシュではよく使うが、DLL ではあまり使わない。DLL で一般的なのは、版の情報をファイルの中に持つ形と、版ごとにフォルダを分ける形。名前に入れる目的だった「読み込む前に確かめる」は版の情報で足り、「動作中でもビルドできる」は「閉じてからビルドする」で足りる（インストーラーでも普通の形）。名前に入れると古い DLL が溜まり、片付けの仕組みが要る</td>
+</tr>
+<tr>
+<td>C# を形式と定数の正本にする</td>
+<td>DLL が無いときも PowerShell が同じ定数で動くよう、PowerShell を正本にすると決めた</td>
+</tr>
+<tr>
+<td>今の関数（<code>searchContentIndexFiles</code> など）の引数を、そのまま C# のメソッドの引数にする</td>
+<td>今の引数は、今の作り（正規表現 2 つ・<code>lines</code>/<code>filter</code>/<code>scan</code>）を写したもので、当たり方を足すと引数が増え、全部の呼び出しを直すことになる</td>
+</tr>
+</tbody>
+</table>
 
 
 

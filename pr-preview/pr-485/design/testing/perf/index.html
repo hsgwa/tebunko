@@ -4720,8 +4720,8 @@
 <li>冊数を <code>,</code> で並べると（<code>500,1000,2000</code>）、冊数ごとに別の標本を作り（フォルダの選び方は同じ。標本どうしでフォルダが重なることがある）、.docx を 1 回ずつ取り込む。.xlsx の 1 フォルダは冊数によらず 1 回だけ取り込む。Summary の標本ごとの節は冊数の順に並ぶ</li>
 <li>.xlsx の C# の読み手（<code>xlsx_books</code> が <code>1</code> のとき）… 標本ごとに、.docx と同じフォルダの .xlsx も作り（<code>new_book_sample.ps1 -Formats docx,xlsx</code>）、.docx の取り込みの後に <code>tools/perf/measure_xlsx_books.ps1</code> を別のプロセスで起動して、標本の .xlsx を C# の部品のブックの読み手（<code>readNativeXlsx</code>）で 1 冊ずつ、1 本のスレッドで読む（取り込みと同じ画面の表示の字の型と地域の設定の名前（<code>getXlsxNativeCultureName</code>）で読む。地域の設定の名前を受け取らない前の版は、その版の字の型で読む。画面の表示の字の型で読んだかと地域の設定の名前は <code>xlsx_books.json</code> の <code>Display</code>・<code>Culture</code> に書く。地域の設定が日本語の既定の形でなく全部の冊が Excel に回るときは、測らずに止める。<code>-Culture</code> で読む間の地域の設定を選べる）（読み手の時間だけ。コピー・置き場への移し・まとめは入らない。測る前に 1 冊読んで温める）。C# の読み手が読めないと返したブック（Excel に回すブック）を理由の種類ごとに数え、図形などの読み手が要るブックは取り込みと同じ読み手（<code>readWorkbookObjectUnits</code>。無い版は <code>readXlsxObjectUnits</code>）でも読んで時間を足す。同じ中身の .docx を C# の部品の文書の読み手（<code>readNativeOfficeUnits</code>）でも読み、.xlsx ÷ .docx の時間の比を出す（.docx の取り込みの計測を .xlsx に置き換えて 5.4 万冊を見積もるため）。結果は Summary の「.xlsx の C# の読み手（本物のブックの標本）」の節と、artifact の <code>xlsx_books.md</code>・<code>xlsx_books.json</code>（標本ごとの冊数・Excel に回す冊数と理由・図形などの読み手が要る冊数・時間の統計。ブックの名前・中身は書かない）。合否・線は置かない。あわせて、標本ごとの .xlsx を、.docx と同じく <code>measure_perf.ps1 -Office -Repeat 1</code> で 1 回ずつ取り込む（見出しの名前・artifact は <code>books-&lt;冊数&gt;-xlsx</code>、<code>metrics.csv</code> の指標の名前は <code>books_&lt;冊数&gt;_xlsx_ingest_</code>。.docx の見積もりには入れない）。取り込みが .xlsx を C# の部品で読む版では、同じフォルダの .docx の取り込みと 1 件あたりの時間を比べられる</li>
 <li>標本から全体への見積もり … <code>tools/perf/book_estimate.ps1</code> が、標本ごとの .docx の取り込みの JSON（<code>measure_ingest.ps1</code> の 1 回分）から、1 件あたりの値（どれも ÷ 取り込んだファイルの数）を出し、全体の時間を 54,000 件に伸ばす（1 件あたりの全体の時間 × 54,000）。1 件あたりの値は、全体（起動口を呼んでから戻るまで）・取り込みの段階・計測のプロセスの CPU（段階ごとの CPU 時間の合計。ワーカー・司令・GC を含むコア秒）・ワーカー（<code>StageTimings</code> の種類ごとの抽出・コピー・置き場への移しの合計）・まとめ（<code>StageTimings</code> の起動・取り込み・仕上げの中のまとめの合計。司令の 1 本の線に乗る）・置き場への移し（ワーカーの分。ワーカーの内訳）・司令（<code>StageTimings</code> の取り込みから結果待ち <code>IngestWait</code> を引いた時間。司令は 1 本なので、1 件あたりの直列の線と比べる。<code>IngestWait</code> の無い版では空）・司令のスレッドの CPU（<code>measure_ingest.ps1</code> の <code>CommanderCpuSeconds</code>。起動口を呼んだスレッドの CPU 時間を前後で測った差で、起動・クロール・仕上げの分も入る。結果を待つ間は CPU を使わないので、司令の分を壁時計でなく CPU で見る。無い版では空）。直線に伸ばしてよいかを見るため、<code>StageTimings</code> のクロール・仕上げのまとめ・gram 索引の 1 件あたりの値と、ワーキングセットのピーク（MB）も並べる（件数とともに 1 件あたりの値やピークが増えるなら、直線の見積もりは甘い）。標本ごとに 1 冊あたりの中身の量が違うので、標本の TSV の大きさ（<code>sample.json</code> の <code>TsvBytes</code>）で割った 1 MB あたりの全体・CPU の秒も並べる（1 件あたりの値の揺れのうち、中身の違いの分を見分ける）。1 件あたり 10 ms 未満の値は小数 2 桁で出す。標本の冊数が sample.json と取り込んだ数で合わないとき・失敗した .docx があるときは止める。標本が 2 つ以上あれば、値ごとに標本の冊数による揺れ（(最大 − 最小) ÷ 中央値）を並べる。クロール・仕上げのまとめ・gram 索引は件数によらない固定の分が乗り、標本が小さいほど 1 件あたりが大きく出るので、揺れは出さない。結果は Summary の「取り込みの標本から全体への見積もり」の節と、artifact の <code>books.md</code>・<code>books.json</code>。合否・線は置かない（数字を並べるだけ）。節の頭の断り書きには、測った条件（入力 defender が 1 なら Defender あり・0 なら Defender なし。どちらも取り込みの前に OS のファイルキャッシュを空にしないので「冷えていない」）を書く（<code>book_estimate.ps1 -Defender</code>）。標本は 1 回ずつしか測らないので、揺れには run の中の揺れも入る</li>
-<li>標本で測るのは、54,000 件をそのまま取り込むとジョブの上限（360 分）に入らないため。今の製品の .docx は、読み取りのスレッド 2 で、EPYC 7763 では 1 件約 0.6 秒（54,000 件で約 9 時間）、EPYC 9V45 では約 0.23 秒（約 3.5 時間）だった（Defender なし・1 回ずつ）。伸ばした値は、1 件あたりの値が件数によらない（まとめ・取り込み一覧の追記などが件数とともに重くならない）と見なした見積もり</li>
-<li>伸ばした値は G3（<a href="../../structure/performance/#g3-インデックスを一から作る">性能の目標</a>）の判定の数字ではない（Defender なし・冷えていない・.xlsx でなく .docx）</li>
+<li>標本で測るのは、54,000 件をそのまま取り込むとジョブの上限（360 分）に入らないため。C# の読み手を入れる前の製品の .docx は、読み取りのスレッド 2 で、EPYC 7763 では 1 件約 0.6 秒（54,000 件で約 9 時間）、EPYC 9V45 では約 0.23 秒（約 3.5 時間）だった（Defender なし・1 回ずつ）。伸ばした値は、1 件あたりの値が件数によらない（まとめ・取り込み一覧の追記などが件数とともに重くならない）と見なした見積もり</li>
+<li>伸ばした値は G3（<a href="../../structure/performance/#g3-インデックスを一から作る">性能の目標</a>）の判定の数字ではない（冷えていない・標本ごとに 1 回・.xlsx でなく .docx）</li>
 </ul>
 </li>
 <li>大きい .xlsx の取り込み … <code>xlsx_big</code> が <code>1</code> で、<code>base_ref</code> が空のときだけ。C# の部品のブックの読み手はシートの部品を丸ごと文字列にして読むので、取り込みは小さい上限（部品 1 つと 1 冊の合計の展開後の大きさ。<code>getXlsxNativeReadLimits</code>）を渡し、超えたブックを Excel に回す（<a href="../../indexing/excel/">Excel の取り込み</a>）。その上限に近いブックを読み取りのスレッドが同時に読んだときの、取り込みのプロセスのメモリのピークを測る<ul>
@@ -5128,13 +5128,13 @@
 </tr>
 <tr>
 <td>G3</td>
-<td><code>books</code>（標本の冊数。<code>,</code> で並べると冊数ごと）</td>
-<td>今の <code>books</code> は、今の製品の .docx の参考の見積もり（Defender なし・冷えていない・1 回。上の「標本から全体への見積もり」）で、判定の数字ではない。G3 の判定の形（C# の読み手・.xlsx・Defender あり・5 組）は、まだ perf.yml に無い（下の「これからの形」）。試作の数字は、試作（PoC #362）の形で測った</td>
+<td><code>books</code>（標本の冊数。<code>,</code> で並べると冊数ごと）・<code>native</code> 1・<code>threads</code> 3・<code>xlsx_books</code> 1</td>
+<td>標本から伸ばした参考の見積もり（冷えていない・標本ごとに 1 回。上の「標本から全体への見積もり」）で、判定の数字ではない。G3 の判定の形（冷えた状態・.xlsx の取り込みの 5 組の中央値）は、まだ perf.yml に無い（下の「これからの形」）。試作の数字は、試作（PoC #362）の形で測った</td>
 </tr>
 <tr>
 <td>G4</td>
 <td><code>base_ref</code> に 0a647f62 を渡し、<code>rounds</code> 4 以上</td>
-<td>前と後の比べの比（<code>compare.json</code>）。同じ run の中で 0a647f62 を測り直した値と比べる（上の「前と後の比べ」）。今比べられるのは検索だけ。出力・作成の比べと DLL の有無の切り替えは、下の「これからの形」</td>
+<td>前と後の比べの比（<code>compare.json</code>）。同じ run の中で 0a647f62 を測り直した値と比べる（上の「前と後の比べ」）。DLL の有無は <code>native</code>（0 は前も後も DLL なし）。比べられるのは、検索と全件の出力（<code>full_export</code>）。取り込みは、<code>books</code> と <code>native</code> の <code>compare</code> で、.docx の標本を前の版・DLL なし・DLL ありの 3 つで <code>rounds</code> 組比べる</td>
 </tr>
 </tbody>
 </table>
@@ -5146,13 +5146,13 @@
 <li>結果は、PR の本文に run の番号・CPU の型・条件と一緒に書く。</li>
 </ol>
 <h2 id="これからの形検討中">これからの形（検討中）<a class="headerlink" href="#これからの形検討中" title="Permanent link">&para;</a></h2>
-<p>ここは、メンテナが 2026-11-30〜12-03 に決めたが、まだコードに入っていない形である（検討中。まだコードに無い）。入れる PR で上の節へ移し、この節を消す。入ると、上の perf.yml の計測に、性能の目標の測り方（一から作る時間・DLL の有無）が加わる。冷えた 1 回目と全件の出力は、上の perf.yml の節で測るようになった。</p>
+<p>ここは、決めたがまだコードに入っていない形である。入れる PR で上の節へ移し、この節を消す。</p>
 <ul>
-<li>1 画面分の件数（<code>measure_perf.ps1 -PageHits</code>）の既定を、50 から 12 にする。</li>
-<li>メモリのピークの上限（<code>-MaxIndexPeakMB</code>・<code>-MaxSearchPeakMB</code>）は、インデックス作成と検索で別の値にする。今の製品の scale 1 の実測（インデックス作成 515.9 MB・検索 968.8 MB。run 46772613225。参考。Xeon 8573C・Defender なし・温まった状態。インデックス作成は取り込みを除く後半の処理）に余裕を足して決める（2026-12-03）。値は、索引の形を入れる PR で、新しい形の実測と合わせて決める。</li>
-<li>取り込みの標本から全体への見積もりの揺れの扱いは、G3（<a href="../../structure/performance/#g3-インデックスを一から作る">性能の目標</a>）に従う。</li>
+<li>1 画面分の件数（<code>measure_perf.ps1 -PageHits</code>）の既定を、50 から 12 にする（<a href="../../structure/performance/#g1-検索の-1-回目">性能の目標</a> の 1 画面分）。</li>
+<li>メモリのピークの上限（<code>-MaxIndexPeakMB</code>・<code>-MaxSearchPeakMB</code>。今の既定 0 は判定しない）を、インデックス作成と検索で別の値にする。値は、scale 1 の実測に余裕を足して決める（まだ決めていない）。</li>
+<li>G3 の判定の形（冷えた状態・.xlsx の取り込みの 5 組の中央値）を perf.yml に入れる。標本から全体への見積もりの揺れの扱いは、G3（<a href="../../structure/performance/#g3-インデックスを一から作る">性能の目標</a>）に従う。</li>
 </ul>
-<p>試作（PoC）で測った、今の実測と目標の差は <a href="../../structure/performance/#今の実測と目標の差">性能の目標 の「今の実測と目標の差」</a> にある。</p>
+<p>今の実測と目標の差は <a href="../../structure/performance/#今の実測と目標の差">性能の目標 の「今の実測と目標の差」</a> にある。</p>
 
 
 
