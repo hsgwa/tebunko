@@ -450,7 +450,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $work = Join-Path $env:RUNNER_TEMP "perf"
           $rows = [int](54000 * [double]::Parse($env:SCALE, [System.Globalization.CultureInfo]::InvariantCulture))
-          & .\tool\tools\perf\probe_history.ps1 -Work $work -Out (Join-Path $work "result")
+          & .\tool\tools\perf\probe_detail.ps1 -Work $work -Out (Join-Path $work "result")
 
       - name: 冷えた 1 回目の検索の内訳を測る（入力 cold_parts が 1 のとき）
         # the pack and the gram index made by the step above; one process per word and per way of measuring (tools/perf/measure_cold_parts.ps1)
