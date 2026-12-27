@@ -4781,8 +4781,8 @@
 <td>画面の枠（ウィンドウ）。左の欄（<code>NavHost</code>。幅を変えられる）・中身（<code>ContentHost</code>）・下端のステータスバー（<code>StatusBarHost</code>）の 3 つの口だけを持つ。口に入れる中身は別ファイルにし、<code>ui/gui_main.ps1</code>（<code>startGui</code>）が <code>ui/shell/</code> の下のファイルを順に読み込んで入れる。<code>startGui</code> は 150 行以下にし（<code>tests/meta/structure.Tests.ps1</code> が確かめる）、二重起動の防止は、終了の呼び出しを起動口に置く決まりがあるため <code>startGui</code> に残し、そのほかの中身は <code>shell/</code> の <code>settings_recovery.ps1</code>（設定ファイルの退避とワークスペースの決定）・<code>regions.ps1</code>（領域の表）・<code>services.ps1</code>（共通の部品と裏の仕事の列・仕事の旗の入れ物 <code>app_flags.ps1</code> の読み込み）・<code>screens.ps1</code>（画面ごとの読み込みの表）・<code>window_events.ps1</code>・<code>closing.ps1</code>・<code>startup.ps1</code>・<code>activate_watch.ps1</code> に分ける。画面を足すときは、<code>regions.ps1</code> と <code>screens.ps1</code> に行を足す</td>
 </tr>
 <tr>
-<td><code>scripts/tebunko/xaml/shell/nav.xaml</code><br><code>shell/status_bar.xaml</code><br><code>shell/notice_banner.xaml</code></td>
-<td>窓の枠の部品。<code>nav.xaml</code> は左の欄（画面の一覧の <code>NavList</code>・注意の印 <code>IndexTabBadge</code>・下の［バージョン情報］<code>AboutLink</code>）、<code>status_bar.xaml</code> は下端のステータスバー（いつもの文の <code>StatusText</code>・更新中の 1 行の <code>IndexingStatusText</code>・右の端の高速化モジュールの知らせ <code>NativeStatusText</code>）、<code>notice_banner.xaml</code> は画面の上の知らせの帯 1 つ分（検索・インデックス管理・窓の上の 3 か所に差す）。<code>xaml/</code> の下のフォルダの XAML も、単一 .ps1 の作成（<code>tools/new_single_script.ps1</code>）が埋め込む</td>
+<td><code>scripts/tebunko/xaml/shell/nav.xaml</code><br><code>shell/status_bar.xaml</code><br><code>shell/notice_banner.xaml</code><br><code>shell/empty_state.xaml</code></td>
+<td>窓の枠の部品。<code>nav.xaml</code> は左の欄（画面の一覧の <code>NavList</code>・注意の印 <code>IndexTabBadge</code>・下の［バージョン情報］<code>AboutLink</code>）、<code>status_bar.xaml</code> は下端のステータスバー（いつもの文の <code>StatusText</code>・更新中の 1 行の <code>IndexingStatusText</code>・右の端の高速化モジュールの知らせ <code>NativeStatusText</code>）、<code>notice_banner.xaml</code> は画面の上の知らせの帯 1 つ分（検索・インデックス管理・窓の上の 3 か所に差す）。<code>xaml/</code> の下のフォルダの XAML も、単一 .ps1 の作成（<code>tools/new_single_script.ps1</code>）が埋め込む。<code>empty_state.xaml</code> は、フォルダの登録が無いときの空の画面（検索と［インデックス管理］の 2 か所に差す）</td>
 </tr>
 <tr>
 <td><code>scripts/tebunko/xaml/splash.xaml</code></td>
@@ -4903,6 +4903,10 @@
 <tr>
 <td><code>scripts/tebunko/ui/shell/notice_banner.ps1</code><br><code>notice_banner_view.ps1</code></td>
 <td>更新以外の知らせの帯（検索結果の保存の失敗・インデックスの操作の失敗・作業フォルダが使えない）。<code>notice_banner.ps1</code>（画面層）が <code>showNoticeBanner</code>・<code>hideNoticeBanner</code>・<code>updateWorkspaceBanner</code> で帯を出し入れし、文言・色・閉じられるかは判断層の <code>getNoticeBannerView</code> が決める（<a href="../indexing-run/#帯とステータスバー">帯とステータスバー</a>）</td>
+</tr>
+<tr>
+<td><code>scripts/tebunko/ui/shell/empty_state.ps1</code></td>
+<td>検索できるものが無いときの空の画面（画面層・枠の領域。関数だけ）。<code>updateEmptyState</code> が、登録の数・検索できるものの数（<code>getIndexCounts</code>）とツリーの読み込みの状態（<code>getIndexTreeState</code>）を集め、判断層の <code>getSearchEmptyState</code> の答えで検索の画面の空の画面を出し入れし、その間は検索バーと検索対象の欄を隠す。空の画面のボタンのイベントもここで登録する（検索の画面からは、［インデックス管理］に切り替えてから始める）</td>
 </tr>
 <tr>
 <td><code>scripts/tebunko/ui/index/index_list_view.ps1</code><br><code>index_edit_view.ps1</code><br><code>index_detail_view.ps1</code><br><code>index_archive_view.ps1</code><br><code>indexing_view.ps1</code><br><code>wait_view.ps1</code><br><code>search\search_bar_view.ps1</code><br><code>result_list_view.ps1</code><br><code>open_source_view.ps1</code><br><code>preview_view.ps1</code><br><code>settings\settings_view.ps1</code><br><code>about_view.ps1</code><br><code>shell/nav_view.ps1</code></td>
