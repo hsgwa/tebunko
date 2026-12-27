@@ -4518,7 +4518,7 @@
 </tr>
 <tr>
 <td>Microsoft Excel</td>
-<td>デスクトップ版が必須です。COM で自動操作し、Excel ファイルの文字の取り出しと、検索結果からセルを選んで開くのに使います</td>
+<td>デスクトップ版が必須です。COM で自動操作し、Excel ファイルの文字の取り出しと、検索結果からセルを選んで開くのに使います（zip 版・インストーラー版は、多くの .xlsx・.xlsm を Excel を起動せずに読み取ります。Excel で読み取るのは、.xls・.xlsb と、一部の作りのブックです）</td>
 </tr>
 <tr>
 <td>Microsoft Word・PowerPoint</td>
@@ -4687,38 +4687,34 @@
 </li>
 </ol>
 <h2 id="画面構成">画面構成<a class="headerlink" href="#画面構成" title="Permanent link">&para;</a></h2>
-<p>画面は 4 つのタブで構成されます。タブの番号は画面の表示に対応しています。</p>
+<p>左のメニューで、次の 3 つの画面を切り替えます（この手引きでは「タブ」とも呼びます）。</p>
 <table>
 <thead>
 <tr>
-<th>タブ</th>
+<th>画面</th>
 <th>機能</th>
 <th>説明</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>［インデックス管理］</td>
-<td>検索対象フォルダの登録とインデックスの作成</td>
-<td><a href="indexing/">インデックスの作成</a></td>
-</tr>
-<tr>
 <td>［検索］</td>
 <td>検索と、検索結果からのファイルの表示</td>
 <td><a href="search/">検索</a>・<a href="open-files/">元のファイルを開く</a></td>
 </tr>
 <tr>
-<td>［設定］</td>
-<td>インデックスの保存先（ワークスペース）の変更</td>
-<td><a href="settings/">設定</a></td>
+<td>［インデックス管理］</td>
+<td>検索対象フォルダの登録とインデックスの作成</td>
+<td><a href="indexing/">インデックスの作成</a></td>
 </tr>
 <tr>
-<td>起動時の確認</td>
-<td>前回のインデックス作成で残った Excel・Word・PowerPoint の終了</td>
-<td><a href="process/">残った Office の終了</a></td>
+<td>［設定］</td>
+<td>インデックスの保存先（ワークスペース）・テキストファイルの開き方・検索結果の件数の上限の変更</td>
+<td><a href="settings/">設定</a></td>
 </tr>
 </tbody>
 </table>
+<p>前回のインデックス作成で Excel・Word・PowerPoint が残っているときは、起動時に、終了するかを確認するダイアログを表示します（<a href="process/">残った Office の終了</a>）。</p>
 <p>起動時には、インデックスが未作成の場合、または前回のインデックス作成が中断されている場合は［インデックス管理］を、それ以外の場合は［検索］を表示します。tebunko の起動中に再度起動すると、既存のウィンドウが前面に表示されます。</p>
 <p>画面左下の［バージョン情報］を押すと、使用中の版・コミット・ライセンスを確認できるダイアログが開きます。「高速化モジュール：」の行で、有効か（<code>有効（版 …）</code>）、無効ならその理由（<code>無効（版の不一致）</code> など）を確認できます。zip 版・インストーラー版は、ふつう <code>有効（版 …）</code> と出ます。社内の管理者が高速化モジュールを外して配っている場合は <code>未導入</code>、単一 .ps1 版は <code>無効（単一 .ps1 版では使用不可）</code> と出ます。制限言語モードの PC では、DLL の有無にかかわらず <code>無効（制限言語モード）</code> と出ます。<code>未導入</code> とこの 2 つは、異常ではありません（<a href="native/#バージョン情報で確かめる">バージョン情報で確かめる</a>）。</p>
 <h2 id="関連項目">関連項目<a class="headerlink" href="#関連項目" title="Permanent link">&para;</a></h2>

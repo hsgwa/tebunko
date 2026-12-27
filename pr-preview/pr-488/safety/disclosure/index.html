@@ -4862,7 +4862,7 @@
 </ul>
 <p>本ツール側では、インデックスの場所をワークスペース配下に限定し、アクセス権の変更（<code>Set-Acl</code> 等）を一切行わない。したがって<strong>インデックスの保護はワークスペースのアクセス権で決まる</strong>。画面は、［インデックス管理］の一覧の上とインデックス更新の確認に保存先（ワークスペースのフォルダ）を出し、［フォルダを開く］で開ける。保存先が共有フォルダのときは、その共有を読める人は本文を読めることを警告する。</p>
 <h2 id="原本の一時コピーとその回収">原本の一時コピーと、その回収<a class="headerlink" href="#原本の一時コピーとその回収" title="Permanent link">&para;</a></h2>
-<p>インデックス作成中は、原本のコピーを作業領域（<code>work/tmp/&lt;PC の鍵&gt;/&lt;PID&gt;</code>）に作る（<a href="../file-access/#取り込み対象のファイルは書き換えない">取り込み対象のファイルは書き換えない</a>）。作業領域はワークスペース（本文インデックスと同じ置き場所）の下に<strong>限る</strong>。機密文書のコピーがシステムの <code>%TEMP%</code> へ出ることは無い。ワークスペースのパスに <code>[</code> <code>]</code> が含まれる・長すぎるなど、作業フォルダをワークスペースの下に置けないときは、取り込みをすべてスキップする（どのファイルも中間 TSV などをこの作業領域に作るため、テキストファイルを含めすべての取り込みが対象になる。取り込み一覧に失敗として残る。<a href="../../design/indexing/errors/">エラーメッセージ</a>）。</p>
+<p>インデックス作成中は、原本のコピーを作業領域（<code>work/tmp/&lt;PC の鍵&gt;/&lt;PID&gt;</code>）に作る（<a href="../file-access/#取り込み対象のファイルは書き換えない">取り込み対象のファイルは書き換えない</a>）。作業領域はワークスペース（本文インデックスと同じ置き場所）の下に<strong>限る</strong>。機密文書のコピーがシステムの <code>%TEMP%</code> へ出ることは無い。ワークスペースのパスに <code>[</code> <code>]</code> が含まれる・長すぎるなど、作業フォルダをワークスペースの下に置けないときは、取り込みをすべてスキップする（どのファイルもコピーをこの作業領域に作るため、テキストファイルを含めすべての取り込みが対象になる。取り込み一覧に失敗として残る。<a href="../../design/indexing/errors/">エラーメッセージ</a>）。</p>
 <ul>
 <li><strong>通常終了時</strong>: ファイルごとに、読み終えたコピーを削除する。インデックス作成の完了時に作業フォルダごと空にする（<code>removeTmpDir</code>）。</li>
 <li><strong>異常終了時</strong>: 強制終了・停電などでコピーが残ることがある。この場合、<strong>次回のインデックス作成開始時に、終了済みのプロセスの作業フォルダをまとめて削除する</strong>（<code>tebunko/indexer/index_migrate.ps1</code> の <code>removeStaleTmpDirs</code>。インデックス作成の開始時に <code>initTmpDir</code> が呼ぶ。<code>safety.Tests.ps1</code> の「異常終了で残った作業フォルダを次回起動時に回収する」が確かめる）。前の版（<code>%TEMP%\tebunko\&lt;PID&gt;</code> に一時ファイルを置いていた版）が残したものがあれば、同時に片付ける。</li>
@@ -4877,7 +4877,7 @@
 <li><strong>運用での対策</strong>: 透過暗号化を導入している環境では、対象フォルダを取り込み対象にするかどうかを、<a href="#インデックスが元文書の本文を保持する情報の集約">インデックスが元文書の本文を保持する（情報の集約）</a>の対策と合わせて判断する。</li>
 </ul>
 <h2 id="検索結果から開くと-excel-が前面に出る">検索結果から開くと Excel が前面に出る<a class="headerlink" href="#検索結果から開くと-excel-が前面に出る" title="Permanent link">&para;</a></h2>
-<p>検索結果から元の Excel ファイルを開くときは、Excel を可視化して前面に出す（<code>tebunko/ui/open_source.ps1:437</code>・<code>509</code>）。利用者が開くよう操作したときの動作である。インデクサ側の Office は不可視で動作する。ただし、画面の無い Excel・Word・PowerPoint に利用者が開いたファイルが入ったときは、そのファイルを閉じないよう終了させずに窓を出して利用者に渡す（<a href="../checks/#office-ファイルを開くときの設定">Office ファイルを開くときの設定</a>。<code>safety.Tests.ps1</code> が、<code>Visible = $true</code> は <code>open_source.ps1</code> と、渡す処理（<code>office_app.ps1</code> の <code>restoreHandedOverApp</code>。<code>handOverApp</code> と <code>retryKeptApps</code> が呼ぶ）にしか無いことを確かめる）。</p>
+<p>検索結果から元の Excel ファイルを開くときは、Excel を可視化して前面に出す（<code>tebunko/ui/open_source.ps1</code> の <code>openInExcel</code>）。利用者が開くよう操作したときの動作である。インデクサ側の Office は不可視で動作する。ただし、画面の無い Excel・Word・PowerPoint に利用者が開いたファイルが入ったときは、そのファイルを閉じないよう終了させずに窓を出して利用者に渡す（<a href="../checks/#office-ファイルを開くときの設定">Office ファイルを開くときの設定</a>。<code>safety.Tests.ps1</code> が、<code>Visible = $true</code> は <code>open_source.ps1</code> と、渡す処理（<code>office_app.ps1</code> の <code>restoreHandedOverApp</code>。<code>handOverApp</code> と <code>retryKeptApps</code> が呼ぶ）にしか無いことを確かめる）。</p>
 <h2 id="もらったインデックスの元のフォルダ">もらったインデックスの元のフォルダ<a class="headerlink" href="#もらったインデックスの元のフォルダ" title="Permanent link">&para;</a></h2>
 <p>インデックスは元のフォルダの場所（<code>source_folder.txt</code>・エクスポートの zip の目録）を持つ。コピーや zip で渡ったインデックスの場所は、作った人が書いたものである。検索結果から開くと、その場所のファイルを開くため、利用者の知らない共有フォルダ（<code>\\host\share</code>）が書かれていると、開く操作で <strong>Windows がその共有フォルダに接続し、サインイン情報を送ることがある</strong>。tebunko 自身は通信しない（<a href="../checks/#検査項目と結果">ネットワーク通信を行わない</a>）が、接続するのは Windows である。</p>
 <p>本ツール側の対策:</p>
@@ -4933,7 +4933,7 @@
 </code></pre></div>
 - <strong>第三者の部品</strong>: インストーラーとアンインストーラーの本体は Inno Setup のものである（<a href="https://jrsoftware.org/files/is/license.txt">Inno Setup License</a>）。インストールとアンインストールのときだけ動き、tebunko の実行中には使わない。ツール本体が同梱する第三者の部品は、アイコンの形（Lucide。ISC ライセンス、一部 MIT）の 1 件だけで、実行されるコードではない（<a href="../supply-chain/">供給網（サプライチェーン）とライセンス</a>）。</p>
 <h2 id="c-の部品dll">C# の部品（DLL）<a class="headerlink" href="#c-の部品dll" title="Permanent link">&para;</a></h2>
-<p>件数ぶん回る計算を速くする DLL（<code>tebunko.core.dll</code>）を、公式の zip とインストーラーに 1 つ含める。リリースのときに、配布物に入れる C# のソース（<code>scripts/native/*.cs</code>）だけから、<code>scripts/native/build.ps1</code> が Windows に入っている <code>csc.exe</code> でビルドする（<code>.github/workflows/release.yml</code>）。リポジトリには DLL を置かない。単一 .ps1 版には含めない。DLL が無ければ PowerShell だけで同じ結果を出す（遅くなるだけ）ので、DLL を認めない環境では消して使える。</p>
+<p>件数ぶん回る計算（検索の照合・Office ファイルの読み取り・インデックスの組み立てなど。<a href="../checks/#c-の部品dll">検査項目</a>）を速くする DLL（<code>tebunko.core.dll</code>）を、公式の zip とインストーラーに 1 つ含める。リリースのときに、配布物に入れる C# のソース（<code>scripts/native/*.cs</code>）だけから、<code>scripts/native/build.ps1</code> が Windows に入っている <code>csc.exe</code> でビルドする（<code>.github/workflows/release.yml</code>）。リポジトリには DLL を置かない。単一 .ps1 版には含めない。DLL が無ければ PowerShell だけで同じ結果を出す（遅くなるだけ）ので、DLL を認めない環境では消して使える。</p>
 <ul>
 <li><strong>署名が無い</strong>: DLL にはコード署名が無い。アプリケーション制御や EDR からは「<code>powershell.exe</code> が署名の無い DLL を読み込む」形に見える。</li>
 <li><strong>読み込む所は 1 か所</strong>: <code>scripts/tebunko/core/native.ps1</code> の <code>LoadFrom</code> だけ。読み込む前に、DLL の版の情報に書いた版の印（ソースの SHA-256）が今のソースと同じかを読み込まずに確かめる。違えば読み込まない（別の版の DLL）。版の印は改ざんの確かめではない。</li>
