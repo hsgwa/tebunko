@@ -189,3 +189,27 @@ Describe "apply_pr_labels.ps1 -Number（gh を Mock する）" -Tag Unit {
         $calls[2] | Should -Match "labels/enhancement"
     }
 }
+
+Describe "label.yml とワークフローの動かし方" -Tag Meta {
+    BeforeAll {
+        $workflowDir = Join-Path (Resolve-Path "$PSScriptRoot\..\..") ".github\workflows"
+        $labelYml = [System.IO.File]::ReadAllText((Join-Path $workflowDir "label.yml")) -replace "`r`n", "`n"
+    }
+
+    # 公開リポジトリでは GitHub が pull_request_target を既定で止め、ワークフローは起動に失敗する。必須チェックでないと気付けない
+    It "どのワークフローも pull_request_target で動かさない" {
+        $files = @(Get-ChildItem -LiteralPath $workflowDir -Filter *.yml)
+        $files.Count | Should -BeGreaterThan 5
+        $found = @($files | Where-Object {
+            $lines = [System.IO.File]::ReadAllLines($_.FullName)
+            @($lines | Where-Object { ($_ -replace "#.*$", "") -match "\bpull_request_target\b" }).Count -gt 0
+        } | ForEach-Object { $_.Name })
+        ($found -join ", ") | Should -Be ""
+    }
+
+    It "label.yml は pull_request で動き、書き込めないフォークの PR と Dependabot の PR を外す" {
+        $labelYml | Should -Match "(?m)^on:\n  pull_request:\n    types: \[opened, edited, reopened\]$"
+        $labelYml | Should -Match ([regex]::Escape("github.event.pull_request.head.repo.full_name == github.repository &&"))
+        $labelYml | Should -Match ([regex]::Escape("github.event.pull_request.user.login != 'dependabot[bot]' &&"))
+    }
+}
