@@ -47,12 +47,14 @@ BeforeAll {
     . "$PSScriptRoot\..\..\..\helpers\ui_work.ps1"
     function updateIndexingResume { }
     function updateIndexTabBadge { }
+    function updateEmptyState { $script:emptyStateUpdates++ }
+    function setEmptyStateButtonsEnabled { param ($addFolder, $importIndex) $script:emptyButtons = "$addFolder/$importIndex" }
     function syncIngestedSubfolders { }
     function syncIndexTextExtensions { }
 
     function newFakeUi {
         $ui = @{}
-        foreach ($name in @("IndexingButton", "IndexingHint", "NewIndexButton", "IndexDetailPathButton", "IndexDetailName", "IndexDetailPath", "IndexDetailSubfolders", "ChangeIndexTextExtensionsButton", "RowMenuUpdate", "RowMenuOpenFolder", "ExportIndexButton", "RemoveIndexButton", "ActionsButton", "ActionUpdate", "ActionExport", "ActionImport", "ActionDelete", "SelectionCountText", "SelectAllCheckBox", "IndexGridPlaceholder", "IndexDetailHost", "IndexSplitter", "IndexingProgress")) {
+        foreach ($name in @("IndexingButton", "IndexingHint", "NewIndexButton", "IndexDetailPathButton", "IndexDetailName", "IndexDetailPath", "IndexDetailSubfolders", "ChangeIndexTextExtensionsButton", "RowMenuUpdate", "RowMenuOpenFolder", "ExportIndexButton", "RemoveIndexButton", "ActionsButton", "ActionUpdate", "ActionExport", "ActionImport", "ActionDelete", "SelectionCountText", "SelectAllCheckBox", "IndexGridPlaceholder", "IndexListHeader", "IndexListTable", "IndexDetailHost", "IndexSplitter", "IndexingProgress")) {
             $ui[$name] = [pscustomobject]@{ Content = $null; IsEnabled = $true; ToolTip = $null; Text = $null; Visibility = $null; IsChecked = $null; IsIndeterminate = $false; Value = 0.0 }
         }
         $ui.IndexGrid = [pscustomobject]@{ SelectedItem = $null; ItemsSource = $null }
@@ -96,6 +98,15 @@ Describe "行のボタンの置き直し" -Tag Unit {
 
         $script:targetItems[0].RowActionCalls | Should -Be 1
         $script:targetItems[1].RowActionCalls | Should -Be 1
+    }
+
+    It "空の画面のボタンは、ほかの処理が動いている間は押せない" {
+        updateIndexingButton
+        $script:emptyButtons | Should -Be "True/True"
+
+        setJobFlag "IndexStore" $true
+        updateIndexingButton
+        $script:emptyButtons | Should -Be "False/False"
     }
 
     It "<case> が変わったら、全行に呼ぶ" -TestCases @(
@@ -377,6 +388,36 @@ Describe "updateIndexListView" -Tag Unit {
 
         Should -Invoke getIndexCheckedItems -Times 1 -Exactly
         Should -Invoke updateIndexDetailPanel -Times 1 -Exactly
+    }
+
+    It "1 件も無いときは、上の行と表を隠して空の画面を出す" {
+        Add-Type -AssemblyName PresentationFramework   # 詳細の行の高さ（GridLength）
+        $script:ui = newFakeUi
+        $script:targetItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
+        $script:indexListEmpty = $null
+        $script:emptyStateUpdates = 0
+        setJobFlag "Naming" $false
+        Mock getIndexCheckedItems { @() }
+        Mock updateIndexDetailPanel { }
+        Mock updateIndexingButton { }
+
+        updateIndexListView
+        $script:ui.IndexGridPlaceholder.Visibility | Should -Be "Visible"
+        $script:ui.IndexListHeader.Visibility | Should -Be "Collapsed"
+        $script:ui.IndexListTable.Visibility | Should -Be "Collapsed"
+
+        # インデックス名を割り当てている間は、登録があっても一覧が空になるので、出さない
+        setJobFlag "Naming" $true
+        updateIndexListView
+        $script:ui.IndexGridPlaceholder.Visibility | Should -Be "Collapsed"
+        setJobFlag "Naming" $false
+
+        $script:targetItems.Add((newFakeRow "営業"))
+        updateIndexListView
+        $script:ui.IndexGridPlaceholder.Visibility | Should -Be "Collapsed"
+        $script:ui.IndexListHeader.Visibility | Should -Be "Visible"
+        $script:ui.IndexListTable.Visibility | Should -Be "Visible"
+        $script:emptyStateUpdates | Should -Be 3 -Because "検索の空の画面も、登録の数に合わせて出し直す"
     }
 }
 

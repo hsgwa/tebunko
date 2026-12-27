@@ -12,6 +12,11 @@ $script:indexTreeConnectError = ""          # ワークスペースに接続で�
 $script:indexTreeOldCount = 0               # 古い形式のままで、検索していないインデックスの数（getIndexTreeData の OldIndexCount）
 $script:indexTreeKeepStatus = $false        # 次に届くツリーの結果で、接続できない旨をステータスに書かない（先に出した失敗の知らせを残す。1 回で戻る）
 
+function getIndexTreeState {
+    # ツリーの読み込みの状態（枠の updateEmptyState が使う）
+    return @{ Loading = [bool]$script:indexTreeLoading; ConnectError = [string]$script:indexTreeConnectError }
+}
+
 function loadIndexTree {
     # インデックスの一覧（getIndexTreeData）をツリーに読み込む。一番上の項目がインデックス 1 件で、
     # ［インデックス管理］で作ったインデックスがすべて並ぶ。
