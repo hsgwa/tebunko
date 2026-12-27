@@ -54,7 +54,7 @@ Describe "S2b エクスポート・インポート" -Tag Gui {
             waitGui $S "一覧から消える" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")).Count -eq 0 } | Out-Null
 
             setGuiStep $S "［インポート…］"
-            clickGuiAction $S "ActionImport" "［インポート…］"
+            clickGui $S $S.Window "IndexImportIndexButton" "［既存のインデックスをインポート］"
             useGuiFileOpenPicker $S $zip[0].FullName
             $dialog = waitGuiWindow $S "インポートのダイアログ" -Id "NameBox"
             getGuiValue (findGui $dialog -Id "NameBox") | Should -Be "営業"
@@ -196,8 +196,8 @@ Describe "S2b エクスポート・インポート" -Tag Gui {
             waitGui $S "ワークスペースが切り替わる" ${guiDefaultTimeout} { (getGuiValue (findGui $S.Window -Id "WorkspaceBox")) -eq $workspaceB } | Out-Null
 
             setGuiStep $S "［インポート…］"
-            selectGuiTab $S "IndexTab" "ActionsButton"
-            clickGuiAction $S "ActionImport" "［インポート…］"
+            selectGuiTab $S "IndexTab" "IndexImportIndexButton"
+            clickGui $S $S.Window "IndexImportIndexButton" "［既存のインデックスをインポート］"
             useGuiFileOpenPicker $S $script:zipPath
             $dialog = waitGuiWindow $S "インポートのダイアログ" -Id "NameBox"
             getGuiValue (findGui $dialog -Id "NameBox") | Should -Be "営業"

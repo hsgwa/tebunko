@@ -6,16 +6,17 @@
 
 | 場所 | 内容 | 定義 |
 |---|---|---|
-| `work/` 配下（既定は `%USERPROFILE%\Documents\tebunko_ws`。テスト・実機の確かめでは環境変数 `TEBUNKO_DEFAULT_WORKSPACE` の場所に差し替わる。利用者が画面で選んだフォルダ（ワークスペース）にも置ける） | 本文インデックス（`work/store/content/`）、取り込み一覧・制御用ファイル、インデックス作成の鍵のファイル（`indexing.lock`。空のファイルで、インデックス作成・エクスポート・インポートの間だけ作り、閉じると消える）、検索結果、ログ（`indexing_log.txt`・`gui_error_log.txt` と、それぞれ前回の分 `*_previous.txt`。インデックス作成を始めるとき・1 MB 以上のとき、前回の分へ移す。移すときは前の `*_previous.txt` を上書きする。先頭には版と環境の見出しを書く: [ログに書く版と環境の情報](disclosure.md#ログに書く版と環境の情報)） | `tebunko/core/paths.ps1`（`$workspace`）、`tebunko/core/workspace.ps1`（`Workspace`） |
+| `work/` 配下（既定は `%USERPROFILE%\Documents\tebunko_ws`。テスト・実機の確かめでは環境変数 `TEBUNKO_DEFAULT_WORKSPACE` の場所に差し替わる。利用者が画面で選んだフォルダ（ワークスペース）にも置ける） | 本文インデックス（`work/store/content/`）、検索の候補を絞る索引（`work/store/gram/`。インデックス作成の終わりと、画面を開いたとき・インポートの後に裏で作る）、取り込み一覧・制御用ファイル、鍵のファイル（`indexing.lock`・`gram.lock`。空のファイルで、インデックス作成・エクスポート・インポート・索引を書く間だけ作り、閉じると消える）、公開する前の書きかけ（`work/publish/<PID>/`）、ログ（`indexing_log.txt`・`gui_error_log.txt` と、それぞれ前回の分 `*_previous.txt`。インデックス作成を始めるとき・1 MB 以上のとき、前回の分へ移す。移すときは前の `*_previous.txt` を上書きする。先頭には版と環境の見出しを書く: [ログに書く版と環境の情報](disclosure.md#ログに書く版と環境の情報)） | `tebunko/core/paths.ps1`（`$workspace`）、`tebunko/core/workspace.ps1`（`Workspace`） |
 | `work/trace/<起点の日時>_<PID>_<スレッドの番号>.tsv`（環境変数 `TEBUNKO_TRACE` を付けて起動したときだけ。ネットワークのワークスペースには作らない） | 処理の記録（どこに時間がかかったか。時刻・経過ミリ秒・区分・名前・スレッド。ファイルの内容は書かない）。診断用で、自動では消さない | `shared/core/trace.ps1`（`writeTrace`）、`tebunko/core/workspace.ps1`（`TraceDir`） |
 | `work/office_pids/<PC の鍵>/<PID>.txt` | インデックス作成が起動した Office の PID の記録（起動時の確認で、記録のあるものだけを終了するため）。Office を終了したとき・起動時の確認のときに消す | `tebunko/core/workspace.ps1`（`OfficePidRoot`）、`shared/office/office_process.ps1`（`addOfficeRecord`） |
-| `work/tmp/<PC の鍵>/<PID>` 配下（ワークスペースのパスに `[` `]` があるか長すぎるときは作らない。どのファイルも中間 TSV などをこの作業領域に作るため、テキストファイルを含めすべての取り込みをスキップする） | 取り込みの作業領域（原本のコピー・中間 TSV）。インデックス作成の完了時・開始時に空にする | `tebunko/indexer/index_migrate.ps1` の `initTmpDir` |
+| `work/tmp/<PC の鍵>/<PID>` 配下（ワークスペースのパスに `[` `]` があるか長すぎるときは作らない。どのファイルもコピーをこの作業領域に作るため、テキストファイルを含めすべての取り込みをスキップする） | 取り込みの作業領域（原本のコピーと、読み取りの途中の一時ファイル）。インデックス作成の完了時・開始時に空にする | `tebunko/indexer/index_migrate.ps1` の `initTmpDir` |
 | `work/tmp/<PC の鍵>/search_overflow/<PID>/`（`<PID>` の下に、［出力 ▾］の本文の一時ファイル `export\body.tmp`。根が `tmpRoot\<PC の鍵>\search_overflow` そのものでリンクでないときだけ作る） | ［出力 ▾］の CSV・TSV の書き出しの途中の本文（上限を超えて表に入らなかった分は書き溜めず、出力のときに照合し直す）。次の検索の始め・画面を閉じるときに中ごと消す。強制終了で残ったものは、次の起動時に、動いていないプロセスの `<PID>` のものだけを消す | `tebunko/search/search_overflow.ps1`、`tebunko/search/search_export.ps1` の `getSearchExportBodyPath` |
 | `work/tmp/<PC の鍵>/open_copy/<12 桁の英数字>/<ファイル名>`（`<PID>` の下ではない。強制終了の片付けは数字の名前のフォルダだけを消すので残る） | ［新規で開く］のコピー（Office 以外の元のファイルを共有で読んで写したもの。開いたアプリが使う間は消さない）。起動のたびに 1 回、最後に使ってから 1 日より古いものだけを消す | `tebunko/core/open_copy.ps1` の `copySourceForOpen`・`clearOldOpenCopies` |
 | `setting.config`（ツールを置いたフォルダの直下。書き込めないときは既定のワークスペース `%USERPROFILE%\Documents\tebunko_ws` の直下） | 画面が保存する設定（クロール対象フォルダ・検索対象インデックス・`work` の置き場所など）。書き込めない場所（Program Files・読み取り専用の共有フォルダ）に置いたときだけ、ワークスペースの既定の場所に置く（[データの置き場所とパスの決め方](../design/structure/data.md)）。保存のときの一時ファイル `setting.config.tmp` と、壊れた設定の退避 `setting.config.broken-<日時>` も同じフォルダに置く | `shared/core/data_dir.ps1`、`tebunko/core/settings.ps1` の `getSettingsFilePath` |
 | `startup_error.txt`（ツールを置いたフォルダの直下。書き込めなければ作らない） | 起動そのものに失敗したとき（画面が開く前）の記録（`gui.ps1` の追記は、1 MB 以上なら次の記録を書く前に `startup_error_previous.txt` へ移す）。起動の前はワークスペースが決まらないため、ツールのフォルダに置く（[起動に失敗したときの知らせ](disclosure.md#起動に失敗したときの知らせtebunkobat)） | `tebunko.bat`、`tebunko/ui/startup_error.ps1` の `writeStartupErrorFile` |
 | 検索結果の出力先 | ［出力 ▾］の出力先（.xlsx・.csv・.tsv）。保存のダイアログは出さず、`work/tmp/<PC の鍵>/open_copy/<12 桁の文字>/検索結果_<ワード>_<日時>.<拡張子>` に決める（［新規で開く］のコピーと同じ置き場。起動のたびに、最後に使ってから 1 日より古いものを消す）。書き終えてから置き換えるまでの間だけ残る `<出力先>.new`、置き場所が使えない CSV・TSV のときだけ作る本文の一時ファイル `<出力先>.part`（どちらも強制終了すると残ることがある） | 画面の［出力 ▾］（利用者が押す） |
 | 利用者が指定したエクスポート先 | インデックスのエクスポート（`exportIndex`）の保存先の zip と、書き終えてから置き換えるまでの間だけ残る `<保存先>.tmp`（強制終了すると残ることがある） | 画面のダイアログで利用者が指定 |
+| `scripts\native\`（管理者が `scripts/native/build.ps1` を実行したときだけ。`-OutDir` で別のフォルダにもできる） | ビルドした DLL（`tebunko.core.dll`）と、ビルドの間だけ使う `obj\`（終わったら消す）。公式の配布物はビルド済みの DLL を含むので、画面からは実行しない | `scripts/native/build.ps1` |
 
 単一 .ps1 版（試験版）は、`tebunko.bat` の代わりに `.ps1` ファイル自身を実行する形のため、上の表の「ツールを置いたフォルダ」は `.ps1` ファイル自身がある場所を指す。`setting.config` は `.ps1` のある場所に置き、書き込めないときは既定のワークスペースの直下に置く（`getSettingsFilePath`。zip 版と同じ決め方）。ワークスペースの既定の置き場所（`%USERPROFILE%\Documents\tebunko_ws`）は、別のフォルダに置いた zip 版と同じ場所になる（[単一 PowerShell のビルド](../design/structure/single-script.md)「実行時の違い」）。
 
@@ -25,7 +26,7 @@
 
 削除の対象になるフォルダの置き場（`store\`・`content_index\`・`tmp\`）そのものが、利用者によって別の場所へのリンク（ジャンクション）にされているときは、これまでどおり使える（置き場そのものは調べない）。この場合、リンクの先に新しいフォルダが作られることはあるが、先の既存のファイルを消す・上書きすることはない。削除の前に確かめてから消すまでの間に、別のプロセスがフォルダをリンクに差し替えることは想定していない（`removeTreeNoFollow` は、下りる直前と、フォルダのファイルを消す直前にもう一度リンクかどうかを確かめて、この間を短くしている）。
 
-［設定］でワークスペースを変えるときは、前のワークスペースの中の本ツールが作ったファイル・フォルダ（`Workspace.Entries`：`store`・前の版の `content_index`・前の前の版の `index`・状態・鍵のファイル・ログ・`publish`）だけを新しいワークスペースへ移す（`WorkspaceMover.ChangeWorkspace`）。別のドライブへは写してから元を削除する（元を消せなければ移し先を正とし、元に残ったフォルダの場所を警告で知らせて、利用者が手で消す）。選んだフォルダにすでにインデックスなどがあり、利用者が［消して、最初からやり直す］を選んだときは、そのフォルダの本ツールのファイル・フォルダ（同じ `Workspace.Entries`）だけを削除する（`WorkspaceMover.RemoveEntries`）。利用者がワークスペースに置いたほかのファイルは移さず、削除しない。
+［設定］でワークスペースを変えるときは、前のワークスペースの中の本ツールが作ったファイル・フォルダ（`Workspace.Entries`：`store`・前の版の `content_index`・前の前の版の `index`・状態・鍵のファイル・ログ・`publish`）だけを新しいワークスペースへ移す（`WorkspaceMover.ChangeWorkspace`）。別のドライブへは写してから元を削除する（元を消せなければ移し先を正とし、元に残ったフォルダの場所を警告で知らせて、利用者が手で消す）。選んだフォルダにすでにインデックスなどがあり、利用者が［今のインデックスを移動する］を選んだときは、そのフォルダの本ツールのファイル・フォルダ（同じ `Workspace.Entries`）だけを削除する（`WorkspaceMover.RemoveEntries`）。利用者がワークスペースに置いたほかのファイルは移さず、削除しない。
 
 前の版が作った `system_index\`（フォルダ）と `system_index_state.tsv`（ファイル）は、この版では使わない。画面の起動のとき（裏の仕事）、インデックスの作成と更新の始め、インデックスのインポートで登録する前に、`removeOldSystemIndex` が消す（フォルダは `removeDirectoryUnder`、ファイルは `removeFileUnder` を通す。途中にリンクがあれば消さずに記録に出し、続ける。リンクそのものは、先を辿らずに消す）。ワークスペースを移す・書き出す・消す対象には含めない。前の版の `index\` そのものは読まず、削除しない（利用者が消す）。
 
@@ -46,11 +47,11 @@ scan 'OleDb','CommandText','NotContentIndexed'
 
 ### 取り込みの作業フォルダに置くもの
 
-取り込みの作業フォルダ（既定 `work\tmp\<PC の鍵>\<PID>\w<番号>\`）には、原本のコピー（テキストを含む）・Excel のシートごとの一時保存・旧形式から変換した一時ファイル・公開前の中間 TSV を置く。置き場所はワークスペースの下である。
+取り込みの作業フォルダ（既定 `work\tmp\<PC の鍵>\<PID>\w<番号>\`）には、原本のコピー（テキストを含む）・Excel のシートごとの一時保存・旧形式から変換した一時ファイルを置く。置き場所はワークスペースの下である。取り出した文字（中間 TSV）は、インデックス作成ではファイルに書かず、メモリで渡す。
 
 | 内容 | 今の置き場所 | 定義 |
 |---|---|---|
-| 原本のコピー（Excel・Word・PowerPoint が開く対象） | `work\tmp\<PC の鍵>\<PID>\w<番号>\<元のファイル名>` | `extract_office.ps1` の `invokeWithSourceCopy` 呼び出し |
+| 原本のコピー（C# の部品・PowerShell・Office が読む対象） | `work\tmp\<PC の鍵>\<PID>\w<番号>\<元のファイル名>` | `extract_office.ps1` の `invokeWithSourceCopy` 呼び出し |
 | テキストファイルのコピー（読み終えたら消す） | 同上の下の `source.copy` | `extract_text.ps1` の `extractTextFile` |
 | PDF ファイルのコピー（読み終えたら消す） | 同上の下の `source.copy` | `extract_pdf.ps1` の `extractPdfFile` |
 | Excel のシートごとの一時保存（`sheet<番号>.tmp`） | 同上の下 | `extract_office.ps1` の `extractWorkbook` |
@@ -89,7 +90,7 @@ scan 'OleDb','CommandText','NotContentIndexed'
 
 ## 取り込み対象のファイルは書き換えない
 
-本ツールは、クロール対象フォルダのファイルを**直接開かない**。作業フォルダへコピーし、そのコピーだけを開く（`tebunko/indexer/extract_office.ps1:192`・`434` と `tebunko/indexer/extract_text.ps1`（`extractTextFile`）の `invokeWithSourceCopy`。中で `copyFileShared` を呼ぶ）。コピー元は読み取り専用で開く（`shared/core/fs.ps1:140`。`FileAccess::Read` で開き、ほかのアプリの読み書き・削除を妨げない）。
+本ツールは、クロール対象フォルダのファイルを**直接開かない**。作業フォルダへコピーし、そのコピーだけを開く（`tebunko/indexer/` の `extract_office.ps1`・`extract_text.ps1`・`extract_pdf.ps1` の `invokeWithSourceCopy`。中で `copyFileShared` を呼ぶ）。コピー元は読み取り専用で開く（`shared/core/fs.ps1` の `copyFileShared`。`FileAccess::Read` で開き、ほかのアプリの読み書き・削除を妨げない）。
 
 この設計は、原本に絶対に影響を出さないために入れたもので（効果として、インデックス作成中も利用者が原本を上書き保存・移動できる）、結果として原本への書き込み経路そのものが存在しない。
 
@@ -97,20 +98,20 @@ scan 'OleDb','CommandText','NotContentIndexed'
 flowchart LR
     src[("クロール対象フォルダ<br>原本")]
     copy["work/tmp/#lt;PC の鍵#gt;/#lt;PID#gt;<br>コピー"]
+    direct["Office を使わずに読む<br>（.docx・.pptx・.xlsx・.xlsm・テキスト・PDF）"]
     office["Excel / Word / PowerPoint<br>読み取り専用・マクロ無効"]
-    text["テキストファイル<br>コピーを読む"]
-    tsv["work/tmp/#lt;PC の鍵#gt;/#lt;PID#gt;<br>中間 TSV"]
+    tsv["取り出した文字<br>（メモリ）"]
     idx[("work/store/content/<br>本文インデックス")]
 
     src -- "コピー（読み取りのみ）" --> copy
-    copy --> office
-    copy --> text
-    office -- "SaveAs（保存先はコピー側）" --> tsv
-    text --> tsv
+    copy --> direct
+    copy -- "旧形式と、高速化モジュールで読まない Excel のブック" --> office
+    direct --> tsv
+    office -- "SaveAs（保存先は work/tmp の中）" --> tsv
     tsv --> idx
 ```
 
-Office の `SaveAs` は 3 か所あるが、保存先は常に作業フォルダ内のパス（`$tmpPath` / `$destPath`）である（`extract_office.ps1:156`・`210`・`234`）。原本のパスを `SaveAs` に渡す経路は無い。
+Office の `SaveAs` は 3 か所あるが、保存先は常に作業フォルダ内のパス（`$tmpPath` / `$destPath`）である（`extract_office.ps1` の `extractWorkbook`・`extractWithWord`・`extractWithPowerPoint`）。原本のパスを `SaveAs` に渡す経路は無い。
 
 テキストファイル（`.txt` 等）も、Office と同じく作業フォルダの `source.copy` へコピーし（`invokeWithSourceCopy`）、そのコピーを読み（`shared/core/text_file.ps1` の `readTextFile`）、読み終えたら消す。原本は直接読まず、書き込みの API には渡さない。
 

@@ -262,10 +262,11 @@ function captureStarterScene {
                 -UserName $UserName -ComputerName $ComputerName -UserProfile $UserProfile -Sizes $Sizes
 
             setGuiStep $S "［検索］（インデックスが無い）"
-            selectGuiTab $S "SearchTab" "GoIndexTabButton"
+            selectGuiTab $S "SearchTab" "SearchAddFolderButton"
+            waitGui $S "検索の空の画面" ${guiDefaultTimeout} { testGuiVisible (findGui $S.Window -Id "SearchAddFolderButton") } | Out-Null
             captureGuiState -S $S -Id "search-tab/no-index" -Ids $Ids -OutDir $OutDir `
                 -UserName $UserName -ComputerName $ComputerName -UserProfile $UserProfile -Sizes $Sizes
-            selectGuiTab $S "IndexTab" "NewIndexButton"
+            selectGuiTab $S "IndexTab" "IndexAddFolderButton"
 
             setGuiStep $S "「バージョン情報」"
             clickGui $S $S.Window "AboutLink" "バージョン情報"
@@ -277,7 +278,7 @@ function captureStarterScene {
 
             # 追加: OS のフォルダ選択を開き、選んだフォルダ名のインデックスが一覧に加わる（追加のダイアログは無い）
             setGuiStep $S "［＋ フォルダを追加］→ フォルダを選ぶ"
-            clickGui $S $S.Window "NewIndexButton" "［＋ フォルダを追加］"
+            clickGui $S $S.Window "IndexAddFolderButton" "［＋ フォルダを追加］"
             useGuiFolderPicker $S $source
             $row = waitGui $S "一覧に加わる" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")) | Select-Object -First 1 }
 

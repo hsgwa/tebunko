@@ -67,6 +67,18 @@ function addIndexForFolder {
     addIndexItem $path (newIndexName $path (getUsedIndexNames $script:targetItems $null $script:leftoverIndexes $path))
 }
 
+function addDroppedFolders {
+    # 一覧・空の画面にドロップしたフォルダを、1 つずつインデックスに加える
+    param (
+        $e   # ドロップのイベント（DragEventArgs）
+    )
+
+    $e.Handled = $true
+    foreach ($folder in (getDroppedFolders $e)) {
+        addIndexForFolder $folder
+    }
+}
+
 function applyIndexEdit {
     # 編集の結果（@{ Path; Name }）を行に反映して保存する。詳細欄の名前・フォルダパスの確定（commitIndexDetailEdit）が使う。
     # 変わったところが無ければ何もしない。

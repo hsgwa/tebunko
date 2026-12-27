@@ -122,7 +122,7 @@ Windows のクライアント版（Windows 10 / 11）は、実行ポリシーの
 
 ## 原本の一時コピーと、その回収
 
-インデックス作成中は、原本のコピーを作業領域（`work/tmp/<PC の鍵>/<PID>`）に作る（[取り込み対象のファイルは書き換えない](file-access.md#取り込み対象のファイルは書き換えない)）。作業領域はワークスペース（本文インデックスと同じ置き場所）の下に**限る**。機密文書のコピーがシステムの `%TEMP%` へ出ることは無い。ワークスペースのパスに `[` `]` が含まれる・長すぎるなど、作業フォルダをワークスペースの下に置けないときは、取り込みをすべてスキップする（どのファイルも中間 TSV などをこの作業領域に作るため、テキストファイルを含めすべての取り込みが対象になる。取り込み一覧に失敗として残る。[エラーメッセージ](../design/indexing/errors.md)）。
+インデックス作成中は、原本のコピーを作業領域（`work/tmp/<PC の鍵>/<PID>`）に作る（[取り込み対象のファイルは書き換えない](file-access.md#取り込み対象のファイルは書き換えない)）。作業領域はワークスペース（本文インデックスと同じ置き場所）の下に**限る**。機密文書のコピーがシステムの `%TEMP%` へ出ることは無い。ワークスペースのパスに `[` `]` が含まれる・長すぎるなど、作業フォルダをワークスペースの下に置けないときは、取り込みをすべてスキップする（どのファイルもコピーをこの作業領域に作るため、テキストファイルを含めすべての取り込みが対象になる。取り込み一覧に失敗として残る。[エラーメッセージ](../design/indexing/errors.md)）。
 
 - **通常終了時**: ファイルごとに、読み終えたコピーを削除する。インデックス作成の完了時に作業フォルダごと空にする（`removeTmpDir`）。
 - **異常終了時**: 強制終了・停電などでコピーが残ることがある。この場合、**次回のインデックス作成開始時に、終了済みのプロセスの作業フォルダをまとめて削除する**（`tebunko/indexer/index_migrate.ps1` の `removeStaleTmpDirs`。インデックス作成の開始時に `initTmpDir` が呼ぶ。`safety.Tests.ps1` の「異常終了で残った作業フォルダを次回起動時に回収する」が確かめる）。前の版（`%TEMP%\tebunko\<PID>` に一時ファイルを置いていた版）が残したものがあれば、同時に片付ける。
@@ -139,7 +139,7 @@ Windows のクライアント版（Windows 10 / 11）は、実行ポリシーの
 
 ## 検索結果から開くと Excel が前面に出る
 
-検索結果から元の Excel ファイルを開くときは、Excel を可視化して前面に出す（`tebunko/ui/open_source.ps1:437`・`509`）。利用者が開くよう操作したときの動作である。インデクサ側の Office は不可視で動作する。ただし、画面の無い Excel・Word・PowerPoint に利用者が開いたファイルが入ったときは、そのファイルを閉じないよう終了させずに窓を出して利用者に渡す（[Office ファイルを開くときの設定](checks.md#office-ファイルを開くときの設定)。`safety.Tests.ps1` が、`Visible = $true` は `open_source.ps1` と、渡す処理（`office_app.ps1` の `restoreHandedOverApp`。`handOverApp` と `retryKeptApps` が呼ぶ）にしか無いことを確かめる）。
+検索結果から元の Excel ファイルを開くときは、Excel を可視化して前面に出す（`tebunko/ui/open_source.ps1` の `openInExcel`）。利用者が開くよう操作したときの動作である。インデクサ側の Office は不可視で動作する。ただし、画面の無い Excel・Word・PowerPoint に利用者が開いたファイルが入ったときは、そのファイルを閉じないよう終了させずに窓を出して利用者に渡す（[Office ファイルを開くときの設定](checks.md#office-ファイルを開くときの設定)。`safety.Tests.ps1` が、`Visible = $true` は `open_source.ps1` と、渡す処理（`office_app.ps1` の `restoreHandedOverApp`。`handOverApp` と `retryKeptApps` が呼ぶ）にしか無いことを確かめる）。
 
 ## もらったインデックスの元のフォルダ
 
@@ -188,7 +188,7 @@ $r = Test-FileCatalog -Path .\scripts -CatalogFilePath <ダウンロードした
 
 ## C# の部品（DLL）
 
-件数ぶん回る計算を速くする DLL（`tebunko.core.dll`）を、公式の zip とインストーラーに 1 つ含める。リリースのときに、配布物に入れる C# のソース（`scripts/native/*.cs`）だけから、`scripts/native/build.ps1` が Windows に入っている `csc.exe` でビルドする（`.github/workflows/release.yml`）。リポジトリには DLL を置かない。単一 .ps1 版には含めない。DLL が無ければ PowerShell だけで同じ結果を出す（遅くなるだけ）ので、DLL を認めない環境では消して使える。
+件数ぶん回る計算（検索の照合・Office ファイルの読み取り・インデックスの組み立てなど。[検査項目](checks.md#c-の部品dll)）を速くする DLL（`tebunko.core.dll`）を、公式の zip とインストーラーに 1 つ含める。リリースのときに、配布物に入れる C# のソース（`scripts/native/*.cs`）だけから、`scripts/native/build.ps1` が Windows に入っている `csc.exe` でビルドする（`.github/workflows/release.yml`）。リポジトリには DLL を置かない。単一 .ps1 版には含めない。DLL が無ければ PowerShell だけで同じ結果を出す（遅くなるだけ）ので、DLL を認めない環境では消して使える。
 
 - **署名が無い**: DLL にはコード署名が無い。アプリケーション制御や EDR からは「`powershell.exe` が署名の無い DLL を読み込む」形に見える。
 - **読み込む所は 1 か所**: `scripts/tebunko/core/native.ps1` の `LoadFrom` だけ。読み込む前に、DLL の版の情報に書いた版の印（ソースの SHA-256）が今のソースと同じかを読み込まずに確かめる。違えば読み込まない（別の版の DLL）。版の印は改ざんの確かめではない。
