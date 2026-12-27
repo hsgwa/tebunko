@@ -90,7 +90,7 @@
                   <Button x:Name="ChangeWorkspaceButton" Content="変更…" MinWidth="64" Margin="8,0,0,0"
                           ToolTip="空のフォルダを選んで、ワークスペースにします（今のワークスペースの中身は新しいフォルダへ移します）" />
                   <Button x:Name="ResetWorkspaceButton" Content="既定に戻す" MinWidth="80" Margin="8,0,0,0" Visibility="Collapsed"
-                          ToolTip="設定ファイルと同じフォルダの work に戻します" />
+                          ToolTip="既定の場所（ドキュメントの tebunko_ws）に戻します" />
                 </StackPanel>
                 <StackPanel>
                   <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold" Foreground="{StaticResource Ink.Strong}" Text="ワークスペース" />
