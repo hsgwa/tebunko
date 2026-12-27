@@ -75,7 +75,7 @@ After you clone the repository, run the setup script once. It installs Pester an
 From then on, the following checks run on every commit. If a check fails, fix the content instead of skipping the check with `--no-verify`.
 
 - Personal information (real names, email addresses, paths that contain a user name) and the text encoding of scripts (`tools\check_commit.ps1 -Staged`)
-- The tests for the files you changed (`tools\run_commit_tests.ps1`; for example, `tests\<path>.Tests.ps1` for `scripts\<path>.ps1`. When it cannot tell which tests are affected, it runs all the fast tests. CI runs all the tests)
+- The tests for the files you changed (`tools\run_commit_tests.ps1`; for example, `tests\<path>.Tests.ps1` for `scripts\<path>.ps1`. When it cannot tell which tests are affected, it runs all the fast tests. The pull request CI runs the tests for the files you changed, and the daily CI runs all the tests)
 - The form of the first line of the commit message (`tools\check_commit_message.ps1`; see "Commit and pull request titles" above)
 - That `Signed-off-by` is present (`tools\check_signoff.ps1`; see "Signed-off-by" above)
 
@@ -100,8 +100,8 @@ The tests in `tests/meta/` and the static analysis in CI (PSScriptAnalyzer; no m
 
 - **Save scripts and XAML as UTF-8 with BOM and CRLF line endings** (required by Windows PowerShell 5.1).
 - **`scripts/shared/` does not know about individual tools.** Tools do not load each other either.
-- **The decision layer** (`*_view.ps1`, `index_name.ps1`, `source_name.ps1`, `search_query.ps1`, `text.ps1`) does not touch the screen (WPF). Put the text shown on screen and the decisions about what is allowed here, and write tests for them.
-- Load every file you add from an entry point (`shared/shared.ps1`, `tebunko/lib.ps1`, `gui.ps1`, `indexer.ps1`).
+- **The decision layer** (`*_view.ps1`, `index_name.ps1`, `source_name.ps1`, `content_index_format.ps1`, `search_query.ps1`, `search_gram.ps1`, `gram_index.ps1`, `indexer_decide.ps1`, `text.ps1`) does not touch the screen (WPF). Put the text shown on screen and the decisions about what is allowed here, and write tests for them.
+- Load every file you add from an entry point (`shared/shared.ps1`, `tebunko/lib.ps1`, `gui.ps1`, `indexer.ps1`, `tebunko/indexer/indexer_lib.ps1`).
 - **Do not use network access, dynamic code execution, registry changes or third-party libraries.** Users rely on this when they review the tool before introducing it ([docs/safety/index.md](../docs/safety/index.md), Japanese).
 
 The structure of the source code is described in [docs/design/index.md](../docs/design/index.md) (Japanese).

@@ -157,7 +157,7 @@ function updateIndexingButton {
     }
     $hint = ""
     if (!$ready -and !(isIndexing)) {
-        $hint = if ($script:targetItems.Count -eq 0) { "フォルダを追加すると更新できます" } else { "更新できるインデックスがありません（行の［更新］で更新できます）。" }
+        $hint = "更新できるインデックスがありません（行の［更新］で更新できます）。"
     }
     $ui.IndexingHint.Text = $hint
     $ui.IndexingHint.Visibility = if ($hint) { "Visible" } else { "Collapsed" }
@@ -185,6 +185,7 @@ function updateIndexingButton {
     $ui.ActionExport.IsEnabled = $actions.Export
     $ui.ActionImport.IsEnabled = $actions.Import
     $ui.ActionDelete.IsEnabled = $actions.Delete
+    setEmptyStateButtonsEnabled $buttons.New $actions.Import
     # 行の［更新］も同じ排他（更新中はほかの行の［更新］も押せない）。行ごとのボタンは、前回と同じ条件なら置き直さない
     $rowKey = getIndexRowActionsKey $blocker
     if ($rowKey -ne $script:indexRowActionsKey) {

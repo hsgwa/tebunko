@@ -629,6 +629,20 @@ Describe "deleteIndexes（複数削除）" -Tag Unit {
     }
 }
 
+Describe "addDroppedFolders" -Tag Unit {
+    It "ドロップしたフォルダを全部加え、イベントを受け取ったことにする" {
+        function getDroppedFolders { param($e) @("C:\共有\営業", "C:\共有\技術") }
+        Mock addIndexForFolder { }
+        $dropped = [pscustomobject]@{ Handled = $false }
+
+        addDroppedFolders $dropped
+
+        $dropped.Handled | Should -BeTrue
+        Should -Invoke addIndexForFolder -Times 1 -Exactly -ParameterFilter { $path -eq "C:\共有\営業" }
+        Should -Invoke addIndexForFolder -Times 1 -Exactly -ParameterFilter { $path -eq "C:\共有\技術" }
+    }
+}
+
 Describe "updateIndexSourceFile" -Tag Unit {
     BeforeEach {
         $script:statuses.Clear()

@@ -24,7 +24,7 @@ Test-FileCatalog -Path .\scripts, .\tebunko.bat -CatalogFilePath <ダウンロ�
 
 | 項目 | 値 |
 |---|---|
-| 対象ファイル | `scripts/` 配下のすべてのファイルと `tebunko.bat`（2026-09-26 時点で 69） |
+| 対象ファイル | `scripts/` 配下のすべてのファイルと `tebunko.bat`（2026-12-25 時点で、DLL を含めて 198） |
 | 検証結果 | `Status: Valid`（改ざんなし） |
 | 署名 | `NotSigned`（コードサイニング証明書を導入すれば、発行者の保証も付く） |
 | ハッシュ方式 | SHA256（`-CatalogVersion 2`） |
@@ -41,7 +41,7 @@ Test-FileCatalog -Path .\scripts, .\tebunko.bat -CatalogFilePath <ダウンロ�
 - 読み込み口（`gui.ps1`・`indexer.ps1`）から dot-source でたどれる先がすべて存在する
 - `.ps1` が構文エラーなく解析でき、`.xaml` が XML として読める
 - `Test-FileCatalog -Path .\scripts, .\tebunko.bat` が `Valid` になる
-- `SHA256SUMS.txt` と部品表のハッシュが、展開したファイルと一致する
+- `SHA256SUMS.txt`（公開する版の末尾に足す、単一 .ps1 版の行を除く）と部品表のハッシュが、展開したファイルと一致する
 - `VERSION.txt` が、タグ名と HEAD のコミットの SHA になっている
 
 カタログ（`tebunko.cat`）は、作業ツリーの `scripts\` からではなく、zip に入れるバイト列（`git ls-files` の一覧から読んだもの）から作る。追跡していないファイルがあっても、zip とカタログが食い違わないため。zip の中身は作業ツリーから読むので、追跡しているファイルに未コミットの変更があるまま作ると、`VERSION.txt` のコミットと違う中身の zip ができる。公開する配布物は、CI の checkout のような変更の無い作業ツリーで作る（手元で作るときに変更があれば、`new_release_package.ps1` が警告を出す）。
@@ -56,17 +56,17 @@ gh attestation verify .\tebunko-v0.1.0.zip -R hsgwa/tebunko --signer-workflow hs
 
 カタログ（`tebunko.cat`）・ハッシュ一覧（`SHA256SUMS.txt`）・部品表（`sbom.cdx.json`）にも、同じワークフローで来歴の署名を付ける。3 つで 1 つの bundle（`tebunko-<タグ>.release-files.sigstore.json`）にまとめてリリースに載せる。確かめ方は zip と同じ（ファイル名だけ変える）。
 
-署名の bundle（`tebunko-<タグ>.zip.sigstore.json`）もリリースに載せている。GitHub に問い合わせずに確かめるときは `--bundle .\tebunko-v0.1.0.zip.sigstore.json` を付ける。zip 自体の SHA256 はリリースの説明に書いてある（[複数エンジンでの検査: VirusTotal（外部へファイルを送信する）](#複数エンジンでの検査-virustotal外部へファイルを送信する) の照会に使える）。インストーラー（`tebunko-setup-<タグ>.exe`）にも同じく来歴の署名を付け、bundle（`tebunko-setup-<タグ>.exe.sigstore.json`）と SHA256 をリリースに載せる。確かめ方は zip と同じ（`gh attestation verify .\tebunko-setup-<タグ>.exe -R hsgwa/tebunko`）。
+署名の bundle（`tebunko-<タグ>.zip.sigstore.json`）もリリースに載せている。GitHub に問い合わせずに確かめるときは `--bundle .\tebunko-v0.1.0.zip.sigstore.json` を付ける。zip 自体の SHA256 はリリースの説明に書いてある（[複数エンジンでの検査: VirusTotal（外部へファイルを送信する）](#複数エンジンでの検査-virustotal外部へファイルを送信する) の照会に使える）。インストーラー（`tebunko-setup-<タグ>.exe`）にも同じく来歴の署名を付け、bundle（`tebunko-setup-<タグ>.exe.sigstore.json`）と SHA256 をリリースに載せる。確かめ方は zip と同じ（`gh attestation verify .\tebunko-setup-<タグ>.exe -R hsgwa/tebunko --signer-workflow hsgwa/tebunko/.github/workflows/release.yml --source-ref refs/tags/<タグ>`）。
 
 **単一 .ps1 版（試験版）の確認**: 展開せずに動く `tebunko-<タグ>.ps1`（[単一 PowerShell のビルド](../design/structure/single-script.md)）は、1 本のファイルのため `tebunko.cat` の対象にしない。公開前の検査は `tools/new_single_script.ps1` 自身が行う（連結の順・構文・禁止の語・部品の過不足。通らなければ `release.yml` がそこで止まる）。改ざんの確認は `SHA256SUMS.txt` に追記した行と、zip・インストーラーと同じ来歴の署名（bundle は `tebunko-<タグ>.ps1.sigstore.json`）で行う。
 
 ```powershell
-gh attestation verify .\tebunko-v0.1.0.ps1 -R hsgwa/tebunko
+gh attestation verify .\tebunko-v0.1.0.ps1 -R hsgwa/tebunko --signer-workflow hsgwa/tebunko/.github/workflows/release.yml --source-ref refs/tags/v0.1.0
 ```
 
 ## 静的解析: PSScriptAnalyzer（Microsoft）
 
-PowerShell スクリプトの静的解析ツール。Microsoft が公開しているルールで、コードインジェクション・平文パスワードなどを検出する。
+PowerShell スクリプトの静的解析ツール。Microsoft が公開しているルールで、コードインジェクション・平文パスワードなどを検出する。C# の部品（`scripts/native/*.cs`）は対象外で、`tests/meta/safety.Tests.ps1` の禁止の語の検査（[C# の部品（DLL）](checks.md#c-の部品dll)）と、警告をエラーにするビルド（`-warnaserror+`）で確かめる。
 
 ```powershell
 Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser   # 未導入の場合
@@ -78,15 +78,15 @@ Invoke-ScriptAnalyzer -Path .\scripts -Recurse -Settings .\tests\meta\PSScriptAn
 Invoke-ScriptAnalyzer -Path .\scripts -Recurse
 ```
 
-実施結果（PSScriptAnalyzer 1.25.0）:
+実施結果（PSScriptAnalyzer 1.25.0。`scripts/` の 150 ファイル。2026-12-25）:
 
 | 検査 | 結果 |
 |---|---|
 | 安全性にかかわる 14 ルール（`tests/meta/PSScriptAnalyzer.security.psd1`） | **指摘 0 件**（`TypeNotFound` を除く。下の注を参照） |
 | 全ルールのうち `Error` 重大度 | **指摘 0 件**（`TypeNotFound` を除く） |
-| 全ルール | 262 件（`Warning` 219 件 / `Information` 43 件。内訳は下表） |
+| 全ルール | 682 件（`Warning` 346 件 / `Information` 336 件。内訳は下表） |
 
-CI（`test.yml` の `test`）の検査は、下の段落のとおり `tools/check_analyzer.ps1` がベースラインと比べる（版は 1.25.0 に固定する。新しい版でルールが増えてもコードを変えずに CI が落ちないようにするため）。`tests/meta/safety.Tests.ps1` の「サードパーティの静的解析」は、PSScriptAnalyzer が入っている環境で、安全性の 14 ルール・`Error` 重大度・制限言語モードの指摘が 0 件であることを確かめる（入っていない環境では飛ばす）。
+CI の検査は、下の段落のとおり `tools/check_analyzer.ps1` がベースラインと比べる（PR の `test` は変えた `.ps1` だけ、毎日の `nightly.yml` とリリースは全体。版は 1.25.0 に固定する。新しい版でルールが増えてもコードを変えずに CI が落ちないようにするため）。`tests/meta/safety.Tests.ps1` の「サードパーティの静的解析」は、PSScriptAnalyzer が入っている環境で、安全性の 14 ルール・`Error` 重大度・制限言語モードの指摘が 0 件であることを確かめる（入っていない環境では飛ばす）。
 
 有効にしている安全性のルールは次の 14 件である。設定ファイルからルールを削って「0 件」にする抜け道を防ぐため、この 14 件が設定に含まれていることも `tests/meta/safety.Tests.ps1` で検査している。
 
@@ -99,19 +99,20 @@ CI（`test.yml` の `test`）の検査は、下の段落のとおり `tools/chec
 | 標準コマンドの上書き・別名の定義 | `PSAvoidOverwritingBuiltInCmdlets`・`PSAvoidGlobalAliases`・`PSReservedCmdletChar`・`PSReservedParams` |
 | 文字コード | `PSUseBOMForUnicodeEncodedFile` |
 
-次の表は、この検査を広げる前に `scripts/` だけを測った 262 件の内訳で、件数は古い。今の件数は `tests/meta/PSScriptAnalyzer.baseline.tsv` にある（`scripts/`・`tools/`・`tests/` を Windows PowerShell 5.1 で数えたもの）。各規則の理由は今も変わらず、**すべて書き方（可読性・保守性）のルール**である。安全性の判断には関わらない。
+次の表は、`scripts/` を測った 682 件の内訳である。CI が比べる件数は `tests/meta/PSScriptAnalyzer.baseline.tsv` にある（`scripts/`・`tools/`・`tests/` を Windows PowerShell 5.1 で数えたもの）。**すべて書き方（可読性・保守性）のルール**である。安全性の判断には関わらない。
 
 | 件数 | ルール | 内容と本ツールでの理由 |
 |---|---|---|
-| 59 | `PSAvoidUsingWriteHost` | `Write-Host` でコンソールへ出力している。画面を使わずに `indexer.ps1` を実行したときに、インデクサの進み具合と失敗の原因を利用者に見せるための出力（`writeIndexerLog`）であり、パイプラインへ返す値ではない |
-| 51 | `PSUseDeclaredVarsMoreThanAssignments` | `-ErrorVariable` で受け取る変数、`${...}` 記法で別ファイルから参照する変数など、別の構文で使う変数 |
-| 46 | `PSReviewUnusedParameter` | 画面のイベントハンドラーの引数（`sender`・`e`）など、WPF の呼び出し規約で受け取るだけの引数 |
-| 37 | `PSAvoidUsingPositionalParameters` | COM の呼び出し（`Workbooks.Open` 等）は引数の順序が API 側で決まっており、名前付きにできない |
-| 36 | `PSAvoidUsingEmptyCatchBlock` | 権限の無いプロセスの起動時刻が取れない場合など、失敗しても処理を続けるべき箇所。理由は各 `catch` にコメントで記載している |
-| 27 | `PSAvoidAssignmentToAutomaticVariable` | WPF のイベントハンドラーの引数名 `sender` に対する指摘。PowerShell の自動変数と同名だが、ハンドラー内の引数であり影響しない |
-| 6 | `TypeNotFound` | `tebunko/ui/` の `*_types.ps1`（`search/result_types.ps1` など）が、`shared/ui/types.ps1` の型（`NotifyBase`）を継承しているため。1 ファイルだけを解析すると継承元が見つからないという指摘で、実際の読み込み順では解決する（`tests/meta/structure.Tests.ps1` の「型の読み込み」で実際に読み込んで確認している）。どのルールを指定しても出る |
+| 327 | `PSAvoidUsingPositionalParameters` | 本ツールの中の関数を、引数の名前を書かずに順番で呼んでいる箇所。呼ぶ関数はすべて本ツールの中で定義している |
+| 124 | `PSReviewUnusedParameter` | 画面のイベントハンドラーの引数（`sender`・`e`）など、WPF の呼び出し規約で受け取るだけの引数 |
+| 110 | `PSAvoidUsingEmptyCatchBlock` | 権限の無いプロセスの起動時刻が取れない場合など、失敗しても処理を続けるべき箇所。理由は各 `catch` にコメントで記載している |
+| 63 | `PSUseDeclaredVarsMoreThanAssignments` | `-ErrorVariable` で受け取る変数、`${...}` 記法で別ファイルから参照する変数など、別の構文で使う変数 |
+| 44 | `PSAvoidAssignmentToAutomaticVariable` | WPF のイベントハンドラーの引数名 `sender` に対する指摘。PowerShell の自動変数と同名だが、ハンドラー内の引数であり影響しない |
+| 9 | `TypeNotFound` | `tebunko/ui/` の `*_types.ps1`（`search/result_types.ps1` など）が、`shared/ui/types.ps1` の型（`NotifyBase`）を継承しているため。1 ファイルだけを解析すると継承元が見つからないという指摘で、実際の読み込み順では解決する（`tests/meta/structure.Tests.ps1` の「型の読み込み」で実際に読み込んで確認している）。どのルールを指定しても出る |
+| 3 | `PSAvoidUsingWriteHost` | `Write-Host` でコンソールへ出力している。画面を使わずに `indexer.ps1` を実行したときに、インデクサの進み具合と失敗の原因を利用者に見せるための出力（`writeIndexerLog` など）であり、パイプラインへ返す値ではない |
+| 2 | `PSUseLiteralInitializerForHashtable` | 大文字・小文字の比べ方を指定するため、`@{}` でなく型から作っているハッシュテーブル |
 
-CI は、`scripts/`・`tools/`・`tests/` の全部に `tools/check_analyzer.ps1` で PSScriptAnalyzer をかけ、上の表のうち書き方の誤りと言えない 5 つの規則（`PSAvoidUsingPositionalParameters`・`PSReviewUnusedParameter`・`PSAvoidAssignmentToAutomaticVariable`・`PSUseDeclaredVarsMoreThanAssignments`・`TypeNotFound`）を除いた指摘を、ファイルと規則ごとの件数で `tests/meta/PSScriptAnalyzer.baseline.tsv` と比べる（増えても減っても失敗）。`tests/` にだけは、テストの補助が進み具合を出す `PSAvoidUsingWriteHost` と、Pester のモックが状態を渡す `PSAvoidGlobalVars` も除く。あわせて、Windows PowerShell 5.1 に無い構文（`PSUseCompatibleSyntax`）と、`scripts/`・`tools/` の 5.1 に無いコマンド（`PSUseCompatibleCommands`）を止める。`TypeNotFound`（構文解析の指摘で、規則では除けない）と、テキスト抽出の見本（`tests/testdata/text/`。中身が文章で、チェックアウトの改行で指摘が変わる）の指摘は、`tools/analyzer_baseline.ps1` の `selectAnalyzerFindings` が数えない。除く規則は `tests/meta/PSScriptAnalyzer.psd1`・`PSScriptAnalyzer.tests.psd1` にあり、`tests/meta/analyzer.Tests.ps1` が一覧を確かめる。
+`nightly.yml` とリリースは、`scripts/`・`tools/`・`tests/` の全部に（PR では変えたファイルに）`tools/check_analyzer.ps1` で PSScriptAnalyzer をかけ、上の表のうち書き方の誤りと言えない 5 つの規則（`PSAvoidUsingPositionalParameters`・`PSReviewUnusedParameter`・`PSAvoidAssignmentToAutomaticVariable`・`PSUseDeclaredVarsMoreThanAssignments`・`TypeNotFound`）を除いた指摘を、ファイルと規則ごとの件数で `tests/meta/PSScriptAnalyzer.baseline.tsv` と比べる（増えても減っても失敗）。`tests/` にだけは、テストの補助が進み具合を出す `PSAvoidUsingWriteHost` と、Pester のモックが状態を渡す `PSAvoidGlobalVars` も除く。あわせて、Windows PowerShell 5.1 に無い構文（`PSUseCompatibleSyntax`）と、`scripts/`・`tools/` の 5.1 に無いコマンド（`PSUseCompatibleCommands`）を止める。`TypeNotFound`（構文解析の指摘で、規則では除けない）と、テキスト抽出の見本（`tests/testdata/text/`。中身が文章で、チェックアウトの改行で指摘が変わる）の指摘は、`tools/analyzer_baseline.ps1` の `selectAnalyzerFindings` が数えない。除く規則は `tests/meta/PSScriptAnalyzer.psd1`・`PSScriptAnalyzer.tests.psd1` にあり、`tests/meta/analyzer.Tests.ps1` が一覧を確かめる。
 
 なお `tests/testdata/make_testdata.ps1` には `PSAvoidUsingPlainTextForPassword` の指摘が 7 件出る。パスワード付きの Office ファイルを**テストデータとして作る**スクリプトであり、パスワードは固定のテスト用文字列である。配布 zip には含まれない。
 
@@ -133,6 +134,8 @@ Get-MpComputerStatus | Select-Object AMProductVersion, AntivirusSignatureVersion
 | エンジン | Microsoft Defender Antivirus 4.18.26080.4 |
 | 定義ファイル | 1.459.309.0（2026/09/21 更新） |
 
+高速化モジュールの DLL を入れた配布物（zip 版・インストーラー版）の起動とスキャンの結果は、[ウイルス対策ソフト・EDR での確かめ](checks.md#ウイルス対策ソフトedr-での確かめ)にある。
+
 さらに、Windows PowerShell 5.1 は実行するスクリプトブロックを **AMSI**（Antimalware Scan Interface）に渡す。Defender を有効にした PC で本ツールを動かしている限り、実行のたびに第三者のエンジンが内容を検査していることになる。
 
 ## 実行環境の制約との適合
@@ -145,7 +148,7 @@ Get-MpComputerStatus | Select-Object AMProductVersion, AntivirusSignatureVersion
 | Windows PowerShell 5.1 の構文互換 | **指摘 0 件**（`TypeNotFound` を除く） | `Invoke-ScriptAnalyzer -Path .\scripts -Recurse -IncludeRule PSUseCompatibleSyntax -Settings @{ Rules = @{ PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('5.1') } } }` |
 | AppLocker・WDAC との相性 | 実行時コンパイル（起動・実行中の `csc.exe`）を行わないため、一時 DLL の生成でブロックされることがない（[検査項目と結果](checks.md#検査項目と結果)）。署名の無い DLL（[C# の部品（DLL）](disclosure.md#c-の部品dll)）は、方針によっては読み込めない。制限言語モードでは DLL を使わず、PowerShell の道で同じ結果を出す | – |
 
-ただし実際に制限言語モードを強制した環境では、COM オブジェクトの生成が制限されるため、**実動確認は別に必要**である（本ツールは Excel の COM を使う）。
+ただし実際に制限言語モードを強制した環境では、COM オブジェクトの生成が制限されるため、**実動確認は別に必要**である（本ツールは Excel の COM と画面の部品を使う）。
 
 攻撃面の縮小（ASR）ルールとの関係は次のとおり。
 
@@ -190,12 +193,12 @@ Get-FileHash .\tebunko-v0.1.0.zip -Algorithm SHA256    # この値を VirusTotal
 
 ```powershell
 .\tests\run.ps1 -Tag Meta     # 安全性・構成の検査だけ
-.\tests\run.ps1 -Ci           # 既定のテストとカバレッジ（CI と同じ）
+.\tests\run.ps1 -Ci           # 既定のテストとカバレッジ（nightly とリリースの CI と同じ）
 ```
 
-`tests/meta/safety.Tests.ps1` は次を検査する。将来の変更でいずれかの前提が崩れれば失敗し、CI の必須チェック `test` が通らないため main にマージできない。
+`tests/meta/safety.Tests.ps1` は次を検査する。将来の変更でいずれかの前提が崩れれば失敗し、CI の必須チェック `test` が通らないため main にマージできない（文書だけの変更では流さない）。
 
-- [危険とされる処理の検査結果](checks.md)の禁止する処理が 0 件であること、許す処理（`Add-Type`・`Start-Process`・`Stop-Process`）が限定されていること、`csc.exe` を呼ぶのが `scripts/native/build.ps1` だけで、DLL を読み込むのが `native.ps1` の 1 か所だけであること
+- [危険とされる処理の検査結果](checks.md)の禁止する処理が 0 件であること、許す処理（`Add-Type`・`Start-Process`・`Stop-Process`）が限定されていること、`csc.exe` を呼ぶのが `scripts/native/build.ps1` だけで、DLL を読み込むのが `native.ps1` の 1 か所だけであること、C# のソースが通信・プロセス・リフレクションなどを使わず、ファイルを書かない・消さないこと
 - Office をマクロ無効・イベント無効・外部リンク更新なし・不可視・読み取り専用で開くこと
 - 原本のパスを書き込み・削除の API に渡さないこと、`SaveAs` の保存先が作業フォルダだけであること、原本を読むのは `copyFileShared` の読み取りだけであること
 - 書き込み先が `work` 配下に限られること（前の版が残した作業フォルダの片付けだけ `%TEMP%` 配下に触れる）、異常終了で残った作業フォルダを次回起動時に回収すること（[原本の一時コピーと、その回収](disclosure.md#原本の一時コピーとその回収)）
@@ -206,9 +209,9 @@ Get-FileHash .\tebunko-v0.1.0.zip -Algorithm SHA256    # この値を VirusTotal
 
 | 指標 | 値 |
 |---|---|
-| テスト件数 | 1,189 件（既定のタグ Unit・Io・Meta。失敗 0 件。うち安全性・構成の検査（タグ `Meta`）が 122 件） |
-| コードカバレッジ | 97.0%（6,473/6,671 コマンド。手元の実測。CI の値は手元と少し違う）。対象は画面の起動口・枠・タブ・ダイアログを除くスクリプト（`tests/run.ps1` の `CodeCoverage` の条件）。Office の COM を使うインデクサは、COM の入口（`getApp`）を偽のオブジェクトに差し替えて検証している。検索結果の一覧・プレビューなど計測の対象に入る画面の部品は、画面のコントロールを偽のオブジェクトに差し替えて検証している。下限は `tests/coverage.baseline`（90.0%）で、下回ると CI が失敗する |
-| 規模 | `scripts/` 配下 57 ファイル・12,326 行（空行を除く）・419 関数（2026-09-26 時点） |
+| テスト件数 | DLL を置いた形で 12,511 件、DLL を置かない形で 11,485 件（既定のタグ Unit・Io・Meta。どちらも失敗 0 件。2026-12-24 の `nightly.yml`） |
+| コードカバレッジ | 96.9%（24,209/24,980 コマンド。2026-12-24 の `nightly.yml`。DLL を置いた形で測る）。対象は画面の起動口・枠・タブ・ダイアログを除くスクリプト（`tests/run.ps1` の `CodeCoverage` の条件）。Office の COM を使うインデクサは、COM の入口（`getApp`）を偽のオブジェクトに差し替えて検証している。検索結果の一覧・プレビューなど計測の対象に入る画面の部品は、画面のコントロールを偽のオブジェクトに差し替えて検証している。下限は `tests/coverage.baseline`（90.0%）で、下回ると `nightly.yml` とリリースが失敗する |
+| 規模 | `scripts/` の PowerShell 150 ファイル・44,734 行（空行を除く）・1,684 関数と、C# の部品のソース 13 ファイル・10,780 行（空行を除く）（2026-12-25 時点） |
 | 第三者依存 | コードは 0 件（同梱するのはアイコンの形 Lucide の 1 つで、実行されない） |
 
-規模と依存の数を示す意味は、**監査にかかる手間を見積もれる**ことである。第三者のコードの依存が無いため、読む範囲はこの 12,326 行で閉じる。
+規模と依存の数を示す意味は、**監査にかかる手間を見積もれる**ことである。第三者のコードの依存が無いため、読む範囲は `scripts/` で閉じる。

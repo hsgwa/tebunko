@@ -61,6 +61,35 @@ Describe "getIndexStats（エラーが書いてある未取り込み）" -Tag Un
     }
 }
 
+Describe "getIndexStats（行ごとの判定）" -Tag Unit {
+    It "失敗の数え方は testStatusRowFailed と同じ（状態 <state>・エラー「<errorText>」）" -TestCases @(
+        @{ state = $stateDone; errorText = "" }
+        @{ state = $stateDone; errorText = "原因" }
+        @{ state = $stateFailed; errorText = "" }
+        @{ state = $stateFailed; errorText = "原因" }
+        @{ state = $stateNew; errorText = "" }
+        @{ state = $stateNew; errorText = "原因" }
+    ) {
+        param ($state, $errorText)
+        $row = newStatusRow "営業\a.ppt" "" "" $state "" "" $errorText
+        $stats = getIndexStats @{ "営業\a.ppt" = $row }
+        $stats["営業"].Total | Should -Be 1
+        ($stats["営業"].Failed -eq 1) | Should -Be (testStatusRowFailed $row)
+        ($stats["営業"].Done + $stats["営業"].Pending + $stats["営業"].Failed) | Should -Be 1
+    }
+
+    It "大文字・小文字だけが違うインデックス名は 1 つに数え、名前の無い行は数えない" {
+        $rows = [ordered]@{
+            "Data\a.xlsx" = (newStatusRow "Data\a.xlsx" "" "" $stateDone)
+            "data\b.xlsx" = (newStatusRow "data\b.xlsx" "" "" $stateDone)
+            "\c.xlsx"     = (newStatusRow "\c.xlsx" "" "" $stateDone)
+        }
+        $stats = getIndexStats $rows
+        $stats.Count | Should -Be 1
+        $stats["DATA"].Done | Should -Be 2
+    }
+}
+
 Describe "getSearchIndexes" -Tag Io {
     It "インデックスのフォルダが無ければ空" {
         @(getSearchIndexes "$TestDrive\無いフォルダ\index").Count | Should -Be 0

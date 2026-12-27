@@ -129,26 +129,31 @@ function getIndexStats {
     if ($null -eq $rows) {
         return , $stats
     }
+    # 数万行を回すため、関数の呼び出しを避けて splitIndexRelPath・testStatusRowFailed と同じ判定をここに書く（readStatusFile と同じ理由）
     foreach ($entry in $rows.GetEnumerator()) {
-        $name = (splitIndexRelPath $entry.Key).Name
+        $relPath = $entry.Key
+        $row = $entry.Value
+        $separator = $relPath.IndexOf("\")
+        $name = if ($separator -lt 0) { $relPath } else { $relPath.Substring(0, $separator) }
         if ($name -eq "") {
             continue
         }
-        if (!$stats.ContainsKey($name)) {
-            $stats[$name] = @{ Total = 0; Done = 0; Pending = 0; Failed = 0; LastIngested = "" }
+        $stat = $null
+        if (!$stats.TryGetValue($name, [ref]$stat)) {
+            $stat = @{ Total = 0; Done = 0; Pending = 0; Failed = 0; LastIngested = "" }
+            $stats[$name] = $stat
         }
-        $stat = $stats[$name]
         $stat.Total++
-        $state = [string]$entry.Value.状態
+        $state = [string]$row.状態
         if ($state -eq ${stateDone}) {
             $stat.Done++
-        } elseif (testStatusRowFailed $entry.Value) {
+        } elseif ($state -eq ${stateFailed} -or ($state -eq ${stateNew} -and [string]$row.エラー -ne "")) {
             $stat.Failed++
         } elseif ($state -eq ${stateNew}) {
             $stat.Pending++
         }
         # 取り込み日時は "yyyy/MM/dd HH:mm:ss" のため、文字列のまま比べて新しい方を残せる
-        $ingested = [string]$entry.Value.取り込み日時
+        $ingested = [string]$row.取り込み日時
         if ($ingested -gt $stat.LastIngested) {
             $stat.LastIngested = $ingested
         }

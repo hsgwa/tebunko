@@ -43,7 +43,7 @@
       </Grid.RowDefinitions>
 
       <!-- 頭は高さ 48 の操作の行（上下 8・ボタン 32）。左に「N / M 件を選択中」、右に［すべて更新］・［アクション ▼］・［＋ フォルダを追加］ -->
-      <StackPanel Grid.Row="0">
+      <StackPanel x:Name="IndexListHeader" Grid.Row="0">
         <Grid Height="48" Margin="16,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -104,7 +104,7 @@
       </StackPanel>
 
       <!-- 表は左右いっぱい。上辺だけ細い線を引く（左右と下の外枠は付けない。DataGrid 自身の枠は 0 のまま） -->
-      <Border Grid.Row="1" Margin="0,4,0,0" BorderBrush="{StaticResource Border.Soft}" BorderThickness="0,1,0,0">
+      <Border x:Name="IndexListTable" Grid.Row="1" Margin="0,4,0,0" BorderBrush="{StaticResource Border.Soft}" BorderThickness="0,1,0,0">
         <Grid>
         <DataGrid x:Name="IndexGrid" RowStyle="{StaticResource IndexRow}" SelectionMode="Single" CanUserSortColumns="False" AllowDrop="True" MinHeight="90">
           <DataGrid.ContextMenu>
@@ -291,18 +291,12 @@
             </DataGridTemplateColumn>
           </DataGrid.Columns>
         </DataGrid>
-        <!-- 1 件も無いときの案内。表の見出しは出したまま、その下に出す -->
-        <StackPanel x:Name="IndexGridPlaceholder" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12,24,12,24">
-          <Path Style="{StaticResource Illust.Path}" Data="{StaticResource Icon.FolderSearch}" HorizontalAlignment="Center" />
-          <TextBlock Style="{StaticResource Label.Strong}" Margin="0,10,0,0" HorizontalAlignment="Center" Text="フォルダを追加してください" />
-          <TextBlock Style="{StaticResource Meta}" Margin="0,4,0,0" HorizontalAlignment="Center" TextWrapping="Wrap"
-                     Text="検索したいフォルダを追加すると、ここに表示されます。" />
-          <!-- 上の［＋ フォルダを追加］と同じ動き（押せるかどうかも上のボタンに合わせる） -->
-          <Button x:Name="IndexEmptyAddButton" Style="{StaticResource Primary}" Content="フォルダを追加" ContentTemplate="{StaticResource ButtonIcon.Plus}" AutomationProperties.Name="＋ フォルダを追加" Margin="0,14,0,0" HorizontalAlignment="Center" MinWidth="130" Height="32"
-                  IsEnabled="{Binding IsEnabled, ElementName=NewIndexButton}" />
-        </StackPanel>
         </Grid>
       </Border>
+
+      <!-- 1 件も無いときの空の画面（shell\empty_state.xaml を差す）。検索の空の画面と同じ高さに出るよう、一覧の上の余白（index.xaml の 8）を打ち消す。頭の行と表を隠して、代わりに出す（updateIndexListView）。フォルダのドロップも受ける -->
+      <ContentControl x:Name="IndexGridPlaceholder" Grid.RowSpan="2" Margin="0,-8,0,0" Focusable="False" IsTabStop="False" AllowDrop="True" Visibility="Collapsed"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
     </Grid>
   </Border>
 </Grid>
