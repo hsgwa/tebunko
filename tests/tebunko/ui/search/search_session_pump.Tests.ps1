@@ -9,7 +9,20 @@ BeforeAll {
     Add-Type -AssemblyName WindowsBase
     foreach ($name in @("pumpSearch", "afterPumpSearch", "addFileNameRun", "postSearchPump", "runPostedSearchPump", "stopSearchPump")) {
         $definition = $ast.Find({ param ($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }.GetNewClosure(), $true)
-        . ([scriptblock]::Create($definition.Extent.Text))
+        $text = $definition.Extent.Text
+        if ($name -eq "pumpSearch") {
+            # 1 回の時間を測る時計を、テストが進める偽物に替える（本物の時計だと、PC が混んでいるとき、1 件も移さないうちに時間が切れる）
+            $realClock = "[System.Diagnostics.Stopwatch]::StartNew()"
+            if (!$text.Contains($realClock)) { throw "pumpSearch に、偽物に替える時計がありません: $realClock" }
+            $text = $text.Replace($realClock, "(newTestClock)")
+        }
+        . ([scriptblock]::Create($text))
+    }
+
+    function newTestClock {
+        # 0 から始まり、テストが ElapsedMilliseconds を足したぶんだけ進む時計
+        $script:testClock = [pscustomobject]@{ ElapsedMilliseconds = 0 }
+        return $script:testClock
     }
 
     function flushResults {}
@@ -119,7 +132,8 @@ Describe "移し残りがあるとき、タイマーを待たずに次の 1 回�
         function newFileGroup {
             # 見出しを作るたびに 1 回の時間を使い切る偽物（1 回に 1 ファイルずつ移る）
             param ([string]$key, [string]$relDir, [string]$book)
-            [System.Threading.Thread]::Sleep(5)
+            $script:testClock.ElapsedMilliseconds += 5
+            [System.Threading.Thread]::Sleep($script:groupSleepMilliseconds)
             $group = [pscustomobject]@{
                 Book = $book; HitCount = 0
                 Runs = New-Object 'System.Collections.Generic.List[object]'; RunStarts = New-Object 'System.Collections.Generic.List[int]'
@@ -153,6 +167,7 @@ Describe "移し残りがあるとき、タイマーを待たずに次の 1 回�
 
     BeforeEach {
         $script:searchPumpMilliseconds = 1
+        $script:groupSleepMilliseconds = 0   # 見出しを作るのに、本当にかける時間（本物の Dispatcher で動かすテストだけが使う）
         $script:fileGroups = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
         $script:dirtyGroups = New-Object 'System.Collections.Generic.HashSet[object]'
         $script:hitCount = 0
@@ -219,7 +234,7 @@ Describe "移し残りがあるとき、タイマーを待たずに次の 1 回�
         function ensureDisplayRows {
             param ($group)
             $script:rowBooks.Add("$($group.Book):$($group.HitCount)")
-            [System.Threading.Thread]::Sleep(60)
+            $script:testClock.ElapsedMilliseconds += 60
         }
         $script:searchPumpMilliseconds = 50
         $script:search = newTestSearch @("閉じている.xlsx", "a.xlsx", "b.xlsx")
@@ -314,6 +329,7 @@ Describe "移し残りがあるとき、タイマーを待たずに次の 1 回�
         $dispatcher = [System.Windows.Threading.Dispatcher]::CurrentDispatcher
         $script:window = [pscustomobject]@{ Dispatcher = $dispatcher }
         $script:search = newTestSearch @(1..100 | ForEach-Object { "$_.xlsx" })
+        $script:groupSleepMilliseconds = 5
         $script:frame = New-Object System.Windows.Threading.DispatcherFrame
         $script:hitsAtTick = New-Object 'System.Collections.Generic.List[int]'
         $script:hitsAtInput = -1
