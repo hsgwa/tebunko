@@ -36,8 +36,10 @@ Describe "S2b インデックスが 200 件ある" -Tag Gui {
     It "一覧・詳細欄の切り替え・検索対象のツリーが上限の秒数以内に応答する" {
         $S = startGui $script:tool "S2b"
         invokeGuiScene $S {
+            # 検索できるものがあるときは［検索］の画面で起動するので、一覧の画面を選ぶ
             setGuiStep $S "一覧が出る"
             $sw = [Diagnostics.Stopwatch]::StartNew()
+            selectGuiTab $S "IndexTab" "IndexGrid"
             $row = waitGui $S "一覧の先頭の行" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")) | Select-Object -First 1 }
             $S.Timing["一覧"] = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
             $sw.Elapsed.TotalSeconds | Should -BeLessThan $script:limitSeconds
