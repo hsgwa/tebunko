@@ -64,7 +64,7 @@ function invokeShortcutAction {
         }
         "FocusFilter" {
             selectScreen $action.Screen
-            if (testSearchEmptyShown) { return $true }
+            if ((testSearchEmptyShown) -or (testNoResultShown)) { return $true }   # 絞り込みの欄を隠しているので、画面を切り替えるだけにする
             $ui.ContentHost.UpdateLayout()
             $ui.FilterBox.Focus() | Out-Null
             return $true

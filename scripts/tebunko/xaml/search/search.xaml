@@ -37,6 +37,12 @@
   <ContentControl x:Name="PreviewHost" Grid.Row="4" Focusable="False" IsTabStop="False"
                   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
 
+  <!-- 最後まで検索して 0 件のときの画面。結果の一覧とプレビューを隠して、1 文だけを出す（search\search_session.ps1 の setNoResultTitle） -->
+  <StackPanel x:Name="NoResultState" Grid.Row="2" Grid.RowSpan="3" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+    <Path Style="{StaticResource Illust.Path}" Data="{StaticResource Icon.FolderSearch}" HorizontalAlignment="Center" />
+    <TextBlock x:Name="NoResultTitle" Style="{StaticResource DialogHeading}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,16,0,0" />
+  </StackPanel>
+
   <!-- 検索できるインデックスが無いときの空の画面。結果の一覧とプレビューの場所を、まるごと覆う（検索バーと検索対象の欄も隠す。shell\empty_state.ps1）。
        フォルダの登録が無いときは SearchEmptyHost（shell\empty_state.xaml）、登録はあるときは NoIndexPanel を出す -->
   <Grid x:Name="ResultEmptyState" Grid.Row="2" Grid.RowSpan="3" Background="{StaticResource Bg.Surface}" Visibility="Collapsed">

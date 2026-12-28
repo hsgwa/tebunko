@@ -35,6 +35,7 @@ BeforeAll {
     function refreshIndexSummary { $global:navLog.Add("refreshIndexSummary") }
     function loadIndexTree { $global:navLog.Add("loadIndexTree") }
     function testSearchEmptyShown { return [bool]$script:searchEmptyShown }
+    function testNoResultShown { return [bool]$script:noResultShown }
     function cancelSearch { $global:navLog.Add("cancelSearch") }
 
     $global:navLog = New-Object System.Collections.Generic.List[string]
@@ -47,6 +48,7 @@ BeforeAll {
         $script:currentScreen = $null
         $script:startupLoaded = $true
         $script:searchEmptyShown = $false
+        $script:noResultShown = $false
         $script:search = $null
         $script:screenContents = @{ SearchTab = "search"; IndexTab = "index"; SettingsTab = "settings" }
     }
@@ -160,6 +162,14 @@ Describe "invokeShortcutAction" -Tag Unit {
         $script:searchEmptyShown = $true
         invokeShortcutAction @{ Action = $Action; Screen = "SearchTab" } | Should -BeTrue
         @($global:navLog) | Should -Be @("selectScreen SearchTab")
+    }
+
+    It "0 件の画面のときは、絞り込みの欄に移らない（検索ワードの欄には移る）" {
+        $script:noResultShown = $true
+        invokeShortcutAction @{ Action = "FocusFilter"; Screen = "SearchTab" } | Should -BeTrue
+        @($global:navLog) | Should -Be @("selectScreen SearchTab")
+        invokeShortcutAction @{ Action = "FocusSearchWord"; Screen = "SearchTab" } | Should -BeTrue
+        @($global:navLog) | Should -Contain "WordBox.Focus"
     }
 
     It "SwitchScreen は、画面を切り替えるだけ" {
