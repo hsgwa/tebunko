@@ -21,7 +21,7 @@ GitHub Actions のワークフローは次のとおり。使うアクション�
 |---|---|---|---|---|
 | `test.yml` | `test`（ほか `pr-comment`） | PR、`nightly.yml`・`release.yml` からの呼び出し | 個人情報・文字コードの検査、`Signed-off-by` の検査（PR のみ）、合成の .xlsx の試験ブックの山の取得。PR では変えたファイルに対応するテストと、変えた `.ps1` の静的解析。呼び出しでは全部のテスト（`run.ps1 -Ci`）、Codecov への送信、全体の PSScriptAnalyzer。テストはどちらも「DLL なし」と「DLL あり」（`scripts/native/build.ps1` で C# の部品をビルドして置く）の 2 通りで流す | ○ |
 | `title.yml` | `pr-title`・`issue-title`（ほか `pr-comment`） | PR・Issue の作成と編集（PR は push でも） | タイトルが Conventional Commits の形か | ○（`pr-title`） |
-| `label.yml` | `label` | PR の作成・タイトルの編集・reopen（`pull_request_target`。フォークの PR も） | タイトルの型から、リリースノートの分類のラベルを付け外しする | – |
+| `label.yml` | `label` | PR の作成・タイトルの編集・reopen（フォークの PR では動かさない） | タイトルの型から、リリースノートの分類のラベルを付け外しする | – |
 | `docs.yml` | `docs`（ほかに `changes`・`publish`・`pr-comment`） | PR、main で設計書が変わったとき | 設計書のサイトを作り、GitHub Pages に公開する | ○ |
 | `codeql.yml` | `analyze`（ほか `pr-comment`） | PR、main への push、毎週 1 回 | ワークフローの静的解析 | ○ |
 | `scorecard.yml` | `analysis` | main への push、ブランチ保護の変更、毎週 1 回 | OpenSSF Scorecard の採点 | – |
@@ -95,12 +95,14 @@ PR のタイトルの型から、リリースノートの分類（`.github/relea
 - **外すラベルが既に無い（404）ときは、注意を出して続ける。** ほかの実行・メンテナが先に外したとき。それ以外の失敗は、ジョブを失敗にする
 - **Dependabot の PR は外す。** Dependabot が `dependencies` を付ける（`build(deps)`・`ci(deps)` に `internal` を足さない）
 - **必須チェックにしない。** ラベルはマージの可否に関係しない
-- **`pull_request_target` で動かす。** `pull_request` ではフォークの PR のトークンが読み取りだけになり、ラベルを付けられないため。`pull_request_target` は書き込みのトークンで動くので、次を守る
+- **`pull_request` で動かす。** `pull_request_target` は使わない。公開リポジトリでは GitHub が既定で止めるため、起動に失敗し、ラベルが付かない。許すにはリポジトリの設定（Actions の方針）を緩めることになる。どのワークフローも `pull_request_target` で動かさないことを、`tests/tools/apply_pr_labels.Tests.ps1` で確かめる
+- **フォークの PR には付けない。** トークンが読み取りだけになり、ラベルを付けられないため、ジョブを飛ばす。フォークの PR のラベルはメンテナが付ける
+- `label` ジョブは書き込みの権限を持つので、次を守る
   - PR のコードは取り出さず、動かさない。既定のブランチ（`github.event.repository.default_branch`）から `tools/apply_pr_labels.ps1`・`tools/commit_message_rules.ps1`・`tools/pr_labels_gh.ps1` だけを取り出す（`sparse-checkout`・`persist-credentials: false`）
   - タイトルは信頼できない入力のため、式で `run` に埋め込まず環境変数で渡す
   - ワークフロー全体の権限は `contents: read` だけにし、`pull-requests: write` は `label` ジョブだけに付ける
   - 読み書きは `gh api` で REST の issues のラベルの口（`GET`・`POST /repos/{owner}/{repo}/issues/{番号}/labels`・`DELETE .../labels/{名前}`）を呼ぶ（`tools/pr_labels_gh.ps1`）。トークンは `GITHUB_TOKEN`
-- **この道具を変える PR では、その PR の実行で動くのは既定のブランチ（main）の版になる。** `pull_request_target` は既定のブランチのワークフローと道具で動くため。変えた道具が効くのは main に入ってから
+- **道具（3 つのスクリプト）を変える PR では、その PR の実行で動くのは既定のブランチ（main）の版になる。** 道具は既定のブランチから取り出すため。変えた道具が効くのは main に入ってから。ワークフロー（`label.yml`）は PR の版で動く
 - PR ごとに 1 本だけ動かす（`concurrency`。グループは `label-<番号>`）。動いている実行は取り消さず（`cancel-in-progress: false`）、終わってから次を動かす。待っている実行は、GitHub の決まりで最新の 1 本だけが残る。取り消すと、ラベルを付け終えたところで止まった実行の分が残るため（今のラベルを読み直すので、残っても次の実行が外すが、途中で止めないほうが分かりやすい）
 - `GITHUB_TOKEN` で付けたラベルは、ほかのワークフローを起動しない（GitHub の決まり）。`perf-check.yml` の `labeled` も動かない
 - 起動の速い ubuntu のランナーで `pwsh` を使う。そのため `tools/apply_pr_labels.ps1` も 5.1 と 7 の両方で動くように書く
@@ -149,7 +151,7 @@ AppLocker・WDAC の方針を入れた実行機で、C# の部品（DLL）を使
 
 test・title・docs・codeql・perf-check の 5 つのワークフローは、どれも自分の確認のジョブに続けて `pr-comment` ジョブを持つ。共有の複合アクション `.github/actions/pr-comment`（中身は `tools/pr_checks_comment.ps1` を呼ぶだけ）を使い、**そのワークフロー自身の結果**（成功・失敗・取り消し・スキップ）と実行へのリンクを PR のコメントに書く・書き換える。結果を 1 つのコメントにまとめる集約ワークフローは無い。個別のワークフローをやり直しても、そのワークフロー自身のコメントだけが書き換わる。
 
-- **`pull_request_target` は使わない**（ラベルを付ける `label.yml` は別のワークフローで、上の「`label.yml`」の守りのもとで使う）。`pr-comment` ジョブは、ほかのジョブと同じ `pull_request` のワークフロー実行の中にある。PR のコードを動かすジョブ（`test`・`build` など）とは分け、複合アクションを呼ぶ前に、既定のブランチ（`github.event.repository.default_branch`）の内容で `tools/pr_checks_comment.ps1` と `.github/actions/pr-comment/` だけを改めて checkout する。ローカルの複合アクションは、呼ぶ時点で作業ツリーに置かれている内容で動くため、PR のブランチの内容のままにしておくと、PR で書き換えた道具・アクションが `pull-requests: write` の権限で動いてしまう。これを避けるための守りで、効く範囲は限られる（フォークの PR のトークンはそもそも読み取りだけで、同じリポジトリのブランチからの PR はワークフローの YAML 自体を書き換えられるため）。権限をジョブ単位に絞ることなどと重ねた多重の守りの 1 つ
+- **`pull_request_target` は使わない。** `pr-comment` ジョブは、ほかのジョブと同じ `pull_request` のワークフロー実行の中にある。PR のコードを動かすジョブ（`test`・`build` など）とは分け、複合アクションを呼ぶ前に、既定のブランチ（`github.event.repository.default_branch`）の内容で `tools/pr_checks_comment.ps1` と `.github/actions/pr-comment/` だけを改めて checkout する。ローカルの複合アクションは、呼ぶ時点で作業ツリーに置かれている内容で動くため、PR のブランチの内容のままにしておくと、PR で書き換えた道具・アクションが `pull-requests: write` の権限で動いてしまう。これを避けるための守りで、効く範囲は限られる（フォークの PR のトークンはそもそも読み取りだけで、同じリポジトリのブランチからの PR はワークフローの YAML 自体を書き換えられるため）。権限をジョブ単位に絞ることなどと重ねた多重の守りの 1 つ
 - **この道具・複合アクションを変える PR では、その PR の CI で動くのは既定のブランチ（main）の版になる。** 新しく作った PR では main にまだ無いため `pr-comment` ジョブが「Can't find 'action.yml'」で失敗する（必須チェックではないのでマージは止まらない）。入力を足したときも、main に入るまでその PR の CI では効かない
 - **`pull-requests: write` は `pr-comment` ジョブだけに付ける。** ワークフロー全体には広げず、ほかのジョブ・ステップは今までどおり読み取りだけにする
 - **フォークの PR では書けないことがある。** `pull_request` イベントはフォークからの PR では読み取り専用のトークンになり、コメントの作成・書き換えが 403 になる。`tools/pr_checks_comment.ps1` はこれを例外にせず、警告を出すだけでジョブを失敗にしない。結果は常に（書けたかどうかに関わらず）Actions の Summary に書くため、フォークの PR でも結果は見える

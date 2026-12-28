@@ -12,7 +12,7 @@
 
 **マージ・リリースはメンテナが行う。** エージェントはこれらを試みない。
 
-**リリースノートの分類のラベルは、CI が PR のタイトルの型から自動で付ける**（`label.yml`。`feat` → `enhancement` など、`!` があれば `breaking` も。対応は `tools/commit_message_rules.ps1` の表）。間違っていればメンテナが直す。ほかのラベル（`perf-check`・`windows-*` など）もメンテナが付ける。エージェントはラベルを付け外ししない。
+**リリースノートの分類のラベルは、CI が PR のタイトルの型から自動で付ける**（`label.yml`。`feat` → `enhancement` など、`!` があれば `breaking` も。対応は `tools/commit_message_rules.ps1` の表）。間違っていればメンテナが直す。フォークからの PR には自動で付かないので、メンテナが付ける。ほかのラベル（`perf-check`・`windows-*` など）もメンテナが付ける。エージェントはラベルを付け外ししない。
 
 - **main へは PR 経由でだけ入れる。** main への直接 push はブランチ保護（ruleset）で禁止し、必須チェック（`test.yml` の `test`・`title.yml` の `pr-title`・`docs.yml` の `docs`・`codeql.yml` の `analyze`）が通らないとマージできない。PR のブランチが最新の main を取り込んでいないときもマージできない。
 - **1 つの PR には 1 つの目的だけを入れる。** 目的と関係のない修正は別の PR にする。
