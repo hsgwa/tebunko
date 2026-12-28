@@ -150,11 +150,11 @@ Describe "getIndexTextExtensionSummary / formatTextExtensionCount" -Tag Unit {
 
 Describe "getIndexTextExtensionBriefSummary" -Tag Unit {
     It "<name>" -TestCases @(
-        @{ name = "何も外していない"; excluded = @(); expected = "すべて取り込み" }
+        @{ name = "何も外していない"; excluded = @(); expected = "すべて" }
         @{ name = "テキストを外した"; excluded = @(".log"); expected = "対象外あり" }
         @{ name = "Office を外した"; excluded = @(".XLSX"); expected = "対象外あり" }
         @{ name = "PDF を外した"; excluded = @(".pdf"); expected = "対象外あり" }
-        @{ name = "選べる一覧の外だけなら外していないのと同じ"; excluded = @(".exe"); expected = "すべて取り込み" }
+        @{ name = "選べる一覧の外だけなら外していないのと同じ"; excluded = @(".exe"); expected = "すべて" }
     ) {
         param ($name, $excluded, $expected)
         getIndexTextExtensionBriefSummary $excluded | Should -Be $expected
@@ -226,7 +226,7 @@ Describe "getIndexTextExtensionDetailRow" -Tag Unit {
         $row.Source | Should -Be "previous"
         $row.Counts[".txt"] | Should -Be 3
         $none = getIndexTextExtensionDetailRow @() $null
-        $none.Summary | Should -Be "すべて取り込み"
+        $none.Summary | Should -Be "すべて"
         $none.Caption | Should -Be ""
         $none.Source | Should -Be "none"
         $none.Counts | Should -BeNullOrEmpty
@@ -246,7 +246,7 @@ Describe "getIndexTextExtensionZeroHeader" -Tag Unit {
 Describe "getIndexTextExtensionDialogTexts" -Tag Unit {
     It "題と注にインデックスの名前が入り、文言がそろっている" {
         $texts = getIndexTextExtensionDialogTexts "営業部"
-        $texts.Title | Should -Be "取り込み対象の拡張子 - 営業部"
+        $texts.Title | Should -Be "対象の拡張子 - 営業部"
         $texts.Note | Should -BeLike "*このインデックス（営業部）から外します*"
         foreach ($key in @("Title", "Note", "Extension", "Count", "Reset", "UncheckAll", "Ok", "Cancel", "KeptOnly", "FilterPlaceholder", "Empty")) {
             $texts[$key] | Should -Not -BeNullOrEmpty -Because $key

@@ -26,8 +26,18 @@
         <Setter Property="BorderBrush" Value="{StaticResource Border.Row}" />
       </Style>
       <Style x:Key="FilesCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
-        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="Padding" Value="10,3" />
         <Setter Property="FontSize" Value="11" />
+        <!-- 原因が 2 行以上に折り返しても、ほかの列は 1 行目にそろえる -->
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="DataGridCell">
+              <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                <ContentPresenter VerticalAlignment="Top" />
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
       </Style>
     </ResourceDictionary>
   </Window.Resources>
@@ -56,10 +66,10 @@
                  AutomationProperties.AutomationId="IndexFilesHeading" />
     </DockPanel>
 
-    <!-- 表（窓の高さに合わせて伸びる。ファイルの列は折り返さず「…」。窓を広げれば読める） -->
+    <!-- 表（窓の高さに合わせて伸びる。ファイルの列は折り返さず「…」。窓を広げれば読める。原因の列は折り返し、行を伸ばして全文を出す） -->
     <Border BorderBrush="{StaticResource Border.Normal}" BorderThickness="1" CornerRadius="4" ClipToBounds="True">
       <Grid>
-        <DataGrid x:Name="IndexFilesGrid" SelectionMode="Single" CanUserSortColumns="False" RowHeight="23"
+        <DataGrid x:Name="IndexFilesGrid" SelectionMode="Single" CanUserSortColumns="False" RowHeight="NaN" MinRowHeight="23"
                   ColumnHeaderStyle="{StaticResource FilesHeader}" RowStyle="{StaticResource FilesRow}" CellStyle="{StaticResource FilesCell}"
                   EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                   AutomationProperties.AutomationId="IndexFilesGrid" AutomationProperties.Name="取り込んだファイルの一覧">
@@ -97,7 +107,7 @@
             <DataGridTemplateColumn Header="原因" Width="280" Visibility="Collapsed">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <TextBlock Text="{Binding Reason}" ToolTip="{Binding Reason}" FontSize="11" Style="{StaticResource Cell.Meta}" TextWrapping="NoWrap" />
+                  <TextBlock Text="{Binding Reason}" ToolTip="{Binding Reason}" FontSize="11" Style="{StaticResource Cell.Meta}" TextTrimming="None" TextWrapping="Wrap" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>

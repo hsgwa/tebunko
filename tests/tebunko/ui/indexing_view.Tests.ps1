@@ -689,10 +689,10 @@ Describe "取り込む拡張子の確認の文言（getIndexingTextExcludeRemova
     }
 
     It "要約は、外した拡張子 <excluded> のとき「<text>」（件数も拡張子の数も言わない。大文字小文字違い・固定の一覧の外も正しく見分ける）" -TestCases @(
-        @{ excluded = @(); text = "すべて取り込み" }
+        @{ excluded = @(); text = "すべて" }
         @{ excluded = @(".log", ".csv"); text = "対象外あり" }
         @{ excluded = @(".LOG", ".zzz"); text = "対象外あり" }
-        @{ excluded = @(".zzz"); text = "すべて取り込み" }
+        @{ excluded = @(".zzz"); text = "すべて" }
     ) {
         param ($excluded, $text)
         getIndexingTextExtSummary $excluded | Should -Be $text
