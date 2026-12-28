@@ -24,11 +24,13 @@ Describe "IndexingReporter.WaitForApproval" -Tag Io {
         $plan = @((newIngestPlanRow "営業" "C:\共有\営業部" ${planKindIngest} 3 2 1 1 0 0 1))
 
         function startAnswer($channel, $answer, [bool]$cancel = $false) {
-            # 画面の代わりに、別のスレッドで待たれている間の中身を控えてから返事をする
+            # 画面の代わりに、別のスレッドで待たれている間の中身を控えてから返事をする。
+            # 取り込み予定と進み具合は続けて書かれるので、両方がそろうまで待つ（片方だけの間に控えない）。30 秒でそろわなければ、そのまま控える
             $ps = [powershell]::Create()
             [void]$ps.AddScript({
                 param ($channel, $answer, $cancel)
-                while ($null -eq $channel.Plan) { Start-Sleep -Milliseconds 20 }
+                $limit = [DateTime]::UtcNow.AddSeconds(30)
+                while (($null -eq $channel.Plan -or $null -eq $channel.Progress) -and [DateTime]::UtcNow -lt $limit) { Start-Sleep -Milliseconds 20 }
                 $seen = @{ Plan = @($channel.Plan); Progress = $channel.Progress }
                 if ($cancel) {
                     $channel.Stop = $true

@@ -4,6 +4,24 @@
 BeforeAll {
     . "$PSScriptRoot\..\helpers\load.ps1"
     . "$PSScriptRoot\gui_helpers.ps1"
+
+    function setManyIndexes($tool, [int]$count) {
+        # 取り込み済みのインデックスを count 件用意する（設定の登録と、1 件ずつの本文インデックス）。
+        # 検索できるものが 1 件も無いと、検索の画面は空の画面になり、検索対象のツリーが出ない。
+        # TSV を置くだけでは検索できるものに数えられないので、本文インデックスのファイルにして、件数を確かめる
+        $tsvRoot = Join-Path $TestDrive "tsv"
+        $folders = foreach ($i in 1..$count) {
+            $name = "インデックス{0:000}" -f $i
+            newTsv "$tsvRoot\$name\見積.xlsx\$(toIndexFileName "Sheet1")" @("`t見積")
+            @{ name = $name; path = (Join-Path $TestDrive ("元のフォルダ\{0:000}" -f $i)); enabled = $true }
+        }
+        [void](newContentIndexFiles $tsvRoot "$($tool.Work)\store\content")
+        $searchable = (getIndexSummary @("$($tool.Work)\store\content")).Count
+        if ($searchable -ne $count) { throw "検索できる本文インデックスが $count 件ではない（$searchable 件）" }
+        $config = readGuiConfig $tool
+        $config | Add-Member -NotePropertyName targetFolders -NotePropertyValue @($folders) -Force
+        writeGuiConfig $tool.Dir $config
+    }
 }
 
 Describe "S2b インデックスが 200 件ある" -Tag Gui {
@@ -12,19 +30,16 @@ Describe "S2b インデックスが 200 件ある" -Tag Gui {
         $script:indexCount = 200
         $script:limitSeconds = 15
         $script:tool = newGuiTool $TestDrive
-        $folders = foreach ($i in 1..$script:indexCount) {
-            @{ name = ("インデックス{0:000}" -f $i); path = (Join-Path $TestDrive ("元のフォルダ\{0:000}" -f $i)); enabled = $true }
-        }
-        $config = readGuiConfig $script:tool
-        $config | Add-Member -NotePropertyName targetFolders -NotePropertyValue @($folders) -Force
-        writeGuiConfig $script:tool.Dir $config
+        setManyIndexes $script:tool $script:indexCount
     }
 
     It "一覧・詳細欄の切り替え・検索対象のツリーが上限の秒数以内に応答する" {
         $S = startGui $script:tool "S2b"
         invokeGuiScene $S {
+            # 検索できるものがあるときは［検索］の画面で起動するので、一覧の画面を選ぶ
             setGuiStep $S "一覧が出る"
             $sw = [Diagnostics.Stopwatch]::StartNew()
+            selectGuiTab $S "IndexTab" "IndexGrid"
             $row = waitGui $S "一覧の先頭の行" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")) | Select-Object -First 1 }
             $S.Timing["一覧"] = [Math]::Round($sw.Elapsed.TotalSeconds, 1)
             $sw.Elapsed.TotalSeconds | Should -BeLessThan $script:limitSeconds
@@ -70,18 +85,7 @@ Describe "S2c インデックスが <count> 件あるときの、起動後の止
         # 起動後に画面が応答しなかった一番長い時間の上限（秒）。インデックスの読み込みを画面のスレッドでしていた版は、件数に比例して長く止まった
         $script:stallLimit = $(if ($env:TEBUNKO_GUI_STALL_LIMIT) { [double]$env:TEBUNKO_GUI_STALL_LIMIT } else { 8.0 })
         $script:tool = newGuiTool $TestDrive
-        $utf8 = New-Object Text.UTF8Encoding($true)
-        $folders = foreach ($i in 1..$script:indexCount) {
-            $name = "インデックス{0:000}" -f $i
-            # 本文インデックス（1 つのインデックスの下に、ファイルの 1 つ分の TSV）を作り、検索対象のツリーに並ぶようにする
-            $dir = "$($script:tool.Work)\store\content\$name\見積.xlsx"
-            [void][IO.Directory]::CreateDirectory($dir)
-            [IO.File]::WriteAllText("$dir\Sheet1.tsv", "`t見積`r`n", $utf8)
-            @{ name = $name; path = (Join-Path $TestDrive ("元のフォルダ\{0:000}" -f $i)); enabled = $true }
-        }
-        $config = readGuiConfig $script:tool
-        $config | Add-Member -NotePropertyName targetFolders -NotePropertyValue @($folders) -Force
-        writeGuiConfig $script:tool.Dir $config
+        setManyIndexes $script:tool $script:indexCount
     }
 
     It "窓が開いてから一覧・ツリーがそろうまで、画面が上限の秒数を超えて応答しなくなることはない" {
