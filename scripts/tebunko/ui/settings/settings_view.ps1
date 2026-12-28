@@ -13,7 +13,7 @@ function getWorkspaceView {
     )
 
     $isDefault = $workDir.TrimEnd("\").Equals($defaultDir.TrimEnd("\"), [System.StringComparison]::OrdinalIgnoreCase)
-    $note = if ($isDefault) { "既定の場所（ドキュメントの tebunko）です。" } else { "既定の場所は「${defaultDir}」です。" }
+    $note = if ($isDefault) { "既定の場所（ドキュメントの tebunko_ws）です。" } else { "既定の場所は「${defaultDir}」です。" }
     return @{ Path = $workDir; Note = $note; CanReset = -not $isDefault }
 }
 
