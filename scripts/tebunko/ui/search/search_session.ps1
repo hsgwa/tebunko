@@ -45,6 +45,7 @@ function startSearch {
 
     $ui.FilterBox.Text = ""
     $script:filterText = ""
+    setNoResultTitle ""
     clearResults $word $pattern
     clearDetail
     # 検索対象ツリーでチェックしたフォルダだけを検索する（結果の相対パスは、インデックスのフォルダからのまま）
@@ -113,11 +114,32 @@ function clearSearchView {
     $script:sourceFolderMaps = newNameTable
     $ui.FilterBox.Text = ""
     $script:filterText = ""
+    setNoResultTitle ""
     clearResults "" $null
     clearDetail
     $ui.SummaryText.Text = ""
     $ui.NoHitText.Visibility = "Collapsed"
     updateSearchButton
+}
+
+function setNoResultTitle {
+    # 0 件の画面を、文 title があれば出し、空なら元（結果の一覧とプレビュー）に戻す。文は getNoResultTitle が決める。
+    # 下の欄は Hidden にする（場所の高さを変えず、隠した操作にフォーカスを移さない）
+    param (
+        [string]$title
+    )
+
+    $shown = $title -ne ""
+    $ui.NoResultTitle.Text = $title
+    $ui.NoResultState.Visibility = if ($shown) { "Visible" } else { "Collapsed" }
+    foreach ($name in @("ResultListHost", "PreviewSplitter", "PreviewHost")) {
+        $ui[$name].Visibility = if ($shown) { "Hidden" } else { "Visible" }
+    }
+}
+
+function testNoResultShown {
+    # 0 件の画面を出しているか（出している間は、［結果を絞り込み］の欄を隠している）
+    return ([string]$ui.NoResultState.Visibility -eq "Visible")
 }
 
 function addFileNameRun {
@@ -338,16 +360,21 @@ function finishSearch {
     }
     $count = $script:hitCount
     $files = $script:fileGroups
+    $noResultTitle = getNoResultTitle $shared $count (getNoKindMatchText $s.Option.FileKinds)
+    setNoResultTitle $noResultTitle
     # gram 索引では、候補の無いファイルを集めないため、集めた数が 0 でも「インデックスが無い」とは限らない（0 件は下の「一致する結果はありません」）
     if (!$shared.GramUsed -and $shared.IndexTotal -gt 0 -and $shared.Total -eq 0) {
         $ui.SummaryText.Text = getNoKindMatchText $s.Option.FileKinds
     } elseif (!$shared.GramUsed -and $shared.Total -eq 0) {
         $ui.SummaryText.Text = "インデックスが未作成です"
     } elseif ($count -eq 0) {
-        # 0 件は、結果欄の要約と表の空いた所に「一致する結果はありません」を出す（ステータスバーの「検索しました：… 0 件」はそのまま）
+        # 0 件は、0 件の画面に「一致する結果はありません」を出す（ステータスバーの「検索しました：… 0 件」はそのまま）。
+        # 途中で中止して 0 件のときは、0 件の画面にせず、要約と表の空いた所に出す
         $ui.SummaryText.Text = getNoHitText
-        $ui.NoHitText.Text = getNoHitText
-        $ui.NoHitText.Visibility = "Visible"
+        if ($noResultTitle -eq "") {
+            $ui.NoHitText.Text = getNoHitText
+            $ui.NoHitText.Visibility = "Visible"
+        }
     } else {
         $ui.SummaryText.Text = getSearchFinishSummaryText $count $files.Count $seconds ([bool]$shared.Truncated) ([int]$shared.HitTotal) $script:fileNameHitCount
     }

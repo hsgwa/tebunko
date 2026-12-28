@@ -582,6 +582,21 @@ Describe "getNoHitText" -Tag Unit {
     }
 }
 
+Describe "getNoResultTitle" -Tag Unit {
+    It "0 件の画面を出すかを、検索の終わり方で決める（<label>）" -TestCases @(
+        @{ label = "照合して 0 件"; shared = @{ IndexTotal = 3; Total = 3 }; hits = 0; expected = "一致する結果はありません" }
+        @{ label = "gram 索引で候補が無い"; shared = @{ GramUsed = $true; IndexTotal = 3; Total = 0 }; hits = 0; expected = "一致する結果はありません" }
+        @{ label = "種類に合うファイルが無い"; shared = @{ IndexTotal = 3; Total = 0 }; hits = 0; expected = "種類の文" }
+        @{ label = "インデックスが無い"; shared = @{ IndexTotal = 0; Total = 0 }; hits = 0; expected = "" }
+        @{ label = "途中で中止"; shared = @{ Cancelled = $true; IndexTotal = 3; Total = 3 }; hits = 0; expected = "" }
+        @{ label = "種類に合うファイルが無いまま中止"; shared = @{ Cancelled = $true; IndexTotal = 3; Total = 0 }; hits = 0; expected = "" }
+        @{ label = "エラー"; shared = @{ Error = "失敗"; IndexTotal = 3; Total = 3 }; hits = 0; expected = "" }
+        @{ label = "1 件以上"; shared = @{ IndexTotal = 3; Total = 3 }; hits = 1; expected = "" }
+    ) {
+        getNoResultTitle $shared $hits "種類の文" | Should -Be $expected
+    }
+}
+
 Describe "getNextSortState・testSortStateActive" -Tag Unit {
     It "<name>" -TestCases @(
         @{ name = "並べ替えていないとき、どの項目も昇順"; state = $null; property = "Book"; expected = "Book:False" }

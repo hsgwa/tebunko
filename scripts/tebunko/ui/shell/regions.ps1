@@ -26,7 +26,7 @@
             "IndexDetailTitle",
             "IndexDetailRows") }
         @{ File = "search\search.xaml"; Slot = "ContentHost"; Screen = "SearchTab"; Names = @(
-            "SearchBarHost", "ResultListHost", "PreviewHost", "DetailRow", "PreviewSplitter", "ResultEmptyState", "SearchEmptyHost", "NoIndexPanel", "GoIndexTabButton",
+            "SearchBarHost", "ResultListHost", "PreviewHost", "DetailRow", "PreviewSplitter", "NoResultState", "NoResultTitle", "ResultEmptyState", "SearchEmptyHost", "NoIndexPanel", "GoIndexTabButton",
             "SearchNoticeHost") }
         @{ File = "shell\notice_banner.xaml"; Slot = "SearchNoticeHost"; Prefix = "Search"; Margin = @(-16, -12, -16, 8); Names = $noticeBannerNames }
         @{ File = "shell\notice_banner.xaml"; Slot = "IndexNoticeHost"; Prefix = "Index"; Names = $noticeBannerNames }

@@ -121,6 +121,25 @@ function getNoHitText {
     return "一致する結果はありません"
 }
 
+function getNoResultTitle {
+    # 0 件の画面（結果の一覧とプレビューを隠し、1 文だけを中央に出す）の文。出さないときは空。
+    # 最後まで検索して見つからなかったときだけ出す。中止（残りに一致があるかもしれない）・エラー・インデックスが無いときは出さない
+    param (
+        $shared,             # 検索の結果（Error・Cancelled・GramUsed・IndexTotal・Total）
+        [int]$hits,
+        [string]$noKindText  # 選んだ種類に合うファイルが無いときの文（getNoKindMatchText）
+    )
+
+    if ($hits -gt 0 -or $shared.Error -or $shared.Cancelled) {
+        return ""
+    }
+    # gram 索引では候補の無いファイルを集めないため、集めた数が 0 でもインデックスが無いとは限らない
+    if (!$shared.GramUsed -and $shared.Total -eq 0) {
+        return $(if ($shared.IndexTotal -gt 0) { $noKindText } else { "" })
+    }
+    return (getNoHitText)
+}
+
 function getSearchStatusText {
     # 検索が終わったときのステータスバーの文（0 件もこの形。結果欄の要約には getNoHitText を出す）。
     # 条件（describeSearchOption の結果。無ければ空）があれば、後ろに付ける
