@@ -1274,21 +1274,24 @@ function measureGuiActionStall {
     param ($S, [scriptblock]$Action, [scriptblock]$Done, $Argument = $null, [double]$Settle = 0, [int]$Timeout = 120)
 
     $shell = $null
-    if ($Action) {
-        $shell = [powershell]::Create()
-        $shell.RunspacePool = $S.Pool
-        $wrapper = 'param ($element, $body) Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; & ([scriptblock]::Create($body)) $element'
-        [void]$shell.AddScript($wrapper).AddArgument($Argument).AddArgument($Action.ToString())
-        $handle = $shell.BeginInvoke()
-        [void]$S.Async.Add(@{ Shell = $shell; Result = $handle })
-    }
     $longest = 0.0
     $longestAt = 0.0
     $count = 0
-    $probe = startGuiPumpProbe $S
-    $total = [Diagnostics.Stopwatch]::StartNew()
     $settleStart = $null
+    # 窓のメッセージの見張りは、操作を出す前に始めて動き出すのを待つ。操作のあとに用意すると、用意の間に操作が終わり、止まりを測り落とす
+    $probe = startGuiPumpProbe $S
     try {
+        $ready = [Diagnostics.Stopwatch]::StartNew()
+        while ($probe.State.Count -eq 0 -and $ready.Elapsed.TotalSeconds -lt 10) { Start-Sleep -Milliseconds 10 }
+        $total = [Diagnostics.Stopwatch]::StartNew()
+        if ($Action) {
+            $shell = [powershell]::Create()
+            $shell.RunspacePool = $S.Pool
+            $wrapper = 'param ($element, $body) Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; & ([scriptblock]::Create($body)) $element'
+            [void]$shell.AddScript($wrapper).AddArgument($Argument).AddArgument($Action.ToString())
+            $handle = $shell.BeginInvoke()
+            [void]$S.Async.Add(@{ Shell = $shell; Result = $handle })
+        }
         while ($true) {
             if ($S.Process.HasExited) { throw "画面が終了した（終了コード $($S.Process.ExitCode)）。止まりの測定の途中" }
             $actionDone = (!$shell -or $handle.IsCompleted)
