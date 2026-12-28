@@ -1283,7 +1283,7 @@ Describe "sortResults・applySort" -Tag Unit {
         $script:groupList[0].Rows.Count | Should -Be 0
     }
 
-    It "1 回目は昇順、もう一度で降順にし、ほかの列の印を消す" {
+    It "1 回目は昇順、2 回目は降順、3 回目は元の順に戻して印を消し、4 回目はまた昇順にする" {
         [void](addHit "b.docx" "ページ001" "見積" 1)
         [void](addHit "a.docx" "ページ001" "見積" 1)
         [void](addHit "c.docx" "ページ001" "見積" 1)
@@ -1302,6 +1302,11 @@ Describe "sortResults・applySort" -Tag Unit {
         sortResults $column
         $column.SortDirection | Should -Be ([System.ComponentModel.ListSortDirection]::Descending)
         (getItemNames) -join "," | Should -Be "#c.docx,#b.docx,#a.docx"
+
+        sortResults $column
+        $null -eq $column.SortDirection | Should -Be $true
+        testResultSorted | Should -Be $false
+        (getItemNames) -join "," | Should -Be "#b.docx,#a.docx,#c.docx"
 
         sortResults $column
         $column.SortDirection | Should -Be ([System.ComponentModel.ListSortDirection]::Ascending)
@@ -2139,6 +2144,55 @@ Describe "applySort（行を作らない並べ替え）" -Tag Unit {
         getSortShape | Should -Be $expected
     }
 
+    It "元の順に戻す（<Property>・合計の上限 <Limit>・行を先に作る <Made>・並べ替えたあとに先頭だけ作る <Head>）: 並べ替える前と同じ順になる" -TestCases @(
+        foreach ($property in "Location", "Kind", "Line") {
+            foreach ($limit in 5000, 3) {
+                @{ Property = $property; Limit = $limit; Made = $false; Head = $false }
+                @{ Property = $property; Limit = $limit; Made = $false; Head = $true }
+                @{ Property = $property; Limit = $limit; Made = $true; Head = $false }
+            }
+        }
+    ) {
+        param ($Property, $Limit, $Made, $Head)
+        resetResults
+        addSortSample
+        $expected = getSortShape
+        resetResults
+        addSortSample
+        $script:totalRowLimit = $Limit
+        if ($Made) { ensureAllRows }
+        applySort $Property $true
+        if ($Head) { foreach ($group in $script:groupList) { ensureRows $group 1 } }
+
+        applySort "Order" $false
+
+        getSortShape | Should -Be $expected
+    }
+
+    It "元の順に戻すとき、閉じているファイルの行は作らない" {
+        resetResults
+        addSortSample
+        applySort "Location" $true
+        applySort "Order" $false
+        ($script:groupList | ForEach-Object { $_.Rows.Count } | Measure-Object -Sum).Sum | Should -Be 0
+    }
+
+    It "検索中に元の順へ戻したあとに来たヒットは、見つかった順で後ろに付く" {
+        resetResults
+        [void](addHit "b.docx" "ページ002" "見積" 1)
+        [void](addHit "b.docx" "ページ001" "見積" 2)
+        flushResults
+        toggleFileGroup $script:groupList[0]
+        applySort "Location" $false
+        applySort "Order" $false
+        [void](addHit "b.docx" "ページ000" "見積" 3)
+        [void](addHit "a.docx" "ページ001" "見積" 1)
+
+        finishResults
+
+        (getItemNames) -join "," | Should -Be "#b.docx,b.docx:1,b.docx:2,b.docx:3,#a.docx"
+    }
+
     It "閉じているファイルの行は、合計が上限以下でも作らない" {
         resetResults
         addSortSample
@@ -2168,6 +2222,11 @@ Describe "applySort（行を作らない並べ替え）" -Tag Unit {
         $ui.ResultGrid.SelectedItem = $selected
 
         applySort "Location" $true
+
+        [object]::ReferenceEquals($ui.ResultGrid.SelectedItem, $selected) | Should -BeTrue
+        $script:resultItems.Contains($selected) | Should -BeTrue
+
+        applySort "Order" $false
 
         [object]::ReferenceEquals($ui.ResultGrid.SelectedItem, $selected) | Should -BeTrue
         $script:resultItems.Contains($selected) | Should -BeTrue

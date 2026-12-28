@@ -8,7 +8,7 @@ Describe "getWorkspaceView" -Tag Unit {
     It "既定の場所なら既定だと伝え、［既定に戻す］は出さない" {
         $view = getWorkspaceView "C:\tool\work" "C:\Tool\work\"
         $view.Path | Should -Be "C:\tool\work"
-        $view.Note | Should -Be "既定の場所（ドキュメントの tebunko）です。"
+        $view.Note | Should -Be "既定の場所（ドキュメントの tebunko_ws）です。"
         $view.CanReset | Should -Be $false
     }
 
@@ -17,6 +17,16 @@ Describe "getWorkspaceView" -Tag Unit {
         $view.Path | Should -Be "D:\データ"
         $view.Note | Should -Be "既定の場所は「C:\tool\work」です。"
         $view.CanReset | Should -Be $true
+    }
+
+    It "既定の場所の補足と［既定に戻す］のツールチップが、実際の既定のフォルダの名前を書いている" {
+        $folder = Split-Path (getDefaultWorkDir "C:\Users\test") -Leaf
+        $expected = "既定の場所（ドキュメントの ${folder}）"
+        (getWorkspaceView "C:\tool\work" "C:\tool\work").Note | Should -BeLike "${expected}*"
+        $xaml = [xml][System.IO.File]::ReadAllText("${scriptsDir}\tebunko\xaml\settings\settings.xaml")
+        $buttons = @($xaml.SelectNodes("//*[local-name()='Button']") | Where-Object { $_.GetAttribute("Name", "http://schemas.microsoft.com/winfx/2006/xaml") -eq "ResetWorkspaceButton" })
+        $buttons.Count | Should -Be 1
+        $buttons[0].GetAttribute("ToolTip") | Should -BeLike "${expected}*"
     }
 }
 

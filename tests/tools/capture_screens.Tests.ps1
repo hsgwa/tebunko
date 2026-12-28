@@ -75,7 +75,7 @@ Describe "testCaptureSensitiveText" -Tag Unit {
         @{ text = "既定の場所は「C:\Users\a\Documents\tebunko_ws」です。"; contains = $true }
         @{ text = "設定ファイルの場所: C:\Users\a\AppData"; contains = $true }
         @{ text = "コンピューター名: TEST-PC の共有"; contains = $true }
-        @{ text = "既定の場所（ドキュメントの tebunko）です。"; contains = $false }
+        @{ text = "既定の場所（ドキュメントの tebunko_ws）です。"; contains = $false }
         @{ text = ""; contains = $false }
         @{ text = $null; contains = $false }
     ) {
@@ -95,8 +95,8 @@ Describe "getCaptureRedactedText" -Tag Unit {
     }
 
     It "利用者のフォルダのパスを含まなければ、そのまま返す" {
-        getCaptureRedactedText -Text "既定の場所（ドキュメントの tebunko）です。" -UserProfile "C:\Users\a" |
-            Should -Be "既定の場所（ドキュメントの tebunko）です。"
+        getCaptureRedactedText -Text "既定の場所（ドキュメントの tebunko_ws）です。" -UserProfile "C:\Users\a" |
+            Should -Be "既定の場所（ドキュメントの tebunko_ws）です。"
     }
 
     It "利用者のフォルダのパスの外に出た利用者名だけも置き換える" {

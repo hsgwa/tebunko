@@ -1,4 +1,4 @@
-﻿# インデックスごとの「取り込み対象の拡張子」（インデックスを取り込む前の確認ダイアログから開くダイアログ）の、文言と判断（判断層）。
+﻿# インデックスごとの「対象の拡張子」（インデックスを取り込む前の確認ダイアログから開くダイアログ）の、文言と判断（判断層）。
 # 画面に触らないため、そのままテストできる（tests/tebunko/ui/index/text_ext_view.Tests.ps1）。
 # 選べるのは getIndexSelectableExtensions（Office 10 個・PDF・テキスト 75 個の 86 個。固定の一覧で足せない）だけ。ダイアログは Excel・Word・PowerPoint・PDF・テキストの見出しで分ける。
 # 設定は core\settings.ps1 の indexExtensionExcludes（インデックス名 → 取り込まない拡張子）。件数は、インデックス作成の数える段階（findTargetFiles の TextCounts）が
@@ -128,13 +128,13 @@ function formatTextExtensionCount {
 
 function getIndexTextExtensionBriefSummary {
     # 詳細の行・確認の表の行の要約。件数も拡張子の数も言わない（件数は確認の表の「対象ファイル数」の列と、ダイアログの中で見える）。
-    # 何も外していなければ「すべて取り込み」、外していれば「対象外あり」。excluded は対象外にした拡張子（Office・PDF・テキスト。選べる 86 個に無いものは数えない）
+    # 何も外していなければ「すべて」、外していれば「対象外あり」。excluded は対象外にした拡張子（Office・PDF・テキスト。選べる 86 個に無いものは数えない）
     param (
         [object[]]$excluded = @()
     )
 
     $removed = @(getIndexSelectableExtensions | Where-Object { @($excluded | ForEach-Object { ([string]$_).ToLowerInvariant() }) -contains $_ })
-    return $(if ($removed.Count -eq 0) { "すべて取り込み" } else { "対象外あり" })
+    return $(if ($removed.Count -eq 0) { "すべて" } else { "対象外あり" })
 }
 
 function testIndexTextExcludesChanged {
@@ -277,7 +277,7 @@ function getIndexTextExtensionDialogTexts {
         default { "まだ件数がありません。更新すると、件数が出ます。" }
     }
     return @{
-        Title             = "取り込み対象の拡張子 - ${indexName}"
+        Title             = "対象の拡張子 - ${indexName}"
         Note              = "チェックを外した拡張子は対象外になり、そのファイルは、次のインデックス作成で、このインデックス（${indexName}）から外します。${countSentence}"
         Extension         = "拡張子"
         Count             = "件数 $([char]0x25BC)"

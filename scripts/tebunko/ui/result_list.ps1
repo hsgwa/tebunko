@@ -920,7 +920,7 @@ function waitResultTable {
 }
 
 function sortResults {
-    # 列見出しのクリックでの並べ替え（もう一度で逆順）。ファイルの中の行を並べ替え、ファイルの順もそれに合わせる
+    # 列見出しのクリックでの並べ替え（昇順 → 降順 → 元の順）。ファイルの中の行を並べ替え、ファイルの順もそれに合わせる
     param (
         [System.Windows.Controls.DataGridColumn]$column
     )
@@ -929,11 +929,15 @@ function sortResults {
     if (!$property) {
         return
     }
-    $descending = getNextSortDirection $script:resultSort $property
-    $script:resultSort = @{ Property = $property; Descending = $descending }
+    $script:resultSort = getNextSortState $script:resultSort $property
     # 印は押したらすぐ付ける（行の順が前と同じなら表は差し替えず、setResultItems からは付かない）
     showSortMark
-    applySort $property $descending
+    if ($null -eq $script:resultSort) {
+        # 元の順（見つかった順）に戻す
+        applySort "Order" $false
+    } else {
+        applySort $script:resultSort.Property $script:resultSort.Descending
+    }
 }
 
 function getRunKind {
@@ -1009,6 +1013,38 @@ function prepareSortValues {
     }
 }
 
+function restoreFoundOrder {
+    # prepareSortValues の代わりに、ファイルの中のヒットとファイルの順を、見つかった順（Order）に戻す。
+    # 見つかった順はヒットの並びそのものなので、値を比べずに HitOrder を外すだけでよい。行の扱い（作ってある行を並べ直すか、捨てて後で作るか）は prepareSortValues と同じ
+    param (
+        [int]$totalHits
+    )
+
+    $byRows = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($group in $script:groupList) {
+        $group.SortValue = $group.Order
+        if ($null -eq $group.HitOrder -and $group.Rows.Count -eq 0) {
+            continue
+        }
+        if ($group.HitCount -gt 1) {
+            $large = testSortByHitOrder $group.HitCount $totalHits
+            if (!$large -and $group.Rows.Count -gt 0) {
+                # 残りの行は、今の順（HitOrder）のまま作ってから並べ直す
+                ensureRows $group
+                $byRows.Add($group)
+            } else {
+                $group.Rows.Clear()
+                $group.RowRun = 0
+            }
+            if ($large -and ($totalHits -le ${totalRowLimit} -or $group.RowLimit -gt ${groupRowLimit})) {
+                $group.RowLimit = 0
+            }
+        }
+        $group.HitOrder = $null
+    }
+    sortGroupRows $byRows "Order" $false
+}
+
 function setGroupHitOrder {
     # 1 つのファイルの生のヒットを並べ替えて HitOrder に入れ、先頭のヒットの値を SortValue に入れる。作ってある行は捨てる（あとで HitOrder の順に作る）。
     # 生のヒットでは並べられない列（画面の列には無い）は、見つかった順のまま、先頭の行を 1 件だけ作って値を読む
@@ -1037,7 +1073,8 @@ function setGroupHitOrder {
 function applySort {
     # ファイルの中のヒットとファイルの順を並べ替え、絞り込みを当て直して表を作り直す。閉じているファイルの行は作らない（prepareSortValues）。
     # ヒットが groupRowLimit 件を超えるファイルと、全ファイルのヒットの合計が totalRowLimit を超えるときのファイルは、「続き」で広げた上限を戻す。
-    # ［すべて開く］の間は、ファイルごとの上限を配り直す（setExpandRowLimits）
+    # ［すべて開く］の間は、ファイルごとの上限を配り直す（setExpandRowLimits）。
+    # property が Order なら、見つかった順（並べ替える前の順）に戻す
     param (
         [string]$property,
         [bool]$descending
@@ -1048,7 +1085,11 @@ function applySort {
         $totalHits += $group.HitCount
     }
     markTrace "result" "並べ替え: 始め（$property・降順 $([int]$descending)・ヒットの数 $totalHits・$(getResultTraceCounts)）"
-    prepareSortValues $property $descending $totalHits
+    if ($property -eq "Order") {
+        restoreFoundOrder $totalHits
+    } else {
+        prepareSortValues $property $descending $totalHits
+    }
     if ($script:expandNew) {
         [void](setExpandRowLimits $totalHits)
     }

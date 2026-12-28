@@ -1,4 +1,4 @@
-﻿# 画面のスモークテスト: 更新の確認ダイアログの「取り込み対象の拡張子」の［変更…］。
+﻿# 画面のスモークテスト: 更新の確認ダイアログの「対象の拡張子」の［変更…］。
 # ［OK］で選びを書いて数え直し、確認を出し直す。［キャンセル］では確認に戻る（設定は書かない）。
 BeforeAll {
     . "$PSScriptRoot\..\helpers\load.ps1"
@@ -27,7 +27,7 @@ Describe "確認ダイアログの［変更…］" -Tag Gui {
             clickGui $S $S.Window "IndexingButton" "［すべて更新］"
             $confirm = waitGuiWindow $S "取り込みの確認のダイアログ" -Id "StartButton" -Timeout ${guiIndexTimeout}
             clickGui $S $confirm "ChangeIndexTextExtensionsButton" "確認の拡張子の［変更…］"
-            $dialog = waitGuiWindow $S "取り込み対象の拡張子のダイアログ" -Id "TextExtOkButton"
+            $dialog = waitGuiWindow $S "対象の拡張子のダイアログ" -Id "TextExtOkButton"
 
             setGuiStep $S "［キャンセル］→ 確認のまま（設定は書かない）"
             clickGui $S $dialog "TextExtCancelButton" "ダイアログの［キャンセル］"
@@ -37,7 +37,7 @@ Describe "確認ダイアログの［変更…］" -Tag Gui {
 
             setGuiStep $S "［変更…］で .xlsx を外して［OK］→ 確認が出し直される"
             clickGui $S $confirm "ChangeIndexTextExtensionsButton" "確認の拡張子の［変更…］"
-            $dialog = waitGuiWindow $S "取り込み対象の拡張子のダイアログ" -Id "TextExtOkButton"
+            $dialog = waitGuiWindow $S "対象の拡張子のダイアログ" -Id "TextExtOkButton"
             toggleGui (findGui $dialog -Name ".xlsx" -Type "CheckBox")
             clickGui $S $dialog "TextExtOkButton" "ダイアログの［OK］"
             waitGui $S "ダイアログと最初の確認が閉じる" ${guiDefaultTimeout} { @(getGuiOtherWindows $S | Where-Object { (findGui $_ -Id "TextExtOkButton") -or (findGui $_ -Id "StartButton") }).Count -eq 0 } | Out-Null
@@ -68,7 +68,7 @@ Describe "確認ダイアログの［変更…］" -Tag Gui {
             clickGui $S $S.Window "IndexingButton" "［すべて更新］"
             $confirm = waitGuiWindow $S "取り込みの確認のダイアログ" -Id "StartButton" -Timeout ${guiIndexTimeout}
             clickGui $S $confirm "ChangeIndexTextExtensionsButton" "確認の拡張子の［変更…］"
-            $dialog = waitGuiWindow $S "取り込み対象の拡張子のダイアログ" -Id "TextExtOkButton"
+            $dialog = waitGuiWindow $S "対象の拡張子のダイアログ" -Id "TextExtOkButton"
             toggleGui (findGui $dialog -Name ".txt" -Type "CheckBox")
             clickGui $S $dialog "TextExtOkButton" "ダイアログの［OK］"
             waitGui $S "ダイアログと最初の確認が閉じる" ${guiDefaultTimeout} { @(getGuiOtherWindows $S | Where-Object { (findGui $_ -Id "TextExtOkButton") -or (findGui $_ -Id "StartButton") }).Count -eq 0 } | Out-Null
