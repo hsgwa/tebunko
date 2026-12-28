@@ -7,16 +7,17 @@ BeforeAll {
 
     function setManyIndexes($tool, [int]$count) {
         # 取り込み済みのインデックスを count 件用意する（設定の登録と、1 件ずつの本文インデックス）。
-        # 検索できるものが 1 件も無いと、検索の画面は空の画面になり、検索対象のツリーが出ない
-        $utf8 = New-Object Text.UTF8Encoding($true)
+        # 検索できるものが 1 件も無いと、検索の画面は空の画面になり、検索対象のツリーが出ない。
+        # TSV を置くだけでは検索できるものに数えられないので、本文インデックスのファイルにして、件数を確かめる
+        $tsvRoot = Join-Path $TestDrive "tsv"
         $folders = foreach ($i in 1..$count) {
             $name = "インデックス{0:000}" -f $i
-            # 本文インデックス（1 つのインデックスの下に、ファイルの 1 つ分の TSV）
-            $dir = "$($tool.Work)\store\content\$name\見積.xlsx"
-            [void][IO.Directory]::CreateDirectory($dir)
-            [IO.File]::WriteAllText("$dir\Sheet1.tsv", "`t見積`r`n", $utf8)
+            newTsv "$tsvRoot\$name\見積.xlsx\$(toIndexFileName "Sheet1")" @("`t見積")
             @{ name = $name; path = (Join-Path $TestDrive ("元のフォルダ\{0:000}" -f $i)); enabled = $true }
         }
+        [void](newContentIndexFiles $tsvRoot "$($tool.Work)\store\content")
+        $searchable = (getIndexSummary @("$($tool.Work)\store\content")).Count
+        if ($searchable -ne $count) { throw "検索できる本文インデックスが $count 件ではない（$searchable 件）" }
         $config = readGuiConfig $tool
         $config | Add-Member -NotePropertyName targetFolders -NotePropertyValue @($folders) -Force
         writeGuiConfig $tool.Dir $config
