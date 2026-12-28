@@ -160,13 +160,18 @@ Describe "S13 インデックスが <count> 件・ヒット約 1 万件のとき
             # 一覧は仮想化されるので、取れる最後の行は一覧の本当の最後とは限らない（S2b と同じ）。取れた最後の行を選ぶ
             $last = @(getGuiGridRows (findGui $S.Window -Id "IndexGrid"))[-1]
             $name = (getGuiRowTexts $last) | Where-Object { $_ -like "インデックス*" } | Select-Object -First 1
+            # 詳細の見出しは測る前に 1 回だけ探し、測る間はその文だけを読む（D と同じ）。測るたびに窓全体から探すと、
+            # 画面のスレッドが止まっていなくても 1 回の問い合わせに 0.5 秒ほどかかり、止まりに足される
+            $title = findGui $S.Window -Id "IndexDetailTitle"
+            getGuiText $title | Should -Not -Be "$name - 詳細" -Because "選ぶ前から終わりの条件が真だと、何も測れない"
             setGuiStep $S "最後の行を選ぶ止まりを測る"
             $stall = measureGuiActionStall $S -Argument $last -Action {
                 param ($element)
                 $element.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select()
-            } -Done { (getGuiText (findGui $S.Window -Id "IndexDetailTitle")) -eq "$name - 詳細" }
+            } -Done { (getGuiText $title) -eq "$name - 詳細" }
             closeGui $S
-            Write-Host ("S13 E（{0} 件）: 一番長い止まり {1} 秒（{2} 秒・問い合わせ {3} 回）" -f $script:indexCount, $stall.Longest, $stall.Total, $stall.Queries)
+            # 窓のメッセージの待ちは、画面のスレッドが塞がったときだけ延びる。止まりが長いときに、画面の側か測る側かを見分ける
+            Write-Host ("S13 E（{0} 件）: 一番長い止まり {1} 秒（{2} 秒・問い合わせ {3} 回・窓のメッセージの待ち {4} 秒）" -f $script:indexCount, $stall.Longest, $stall.Total, $stall.Queries, $stall.Pump.Longest)
             $stall.Longest | Should -BeLessThan $script:stallLimits.E
         }
     }
