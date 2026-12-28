@@ -23,7 +23,21 @@ Describe "newPlanViewRows" -Tag Unit {
         $row.TotalText | Should -Be "120"
         $row.StatusText | Should -Be "要更新"
         $row.Level | Should -Be "Wait"
-        $row.DetailText | Should -Be "更新するファイル 12 件（新規 10 件 / 更新あり 2 件）"
+        $row.DetailText | Should -Be "読み取るファイル 12 件（新規 10 件 / 更新あり 2 件）"
+    }
+
+    It "一度も更新していないフォルダは、確認でも未作成と出す（<label>）" -TestCases @(
+        @{ label = "読むファイルがある"; files = 3; targets = 3; cloud = 0; isNew = $true; status = "未作成"; level = "None"; detail = "読み取るファイル 3 件（新規 3 件）" }
+        @{ label = "読むファイルがあり、更新したことがある"; files = 3; targets = 3; cloud = 0; isNew = $false; status = "要更新"; level = "Wait"; detail = "読み取るファイル 3 件（新規 3 件）" }
+        @{ label = "読めるファイルが無い"; files = 0; targets = 0; cloud = 0; isNew = $true; status = "未作成"; level = "None"; detail = "検索できるファイルがありません。" }
+        @{ label = "クラウドにだけある"; files = 0; targets = 0; cloud = 2; isNew = $true; status = "要確認"; level = "Wait"; detail = "クラウドにだけある 2 件" }
+    ) {
+        param ($label, $files, $targets, $cloud, $isNew, $status, $level, $detail)
+        $names = $(if ($isNew) { @("売上") } else { @("総務") })
+        $row = (newPlanViewRows (newPlanItem ${planKindIngest} $files $targets $targets 0 0 $cloud) @() @{} @{} $names)[0]
+        $row.StatusText | Should -Be $status
+        $row.Level | Should -Be $level
+        $row.DetailText | Should -Be $detail
     }
 
     It "更新対象が無ければ「最新」" {
@@ -49,7 +63,7 @@ Describe "newPlanViewRows" -Tag Unit {
     It "件数は 3 桁ごとに区切る" {
         $row = (newPlanViewRows (newPlanItem ${planKindIngest} 12345 1234 1234))[0]
         $row.TotalText | Should -Be "12,345"
-        $row.DetailText | Should -Be "更新するファイル 1,234 件（新規 1,234 件）"
+        $row.DetailText | Should -Be "読み取るファイル 1,234 件（新規 1,234 件）"
     }
 
     It "行が無ければ空の配列" {
@@ -353,8 +367,31 @@ Describe "getIndexingConfirmText" -Tag Unit {
     It "取り込み対象があれば件数と［更新を開始］" {
         $view = getIndexingConfirmText 12 3 $false 2
         $view.Total | Should -Be 12
-        $view.Text | Should -Be "更新対象: 2 フォルダ / 12 ファイル（最新のフォルダは更新しません）"
+        $view.Text | Should -Be "2 フォルダ・12 ファイルを読み取り、インデックスを更新します"
         $view.Button | Should -Be "更新を開始"
+    }
+
+    It "確認の合計は、読み取ることとインデックスの更新を分けて書く" -TestCases @(
+        @{ label = "更新だけ"; dropped = 0; cloud = 0; expected = "2 フォルダ・8 ファイルを読み取り、インデックスを更新します" }
+        @{ label = "削除予定とクラウドが続く"; dropped = 1; cloud = 3; expected = "2 フォルダ・8 ファイルを読み取り、インデックスを更新します。設定に無いインデックス 1 件を削除します。 クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
+    ) {
+        param ($label, $dropped, $cloud, $expected)
+        (getIndexingConfirmText 8 0 $false 2 $dropped $cloud).Text | Should -Be $expected
+    }
+
+    It "読めるファイルが無いときは、最新と書かない（<label>）" -TestCases @(
+        @{ label = "読めるファイルが 0 件"; plan = { @((newPlanItem ${planKindIngest} 0)) }; noFiles = $true; text = "検索できるファイルがありません。"; button = "閉じる" }
+        @{ label = "ほかのフォルダにはある"; plan = { @((newPlanItem ${planKindIngest} 0), (newPlanItem ${planKindIngest} 5)) }; noFiles = $false; text = "更新が必要なファイルはありません（すべて最新です）。"; button = "閉じる" }
+        @{ label = "見つからないフォルダもある"; plan = { @((newPlanItem ${planKindIngest} 0), (newPlanItem ${planKindMissing})) }; noFiles = $false; text = "更新が必要なファイルはありません（すべて最新です）。"; button = "閉じる" }
+        @{ label = "フォルダが見つからない"; plan = { @((newPlanItem ${planKindMissing})) }; noFiles = $false; text = "更新が必要なファイルはありません（すべて最新です）。"; button = "閉じる" }
+        @{ label = "読めるファイルは無いが、クラウドにだけある"; plan = { @((newPlanItem ${planKindIngest} 0 0 0 0 0 3)) }; noFiles = $true; text = "更新が必要なファイルはありません。クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。"; button = "更新を開始" }
+        @{ label = "読めるファイルは無いが、削除予定がある"; plan = { @((newPlanItem ${planKindIngest} 0), (newPlanItem ${planKindDropped})) }; noFiles = $true; text = "更新が必要なファイルはありません。設定に無いインデックス 1 件を削除します。"; button = "更新を開始" }
+    ) {
+        param ($label, $plan, $noFiles, $text, $button)
+        $view = getIndexingConfirmView @(& $plan)
+        $view.NoFiles | Should -Be $noFiles
+        $view.Confirm.Text | Should -Be $text
+        $view.Confirm.Button | Should -Be $button
     }
 
     It "失敗分も再取り込みするなら足す" {
@@ -393,7 +430,7 @@ Describe "getReingestConfirm" -Tag Unit {
 Describe "クラウドにだけあるファイルの確認の文言" -Tag Unit {
     It "newPlanViewRows は、内訳に「クラウドにだけある N 件」を出す（取り込み対象には数えない）" {
         $rows = newPlanViewRows @((newPlanItem ${planKindIngest} 10 2 2 0 0 3 1 3000 500))
-        $rows[0].DetailText | Should -Be "更新するファイル 2 件（新規 2 件 / クラウドにだけある 4 件）"
+        $rows[0].DetailText | Should -Be "読み取るファイル 2 件（新規 2 件 / クラウドにだけある 4 件）"
         $rows = newPlanViewRows @((newPlanItem ${planKindIngest} 10 0 0 0 0 3))
         # 取り込み対象が 0 件でも、クラウドにだけあるファイルがあれば「最新」にせず、注意の色で出す
         $rows[0].StatusText | Should -Be "要確認"
@@ -463,15 +500,15 @@ Describe "クラウドにだけあるファイルの確認の文言" -Tag Unit {
 
     It "getIndexingConfirmText は、クラウドにだけあるファイルの合計・ボタンをチェックに合わせる" -TestCases @(
         @{ name = "対象があり、ダウンロードしない"; targets = 12; cloud = 3; include = $false; total = 12; button = "更新を開始"
-           text = "更新対象: 2 フォルダ / 12 ファイル（最新のフォルダは更新しません） クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
+           text = "2 フォルダ・12 ファイルを読み取り、インデックスを更新します。クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
         @{ name = "対象があり、ダウンロードする"; targets = 12; cloud = 3; include = $true; total = 15; button = "更新を開始"
-           text = "更新対象: 2 フォルダ / 15 ファイル（最新のフォルダは更新しません）" }
+           text = "2 フォルダ・15 ファイルを読み取り、インデックスを更新します" }
         @{ name = "対象が 0 件でクラウドだけ、ダウンロードしない（［閉じる］にせず［更新を開始］のまま）"; targets = 0; cloud = 3; include = $false; total = 0; button = "更新を開始"
            text = "更新が必要なファイルはありません。クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
         @{ name = "対象が 0 件でクラウドだけ、ダウンロードする"; targets = 0; cloud = 3; include = $true; total = 3; button = "更新を開始"
-           text = "更新対象: 2 フォルダ / 3 ファイル（最新のフォルダは更新しません）" }
+           text = "2 フォルダ・3 ファイルを読み取り、インデックスを更新します" }
         @{ name = "クラウドが無ければ今までどおり"; targets = 12; cloud = 0; include = $false; total = 12; button = "更新を開始"
-           text = "更新対象: 2 フォルダ / 12 ファイル（最新のフォルダは更新しません）" }
+           text = "2 フォルダ・12 ファイルを読み取り、インデックスを更新します" }
     ) {
         param ($name, $targets, $cloud, $include, $total, $button, $text)
         $view = getIndexingConfirmText $targets 0 $false 2 0 $cloud $include
@@ -563,22 +600,22 @@ Describe "getIndexingConfirmView（チェックの値で変わる表示）" -Tag
            targets = 0; failed = 0; cloud = 0; cloudFailed = 1; retry = $true; checked = $true
            retryVisible = $true; retryText = "前回更新に失敗し、その後変わっていないファイル 1 件も更新し直す（パスワード付きなど）。うちクラウドにだけある 1 件は、ダウンロードして取り込むを選んだときだけ"
            cloudVisible = $true; include = $true; nothing = $false; total = 1; button = "更新を開始"
-           text = "更新対象: 1 フォルダ / 1 ファイル（最新のフォルダは更新しません）" }
+           text = "1 フォルダ・1 ファイルを読み取り、インデックスを更新します" }
         @{ name = "手元にある前回失敗 2 件とクラウド 3 件・更新し直す・ダウンロードしない"
            targets = 12; failed = 2; cloud = 3; cloudFailed = 0; retry = $true; checked = $false
            retryVisible = $true; retryText = "前回更新に失敗し、その後変わっていないファイル 2 件も更新し直す（パスワード付きなど）"
            cloudVisible = $true; include = $false; nothing = $false; total = 14; button = "更新を開始"
-           text = "更新対象: 1 フォルダ / 14 ファイル（最新のフォルダは更新しません） クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
+           text = "1 フォルダ・14 ファイルを読み取り、インデックスを更新します。クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
         @{ name = "手元にある前回失敗 2 件とクラウド 3 件・更新し直す・ダウンロードする"
            targets = 12; failed = 2; cloud = 3; cloudFailed = 0; retry = $true; checked = $true
            retryVisible = $true; retryText = "前回更新に失敗し、その後変わっていないファイル 2 件も更新し直す（パスワード付きなど）"
            cloudVisible = $true; include = $true; nothing = $false; total = 17; button = "更新を開始"
-           text = "更新対象: 1 フォルダ / 17 ファイル（最新のフォルダは更新しません）" }
+           text = "1 フォルダ・17 ファイルを読み取り、インデックスを更新します" }
         @{ name = "手元にある前回失敗 2 件とクラウド 3 件・更新し直さない・ダウンロードする"
            targets = 12; failed = 2; cloud = 3; cloudFailed = 0; retry = $false; checked = $true
            retryVisible = $true; retryText = "前回更新に失敗し、その後変わっていないファイル 2 件も更新し直す（パスワード付きなど）"
            cloudVisible = $true; include = $true; nothing = $false; total = 15; button = "更新を開始"
-           text = "更新対象: 1 フォルダ / 15 ファイル（最新のフォルダは更新しません）" }
+           text = "1 フォルダ・15 ファイルを読み取り、インデックスを更新します" }
         @{ name = "何も無ければ「何も無い」"
            targets = 0; failed = 0; cloud = 0; cloudFailed = 0; retry = $false; checked = $false
            retryVisible = $false; retryText = $null
@@ -655,11 +692,11 @@ Describe "getIndexingConfirmView（チェックの値で変わる表示）" -Tag
 Describe "getIndexingConfirmText（失敗分の更新し直し × クラウド）" -Tag Unit {
     It "<name>" -TestCases @(
         @{ name = "更新し直す・ダウンロードしない: 手元の失敗分だけ足し、クラウドは残す"; retry = $true; include = $false; total = 14
-           text = "更新対象: 2 フォルダ / 14 ファイル（最新のフォルダは更新しません） クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
+           text = "2 フォルダ・14 ファイルを読み取り、インデックスを更新します。クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
         @{ name = "更新し直す・ダウンロードする: 手元の失敗分もクラウドも足す"; retry = $true; include = $true; total = 17
-           text = "更新対象: 2 フォルダ / 17 ファイル（最新のフォルダは更新しません）" }
+           text = "2 フォルダ・17 ファイルを読み取り、インデックスを更新します" }
         @{ name = "更新し直さない・ダウンロードしない: 取り込み対象だけ"; retry = $false; include = $false; total = 12
-           text = "更新対象: 2 フォルダ / 12 ファイル（最新のフォルダは更新しません） クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
+           text = "2 フォルダ・12 ファイルを読み取り、インデックスを更新します。クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。" }
     ) {
         param ($name, $retry, $include, $total, $text)
         $view = getIndexingConfirmText 12 2 $retry 2 0 3 $include
@@ -702,15 +739,6 @@ Describe "取り込む拡張子の確認の文言（getIndexingTextExcludeRemova
         $choices = @(${textExtensions})
         getIndexingTextExtTip @() $choices 15 | Should -BeLike "*15 個*取り込むだけで、実行はされません。"
         getIndexingTextExtTip @(".log") $choices 15 | Should -Be ""
-    }
-
-    It "初回の案内は、どの行も外していなくて、欄が出る行があるときだけ出す" -TestCases @(
-        @{ any = $false; row = $true; empty = $false }
-        @{ any = $true; row = $true; empty = $true }
-        @{ any = $false; row = $false; empty = $true }
-    ) {
-        param ($any, $row, $empty)
-        ((getIndexingTextExtGuide $any $row) -eq "") | Should -Be $empty
     }
 
     It "選びが変わったかは、順と大文字小文字を無視して比べる" -TestCases @(

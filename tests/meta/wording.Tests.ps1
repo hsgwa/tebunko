@@ -86,3 +86,17 @@ Describe "文言に出さない言葉" -Tag Meta {
         (@($found | Sort-Object) -join "`n") | Should -Be ""
     }
 }
+
+Describe "更新と削除の相手" -Tag Meta {
+    It "更新と削除の文言は、相手をインデックスと書く（元のフォルダ・ファイルを変えると読める書き方をしない）" {
+        # インデクサのログ（tebunko\indexer）は対象にしない。画面の文言（ui・xaml）だけを見る
+        $pattern = "(フォルダ|ファイル)(だけ)?を(更新|削除)"
+        $strings = getScriptStrings (Join-Path $scriptsDir "tebunko\ui")
+        $found = @($strings.Keys | Where-Object { $strings[$_] -match $pattern })
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $scriptsDir "tebunko\xaml") -Recurse -Filter *.xaml) {
+            $body = [regex]::Replace([System.IO.File]::ReadAllText($file.FullName), "(?s)<!--.*?-->", "")
+            $found += @([regex]::Matches($body, $pattern) | ForEach-Object { "$($file.Name): $($_.Value)" })
+        }
+        ($found -join "`n") | Should -Be ""
+    }
+}

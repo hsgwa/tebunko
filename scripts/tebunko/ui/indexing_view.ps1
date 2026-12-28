@@ -3,6 +3,25 @@
 #
 # 色は Level（Ok / Wait / Ng / Run / None）で返し、実際の色は theme.xaml の Badge.* から引く（画面側）。
 
+${indexingNoFilesText} = "検索できるファイルがありません。"
+
+function getPlanRowParts {
+    # 確認の行の内訳（「新規 10 件」など）。0 件の内訳は出さない（ふだんは「新規」「更新あり」だけになる）
+    param (
+        $item  # readIngestPlan の行
+    )
+
+    $pairs = @(
+        @("新規", $item.新規),
+        @("更新あり", $item.更新あり),
+        @("前回未完了", $item.前回未完了),
+        @("インデックスが無い・壊れている", $item.インデックスなし),
+        @("前回失敗", $item.前回失敗),
+        @("クラウドにだけある", ($item.クラウド + $item.クラウド失敗))
+    )
+    return @($pairs | Where-Object { $_[1] -gt 0 } | ForEach-Object { "$($_[0]) $('{0:#,0}' -f $_[1]) 件" })
+}
+
 function newPlanViewRows {
     # 更新の予定（取り込み予定.tsv の行）を、確認のダイアログに出す形にする。
     # 行は Name・Path・TotalText（対象ファイル数）・StatusText（バッジの文言）・Level（バッジの色。Wait / Ok / None / Ng）・DetailText（バッジの ToolTip）
@@ -12,7 +31,8 @@ function newPlanViewRows {
         $plan,  # readIngestPlan の結果
         [string[]]$onlyNames = @(),
         [hashtable]$subfolders = (newNameTable),
-        [hashtable]$textExt = @{}  # 取り込む拡張子の欄: Excludes（インデックス名 → 取り込まない拡張子。設定の indexExtensionExcludes）・Choices（選べる拡張子の一覧）・Executable（そのうち実行・登録になる拡張子の数）。Choices が無ければ欄を出さない
+        [hashtable]$textExt = @{},  # 取り込む拡張子の欄: Excludes（インデックス名 → 取り込まない拡張子。設定の indexExtensionExcludes）・Choices（選べる拡張子の一覧）・Executable（そのうち実行・登録になる拡張子の数）。Choices が無ければ欄を出さない
+        [string[]]$newNames = @()   # 一度も更新していないインデックス名（getUnindexedNames）。一覧と同じ「未作成」と出す
     )
 
     $rows = New-Object System.Collections.Generic.List[object]
@@ -39,36 +59,30 @@ function newPlanViewRows {
             $row.DetailText = "元のフォルダが見つかりません（詳細の「パス」で場所を変えられます）"
         } else {
             $row.TotalText = "{0:#,0}" -f $item.ファイル数
-            # 0 件の内訳は出さない（ふだんは「新規」「更新あり」だけになる）
-            $parts = New-Object System.Collections.Generic.List[string]
-            foreach ($pair in @(
-                    @("新規", $item.新規),
-                    @("更新あり", $item.更新あり),
-                    @("前回未完了", $item.前回未完了),
-                    @("インデックスが無い・壊れている", $item.インデックスなし),
-                    @("前回失敗", $item.前回失敗),
-                    @("クラウドにだけある", ($item.クラウド + $item.クラウド失敗)))) {
-                if ($pair[1] -gt 0) {
-                    $parts.Add("$($pair[0]) $('{0:#,0}' -f $pair[1]) 件")
-                }
-            }
+            $parts = @(getPlanRowParts $item)
             if (@($textExt.Choices | Where-Object { $_ }).Count -gt 0) {
                 $excluded = @($textExt.Excludes[[string]$item.インデックス名] | Where-Object { $_ })
                 $row.TextExtShown = $true
                 $row.TextExtSummary = getIndexingTextExtSummary $excluded
                 $row.TextExtTip = getIndexingTextExtTip $excluded @($textExt.Choices) ([int]$textExt.Executable)
             }
+            $isNew = testNameInList ([string]$item.インデックス名) @($newNames)
             $removeNotes = @((getIndexingSubfolderRemovalNote ([int]$item.SubfolderRemovedCount)), (getIndexingTextExcludeRemovalNote ([int]$item.TextExcludeRemovedCount)) | Where-Object { $_ })
             if ($item.取り込み対象 -gt 0 -or $removeNotes.Count -gt 0) {
-                $row.StatusText = "要更新"
-                $row.Level = "Wait"
-                $row.DetailText = if ($item.取り込み対象 -gt 0) { "更新するファイル {0:#,0} 件（{1}）" -f $item.取り込み対象, ($parts -join " / ") } else { $removeNotes -join "`n" }
+                $row.StatusText = $(if ($isNew) { "未作成" } else { "要更新" })
+                $row.Level = $(if ($isNew) { "None" } else { "Wait" })
+                $row.DetailText = if ($item.取り込み対象 -gt 0) { "読み取るファイル {0:#,0} 件（{1}）" -f $item.取り込み対象, ($parts -join " / ") } else { $removeNotes -join "`n" }
             } elseif ($item.クラウド -gt 0) {
                 # 取り込み対象は無いが、クラウドにだけあるため残すファイルがある。「最新」とは言わず、注意の色で出す
                 # （クラウドにだけある前回失敗は、更新し直す指定が無ければ取り込み対象にならない。手元の前回失敗と同じく「最新」のまま内訳に出す）
                 $row.StatusText = "要確認"
                 $row.Level = "Wait"
                 $row.DetailText = $parts -join " / "
+            } elseif ($isNew) {
+                # 一度も更新していなくて、読むものも無い（検索できるファイルが無いフォルダ・前回失敗だけ）。「最新」とは言わない
+                $row.StatusText = "未作成"
+                $row.Level = "None"
+                $row.DetailText = if ($parts.Count -gt 0) { $parts -join " / " } else { ${indexingNoFilesText} }
             } else {
                 $row.StatusText = "最新"
                 $row.Level = "Ok"
@@ -388,19 +402,6 @@ function getIndexingTextExtTip {
     return "実行・登録になる {0} 個（.bat・.ps1 など）を含みます。取り込むだけで、実行はされません。" -f $executable
 }
 
-function getIndexingTextExtGuide {
-    # 確認の説明の一文。どのインデックスも拡張子を外していない（初めて）ときだけ、確認の表で件数を見て選べることを案内する（外したものがあれば空）
-    param (
-        [bool]$anyExcluded = $false,  # 取り込む行のどれかが、拡張子を外している
-        [bool]$anyRow = $true         # 「取り込む拡張子」の欄が出る行がある
-    )
-
-    if ($anyExcluded -or -not $anyRow) {
-        return ""
-    }
-    return "各インデックスの［変更…］で、対象の拡張子を選べます。拡張子ごとの件数は、いま数えた結果です。"
-}
-
 function testIndexingTextExcludesChanged {
     # 取り込まない拡張子の選びが変わったか。順と大文字・小文字は無視して比べる
     param (
@@ -471,7 +472,8 @@ function getIndexingConfirmText {
         [int]$dropped = 0,  # 削除予定のインデックスの数（getIndexingDroppedCount）
         [int]$cloud = 0,    # クラウドにだけあるファイル数（getIndexingCloudView。取り込み対象には数えていない）
         [bool]$includeCloud = $false,  # クラウドにだけあるファイルもダウンロードして取り込むか
-        [int]$removed = 0              # サブフォルダ側のインデックスを外す件数（getIndexingSubfolderRemovalCount。あれば閉じるだけにしない）
+        [int]$removed = 0,             # サブフォルダ側のインデックスを外す件数（getIndexingSubfolderRemovalCount。あれば閉じるだけにしない）
+        [bool]$noFiles = $false        # 確認に出すインデックスのどれにも、読めるファイルが 1 件も無いか
     )
 
     $total = $targets
@@ -485,7 +487,7 @@ function getIndexingConfirmText {
     $cloudText = if ($cloud -gt 0 -and -not $includeCloud) { "クラウドにだけあるファイル {0:#,0} 件は、ダウンロードせずに残します。" -f $cloud } else { "" }
     $tail = (@($droppedText, $cloudText) | Where-Object { $_ }) -join " "
     if ($total -gt 0) {
-        return @{ Total = $total; Text = ("更新対象: {0:#,0} フォルダ / {1:#,0} ファイル（最新のフォルダは更新しません）" -f $folders, $total) + $(if ($tail) { " " + $tail } else { "" }); Button = "更新を開始" }
+        return @{ Total = $total; Text = ("{0:#,0} フォルダ・{1:#,0} ファイルを読み取り、インデックスを更新します" -f $folders, $total) + $(if ($tail) { "。" + $tail } else { "" }); Button = "更新を開始" }
     }
     if ($dropped -gt 0) {
         return @{ Total = 0; Text = "更新が必要なファイルはありません。" + $tail; Button = "更新を開始" }
@@ -497,6 +499,9 @@ function getIndexingConfirmText {
     if ($cloud -gt 0) {
         # 閉じるだけにしない（［更新を開始］で、クラウドにだけあるため残すファイルの扱いを進める。取りやめは［キャンセル］）
         return @{ Total = 0; Text = "更新が必要なファイルはありません。" + $cloudText; Button = "更新を開始" }
+    }
+    if ($noFiles) {
+        return @{ Total = 0; Text = ${indexingNoFilesText}; Button = "閉じる" }
     }
     return @{ Total = 0; Text = "更新が必要なファイルはありません（すべて最新です）。"; Button = "閉じる" }
 }
@@ -634,11 +639,15 @@ function getIndexingConfirmView {
         [bool]$cloudChecked = $false
     )
 
+    $ingestRows = 0
+    $files = 0
     $targets = 0
     $failed = 0       # 前回失敗（手元にある）
     $cloudFailed = 0  # 前回失敗（クラウドにだけある）
     foreach ($item in @($plan)) {
         if (-not (testIndexingPlanSelected $item $onlyNames) -or $item.区分 -ne ${planKindIngest}) { continue }
+        $ingestRows++
+        $files += [int]$item.ファイル数
         $targets += [int]$item.取り込み対象
         $failed += [int]$item.前回失敗
         $cloudFailed += [int]$item.クラウド失敗
@@ -660,12 +669,16 @@ function getIndexingConfirmView {
 
     $removedCount = getIndexingSubfolderRemovalCount $plan $onlyNames
     $textRemovedCount = getIndexingTextExcludeRemovalCount $plan $onlyNames
+    # 元のフォルダが見つからない行があるときは、読めるファイルの有無が分からないので「無い」とは言わない
+    $missing = @($plan | Where-Object { (testIndexingPlanSelected $_ $onlyNames) -and $_.区分 -eq ${planKindMissing} }).Count
+    $noFiles = ($ingestRows -gt 0 -and $files -eq 0 -and $missing -eq 0)
     $removedCount += $textRemovedCount   # 外すだけの回かの判断には、サブフォルダ側と取り込まない拡張子の分を合わせる
     return @{
         SubfolderRemovalNote = (getIndexingSubfolderRemovalNote (getIndexingSubfolderRemovalCount $plan $onlyNames))
         TextExcludeRemovalNote = (getIndexingTextExcludeRemovalNote $textRemovedCount)
         Targets        = $targets
         Failed         = $failed
+        NoFiles        = $noFiles
         Dropped        = $dropped
         Nothing        = (isIndexingConfirmNothing $targets ($failed + $cloudFailed) $dropped $cloudAll.Count $removedCount)
         RetryVisible   = $retryVisible
@@ -676,7 +689,7 @@ function getIndexingConfirmView {
         Include        = $include
         CloudWarn      = $(if ($cloudVisible) { getIndexingCloudWarning $cloud.Count $cloud.Bytes } else { "" })
         CloudCheckText = $(if ($cloudVisible) { getIndexingCloudCheckText $cloud.Count } else { "" })
-        Confirm        = (getIndexingConfirmText $targets $failed $retry $folders $dropped $cloud.Count $include $removedCount)
+        Confirm        = (getIndexingConfirmText $targets $failed $retry $folders $dropped $cloud.Count $include $removedCount $noFiles)
     }
 }
 

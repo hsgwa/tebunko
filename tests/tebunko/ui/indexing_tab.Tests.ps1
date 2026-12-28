@@ -527,13 +527,13 @@ Describe "確認での取り込む拡張子の変更と、始め直し" -Tag Uni
 
     It "始め直しの数えの間だけ、帯に数えたファイル数を出す（ふだんは今までの文。口が無いときは読まない）" {
         $script:indexingSession = @{ Channel = @{ CountedFiles = 1240 } }
-        getIndexingScanText | Should -Be "更新するファイルを調べています…"
+        getIndexingScanText | Should -Be "読み取るファイルを調べています…"
         $script:indexingRecounting = $true
         getIndexingScanText | Should -Be "数えています…（1,240 ファイル）"
         $script:indexingSession = @{ Channel = @{ CountedFiles = 0 } }
         getIndexingScanText | Should -Be "数えています…"
         $script:indexingSession = $null
-        getIndexingScanText | Should -Be "更新するファイルを調べています…"
+        getIndexingScanText | Should -Be "読み取るファイルを調べています…"
     }
 }
 

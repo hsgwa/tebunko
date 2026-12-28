@@ -13,6 +13,34 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
         newGuiSourceFolder $script:source -Broken
     }
 
+    It "空の状態から 3 回のクリックで検索に着く" {
+        # フォルダ選び以外に押すのは、［＋ フォルダを追加］→［更新を開始］→［検索する］の 3 つだけ
+        $dir = Join-Path $TestDrive "はじめて"
+        $tool = newGuiTool $dir
+        $source = Join-Path $dir "元のフォルダ\営業"
+        newGuiSourceFolder $source
+        $S = startGui $tool "S2first"
+        invokeGuiScene $S {
+            setGuiStep $S "［＋ フォルダを追加］→ フォルダを選ぶ"
+            waitGui $S "空の画面が出る" ${guiDefaultTimeout} { testGuiVisible (findGui $S.Window -Id "IndexAddFolderButton") } | Out-Null
+            clickGui $S $S.Window "IndexAddFolderButton" "［＋ フォルダを追加］"
+            useGuiFolderPicker $S $source
+
+            setGuiStep $S "自動で開いた確認の［更新を開始］"
+            $confirm = waitGuiWindow $S "取り込みの確認のダイアログ" -Id "StartButton" -Timeout ${guiIndexTimeout}
+            clickGui $S $confirm "StartButton" "確認の［更新を開始］"
+            waitGuiWindowClosed $S $confirm "取り込みの確認"
+
+            setGuiStep $S "終わった帯の［検索する］"
+            waitGui $S "終わった帯に［検索する］が出る" ${guiIndexTimeout} { testGuiVisible (findGui $S.Window -Id "IndexingSearchButton") } | Out-Null
+            clickGui $S $S.Window "IndexingSearchButton" "［検索する］"
+            waitGui $S "検索の画面で、検索欄に入力できる" ${guiDefaultTimeout} {
+                (getGuiSelectedTab $S) -eq "SearchTab" -and (testGuiVisible (findGui $S.Window -Id "WordBox")) -and (findGui $S.Window -Id "WordBox").Current.IsEnabled
+            } | Out-Null
+            closeGui $S
+        }
+    }
+
     It "追加・編集・行のチェックの切り替え・作成・削除が動く" {
         $S = startGui $script:tool "S2"
         invokeGuiScene $S {
@@ -46,6 +74,23 @@ Describe "S2 インデックスの管理と作成" -Tag Gui {
             $detailTitle = { getGuiText (findGui $S.Window -Id "IndexDetailTitle") }
             $row = waitGui $S "一覧に加わる" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")) | Select-Object -First 1 }
             (getGuiRowTexts $row) | Should -Contain "営業"
+
+            # 加えたフォルダだけの更新の確認が、自動で開く。取りやめると登録だけが残る
+            setGuiStep $S "追加のあとに自動で開く確認 → ［キャンセル］"
+            $confirm = waitGuiWindow $S "取り込みの確認のダイアログ" -Id "StartButton" -Timeout ${guiIndexTimeout}
+            $confirmTexts = @(getGuiTexts $confirm)
+            $confirmTexts | Should -Contain "未作成"
+            @($confirmTexts -like "1 フォルダ・* ファイルを読み取り、インデックスを更新します").Count | Should -Be 1
+            $confirmTexts | Should -Contain "保存先を開ける人は、文書の内容を読めます。"
+            findGui $confirm -Id "HeadingText" | Should -BeNullOrEmpty -Because "見出しは窓の題と重なるので出さない"
+            clickGui $S $confirm "CancelButton" "［キャンセル］"
+            waitGuiWindowClosed $S $confirm "取り込みの確認"
+            waitGui $S "取りやめて［すべて更新］に戻る" ${guiDefaultTimeout} {
+                $b = findGui $S.Window -Id "IndexingButton"
+                $b.Current.IsEnabled -and $b.Current.Name -eq "すべて更新"
+            } | Out-Null
+            $row = @(getGuiGridRows (findGui $S.Window -Id "IndexGrid"))[0]
+            (getGuiRowTexts $row) | Should -Contain "未作成"
 
             # 登録はあるが作成していないとき、［検索］は［インデックス管理を開く］だけを出す
             setGuiStep $S "［検索］の［インデックス管理を開く］"

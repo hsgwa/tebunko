@@ -95,7 +95,7 @@ Describe "getUsedIndexNames（設定から外れて残してあるインデッ�
 
 Describe "getIndexAddedStatus / getFailedFileCheckingStatus / getFailedFileUnreachableStatus / getFailedFileOtherStatus" -Tag Unit {
     It "追加のときの文言は、フォルダの有無によらず同じにする" {
-        getIndexAddedStatus "見積" | Should -Be "インデックス [見積] を追加しました。［すべて更新］を押すと中身を更新します"
+        getIndexAddedStatus "見積" | Should -Be "インデックス [見積] を追加しました。［すべて更新］を押すと検索できるようになります"
     }
 
     It "確かめている間の文言" {
@@ -443,6 +443,19 @@ Describe "getIndexNavBadge" -Tag Unit {
     }
 }
 
+Describe "testIndexAddedAutoUpdate" -Tag Unit {
+    It "追加したあと更新を自動で始めるかを、残っているインデックスから決める（<label>）" -TestCases @(
+        @{ label = "残りが無い"; known = $true; stored = @(); expected = $true }
+        @{ label = "登録中の名前だけ"; known = $true; stored = @("営業", "総務"); expected = $true }
+        @{ label = "大文字・小文字だけ違う登録中の名前"; known = $true; stored = @("SALES"); expected = $true }
+        @{ label = "設定から外した名前が残っている"; known = $true; stored = @("営業", "経理"); expected = $false }
+        @{ label = "まだ調べ終えていない・調べられなかった"; known = $false; stored = @(); expected = $false }
+    ) {
+        param ($label, $known, $stored, $expected)
+        testIndexAddedAutoUpdate $known $stored @("営業", "総務", "sales") | Should -Be $expected
+    }
+}
+
 Describe "getIndexLocationView（インデックスの保存先の表示）" -Tag Unit {
     It "パス <name> はそのまま返り、注意は常にあり、警告はネットワークのときだけある（ネットワーク=<net>）" -TestCases @(
         @{ name = "ふつう"; path = "C:\Users\test\Documents\tebunko_ws"; net = $false }
@@ -453,8 +466,7 @@ Describe "getIndexLocationView（インデックスの保存先の表示）" -Ta
         $view = getIndexLocationView $path $net
         $view.Path | Should -BeExactly $path
         $view.Heading | Should -Be "インデックスの保存先"
-        $view.Note | Should -BeLike "*本文がそのまま入り*アクセス権は引き継がれません*保存先は設定画面で変更可能です。"
-        $view.Note | Should -Not -Match "基本は自分の PC"
+        $view.Note | Should -Be "保存先を開ける人は、文書の内容を読めます。"
         $view.Warning.Length | Should -BeLessOrEqual 45
         if ($net) {
             $view.Warning | Should -BeExactly (getSharedFolderWarningText)

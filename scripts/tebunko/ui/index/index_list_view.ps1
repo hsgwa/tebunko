@@ -60,7 +60,23 @@ function getIndexAddedStatus {
         [string]$name
     )
 
-    return "インデックス [${name}] を追加しました。［すべて更新］を押すと中身を更新します"
+    return "インデックス [${name}] を追加しました。［すべて更新］を押すと検索できるようになります"
+}
+
+function testIndexAddedAutoUpdate {
+    # フォルダを追加したあと、そのフォルダだけの更新（確認のダイアログ）を自動で始めてよいか。
+    # 設定から外したまま残っているインデックスがあると、更新の確認に削除予定として出て、［更新を開始］で消える。
+    # 追加しただけの人に削除つきの確認を出さないよう、残りがあるとき・まだ調べ終えていないとき（調べられなかったときも）は始めない
+    param (
+        [bool]$known,             # 残っているインデックスを調べ終えたか
+        [string[]]$storedNames,   # ワークスペースに残っているインデックスの名前（登録中のものも含む）
+        [string[]]$registeredNames
+    )
+
+    if (!$known) {
+        return $false
+    }
+    return @(@($storedNames) | Where-Object { $_ -and !(testNameInList $_ @($registeredNames)) }).Count -eq 0
 }
 
 function getFailedFileCheckingStatus {
@@ -374,7 +390,7 @@ function addIndexRowNotice {
 function getIndexLocationView {
     # インデックスの保存先（ワークスペースのフォルダ）の表示。@{ Heading; Path; Note; Warning }
     # ［インデックス管理］の一覧の上と、インデックス更新の確認で同じものを使う。
-    # Note は常に出す注意（本文がそのまま入る・アクセス権は引き継がれない・［設定］で変えられる）。
+    # Note は常に出す注意（保存先を開ける人は、元のファイルを開けなくても、文書の内容を読める）。
     # Warning は保存先がネットワーク（共有）のときだけ（無ければ空文字）。ネットワークかどうかは画面層が testNetworkPath で求めて渡す
     param (
         [string]$workDir,
@@ -388,7 +404,7 @@ function getIndexLocationView {
     return @{
         Heading = "インデックスの保存先"
         Path = $workDir
-        Note = "インデックスには本文がそのまま入り、元のアクセス権は引き継がれません。保存先は設定画面で変更可能です。"
+        Note = "保存先を開ける人は、文書の内容を読めます。"
         Warning = $warning
     }
 }
