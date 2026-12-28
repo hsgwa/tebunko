@@ -4814,7 +4814,7 @@
 <td>oldName, newName, path / name, path</td>
 <td>–</td>
 <td>取り込み一覧のインデックス名を書き換える / その記録を取り除く。行の順序と内容はそのまま保つ（<code>readStatusLines</code> で読み、<code>writeTextLinesAtomic</code> で置き換える）</td>
-<td><a href="../../gui/index-tab/#名前とフォルダパスの編集">名前とフォルダパスの編集</a></td>
+<td><a href="../../gui/index-tab/#名前とパスの編集">名前とパスの編集</a></td>
 <td>IndexCatalog.RenameIndex, RemoveIndex</td>
 </tr>
 <tr>
@@ -5630,7 +5630,7 @@
 <td>name, usedNames</td>
 <td>string（使えれば空）</td>
 <td>新しく付けるインデックス名として使えるか調べ、使えない理由を返す（フォルダ名の決め <code>getFolderNameProblemText</code>（空・前後の空白・255 文字超・使えない文字・末尾の <code>.</code>・Windows の予約語）に、ほかと重複を足す）。<code>newIndexName</code> が作る名前は必ず通る。<code>IndexCatalog.RenameIndex</code> は新しい名前を、これで確かめる</td>
-<td><a href="../../gui/index-tab/#名前とフォルダパスの編集">名前とフォルダパスの編集</a></td>
+<td><a href="../../gui/index-tab/#名前とパスの編集">名前とパスの編集</a></td>
 <td>画面</td>
 </tr>
 <tr>
@@ -5662,7 +5662,7 @@
 <td>ws</td>
 <td><code>@{Name; Path}</code> の配列</td>
 <td>ワークスペースに残っているインデックスを名前と前回の元のフォルダの組で集める（取り込み一覧のフォルダの行は名前と Path、インデックスのフォルダ（<code>store\content\</code>・古い <code>content_index\</code>）の直下にだけあって行の無いものは Path を空にする）。設定から外れたまま残してあるものを含む</td>
-<td><a href="../../gui/index-tab/#名前とフォルダパスの編集">名前とフォルダパスの編集</a></td>
+<td><a href="../../gui/index-tab/#名前とパスの編集">名前とパスの編集</a></td>
 <td><code>getImportUsedIndexNames</code>・画面（<code>refreshLeftoverIndexes</code>）</td>
 </tr>
 <tr>
@@ -5726,7 +5726,7 @@
 <td>oldName, newName</td>
 <td>–</td>
 <td>インデックス名を変える（旧 <code>renameIndex</code>）。<code>work\store\content\&lt;旧名&gt;</code> を改名し、取り込み一覧の記録（<code>StatusLedger.RenameIndexName</code>）も書き換えるため、<strong>インデックスは作り直さない</strong>。大文字・小文字だけの変更は一時名を経由する。移動先が既にあれば例外。<code>store\gram\</code> の古い名前の分と、旧名・新名の下の <code>searchExcludes</code>（<code>removeSearchExcludesUnder</code>。付け替えず、外したフォルダは検索対象に戻る）も消す。この 2 つの整理は、失敗しても止めない</td>
-<td><a href="../../gui/index-tab/#名前とフォルダパスの編集">名前とフォルダパスの編集</a></td>
+<td><a href="../../gui/index-tab/#名前とパスの編集">名前とパスの編集</a></td>
 <td>画面（詳細の名前の欄）</td>
 </tr>
 <tr>
