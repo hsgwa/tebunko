@@ -153,7 +153,7 @@ function updateIndexingButton {
     $ui.IndexingButton.ToolTip = if (isIndexing) {
         "更新中も検索できます。やめるときは［中止］を押してください（次に［すべて更新］を押すと続きから再開します）。"
     } else {
-        "押すと、何件更新するかを確認してから、新しいファイル・変わったファイルだけを更新します。"
+        "押すと、件数を確認してから、新しいファイルと変わったファイルを読み取り、インデックスを更新します。"
     }
     $hint = ""
     if (!$ready -and !(isIndexing)) {

@@ -14,6 +14,7 @@ $ui.IndexGrid.ItemsSource = $script:targetItems
 $script:loadingTargets = $false
 $script:targetsLoadRequest = @{ Value = 0 }  # 一覧の読み込みの依頼番号（新しい依頼が出たら、前の依頼の結果は捨てる）
 $script:leftoverIndexes = @()  # ワークスペースに残っているインデックスの「名前と前回のフォルダの組」（getWorkspaceIndexFolders）。名前を付ける入口が使う
+$script:leftoverKnown = $false  # leftoverIndexes を調べ終えたか（調べている間と、調べられなかったときは偽）
 $script:leftoverJobDir = $null  # 上を最後に読み始めたときのワークスペース（$workspace.Dir）
 # 行のチェック（一時の選択。保存しない）の状態が変わったら、行の値と画面の表示を合わせる（Checked・Unchecked。
 # ToggleButton の状態が変わったときに出る、バブルするイベント）。マウスの Click だけでなく、UI オートメーションの
@@ -237,6 +238,7 @@ function refreshLeftoverIndexes {
         $script:leftoverIndexes = @()
     }
     $script:leftoverJobDir = $dir
+    $script:leftoverKnown = $false
     startJob {
         param ($workspaceDir)
         $ws = [Workspace]::new($workspaceDir)
@@ -249,7 +251,41 @@ function refreshLeftoverIndexes {
             return
         }
         $script:leftoverIndexes = if ($errorText) { @() } else { @($output | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ Name = [string]$_.Name; Path = [string]$_.Path } }) }
+        $script:leftoverKnown = !$errorText
     } (getWorkspaceJobQueue $dir) -expectedFailure   # 届かないワークスペースでは読めない。控えを空にする
+}
+
+function testIndexAutoUpdateReady {
+    # 追加したフォルダの更新を、自動で始めてよいか（判断は testIndexAddedAutoUpdate）
+    return testIndexAddedAutoUpdate $script:leftoverKnown @($script:leftoverIndexes | ForEach-Object { $_.Name }) @($script:targetItems | ForEach-Object { $_.Name })
+}
+
+function getTargetItemRows {
+    # 今の一覧の行。加える前に控え、加えたあとに startAddedIndexUpdate へ渡す
+    return @($script:targetItems)
+}
+
+function startAddedIndexUpdate {
+    # フォルダを加えたあと、加えた分だけの更新を始める（確認のダイアログが開く。取りやめても登録は残る）。
+    # 始めないとき（testIndexAutoUpdateReady・動いている処理がある）は、加えたときのステータスの案内（［すべて更新］）だけを残す
+    param (
+        [object[]]$before   # 加える前の一覧の行（getTargetItemRows）
+    )
+
+    $added = @($script:targetItems | Where-Object { @($before) -notcontains $_ } | ForEach-Object { $_.Name })
+    if ($added.Count -eq 0 -or !(testIndexAutoUpdateReady)) {
+        return
+    }
+    updateSelectedIndexes $added
+}
+
+function getUnindexedNames {
+    # 一度も更新していないインデックスの名前（一覧で「未作成」になる行。更新の記録が無いか 0 件）。まだ集計を読んでいなければ空
+    if ($null -eq $script:indexingState -or $null -eq $script:indexingState.IndexStats) {
+        return @()
+    }
+    $stats = $script:indexingState.IndexStats
+    return @($script:targetItems | Where-Object { $_.Name -and (!$stats.ContainsKey($_.Name) -or [int]$stats[$_.Name].Total -eq 0) } | ForEach-Object { [string]$_.Name })
 }
 
 function finishTargetsNaming {

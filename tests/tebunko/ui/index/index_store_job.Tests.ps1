@@ -61,6 +61,11 @@ BeforeAll {
     $imports = @(
         @{ Path = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Name = "updateIndexSourceFile" }
         @{ Path = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Name = "refreshIndexViewsKeepingStatus" }
+        @{ Path = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Name = "getTargetItemRows" }
+        @{ Path = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Name = "startAddedIndexUpdate" }
+        @{ Path = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Name = "refreshLeftoverIndexes" }
+        @{ Path = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Name = "testIndexAutoUpdateReady" }
+        @{ Path = "${scriptsDir}\tebunko\ui\index\index_list.ps1"; Name = "getUnindexedNames" }
         @{ Path = "${scriptsDir}\tebunko\ui\index_tree.ps1"; Name = "applyIndexTreeData" }
         @{ Path = "${scriptsDir}\tebunko\ui\search\search_bar_view.ps1"; Name = "getWorkspaceUnreachableText" }
     )
@@ -633,6 +638,7 @@ Describe "addDroppedFolders" -Tag Unit {
     It "ドロップしたフォルダを全部加え、イベントを受け取ったことにする" {
         function getDroppedFolders { param($e) @("C:\共有\営業", "C:\共有\技術") }
         Mock addIndexForFolder { }
+        $script:targetItems = @()
         $dropped = [pscustomobject]@{ Handled = $false }
 
         addDroppedFolders $dropped
@@ -640,6 +646,103 @@ Describe "addDroppedFolders" -Tag Unit {
         $dropped.Handled | Should -BeTrue
         Should -Invoke addIndexForFolder -Times 1 -Exactly -ParameterFilter { $path -eq "C:\共有\営業" }
         Should -Invoke addIndexForFolder -Times 1 -Exactly -ParameterFilter { $path -eq "C:\共有\技術" }
+    }
+}
+
+Describe "フォルダを追加したあとの自動の更新" -Tag Unit {
+    BeforeEach {
+        $script:targetItems = New-Object 'System.Collections.ObjectModel.ObservableCollection[object]'
+        $script:targetItems.Add([pscustomobject]@{ Name = "営業"; Path = "C:\共有\営業" })
+        $script:leftoverIndexes = @()
+        $script:window = $null
+        $script:ui = @{ IndexGrid = [pscustomobject]@{ SelectedItem = $null } }
+        function testIndexOperable { param($operation) $true }
+        function selectFolder { param($title, $path, $owner, $flag) $script:pickedFolder }
+        function testIndexAutoUpdateReady { $script:autoReady }
+        function updateSelectedIndexes { param([string[]]$names) $script:calls.Add("update:" + ($names -join ",")) }
+        function showMessage { param($message, $buttons, $icon) "OK" }
+        Mock addIndexItem { $script:targetItems.Add([pscustomobject]@{ Name = $name; Path = $path }) }
+        $script:autoReady = $true
+        $script:calls.Clear()
+    }
+
+    It "フォルダを追加すると、そのフォルダだけの更新を始める" {
+        $script:pickedFolder = "C:\共有\総務"
+        newIndex
+        @($script:calls) | Should -Be @("update:総務")
+    }
+
+    It "追加できなかったときは、更新を始めない（<label>）" -TestCases @(
+        @{ label = "選択の取りやめ"; picked = $null }
+        @{ label = "既にあるフォルダ"; picked = "C:\共有\営業" }
+    ) {
+        param ($label, $picked)
+        $script:pickedFolder = $picked
+        newIndex
+        $script:calls.Count | Should -Be 0
+    }
+
+    It "既にあるフォルダを落としたときも、更新を始めない" {
+        function getDroppedFolders { param($e) @("C:\共有\営業") }
+        addDroppedFolders ([pscustomobject]@{ Handled = $false })
+        $script:calls.Count | Should -Be 0
+    }
+
+    It "何個か落としたときは、更新を 1 回だけ始める（既にあるフォルダは除く）" {
+        function getDroppedFolders { param($e) @("C:\共有\総務", "C:\共有\営業", "C:\共有\経理", "C:\共有\技術") }
+        addDroppedFolders ([pscustomobject]@{ Handled = $false })
+        @($script:calls) | Should -Be @("update:総務,経理,技術")
+    }
+
+    It "設定から外したインデックスが残っているときは、更新を始めない（登録だけする）" {
+        $script:autoReady = $false
+        $script:pickedFolder = "C:\共有\総務"
+        newIndex
+        $script:targetItems.Count | Should -Be 2
+        $script:calls.Count | Should -Be 0
+    }
+}
+
+Describe "refreshLeftoverIndexes / testIndexAutoUpdateReady" -Tag Unit {
+    BeforeEach {
+        $script:jobs.Clear()
+        $script:workspace = newTestWorkspace @{} "C:\ws\work"
+        $script:leftoverJobDir = ""
+        $script:leftoverIndexes = @()
+        $script:leftoverKnown = $true
+        $script:targetItems = @([pscustomobject]@{ Name = "営業"; Path = "C:\共有\営業" })
+    }
+
+    It "調べている間は自動で始めず、調べ終えたら残りの有無で決める（<label>）" -TestCases @(
+        @{ label = "登録中の名前だけ"; output = @(@{ Name = "営業"; Path = "C:\共有\営業" }); failure = ""; expected = $true }
+        @{ label = "設定から外した名前が残っている"; output = @(@{ Name = "経理"; Path = "C:\共有\経理" }); failure = ""; expected = $false }
+        @{ label = "調べられなかった"; output = @(); failure = "ネットワークに接続できません"; expected = $false }
+    ) {
+        param ($label, $output, $failure, $expected)
+        refreshLeftoverIndexes
+        testIndexAutoUpdateReady | Should -BeFalse
+        & $script:jobs[0].OnDone $output $failure
+        testIndexAutoUpdateReady | Should -Be $expected
+    }
+
+    It "調べている間にワークスペースを替えたら、前の場所の結果では始めない" {
+        refreshLeftoverIndexes
+        $script:workspace = newTestWorkspace @{} "C:\別\work"
+        & $script:jobs[0].OnDone @() ""
+        testIndexAutoUpdateReady | Should -BeFalse
+    }
+}
+
+Describe "getUnindexedNames" -Tag Unit {
+    It "更新の記録が無いか 0 件の名前を返す。集計をまだ読んでいなければ空" {
+        $script:targetItems = @("営業", "総務", "経理" | ForEach-Object { [pscustomobject]@{ Name = $_ } })
+        $script:indexingState = $null
+        @(getUnindexedNames).Count | Should -Be 0
+        $stats = New-Object 'System.Collections.Generic.Dictionary[string,object]' ([System.StringComparer]::OrdinalIgnoreCase)
+        $stats["営業"] = @{ Total = 3 }
+        $stats["総務"] = @{ Total = 0 }
+        $script:indexingState = @{ IndexStats = $stats }
+        @(getUnindexedNames) | Should -Be @("総務", "経理")
     }
 }
 

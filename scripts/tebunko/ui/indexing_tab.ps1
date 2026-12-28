@@ -36,7 +36,7 @@ function showIndexingPanel {
     $ui.IndexingResumeButton.Visibility = "Collapsed"
     $ui.IndexingProgressText.Text = "更新の準備をしています…"
     $ui.IndexingProgressEta.Text = ""
-    $ui.IndexingProgressDetail.Text = "更新するファイルを確認しています。"
+    $ui.IndexingProgressDetail.Text = "読み取るファイルを確認しています。"
     $ui.IndexingStopButton.Visibility = "Visible"
     setIndexingStopping $false
     $ui.IndexingSearchButton.Visibility = "Collapsed"
@@ -56,7 +56,7 @@ function buildPlanRows {
     foreach ($item in $script:targetItems) {
         if ($item.Name) { $subfolders[[string]$item.Name] = [bool]$item.Subfolders }
     }
-    $views = newPlanViewRows $plan $script:indexingOnlyNames $subfolders $textExt
+    $views = newPlanViewRows $plan $script:indexingOnlyNames $subfolders $textExt (getUnindexedNames)
     foreach ($view in $views) {
         # 表の列（拡張子の要約と［変更…］）まで束縛するため、型を決めた PlanRow でなく、列と同じ名前の項目を持つ行にする
         $rows.Add([pscustomobject]@{
@@ -147,15 +147,11 @@ function changeIndexingTextExtensions {
 }
 
 function initIndexingConfirmTextExt {
-    # 確認のダイアログの「取り込む拡張子」の欄をつなぐ。初めて（どの行も拡張子を外していない）ときの案内の一文を出し、表の［変更…］を受ける
+    # 確認のダイアログの「対象の拡張子」の欄をつなぐ。表の［変更…］を受ける
     param (
         $d  # $script:confirmDialog
     )
 
-    $rows = @($d.Ctrl.PlanGrid.ItemsSource | Where-Object { $_.TextExtShown })
-    $anyExcluded = (@($rows | Where-Object { @($d.TextExcludes[[string]$_.Name] | Where-Object { $_ }).Count -gt 0 }).Count -gt 0)
-    $d.Ctrl.TextExtGuideText.Text = getIndexingTextExtGuide $anyExcluded ($rows.Count -gt 0)
-    $d.Ctrl.TextExtGuideText.Visibility = $(if ($d.Ctrl.TextExtGuideText.Text) { "Visible" } else { "Collapsed" })
     # 表の中のボタンは、表で Click を受ける（行ごとに作られるため）
     $d.Ctrl.PlanGrid.AddHandler([System.Windows.Controls.Primitives.ButtonBase]::ClickEvent, [System.Windows.RoutedEventHandler]{
             param ($sender, $e)
@@ -177,7 +173,7 @@ function showIndexingConfirmDialog {
     $dialog = loadWindow "${xamlDir}\dialog_indexing_confirm.xaml"
     $dialog.Owner = $window
     $ctrl = @{}
-    foreach ($name in @("StartButton", "CancelButton", "RetryCheck", "CloudWarnText", "CloudCheck", "CloudRememberCheck", "TotalText", "SubfolderRemovalNote", "TextExcludeRemovalNote", "TextExtGuideText", "NoteText", "IntroText", "PlanGrid", "IndexLocationText", "IndexLocationNote", "IndexLocationWarning", "IndexLocationStatus", "OpenIndexLocationButton")) {
+    foreach ($name in @("StartButton", "CancelButton", "RetryCheck", "CloudWarnText", "CloudCheck", "CloudRememberCheck", "TotalText", "SubfolderRemovalNote", "TextExcludeRemovalNote", "NoteText", "IntroText", "PlanGrid", "IndexLocationText", "IndexLocationNote", "IndexLocationWarning", "IndexLocationStatus", "OpenIndexLocationButton")) {
         $ctrl[$name] = $dialog.FindName($name)
     }
     # 設定の cloudFiles は開くときに 1 回だけ読む（開始するとき、変わったときだけ書き戻す）
@@ -204,10 +200,9 @@ function showIndexingConfirmDialog {
     if ($nothing) {
         # 取り込むものが無いときは、閉じるだけ（［キャンセル］との違いが無い）
         $ctrl.CancelButton.Visibility = "Collapsed"
-        $ctrl.NoteText.Visibility = "Visible"
-        $ctrl.NoteText.Text = "更新日時が変わらないまま中身が変わったファイルは、更新の対象になりません。" +
-            "そのインデックスを一から作り直すときは、［削除］してから追加し直してください。"
     }
+    $ctrl.NoteText.Text = $script:confirmDialog.View.Note
+    $ctrl.NoteText.Visibility = if ($ctrl.NoteText.Text) { "Visible" } else { "Collapsed" }
 
     $ctrl.RetryCheck.Add_Click({ safe { updateIndexingConfirmTotal } })
     $ctrl.CloudCheck.Add_Click({ safe { updateIndexingConfirmTotal } })
@@ -540,7 +535,7 @@ function updateIndexingProgress {
     }
     if ($progress.Processed -eq 0) {
         $ui.IndexingProgress.IsIndeterminate = $true
-        $ui.IndexingProgressText.Text = if ($progress.Remaining -gt 0) { "$($progress.Remaining) 件のファイルを更新します" } else { "更新が必要なファイルを確認しています…" }
+        $ui.IndexingProgressText.Text = if ($progress.Remaining -gt 0) { "$($progress.Remaining) 件のファイルを読み取ります" } else { "読み取るファイルを確認しています…" }
         if (!$stopping) {
             $ui.IndexingProgressDetail.Text = if ($progress.Current) { "読み取り中のファイル：$($progress.Current)" } else { "" }
         }
@@ -752,7 +747,7 @@ function getIndexingScanText {
     if ($script:indexingRecounting -and $null -ne $channel) {
         return getIndexingRecountBandText ([int]$channel.CountedFiles)
     }
-    return "更新するファイルを調べています…"
+    return "読み取るファイルを調べています…"
 }
 
 $script:indexingTimer = newTimer 1000 { safeQuiet { updateIndexingProgress } }

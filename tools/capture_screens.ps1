@@ -281,6 +281,14 @@ function captureStarterScene {
             clickGui $S $S.Window "IndexAddFolderButton" "［＋ フォルダを追加］"
             useGuiFolderPicker $S $source
             $row = waitGui $S "一覧に加わる" ${guiDefaultTimeout} { @(getGuiGridRows (findGui $S.Window -Id "IndexGrid")) | Select-Object -First 1 }
+            # 追加すると、そのフォルダだけの更新の確認が自動で開く。ここでは取りやめて、一覧の写真から撮る
+            $autoConfirm = waitGuiWindow $S "取り込みの確認" -Id "StartButton" -Timeout ${guiIndexTimeout}
+            clickGui $S $autoConfirm "CancelButton" "［キャンセル］"
+            waitGuiWindowClosed $S $autoConfirm "取り込みの確認"
+            waitGui $S "取りやめて［すべて更新］に戻る" ${guiDefaultTimeout} {
+                $b = findGui $S.Window -Id "IndexingButton"
+                $b.Current.IsEnabled -and $b.Current.Name -eq "すべて更新"
+            } | Out-Null
 
             setGuiStep $S "行のチェックを付ける"
             $row = @(getGuiGridRows (findGui $S.Window -Id "IndexGrid"))[0]

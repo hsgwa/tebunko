@@ -24,7 +24,7 @@ function addIndexItem {
 }
 
 function newIndex {
-    # ［＋ フォルダを追加］。フォルダを選び、フォルダ名からインデックス名を決めて一覧に加える（インデックス作成はしない）。
+    # ［＋ フォルダを追加］。フォルダを選び、フォルダ名からインデックス名を決めて一覧に加え、そのフォルダだけの更新の確認を開く（startAddedIndexUpdate）。
     # 名前は、加えたあとに詳細欄で直せる
     if (!(testIndexOperable "追加")) {
         return
@@ -40,7 +40,9 @@ function newIndex {
         showMessage $message "OK" "Warning" | Out-Null
         return
     }
+    $before = @(getTargetItemRows)
     addIndexItem $path $name
+    startAddedIndexUpdate $before
 }
 
 function addIndexForFolder {
@@ -68,15 +70,17 @@ function addIndexForFolder {
 }
 
 function addDroppedFolders {
-    # 一覧・空の画面にドロップしたフォルダを、1 つずつインデックスに加える
+    # 一覧・空の画面にドロップしたフォルダを、1 つずつインデックスに加える。更新の確認は、全部を加えてから 1 回だけ開く
     param (
         $e   # ドロップのイベント（DragEventArgs）
     )
 
     $e.Handled = $true
+    $before = @(getTargetItemRows)
     foreach ($folder in (getDroppedFolders $e)) {
         addIndexForFolder $folder
     }
+    startAddedIndexUpdate $before
 }
 
 function applyIndexEdit {
