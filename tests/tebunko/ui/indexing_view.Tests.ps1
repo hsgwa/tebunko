@@ -380,16 +380,16 @@ Describe "getIndexingConfirmText" -Tag Unit {
     }
 
     It "読めるファイルが無いときは、最新と書かない（<label>）" -TestCases @(
-        @{ label = "読めるファイルが 0 件"; plan = { @((newPlanItem ${planKindIngest} 0)) }; noFiles = $true; text = "検索できるファイルがありません。"; button = "閉じる" }
-        @{ label = "ほかのフォルダにはある"; plan = { @((newPlanItem ${planKindIngest} 0), (newPlanItem ${planKindIngest} 5)) }; noFiles = $false; text = "更新が必要なファイルはありません（すべて最新です）。"; button = "閉じる" }
-        @{ label = "見つからないフォルダもある"; plan = { @((newPlanItem ${planKindIngest} 0), (newPlanItem ${planKindMissing})) }; noFiles = $false; text = "更新が必要なファイルはありません（すべて最新です）。"; button = "閉じる" }
-        @{ label = "フォルダが見つからない"; plan = { @((newPlanItem ${planKindMissing})) }; noFiles = $false; text = "更新が必要なファイルはありません（すべて最新です）。"; button = "閉じる" }
-        @{ label = "読めるファイルは無いが、クラウドにだけある"; plan = { @((newPlanItem ${planKindIngest} 0 0 0 0 0 3)) }; noFiles = $true; text = "更新が必要なファイルはありません。クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。"; button = "更新を開始" }
-        @{ label = "読めるファイルは無いが、削除予定がある"; plan = { @((newPlanItem ${planKindIngest} 0), (newPlanItem ${planKindDropped})) }; noFiles = $true; text = "更新が必要なファイルはありません。設定に無いインデックス 1 件を削除します。"; button = "更新を開始" }
+        @{ label = "読めるファイルが 0 件"; plan = { @((newPlanItem ${planKindIngest} 0)) }; note = $false; text = "検索できるファイルがありません。"; button = "閉じる" }
+        @{ label = "ほかのフォルダにはある"; plan = { @((newPlanItem ${planKindIngest} 0), (newPlanItem ${planKindIngest} 5)) }; note = $true; text = "更新が必要なファイルはありません（すべて最新です）。"; button = "閉じる" }
+        @{ label = "見つからないフォルダもある"; plan = { @((newPlanItem ${planKindIngest} 0), (newPlanItem ${planKindMissing})) }; note = $true; text = "更新が必要なファイルはありません（すべて最新です）。"; button = "閉じる" }
+        @{ label = "フォルダが見つからない"; plan = { @((newPlanItem ${planKindMissing})) }; note = $true; text = "更新が必要なファイルはありません（すべて最新です）。"; button = "閉じる" }
+        @{ label = "読めるファイルは無いが、クラウドにだけある"; plan = { @((newPlanItem ${planKindIngest} 0 0 0 0 0 3)) }; note = $false; text = "更新が必要なファイルはありません。クラウドにだけあるファイル 3 件は、ダウンロードせずに残します。"; button = "更新を開始" }
+        @{ label = "読めるファイルは無いが、削除予定がある"; plan = { @((newPlanItem ${planKindIngest} 0), (newPlanItem ${planKindDropped})) }; note = $false; text = "更新が必要なファイルはありません。設定に無いインデックス 1 件を削除します。"; button = "更新を開始" }
     ) {
-        param ($label, $plan, $noFiles, $text, $button)
+        param ($label, $plan, $note, $text, $button)
         $view = getIndexingConfirmView @(& $plan)
-        $view.NoFiles | Should -Be $noFiles
+        ($view.Note -like "更新日時が変わらないまま*") | Should -Be $note
         $view.Confirm.Text | Should -Be $text
         $view.Confirm.Button | Should -Be $button
     }

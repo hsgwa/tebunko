@@ -201,11 +201,8 @@ function showIndexingConfirmDialog {
         # 取り込むものが無いときは、閉じるだけ（［キャンセル］との違いが無い）
         $ctrl.CancelButton.Visibility = "Collapsed"
     }
-    if ($nothing -and -not $script:confirmDialog.View.NoFiles) {
-        $ctrl.NoteText.Visibility = "Visible"
-        $ctrl.NoteText.Text = "更新日時が変わらないまま中身が変わったファイルは、更新の対象になりません。" +
-            "そのインデックスを一から作り直すときは、［削除］してから追加し直してください。"
-    }
+    $ctrl.NoteText.Text = $script:confirmDialog.View.Note
+    $ctrl.NoteText.Visibility = if ($ctrl.NoteText.Text) { "Visible" } else { "Collapsed" }
 
     $ctrl.RetryCheck.Add_Click({ safe { updateIndexingConfirmTotal } })
     $ctrl.CloudCheck.Add_Click({ safe { updateIndexingConfirmTotal } })

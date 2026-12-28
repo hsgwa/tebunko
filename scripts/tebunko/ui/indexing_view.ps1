@@ -4,6 +4,8 @@
 # 色は Level（Ok / Wait / Ng / Run / None）で返し、実際の色は theme.xaml の Badge.* から引く（画面側）。
 
 ${indexingNoFilesText} = "検索できるファイルがありません。"
+${indexingUnchangedNote} = "更新日時が変わらないまま中身が変わったファイルは、更新の対象になりません。" +
+    "そのインデックスを一から作り直すときは、［削除］してから追加し直してください。"
 
 function getPlanRowParts {
     # 確認の行の内訳（「新規 10 件」など）。0 件の内訳は出さない（ふだんは「新規」「更新あり」だけになる）
@@ -673,14 +675,15 @@ function getIndexingConfirmView {
     $missing = @($plan | Where-Object { (testIndexingPlanSelected $_ $onlyNames) -and $_.区分 -eq ${planKindMissing} }).Count
     $noFiles = ($ingestRows -gt 0 -and $files -eq 0 -and $missing -eq 0)
     $removedCount += $textRemovedCount   # 外すだけの回かの判断には、サブフォルダ側と取り込まない拡張子の分を合わせる
+    $nothing = isIndexingConfirmNothing $targets ($failed + $cloudFailed) $dropped $cloudAll.Count $removedCount
     return @{
         SubfolderRemovalNote = (getIndexingSubfolderRemovalNote (getIndexingSubfolderRemovalCount $plan $onlyNames))
         TextExcludeRemovalNote = (getIndexingTextExcludeRemovalNote $textRemovedCount)
         Targets        = $targets
         Failed         = $failed
-        NoFiles        = $noFiles
+        Note           = $(if ($nothing -and !$noFiles) { ${indexingUnchangedNote} } else { "" })   # すべて最新のときの注意書き
         Dropped        = $dropped
-        Nothing        = (isIndexingConfirmNothing $targets ($failed + $cloudFailed) $dropped $cloudAll.Count $removedCount)
+        Nothing        = $nothing
         RetryVisible   = $retryVisible
         RetryText      = $retryText
         Retry          = $retry
